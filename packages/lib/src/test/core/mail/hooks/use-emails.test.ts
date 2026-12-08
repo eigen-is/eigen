@@ -684,7 +684,7 @@ describe('a move of every loaded row', () => {
 
         expect(server.listRequests).toBe(before + 1);
         expect(cachedIds(queryClient, INBOX)).toEqual([SECOND.id]);
-        expect(toasts).toEqual(["error: 1 of 2 messages couldn't be moved"]);
+        expect(toasts).toEqual(["error: 1 of 2 messages couldn't be moved: stuck"]);
         await unmount();
     });
 });

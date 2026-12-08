@@ -146,7 +146,7 @@ describe('a delete of a selection', () => {
         nextBulk().answer(['b']);
         await afterTheRefetchWaits();
 
-        expect(toasts).toEqual(["error: 1 of 3 contacts couldn't be deleted"]);
+        expect(toasts).toEqual(["error: 1 of 3 contacts couldn't be deleted: refused"]);
         expect(cached()?.map((c) => c.id)).toEqual(['b']);
         await unmount();
     });
@@ -158,7 +158,7 @@ describe('a delete of a selection', () => {
         nextBulk().answer(['a']);
         await afterTheRefetchWaits();
 
-        expect(toasts).toEqual(["error: The contact couldn't be deleted"]);
+        expect(toasts).toEqual(["error: The contact couldn't be deleted: refused"]);
         await unmount();
     });
 });

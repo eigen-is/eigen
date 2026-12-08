@@ -1,12 +1,14 @@
 // Helpers a domain's change of a whole selection can share on the client, such as Mail's, Contacts' and Drive's.
 // inTurns sends it to a bulk route in turns of at most MAX_BULK_IDS ids, one after another, and gathers what failed
-// into one answer, which reportFailed counts in one toast. cancelLoaded clears the way for the patch a change writes
+// into one answer, which reportFailed counts in one toast in failedMessage's words. cancelLoaded clears the way for the patch a change writes
 // into the cache first, and isBulkChanging holds a refetch until the change is answered.
 
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { getErrorMessage, onMutationError } from './api-error';
+
+type BulkNoun = { one: string; many: string };
 
 // A turn that fails as a whole fails its own items with its reason, and the next turns still go. Only when every turn
 // fails does its first error throw, as it says best what went wrong.
@@ -32,14 +34,19 @@ export async function inTurns<T extends string | { id: string }>(
     return { failed };
 }
 
-// A mutation's onSuccess, such as reportFailed({ one: 'The message', many: 'messages' }, 'moved'), which says "The
-// message couldn't be moved" for one id and "3 of 200 messages couldn't be moved" for a selection.
-export function reportFailed(noun: { one: string; many: string }, done: string) {
+// A mutation's onSuccess, such as reportFailed({ one: 'The message', many: 'messages' }, 'moved').
+export function reportFailed(noun: BulkNoun, done: string) {
     return ({ failed }: BulkResult, { ids }: { ids: readonly string[] }): void => {
         if (failed.length === 0) return;
-        const what = ids.length === 1 ? noun.one : `${failed.length} of ${ids.length} ${noun.many}`;
-        onMutationError(new Error(`${what} couldn't be ${done}`));
+        onMutationError(new Error(failedMessage(noun, done, failed.length, ids.length, failed[0].message)));
     };
+}
+
+// "The message couldn't be moved: <reason>" for one id and "3 of 200 messages couldn't be moved: <reason>" for a
+// selection, with the first failure's reason.
+export function failedMessage(noun: BulkNoun, done: string, failed: number, of: number, reason: string): string {
+    const what = of === 1 ? noun.one : `${failed} of ${of} ${noun.many}`;
+    return `${what} couldn't be ${done}: ${reason}`;
 }
 
 // A bulk change of this tab still on its way holds a refetch: a list read before its write would bring back the rows

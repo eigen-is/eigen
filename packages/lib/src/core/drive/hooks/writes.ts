@@ -14,12 +14,14 @@ import type { DriveCopyDestination } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
 import { AppError, BulkRefusalError, getErrorMessage, onMutationError } from '../../api-error';
 import { useAuth } from '../../auth';
-import { inTurns } from '../../bulk';
+import { failedMessage, inTurns } from '../../bulk';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../reconcile-create';
 import type { UploadOptions } from '../upload';
 import { uploadFiles } from '../upload';
 import { invalidateItemCreated, invalidateItemsDeleted, invalidatePathRenamed, invalidatePathsMoved } from './keys';
 import { folderContentQueryConfig } from './reads';
+
+const ITEMS = { one: 'The item', many: 'items' };
 
 // The server's answer to a create or rename whose name a sibling has already.
 export function isNameTaken(error: unknown): error is AppError {
@@ -93,18 +95,16 @@ export function useUploadFiles(): UseMutationResult<
 }
 
 // Thrown when only part of a batch went through, with what the writes returned (for a copy, the copies) and the
-// items that failed, so a dialog retries only those. Its message ends with the first failure's reason.
+// items that failed, so a dialog retries only those.
 export class PartialBatchError extends Error {
     public constructor(
-        verb: string,
+        done: string,
         public readonly succeeded: readonly DrivePath[],
         public readonly failed: readonly DrivePath[],
         firstFailure: unknown,
     ) {
-        super(
-            `Failed to ${verb} ${failed.length} of ${succeeded.length + failed.length} items: ${getErrorMessage(firstFailure)}`,
-            { cause: firstFailure },
-        );
+        const of = succeeded.length + failed.length;
+        super(failedMessage(ITEMS, done, failed.length, of, getErrorMessage(firstFailure)), { cause: firstFailure });
         this.name = 'PartialBatchError';
     }
 }
@@ -112,7 +112,7 @@ export class PartialBatchError extends Error {
 // One bulk call per drive in turns, the drives at once. When nothing went through, the server's own error says best
 // what went wrong, and a retry sends everything again.
 export async function sendByDrive(
-    verb: string,
+    done: string,
     items: readonly DrivePath[],
     send: (ids: string[], first: DrivePath) => Promise<BulkResult | DriveCopyResult>,
     refresh: (succeeded: readonly DrivePath[]) => void,
@@ -144,7 +144,7 @@ export async function sendByDrive(
     if (failed.length === 0) return succeeded;
     const firstFailure = errors.get(failed[0].id);
     if (succeeded.length === 0) throw firstFailure;
-    throw new PartialBatchError(verb, succeeded, failed, firstFailure);
+    throw new PartialBatchError(done, succeeded, failed, firstFailure);
 }
 
 // Each path names its own owner and mount, so a selection from several drives reaches each home. An
@@ -155,7 +155,7 @@ export function useDeletePaths(): UseMutationResult<DrivePath[], unknown, readon
     return useMutation({
         mutationFn: (paths) =>
             sendByDrive(
-                'delete',
+                'deleted',
                 paths,
                 async (ids, { ownerId, mountId }) => {
                     const response = await driveApi({ ownerId })({ mountId }).path.delete.post({ ids });
@@ -179,7 +179,7 @@ export function useMovePaths(): UseMutationResult<
     return useMutation({
         mutationFn: ({ paths, targetParentId }) =>
             sendByDrive(
-                'move',
+                'moved',
                 paths,
                 async (ids, { ownerId, mountId }) => {
                     const response = await driveApi({ ownerId })({ mountId }).path.move.put({ ids, targetParentId });
@@ -316,7 +316,7 @@ function copyEach(
     targetOf: (source: DrivePath) => DriveCopyDestination,
 ): Promise<DrivePath[]> {
     return sendByDrive(
-        'copy',
+        'copied',
         sources,
         async (ids, source) => {
             const response = await driveApi({ ownerId: source.ownerId })({ mountId: source.mountId }).path.copy.post({

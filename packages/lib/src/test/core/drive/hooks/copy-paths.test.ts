@@ -101,7 +101,7 @@ describe('useDuplicatePaths', () => {
         if (!(error instanceof PartialBatchError)) return;
         expect(error.succeeded.map((p) => p.id)).toEqual(['copy-of-good']);
         expect(error.failed).toEqual([BAD]);
-        expect(toasts).toEqual(['error: Failed to copy 1 of 2 items: Server error']);
+        expect(toasts).toEqual(["error: 1 of 2 items couldn't be copied: Server error"]);
     });
 
     test('the copies that landed refresh their folder and the mime listings', async () => {
@@ -173,7 +173,7 @@ describe('useCopyToFolder', () => {
         const { PartialBatchError } = await import('../../../../core/drive/hooks/writes');
         const { error } = await copy('folder', [GOOD, BAD]);
         expect(error).toBeInstanceOf(PartialBatchError);
-        expect(toasts).toEqual(['error: Failed to copy 1 of 2 items: Server error']);
+        expect(toasts).toEqual(["error: 1 of 2 items couldn't be copied: Server error"]);
     });
 });
 
@@ -182,7 +182,7 @@ describe('useCopyToMediaFolder', () => {
         const { result, error } = await copy('media', [GOOD, BAD]);
         expect(error).toBeNull();
         expect(result?.map((p) => p.id)).toEqual(['copy-of-good']);
-        expect(toasts).toEqual(['error: Failed to copy 1 of 2 items: Server error']);
+        expect(toasts).toEqual(["error: 1 of 2 items couldn't be copied: Server error"]);
     });
 
     // A card's Save stops when its attachment did not copy.

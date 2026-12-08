@@ -92,10 +92,10 @@ async function run(hook: keyof Hooks, paths: readonly DrivePath[]): Promise<{ re
 }
 
 describe.each([
-    ['move', 'move'],
-    ['trash', 'delete'],
-    ['destroy', 'permanently delete'],
-] as const)('%s', (hook, verb) => {
+    ['move', 'moved'],
+    ['trash', 'deleted'],
+    ['destroy', 'permanently deleted'],
+] as const)('%s', (hook, done) => {
     test('a refused item does not stop the others, and the error names it', async () => {
         const { PartialBatchError } = await import('../../../../core/drive/hooks/writes');
         const { error } = await run(hook, [A, BAD, B]);
@@ -104,7 +104,7 @@ describe.each([
         if (!(error instanceof PartialBatchError)) return;
         expect(error.succeeded.map((p) => p.id)).toEqual(['a', 'b']);
         expect(error.failed).toEqual([BAD]);
-        expect(toasts).toEqual([`error: Failed to ${verb} 1 of 3 items: No access`]);
+        expect(toasts).toEqual([`error: 1 of 3 items couldn't be ${done}: No access`]);
     });
 
     test('a retry with the failed items sends only those', async () => {
@@ -158,6 +158,6 @@ describe.each([
         if (!(error instanceof PartialBatchError)) throw error;
         expect(error.succeeded.map((p) => p.id)).toEqual(['a', 'b']);
         expect(error.failed).toEqual([down]);
-        expect(toasts).toEqual([`error: Failed to ${verb} 1 of 3 items: Drive is down`]);
+        expect(toasts).toEqual([`error: 1 of 3 items couldn't be ${done}: Drive is down`]);
     });
 });

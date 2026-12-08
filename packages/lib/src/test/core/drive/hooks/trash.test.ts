@@ -268,7 +268,7 @@ test('restoring several items where one is refused says so in one message', asyn
     const { write, unmount } = await openTrash();
     server.refused.add('b');
     await write(({ restore }) => restore(ONE_DRIVE));
-    expect(toasts).toEqual(['error: Failed to restore 1 of 3 items: Storage is gone']);
+    expect(toasts).toEqual(["error: 1 of 3 items couldn't be restored: Storage is gone"]);
     await unmount();
 });
 

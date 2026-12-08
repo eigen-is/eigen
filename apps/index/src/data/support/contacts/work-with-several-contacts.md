@@ -35,7 +35,7 @@ If you right-click a row that is not selected, that row becomes the selection an
 
 Pressing **Delete** or **Backspace** with the list in focus opens the same dialog on the whole selection.
 
-The contacts leave the list straight away, however many you selected. If some of them can't be deleted, they come back and one message counts them, such as "3 of 200 contacts couldn't be deleted".
+The contacts leave the list straight away, however many you selected. If some of them can't be deleted, they come back and one message counts them and gives the reason, such as "3 of 200 contacts couldn't be deleted" followed by why.
 
 Deleting is permanent, as it is for a single contact. See [Edit or delete a contact](/support/contacts/edit-or-delete).
 
@@ -51,7 +51,7 @@ Your own contact card cannot be deleted, so Delete leaves it out of the selectio
    - No mark means none of them has it.
 4. Click a label name. A label with a dash or no mark is added to everyone in the selection. A label with a tick is removed from everyone.
 
-The change shows straight away. If some contacts can't be changed, one message counts them.
+The change shows straight away. If some contacts can't be changed, one message counts them and gives the reason.
 
 Labels have to exist before you can assign them, and you can also drag a selection onto a label in the sidebar. See [Organize contacts with labels](/support/contacts/labels-and-groups).
 

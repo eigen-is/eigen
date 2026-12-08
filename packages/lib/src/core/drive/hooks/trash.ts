@@ -65,7 +65,7 @@ export function useRestorePaths(): UseMutationResult<DrivePath[], unknown, reado
     return useMutation({
         mutationFn: (paths) =>
             sendByDrive(
-                'restore',
+                'restored',
                 paths,
                 async (ids, { ownerId, mountId }) => {
                     const response = await driveApi({ ownerId })({ mountId }).trash.restore.post({ ids });
@@ -83,7 +83,7 @@ export function usePermanentlyDelete(): UseMutationResult<DrivePath[], unknown, 
     return useMutation({
         mutationFn: (paths) =>
             sendByDrive(
-                'permanently delete',
+                'permanently deleted',
                 paths,
                 async (ids, { ownerId, mountId }) => {
                     const response = await driveApi({ ownerId })({ mountId }).trash.delete.post({ ids });
