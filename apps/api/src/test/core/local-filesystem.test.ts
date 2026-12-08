@@ -217,6 +217,19 @@ describe('unlinkDurable', () => {
     });
 });
 
+describe('rename', () => {
+    // A mail folder an IMAP client deleted would come back without its new/, tmp/ and marker.
+    test('a rename into a folder that is gone fails, and makes no folder', async () => {
+        const store = nextStore();
+        await store.write('cur/msg', 'x');
+
+        await expect(store.rename('cur/msg', 'gone/cur/msg')).rejects.toThrow('ENOENT');
+
+        expect(await store.dirExists('gone')).toBe(false);
+        expect(await store.exists('cur/msg')).toBe(true);
+    });
+});
+
 describe('renameDurable', () => {
     test('publishing a staged file fsyncs only the directory that gained the name', async () => {
         const store = nextStore();

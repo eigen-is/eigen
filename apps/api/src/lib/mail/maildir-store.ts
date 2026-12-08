@@ -4,7 +4,6 @@
 // messages and drafts through it.
 
 import type { FSWatcher } from 'node:fs';
-import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
 import {
     isStandardMailbox,
@@ -418,12 +417,7 @@ export class MaildirStore {
                 if (!to) return undefined;
                 const from = this.curOf(email.mailbox);
                 const target = this.curOf(to.mailbox);
-                // Not storage.rename, which makes a missing folder: one an IMAP client deleted mid-batch would come back
-                // without new/, tmp/ or its marker. A target that is gone fails the message instead.
-                await fsPromises.rename(
-                    this.storage.absolutePath(path.join(from, filename)),
-                    this.storage.absolutePath(path.join(target, to.filename)),
-                );
+                await this.storage.rename(path.join(from, filename), path.join(target, to.filename));
                 // The destination is fsynced before the folder the file left, or a crash could lose it from both.
                 return { folders: [target, from], row: { id: email.id, ...to } };
             },
@@ -786,6 +780,7 @@ export class MaildirStore {
         const mailboxPath = this.mailboxDir(mailbox);
         const tmpPath = path.join(mailboxPath, PATHS.MAIL.TMP, filename);
         await this.storage.writeDurable(tmpPath, bytes, receivedAt);
+        await this.storage.mkdir(path.join(mailboxPath, subdir));
         await this.storage.renameDurable(tmpPath, path.join(mailboxPath, subdir, filename));
     }
 
@@ -795,6 +790,7 @@ export class MaildirStore {
         if (!(await this.storage.dirExists(newPath))) return;
 
         const curPath = path.join(mailboxPath, PATHS.MAIL.CUR);
+        await this.storage.mkdir(curPath);
         let moved = false;
         for (const fileName of await this.storage.readdir(newPath)) {
             if (fileName.startsWith('.')) continue;

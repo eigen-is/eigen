@@ -63,7 +63,9 @@ export class LocalStorage implements StorageBackend {
         if (!fs.existsSync(oldPath)) {
             throw new ApiError(404, `Cannot rename: source path not found`);
         }
-        await this.mountDir.rename(oldPath, this.resolve(newKey));
+        const newPath = this.resolve(newKey);
+        await this.mountDir.mkdir(path.dirname(newPath));
+        await this.mountDir.rename(oldPath, newPath);
     }
 
     public async deleteDir(key: string): Promise<boolean> {
