@@ -1,9 +1,12 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { sql } from 'drizzle-orm';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
+import { writeTempWithHash } from '../../lib/storage';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 
@@ -277,5 +280,106 @@ describe('Mount.copyPath', () => {
         const children = await mount.listFolder(copied.id);
         const names = children.map((c) => c.name).sort();
         expect(names).toEqual(['data.db']);
+    });
+});
+
+// A copy's row names its own bytes, whether it hashed them or took the source's hash along.
+describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageType) => {
+    let mount: Mount;
+    let rootId: string;
+    const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
+    const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+
+    beforeAll(async () => {
+        const dir = join(TEST_DIR, `hash-${storageType}`);
+        mount = new Mount(
+            OWNER_ID,
+            dir,
+            createTestMountConfig(`hash-${storageType}`, storageType),
+            createGetLocalDatabase(dir),
+        );
+        await mount.init();
+        rootId = (await mount.getRootFolder())?.id ?? '';
+    });
+
+    afterAll(() => mount.closeAllDatabases());
+
+    async function copyOf(pathId: string, name: string): Promise<DrivePath> {
+        const tree = await mount.listCopy(await mount.getActivePath(pathId));
+        return (await mount.copyPath(mount, tree, rootId, name, discard, TEST_ACTOR)).path;
+    }
+
+    async function expectHashOfOwnBytes(copied: DrivePath): Promise<void> {
+        const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
+        expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
+    }
+
+    test('holds the hash and size of its bytes', async () => {
+        const data = Buffer.from('copied bytes');
+        const fileId = await seedFile(mount, rootId, 'plain.txt', 'text/plain', data.length, data);
+        await expectHashOfOwnBytes(await copyOf(fileId, 'plain-copy.txt'));
+    });
+
+    test('gets a hash when its source has none', async () => {
+        const data = Buffer.from('never hashed');
+        const fileId = await seedFile(mount, rootId, 'unhashed.txt', 'text/plain', data.length, data);
+        mount.db.run(sql`UPDATE paths SET hash = NULL WHERE id = ${fileId}`);
+        await expectHashOfOwnBytes(await copyOf(fileId, 'unhashed-copy.txt'));
+    });
+
+    // A document's database syncs without the path lock, so its row's hash can name older bytes.
+    test("of a document's data.db whose hash is stale holds the hash of its bytes", async () => {
+        const docId = await mount.createFolder(rootId, `Stale ${storageType}.eigendoc`, 'doc');
+        const dataDbId = await seedFile(mount, docId, 'data.db', 'application/octet-stream', 4, Buffer.from('YJS!'));
+        mount.db.run(sql`UPDATE paths SET hash = ${sha256(Buffer.from('older'))} WHERE id = ${dataDbId}`);
+        const copiedDoc = await copyOf(docId, `Stale ${storageType} copy.eigendoc`);
+        const copiedDataDb = await mount.getChildByName(copiedDoc.id, 'data.db');
+        await expectHashOfOwnBytes(await mount.getActivePath(copiedDataDb?.id ?? ''));
+    });
+
+    // The overwrite starts at every microtask of the copy, so it lands before, during and after the copy's read. Its
+    // bytes land in one synchronous step, so no disk write hides the steps around it.
+    test('racing an overwrite of its source holds the hash of its bytes', async () => {
+        const fileId = await seedFile(mount, rootId, 'raced.txt', 'text/plain', 6, Buffer.from('before'));
+        const upload = spyOn(mount, 'uploadFromTemp').mockImplementation(async (storageKey, tempId) => {
+            copyFileSync(mount.getTempPath(tempId), mount.storage.read(storageKey).name ?? '');
+        });
+        try {
+            for (let ticks = 0; ticks < 60; ticks++) {
+                const next = Buffer.from(`after ${ticks}`);
+                const tempId = crypto.randomUUID();
+                const { size, hash } = await writeTempWithHash(mount.getTempPath(tempId), next);
+                try {
+                    const copying = copyOf(fileId, `raced-copy-${ticks}.txt`);
+                    for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
+                    const [copied] = await Promise.all([copying, mount.writeFileFromTemp(fileId, tempId, size, hash)]);
+                    await expectHashOfOwnBytes(copied);
+                } finally {
+                    await mount.cleanupTemp(tempId);
+                }
+            }
+        } finally {
+            upload.mockRestore();
+        }
+    });
+
+    test('of a source whose bytes are gone answers 410', async () => {
+        const data = Buffer.from('lost');
+        const fileId = await seedFile(mount, rootId, 'lost.txt', 'text/plain', data.length, data);
+        await mount.storage.delete(await mount.getStorageKey(fileId));
+        await expect(copyOf(fileId, 'lost-copy.txt')).rejects.toMatchObject({ status: 410 });
+        expect(await mount.getChildByName(rootId, 'lost-copy.txt')).toBeNull();
+    });
+
+    // The bytes can go after the existence check, such as with a folder's delete, which takes no lock on its files.
+    test('of a source whose bytes go during the read answers 410', async () => {
+        const data = Buffer.from('lost late');
+        const fileId = await seedFile(mount, rootId, 'lost-late.txt', 'text/plain', data.length, data);
+        const read = spyOn(mount, 'readFile').mockResolvedValueOnce(Bun.file(join(TEST_DIR, 'never-written')));
+        try {
+            await expect(copyOf(fileId, 'lost-late-copy.txt')).rejects.toMatchObject({ status: 410 });
+        } finally {
+            read.mockRestore();
+        }
     });
 });
