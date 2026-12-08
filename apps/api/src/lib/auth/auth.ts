@@ -7,6 +7,7 @@
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
 import { sso } from '@better-auth/sso';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
@@ -45,7 +46,6 @@ import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // The columns better-auth needs are added before it first reads the database.

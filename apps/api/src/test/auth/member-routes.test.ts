@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { and, eq } from 'drizzle-orm';
 import { account, member as memberSchema, teamMember, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { CREDENTIAL_PROVIDER_ID } from '../../lib/auth/credential-password';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getOrgOwner, getOrgRole, getUserByEmail, getUserById } from '../../lib/user';

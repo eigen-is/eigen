@@ -4,12 +4,12 @@
 // write of a member's role. An admin signs in with a password alone, so promotionNeedsPassword says when making
 // someone an admin must set one first.
 
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import type { AssignableRole } from '@workspace/lib/types/admin';
 import { addressDomain, isSsoAddress, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { account, member, user as userTable } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../auth/auth';
-import { CREDENTIAL_PROVIDER_ID } from '../auth/credential-password';
 import { provenSsoDomains } from '../auth/sso';
 import { getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';

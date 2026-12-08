@@ -5,13 +5,13 @@
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
+import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import { addressDomain, isSsoAddress } from '@workspace/lib/validation';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
 import { getOrgRole, getUserById, isGuest } from '../user';
 import { auth, getAuthDrizzleDb } from './auth';
-import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 
 // The scopes can't bind a sign-in and nothing in Eigen reads a provider's tokens, so better-auth's account hooks write
 // these over whatever a login brings.
