@@ -4,9 +4,9 @@ description: "Sign in to Eigen, set up your profile, and find your way around th
 type: overview
 category: Basics
 tags: [getting-started, sign-in, profile, space]
-related: [getting-started/about-eigen, drive/get-started]
+related: [getting-started/about-eigen, drive/get-started, account/sign-in-with-sso]
 order: 2
-updated: 2026-12-07
+updated: 2026-12-08
 ---
 
 Eigen brings your mail, files, calendar, and more together in one place, each as its own app. This page shows you how to sign in, set up your profile, and move between the apps.
@@ -21,22 +21,22 @@ Open Eigen in your browser and you land on the sign-in screen.
 
 You arrive at your apps, ready to work.
 
-### Sign in with your company account
+### Sign in with SSO
 
-When your organization connects its own login system to Eigen, the **Sign in** tab shows **Sign in with your company account** below the password form.
+When your organization connects its own login system to Eigen, the **Sign in** tab shows **Sign in with SSO** below the password form. SSO is short for single sign-on.
 
-1. Click **Sign in with your company account**.
+1. Click **Sign in with SSO**.
 2. If Eigen asks for your **Work email**, type it and click **Continue**.
-3. Sign in on your company's login page.
+3. Sign in on your organization's login page.
 
-You come back to Eigen, signed in. If it doesn't work, Eigen says why above the form, for example when your administrator hasn't allowed it for your account yet. Admins always sign in with their username and password.
+You come back to Eigen, signed in. If it doesn't work, Eigen says why above the form, for example when your administrator hasn't allowed it for your account yet. Admins always sign in with their username and password. See [Sign in with SSO](/support/account/sign-in-with-sso) for what else changes.
 
 ## Set up your profile
 
 Once you're in, take a minute to set up your account in **Space**, your own corner of Eigen. Open it from your picture in the top-right corner, or use the links below.
 
 - Add your name and a photo on the [**Personal info**](/space/user) page.
-- Make your account safer: [**Change password**](/space/security/password) and turn on [**Two-factor authentication**](/space/security/2fa). If you sign in only with your company account, Space doesn't show **Change password** or **Two-factor authentication**, because your company's login system handles both.
+- Make your account safer: [**Change password**](/space/security/password) and turn on [**Two-factor authentication**](/space/security/2fa). If you sign in only with SSO, Space doesn't show **Change password** or **Two-factor authentication**, because your organization's login system handles both.
 - Set up [**Integrations**](/space/services) if you want to use Eigen with other apps on your computer, such as a desktop mail client or your computer's file browser.
 
 <div class="eigen-callout">

@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, email, imap, sync, troubleshooting]
 related: [mail/get-started, mail/move-email-between-folders, connect/mount-drive-on-your-computer]
 order: 210
-updated: 2026-12-05
+updated: 2026-12-08
 ---
 
 A message that seems to have vanished is usually in another mailbox, not gone. And if you read the same account in a separate mail app on your phone or computer, the two can fall out of step for a few clear reasons. This page covers both: finding a missing message, and keeping Mail and an external app in sync.
@@ -47,7 +47,7 @@ If you read the account in a separate app such as Apple Mail, Thunderbird, or yo
 
 - **Set the account up as IMAP.** IMAP keeps every app in step with the server, so what you read, move, or delete in one place shows up in the others. Pick IMAP when your app asks for an account type.
 - **Connect with SSL/TLS.** The mail server requires an encrypted connection on the IMAP port **993**. A plain, unencrypted connection is refused, so the app shows a connection error instead of your mail.
-- **Sign in with an app password, not your main password.** Create an app password on the [**Integrations** page](/space/services) in Space, under **App passwords**, and use that as the password in your mail app. If you have two-factor authentication switched on, your main password will not work for a mail app at all: an app password is required. See [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer) for how app passwords work and how to create one.
+- **Sign in with an app password, not your main password.** Create an app password on the [**Integrations** page](/space/services) in Space, under **App passwords**, and use that as the password in your mail app. If you have two-factor authentication switched on, your main password will not work for a mail app at all: an app password is required. If you sign in with SSO, you have no main password, so you always use an app password. See [Create and manage app passwords](/support/connect/app-passwords) for how app passwords work and how to create one.
 
 If the app still won't connect after that, the most common cause is the app password. It's shown only once when you create it, so if you're not sure you copied it correctly, delete it on the Integrations page and generate a new one.
 
