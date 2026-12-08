@@ -104,10 +104,11 @@ describe('the member routes', () => {
             expect(await getUserByEmail(email)).toBeNull();
         });
 
-        test('without a password is 422 and makes nothing', async () => {
+        test('without a password, an address off every sign-on domain is 400 and makes nothing', async () => {
             const email = address('no-password');
             const res = await create(admin.sessionToken, { name: 'No Password', email, role: 'member' });
-            expect(res.status).toBe(422);
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe('Without a password, the address must be on a single sign-on domain');
             expect(await getUserByEmail(email)).toBeNull();
         });
 
@@ -119,6 +120,13 @@ describe('the member routes', () => {
                 password: PASSWORD,
                 role: 'owner',
             });
+            expect(res.status).toBe(422);
+            expect(await getUserByEmail(email)).toBeNull();
+        });
+
+        test('an omitted role is 422 and makes nothing', async () => {
+            const email = address('no-role');
+            const res = await create(admin.sessionToken, { name: 'No Role', email, password: PASSWORD });
             expect(res.status).toBe(422);
             expect(await getUserByEmail(email)).toBeNull();
         });
@@ -193,6 +201,14 @@ describe('the member routes', () => {
                 expect({ role, status: res.status }).toEqual({ role, status: 422 });
             }
             expect(await getOrgRole(olga.id)).toBe('member');
+        });
+
+        test('an omitted role is 422 and changes nothing', async () => {
+            const piet = await createTestUser(address('piet'), PASSWORD, 'Piet');
+            expect((await setRole(admin.sessionToken, piet.id, {})).status).toBe(422);
+            expect((await setRole(admin.sessionToken, piet.id, { password: NEW_PASSWORD })).status).toBe(422);
+            expect(await getOrgRole(piet.id)).toBe('member');
+            expect(await signsIn(piet.email, PASSWORD)).toBe(true);
         });
 
         test("the owner's row is refused, for an admin and for the owner herself, and her password stays", async () => {

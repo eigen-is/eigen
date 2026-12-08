@@ -228,6 +228,12 @@ describe('the /setup routes before setup', () => {
         expect(await res.json()).toEqual({ setupRequired: true, mailDomain: MAIL_DOMAIN });
     });
 
+    test('/p/config answers before setup, with no SSO domains', async () => {
+        const res = await fetch(`${base}/p/config`);
+        expect(res.status).toBe(200);
+        expect((await res.json()).ssoDomains).toEqual([]);
+    });
+
     test('./eigen setup-link prints the link and what the page asks', async () => {
         const { stdout, code } = await setupLinkCli();
         expect(code).toBe(0);

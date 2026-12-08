@@ -22,7 +22,16 @@ import {
     hasSession,
     rejectionOf,
 } from '../setup';
-import { loginsOf, mark, refusal, setOrgRole, signInAs, startLoginSystem, startSignIn } from '../sso-test-helpers';
+import {
+    LOGIN_PAGE,
+    loginsOf,
+    mark,
+    refusal,
+    setOrgRole,
+    signInAs,
+    startLoginSystem,
+    startSignIn,
+} from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
 const SECRET = `secret-${crypto.randomUUID()}`;
@@ -71,15 +80,17 @@ describe('the owner routes for sign-in providers', () => {
         return assertJson<SsoDnsStep>(await owner('GET', `${PROVIDERS}/${providerId}/dns-record`));
     }
 
-    // The TXT lookup answers with the record the owner was shown, or finds nothing.
+    // Both TXT lookups, the plugin's and Eigen's own, answer with the record the owner was shown, or find nothing.
     async function check(providerId: string, record: string | null): Promise<Response> {
-        const lookup = spyOn(dns, 'resolveTxt');
-        if (record === null) lookup.mockRejectedValue(new Error('queryTxt ENOTFOUND'));
-        else lookup.mockResolvedValue([[record]]);
+        const lookups = [spyOn(dns, 'resolveTxt'), spyOn(dns.Resolver.prototype, 'resolveTxt')];
+        for (const lookup of lookups) {
+            if (record === null) lookup.mockRejectedValue(new Error('queryTxt ENOTFOUND'));
+            else lookup.mockResolvedValue([[record]]);
+        }
         try {
             return await owner('POST', `${PROVIDERS}/${providerId}/dns-record/check`);
         } finally {
-            lookup.mockRestore();
+            for (const lookup of lookups) lookup.mockRestore();
         }
     }
 
@@ -305,7 +316,7 @@ describe('the owner routes for sign-in providers', () => {
     test('a new client secret is stored, and the logins, the marks and the proven domain stay', async () => {
         const { domain, providerId } = await prove(await add(newDomain()));
         const profile = { sub: crypto.randomUUID(), email: `sid-${crypto.randomUUID()}@${domain}`, name: 'Sid' };
-        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
         const sid = await getUserByEmail(profile.email);
         const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
         mark(pia.id);
@@ -321,7 +332,7 @@ describe('the owner routes for sign-in providers', () => {
         expect(storedRow(providerId)?.domainVerified).toBe(true);
         expect(loginsOf(sid?.id ?? '').map((login) => login.providerId)).toContain(providerId);
         expect(marked(pia.id)).toBe(true);
-        expect((await signInAs(providerId, profile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
 
         const unknown = `${PROVIDERS}/sso-${crypto.randomUUID()}/client-secret`;
         expect((await owner('PUT', unknown, { clientSecret: fresh })).status).toBe(404);
@@ -339,7 +350,7 @@ describe('the owner routes for sign-in providers', () => {
 
         expect((await send(admin.sessionToken, 'PUT', MARK, { userIds: [pia.id, pim.id] })).status).toBe(200);
         expect([marked(pia.id), marked(pim.id)]).toEqual([true, true]);
-        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(loginsOf(pia.id).map((login) => login.providerId)).toContain(providerId);
 
         const pat = await createTestUser(`pat-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pat');
@@ -428,6 +439,19 @@ describe('the owner routes for sign-in providers', () => {
         }
     });
 
+    // SSO refuses such an address at every sign-in, so a mark would only promise a way in that never works.
+    test('a member whose address SSO refuses gets no SSO state and the mark refuses them', async () => {
+        const { domain } = await prove(await add(newDomain()));
+        const email = `j${String.fromCharCode(0xfc)}rgen-${crypto.randomUUID()}@${domain}`;
+        const body = { name: 'Jurgen', email, password: 'testpassword123', role: 'member' };
+        const jurgen = await assertJson<{ id: string }>(await owner('POST', '/settings/users', body));
+        const rows = await assertJson<AdminUserRow[]>(await owner('GET', '/settings/users'));
+        const row = rows.find(({ id }) => id === jurgen.id);
+        expect({ email: row?.email, sso: row?.sso }).toEqual({ email, sso: undefined });
+        expect((await owner('PUT', MARK, { userIds: [jurgen.id] })).status).toBe(400);
+        expect(marked(jurgen.id)).toBe(false);
+    });
+
     test('user.role grants nothing: a member whose user.role names admin has an SSO state and can be marked', async () => {
         const { domain } = await prove(await add(newDomain()));
         const abe = await createTestUser(`abe-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Abe');
@@ -486,6 +510,29 @@ describe('the owner routes for sign-in providers', () => {
         );
     });
 
+    test("a check before the right record shows leaves the plugin's lookup alone, which would cache its answer", async () => {
+        const provider = await add(newDomain());
+        const token = (await dnsStep(provider.providerId)).record?.value ?? '';
+        const cached = spyOn(dns, 'resolveTxt').mockRejectedValue(new Error('queryTxt ENOTFOUND'));
+        const fresh = spyOn(dns.Resolver.prototype, 'resolveTxt').mockRejectedValue(new Error('queryTxt ENOTFOUND'));
+        try {
+            expect((await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`)).status).toBe(409);
+            fresh.mockResolvedValue([[`${token}x`]]);
+            expect((await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`)).status).toBe(409);
+            expect(cached).not.toHaveBeenCalled();
+            cached.mockResolvedValue([[token]]);
+            fresh.mockResolvedValue([[token.slice(0, 10), token.slice(10)]]);
+            const proven = await assertJson<SsoProvider>(
+                await owner('POST', `${PROVIDERS}/${provider.providerId}/dns-record/check`),
+            );
+            expect(proven.domainVerified).toBe(true);
+            expect(fresh).toHaveBeenCalledWith(`_eigen-${provider.providerId}.${provider.domain}`);
+        } finally {
+            cached.mockRestore();
+            fresh.mockRestore();
+        }
+    });
+
     test('the check proves the domain, makes it a member domain and deletes every guest on it, also a later one', async () => {
         const provider = await add(newDomain());
         const { domain } = provider;
@@ -526,7 +573,7 @@ describe('the owner routes for sign-in providers', () => {
         const { domain, providerId } = provider;
         const ssoEmail = `sam-${crypto.randomUUID()}@${domain}`;
         const signedIn = await signInAs(providerId, { sub: crypto.randomUUID(), email: ssoEmail, name: 'Sam' });
-        expect(signedIn.headers.get('location')).toBe('http://localhost/');
+        expect(signedIn.headers.get('location')).toBe(LOGIN_PAGE);
         const samToken = extractSessionToken(signedIn.headers);
         const sam = await getUserByEmail(ssoEmail);
         const samId = sam?.id ?? '';
@@ -565,7 +612,7 @@ describe('the owner routes for sign-in providers', () => {
         const piaProfile = { sub: crypto.randomUUID(), email: pia.email, name: 'Pia' };
         expect(refusal(await signInAs(providerId, piaProfile))).not.toBeNull();
         mark(pia.id);
-        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe('http://localhost/');
+        expect((await signInAs(providerId, piaProfile)).headers.get('location')).toBe(LOGIN_PAGE);
     });
 
     test('a remove that failed halfway finishes on a retry, and nobody signs in through the provider meanwhile', async () => {

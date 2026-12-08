@@ -11,10 +11,11 @@ installHappyDom();
 
 const REFUSED = { data: null, error: { status: 403, statusText: 'Forbidden', message: 'Not your app password' } };
 const refuse = async () => REFUSED;
+let createAnswer = refuse;
 
 const realClientModule = { ...(await import('../../../../core/auth/hooks/use-auth-client')) };
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
-    authClient: { apiKey: { list: refuse, create: refuse, delete: refuse } },
+    authClient: { apiKey: { list: refuse, create: () => createAnswer(), delete: refuse } },
 }));
 
 const realAuthContext = { ...(await import('../../../../core/auth/auth-context')) };
@@ -36,12 +37,13 @@ afterAll(() => {
     mock.module('sonner', () => realSonner);
 });
 
-const { useAppPasswords, useCreateAppPassword, useDeleteAppPassword } = await import(
+const { isStaleSession, useAppPasswords, useCreateAppPassword, useDeleteAppPassword } = await import(
     '../../../../core/auth/hooks/use-app-passwords'
 );
 
 beforeEach(() => {
     toasts.length = 0;
+    createAnswer = refuse;
 });
 
 const expectRefusal = (error: unknown) => {
@@ -72,3 +74,13 @@ for (const [name, use, input] of mutations) {
         expect(toasts).toEqual(['Not your app password']);
     });
 }
+
+test('a create refused for a session that signed in too long ago is no toast, and reads as one', async () => {
+    const stale = { status: 403, statusText: 'Forbidden', message: 'Session is not fresh', code: 'SESSION_NOT_FRESH' };
+    createAnswer = async () => ({ data: null, error: stale });
+    const { latest, unmount } = await renderHook(useCreateAppPassword, new QueryClient());
+    const error = await latest.mutateAsync('Thunderbird').catch((caught: unknown) => caught);
+    await unmount();
+    expect(isStaleSession(error)).toBe(true);
+    expect(toasts).toEqual([]);
+});

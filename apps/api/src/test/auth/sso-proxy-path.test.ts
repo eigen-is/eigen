@@ -17,7 +17,7 @@ import {
     startApi,
 } from '../api-process-helpers';
 import { TEST_DATA_DIR } from '../setup';
-import { codeFor, startLoginSystem } from '../sso-test-helpers';
+import { codeFor, LOGIN_PAGE, startLoginSystem } from '../sso-test-helpers';
 import { SSO_STUB_ORIGIN } from '../test-env';
 
 // An install serves the API under a path, such as /eigen, behind a proxy that strips it, as Caddy's handle_path does.
@@ -89,7 +89,11 @@ describe('the auth routes behind a proxy path', () => {
         const start = await fetch(`${api.base}/auth/sign-in/sso`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ providerId: added.providerId, callbackURL: 'http://localhost:3000/' }),
+            body: JSON.stringify({
+                providerId: added.providerId,
+                callbackURL: LOGIN_PAGE,
+                errorCallbackURL: LOGIN_PAGE,
+            }),
         });
         const cookies = start.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
         const authorize = new URL((await json<{ url: string }>(start)).url).searchParams;
@@ -100,7 +104,7 @@ describe('the auth routes behind a proxy path', () => {
         back.searchParams.set('code', codeFor({ sub: crypto.randomUUID(), email, name: 'Sol' }));
         back.searchParams.set('state', authorize.get('state') ?? '');
         const res = await fetch(back, { headers: { cookie: cookies.join('; ') }, redirect: 'manual' });
-        expect(res.headers.get('location')).toBe('http://localhost:3000/');
+        expect(res.headers.get('location')).toBe(LOGIN_PAGE);
         const session = res.headers.getSetCookie().find((cookie) => cookie.startsWith('better-auth.session_token='));
         expect(session).toMatch(/; Path=\/(;|$)/);
     });

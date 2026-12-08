@@ -1,8 +1,9 @@
 // The single sign-on page's hooks send what the page gives them and refresh what each write changed. An add resolves
-// once the shown list was read again, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS step
-// and the users again however it ends, since a failure may have written part of it, and toasts a failure's reason. A
-// remove reads the providers and the users again however it ends, and leaves the step of the provider on screen alone;
-// a step is dropped once its detail closes. A guest asks for no list.
+// once the shown list was read again, and a 400 or 409 on add is left to the form. A check reads the providers, its DNS
+// step, the users and the public config's sign-on domains again however it ends, since a failure may have written part
+// of it, and toasts a failure's reason. A remove reads the providers, the users and the public config again however it
+// ends, and leaves the step of the provider on screen alone; a step is dropped once its detail closes. A guest asks for
+// no list.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
@@ -60,6 +61,7 @@ afterAll(() => {
 const { act } = await import('react');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
+const { publicKeys } = await import('../../../../core/public/hooks/keys');
 const { ssoKeys } = await import('../../../../core/settings/hooks/keys');
 const {
     useAddSsoProvider,
@@ -135,14 +137,15 @@ test("a taken domain's 409 and a 400 are left to the form, and any other failure
     expect(wasToasted(forbidden.failure)).toBe(true);
 });
 
-test('a check that succeeds refreshes the providers and the users', async () => {
+test('a check that succeeds refreshes the providers, the users and the sign-on domains of the public config', async () => {
     const { invalidated } = await run(() => useCheckSsoDnsRecord('sso-1'), undefined);
     expect(sent).toEqual([['check sso-1', undefined]]);
     expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+    expect(hasKey(invalidated, publicKeys.config)).toBe(true);
 });
 
-test("a failed check reads the providers, its step and the users again and toasts the server's reason", async () => {
+test('a failed check reads the providers, its step, the users and the public config again and toasts the reason', async () => {
     for (const [status, reason] of [
         [409, 'The DNS record is not there yet. A change can take a while to show.'],
         [500, 'Internal Server Error'],
@@ -152,6 +155,7 @@ test("a failed check reads the providers, its step and the users again and toast
         const { invalidated, failure } = await run(() => useCheckSsoDnsRecord('sso-1'), undefined);
         expect(hasKey(invalidated, ssoKeys.all)).toBe(true);
         expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+        expect(hasKey(invalidated, publicKeys.config)).toBe(true);
         expect(toasts).toEqual([`error: ${reason}`]);
         expect(wasToasted(failure)).toBe(true);
     }
@@ -192,11 +196,12 @@ test("a closed detail's step is dropped, so a provider added again never opens o
     expect(queryClient.getQueryData(ssoKeys.dnsStep('sso-1'))).toBeUndefined();
 });
 
-test('a remove reads the providers and the users again however it ends, since a failure may have cleared marks', async () => {
+test('a remove reads the providers, the users and the public config again however it ends', async () => {
     for (const outcome of [ok({ success: true }), refusal(500, 'Internal Server Error')]) {
         answer = outcome;
         const { invalidated } = await run(useRemoveSsoProvider, 'sso-1');
         expect(hasKey(invalidated, ssoKeys.providers())).toBe(true);
         expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+        expect(hasKey(invalidated, publicKeys.config)).toBe(true);
     }
 });

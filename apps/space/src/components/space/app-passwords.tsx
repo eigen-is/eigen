@@ -1,8 +1,19 @@
 // The App passwords card on Space's Integrations page: the passwords an external client such as Thunderbird signs in
 // with, a form that generates a new one and shows it once, and a delete that asks first, since a deleted password
-// can't be brought back and every client using it stops signing in.
+// can't be brought back and every client using it stops signing in. A member without a password whose session is too
+// old for a new one is asked to confirm with their company account, which brings them back to this page, and a confirm
+// that failed says why in fixed words.
 
-import { useAppPasswords, useCreateAppPassword, useDeleteAppPassword } from '@workspace/lib/auth';
+import {
+    isRefusedSsoAddress,
+    isStaleSession,
+    SSO_UNAVAILABLE,
+    ssoErrorMessage,
+    useAppPasswords,
+    useCreateAppPassword,
+    useDeleteAppPassword,
+    useSsoSignIn,
+} from '@workspace/lib/auth';
 import { formatDate } from '@workspace/lib/date';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
@@ -17,23 +28,36 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 
-export function AppPasswords() {
-    const { data: passwords, isLoading } = useAppPasswords();
+export function AppPasswords({ email, ssoError }: { email: string; ssoError?: string }) {
+    const { data: passwords } = useAppPasswords();
     const createAppPassword = useCreateAppPassword();
     const deleteAppPassword = useDeleteAppPassword();
+    const confirmSignIn = useSsoSignIn(window.location.href);
     const { pending, run } = useDialogPending();
     const deleteDialog = useDialogValue<{ id: string; name: string }>();
     const deleting = deleteDialog.value;
     const [name, setName] = useState('');
     const [newKey, setNewKey] = useState<string | null>(null);
+    const [mustConfirm, setMustConfirm] = useState(Boolean(ssoError));
+    const [confirmFailure, setConfirmFailure] = useState(ssoError && ssoErrorMessage(ssoError));
+    const failure = isRefusedSsoAddress(confirmSignIn.error) ? SSO_UNAVAILABLE : confirmFailure;
 
     const handleCreate = async () => {
         if (!name.trim()) return false;
-        const { key } = await createAppPassword.mutateAsync(name.trim());
-        setNewKey(key);
-        setName('');
+        try {
+            const { key } = await createAppPassword.mutateAsync(name.trim());
+            setNewKey(key);
+            setName('');
+            setMustConfirm(false);
+            setConfirmFailure(undefined);
+            confirmSignIn.reset();
+        } catch (error) {
+            if (!isStaleSession(error)) throw error;
+            setMustConfirm(true);
+        }
     };
 
     return (
@@ -50,7 +74,7 @@ export function AppPasswords() {
             </CardHeader>
             <CardContent className="space-y-4">
                 {newKey && (
-                    <div className="rounded-md border bg-accent text-accent-foreground p-4 space-y-2">
+                    <Notice>
                         <p className="text-sm font-medium">
                             Copy this password now. You won't be able to see it again.
                         </p>
@@ -58,7 +82,24 @@ export function AppPasswords() {
                         <Button variant="outline" size="sm" onClick={() => setNewKey(null)}>
                             Done
                         </Button>
-                    </div>
+                    </Notice>
+                )}
+
+                {mustConfirm && (
+                    <Notice>
+                        <p className="text-sm font-medium">
+                            For your security, confirm with your company account before you make an app password.
+                        </p>
+                        {failure && <p className="text-sm text-destructive">{failure}</p>}
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            pending={confirmSignIn.isPending}
+                            onClick={() => confirmSignIn.mutate({ email })}
+                        >
+                            Confirm with your company account
+                        </Button>
+                    </Notice>
                 )}
 
                 <FormShell className="flex items-start gap-2" onSubmit={() => run(handleCreate)}>
@@ -76,7 +117,7 @@ export function AppPasswords() {
                     </Button>
                 </FormShell>
 
-                {!isLoading && passwords && passwords.length > 0 && (
+                {passwords && passwords.length > 0 && (
                     <>
                         <Separator />
                         <Table>
@@ -135,4 +176,8 @@ export function AppPasswords() {
             )}
         </Card>
     );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+    return <div className="rounded-md border bg-accent text-accent-foreground p-4 space-y-2">{children}</div>;
 }

@@ -50,7 +50,20 @@ export function getApiBasePath(): string {
 export function getPublicApiUrl(): string {
     const apiHost = process.env['VITE_API_HOST'] ?? '';
     if (/^https?:\/\//.test(apiHost)) return apiHost.replace(/\/+$/, '');
-    return `${process.env['API_URL'] || 'http://localhost:8000'}${getApiBasePath()}`;
+    return `${publicOrigin()}${getApiBasePath()}`;
+}
+
+// A frontend app's address as a browser reaches it, such as `https://eigen.example.org/docs`. Production keeps it
+// relative, such as `/docs`, so it resolves against API_URL, the public origin setup writes.
+export function getPublicAppUrl(name: string, fallback: string): string {
+    const value = process.env[name] || fallback;
+    if (/^https?:\/\//.test(value)) return value;
+    return `${publicOrigin()}${value.startsWith('/') ? value : `/${value}`}`;
+}
+
+// The public origin setup writes; a dev checkout serves the API at port 8000.
+function publicOrigin(): string {
+    return process.env['API_URL'] || 'http://localhost:8000';
 }
 
 // The relay a mail-off install sends through; unset, it sends no email at all.

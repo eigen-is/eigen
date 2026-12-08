@@ -1,7 +1,8 @@
 // Space's Integrations page: the addresses and usernames that connect a calendar, contacts or mail app to Eigen,
-// and the app passwords those apps sign in with.
+// and the app passwords those apps sign in with. A confirm with the company account comes back here, with the code of
+// its failure when it failed, for the App passwords card to show.
 
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { API_HOST, DAV_HOST, SERVER_HOSTNAME } from '@workspace/lib/api';
 import { useCalendars } from '@workspace/lib/calendar';
 import { useMounts } from '@workspace/lib/drive';
@@ -12,20 +13,32 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@work
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
 import { Calendar, FolderTree, Mail, UsersRound } from 'lucide-react';
+import { useEffect } from 'react';
+import { z } from 'zod';
 import { AppPasswords } from '../components/space/app-passwords';
 
 export const Route = createFileRoute('/_auth/services')({
     component: ServicesComponent,
+    validateSearch: z.object({ error: z.string().optional().catch(undefined) }),
 });
 
 function ServicesComponent() {
     const { user } = Route.useRouteContext();
+    const { error } = Route.useSearch();
+    const navigate = useNavigate();
     const mailEnabled = useMailEnabled();
     const webdavBase = `${API_HOST}/webdav`;
     const { data: personalMounts } = useMounts(user.id);
     // CalDAV serves the viewer's own calendars only, so the per-calendar addresses list no shared or team calendar.
     const { data: calendars } = useCalendars(user.id);
     const { data: teams } = useMyTeams();
+
+    // Dropped once the card holds it, so a reload doesn't show it again.
+    useEffect(() => {
+        if (error !== undefined) {
+            navigate({ to: Route.fullPath, search: (prev) => ({ ...prev, error: undefined }), replace: true });
+        }
+    }, [error, navigate]);
 
     return (
         <SettingsPage title="Integrations">
@@ -132,7 +145,7 @@ function ServicesComponent() {
                     </CardContent>
                 </Card>
 
-                <AppPasswords />
+                <AppPasswords email={user.email} ssoError={error} />
             </div>
         </SettingsPage>
     );

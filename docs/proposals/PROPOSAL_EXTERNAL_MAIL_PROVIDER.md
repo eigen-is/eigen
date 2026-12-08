@@ -2,7 +2,7 @@
 
 This proposal lets Eigen's Mail app work on a mailbox the user already has at another provider, instead of only on Eigen's own mail server.
 
-**Status:** not built. `MaildirStore` (`apps/api/src/lib/mail/maildir-store.ts`) is the only store and has no interface yet, and there is no `ImapStore`. It depends on [PROPOSAL_SSO.md](PROPOSAL_SSO.md), which is not built either. [ROADMAP.md](../ROADMAP.md) keeps its row, in P1.
+**Status:** not built. `MaildirStore` (`apps/api/src/lib/mail/maildir-store.ts`) is the only store and has no interface yet, and there is no `ImapStore`. It depends on a `socialProviders` sign-in, which is not built either ([ROADMAP-POST-1.md](../ROADMAP-POST-1.md) row "SSO: sign in with a Microsoft or Google account"). [ROADMAP.md](../ROADMAP.md) keeps its row, in P1.
 
 > **TLDR**: Most people who try Eigen already have email somewhere — Microsoft 365, Google Workspace, Fastmail, Migadu, mailbox.org, their own dovecot. Today Eigen offers them one switch, `MAIL_ENABLED=0`, which drops the Mail app and all inbound calendar handling. This proposal adds a second `MailStore` implementation, **`ImapStore`**, so the Mail app becomes a client of the mailbox the user already has: the provider stays the MX, the source of truth and the spam filter; Eigen reads over IMAP, sends over the provider's SMTP submission, and keeps only a summary cache. Read state, flags and moves are the provider's, so Eigen and the user's other mail clients always agree. Authentication is **OAuth, reusing the token from SSO sign-in** (SASL XOAUTH2) — Eigen stores no mail password. IMAP is the one protocol every provider speaks, it needs no tenant admin rights and no publicly reachable host, and the storage seam it plugs into already exists. Cost: **1,200–1,500 LOC**, SSO first.
 
@@ -95,7 +95,7 @@ Instance-wide in v1: a `MAIL_BACKEND=imap` setting beside `MAIL_ENABLED`, read w
 
 ## SSO comes first
 
-[PROPOSAL_SSO.md](PROPOSAL_SSO.md) specifies OIDC through better-auth's `sso` plugin. For this proposal the relevant part is its noted shortcut: **`socialProviders`** for Microsoft and Google with a tenant / `hd` check. It is the cheaper sign-in for a single-domain deployment, and it is the *only* route that can request the provider's mail scopes and keep the resulting tokens — the `sso` plugin federates sign-in and has no notion of API scopes. So the order is fixed: `socialProviders` sign-in, then `ImapStore` on top of its tokens.
+Eigen's single sign-on is OIDC through better-auth's `sso` plugin ([IDENTITY.md](../IDENTITY.md#an-sso-login-belongs-to-the-provider-and-its-sub-never-to-the-address)). For this proposal the relevant part is the shortcut beside it: **`socialProviders`** for Microsoft and Google with a tenant / `hd` check. It is the cheaper sign-in for a single-domain deployment, and it is the *only* route that can request the provider's mail scopes and keep the resulting tokens — the `sso` plugin federates sign-in and has no notion of API scopes. So the order is fixed: `socialProviders` sign-in, then `ImapStore` on top of its tokens.
 
 SSO also fixes identity. The login form composes `username@mailDomain` (`packages/ui/src/components/layout/pages/login-page.tsx`), so an external address cannot sign in today; SSO bypasses the form, and the Eigen identity, the mailbox and the `From` address become the same string.
 
@@ -125,7 +125,7 @@ Two Microsoft specifics, both to **verify against a real tenant**:
 
 | | Phase | Delivers | Size |
 |---|---|---|---|
-| **0** | `socialProviders` sign-in (Microsoft, Google), tenant/domain pin, mail scopes, token refresh helper | SSO for single-domain deployments; tokens in the `account` table | S — tracked in [PROPOSAL_SSO.md](PROPOSAL_SSO.md) |
+| **0** | `socialProviders` sign-in (Microsoft, Google), tenant/domain pin, mail scopes, token refresh helper | SSO for single-domain deployments; tokens in the `account` table | S — tracked in [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) |
 | **1** | `ImapStore` read path: folders, sync, list, open, attachments, flags, move, delete, IDLE, search on the cache; `MAIL_BACKEND`; no welcome mail | "A view of my mail" — the reference scenario, read-only compose aside | M–L, the bulk of the 1,200–1,500 LOC |
 | **2** | Per-user SMTP submission, Sent handling, local drafts, `MAIL_FROM` | Full Mail app | S–M |
 | **3** | iMIP from synced messages, configurable trusted authserv-id, once-only guard | Invitations and RSVPs reach the Calendar | S |

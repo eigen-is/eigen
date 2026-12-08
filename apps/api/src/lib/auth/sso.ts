@@ -1,15 +1,14 @@
-// Eigen's rules around the SSO plugin's sign-in. Every SSO login is checked before better-auth writes anything: the
-// address is on the provider's own domain, an account takes one login per provider, a guest is never linked, and
-// anyone whose org role is more than a plain member signs in with a password. An existing account is linked only once
-// an admin marked it. revokeSignIns ends every way in but the password, for an admin's password reset, such as the
-// one that makes someone an admin. No login keeps the provider's tokens. better-auth's hooks call the checks.
+// Eigen's rules around the SSO plugin's sign-in. Only a proven provider signs anyone in, and provenSsoDomains names
+// their domains. validateSsoLogin checks every SSO login before better-auth writes anything, such as that the login
+// system's own address is a plain one on its domain, and an existing account is linked only once an admin marked it.
+// revokeSignIns ends every way in but the password, such as for an admin's password reset. No provider tokens are kept.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { SSO_REFUSALS } from '@workspace/lib/types/sso';
+import { addressDomain, isSsoAddress } from '@workspace/lib/validation';
 import { and, eq, ne } from 'drizzle-orm';
 import { account, apikey, ssoProvider, user } from '../../../auth-schema';
-import { addressDomain } from '../config/server-config';
 import { getOrgRole, getUserById, isGuest } from '../user';
 import { auth, getAuthDrizzleDb } from './auth';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
@@ -18,27 +17,52 @@ import { CREDENTIAL_PROVIDER_ID } from './credential-password';
 // these over whatever a login brings.
 export const NO_PROVIDER_TOKENS = { accessToken: null, refreshToken: null, idToken: null };
 
+export function provenSsoDomains(): string[] {
+    return getAuthDrizzleDb()
+        .select({ domain: ssoProvider.domain })
+        .from(ssoProvider)
+        .where(eq(ssoProvider.domainVerified, true))
+        .orderBy(ssoProvider.domain)
+        .all()
+        .map((row) => row.domain);
+}
+
 export async function validateSsoLogin(data: {
     user: Partial<AuthUser>;
     source: ValidateUserInfoSource;
 }): Promise<ValidateUserInfoResult | undefined> {
     const { user: incoming, source } = data;
     if (!source.sso) return;
-    const { providerId } = source.sso;
+    const { providerId, profile } = source.sso;
     const provider = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
-    // The plugin takes the domain after the first @ and Eigen after the last, so an address must have only one.
+    // Eigen sets no claim mapping, so the plugin reads the email claim, taking the first text in a list.
+    const claimed = [profile?.['email']]
+        .flat()
+        .find((value): value is string => typeof value === 'string' && value !== '');
     const email = incoming.email ?? '';
-    if (!provider || !validateEmailAddress(email) || addressDomain(email) !== provider.domain) {
-        return { error: 'address_not_allowed', errorDescription: "This address is not on the provider's domain" };
+    if (
+        !provider ||
+        // better-auth lower-cases the address and a Kelvin sign becomes k, so the claim is checked as it was sent.
+        !isSsoAddress(claimed ?? '') ||
+        claimed?.toLowerCase() !== email ||
+        addressDomain(email) !== provider.domain
+    ) {
+        return {
+            error: SSO_REFUSALS.addressNotAllowed,
+            errorDescription: "This address is not on the provider's domain",
+        };
     }
     if (source.action === 'create-user' || !incoming.id) return;
     // A guest's account counts as marked, so once the domain is proven the plugin would link it.
     if (isGuest(await getUserById(incoming.id))) {
-        return { error: 'address_not_allowed', errorDescription: 'A guest account signs in with an emailed code' };
+        return {
+            error: SSO_REFUSALS.addressNotAllowed,
+            errorDescription: 'A guest account signs in with an emailed code',
+        };
     }
     const role = await getOrgRole(incoming.id);
     if (role !== null && role !== 'member') {
-        return { error: 'password_required', errorDescription: 'Admins sign in with their password' };
+        return { error: SSO_REFUSALS.passwordRequired, errorDescription: 'Admins sign in with their password' };
     }
     if (source.action !== 'link-account') return;
     // An unknown sub with the address of an account that already has this provider's login is another person.
@@ -47,7 +71,7 @@ export async function validateSsoLogin(data: {
         .from(account)
         .where(and(eq(account.userId, incoming.id), eq(account.providerId, providerId)))
         .get();
-    if (login) return { error: 'account_taken', errorDescription: 'This account is linked to another login' };
+    if (login) return { error: SSO_REFUSALS.accountTaken, errorDescription: 'This account is linked to another login' };
 }
 
 // Ends every way in but the password: the sessions, the app passwords and the SSO logins. The mark goes too, or the

@@ -2,6 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
+import { eq, inArray } from 'drizzle-orm';
+import { ssoProvider } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import type { getPublicConfig } from '../../lib/config/server-config';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -16,6 +19,7 @@ import {
     present,
     TEST_PNG_BYTES,
 } from '../setup';
+import { registerProvider } from '../sso-test-helpers';
 
 // All /p/* routes are intentionally PUBLIC (unauthenticated) — that is what the /p/ prefix means.
 // Do not gate them (see routes/public.ts).
@@ -119,6 +123,29 @@ describe('Public Routes', () => {
                 expect(await config()).toBe(false);
             } finally {
                 await updateServerSettings({ sharing: { publicLinks: true } });
+            }
+        });
+
+        test('lists the domains of the sign-in providers whose domain is proven, sorted', async () => {
+            const run = crypto.randomUUID();
+            const [proven, alsoProven, unproven] = [`b-${run}.com`, `c-${run}.com`, `a-${run}.com`];
+            const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+            await registerProvider(ctx.alice.user.sessionToken, ids[0], alsoProven);
+            await registerProvider(ctx.alice.user.sessionToken, ids[1], unproven);
+            await registerProvider(ctx.alice.user.sessionToken, ids[2], proven);
+            const db = getAuthDrizzleDb();
+            db.update(ssoProvider)
+                .set({ domainVerified: true })
+                .where(inArray(ssoProvider.domain, [proven, alsoProven]))
+                .run();
+            try {
+                const { ssoDomains } = await assertJson<{ ssoDomains: string[] }>(
+                    await ctx.app.handle(new Request('http://localhost/p/config')),
+                );
+                expect(ssoDomains.filter((domain) => domain.includes(run))).toEqual([proven, alsoProven]);
+                expect(ssoDomains).toEqual(ssoDomains.toSorted());
+            } finally {
+                for (const id of ids) db.delete(ssoProvider).where(eq(ssoProvider.providerId, id)).run();
             }
         });
 

@@ -1,17 +1,19 @@
-// What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with
-// its org role, teams, last activity, whether making it an admin needs a password and, for a plain member on a proven
-// sign-in provider's domain, its SSO state. allowSso marks such members so their first SSO sign-in links them.
+// What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with its
+// org role, teams, last activity, whether making it an admin needs a password and, for a plain member whose address can
+// sign in through a proven provider, its SSO state. allowSso marks such members so their first SSO sign-in links them.
 // getAllUsersUsage sizes each home from its folder and databases without booting it, a few at once, and caches the
 // result for a few minutes.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
+import { addressDomain, isSsoAddress } from '@workspace/lib/validation';
 import type { SQL } from 'drizzle-orm';
 import { eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
-import { member, session, ssoProvider, team, teamMember, user } from '../../../auth-schema';
+import { member, session, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { addressDomain, getServerConfig } from '../config/server-config';
+import { provenSsoDomains } from '../auth/sso';
+import { getServerConfig } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
@@ -131,15 +133,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         .from(session)
         .groupBy(session.userId)
         .all();
-    // Only a proven provider links an account or signs anyone in.
-    const provenDomains = new Set(
-        db
-            .select({ domain: ssoProvider.domain })
-            .from(ssoProvider)
-            .where(eq(ssoProvider.domainVerified, true))
-            .all()
-            .map((row) => row.domain),
-    );
+    const provenDomains = new Set(provenSsoDomains());
     const loginsByUser = Map.groupBy(getLogins(), (login) => login.userId);
     const roleByUser = new Map(members.map((m) => [m.userId, m.role]));
     const sessionByUser = new Map(lastSessions.map((s) => [s.userId, new Date(s.last * 1000)]));
@@ -150,7 +144,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
         const lastActiveAt = seen.length ? new Date(Math.max(...seen.map(Number))) : null;
         const logins = loginsByUser.get(u.id) ?? [];
         let sso: AdminUserRow['sso'];
-        if (role === 'member' && provenDomains.has(addressDomain(u.email))) {
+        if (role === 'member' && provenDomains.has(addressDomain(u.email)) && isSsoAddress(u.email)) {
             if (logins.some(isSsoLogin)) sso = 'linked';
             else sso = u.emailVerified ? 'allowed' : 'eligible';
         }

@@ -1,7 +1,8 @@
-// The sign-in page every app shows a visitor with no session: a member signs in with username and password, a guest
-// asks for a one-time code by email and types it in. Each form goes through its sign-in hook. A refusal of what was
-// typed shows under the field it is about, in the server's own words where it gave some; a rate limit, a server error
-// or no connection is the hook's toast.
+// The sign-in page every app shows a visitor with no session: a member signs in with username and password, or on a
+// server with a login system through their company account, and a guest asks for a one-time code by email and types it
+// in. Each form goes through its sign-in hook. A refusal of what was typed shows under the field it is about, in the
+// server's own words where it gave some; a rate limit, a server error or no connection is the hook's toast. A failed
+// sign-in through the login system comes back with a code, which the page shows in fixed words above the form.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from '@tanstack/react-router';
@@ -11,20 +12,25 @@ import {
     isRefusedAddress,
     isRefusedCode,
     isRefusedCredentials,
+    isRefusedSsoAddress,
     loadIntoSession,
+    ssoErrorMessage,
     useAuth,
     usePasswordSignIn,
     useRequestGuestCode,
+    useSsoSignIn,
     useVerifyGuestCode,
+    withoutSsoError,
 } from '@workspace/lib/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
-import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { FieldValues, UseFormReturn } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useDialogPending } from '../../../hooks/use-dialog-pending';
+import { Alert, AlertDescription } from '../../alert';
 import { Bar } from '../../braket/bar';
 import { Ket } from '../../braket/ket';
 import { Button } from '../../button';
@@ -33,6 +39,7 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { FormShell } from '../../form-shell';
 import { Input } from '../../input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '../../input-group';
+import { Separator } from '../../separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
 import { useApp } from '../app/layout-context';
 
@@ -45,13 +52,25 @@ const guestEmailSchema = z.object({
     email: z.string().refine(validateEmailAddress, FIELD_MESSAGES.invalidEmail),
 });
 
+const workEmailSchema = z.object({
+    email: z.string().trim().refine(validateEmailAddress, FIELD_MESSAGES.invalidEmail),
+});
+
 const guestCodeSchema = z.object({
     otp: z.string().min(6, 'Code must be 6 digits'),
 });
 
-export function LoginPage({ email: initialEmail }: { email?: string } = {}) {
+export function LoginPage({
+    email: initialEmail,
+    error,
+    sso = true,
+}: {
+    email?: string;
+    error?: string;
+    sso?: boolean;
+} = {}) {
     const { appName } = useApp();
-    const { isPending: isConfigPending } = usePublicConfig();
+    const { data: config, isPending: isConfigPending } = usePublicConfig();
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
     const demoMode = useDemoMode();
 
@@ -66,7 +85,12 @@ export function LoginPage({ email: initialEmail }: { email?: string } = {}) {
             );
         } else {
             formContent = (
-                <Tabs defaultValue={initialEmail ? 'guest' : 'signin'}>
+                <Tabs defaultValue={initialEmail && !error ? 'guest' : 'signin'}>
+                    {error && (
+                        <Alert variant="destructive" className="mb-6">
+                            <AlertDescription>{ssoErrorMessage(error)}</AlertDescription>
+                        </Alert>
+                    )}
                     <TabsList className="w-full mb-6">
                         <TabsTrigger
                             value="signin"
@@ -86,7 +110,7 @@ export function LoginPage({ email: initialEmail }: { email?: string } = {}) {
                         </TabsTrigger>
                     </TabsList>
                     <TabsContent value="signin">
-                        <PasswordLoginForm />
+                        <MemberSignIn ssoDomains={sso ? (config?.ssoDomains ?? []) : []} />
                     </TabsContent>
                     <TabsContent value="guest">
                         <GuestLoginForm initialEmail={initialEmail} />
@@ -129,6 +153,82 @@ function focusPanelField(event: MouseEvent<HTMLButtonElement>) {
     setTimeout(() => document.getElementById(panelId)?.querySelector('input')?.focus());
 }
 
+// The password form, and below it a way in through the company's login system on a server that has one. With one such
+// domain the button goes there at once; with several the login system is found by the work email.
+function MemberSignIn({ ssoDomains }: { ssoDomains: readonly string[] }) {
+    const ssoSignIn = useSsoSignIn();
+    const [askWorkEmail, setAskWorkEmail] = useState(false);
+
+    if (askWorkEmail) return <WorkEmailForm onBack={() => setAskWorkEmail(false)} />;
+    return (
+        <>
+            <PasswordLoginForm />
+            {ssoDomains.length > 0 && (
+                <>
+                    <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+                        <Separator className="flex-1" />
+                        or
+                        <Separator className="flex-1" />
+                    </div>
+                    <Button
+                        variant="outline"
+                        className="w-full"
+                        pending={ssoSignIn.isPending}
+                        onClick={() =>
+                            ssoDomains.length === 1
+                                ? ssoSignIn.mutate({ domain: ssoDomains[0] })
+                                : setAskWorkEmail(true)
+                        }
+                    >
+                        Sign in with your company account
+                    </Button>
+                </>
+            )}
+        </>
+    );
+}
+
+function WorkEmailForm({ onBack }: { onBack: () => void }) {
+    const form = useForm<z.infer<typeof workEmailSchema>>({
+        resolver: zodResolver(workEmailSchema),
+        defaultValues: { email: '' },
+    });
+
+    const signIn = useSsoSignIn();
+
+    const onSubmit = async ({ email }: z.infer<typeof workEmailSchema>) => {
+        try {
+            await signIn.mutateAsync({ email: email.toLowerCase() });
+        } catch (error) {
+            if (!isRefusedSsoAddress(error)) throw error;
+            form.setError('email', { message: getErrorMessage(error) }, { shouldFocus: true });
+        }
+    };
+
+    return (
+        <>
+            <SignInForm form={form} onSubmit={onSubmit} submitLabel="Continue">
+                <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>Work email</FormLabel>
+                            <FormControl>
+                                <Input type="email" placeholder="you@company.com" autoFocus {...field} />
+                            </FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )}
+                />
+            </SignInForm>
+            <Button variant="outline" className="mt-2 w-full" onClick={onBack}>
+                Back
+            </Button>
+        </>
+    );
+}
+
 function PasswordLoginForm() {
     const { isAuthenticated } = useAuth();
     const signIn = usePasswordSignIn();
@@ -143,17 +243,17 @@ function PasswordLoginForm() {
 
     const onSubmit = async ({ email, password }: z.infer<typeof loginFormSchema>) => {
         try {
-            await signIn.mutateAsync({ email: `${email.toLowerCase().split('@')[0]}@${loginDomain}`, password });
+            // A full address is a member on another domain, such as a login system's, who was given a password.
+            await signIn.mutateAsync({ email: memberAddress(email, loginDomain), password });
         } catch (error) {
             if (!isRefusedCredentials(error)) throw error;
             form.setError('password', { message: getErrorMessage(error) }, { shouldFocus: true });
         }
     };
 
+    // The route then goes on to the page that asked for sign-in.
     useEffect(() => {
-        if (isAuthenticated) {
-            router.invalidate();
-        }
+        if (isAuthenticated) router.invalidate();
     }, [isAuthenticated, router]);
 
     return (
@@ -168,9 +268,11 @@ function PasswordLoginForm() {
                             <FormControl>
                                 <InputGroupInput placeholder="username" autoFocus {...field} />
                             </FormControl>
-                            <InputGroupAddon align="inline-end">
-                                <InputGroupText>@{loginDomain}</InputGroupText>
-                            </InputGroupAddon>
+                            {!field.value.includes('@') && (
+                                <InputGroupAddon align="inline-end">
+                                    <InputGroupText>@{loginDomain}</InputGroupText>
+                                </InputGroupAddon>
+                            )}
                         </InputGroup>
                         <FormMessage />
                     </FormItem>
@@ -284,7 +386,7 @@ function GuestCodeForm({ email }: { email: string }) {
             form.setError('otp', { message: getErrorMessage(error) }, { shouldFocus: true });
             return;
         }
-        await loadIntoSession();
+        await loadIntoSession(withoutSsoError(window.location.href).href);
     };
 
     return (

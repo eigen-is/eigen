@@ -5,10 +5,12 @@ type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
 related: [account/change-password]
 order: 30
-updated: 2026-11-11
+updated: 2026-12-07
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still cannot sign in without that code.
+
+If you sign in only with your company account, Space doesn't show **Change password** or **Two-factor authentication**, because your company's login system handles both.
 
 ## Before you start
 

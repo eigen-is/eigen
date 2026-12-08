@@ -8,17 +8,24 @@ import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
 import { sso } from '@better-auth/sso';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthEndpoint } from 'better-auth/api';
+import {
+    APIError,
+    createAuthEndpoint,
+    createAuthMiddleware,
+    freshSessionMiddleware,
+    getSessionFromCtx,
+} from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
-import { getPublicApiUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
+import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -35,6 +42,7 @@ import { sendMail } from '../mailer/mailer';
 import { reconcileShares } from '../share';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
+import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { CREDENTIAL_PROVIDER_ID } from './credential-password';
@@ -65,30 +73,52 @@ const DEV_ORIGINS = [
     ...Array.from({ length: 15 }, (_, index) => `http://localhost:${3000 + index}`),
 ];
 
+// Where an SSO sign-in may send the person back: a page on one of this server's own origins, never the login system's.
+// The sign-in's state stores each as JSON, so each is bounded loosely enough for a deep link, and in a browser's
+// canonical form with no backslash, the one character JSON escapes that canonical form keeps in a query or a fragment.
+const SSO_RETURN_MAX_LENGTH = 8192;
+const ssoReturn = z
+    .string()
+    .max(SSO_RETURN_MAX_LENGTH)
+    .refine((address) => {
+        const page = URL.parse(address);
+        return page?.href === address && !address.includes('\\') && getTrustedOrigins().includes(page.origin);
+    });
+const ssoStartBody = z.object({
+    callbackURL: ssoReturn,
+    errorCallbackURL: ssoReturn,
+    newUserCallbackURL: ssoReturn.optional(),
+});
+
 // better-auth runs validateUserInfo and its user hooks only inside one of its endpoints, so a member is made in one.
 const eigenMembers = {
     id: 'eigen-members',
     endpoints: {
         createMember: createAuthEndpoint.serverOnly(
-            { method: 'POST', body: z.object({ name: z.string(), email: z.string(), password: z.string() }) },
+            {
+                method: 'POST',
+                body: z.object({ name: z.string(), email: z.string(), password: z.string().optional() }),
+            },
             async (ctx) => {
                 const { internalAdapter, password } = ctx.context;
-                const email = ctx.body.email.toLowerCase();
+                const { email } = ctx.body;
                 if (await internalAdapter.findUserByEmail(email)) {
                     throw new APIError('CONFLICT', { message: 'An account with this address already exists' });
                 }
                 // Hashed first, so nothing but the link runs between the user row and its password.
-                const hash = await password.hash(ctx.body.password);
+                const hash = ctx.body.password === undefined ? undefined : await password.hash(ctx.body.password);
                 // The generic names the columns better-auth's schema adds, which it returns but doesn't type.
                 const user = await internalAdapter.createUser<
                     Pick<typeof authSchema.user.$inferSelect, 'role' | 'twoFactorEnabled'>
                 >({ name: ctx.body.name, email }, { method: 'admin' });
-                await internalAdapter.linkAccount({
-                    providerId: CREDENTIAL_PROVIDER_ID,
-                    accountId: user.id,
-                    password: hash,
-                    userId: user.id,
-                });
+                if (hash !== undefined) {
+                    await internalAdapter.linkAccount({
+                        providerId: CREDENTIAL_PROVIDER_ID,
+                        accountId: user.id,
+                        password: hash,
+                        userId: user.id,
+                    });
+                }
                 return ctx.json({ user });
             },
         ),
@@ -125,16 +155,20 @@ export const auth = betterAuth({
         },
         user: {
             create: {
-                // A guest is made past this hook, so every account it sees is a member. A role address, such as
-                // postmaster, is for mail alone.
+                // A guest is made past this hook, so every account here is a member's. A refusal's code sends a first
+                // SSO sign-in back to the login page; without a code the plugin answers JSON.
                 before: async (user) => {
                     if (!isMemberDomainAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', {
                             message: "A member's address must be on this server's domain",
+                            code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
                     if (isRoleAddress(user.email)) {
-                        throw new APIError('BAD_REQUEST', { message: 'This address is reserved' });
+                        throw new APIError('BAD_REQUEST', {
+                            message: 'This address is reserved',
+                            code: SSO_REFUSALS.addressReserved,
+                        });
                     }
                     // A member starts without the SSO mark, whatever a sign-in provider says of the address.
                     return { data: { emailVerified: false } };
@@ -180,6 +214,18 @@ export const auth = betterAuth({
                 },
             },
         },
+    },
+    hooks: {
+        before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path === '/sign-in/sso' && !ssoStartBody.safeParse(ctx.body).success) {
+                throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
+            }
+            if (ctx.path !== '/api-key/create') return;
+            // An app password never expires, so an account without a password needs a session that signed in lately.
+            // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
+            const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
+            if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
+        }),
     },
     user: {
         validateUserInfo: validateSsoLogin,
@@ -278,6 +324,9 @@ export const auth = betterAuth({
     trustedOrigins: [...getTrustedOrigins(), ...getSsoPrivateOrigins()],
     appName: 'eigen',
     baseURL: AUTH_BASE_URL,
+    // Where an SSO failure goes when the sign-in names no page of its own, such as a callback whose state is lost. Its
+    // default, the API's own error page, sends a browser to the public site.
+    onAPIError: { errorURL: `${getPublicAppUrl('VITE_APP_SPACE_URL', 'http://localhost:3004/space')}/login` },
     // Each route would get around a rule Eigen keeps elsewhere, such as who holds a role or which ways in a password
     // reset ends, or is one Eigen does not use.
     disabledPaths: [
