@@ -24,6 +24,7 @@ let recent: DrivePath[] = [];
 g.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if (/\/recent(\?|$)/.test(url)) return Response.json(recent);
+    if (url.endsWith('/p/config')) return Response.json({ mailEnabled: true, mailDomain: 'example.com' });
     const sourceId = /\/path\/([^/]+)\/copy$/.exec(url)?.[1];
     if (!sourceId) return Response.json([]);
     copies.push({ sourceId, body: JSON.parse(String(init?.body)) });

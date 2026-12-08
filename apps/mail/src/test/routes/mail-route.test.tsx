@@ -100,7 +100,7 @@ mock.module('@workspace/lib/mail', () => ({
     useDeleteEmails: () => mutation,
     useSetEmailFlags: () => mutation,
 }));
-mock.module('@workspace/lib/public', () => ({ ...realPublic, useMailEnabled: () => true }));
+mock.module('@workspace/lib/public', () => ({ ...realPublic, useHasMailbox: () => true }));
 // The keyboard shortcuts are off, as by default, unless a test turns them on.
 const settings = { keyboardShortcuts: false };
 mock.module('@workspace/lib/space', () => ({

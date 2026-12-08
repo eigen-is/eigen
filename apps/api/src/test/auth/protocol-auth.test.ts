@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { APP_PASSWORD_LENGTH } from '../../lib/auth/auth';
+import { updateServerConfig } from '../../lib/config/server-config';
 import { basicAuth } from '../dav-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { app, createTestGuest, createTestUser, extractSessionToken, getTestContext, present } from '../setup';
@@ -266,6 +267,38 @@ describe('Protocol Auth', () => {
                 }),
             );
             expect(res.status).toBe(200);
+        });
+    });
+
+    // The mail server check serves IMAP and SMTP submission; the DAV servers sign in through authenticateBasic.
+    describe('a member whose address this server does not host', () => {
+        let jan: TestUser;
+
+        beforeAll(async () => {
+            const domain = `sso-${crypto.randomUUID()}.com`;
+            await updateServerConfig({ memberDomains: { [domain]: true } });
+            jan = await createTestUser(`jan@${domain}`, 'testpassword123', 'Jan Elsewhere');
+        });
+
+        test('is refused by the mail server check, even with the right password', async () => {
+            const res = await app.handle(
+                new Request('http://localhost/internal/auth/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: jan.email, password: 'testpassword123' }),
+                }),
+            );
+            expect(res.status).toBe(403);
+        });
+
+        test('still signs in over DAV', async () => {
+            const res = await app.handle(
+                new Request('http://localhost/dav/', {
+                    method: 'PROPFIND',
+                    headers: { Authorization: basicAuth(jan.email), Depth: '0' },
+                }),
+            );
+            expect(res.status).toBe(207);
         });
     });
 

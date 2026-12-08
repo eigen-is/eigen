@@ -1,9 +1,12 @@
 // Hooks over the public API, which answers before anyone signs in: the server's config and what it implies, such as
-// whether Mail is offered, and the landing page's waitlist signup.
+// whether the server hosts mail and whether the signed-in user has a mailbox there, and the landing page's waitlist
+// signup.
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { publicApi } from '@workspace/lib/api';
 import { apps, isMailApp } from '@workspace/lib/apps';
+import { useAuth } from '@workspace/lib/auth';
+import { isOnMailDomain } from '@workspace/lib/types/contact';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { publicKeys } from './keys';
@@ -20,11 +23,20 @@ export function usePublicConfig() {
     });
 }
 
-// The one read of the hosted-mail flag, which hides every Mail entry point on a server without the mail containers.
+// The one read of the hosted-mail flag, for what the whole server offers; useHasMailbox answers for one user.
 // On until the config lands, so the common deployment never flashes a missing Mail app.
 export function useMailEnabled(): boolean {
     const { data } = usePublicConfig();
     return data?.mailEnabled !== false;
+}
+
+// Whether the signed-in user has a mailbox here: hosted mail, and an address on its mail domain, which a member on a
+// sign-in provider's domain lacks. Yes until the config lands, as above; with nobody signed in it answers for the server.
+export function useHasMailbox(): boolean {
+    const { data: config } = usePublicConfig();
+    const { user } = useAuth();
+    if (!config) return true;
+    return config.mailEnabled && (!user || isOnMailDomain(user.email, config.mailDomain));
 }
 
 // A demo server serves a landing page prerendered as a demo, marked on its <html>, so the page's first render
@@ -40,10 +52,10 @@ export function useDemoMode(): boolean {
     return data?.demoMode ?? prerenderedDemo;
 }
 
-// The apps registry as this server offers it: without Mail when it hosts no mailboxes.
+// The apps registry as this server offers it to the signed-in user: without Mail when they have no mailbox here.
 export function useEnabledApps(): typeof apps {
-    const mailEnabled = useMailEnabled();
-    return apps.filter((app) => mailEnabled || !isMailApp(app));
+    const hasMailbox = useHasMailbox();
+    return apps.filter((app) => hasMailbox || !isMailApp(app));
 }
 
 // The name of the budget mail, contacts and calendar share, which leaves Mail out on a server without it.

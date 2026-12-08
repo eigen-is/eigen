@@ -30,8 +30,8 @@ import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib
 import { SSEventType } from '@workspace/lib/types/sse';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
-import { isDemo, isMailAppEnabled, isSpamFilterEnabled } from '../config/env';
-import { getMailDomain, isMemberDomainAddress } from '../config/server-config';
+import { isDemo, isSpamFilterEnabled } from '../config/env';
+import { getMailDomain, isHostedAddress, isMemberDomainAddress } from '../config/server-config';
 import { ApiError, isSafePathSegment, NOT_AN_EMAIL_FILE, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { renderAttachmentLinksText } from '../mailer/mail-template';
@@ -112,9 +112,9 @@ export class Mail {
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
         });
-        // Every user Home has a Mail, and with mail off it seeds and cleans nothing. Its folder watchers start
+        // Every user Home has a Mail, and without a mailbox here it seeds and cleans nothing. Its folder watchers start
         // only when somebody has the home open in a tab (watchFolders).
-        if (!isMailAppEnabled()) return;
+        if (!isHostedAddress(this.home.user.email)) return;
         if (isNew) {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
             if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true });
@@ -126,7 +126,7 @@ export class Mail {
     // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
     // blocks the event loop for longer the more the process already holds.
     public async watchFolders(): Promise<void> {
-        if (!isMailAppEnabled()) return;
+        if (!isHostedAddress(this.home.user.email)) return;
         await this.store.watch();
     }
 
@@ -148,7 +148,7 @@ export class Mail {
     }
 
     public search(opts: MailSearchOptions): EmailSummary[] {
-        if (!isMailAppEnabled()) return [];
+        if (!isHostedAddress(this.home.user.email)) return [];
         // The FTS mailbox filter matches the stored value exactly, so any caller casing is canonicalised first.
         const mailboxes = opts.mailboxes?.map(canonicalMailbox);
         return this.store.search({ ...opts, mailboxes });

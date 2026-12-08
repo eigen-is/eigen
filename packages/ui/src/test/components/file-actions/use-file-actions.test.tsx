@@ -19,7 +19,7 @@ mock.module('@workspace/lib/auth', () => ({
     useIsGuest: () => guest.is,
 }));
 const realPublic = await import('@workspace/lib/public');
-mock.module('@workspace/lib/public', () => ({ ...realPublic, useMailEnabled: () => mail.enabled }));
+mock.module('@workspace/lib/public', () => ({ ...realPublic, useHasMailbox: () => mail.enabled }));
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
@@ -66,7 +66,7 @@ test('a guest gets no import row, on either format', async () => {
     expect(await idsFor(message)).toEqual(['quick-look', 'download', 'save-to-drive']);
 });
 
-test('a server without hosted mail offers no Import to Mail, and keeps every other row', async () => {
+test('a user without a mailbox here gets no Import to Mail, and keeps every other row', async () => {
     guest.is = false;
     mail.enabled = false;
     expect(await idsFor(message)).toEqual(['quick-look', 'download', 'save-to-drive']);

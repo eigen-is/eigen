@@ -1,7 +1,7 @@
 // A person's row with its mail link, by the real lookup over a fake fetch. A stored own-domain address, such as one
 // left in a share, never has an account, so its row offers no address to mail: it would reach today's holder of the
 // mailbox. The same address held by the caller itself, such as a contact card's, keeps its link, as does an outside
-// address.
+// address. Only a viewer with a mailbox here gets a mail link at all.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Person } from '@workspace/lib/types/public';
 import type { UserItemProps } from '@workspace/ui/components/user/user-item';
@@ -32,6 +32,8 @@ beforeEach(() => {
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
+                if (String(input).endsWith('/p/config'))
+                    return Response.json({ mailEnabled: true, mailDomain: 'acme.com' });
                 if (!String(input).endsWith('/users/lookup')) return Response.json([]);
                 if (lookupHeld) return new Promise<Response>(() => {});
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body));
@@ -73,6 +75,15 @@ test("the same address on the caller's own contact card keeps its mail link", as
 
 test('a stored outside address keeps its mail link', async () => {
     expect((await row({ reference: OUTSIDER })).mailTo).toBe(OUTSIDER);
+});
+
+test("a viewer on a sign-in provider's domain has no mailbox here, so no address gets a mail link", async () => {
+    session.user.email = 'viewer@sso.example';
+    try {
+        expect((await row({ reference: OUTSIDER })).mailTo).toBeNull();
+    } finally {
+        session.user.email = 'viewer@acme.com';
+    }
 });
 
 test("an address shows the caller's name before the lookup answers, so a long list draws at once", async () => {

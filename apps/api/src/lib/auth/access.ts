@@ -1,10 +1,11 @@
-// The guards a route calls before it acts. requireSelf, requireAdmin, requireTeamAccess and the like throw
+// The guards a route calls before it acts. requireSelf, requireMailbox, requireTeamAccess and the like throw
 // a 403 ApiError when the caller may not do this. requireLocalhost admits only callers on a trusted network,
 // such as the mail containers that call the internal routes directly. clientIpKey is the one way to read
 // the real client IP behind Caddy, which the server's own rate limits key on.
 
 import { isAdminRole } from '@workspace/lib/types/admin';
 import { isMailAppEnabled } from '../config/env';
+import { isHostedAddress } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import type { User } from '../user';
 import { getMemberships, getOrgRole, isGuest } from '../user';
@@ -47,6 +48,11 @@ export function requireNonGuest(user: User): void {
 
 export function requireMailEnabled(): void {
     if (!isMailAppEnabled()) throw new ApiError(403, 'Mail is turned off on this server');
+}
+
+// A member on a sign-in provider's domain has an account here but no mailbox, and a guest has neither.
+export function requireMailbox(user: User): void {
+    if (isGuest(user) || !isHostedAddress(user.email)) throw new ApiError(403, 'This account has no mailbox here');
 }
 
 export async function requireTeamAccess(userId: string, teamId: string): Promise<'admin' | 'member'> {

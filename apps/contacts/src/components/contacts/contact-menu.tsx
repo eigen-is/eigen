@@ -7,7 +7,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { useStartChatWith } from '@workspace/lib/chat';
 import { useExportContacts } from '@workspace/lib/contacts';
 import { useOpenWriteEmailTo } from '@workspace/lib/mail';
-import { useMailEnabled, usePublicConfig } from '@workspace/lib/public';
+import { useHasMailbox, usePublicConfig } from '@workspace/lib/public';
 import type { AuthUser } from '@workspace/lib/types/auth';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
@@ -59,7 +59,7 @@ export function useContactMenu(): {
     dialogs: ReactNode;
 } {
     const openWriteEmailTo = useOpenWriteEmailTo();
-    const mailEnabled = useMailEnabled();
+    const hasMailbox = useHasMailbox();
     const mailDomain = usePublicConfig().data?.mailDomain;
     const startChatWith = useStartChatWith();
     const { exportContacts, isExporting } = useExportContacts();
@@ -80,7 +80,7 @@ export function useContactMenu(): {
             .map((contact) => ({ email: contactAddress(contact, mailDomain), name: contactFullName(contact) }))
             .filter((person) => person.email.length > 0);
         const canReach = reachable.length > 0;
-        const canMail = canReach && mailEnabled;
+        const canMail = canReach && hasMailbox;
         const canExport = !!showExport && contacts.length > 0;
 
         const labelIds = labels.map((label) => label.id);

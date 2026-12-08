@@ -10,7 +10,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { useCommandPalette, useOptionalCommandPalette } from '@workspace/lib/command-palette';
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import { useIsMobile, useIsTablet } from '@workspace/lib/media';
-import { useMailEnabled } from '@workspace/lib/public';
+import { useHasMailbox } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
 import type { CommandContext } from '@workspace/lib/types/command-palette';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
@@ -128,7 +128,7 @@ function PaletteRunnerInner() {
     const { selection, selectionActions, docSearch, docSearchSession, docCommentSearch } = useCommandPalette();
     const { theme, setTheme } = useTheme();
     const { openPreview } = usePreview();
-    const mailEnabled = useMailEnabled();
+    const hasMailbox = useHasMailbox();
     const [createDialog, setCreateDialog] = useState<CreateDialogKind>(null);
 
     // The palette hands out drive paths, and the preview takes subjects. It is memoized because
@@ -142,7 +142,7 @@ function PaletteRunnerInner() {
     const ctx = useMemo<CommandContext>(
         () => ({
             ownerId,
-            mailEnabled,
+            hasMailbox,
             selection,
             selectionActions,
             docSearch,
@@ -160,7 +160,7 @@ function PaletteRunnerInner() {
         }),
         [
             ownerId,
-            mailEnabled,
+            hasMailbox,
             selection,
             selectionActions,
             docSearch,

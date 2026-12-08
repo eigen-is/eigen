@@ -22,7 +22,7 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/drive', () => ({ ...realDrive, useMounts: () => none }));
 mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => none }));
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => none }));
-mock.module('@workspace/lib/public', () => ({ ...realPublic, useMailEnabled: () => false }));
+mock.module('@workspace/lib/public', () => ({ ...realPublic, useHasMailbox: () => false }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);

@@ -11,6 +11,6 @@ export const navCommands: Command[] = apps.map((app) => ({
     keywords: [app.description.toLowerCase()],
     icon: app.icon,
     baseRank: BASE_RANKS.NAV_APP,
-    availability: isMailApp(app) ? (ctx) => ctx.mailEnabled : undefined,
+    availability: isMailApp(app) ? (ctx) => ctx.hasMailbox : undefined,
     run: (ctx) => ctx.navigate(app.href),
 }));
