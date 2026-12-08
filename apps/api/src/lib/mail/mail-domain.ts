@@ -80,6 +80,10 @@ export class Mail {
         private readonly store: MaildirStore,
     ) {}
 
+    private get hasMailbox(): boolean {
+        return isHostedAddress(this.home.user.email);
+    }
+
     public async init(): Promise<void> {
         const isNew = await this.store.init({
             received: (email, isNewMessage) => {
@@ -112,9 +116,8 @@ export class Mail {
                 if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
             },
         });
-        // Every user Home has a Mail, and without a mailbox here it seeds and cleans nothing. Its folder watchers start
-        // only when somebody has the home open in a tab (watchFolders).
-        if (!isHostedAddress(this.home.user.email)) return;
+        // The folder watchers start only when somebody has the home open in a tab.
+        if (!this.hasMailbox) return;
         if (isNew) {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
             if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true });
@@ -126,7 +129,7 @@ export class Mail {
     // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
     // blocks the event loop for longer the more the process already holds.
     public async watchFolders(): Promise<void> {
-        if (!isHostedAddress(this.home.user.email)) return;
+        if (!this.hasMailbox) return;
         await this.store.watch();
     }
 
@@ -148,7 +151,7 @@ export class Mail {
     }
 
     public search(opts: MailSearchOptions): EmailSummary[] {
-        if (!isHostedAddress(this.home.user.email)) return [];
+        if (!this.hasMailbox) return [];
         // The FTS mailbox filter matches the stored value exactly, so any caller casing is canonicalised first.
         const mailboxes = opts.mailboxes?.map(canonicalMailbox);
         return this.store.search({ ...opts, mailboxes });
@@ -162,7 +165,7 @@ export class Mail {
 
     // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry.
     public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
-        if (!isHostedAddress(this.home.user.email)) throw new ApiError(404, 'This account has no mailbox here');
+        if (!this.hasMailbox) throw new ApiError(404, 'This account has no mailbox here');
         let parsed: ParsedMail | undefined;
         try {
             parsed = parseMail(message);
