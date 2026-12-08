@@ -59,7 +59,7 @@ export class Mount {
     public readonly id: string;
     public readonly ownerId: string;
     public readonly config: MountConfig;
-    public storage: StorageBackend;
+    public readonly storage: StorageBackend;
     public readonly db: BunSQLiteDatabase<typeof schema>;
     public readonly history: FileHistory;
 

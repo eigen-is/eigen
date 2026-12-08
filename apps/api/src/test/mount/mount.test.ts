@@ -28,7 +28,7 @@ import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
 import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versioning/snapshot';
 import { parseSnapshotTimestamp } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
-import { createGetLocalDatabase, FaultStorage } from '../fault-storage-helpers';
+import { createGetLocalDatabase, FaultStorage, openMountMetadata } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
 
@@ -193,10 +193,14 @@ describe('replaceContainerDataDb', () => {
 describe('Mount (local-key storage)', () => {
     let mount: Mount;
     let rootId: string;
+    // Passes every call through until a test parks its writes.
+    let fault: FaultStorage;
 
     beforeAll(async () => {
         const config = createTestMountConfig('test-local-key', 'local-key');
-        mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+        fault = new FaultStorage(new LocalStorage(join(TEST_DIR, 'mounts', config.id)));
+        const db = await openMountMetadata(createGetLocalDatabase(TEST_DIR), config.id);
+        mount = new Mount(OWNER_ID, TEST_DIR, config, db, fault);
         await mount.init();
         const root = await mount.getRootFolder();
         expect(root).not.toBeNull();
@@ -390,9 +394,7 @@ describe('Mount (local-key storage)', () => {
     test('an overwrite whose folder is trashed mid-upload records the new bytes, then refuses', async () => {
         const folderId = await mount.createFolder(rootId, 'TrashedMidUpload');
         const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
-        const fault = new FaultStorage(mount.storage);
         fault.parkWrites = true;
-        mount.storage = fault;
         try {
             const write = overwriteFile(mount, fileId, Buffer.from('newer'));
             await fault.waitForParked(() => true);
@@ -400,7 +402,7 @@ describe('Mount (local-key storage)', () => {
             await fault.releaseOldestParked();
             await expect(write).rejects.toMatchObject({ status: 404, message: 'File is in trash' });
         } finally {
-            mount.storage = fault.inner;
+            fault.parkWrites = false;
         }
         expect(await (await mount.readFile(fileId))!.text()).toBe('newer');
         expect(await mount.getPath(fileId)).toMatchObject({ size: 5, hash: sha256('newer') });
