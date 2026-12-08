@@ -12,6 +12,7 @@ import { copyThumbnail } from '../shared/thumbnails';
 import { isMissingObjectCause, writeTempWithHash } from '../storage';
 import type { User } from '../user';
 import { isVersionsFolder } from '../versioning/versions-folder';
+import { flushContainerDb } from './document-db';
 import type { Mount } from './mount';
 
 // A source path with the paths below it that a copy writes, as they were when the copy began.
@@ -37,7 +38,7 @@ export async function listCopy(mount: Mount, src: DrivePath): Promise<CopyTree> 
     if (!isContainerType(src.type)) return { path: src, children: [] };
     const isEigenDoc = src.type !== DRIVE_TYPE_FOLDER;
     // A document's open databases are written to storage first, so the copy gets its latest edits.
-    if (isEigenDoc) await mount.flushContainerDb(src.id);
+    if (isEigenDoc) await flushContainerDb(mount, src.id);
     const children: CopyTree[] = [];
     for (const child of await mount.listFolder(src.id)) {
         if (isEigenDoc && isVersionsFolder(child)) continue;

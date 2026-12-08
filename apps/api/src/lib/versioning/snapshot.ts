@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { ApiError, storageGone } from '../core';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
-import { closeInSlot, withDocumentDb } from '../mount/document-db';
+import { closeInSlot, flushContainerDb, withDocumentDb } from '../mount/document-db';
 import { isViableRecoveryTemp } from '../mount/helpers';
 import type { Mount } from '../mount/mount';
 import { markContainerContentDirty } from '../mount/search-index';
@@ -34,7 +34,7 @@ export async function snapshotContainerDataDb(
 ): Promise<DrivePath> {
     return mount.withPathLock(containerId, async () => {
         // Brings data.db's stored object, row and search index up to this version now, not at the next tick.
-        await mount.flushContainerDb(containerId);
+        await flushContainerDb(mount, containerId);
         return takeSnapshot(mount, containerId, policy, 'open-handle-first');
     });
 }

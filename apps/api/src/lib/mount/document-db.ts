@@ -9,6 +9,7 @@ import { settlesWithin } from '../../utils/timing';
 import type { DatabaseConfig, SchemaType, SyncCallbacks } from '../core';
 import { ApiError, ManagedDatabase } from '../core';
 import { trySnapshotContainerDataDb } from '../versioning/snapshot';
+import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from './container-dbs';
 import { isViableRecoveryTemp } from './helpers';
 import type { Mount } from './mount';
 import { markContainerContentDirty } from './search-index';
@@ -60,6 +61,17 @@ export async function createDatabase<S extends SchemaType>(
         if (slot.holders === 0) armIdleClose(mount, pathId, slot);
         return db;
     });
+}
+
+// So a byte copy of the container's storage holds the pending writes of its open databases.
+export async function flushContainerDb(mount: Mount, containerId: string): Promise<void> {
+    for (const name of [CONTAINER_DATA_DB, CONTAINER_COMMENTS_DB]) {
+        const database = await mount.getChildByName(containerId, name);
+        if (!database) continue;
+        await withDocumentDb(mount, database.id, async (slot) => {
+            await slot.db?.flush();
+        });
+    }
 }
 
 // Runs fn with the database open, until IDLE_CLOSE_MS after the last holder lets go. A close waits for fn, maybe under

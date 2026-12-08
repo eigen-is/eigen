@@ -15,7 +15,6 @@ import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
-import { RWLock } from '../../utils/rw-lock';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { DatabaseConfig, Tx as DatabaseTx, ManagedDatabase, SchemaType } from '../core';
@@ -25,7 +24,6 @@ import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
 import { readStorageFile } from '../storage';
 import type { User } from '../user';
-import { CONTAINER_COMMENTS_DB, CONTAINER_DATA_DB } from './container-dbs';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
 import type { Copied, CopyTree, DiscardCopy } from './copy';
@@ -44,7 +42,9 @@ import {
     renameThenWriteRow,
     rethrowPathWriteError,
 } from './helpers';
-import { buildStorageKey, foldName, MAX_FOLDER_DEPTH, validateName } from './names';
+import type { FolderLocks } from './locks';
+import { folderLocks } from './locks';
+import { buildStorageKey, MAX_FOLDER_DEPTH, validateName } from './names';
 import type * as schema from './schema';
 import { oldSheets, paths } from './schema';
 import * as searchIndex from './search-index';
@@ -59,12 +59,6 @@ type LocalDatabaseGetter = <S extends SchemaType>(
 ) => Promise<ManagedDatabase<S>>;
 
 type Tx = DatabaseTx<typeof schema>;
-
-type FolderLocks = { paths: Map<string, Promise<void>>; tree: RWLock };
-
-// Keyed by the mount's folder, so every Mount of one folder, such as a backup's or a rebuilt one, waits on the
-// same locks. An entry is small and stays for the process.
-const folderLocks = new Map<string, FolderLocks>();
 
 export class Mount {
     public readonly id: string;
@@ -96,10 +90,7 @@ export class Mount {
     // Holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves,
     // such as a backup's read of a disabled mount, has none.
     private readonly holdHome?: () => () => void;
-    // One map holds two kinds of lock key: a path id, and a folder id with a folded name for a create. Ids are
-    // UUIDs, so the kinds never collide.
-    private readonly pathLocks: Map<string, Promise<void>>;
-    private readonly treeLock: RWLock;
+    private readonly locks: FolderLocks;
     private readonly background = new Set<Promise<void>>();
 
     public constructor(
@@ -114,7 +105,7 @@ export class Mount {
         this.id = config.id;
         this.config = config;
         this.baseDir = path.join(baseDir, PATHS.DRIVE.ROOT, config.id);
-        ({ paths: this.pathLocks, tree: this.treeLock } = locksFor(this.baseDir));
+        this.locks = folderLocks(this.baseDir);
         this.getLocalDatabase = getLocalDatabase;
         this.extractContent = extractContent;
         this.holdHome = holdHome;
@@ -832,7 +823,7 @@ export class Mount {
     // and its staged copy are canceled first, so a PUT in flight can't bring back the object this deletes.
     private async removeObject(pathId: string, storageKey: string): Promise<void> {
         await deleteThumbnail(this.thumbsDir, pathId);
-        if (this.uploadQueue) await this.uploadQueue.cancel(storageKey);
+        await this.uploadQueue?.cancel(storageKey);
         if (!(await this.storage.delete(storageKey))) {
             console.warn(`[Mount] deleted ${pathId}, but its object ${storageKey} stays behind`);
         }
@@ -1006,39 +997,25 @@ export class Mount {
     // ---- Locks ----
 
     public async withPathLock<T>(pathId: string, fn: () => Promise<T>): Promise<T> {
-        while (this.pathLocks.has(pathId)) {
-            await this.pathLocks.get(pathId);
-        }
-        const { promise, resolve } = Promise.withResolvers<void>();
-        this.pathLocks.set(pathId, promise);
-        try {
-            return await fn();
-        } finally {
-            this.pathLocks.delete(pathId);
-            resolve();
-        }
+        return this.locks.withPath(pathId, fn);
     }
 
-    // Null at once when the lock is held. On a free lock withPathLock takes it before its first await, so nothing
-    // can slip in between.
     public async tryWithPathLock<T>(pathId: string, fn: () => Promise<T>): Promise<T | null> {
-        if (this.pathLocks.has(pathId)) return null;
-        return this.withPathLock(pathId, fn);
+        return this.locks.tryWithPath(pathId, fn);
     }
 
-    // A holder never takes the tree lock again: a shared lock inside a shared one deadlocks once an exclusive waits.
+    // Only a name path moves under a write, so off `local` the tree lock is no lock. A holder never takes it again: a
+    // shared lock inside a shared one deadlocks once an exclusive waits.
     public async withTreeShared<T>(fn: () => Promise<T>): Promise<T> {
-        return this.isPathBased ? this.treeLock.shared(fn) : fn();
+        return this.isPathBased ? this.locks.tree.shared(fn) : fn();
     }
 
     public async withTreeExclusive<T>(fn: () => Promise<T>): Promise<T> {
-        return this.isPathBased ? this.treeLock.exclusive(fn) : fn();
+        return this.isPathBased ? this.locks.tree.exclusive(fn) : fn();
     }
 
-    // On `local` two creates of one name would write one name path, so the name is locked, folded as the disk folds.
     private async withCreateLock<T>(parentId: string, name: string, fn: () => Promise<T>): Promise<T> {
-        if (!this.isPathBased) return fn();
-        return this.withPathLock(`${parentId}/${foldName(name)}`, () => this.withTreeShared(fn));
+        return this.isPathBased ? this.locks.withCreate(parentId, name, () => this.withTreeShared(fn)) : fn();
     }
 
     // ---- Document databases and versions ----
@@ -1069,15 +1046,8 @@ export class Mount {
         return documentDb.closeDatabase(this, pathId, opts);
     }
 
-    // So a byte copy of the container's storage holds the pending writes of its open databases.
     public async flushContainerDb(containerId: string): Promise<void> {
-        for (const name of [CONTAINER_DATA_DB, CONTAINER_COMMENTS_DB]) {
-            const database = await this.getChildByName(containerId, name);
-            if (!database) continue;
-            await documentDb.withDocumentDb(this, database.id, async (slot) => {
-                await slot.db?.flush();
-            });
-        }
+        return documentDb.flushContainerDb(this, containerId);
     }
 
     // ---- Content index and search ----
@@ -1096,10 +1066,4 @@ export class Mount {
     public async getFileTotals(): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
         return sizes.getFileTotals(this);
     }
-}
-
-function locksFor(folder: string): FolderLocks {
-    const locks = folderLocks.get(folder) ?? { paths: new Map(), tree: new RWLock() };
-    folderLocks.set(folder, locks);
-    return locks;
 }
