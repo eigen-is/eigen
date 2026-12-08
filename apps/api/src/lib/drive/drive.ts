@@ -563,7 +563,7 @@ export class Drive {
         targetParentId: string,
         user: User,
     ): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, 'drive', (id) => this.movePath(mountId, id, targetParentId, user));
+        return eachPath(this, mountId, ids, 'live', (id) => this.movePath(mountId, id, targetParentId, user));
     }
 
     public async renamePath(mountId: string, pathId: string, newName: string, user: User): Promise<void> {
@@ -674,7 +674,7 @@ export class Drive {
     ): Promise<DriveCopyResult> {
         const source = this.getMount(mountId);
         const copies: DrivePath[] = [];
-        const { failed } = await eachPath(this, mountId, ids, 'none', async (id) => {
+        const { failed } = await eachPath(this, mountId, ids, false, async (id) => {
             const check = await checkOf?.(id);
             const src = await source.getActivePath(id);
             copies.push(await to.drive.receiveCopy(to.mountId, to.parentId, source, src, user, check));
@@ -818,7 +818,7 @@ export class Drive {
     }
 
     public async deletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, 'drive', (id) => this.deletePath(mountId, id, user));
+        return eachPath(this, mountId, ids, 'live', (id) => this.deletePath(mountId, id, user));
     }
 
     // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it.
@@ -850,7 +850,7 @@ export class Drive {
     }
 
     public async restorePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, 'trash', (id) => this.restorePath(mountId, id, user));
+        return eachPath(this, mountId, ids, 'trashed', (id) => this.restorePath(mountId, id, user));
     }
 
     public async listTrash(mountId: string): Promise<DrivePath[]> {
@@ -866,7 +866,7 @@ export class Drive {
     }
 
     public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, 'trash', (id) => this.permanentlyDelete(mountId, id, user));
+        return eachPath(this, mountId, ids, 'trashed', (id) => this.permanentlyDelete(mountId, id, user));
     }
 
     // The list can hold items that left the trash meanwhile, through a folder's delete or a restore that won an item's

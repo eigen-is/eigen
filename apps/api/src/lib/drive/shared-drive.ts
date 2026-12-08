@@ -285,7 +285,7 @@ export class SharedDrive {
     }
 
     public async movePaths(mountId: string, ids: readonly string[], targetParentId: string): Promise<BulkResult> {
-        return eachPath(this.drive, mountId, ids, 'drive', async (id) => {
+        return eachPath(this.drive, mountId, ids, 'live', async (id) => {
             await this.requireMove(mountId, id, targetParentId);
             await this.drive.movePath(mountId, id, targetParentId, this.user);
         });
@@ -397,7 +397,7 @@ export class SharedDrive {
     }
 
     public async deletePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {
-        return eachPath(this.drive, mountId, ids, 'drive', (id) => this.deletePath(mountId, id));
+        return eachPath(this.drive, mountId, ids, 'live', (id) => this.deletePath(mountId, id));
     }
 
     public async restorePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {
