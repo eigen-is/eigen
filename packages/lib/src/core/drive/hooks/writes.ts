@@ -9,7 +9,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { driveApi, getDriveAppUrl, openDocument } from '@workspace/lib/api';
 import { MAX_BULK_PATH_IDS } from '@workspace/lib/constants/mount';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
+import type { DriveCopyResult, DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveCopyDestination } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
@@ -109,13 +109,12 @@ export class PartialBatchError extends Error {
     }
 }
 
-// Sends a batch to a bulk route, one call per drive in turns of MAX_BULK_PATH_IDS, the drives at once, and refreshes
-// what went through before it reports the rest. When nothing went through, the server's own error says best what
-// went wrong, and a retry sends everything again.
+// One bulk call per drive in turns of MAX_BULK_PATH_IDS, the drives at once. When nothing went through, the server's
+// own error says best what went wrong, and a retry sends everything again.
 export async function sendByDrive(
     verb: string,
     items: readonly DrivePath[],
-    send: (ids: string[], first: DrivePath) => Promise<BulkResult & { copies?: DrivePath[] }>,
+    send: (ids: string[], first: DrivePath) => Promise<BulkResult | DriveCopyResult>,
     refresh: (succeeded: readonly DrivePath[]) => void,
     groupOf: (item: DrivePath) => string = (item) => `${item.ownerId}/${item.mountId}`,
 ): Promise<DrivePath[]> {
@@ -126,13 +125,20 @@ export async function sendByDrive(
             for (let i = 0; i < group.length; i += MAX_BULK_PATH_IDS) {
                 const turn = group.slice(i, i + MAX_BULK_PATH_IDS);
                 try {
-                    const { failed, copies } = await send(
+                    const result = await send(
                         turn.map(({ id }) => id),
                         turn[0],
                     );
-                    const refusals = new Map(failed.map(({ id, message }) => [id, new BulkRefusalError(message)]));
-                    for (const item of turn) if (refusals.has(item.id)) errors.set(item, refusals.get(item.id));
-                    succeeded.push(...(copies ?? turn.filter((item) => !refusals.has(item.id))));
+                    const refusals = new Map(
+                        result.failed.map(({ id, message }) => [id, new BulkRefusalError(message)]),
+                    );
+                    for (const item of turn) {
+                        const refusal = refusals.get(item.id);
+                        if (refusal) errors.set(item, refusal);
+                    }
+                    succeeded.push(
+                        ...('copies' in result ? result.copies : turn.filter((item) => !refusals.has(item.id))),
+                    );
                 } catch (error) {
                     for (const item of turn) errors.set(item, error);
                 }
