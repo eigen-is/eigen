@@ -2,7 +2,7 @@
 
 This proposal offers Stalwart, a mail server that speaks JMAP, as an opt-in replacement for Eigen's Postfix and Dovecot mail stack, behind the same mail routes.
 
-**Status:** not built. `MaildirStore` is the only store, with no interface until a second one lands. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row and notes the proposal's own advice: don't build it until a user asks for JMAP. The cheaper route to its spam and DMARC wins is [PROPOSAL_RSPAMD.md](PROPOSAL_RSPAMD.md).
+**Status:** not built. `MaildirStore` is the only store, with no interface until a second one lands. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row and notes the proposal's own advice: don't build it until a user asks for JMAP. The cheaper route to its spam and DMARC wins is rspamd ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)).
 
 > **TLDR**: Add Stalwart Mail Server as an **opt-in alternative** to Eigen's current
 > Maildir+Dovecot+Postfix stack. Eigen's BE keeps the same `/mail/*` HTTP routes; behind them, a

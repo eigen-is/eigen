@@ -150,7 +150,7 @@ The seams where this can go wrong:
 - **The listener.** It decides who gets a team's mail and, in phase 2, who may send as it. It answers on the internal network only. A listener that is down defers mail; Postfix retries.
 - **Cross-home relay.** Postfix delivers to each member in its own call, so with Homes on several processes each delivery reaches one Home, and Postfix's retry covers a crash ([SCALABILITY.md](../SCALABILITY.md)).
 - **Persisted formats.** One new table in `users3.db`. New team events with outside guests store the team address as organizer in their iCal data; no schema changes in `calendar.db` or `mail.db`.
-- **Spam.** An open address multiplies each spam message by the team's size. Members-only by default limits it, and [PROPOSAL_RSPAMD.md](PROPOSAL_RSPAMD.md) is the filter.
+- **Spam.** An open address multiplies each spam message by the team's size. Members-only by default limits it, and rspamd is the filter ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)).
 
 ## Testing
 
