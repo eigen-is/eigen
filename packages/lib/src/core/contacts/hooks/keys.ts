@@ -39,8 +39,9 @@ export function invalidateLabelCreated(queryClient: QueryClient, ownerId: string
     queryClient.invalidateQueries({ queryKey: labelKeys.lists(ownerId) });
 }
 
-// A rename or a delete changes what every member card shows, so the contact list goes with the label list.
+// A rename or a delete rewrites every member card, so the cards refetch too, through the held debounce: at once, the
+// list would bring back the rows a bulk delete still waiting for its answer took out.
 export function invalidateLabelChanged(queryClient: QueryClient, ownerId: string): void {
     queryClient.invalidateQueries({ queryKey: labelKeys.lists(ownerId) });
-    queryClient.invalidateQueries({ queryKey: contactKeys.lists(ownerId) });
+    invalidateContactsChanged(queryClient, ownerId);
 }
