@@ -140,6 +140,21 @@ describe('a container restored after an unclean shutdown', () => {
     });
 });
 
+describe('a container in the trash', () => {
+    test('takes no version back: the restore is a 404', async () => {
+        const t = user.sessionToken;
+        const chat = await drivePost(t, user.id, M, `folder/${rootId}/create/chat`, { fileName: 'Binned' });
+        await chatPost(t, user.id, M, `${chat.id}/messages`, { content: 'saved' });
+        const saved = await drive.saveVersion(M, chat.id);
+        await drive.deletePath(M, chat.id, owner);
+
+        await expect(drive.restoreContainer(M, chat.id, saved.name, owner)).rejects.toMatchObject({
+            status: 404,
+            message: 'File is in trash',
+        });
+    });
+});
+
 describe('a sheet version no book loads from', () => {
     test.each([
         ['a snapshot of the format before', JSON.stringify({ version: 2, computed: true, sheets: [] })],

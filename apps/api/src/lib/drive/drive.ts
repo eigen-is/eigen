@@ -1197,8 +1197,7 @@ export class Drive {
         user: User,
     ): Promise<void> {
         const mount = this.getMount(mountId);
-        const container = await mount.getPath(containerId);
-        if (!container) throw new ApiError(404, `Container ${containerId} not found`);
+        const container = await mount.getActivePath(containerId);
         await restoreContainer(this, mount, container, snapshotName);
         await this.recordFileEvent(mountId, containerId, user, {
             eventType: 'version-restored',
