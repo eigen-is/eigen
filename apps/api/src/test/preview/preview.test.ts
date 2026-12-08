@@ -932,18 +932,18 @@ describe('one generation per preview', () => {
         const { promise: firstDone, resolve: releaseSecond } = Promise.withResolvers<void>();
         const realReaddir = fsPromises.readdir;
         let listings = 0;
-        // The second request's listing waits until the first request has its preview.
+        // The request that lists the previews second waits there until the other has its preview. Either can list first,
+        // since each reads the cache before it lists.
         const readdir = spyOn(fsPromises, 'readdir').mockImplementation((async (dir: string) => {
-            listings += 1;
-            if (listings === 2) await firstDone;
+            if (dir === mount.previewsDir) listings += 1;
+            if (dir === mount.previewsDir && listings === 2) await firstDone;
             return realReaddir(dir);
         }) as typeof fsPromises.readdir);
         try {
-            const first = getTextPreview(mount, path, foreground);
-            const second = getTextPreview(mount, path, foreground);
-            expect((await first)?.value.body).toContain('late body');
+            const requests = [getTextPreview(mount, path, foreground), getTextPreview(mount, path, foreground)];
+            expect((await Promise.race(requests))?.value.body).toContain('late body');
             releaseSecond();
-            expect((await second)?.value.body).toContain('late body');
+            for (const served of await Promise.all(requests)) expect(served?.value.body).toContain('late body');
             expect(readBytes).toHaveBeenCalledTimes(1);
         } finally {
             readdir.mockRestore();
