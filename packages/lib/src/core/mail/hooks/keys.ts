@@ -8,13 +8,15 @@ import { hashKey } from '@tanstack/react-query';
 import { mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
-import { isEqual } from 'es-toolkit';
+import { isEqual, pick } from 'es-toolkit';
 import { BURST_MAX_WAIT_MS, debouncePerOwner } from '../../debounce-per-owner';
 import { invalidateSearchOwner, searchKeys } from '../../search';
 
 // Longer than the gaps inside a sync's burst of events and between the reads of someone opening one message after
 // another, so the reconcile waits for the end of either.
 const LIST_RECONCILE_QUIET_MS = 2000;
+
+const FLAGS = ['isRead', 'isFlagged', 'isDraft', 'isReplied'] as const satisfies readonly (keyof EmailFlags)[];
 
 export const emailKeys = {
     all: ['emails'] as const,
@@ -104,22 +106,23 @@ export function patchEmails(
     patch: EmailPatch,
 ): void {
     const named = new Set<unknown>(ids);
-    const patchRows = <T extends EmailSummary>(rows: T[]): T[] => {
-        if (!rows.some((e) => named.has(e.id))) return rows;
+    // Undefined when nothing in the rows changes.
+    const patchRows = <T extends EmailSummary>(rows: readonly T[]): T[] | undefined => {
+        if (!rows.some((e) => named.has(e.id))) return undefined;
         if (patch === 'remove') return rows.filter((e) => !named.has(e.id));
         const next = rows.map((e) => (named.has(e.id) ? withFlags(e, patch) : e));
-        return next.some((e, i) => e !== rows[i]) ? next : rows;
+        return next.some((e, i) => e !== rows[i]) ? next : undefined;
     };
     patchCached<InfiniteData<MailboxPage>>(queryClient, { queryKey: emailKeys.lists(ownerId) }, (data) => {
         const pages = data.pages.map((page) => {
             const emails = patchRows(page.emails);
-            return emails === page.emails ? page : { ...page, emails };
+            return emails ? { ...page, emails } : page;
         });
         return pages.every((page, i) => page === data.pages[i]) ? undefined : { ...data, pages };
     });
     patchCached<SearchResponse>(queryClient, { queryKey: searchKeys.owner(ownerId) }, (data) => {
         const mail = patchRows(data.mail);
-        return mail === data.mail ? undefined : { ...data, mail };
+        return mail && { ...data, mail };
     });
     if (patch !== 'remove') patchDetailFlags(queryClient, ownerId, ids, patch);
 }
@@ -136,8 +139,7 @@ export function upsertEmail(queryClient: QueryClient, ownerId: string, row: Emai
         if (hit < 0 || isEqual(data.mail[hit], row)) return undefined;
         return { ...data, mail: data.mail.with(hit, row) };
     });
-    const { isRead, isFlagged, isDraft, isReplied } = row;
-    patchDetailFlags(queryClient, ownerId, [row.id], { isRead, isFlagged, isDraft, isReplied });
+    patchDetailFlags(queryClient, ownerId, [row.id], pick(row, FLAGS));
 }
 
 function patchDetailFlags(
@@ -222,10 +224,5 @@ function detailsOf(ownerId: string, ids: readonly string[]) {
 
 function withFlags<T extends EmailSummary>(email: T, flags: Partial<EmailFlags>): T {
     const next = { ...email, ...flags };
-    const same =
-        next.isRead === email.isRead &&
-        next.isFlagged === email.isFlagged &&
-        next.isDraft === email.isDraft &&
-        next.isReplied === email.isReplied;
-    return same ? email : next;
+    return FLAGS.every((flag) => next[flag] === email[flag]) ? email : next;
 }

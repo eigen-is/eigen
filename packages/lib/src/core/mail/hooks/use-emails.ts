@@ -56,7 +56,7 @@ export function useEmail(messageId: string | undefined) {
     const ownerId = user?.id ?? '';
 
     return useQuery({
-        queryKey: emailKeys.detail(ownerId, messageId || ''),
+        queryKey: emailKeys.detail(ownerId, messageId ?? ''),
         queryFn: messageId ? () => fetchEmail(ownerId, messageId) : skipToken,
         enabled: !!ownerId,
         staleTime: Infinity,
@@ -84,10 +84,8 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
     };
 }
 
-// A move, a delete for good and a flag change each take any number of messages in one request, and each patches the
-// cached messages before it sends. Once it is answered, a moved message's open copy refetches and a deleted one's is
-// dropped. A change that failed, wholly or for some messages, reconciles every list with the server when the changes
-// go quiet, which brings those messages back, and one toast counts them.
+// A change that failed, wholly or for some messages, reconciles the lists once the changes go quiet, which brings those
+// messages back, and one toast counts them.
 export function useMoveEmails() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
