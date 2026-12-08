@@ -35,16 +35,14 @@ export async function validateSsoLogin(data: {
     if (!source.sso) return;
     const { providerId, profile } = source.sso;
     const provider = getAuthDrizzleDb().select().from(ssoProvider).where(eq(ssoProvider.providerId, providerId)).get();
-    // Eigen sets no claim mapping, so the plugin reads the email claim, taking the first text in a list.
-    const claimed = [profile?.['email']]
-        .flat()
-        .find((value): value is string => typeof value === 'string' && value !== '');
+    const claimed = profile?.['email'];
     const email = incoming.email ?? '';
     if (
-        !provider ||
+        !provider?.domainVerified ||
+        typeof claimed !== 'string' ||
         // better-auth lower-cases the address and a Kelvin sign becomes k, so the claim is checked as it was sent.
-        !isSsoAddress(claimed ?? '') ||
-        claimed?.toLowerCase() !== email ||
+        !isSsoAddress(claimed) ||
+        claimed.toLowerCase() !== email ||
         addressDomain(email) !== provider.domain
     ) {
         return {

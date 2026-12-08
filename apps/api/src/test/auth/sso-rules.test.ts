@@ -182,17 +182,51 @@ describe('the SSO login guards', () => {
         await registerProvider(ctx.alice.user.sessionToken, providerId, domain);
         // A guest from before the domain became a member domain.
         guest = await createGuestUser(`guest-${crypto.randomUUID()}@${domain}`);
+        setProven(true);
         await updateServerConfig({ memberDomains: { [domain]: true } });
     });
 
+    function setProven(domainVerified: boolean): void {
+        getAuthDrizzleDb()
+            .update(ssoProvider)
+            .set({ domainVerified })
+            .where(eq(ssoProvider.providerId, providerId))
+            .run();
+    }
+
     test('an address on the provider domain may create an account', async () => {
         expect(await validateSsoLogin(login('create-user', providerId, { email: `new@${domain}` }))).toBeUndefined();
+    });
+
+    // A removal marks the provider unproven first, so a sign-in at its last moment leaves nothing behind.
+    test('a provider that is no longer proven signs nobody in', async () => {
+        setProven(false);
+        try {
+            for (const action of ['create-user', 'sign-in', 'link-account'] as const) {
+                const result = await validateSsoLogin(login(action, providerId, { email: `new@${domain}` }));
+                expect({ action, error: result?.error }).toEqual({ action, error: 'address_not_allowed' });
+            }
+        } finally {
+            setProven(true);
+        }
     });
 
     test('an address off the provider domain, on a subdomain of it, or with a second @ is refused', async () => {
         for (const email of ['jan@other.org', `jan@sub.${domain}`, 'jan@test.eigen.is', `jan@other.org@${domain}`]) {
             const result = await validateSsoLogin(login('create-user', providerId, { email }));
             expect(result?.error).toBe('address_not_allowed');
+        }
+    });
+
+    test('an email claim that is no single text is refused', async () => {
+        const email = `new@${domain}`;
+        for (const claim of [[email], undefined, 42]) {
+            const signIn = login('create-user', providerId, { email });
+            const result = await validateSsoLogin({
+                ...signIn,
+                source: { ...signIn.source, sso: { providerId, profile: { email: claim } } },
+            });
+            expect({ claim, error: result?.error }).toEqual({ claim, error: 'address_not_allowed' });
         }
     });
 
