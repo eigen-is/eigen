@@ -127,7 +127,7 @@ function ContactsRoute() {
                 onClose={detail.close}
             >
                 <TeamMemberList
-                    members={activeTeam?.members || []}
+                    members={activeTeam?.members ?? []}
                     activeMemberRef={contactId}
                     searchQuery={searchQuery}
                     onRowClick={detail.open}
@@ -181,7 +181,7 @@ function ContactsRoute() {
                 <ConfirmDialog
                     open={deleteDialog.open}
                     onOpenChange={deleteDialog.setOpen}
-                    title="Delete contact"
+                    title={deleteTargets.length === 1 ? 'Delete contact' : `Delete ${deleteTargets.length} contacts`}
                     description={
                         deleteTargets.length > 1 ? (
                             `Are you sure you want to delete ${deleteTargets.length} contacts?`
