@@ -164,7 +164,7 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 | **App build** | `vite.shared.config.ts` | `createAppConfig()`, every app's Vite config; chunk groups name third-party packages only, since a workspace-package group drags its ui and lib imports into every page |
 | **Release** | `scripts/release.ts` | `bun run release` bumps the version and drafts the GitHub Release ([TESTING.md](TESTING.md#a-github-release-says-what-changed-in-a-few-lines)) |
 | **Release gate** | `docker/test-release.sh`, `.github/workflows/publish.yml` | Updates the previous release to the candidate images and back before they publish ([TESTING.md](TESTING.md#a-release-publishes-only-the-images-its-gates-tested)) |
-| **Docker harnesses** | `docker/test-*.sh`, `docker/probe-lib.sh` | Install Eigen in a scratch folder and probe the install, update and release path, apart from `bun run test` ([TESTING-DOCKER.md](TESTING-DOCKER.md)) |
+| **Docker harnesses** | `docker/test-*.sh`, `docker/probe-lib.sh`, `docker/soak/` | Install Eigen in a scratch folder and probe the install, update and release path, apart from `bun run test`; the soak is a Bun workspace that runs hours of simulated users ([TESTING-DOCKER.md](TESTING-DOCKER.md)) |
 
 ## Package boundaries
 
@@ -179,6 +179,8 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 `packages/formula` is the second leaf, by the same rules and for the same reason, with one npm package: numfmt, imported only under `src/format/`. It owns its own types. `sheet` imports its `/text`, `/format` and `/names` entries, and its root entry only under `src/engine/book/` and its tests, where the workbook holds the engine and reads its error values; the API imports `/format`, `/text` for the xlsx import's and export's formulas, and the root entry there for `FUNCTIONS`. lib imports only `/format`, and from `/text` only the constants its op validators, limits and grid size read (`MAX_STORED_LENGTH`, `MOST_TEXT`, `GRID_ROWS`, `GRID_COLUMNS`, `ERROR_LITERALS`, `LAST_SERIAL`) and `sheetNameKey`, by which its snapshot codec refuses two sheets a formula would read by one name. A biome rule enforces both for package imports; a relative path into another package's `src` is outside what it checks. So lib carries number display, and takes those seven names from the engine's text entry: a bundled page keeps only those, a server loads that entry ([FORMULA.md](FORMULA.md#it-is-a-leaf-that-computes-the-same-on-every-machine)).
 
 The API imports `sheet` only through `@workspace/sheet/engine`, the half with no DOM and no state, and that half's leaf `engine/a1-notation`. It loads its `Workbook` there (`loadBook`, through `readBook`), so the server reads a workbook with the editor's code. The entry points at TypeScript source, so a DOM or state import in the engine fails the API's type check ([SHEETS.md § The engine is the half the server imports](SHEETS.md#the-engine-is-the-half-the-server-imports)).
+
+The soak (`docker/soak/`) sits on top: it may import the API's route types (`@apps/api`), lib's React-free subpaths and sheet's engine, and nothing imports it, so no shipped code depends on a test harness.
 
 ### Backend imports of lib
 
