@@ -1,8 +1,8 @@
 // Every time one owner's Home reaches into another, it goes through this file. pushToHomes hands a message, such as an
 // access change or a notification, to other homes, and a failed delivery never fails its caller. getFromHomes asks many
-// homes one question, such as which paths a user watches there: the domain that owns the question keeps its handler, and
-// a home too slow to open is left out. Both open few homes at once. broadcastToHomes tells the open tabs of the homes
-// that are loaded, and loadedOwners names those homes. Today every call runs in this process. When homes live in
+// homes one question, such as which paths a user watches there: the domain that owns the question keeps its handler,
+// and a home too slow to open is left out. Both open few homes at once. broadcastToHomes tells the open tabs of the
+// homes that are loaded, and loadedOwners names those homes. Today every call runs in this process. When homes live in
 // several processes, only this file has to change.
 
 import type { Attendee, CalendarShare } from '@workspace/lib/types/calendar';
