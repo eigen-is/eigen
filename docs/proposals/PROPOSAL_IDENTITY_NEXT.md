@@ -15,12 +15,12 @@ Once a member is an id, an address is just a row that points to it. So a member 
 | recovery | anna@gmail.com | the person, with a mailed code | no | **never** |
 
 - **The primary stays where it is**: better-auth's `user.email`, which is unique and required. better-auth finds a sign-in by it. It is not copied into a second place, so there is one truth.
-- **Extra addresses go in one new table in `users3.db`**, `user_address`: `userId`, `address`, `kind` (`alias` or `recovery`), `verifiedBy` (`admin`, `sso:<providerId>` or `code`), `createdAt`.
-- **An alias is on a member domain**, like the primary. It is unique on the server and can never equal any `user.email`. The hooks in `auth.ts` check that in both directions.
-- **A recovery address is outside every member domain.**
-- **One function, `resolveAddress(address)`, is the border.** It looks at `user.email`, then at the alias rows. It never reads recovery rows. So a recovery address never gives access, and nobody can find out that anna@gmail.com belongs to an Eigen account.
+- **An alias is a row in `mail_address`**, the address table of [PROPOSAL_TEAM_ADDRESSES.md](PROPOSAL_TEAM_ADDRESSES.md#an-address-is-a-row-in-one-address-table), with `user_id` set where a team address sets `team_id`. One table means one place that says who owns an address, and Postfix already reads it. Aliases add a column for who proved the address (`admin` or `sso:<providerId>`).
+- **An alias is on a member domain**, like the primary. It is unique on the server and can never equal any `user.email` or team address, because every check goes through one function.
+- **That function is the border.** It answers who owns an address on a member domain: a `mail_address` row, a user's `user.email`, a role or a reserved name ([PROPOSAL_TEAM_ADDRESSES.md § One function says who owns an address](PROPOSAL_TEAM_ADDRESSES.md#one-function-says-who-owns-an-address)). Aliases are one more source for it, not a second function.
+- **A recovery address is outside every member domain, in its own table**, `recovery_address`: `userId`, `address`, `createdAt`. It never goes in `mail_address`, so the border never reads it. So a recovery address never gives access, and nobody can find out that anna@gmail.com belongs to an Eigen account.
 
-**How SSO fits.** The provider's `sub` binds the login to the id. The address the provider sends is one more address of that person. If the provider later sends a new address for the same `sub`, the new one becomes `user.email` and the old one becomes an alias row with `verifiedBy = sso:<providerId>`.
+**How SSO fits.** The provider's `sub` binds the login to the id. The address the provider sends is one more address of that person. If the provider later sends a new address for the same `sub`, the new one becomes `user.email` and the old one becomes an alias row proved by `sso:<providerId>`.
 
 **What it makes simple.** An address change is that same step, done by an admin. A domain move is that step for every account at once, after the new domain became a member domain. Nothing else is touched, because nothing else stores a member's address. (The four things that break on an address change are still to fix, [IDENTITY.md § An address cannot change](../IDENTITY.md#an-address-cannot-change), and mail delivery to an alias.)
 
@@ -29,7 +29,7 @@ Once a member is an id, an address is just a row that points to it. So a member 
 Today Eigen has no "forgot password". Only an admin or `./eigen reset-password` can reset (`resetUserPassword`).
 
 1. Anna opens her account settings and types anna@gmail.com. She must type her password again (and her 2FA code if she uses 2FA).
-2. Eigen mails a 6-digit code to anna@gmail.com. She types it. The address is stored with kind `recovery`.
+2. Eigen mails a 6-digit code to anna@gmail.com. She types it. The address is stored as her recovery address.
 3. Later she forgets her password. On the sign-in page she clicks "Forgot password?" and types her Eigen address.
 4. Eigen mails a reset link to anna@gmail.com. The page always answers the same: "If this account has a recovery address, we sent a mail."
 5. She sets a new password. As with every reset, she is signed out everywhere and her app passwords are revoked.
@@ -46,7 +46,7 @@ Security rules:
 - **Owner and admins:** a recovery address only when 2FA is on. The owner also always has `./eigen reset-password`.
 - **Not for** guests (no password) and SSO-only accounts (the provider resets). A server setting turns it off for everyone.
 
-It would need the owner's yes for: the `user_address` table, and new routes (add, confirm, remove, ask for a reset, do the reset).
+It would need the owner's yes for: the `recovery_address` table, and new routes (add, confirm, remove, ask for a reset, do the reset).
 
 ## "All open comments assigned to me"
 
