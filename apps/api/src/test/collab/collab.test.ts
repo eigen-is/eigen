@@ -206,6 +206,29 @@ describe('Collab', () => {
             }
         });
 
+        test('an update whose write check outlasts the document is dropped', async () => {
+            const home = await getHome(ctx.alice.user.id);
+            const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+            const sender = makeSpyConn();
+            const peer = makeSpyConn();
+            collab.subscribe(home.user, sender);
+            collab.subscribe(home.user, peer);
+            const { promise: checked, resolve: allow } = Promise.withResolvers<boolean>();
+
+            const edit = new Y.Doc();
+            edit.getMap('late-write').set('k', 'v');
+            const handled = collab.handleMessage(sender, syncUpdateMessage(edit), () => checked);
+            await home.drive.closeCollabDocument(aliceMountId, docId);
+            const sentAtClose = peer.sent.length;
+            allow(true);
+            await handled;
+
+            expect(collab.doc.getMap('late-write').get('k')).toBeUndefined();
+            expect(peer.sent.length).toBe(sentAtClose);
+            const reopened = await home.drive.getCollabDocument(aliceMountId, docId);
+            expect(reopened.doc.getMap('late-write').get('k')).toBeUndefined();
+        });
+
         test('closing a document while it reopens yields a fresh, usable instance', async () => {
             const home = await getHome(ctx.alice.user.id);
             const collab1 = await home.drive.getCollabDocument(aliceMountId, docId);

@@ -231,7 +231,9 @@ export class CollabDocument {
                 );
                 sendFrame(conn, answer);
             } else if (syncType === syncProtocol.messageYjsSyncStep2 || syncType === syncProtocol.messageYjsUpdate) {
-                if (await canWrite()) syncProtocol.readUpdate(decoder, this.doc, conn);
+                // A close during the check destroyed the Y.Doc.
+                if (!(await canWrite()) || this.closed) return;
+                syncProtocol.readUpdate(decoder, this.doc, conn);
             } else {
                 console.warn(`Unknown sync message type: ${syncType}`);
             }
