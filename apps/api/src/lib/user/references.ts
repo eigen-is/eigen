@@ -56,8 +56,7 @@ export async function resolveReferences(refs: readonly Reference[]): Promise<Map
     return new Map(resolved);
 }
 
-// Which of the given accounts stand behind any of the references now, as resolveReferences counts them. It reads the
-// teams of the given accounts, never a team's members, so a team as big as the org costs what the given accounts cost.
+// Which of the given accounts stand behind any of the references now, as resolveReferences counts them.
 export async function accountsAmong(refs: readonly Reference[], accountIds: readonly string[]): Promise<Set<string>> {
     const among = new Set(accountIds);
     const wanted = new Set<string>(refs);

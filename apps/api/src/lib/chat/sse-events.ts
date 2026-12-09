@@ -3,6 +3,7 @@
 // after a comment in the document is resolved.
 
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import { readerRefs } from '@workspace/lib/types/drive-access';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { DriveLike } from '../drive/get-drive';
@@ -27,10 +28,7 @@ export async function broadcastCommentIndexUpdated(
 ): Promise<void> {
     const readers = async () => {
         const all = members ?? (await drive.getEffectiveMembers(mountId, containerId));
-        return loadedReaders(
-            ownerId,
-            all.filter((member) => member.read).map((member) => member.ref),
-        );
+        return loadedReaders(ownerId, readerRefs(all));
     };
     await broadcastToOwnerAndMembers(ownerId, readers(), buildCommentIndexUpdatedEvent(ownerId, mountId, containerId));
 }
