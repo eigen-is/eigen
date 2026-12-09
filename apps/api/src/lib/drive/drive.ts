@@ -623,10 +623,8 @@ export class Drive {
         if (path.parentId === null) throw new ApiError(400, 'Cannot move or rename root folder');
         const oldParentId = path.parentId;
         const newParentId = to.parentId;
-        // A move or a rename changes nothing below the path, so the old and the new members share one read of it.
-        const sharedBelow = path.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         // Whoever could see the path through its old folders, or watches one, hears that it left.
-        const oldMembers = newParentId ? await this.membersToTellOf(mount, oldChain, sharedBelow) : [];
+        const oldMembers = newParentId ? await this.membersToTellOf(mount, oldChain) : [];
         // A file's type follows its name: a new extension with a known type gives the file that type. Bun answers
         // octet-stream for a name it doesn't know, and then the type stays.
         const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? Bun.file(to.name).type : UNKNOWN_TYPE;
@@ -642,7 +640,7 @@ export class Drive {
         }
         // Read after the write, as a move of a folder above it may have changed the chain meanwhile.
         const newChain = mount.getBreadcrumb(path.id);
-        const members = newChain.then((crumbs) => this.membersToTellOf(mount, crumbs, sharedBelow));
+        const members = newChain.then((crumbs) => this.membersToTellOf(mount, crumbs));
         if (newParentId) {
             this.emit(SSEventType.DRIVE_PATH_MOVED, updated, {
                 oldParentId,
@@ -1000,13 +998,9 @@ export class Drive {
 
     // A folder's change also reaches the sharees of the paths shared below it, as their Shared with me shows those
     // where they live. An unshared path in a user's home has only its owner, so it costs no account lookup.
-    public async membersToTellOf(
-        mount: Mount,
-        crumbs: readonly DrivePath[],
-        sharedBelow?: readonly DrivePath[],
-    ): Promise<EffectiveMember[]> {
+    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
         const path = crumbs.at(-1);
-        sharedBelow ??= path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
+        const sharedBelow = path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         const reached = [...crumbs, ...sharedBelow.filter((below) => !below.trashedAt)];
         const shared =
             parseOwnerId(this.owner.id).type === 'team' ||
