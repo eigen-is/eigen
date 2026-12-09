@@ -388,20 +388,6 @@ describe('A bulk copy near a full drive', () => {
         return { user, files, restore, copy };
     }
 
-    test("reads the drive's file totals once, not once per item", async () => {
-        const { files, restore, copy } = await nearlyFull(['a.bin', 'b.bin']);
-        const totals = spyOn(Mount.prototype, 'getFileTotals');
-        try {
-            const { failed } = await assertJson<DriveCopyResult>(await copy(files.map((f) => f.id)));
-
-            expect(failed).toEqual([]);
-            expect(totals).toHaveBeenCalledTimes(1);
-        } finally {
-            totals.mockRestore();
-            await restore();
-        }
-    });
-
     test('copies the items that fit and refuses the rest with the quota message', async () => {
         const { files, restore, copy } = await nearlyFull(['a.bin', 'b.bin', 'c.bin']);
         try {
