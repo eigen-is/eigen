@@ -29,7 +29,7 @@ A resource row holds the bytes a client wrote, `VALARM` details and unknown prop
 
 The `events` rows, `uid`, `etag` and `hasUnindexedRecurrence` are projected from the bytes each time a resource is written.
 
-Some facts no VCALENDAR can hold live only in the database: a calendar's name, color, visibility, default flag, `shares`, `ctag` and `syncGen`, the `resource_tombstones` a sync delta reports as removals, and the recipient-side `shared_calendars`. See `schema.ts` and [DATABASE.md](DATABASE.md). Because the events themselves live in these rows, the database runs synchronous FULL ([DATABASE.md § A database that holds the truth runs synchronous FULL](DATABASE.md#a-database-that-holds-the-truth-runs-synchronous-full)).
+Some facts no VCALENDAR can hold live only in the database: a calendar's name, color, visibility, default flag, `shares`, `ctag` and `syncGen`, the `resource_tombstones` a sync delta reports as removals, and the recipient-side `shared_calendars`. See `schema.ts` and [DATABASE.md](DATABASE.md). Because the events themselves live in these rows, the database runs synchronous FULL ([DATABASE.md § Every database names its durability class](DATABASE.md#every-database-names-its-durability-class)).
 
 ## One resource holds one series
 

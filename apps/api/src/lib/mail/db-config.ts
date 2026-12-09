@@ -19,6 +19,8 @@ export const MAIL_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'mail',
     currentVersion: 7,
     schema,
+    // NORMAL: an index of the Maildir files, which the next sync fills again.
+    synchronous: 'NORMAL',
     migrations: [
         {
             version: 1,

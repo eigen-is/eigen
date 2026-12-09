@@ -31,9 +31,8 @@ export type DatabaseConfig<S extends SchemaType> = {
         // Trigger a snapshot once at least this many writes have accumulated.
         writesPerSnapshot: number;
     };
-    // For a database that holds the truth rather than an index of it: a power loss must not lose an
-    // acknowledged write. Every other database keeps the default of the SQLite it runs on, which differs by platform.
-    synchronous?: 'FULL';
+    // FULL syncs every commit, for a database that holds the truth. NORMAL can lose its last commits to a power loss.
+    synchronous: 'NORMAL' | 'FULL';
 };
 
 // The transaction handle drizzle hands a `db.transaction(cb)` callback, for the schema of one database.
@@ -147,8 +146,10 @@ export class ManagedDatabase<S extends SchemaType> {
             // closing or reading the file fails the open at once.
             this.rawDb.run('PRAGMA busy_timeout = 5000;');
             this.rawDb.run('PRAGMA journal_mode = WAL;');
-            // Per connection, so it is re-applied on every open, not stored in the file.
-            if (this.config.synchronous === 'FULL') this.rawDb.run('PRAGMA synchronous = FULL;');
+            // Per connection, so it is re-applied on every open, not stored in the file. Always set, because the
+            // default in WAL mode differs between SQLite builds.
+            this.rawDb.run(`PRAGMA synchronous = ${this.config.synchronous};`);
+            this.rawDb.run('PRAGMA temp_store = MEMORY;');
             this.rawDb.run('PRAGMA foreign_keys = ON;');
             // onSync may copy the main file while commits go on, so only the sync's own checkpoint may write it.
             if (this.callbacks.onSync) this.rawDb.run('PRAGMA wal_autocheckpoint = 0;');
