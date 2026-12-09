@@ -7,7 +7,7 @@
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
-# still reaches the calendar with rspamd running.
+# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -1221,7 +1221,7 @@ header "Probe 26 — a DKIM-signed invitation from another domain reaches the ca
 # Normal signed mail, not a forgery test. The scratch install's Unbound serves a test domain and its key as local data,
 # the way the sender's DNS would, and rspamd, which resolves through Unbound, finds the signature good (R_DKIM_ALLOW).
 # OpenDKIM resolves keys itself, not through Unbound, so it reads the same key from a file (TestPublicKeys), which makes
-# it take every key from there; no probe comes after this one. The message must reach the Inbox with exactly
+# it take every key from there; no later probe reads a DKIM result. The message must reach the Inbox with exactly
 # one Authentication-Results, OpenDKIM's dkim=pass with our authserv-id, none from rspamd, and become an event in
 # Alice's calendar.
 if should_run 26; then
@@ -1310,6 +1310,47 @@ process.stdout.write(message.join("\r\n").replaceAll("\r\n", "\n"));
     fi
 else
     skip "probe 26 not selected"
+fi
+
+# doveadm_call <Authorization or empty> <commands>: doveadm's answer to eigen-api, the body, a space, the HTTP status.
+# curl sends no header whose value is empty.
+doveadm_call() {
+    dc exec -T -e AUTH="$1" -e COMMANDS="$2" eigen-api sh -c 'curl -s -w " %{http_code}" -H "Authorization: $AUTH" \
+        -H "Content-Type: application/json" -d "$COMMANDS" http://dovecot:8080/doveadm/v1' | tr -d '\r' || true
+}
+
+##############################################################################
+header "Probe 27 — doveadm's API answers only the key setup wrote, on no host port"
+##############################################################################
+# The API ends a person's IMAP sessions through it. The Docker network is not private, so the key is the only lock, and
+# it allows kick alone. A kick that finds no session ends with doveadm's exit code 68, which the API takes as success.
+if should_run 27; then
+    key=$(env_of DOVEADM_API_KEY)
+    right="X-Dovecot-API $(printf '%s' "$key" | base64 | tr -d '\n')"
+    kick="[[\"kick\",{\"mask\":\"nobody-$RUN@$MAIL_DOMAIN\"},\"t\"]]"
+    kicked=$(doveadm_call "$right" "$kick")
+    wrong=$(doveadm_call "X-Dovecot-API $(printf 'wrong-key' | base64 | tr -d '\n')" "$kick")
+    bare=$(doveadm_call '' "$kick")
+    basic=$(doveadm_call "Basic $(printf 'doveadm:anything' | base64 | tr -d '\n')" "$kick")
+    who=$(doveadm_call "$right" '[["who",{},"t"]]')
+    published=$(dc port dovecot 8080 2>/dev/null || true)
+    if [ -z "$key" ]; then
+        fail "setup wrote no DOVEADM_API_KEY to .env.production"
+    elif [ "${kicked##* }" != 200 ] || ! printf '%s' "$kicked" | grep -q '"exitCode":68'; then
+        fail "the right key's kick of nobody answered '$kicked', expected 200 with exit code 68"
+    elif [ "${wrong##* }" != 401 ] || [ "${bare##* }" != 401 ]; then
+        fail "a wrong key got '$wrong' and no key '$bare' from doveadm, expected 401"
+    elif [ "${basic##* }" != 401 ]; then
+        fail "Basic doveadm:anything got '$basic' from doveadm, expected 401"
+    elif ! printf '%s' "$who" | grep -q '"type":"unAuthorized"'; then
+        fail "who with the right key answered '$who', expected unAuthorized: the key allows more than kick"
+    elif printf '%s' "$published" | grep -q ':[1-9]'; then
+        fail "doveadm's port 8080 is published on the host: $published"
+    else
+        ok "doveadm kicks with DOVEADM_API_KEY (exit code 68 for no session), refuses a wrong key, none and Basic (401) and who with the key, and port 8080 is on no host port"
+    fi
+else
+    skip "probe 27 not selected"
 fi
 
 ##############################################################################
