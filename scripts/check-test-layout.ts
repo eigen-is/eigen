@@ -1,38 +1,21 @@
-// Enforce the test layout: every workspace keeps its tests in <workspace>/src/test/,
-// and every workspace that has tests can actually run them.
-//
-// The second check matters as much as the first — `bun --filter '*' test` silently skips
-// a workspace with no test script, so a test file there would never run and `bun run check`
-// would still pass. See docs/TESTING.md.
+// Checks the test layout for `bun run check`: every workspace keeps its tests in its src/test/ folder, and a
+// workspace with tests has a test script. Without one, `bun --filter '*' test` skips it silently, so its tests
+// would never run and the check would still pass.
 
 import { Glob } from 'bun';
-
-const WORKSPACE_GLOBS = ['apps/*', 'packages/*', 'docker/*'];
-
-const workspaces: string[] = [];
-for (const pattern of WORKSPACE_GLOBS) {
-    const [parent] = pattern.split('/');
-    for await (const entry of new Glob('*/package.json').scan(parent)) {
-        workspaces.push(`${parent}/${entry.replaceAll('\\', '/').split('/')[0]}`);
-    }
-}
-workspaces.sort();
+import { listWorkspaces } from './workspaces';
 
 const stray: string[] = [];
 const unrunnable: string[] = [];
 
-for (const workspace of workspaces) {
+for (const workspace of await listWorkspaces()) {
     let hasTests = false;
 
     for await (const entry of new Glob('**/*.test.{ts,tsx}').scan(workspace)) {
         const path = entry.replaceAll('\\', '/');
         if (path.startsWith('node_modules/')) continue;
-        if (path.startsWith('src/test/')) {
-            hasTests = true;
-            continue;
-        }
-        stray.push(`${workspace}/${path}`);
         hasTests = true;
+        if (!path.startsWith('src/test/')) stray.push(`${workspace}/${path}`);
     }
 
     if (!hasTests) continue;

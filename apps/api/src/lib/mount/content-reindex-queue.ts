@@ -7,6 +7,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { settlesWithin } from '../../utils/timing';
 import { ApiError } from '../core';
+import { BUSY_MESSAGE } from '../document/transform/runner';
 import type { Mount } from './mount';
 import {
     clearContentDirty,
@@ -115,8 +116,8 @@ export class ContentReindexQueue {
                     // A row trashed since the batch read has no live data.db. Its restore drains it again.
                     if ((await this.mount.getPath(path.id))?.trashedAt) continue;
                     // The index can always be built again, so one bad body only logs and never stops the loop.
-                    // An ApiError is a handled refusal, such as a busy server, and its stack says nothing.
-                    if (err instanceof ApiError) {
+                    // A busy runner refuses many extracts in a row, and its stack says nothing.
+                    if (err instanceof ApiError && err.status === 503 && err.message === BUSY_MESSAGE) {
                         console.warn(`[content-reindex] extract refused for ${path.id}: ${err.message}`);
                     } else {
                         console.error(`[content-reindex] extract failed for ${path.id}:`, err);

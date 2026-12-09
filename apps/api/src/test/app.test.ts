@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import { authedRequest, driveGet, driveUpload, getTestContext } from './setup';
@@ -47,8 +48,9 @@ describe('The rate limit', () => {
         const path = `/mail/${user.id}/mailboxes`;
         const from = (ip: string) => authedRequest(user.sessionToken, path, { headers: { 'X-Real-IP': ip } });
 
-        for (let sent = 0; sent < 1000; sent += 100) {
-            const batch = await Promise.all(Array.from({ length: 100 }, () => from('198.18.0.1')));
+        for (let sent = 0; sent < RATE_LIMIT_PER_MINUTE; sent += 100) {
+            const size = Math.min(100, RATE_LIMIT_PER_MINUTE - sent);
+            const batch = await Promise.all(Array.from({ length: size }, () => from('198.18.0.1')));
             expect(batch.every((res) => res.status === 200)).toBe(true);
         }
         expect((await from('198.18.0.1')).status).toBe(429);
