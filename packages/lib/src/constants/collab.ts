@@ -1,5 +1,6 @@
 // What the collab socket's two ends agree on: y-websocket's frame types, the close codes the server sends and the tab
-// acts on, and the one frame of its own. Spelled here because the API, every editor's hook and the soak read them.
+// acts on, and the one frame of its own. Spelled here because both ends read them, such as the API and the editors'
+// collab hook.
 
 // y-websocket's frame types: a sync message, then an awareness update.
 export const COLLAB_SYNC_MESSAGE = 0;

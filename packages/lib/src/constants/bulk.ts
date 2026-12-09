@@ -2,6 +2,7 @@
 // Mail, Contacts or Drive names at most this many ids, and the app sends a larger selection in turns of this many.
 
 export const MAX_BULK_IDS = 10_000;
-// The failure a Drive bulk reports for a path the server itself could not change, unlike a refusal such as a name
-// taken; the soak counts it as the server's fault.
+
+// The failure a Drive bulk reports for a path the server itself could not change, so a client can tell a server fault
+// from a refusal such as a name taken.
 export const BULK_CHANGE_FAILED = 'The item could not be changed';
