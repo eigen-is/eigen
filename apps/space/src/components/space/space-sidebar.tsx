@@ -1,5 +1,6 @@
-// Space's nav: the account's own pages first, such as Personal info and Preferences, then security for an account
-// with a password, Mail's settings for an account with a mailbox here, Admin for an admin, and the storage meter.
+// Space's nav: the account's own pages first, such as Personal info and Preferences, then security, whose password
+// pages show only for an account with a password, Mail's settings for an account with a mailbox here, Admin for an
+// admin, and the storage meter.
 
 import { useIsAdmin } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
@@ -10,6 +11,7 @@ import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/componen
 import {
     BookUser,
     KeySquare,
+    Laptop,
     LockKeyholeIcon,
     Mail,
     MonitorSmartphone,
@@ -61,24 +63,33 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 />
             </SidebarSection>
 
-            {hasPassword && (
-                <SidebarSection condensed={condensed}>
-                    <SidebarItem
-                        icon={<LockKeyholeIcon className="h-4 w-4" />}
-                        label="Change password"
-                        condensed={condensed}
-                        to="/security/password"
-                        params={{}}
-                    />
-                    <SidebarItem
-                        icon={<KeySquare className="h-4 w-4" />}
-                        label="Two-factor authentication"
-                        condensed={condensed}
-                        to="/security/2fa"
-                        params={{}}
-                    />
-                </SidebarSection>
-            )}
+            <SidebarSection condensed={condensed}>
+                {hasPassword && (
+                    <>
+                        <SidebarItem
+                            icon={<LockKeyholeIcon className="h-4 w-4" />}
+                            label="Change password"
+                            condensed={condensed}
+                            to="/security/password"
+                            params={{}}
+                        />
+                        <SidebarItem
+                            icon={<KeySquare className="h-4 w-4" />}
+                            label="Two-factor authentication"
+                            condensed={condensed}
+                            to="/security/2fa"
+                            params={{}}
+                        />
+                    </>
+                )}
+                <SidebarItem
+                    icon={<Laptop className="h-4 w-4" />}
+                    label="Signed-in devices"
+                    condensed={condensed}
+                    to="/security/devices"
+                    params={{}}
+                />
+            </SidebarSection>
 
             {hasMailbox && (
                 <SidebarSection condensed={condensed} title={condensed ? undefined : 'App settings'}>

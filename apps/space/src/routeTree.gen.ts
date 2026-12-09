@@ -20,6 +20,7 @@ import { Route as AuthPreferencesRouteImport } from './routes/_auth.preferences'
 import { Route as AuthServicesRouteImport } from './routes/_auth.services'
 import { Route as AuthUserRouteImport } from './routes/_auth.user'
 import { Route as AuthSecurity2faRouteImport } from './routes/_auth.security.2fa'
+import { Route as AuthSecurityDevicesRouteImport } from './routes/_auth.security.devices'
 import { Route as AuthSecurityPasswordRouteImport } from './routes/_auth.security.password'
 
 const AuthRoute = AuthRouteImport.update({
@@ -76,6 +77,11 @@ const AuthSecurity2faRoute = AuthSecurity2faRouteImport.update({
   path: '/security/2fa',
   getParentRoute: () => AuthRoute,
 } as any)
+const AuthSecurityDevicesRoute = AuthSecurityDevicesRouteImport.update({
+  id: '/security/devices',
+  path: '/security/devices',
+  getParentRoute: () => AuthRoute,
+} as any)
 const AuthSecurityPasswordRoute = AuthSecurityPasswordRouteImport.update({
   id: '/security/password',
   path: '/security/password',
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/services': typeof AuthServicesRoute
   '/user': typeof AuthUserRoute
   '/security/2fa': typeof AuthSecurity2faRoute
+  '/security/devices': typeof AuthSecurityDevicesRoute
   '/security/password': typeof AuthSecurityPasswordRoute
 }
 export interface FileRoutesByTo {
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/user': typeof AuthUserRoute
   '/': typeof AuthIndexRoute
   '/security/2fa': typeof AuthSecurity2faRoute
+  '/security/devices': typeof AuthSecurityDevicesRoute
   '/security/password': typeof AuthSecurityPasswordRoute
 }
 export interface FileRoutesById {
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/_auth/user': typeof AuthUserRoute
   '/_auth/': typeof AuthIndexRoute
   '/_auth/security/2fa': typeof AuthSecurity2faRoute
+  '/_auth/security/devices': typeof AuthSecurityDevicesRoute
   '/_auth/security/password': typeof AuthSecurityPasswordRoute
 }
 export interface FileRouteTypes {
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/services'
     | '/user'
     | '/security/2fa'
+    | '/security/devices'
     | '/security/password'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/user'
     | '/'
     | '/security/2fa'
+    | '/security/devices'
     | '/security/password'
   id:
     | '__root__'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/_auth/user'
     | '/_auth/'
     | '/_auth/security/2fa'
+    | '/_auth/security/devices'
     | '/_auth/security/password'
   fileRoutesById: FileRoutesById
 }
@@ -252,6 +264,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSecurity2faRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_auth/security/devices': {
+      id: '/_auth/security/devices'
+      path: '/security/devices'
+      fullPath: '/security/devices'
+      preLoaderRoute: typeof AuthSecurityDevicesRouteImport
+      parentRoute: typeof AuthRoute
+    }
     '/_auth/security/password': {
       id: '/_auth/security/password'
       path: '/security/password'
@@ -270,6 +289,7 @@ interface AuthRouteChildren {
   AuthUserRoute: typeof AuthUserRoute
   AuthIndexRoute: typeof AuthIndexRoute
   AuthSecurity2faRoute: typeof AuthSecurity2faRoute
+  AuthSecurityDevicesRoute: typeof AuthSecurityDevicesRoute
   AuthSecurityPasswordRoute: typeof AuthSecurityPasswordRoute
 }
 
@@ -281,6 +301,7 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthUserRoute: AuthUserRoute,
   AuthIndexRoute: AuthIndexRoute,
   AuthSecurity2faRoute: AuthSecurity2faRoute,
+  AuthSecurityDevicesRoute: AuthSecurityDevicesRoute,
   AuthSecurityPasswordRoute: AuthSecurityPasswordRoute,
 }
 
