@@ -286,7 +286,7 @@ export class Mount {
 
         // On `local` a sheet's bytes are one folder, whose key is read off the rows this deletes.
         const folders = this.isPathBased ? await Promise.all(listed.map((sheet) => this.getStorageKey(sheet.id))) : [];
-        const files = this.deleteSubtrees(listed.map((sheet) => sheet.id));
+        const { files, trashKeys } = this.deleteSubtrees(listed.map((sheet) => sheet.id));
         for (const sheet of listed) {
             console.log(`[Mount] ${this.ownerId}: deleted the sheet "${sheet.name}", which Eigen 0.5.0 cannot read`);
         }
@@ -294,7 +294,7 @@ export class Mount {
         this.runInBackground('removal of the old sheets', async () => {
             if (this.isPathBased && this.storage.deleteDir) {
                 // Taken before the mount serves, so a create of a deleted sheet's name waits for its folder to go.
-                await this.withTreeExclusive(() => this.removeFolders(files, folders));
+                await this.withTreeExclusive(() => this.removeFolders(files, [...folders, ...trashKeys]));
                 return;
             }
             await this.removeObjects(files);
@@ -770,13 +770,13 @@ export class Mount {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
-                const files = this.deleteSubtrees([pathId]);
-                await this.removeFolders(files, storageKey ? [storageKey] : []);
+                const { files, trashKeys } = this.deleteSubtrees([pathId]);
+                await this.removeFolders(files, storageKey ? [storageKey, ...trashKeys] : trashKeys);
             });
         } else {
             // An id key does not depend on its folder, so every object goes after all the rows, as
             // for a single file.
-            await this.removeObjects(this.deleteSubtrees([pathId]));
+            await this.removeObjects(this.deleteSubtrees([pathId]).files);
         }
     }
 
@@ -844,26 +844,35 @@ export class Mount {
         return null;
     }
 
-    // The parentId foreign key cascades the delete to everything under each folder. The files are read first, since a
-    // RETURNING lists only the folder, so their thumbnails and objects can go after the rows.
-    private deleteSubtrees(folderIds: readonly string[]): RemovedFile[] {
-        const files = this.db.transaction((tx) =>
-            folderIds.flatMap((folderId) => {
+    // The parentId foreign key cascades the delete to everything under each folder. The items trashed on their own
+    // from inside go too, as they could never go back, and on `local` the key of each is its place in the trash. The
+    // files are read first, since a RETURNING lists only the deleted row, so their thumbnails and objects can go after
+    // the rows.
+    private deleteSubtrees(folderIds: readonly string[]): { files: RemovedFile[]; trashKeys: string[] } {
+        const removed = this.db.transaction((tx) => {
+            const trashRoots = folderIds.flatMap((folderId) => trash.trashRootsInsideInTx(tx, folderId));
+            const files = [...folderIds, ...trashRoots.map((root) => root.id)].flatMap((topId) => {
                 const below = tx
                     .select({ id: paths.id, file: paths.file, thumbnail: paths.thumbnail, size: paths.size })
                     .from(paths)
-                    .where(and(eq(paths.type, 'file'), sql`${paths.id} IN (${descendantIds(folderId)})`))
+                    .where(
+                        and(
+                            eq(paths.type, 'file'),
+                            sql`(${paths.id} = ${topId} OR ${paths.id} IN (${descendantIds(topId)}))`,
+                        ),
+                    )
                     .all();
-                sizes.shiftSizesAround(tx, folderId, () => tx.delete(paths).where(eq(paths.id, folderId)).run());
+                sizes.shiftSizesAround(tx, topId, () => tx.delete(paths).where(eq(paths.id, topId)).run());
                 return below;
-            }),
-        );
-        for (const { size } of files) this.fileBytes -= size ?? 0;
-        return files;
+            });
+            return { files, trashKeys: trashRoots.map((root) => root.file) };
+        });
+        for (const { size } of removed.files) this.fileBytes -= size ?? 0;
+        return removed;
     }
 
-    // On `local` the bytes of a deleted subtree are its folder and each file's thumbnail. The caller holds the tree
-    // lock, because a create of a deleted name writes under the same folder.
+    // On `local` the bytes of a deleted subtree are its folders, its trash keys and each file's thumbnail. The caller
+    // holds the tree lock, because a create of a deleted name writes under the same folder.
     private async removeFolders(files: readonly RemovedFile[], keys: readonly string[]): Promise<void> {
         await this.removeThumbnails(files);
         for (const key of keys) {

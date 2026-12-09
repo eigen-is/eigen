@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import { DRIVE_MIME_CHAT, EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
@@ -200,6 +200,19 @@ describe('the paths inside a document', () => {
         expect((await mount.getActivePath(id('version'))).parentId).toBe(id('versions'));
         expect(flags(mount).get(id('version'))).toBe(true);
         expect((await mount.getPathsByMimeType(SQLITE)).map((path) => path.id)).not.toContain(id('version'));
+    });
+
+    test('a delete for good of a thread takes a part trashed on its own from inside it, bytes and all', async () => {
+        await mount.trashPath(id('threadPdf'));
+        const trashKey = await mount.getStorageKey(id('threadPdf'));
+        const before = mount.totalSize;
+
+        await mount.deletePath(id('thread'));
+
+        expect(await mount.getPath(id('threadPdf'))).toBeNull();
+        // Its data.db and the part, three bytes each.
+        expect(mount.totalSize).toBe(before - 6);
+        expect(existsSync(join(mount.dataDir, trashKey))).toBe(false);
     });
 });
 

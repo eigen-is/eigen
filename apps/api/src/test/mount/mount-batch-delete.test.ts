@@ -191,6 +191,19 @@ describe('Batch delete on S3', () => {
         expect(left.filter(Boolean)).toHaveLength(1500);
     });
 
+    test('a folder deleted for good takes the objects of what was trashed on its own from inside it', async () => {
+        await openS3Mount();
+        const { folderId, files } = await seedFolder(mount, 2, bucketDir);
+        const [trashed, kept] = files;
+        await mount.trashPath(trashed.id);
+
+        await mount.deletePath(folderId);
+
+        expect(await mount.getPath(trashed.id)).toBeNull();
+        expect(fake.batchDeletes.flat().sort()).toEqual([trashed.key, kept.key].sort());
+        expect(await fake.store.exists(trashed.key)).toBe(false);
+    });
+
     test('a single file goes through the same DeleteObjects request', async () => {
         await openS3Mount();
         const { files } = await seedFolder(mount, 1, bucketDir);
