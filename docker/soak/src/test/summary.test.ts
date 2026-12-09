@@ -31,7 +31,7 @@ function clean(): RunLogs {
         preflight: { burst429: true, userStatus: 200 },
         final: { problems: [] },
         interrupted: false,
-        health: [],
+        health: [{ t: 0, stats: '' }],
         warmupShare: 0.2,
     };
 }
@@ -101,6 +101,12 @@ test('a 429 to a user, a missing final check, a missing preflight 429 and an int
     expect(verdict(logs).reasons).toContain('no preflight');
     logs.preflight = { burst429: true, userStatus: 429 };
     expect(verdict(logs).reasons).toContain('preflight: a user got 429 after the burst');
+});
+
+test('a run without a health sample fails, as when the probe could not sign in', () => {
+    const logs = clean();
+    logs.health = [];
+    expect(verdict(logs).reasons).toEqual(['health: no samples, so the probe never ran']);
 });
 
 test('chaos answers and tolerated problems are counted, never a FAIL', () => {

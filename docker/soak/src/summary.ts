@@ -130,7 +130,10 @@ function median(values: readonly number[]): number {
 
 function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
     const rows = logs.health;
-    if (rows.length === 0) return [];
+    if (rows.length === 0) {
+        reasons.push('health: no samples, so the probe never ran');
+        return [];
+    }
     const warmEnd = rows[0].t + logs.warmupShare * (rows[rows.length - 1].t - rows[0].t);
     const out: SeriesTrend[] = [];
     for (const { name, of, bytes, rule } of SERIES) {
