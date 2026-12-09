@@ -12,27 +12,13 @@ import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
 import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, waitHealthy } from './chaos';
 import { makeChat } from './chat';
+import type { Client, Stack } from './client';
+import { ipOf, MAX_USERS, makeClient, must, readStack, signIn } from './client';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
 import { backups, makeHeavy } from './heavy';
-import type { Client, Domain, Problem, Run, Stack, User } from './lib';
-import {
-    hex,
-    ipOf,
-    knob,
-    lines,
-    MAX_USERS,
-    makeClient,
-    must,
-    readKnobs,
-    readStack,
-    record,
-    rng,
-    say,
-    sh,
-    signIn,
-    tools,
-} from './lib';
+import type { Domain, Problem, Run, User } from './lib';
+import { hex, knob, lines, readKnobs, record, rng, say, sh, tools } from './lib';
 import { makeMail } from './mail';
 import type { ChaosRow, Preflight } from './summary';
 import { report, windowsOf } from './summary';

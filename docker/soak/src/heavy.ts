@@ -6,10 +6,12 @@
 
 import type { BackupJob } from '@workspace/lib/types/backup';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { Answer } from './client';
+import { must, said } from './client';
 import type { Upload } from './drive';
 import { uploadFiles } from './drive';
-import type { Answer, Domain, OpSpec, Problem, Run, User } from './lib';
-import { inChaos, must, ownRoot, persisted, poll, record, said, say, sha256 } from './lib';
+import type { Domain, OpSpec, Problem, Run, User } from './lib';
+import { inChaos, ownRoot, persisted, poll, record, say, sha256 } from './lib';
 
 export const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;

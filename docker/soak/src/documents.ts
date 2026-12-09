@@ -29,6 +29,7 @@ import { readVectorFromDoc } from '@workspace/lib/vector/read-vector';
 import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector/write-vector';
 import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
+import { must, said } from './client';
 import type { DocAt, Outcome } from './collab';
 import { openTab } from './collab';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
@@ -36,11 +37,9 @@ import {
     CANARY_TOKEN,
     canaryToken,
     judge,
-    must,
     ownRoot,
     persisted,
     poll,
-    said,
     say,
     searchFor,
     share,

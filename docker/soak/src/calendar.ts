@@ -3,8 +3,9 @@
 // default calendar. The beliefs keep each event's title, etag and guests, and when its last message to each guest left.
 // The final check lists each user's events and copies and compares them with the beliefs.
 
+import { must, said } from './client';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User, Window } from './lib';
-import { canaryToken, isTolerated, judge, must, persisted, poll, RELAY_LOST, said, say, UNCERTAIN } from './lib';
+import { canaryToken, isTolerated, judge, persisted, poll, RELAY_LOST, say, UNCERTAIN } from './lib';
 
 // What the last write to one guest should have left, a copy or none after a removal or a delete, and when its answer
 // came, after which the home relay pushes it.

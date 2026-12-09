@@ -3,8 +3,9 @@
 // after the server stored it; a post without an answer leaves its marker uncertain. The final check pages the whole
 // room and finds every acknowledged marker; one missing is a LOST_EDIT.
 
+import { must, said } from './client';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { canaryToken, judge, must, persisted, said, say, teamDrive, UNCERTAIN } from './lib';
+import { canaryToken, judge, persisted, say, teamDrive, UNCERTAIN } from './lib';
 
 export type Post = { by: number; acked: boolean };
 export type Room = { ownerId: string; mountId: string; chatId: string; posts: Record<string, Post> };

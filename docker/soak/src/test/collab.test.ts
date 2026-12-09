@@ -15,9 +15,9 @@ import {
     messageYjsUpdate as UPDATE,
 } from 'y-protocols/sync';
 import * as Y from 'yjs';
+import type { Stack } from '../client';
+import { makeClient } from '../client';
 import { clockOf, holds, openTab, readSync, rolledBack, syncMessage } from '../collab';
-import type { Stack } from '../lib';
-import { makeClient } from '../lib';
 
 // The client tab's doc after a first sync from the server, as openTab leaves it.
 function synced(server: Y.Doc): Y.Doc {

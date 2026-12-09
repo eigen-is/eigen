@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import type { Client, Stack } from './client';
+import { authPost, must, said } from './client';
 import type { Area } from './drive-beliefs';
 import {
     addItem,
@@ -24,18 +26,15 @@ import {
     unsure,
 } from './drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from './drive-check';
-import type { CanaryToken, Client, Domain, OpSpec, Problem, Run, Stack, User } from './lib';
+import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
 import {
-    authPost,
     canaryToken,
     inContainer,
     judge,
-    must,
     neighbours,
     ownRoot,
     persisted,
     record,
-    said,
     say,
     settleBulk,
     sha256,

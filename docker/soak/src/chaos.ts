@@ -4,8 +4,9 @@
 // chaos log, which a later final check reads its windows back from.
 
 import { join } from 'node:path';
+import type { Stack } from './client';
 import { pendingUploads } from './drive';
-import type { Run, Stack, Window, WindowKind } from './lib';
+import type { Run, Window, WindowKind } from './lib';
 import { jsonl, poll, say, sh } from './lib';
 import type { ChaosRow } from './summary';
 

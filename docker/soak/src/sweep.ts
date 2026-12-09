@@ -4,8 +4,10 @@
 // the owner's ring neighbours, who share other items with it, try every canary not on the team's drive; each must be
 // refused and find no token, and the outsider has nothing shared with it. Any hit is a LEAK.
 
-import type { CanaryToken, Client, Domain, Problem, Run } from './lib';
-import { neighbours, poll, said, searchFor } from './lib';
+import type { Client } from './client';
+import { said } from './client';
+import type { CanaryToken, Domain, Problem, Run } from './lib';
+import { neighbours, poll, searchFor } from './lib';
 
 const REFUSED = new Set([401, 403, 404]);
 

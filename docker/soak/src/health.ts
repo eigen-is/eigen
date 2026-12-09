@@ -6,9 +6,10 @@
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
+import { ipOf, signIn } from './client';
 import { DATA_ROOT } from './drive';
 import type { Run } from './lib';
-import { ipOf, jsonl, sh, signIn } from './lib';
+import { jsonl, sh } from './lib';
 import type { HealthRow, LagRow } from './summary';
 
 type Probe = Pick<Run, 'dir' | 'stack'>;

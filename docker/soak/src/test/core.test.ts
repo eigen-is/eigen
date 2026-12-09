@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { ipOf } from '../client';
 import type { Window } from '../lib';
-import { classify, ipOf, neighbours, rng, tools } from '../lib';
+import { classify, neighbours, rng, tools } from '../lib';
 
 const minio: Window = { kind: 'minio', start: 1000, back: 1500, end: 2000 };
 const restart: Window = { kind: 'restart', start: 5000, back: 5500, end: 6000 };

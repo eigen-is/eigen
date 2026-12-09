@@ -13,7 +13,7 @@ import {
     messageYjsUpdate as UPDATE,
 } from 'y-protocols/sync';
 import * as Y from 'yjs';
-import type { Caller } from './lib';
+import type { Caller } from './client';
 
 // A cold open on the S3 drive downloads the document first.
 const SYNC_TIMEOUT_MS = 60_000;
