@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, password, admin, owner, account, two-factor]
 related: [admin/manage-members, account/change-password, account/two-factor]
 order: 120
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 Forgot the owner's password, or the password of the only admin? Whoever runs the server can set a new one from the install folder. Eigen must be running.

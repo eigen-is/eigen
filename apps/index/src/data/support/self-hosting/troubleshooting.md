@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, troubleshooting, logs, https, mail, docker]
 related: [self-hosting/commands-and-files, self-hosting/behind-your-web-server, self-hosting/mail-relay]
 order: 130
-updated: 2026-11-11
+updated: 2026-12-09
 ---
 
 Start with `./eigen status`, which shows every service and its health, the disk, and the certificate. `./eigen logs` shows what the services say, and `./eigen logs <service>` shows one. When a step of `./eigen` fails, it prints the last lines of its output, and the full output is in `.eigen/last-step.log`.
@@ -47,7 +47,7 @@ sudo chown 1000:1000 <backup>
 
 **"A full backup needs up to …; the backups folder has … free".** A backup checks for room before it starts, and needs room for everything uncompressed while it works. Free space on the disk of `backups/`, or delete backups you no longer need in **Settings → Backups**, then try again. A restore checks the disk of `data/` the same way, and says "Staging <backup> needs up to …".
 
-**"The swap of <backup> stopped halfway and cannot go on".** A restore moves folders in place one by one, and something in the way stopped it. `.eigen/restore-swap` lists every move, and the message names where the old data went aside. Put `data/` right by hand from those two, then delete `.eigen/restore-swap`. Until you do, every `./eigen` command other than `logs`, `reset-password`, and `help` tries to finish the restore first.
+**"The swap of <backup> stopped halfway and cannot go on".** A restore moves folders in place one by one, and something in the way stopped it. `.eigen/restore-swap` lists every move, and the message names where the old data went aside. Put `data/` right by hand from those two, then delete `.eigen/restore-swap`. Until you do, every `./eigen` command other than `logs`, `reset-password`, `reset-2fa`, and `help` tries to finish the restore first.
 
 **"data/ is in use by Eigen or by another restore".** Something still has `data/` open while the restore wants to swap it: another restore, or an Eigen that `./eigen` did not start. Wait for it to end, or stop it, then run `./eigen restore` again.
 

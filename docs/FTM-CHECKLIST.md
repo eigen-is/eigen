@@ -20,13 +20,13 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 
 | Section | Rows | Yes | Partly | No | Operator or n/a |
 |---|---|---|---|---|---|
-| Security | 13 | 4 | 1 | 6 | 2 |
-| Admin | 26 | 5 | 5 | 16 | 0 |
+| Security | 13 | 5 | 1 | 5 | 2 |
+| Admin | 26 | 6 | 5 | 15 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
 | Webmail | 19 | 8 | 3 | 8 | 0 |
 | Calendar | 17 | 5 | 3 | 9 | 0 |
 | Contacts and tasks | 4 | 3 | 1 | 0 | 0 |
-| Documents | 22 | 13 | 6 | 3 | 0 |
+| Documents | 22 | 14 | 6 | 2 | 0 |
 | Word processing | 10 | 8 | 0 | 2 | 0 |
 | Spreadsheets | 16 | 12 | 0 | 4 | 0 |
 | Presentations | 11 | 5 | 2 | 4 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 4 | 5 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **81** | **36** | **107** | **4** |
+| **Total** | **228** | **84** | **36** | **104** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 

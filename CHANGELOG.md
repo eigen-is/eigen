@@ -6,11 +6,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for someone who lost their authenticator and codes, never the owner or yourself. An email tells them. A locked-out owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for someone who lost their authenticator and codes, never the owner or yourself, and emails them. A locked-out owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Fixed
 
-- **Turning 2FA off in Space** — every device you ticked **Trust this device** on asks for the code at its next sign-in once you set 2FA up again, not only the browser you turned it off in. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ## [0.5.1] - 2026-12-09
 

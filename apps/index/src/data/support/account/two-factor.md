@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
 related: [account/change-password]
 order: 30
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still cannot sign in without that code.
@@ -65,7 +65,7 @@ If you are the owner of the server, no admin can do this for you. Whoever runs t
 2. Click **Disable two-factor authentication**.
 3. Enter your password in the **Confirm your password** field and click **Disable**.
 
-Two-factor authentication is removed from your account straight away. Eigen also forgets every device you ticked **Trust this device** on, so once you set 2FA up again, each of them asks for the code at its next sign-in.
+Two-factor authentication is removed from your account straight away. When you set 2FA up again, every device you ticked **Trust this device** on asks for the code at its next sign-in.
 
 ## App passwords for external clients
 
