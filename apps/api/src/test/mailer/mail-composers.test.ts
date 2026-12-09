@@ -129,39 +129,21 @@ describe('composeCollaboratorsEmail', () => {
 });
 
 describe('composeOtpEmail', () => {
-    test('2fa: subject names a code and the domain-bound trailer pins iOS AutoFill to this site', () => {
-        const mail = composeOtpEmail(
-            { name: 'Alice', email: 'alice@test.eigen.is' },
-            '123456',
-            '2fa',
-            'Acme',
-            'acme.example.com',
-        );
-        expect(mail.subject).toBe('Your verification code');
-        expect(mail.html).toContain('123456');
-        expect(mail.text).toContain('123456');
-        // iOS Security Code AutoFill domain-bound trailer
-        expect(mail.text).toContain('@acme.example.com #123456');
+    test('a guest code, with the domain-bound trailer that pins iOS AutoFill to this site', () => {
+        const mail = composeOtpEmail('guest@example.com', '654321', 'Acme', 'acme.example.com');
+        expect(mail.subject).toBe('Your guest access code');
+        expect(mail.to).toEqual([{ name: 'guest@example.com', address: 'guest@example.com' }]);
+        expect(mail.text).toContain('shared documents');
+        expect(mail.text).toContain('only the newest works');
+        expect(mail.html).toContain('only the newest works');
+        expect(mail.html).toContain('654321');
+        expect(mail.text).toContain('@acme.example.com #654321');
         // Branded shell: footer line carries org name
         expect(mail.html).toContain('Acme');
     });
 
-    test('guest: distinct subject and intro copy', () => {
-        const mail = composeOtpEmail(
-            { name: 'guest@example.com', email: 'guest@example.com' },
-            '654321',
-            'guest',
-            'Acme',
-            'acme.example.com',
-        );
-        expect(mail.subject).toBe('Your guest access code');
-        expect(mail.text).toContain('shared documents');
-        expect(mail.text).toContain('only the newest works');
-        expect(mail.html).toContain('only the newest works');
-    });
-
     test('omits domain trailer when running on localhost', () => {
-        const mail = composeOtpEmail({ name: 'a', email: 'a@b.test' }, '111111', '2fa', 'Acme', 'localhost');
+        const mail = composeOtpEmail('a@b.test', '111111', 'Acme', 'localhost');
         expect(mail.text).not.toContain('@localhost');
         expect(mail.text).not.toContain('#111111');
     });

@@ -29,16 +29,12 @@ import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } 
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
-    getDomain,
-    getOrgName,
     getServedOrigin,
     getServerConfig,
     isMemberDomainAddress,
     isRoleAddress,
 } from '../config/server-config';
 import { ApiError } from '../core';
-import { composeOtpEmail } from '../mailer/mail-composers';
-import { sendMail } from '../mailer/mailer';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -268,17 +264,9 @@ export const auth = betterAuth({
         },
     },
     plugins: [
-        twoFactor({
-            issuer: 'eigen',
-            otpOptions: {
-                async sendOTP({ user, otp }) {
-                    const ok = await sendMail(
-                        composeOtpEmail({ name: user.name, email: user.email }, otp, '2fa', getOrgName(), getDomain()),
-                    );
-                    if (!ok) throw new ApiError(500, 'Failed to send verification code');
-                },
-            },
-        }),
+        // No emailed codes: they would turn 2FA on without an authenticator, and Space's 2FA sign-in takes only an
+        // authenticator's code or a backup code.
+        twoFactor({ issuer: 'eigen' }),
         eigenMembers,
         // For the members, teams and roles only: people arrive through the waitlist or an admin, never its invitations.
         organization({

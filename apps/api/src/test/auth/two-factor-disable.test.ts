@@ -1,7 +1,8 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { auth } from '../../lib/auth/auth';
+import * as mailer from '../../lib/mailer/mailer';
 import type { TestUser } from '../setup';
-import { createTestUser, getTestContext } from '../setup';
+import { createTestUser, getTestContext, rejectionOf } from '../setup';
 import type { Browser } from '../two-factor-test-helpers';
 import {
     asksForCode,
@@ -14,6 +15,7 @@ import {
     trustDevice,
     trustedDevices,
     turnOffTwoFactor,
+    twoFactorState,
 } from '../two-factor-test-helpers';
 
 function address(local: string): string {
@@ -64,5 +66,26 @@ describe('setting 2FA up again', () => {
         expect(trustedDevices(eli.id)).toEqual([]);
         expect(trustedDevices(other.id)).toEqual([othersDevice]);
         expect(await asksForCode(laptop, eli.email)).toBe(true);
+    });
+});
+
+describe('an emailed code as the second factor', () => {
+    test('is refused, so a signed-in session cannot turn 2FA on without the password and an authenticator', async () => {
+        await getTestContext();
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        try {
+            const fay = await createTestUser(address('fay'), PASSWORD, 'Fay');
+            const headers = cookiesOf(signedInBrowser(fay));
+            const send = await rejectionOf(auth.api.sendTwoFactorOTP({ body: {}, headers }));
+            expect(send.message).toBe("otp isn't configured");
+            const enable = await rejectionOf(
+                auth.api.enableTwoFactor({ body: { password: PASSWORD, method: 'otp' }, headers }),
+            );
+            expect(enable.message).toBe('OTP is not available');
+            expect(sent).not.toHaveBeenCalled();
+            expect(twoFactorState(fay.id)).toEqual({ enabled: false, secrets: 0 });
+        } finally {
+            sent.mockRestore();
+        }
     });
 });

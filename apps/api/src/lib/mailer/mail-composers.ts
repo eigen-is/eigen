@@ -144,23 +144,16 @@ export function composeCollaboratorsEmail(
 
 // System emails carry no from-address, so buildMailOptions stamps the system sender on them.
 export function composeOtpEmail(
-    recipient: { name: string; email: string },
+    email: string,
     code: string,
-    kind: '2fa' | 'guest',
     orgName: string,
     // The `@domain #code` trailer is what iOS Mail's Security Code AutoFill reads from the
     // text/plain part; 'localhost' skips it, since binding a code to localhost is meaningless.
     domain: string,
 ): OutboundMail {
-    const subject = kind === '2fa' ? 'Your verification code' : 'Your guest access code';
-    const intro =
-        kind === '2fa'
-            ? 'Use the code below to finish signing in:'
-            : 'Use the code below to access your shared documents:';
-    const expiry =
-        kind === '2fa'
-            ? 'This code expires in 5 minutes.'
-            : 'This code expires in 15 minutes. If you asked for more than one, only the newest works.';
+    const subject = 'Your guest access code';
+    const intro = 'Use the code below to access your shared documents:';
+    const expiry = 'This code expires in 15 minutes. If you asked for more than one, only the newest works.';
     const html = renderEigenEmail({
         title: subject,
         bodyHtml:
@@ -174,7 +167,7 @@ export function composeOtpEmail(
         lines.push('', `@${domain} #${code}`);
     }
     return {
-        to: [{ name: recipient.name, address: recipient.email }],
+        to: [{ name: email, address: email }],
         subject,
         text: lines.join('\n'),
         html,
