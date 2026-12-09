@@ -19,12 +19,10 @@ import {
     createAuthMiddleware,
     freshSessionMiddleware,
     getSessionFromCtx,
-    isAPIError,
 } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq, like } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
-import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
 import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
@@ -187,10 +185,24 @@ export const auth = betterAuth({
             update: {
                 // The hook is not told whose row changes, so an address no account holds is a new one. An update that
                 // only changes the name or the image has no email.
-                before: async (user) => {
+                before: async (user, ctx) => {
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
+                    // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
+                    // now. Every turn-on is the signed-in user's own, so a missing session means better-auth changed.
+                    if (user['twoFactorEnabled'] !== true) return;
+                    const userId = ctx?.context.session?.user.id;
+                    if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
+                    getAuthDrizzleDb()
+                        .delete(authSchema.verification)
+                        .where(
+                            and(
+                                like(authSchema.verification.identifier, 'trust-device-%'),
+                                eq(authSchema.verification.value, userId),
+                            ),
+                        )
+                        .run();
                 },
             },
             delete: {
@@ -225,13 +237,6 @@ export const auth = betterAuth({
             // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
             const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
             if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
-        }),
-        // better-auth's own disable forgets only the browser it runs in, and a trust left in another would skip the
-        // 2FA the person sets up again. A refused call, such as one with a wrong password, returns its APIError.
-        after: createAuthMiddleware(async (ctx) => {
-            const user = ctx.context.session?.user;
-            if (ctx.path !== '/two-factor/disable' || !user || isAPIError(ctx.context.returned)) return;
-            forgetTrustedDevices(getAuthDrizzleDb(), user.id);
         }),
     },
     user: {
@@ -387,19 +392,6 @@ export function authDeleteUserReferences(userId: string): void {
     db.delete(authSchema.teamMember).where(eq(authSchema.teamMember.userId, userId)).run();
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
-}
-
-// Every browser the user ticked Trust this device in, which better-auth keeps as verification rows. It takes the
-// handle so a caller can run it inside its own transaction.
-export function forgetTrustedDevices(
-    db: BaseSQLiteDatabase<'sync', void, Record<string, unknown>>,
-    userId: string,
-): void {
-    db.delete(authSchema.verification)
-        .where(
-            and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
-        )
-        .run();
 }
 
 // The server backup's copy, through the handle the server writes with.

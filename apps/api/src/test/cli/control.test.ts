@@ -33,7 +33,7 @@ import {
 import * as cli from '../cli-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
 import { collectSSE, createTestUser, ensureServer, getTestContext, hasSession, signsIn, TEST_DATA_DIR } from '../setup';
-import { trustDevice, trustedDevices, turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
+import { turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
 const FIXTURE_CERT = join(import.meta.dir, '../fixtures/control/expires-2036.crt');
 // Short: a Unix socket path is capped at 104 bytes on macOS.
@@ -214,18 +214,16 @@ describe('POST /reset-password', () => {
 });
 
 describe('POST /reset-two-factor', () => {
-    test("turns 2FA off and forgets the trusted devices, the owner's too, keeping the sessions", async () => {
+    test("turns 2FA off, the owner's too, keeping the sessions", async () => {
         const owner = await getOrgOwner();
         if (!owner) throw new Error('the suite has no owner');
         const lou = await createTestUser('lou-2fa@test.eigen.is', OLD_PASSWORD, 'Lou Reset');
         for (const user of [owner, lou]) {
             turnOnTwoFactor(user.id);
-            trustDevice(user.id);
             const res = await post('/reset-two-factor', { email: user.email.toUpperCase() });
             expect(res.status).toBe(200);
             expect(await res.json()).toEqual({ email: user.email, removed: true });
             expect(twoFactorState(user.id)).toEqual({ enabled: false, secrets: 0 });
-            expect(trustedDevices(user.id)).toEqual([]);
         }
         expect(await hasSession(lou.sessionToken)).toBe(true);
     });
