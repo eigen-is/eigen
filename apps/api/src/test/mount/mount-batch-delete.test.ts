@@ -7,7 +7,7 @@ import type { Mount } from '../../lib/mount/mount';
 import { paths, pendingUploads } from '../../lib/mount/schema';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { FakeS3Server } from '../fake-s3-server';
-import { createGetLocalDatabase, createS3MountConfig, openFaultMount } from '../fault-storage-helpers';
+import { createGetLocalDatabase, createS3MountConfig, openFaultMount, waitFor } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 
 // A folder's delete and an emptied trash remove their objects in batches: one DeleteObjects per thousand keys on S3,
@@ -140,6 +140,55 @@ describe('Batch delete on S3', () => {
             warn.mockRestore();
             fake.heal();
         }
+    });
+
+    test('a request the provider sheds with a 503 SlowDown is sent again and deletes every key', async () => {
+        await openS3Mount();
+        const { folderId, files } = await seedFolder(mount, 3, bucketDir);
+        fake.slowDowns.set(files[0].key, 1);
+        const warn = spyOn(console, 'warn');
+        try {
+            await mount.deletePath(folderId);
+            expect(warn.mock.calls.some((call) => call.join(' ').includes('stays behind'))).toBe(false);
+        } finally {
+            warn.mockRestore();
+        }
+        expect(fake.batchDeletes).toHaveLength(2);
+        for (const { key } of files) expect(await fake.store.exists(key)).toBe(false);
+    });
+
+    test('an Error names a key as it went over the wire, so a key that lost a character stays behind', async () => {
+        await openS3Mount();
+        const key = `a${String.fromCharCode(1)}b.bin`;
+        fake.faults.set('ab.bin', 'deny');
+        const error = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect(await mount.storage.deleteMany([key, 'c.bin'], new AbortController().signal)).toEqual([key]);
+        } finally {
+            error.mockRestore();
+            fake.heal();
+        }
+    });
+
+    test('a mount close stops the delete between two requests, and the keys not sent stay behind', async () => {
+        await openS3Mount();
+        const { folderId, files } = await seedFolder(mount, 2500, bucketDir);
+        for (const { key } of files) fake.faults.set(key, 'stall');
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const deleting = mount.deletePath(folderId);
+            await waitFor(() => fake.heldCount > 0);
+            mount.downloads.abort();
+            fake.heal();
+            await deleting;
+            const kept = warn.mock.calls.filter((call) => call.join(' ').includes('stays behind'));
+            expect(kept).toHaveLength(1500);
+        } finally {
+            warn.mockRestore();
+        }
+        expect(fake.batchDeletes).toHaveLength(1);
+        const left = await Promise.all(files.map(({ key }) => fake.store.exists(key)));
+        expect(left.filter(Boolean)).toHaveLength(1500);
     });
 
     test('a single file goes through the same DeleteObjects request', async () => {

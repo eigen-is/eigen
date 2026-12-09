@@ -22,7 +22,7 @@ import { ApiError, computeEtag, matchesIfMatch, StaleWriteError } from '../core'
 import { FileHistory } from '../drive/history';
 import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
-import { readStorageFile } from '../storage';
+import { DELETES_IN_FLIGHT, readStorageFile } from '../storage';
 import type { User } from '../user';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
@@ -51,7 +51,6 @@ import * as searchIndex from './search-index';
 import * as sizes from './sizes';
 import * as tempFiles from './temp-files';
 import * as trash from './trash';
-import { getUploadSemaphore } from './upload-limits';
 import { UploadQueue } from './upload-queue';
 
 type Tx = DatabaseTx<typeof schema>;
@@ -855,23 +854,24 @@ export class Mount {
     }
 
     // Every delete of objects ends here, such as a folder's delete or a failed create. The queued uploads and their
-    // staged copies are canceled first, so a PUT in flight can't bring back an object this deletes. An s3 mount's
-    // delete waits its turn beside the uploads to the same bucket.
+    // staged copies are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
+    // stops the delete between two requests.
     private async removeObjects(files: readonly RemovedFile[]): Promise<void> {
         if (files.length === 0) return;
         await this.removeThumbnails(files);
         const keys = files.map((file) => file.file);
         await this.uploadQueue?.cancel(keys);
-        const destination = buildUploadDestinationKey(this.config);
-        const deleteAll = () => this.storage.deleteMany(keys);
-        const kept = destination ? await getUploadSemaphore(destination).run(deleteAll) : await deleteAll();
+        const kept = await this.storage.deleteMany(keys, this.downloads.signal);
         const idOf = new Map(files.map((file) => [file.file, file.id]));
         for (const key of kept) console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
     }
 
     private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
         const named = files.filter((file) => file.thumbnail !== null);
-        await Promise.all(named.map((file) => deleteThumbnail(this.thumbsDir, file.id)));
+        for (let start = 0; start < named.length; start += DELETES_IN_FLIGHT) {
+            const chunk = named.slice(start, start + DELETES_IN_FLIGHT);
+            await Promise.all(chunk.map((file) => deleteThumbnail(this.thumbsDir, file.id)));
+        }
     }
 
     // ---- Trash ----

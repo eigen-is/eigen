@@ -15,7 +15,8 @@ import { DUMMY_S3 } from './fault-storage-helpers';
 // half a second late; hold-put: each part of a multipart upload held unanswered until heal(); short-head: a HEAD
 // one byte short; deny: a 403 AccessDenied; no-bucket: a 404 NoSuchBucket. HEAD and DELETE honor only stall, fail,
 // deny, no-bucket and short-head; PUT only fail-put, slow-put and hold-put; a copy only copy-fail, copy-error and
-// deny; a DeleteObjects answers fail and deny as an Error entry for the key, and no-bucket as a 404 for the request.
+// deny; a DeleteObjects answers fail and deny as an Error entry for the key, no-bucket as a 404 for the request, and
+// stall by holding the request until heal().
 export type S3Fault =
     | 'stall'
     | 'stall-body'
@@ -44,7 +45,8 @@ export class FakeS3Server {
     public readonly copies: [string, string][] = [];
     // The keys of every DeleteObjects request that reached the server, one array per request.
     public readonly batchDeletes: string[][] = [];
-    // How many of a key's next HEADs, GETs and copies out of it answer 503 SlowDown, as Hetzner sheds load.
+    // How many of a key's next HEADs, GETs, copies out of it and DeleteObjects naming it answer 503 SlowDown, as
+    // Hetzner sheds load.
     public readonly slowDowns = new Map<string, number>();
     // Held requests whose client closed the connection itself.
     public abandoned = 0;
@@ -350,6 +352,17 @@ export class FakeS3Server {
             return key ? [xmlText(key)] : [];
         });
         this.batchDeletes.push(keys);
+        const slowedKey = keys.find((key) => (this.slowDowns.get(key) ?? 0) > 0);
+        if (slowedKey !== undefined) {
+            this.slowDowns.set(slowedKey, (this.slowDowns.get(slowedKey) ?? 0) - 1);
+            reply(socket, 'POST', '503 Slow Down', 'SlowDown');
+            return;
+        }
+        if (keys.some((key) => this.faults.get(key) === 'stall')) {
+            const { promise: healed, resolve } = Promise.withResolvers<void>();
+            this.held.set(socket, resolve);
+            await healed;
+        }
         if (keys.some((key) => this.faults.get(key) === 'no-bucket')) {
             reply(socket, 'POST', '404 Not Found', 'NoSuchBucket');
             return;

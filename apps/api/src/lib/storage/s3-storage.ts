@@ -356,6 +356,11 @@ function s3ErrorCode(answer: XmlElement | null): string {
     return answer?.local === 'Error' ? s3Text(answer, 'Code') : '';
 }
 
+// The code goes on the error, where the retry reads it.
+function s3Failure(message: string, code: string): Error {
+    return Object.assign(new Error(`${message} ${code}`), { code });
+}
+
 function sha256Hex(data: string): string {
     return Bun.CryptoHasher.hash('sha256', data, 'hex');
 }
@@ -419,10 +424,7 @@ export class S3Storage implements StorageBackend {
             }
             if (res.ok && answer?.local === 'CopyObjectResult') return;
             const code = s3ErrorCode(answer);
-            // The code goes on the cause, where the retry reads it.
-            const cause = Object.assign(new Error(`S3 copy of ${fromKey} to ${toKey} answered ${res.status} ${code}`), {
-                code,
-            });
+            const cause = s3Failure(`S3 copy of ${fromKey} to ${toKey} answered ${res.status}`, code);
             throw code === 'NoSuchKey' ? storageGone(cause) : storageUnavailable(cause);
         };
         return storageRequest('copy', fromKey, copyOnce, UPLOAD_PUT_TIMEOUT_MS);
@@ -439,49 +441,58 @@ export class S3Storage implements StorageBackend {
         }
     }
 
-    // DeleteObjects, a thousand keys a request. AWS and MinIO refuse one without the Content-MD5 that signedS3Request
-    // sends with every body. A missing bucket is everything gone, as for delete().
-    public async deleteMany(keys: readonly string[]): Promise<string[]> {
+    // DeleteObjects, a thousand keys a request, one after another until `signal` stops them; the first is always sent,
+    // so a delete started before the abort removes its object. AWS and MinIO refuse one without the Content-MD5 that
+    // signedS3Request sends with every body.
+    public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
         const kept: string[] = [];
         for (let start = 0; start < keys.length; start += S3_DELETE_BATCH) {
-            kept.push(...(await this.deleteBatch(keys.slice(start, start + S3_DELETE_BATCH))));
+            const batch = keys.slice(start, start + S3_DELETE_BATCH);
+            kept.push(...(start > 0 && signal.aborted ? batch : await this.deleteBatch(batch)));
         }
         return kept;
     }
 
-    // A 200 still names each key it could not delete in an Error. Quiet leaves the deleted ones out.
+    // A 200 still names each key it could not delete in an Error, as the key went over the wire, and Quiet leaves the
+    // deleted ones out. A missing bucket is everything gone, as for delete(); a throttle or a 5xx is sent again.
     private async deleteBatch(keys: readonly string[]): Promise<string[]> {
-        const byObjectKey = new Map(keys.map((key) => [this.getKey(key), key]));
-        const objects = [...byObjectKey.keys()].map((key) => `<Object><Key>${escapeXml(key)}</Key></Object>`);
-        const body = `<Delete><Quiet>true</Quiet>${objects.join('')}</Delete>`;
-        let res: Response;
-        let answer: XmlElement | null;
         try {
-            ({ res, answer } = await withStorageDeadline(async (signal) => {
-                const res = await signedS3Request(this.config, { method: 'POST', query: 'delete', body, signal });
-                return { res, answer: await s3Answer(res) };
-            }));
+            const sent = new Map(keys.map((key) => [stripNonXmlChars(this.getKey(key)), key]));
+            const objects = [...sent.keys()].map((key) => `<Object><Key>${escapeXml(key)}</Key></Object>`);
+            const body = `<Delete><Quiet>true</Quiet>${objects.join('')}</Delete>`;
+            const deleteOnce = async (signal: AbortSignal): Promise<XmlElement[]> => {
+                let res: Response;
+                let answer: XmlElement | null;
+                try {
+                    res = await signedS3Request(this.config, { method: 'POST', query: 'delete', body, signal });
+                    answer = await s3Answer(res);
+                } catch (error) {
+                    throw storageUnavailable(error);
+                }
+                if (res.ok && answer?.local === 'DeleteResult') return xmlChildren(answer, answer.ns, 'Error');
+                const code = s3ErrorCode(answer);
+                if (code === 'NoSuchBucket') return [];
+                throw storageUnavailable(s3Failure(`S3 delete of ${keys.length} keys answered ${res.status}`, code));
+            };
+            const errors = await storageRequest('delete', `${keys.length} keys`, deleteOnce);
+            if (errors.length > 0) {
+                console.error(
+                    `S3 kept ${errors.length} of ${keys.length} files, the first with ${s3Text(errors[0], 'Code')}`,
+                );
+            }
+            return errors.flatMap((error) => {
+                const objectKey = xmlChild(error, error.ns, 'Key');
+                // Untrimmed, as the key was sent.
+                const wireKey = objectKey ? xmlText(objectKey) : '';
+                const key = sent.get(wireKey);
+                if (key !== undefined) return [key];
+                console.error(`S3 kept "${wireKey}", which names no key of the request`);
+                return [];
+            });
         } catch (error) {
             console.error(`Failed to delete ${keys.length} S3 files:`, error);
             return [...keys];
         }
-        if (!res.ok || answer?.local !== 'DeleteResult') {
-            if (s3ErrorCode(answer) === 'NoSuchBucket') return [];
-            console.error(`Failed to delete ${keys.length} S3 files: ${res.status} ${s3ErrorCode(answer)}`);
-            return [...keys];
-        }
-        const errors = xmlChildren(answer, answer.ns, 'Error');
-        if (errors.length > 0) {
-            console.error(
-                `S3 kept ${errors.length} of ${keys.length} files, the first with ${s3Text(errors[0], 'Code')}`,
-            );
-        }
-        // Untrimmed, as the key was sent.
-        return errors.flatMap((error) => {
-            const objectKey = xmlChild(error, error.ns, 'Key');
-            const key = objectKey && byObjectKey.get(xmlText(objectKey));
-            return key === undefined ? [] : [key];
-        });
     }
 
     public async exists(key: string): Promise<boolean> {

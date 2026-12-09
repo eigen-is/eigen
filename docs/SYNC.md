@@ -89,7 +89,7 @@ Deleting a file first closes every cached database under it (`closeCachedDbsUnde
 
 ## Each destination has its own semaphore
 
-`getUploadSemaphore` keeps one limiter per S3 destination (endpoint plus bucket), not one per process. What it protects is one provider's rate limit. So a slow or dead provider backs up only its own uploads, never those of team mounts and user-owned endpoints pointing at other buckets. A batch delete of objects takes a slot of the same limiter.
+`getUploadSemaphore` keeps one limiter per S3 destination (endpoint plus bucket), not one per process. What it protects is one provider's rate limit. So a slow or dead provider backs up only its own uploads, never those of team mounts and user-owned endpoints pointing at other buckets. A delete of objects takes no slot, as a single delete never did, so a delete forever or a failed create's rollback never queues behind a bucket's uploads.
 
 Each queued PUT races `UPLOAD_PUT_TIMEOUT_MS` (120 s), because `S3Storage` can't abort a request. A timeout counts as a failure and backoff takes over. Without it a black-holed request would park the drain and hold its semaphore slot, and a few such hangs would starve every mount sharing the limiter.
 
