@@ -133,12 +133,14 @@ export function certainLive(area: Area): Item[] {
     return Object.values(area.items).filter((item) => item.state === 'live' && !item.uncertain);
 }
 
-// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`.
+// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`. The server numbers on from a name
+// that already ends in a number, so `photo (2).jpg` may land as `photo (3).jpg`.
 export function nameFits(name: string, actual: string, free: boolean): boolean {
     if (actual === name) return true;
     if (!free) return false;
     const dot = name.lastIndexOf('.');
-    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    const base = stem.replace(/ \(\d+\)$/, '');
     return (
         actual.startsWith(`${base} (`) &&
         actual.endsWith(`)${ext}`) &&

@@ -218,14 +218,13 @@ export function makeDrive(run: Run): Domain {
                 detail: `${copies.length} copies and ${failed.length} refused of ${chosen.length}`,
             });
         }
-        for (const made of copies) {
-            const source = chosen.find((item) => item.type === made.type && nameFits(item.name, made.name, true));
-            if (!source) {
-                record(run, user, op, {
-                    status: 200,
-                    cls: 'FAIL_OUTCOME',
-                    detail: `a copy ${made.name} of no chosen item`,
-                });
+        // The server copies in the order asked, so the copies follow the chosen items it did not refuse.
+        const sources = chosen.filter((item) => !failed.some((f) => f.id === item.id));
+        for (const [k, made] of copies.entries()) {
+            const source = sources[k];
+            if (!source || source.type !== made.type || !nameFits(source.name, made.name, true)) {
+                const detail = `the copy ${made.type} ${made.name} answers for ${source?.type} ${source?.name}`;
+                record(run, user, op, { status: 200, cls: 'FAIL_OUTCOME', detail });
                 continue;
             }
             addItem(area, { id: made.id, type: source.type, name: made.name, parent: target, sha: source.sha });

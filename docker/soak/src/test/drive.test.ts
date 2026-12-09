@@ -301,4 +301,5 @@ test('a copy or a restore may take a free name beside the one it asked for', () 
     expect(nameFits('a.bin', 'a (2).bin', true)).toBe(true);
     expect(nameFits('a', 'a (13)', true)).toBe(true);
     expect(nameFits('a.bin', 'b (2).bin', true)).toBe(false);
+    expect(nameFits('a (4).bin', 'a (5).bin', true)).toBe(true);
 });
