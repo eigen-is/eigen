@@ -261,9 +261,7 @@ describe('Backup routes', () => {
         const uploaded = (await listArtifacts(target.id)).artifacts.find((entry) => entry.name === name);
         expect(uploaded?.verify.status).toBe('unverified');
         expect(uploaded?.manifest?.ownerId).toBe(target.id);
-        // A Date in the type, an ISO string over the wire: this test reads the raw JSON, so it
-        // compares what the browser's Eden reviver would turn back into that Date.
-        expect(String(uploaded?.createdAt)).toBe(new Date('2020-01-02T03:04:05Z').toISOString());
+        expect(uploaded?.createdAt.toISOString()).toBe('2020-01-02T03:04:05.000Z');
 
         const job = await startAndFinish(`/admin/backup/artifacts/${name}/verify`);
         expect(job.state).toBe('done');
@@ -402,7 +400,7 @@ describe('Backup routes', () => {
         expect(copy).toBeDefined();
         expect(copy?.name.startsWith(`${target.id}${PRE_RESTORE_SUFFIX}`)).toBe(true);
         expect(copy?.bytes).toBeGreaterThan(0);
-        expect(new Date(copy?.createdAt ?? '').getTime()).toBeGreaterThan(0);
+        expect(copy?.createdAt.getTime()).toBeGreaterThan(0);
 
         expect(
             (

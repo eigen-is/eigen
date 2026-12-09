@@ -12,6 +12,7 @@ import { formatSnapshotTimestamp, parseSnapshotTimestamp } from '../../lib/versi
 import { flushContentReindex } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
 import {
+    assertJson,
     authedRequest,
     chatGet,
     chatPost,
@@ -125,7 +126,7 @@ async function saveVersion(token: string, ownerId: string, mountId: string, path
         method: 'POST',
     });
     if (res.status !== 200) throw new Error(`saveVersion failed: ${res.status} ${await res.text()}`);
-    return (await res.json()) as Snapshot;
+    return assertJson(res);
 }
 
 describe('versions HTTP routes', () => {
@@ -260,9 +261,7 @@ describe('versions HTTP routes', () => {
         const list = await listVersions(token, ownerId, aliceMountId, doc.id);
         expect(list.length).toBe(1);
         expect(list[0].name).toBe(saved.name);
-        // Raw res.json() leaves `createdAt` as the ISO string the server sent; Date wrapping
-        // tolerates either string (here) or Date (Eden Treaty's reviver) at runtime.
-        expect(new Date(list[0].createdAt).getTime()).toBeGreaterThan(0);
+        expect(list[0].createdAt.getTime()).toBe(saved.createdAt.getTime());
     });
 
     test('eigendoc: restoring an older snapshot when a newer one shares its retention slot', async () => {

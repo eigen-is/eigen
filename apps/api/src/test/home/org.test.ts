@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { member, organization, team, teamMember } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { addMember, assertRevivedJson, authedRequest, createTeam, findOrFail, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, findOrFail, getTestContext } from '../setup';
 
 // The org as the database holds it, since its get-full-organization route is closed.
 function getFullOrganization(orgId: string) {
@@ -83,7 +83,7 @@ describe('Organization Infrastructure', () => {
                     organizationId: orgId,
                 }),
             });
-            const team = await assertRevivedJson<OrgTeam>(res);
+            const team = await assertJson<OrgTeam>(res);
             expect(team.name).toBe('Engineering');
 
             // cleanup
@@ -147,7 +147,7 @@ describe('Organization Infrastructure', () => {
                     organizationId: orgId,
                 }),
             });
-            const team = await assertRevivedJson<OrgTeam>(res);
+            const team = await assertJson<OrgTeam>(res);
             teamId = team.id;
             expect(team.name).toBe('Edge Case Team');
         });

@@ -23,7 +23,7 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
-import { app, assertRevivedJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
+import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
 
 let user: TestUser;
 
@@ -47,7 +47,7 @@ async function deliver(subject: string, body = subject): Promise<string> {
 
 async function listed(mailbox: string, id: string): Promise<EmailSummary> {
     const res = await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}?limit=500`);
-    return findOrFail((await assertRevivedJson<MailboxPage>(res)).emails, (row) => row.id === id);
+    return findOrFail((await assertJson<MailboxPage>(res)).emails, (row) => row.id === id);
 }
 
 // The rows the changed events of one type carried for the named messages, in the order they came.
@@ -170,13 +170,13 @@ describe('A row the browser gets', () => {
         await listening(async (tab) => {
             await setMessageFlags(user.sessionToken, user.id, [id], { read: true });
             const [event] = rowsOf(tab, SSEventType.MAIL_FLAGS_CHANGED, [id]);
-            const page = await assertRevivedJson<MailboxPage>(
+            const page = await assertJson<MailboxPage>(
                 await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${MAILBOX_INBOX}?limit=500`),
             );
-            const search = await assertRevivedJson<SearchResponse>(
+            const search = await assertJson<SearchResponse>(
                 await authedRequest(user.sessionToken, `/search/${user.id}?q=quillwort&sources=mail`),
             );
-            const open = await assertRevivedJson<Email>(
+            const open = await assertJson<Email>(
                 await authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}`),
             );
             const rows = [
