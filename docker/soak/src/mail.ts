@@ -400,9 +400,7 @@ export function makeMail(run: Run): Domain {
     }
 
     async function final(): Promise<Problem[]> {
-        const problems = (await Promise.all(run.users.map(async (user) => (await settled(user)).all))).flat();
-        save();
-        return problems;
+        return (await Promise.all(run.users.map(async (user) => (await settled(user)).all))).flat();
     }
 
     const others = (user: User) => run.users.filter((u) => u.i !== user.i);

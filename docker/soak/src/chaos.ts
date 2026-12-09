@@ -38,6 +38,23 @@ export async function pendingUploads(stack: Stack, since: number): Promise<Pendi
     return JSON.parse(out);
 }
 
+// Null once every upload enqueued by `since` has left its queue, else what is left when `until` passes. A database
+// copied as the API wrote it may not read, so a failed count is tried again.
+export async function drained(stack: Stack, since: number, until: number): Promise<string | null> {
+    for (;;) {
+        let left: string;
+        try {
+            const mounts = await pendingUploads(stack, since);
+            left = mounts.flatMap((mount) => (mount.older > 0 ? [`${mount.label} ${mount.older}`] : [])).join(', ');
+            if (left === '') return null;
+        } catch (error) {
+            left = String(error).slice(0, 300);
+        }
+        if (Date.now() > until) return left;
+        await Bun.sleep(5000);
+    }
+}
+
 export function chaosEvent(run: Pick<Run, 'dir'>, row: Omit<ChaosRow, 't'>): void {
     jsonl(join(run.dir, 'chaos.jsonl'), { t: Date.now(), ...row });
 }
@@ -103,26 +120,9 @@ export async function chaos(run: Run, until: number): Promise<void> {
         event({ event: 'window', kind: window.kind, window });
     };
     async function drain(since: number): Promise<void> {
-        const deadline = since + knobs.drainMaxS * 1000;
-        let last: readonly PendingReport[] | string = [];
-        while (Date.now() < deadline) {
-            try {
-                last = await pendingUploads(stack, since);
-                if (last.every((mount) => mount.older === 0)) {
-                    event({ event: 'drained', ms: Date.now() - since });
-                    return;
-                }
-            } catch (error) {
-                last = String(error).slice(0, 300);
-            }
-            await Bun.sleep(5000);
-        }
-        event({
-            event: 'drain-timeout',
-            cls: 'FAIL_DRAIN',
-            ms: Date.now() - since,
-            detail: JSON.stringify(last).slice(0, 500),
-        });
+        const left = await drained(stack, since, since + knobs.drainMaxS * 1000);
+        if (left === null) event({ event: 'drained', ms: Date.now() - since });
+        else event({ event: 'drain-timeout', cls: 'FAIL_DRAIN', ms: Date.now() - since, detail: left.slice(0, 500) });
     }
 
     async function minioLoop(): Promise<void> {

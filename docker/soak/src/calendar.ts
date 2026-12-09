@@ -256,9 +256,7 @@ export function makeCalendar(run: Run): Domain {
     }
 
     async function final(): Promise<Problem[]> {
-        const problems = (await Promise.all(run.users.map(settled))).flat();
-        save();
-        return problems;
+        return (await Promise.all(run.users.map(settled))).flat();
     }
 
     return {

@@ -363,7 +363,6 @@ export function makeDocuments(run: Run): Domain {
         problems.push(...(await Promise.all(sheets.map(folded))).flat());
         const deadline = Date.now() + run.knobs.searchSettleS * 1000;
         problems.push(...(await Promise.all(state.docs.map((b) => searched(b, deadline)))).flat());
-        save();
         return problems;
     }
 

@@ -500,7 +500,6 @@ export function makeDrive(run: Run): Domain {
                 problems.push({ what: 'drive rows vs bytes', detail });
             }
         }
-        save();
         return problems;
     }
 

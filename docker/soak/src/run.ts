@@ -4,12 +4,12 @@
 // the final restart, each domain's final check, the sweep and the summary. `final` repeats only the final part on a
 // kept stack.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { actOnApi, chaos, countCrashes, HEALTH_MAX_MS, pendingUploads, readWindows, waitHealthy } from './chaos';
+import { actOnApi, chaos, countCrashes, drained, HEALTH_MAX_MS, readWindows, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
@@ -161,6 +161,7 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     );
     say('the workers are done; waiting for chaos and the backups to end');
     clearInterval(saver);
+    for (const domain of domains) domain.save();
     await chaosDone;
     await backupsDone;
     await probe.terminate();
@@ -168,22 +169,15 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
 
 // After a graceful restart every read comes from disk; then the queues drain, and each domain and the sweep check.
 async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
+    rmSync(join(run.dir, 'final-check.json'), { force: true });
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
     await actOnApi(run, 'final-restart');
     if (!(await waitHealthy(run.stack)))
         problems.push({ what: 'final restart', detail: `no /health 200 in ${HEALTH_MAX_MS / 60_000} minutes` });
-    const drainDeadline = Date.now() + run.knobs.finalDrainS * 1000;
-    for (;;) {
-        const pending = await pendingUploads(run.stack, Date.now());
-        if (pending.every((mount) => mount.pending === 0)) break;
-        if (Date.now() > drainDeadline) {
-            const left = pending.filter((mount) => mount.pending > 0).map((mount) => `${mount.label} ${mount.pending}`);
-            problems.push({ what: 'pending uploads left', detail: left.join(', ') });
-            break;
-        }
-        await Bun.sleep(5000);
-    }
+    const since = Date.now();
+    const left = await drained(run.stack, since, since + run.knobs.finalDrainS * 1000);
+    if (left !== null) problems.push({ what: 'pending uploads left', detail: left });
     for (const domain of domains) {
         say(`final check: ${domain.name}`);
         try {

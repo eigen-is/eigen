@@ -87,14 +87,12 @@ export function makeChat(run: Run): Domain {
         for (;;) {
             const page = await messages(user, room).get({ query: { limit: PAGE, before } });
             if (page.data === null) {
-                save();
                 return [{ what: 'chat read', detail: `a page → ${page.status} ${await said(page)}` }];
             }
             listed.push(...page.data.map((message) => message.content));
             if (page.data.length < PAGE) break;
             before = page.data[0].id;
         }
-        save();
         return compareChat(room, listed);
     }
 
