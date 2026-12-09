@@ -2,13 +2,12 @@
 // only a drive, for the things shared with the guest, and notifications. It counts no storage,
 // because everything in it belongs to the people who shared it.
 
-import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { getGuestHomePath } from '../config/paths';
 import { Drive } from '../drive';
 import { NotificationCenter } from '../notification-center/notification-center';
 import type { User } from '../user';
 import type { HomeSettings } from './home';
-import { Home, homeSize } from './home';
+import { Home } from './home';
 
 export class GuestHome extends Home {
     public override readonly settings = this.settingsStore<HomeSettings>({});
@@ -17,9 +16,5 @@ export class GuestHome extends Home {
         super(user, getGuestHomePath(user.id), onClosed);
         this._drive = new Drive(this);
         this._notifications = new NotificationCenter(this);
-    }
-
-    public override async size(): Promise<HomeSizeResponse> {
-        return homeSize();
     }
 }

@@ -7,19 +7,16 @@
 import * as path from 'node:path';
 import { parseNotificationPath } from '@workspace/lib/notification/tags';
 import type { NotificationPersistInput } from '@workspace/lib/types/notification';
-import type { HomeSizeResponse, TeamQuotaOverrides, UserSettings } from '@workspace/lib/types/settings';
+import type { TeamQuotaOverrides, UserSettings } from '@workspace/lib/types/settings';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { time } from '../../utils/timing';
 import type { Calendar } from '../calendar/calendar';
 import { PATHS } from '../config/paths';
-import type { ResolvedQuotas } from '../config/quota';
-import { resolveUserQuotas } from '../config/quota';
 import type { Contacts } from '../contacts/contacts';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
 import { ApiError, JsonStore, LocalFilesystem, openLocalDatabase, STALE_TEMP_MAX_AGE_MS } from '../core';
 import type { Drive } from '../drive';
 import type { Mail } from '../mail/mail-domain';
-import { createDefaultMountConfig, createMountConfig, DEFAULT_MOUNT_ID, readMountTotalSize } from '../mount/helpers';
 import type { NotificationCenter } from '../notification-center/notification-center';
 import type { User } from '../user';
 
@@ -90,6 +87,10 @@ export abstract class Home {
     public get notifications(): NotificationCenter {
         if (!this._notifications) throw new ApiError(404, 'Notifications not available');
         return this._notifications;
+    }
+
+    public get hasDrive(): boolean {
+        return !!this._drive;
     }
 
     public get hasCalendar(): boolean {
@@ -311,42 +312,4 @@ export abstract class Home {
         ]);
         return (mail ?? 0) + (contacts ?? 0) + (calendar ?? 0);
     }
-
-    public async size(teamIds: string[] = []): Promise<HomeSizeResponse> {
-        // A home without a drive has nothing to size.
-        if (!this._drive) return homeSize();
-        return userHomeSize(this.homeDir, this.settings.get(), await this.dataSize(), teamIds);
-    }
-}
-
-// Sizes the default drive from its files and the saved settings, not from the live mount. So it
-// answers the same for an open home, a closed one, and one whose default mount is switched off.
-export async function userHomeSize(
-    homeDir: string,
-    settings: HomeSettings,
-    dataUsed: number,
-    teamIds: string[],
-): Promise<HomeSizeResponse> {
-    const driveUsed = readMountTotalSize(
-        path.join(homeDir, PATHS.DRIVE.ROOT, DEFAULT_MOUNT_ID, PATHS.DRIVE.METADATA_DB),
-    );
-    const mountSettings = settings.mounts?.[DEFAULT_MOUNT_ID];
-    const quotas = await resolveUserQuotas(
-        mountSettings ? createMountConfig(DEFAULT_MOUNT_ID, mountSettings) : createDefaultMountConfig(),
-        teamIds,
-        'user',
-    );
-    return homeSize(dataUsed, driveUsed, quotas);
-}
-
-export function homeSize(
-    dataUsed = 0,
-    driveUsed = 0,
-    quotas: ResolvedQuotas = { homeDataMax: 0, mountMax: 0 },
-): HomeSizeResponse {
-    return {
-        homeData: { used: dataUsed, max: quotas.homeDataMax },
-        drive: { default: { used: driveUsed, max: quotas.mountMax } },
-        total: { used: dataUsed + driveUsed, max: quotas.homeDataMax + quotas.mountMax },
-    };
 }
