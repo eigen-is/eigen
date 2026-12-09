@@ -1,5 +1,5 @@
-// `bun run check`: every gate CI runs and every workspace's tests, side by side on the machine's cores, the API suite
-// on several isolated workers, with CI's 30 s test timeout. Each step's output is printed whole when the step ends, so
+// `bun run check`: every gate CI runs, every workspace's tests and the soak harness's, side by side on the machine's
+// cores, the API suite on several isolated workers, with CI's 30 s test timeout. Each step's output is printed whole when the step ends, so
 // steps that run together never interleave. Every step runs to its end, the summary names each failed step, and the
 // exit code is 1 when any failed. `bun run check` starts it with --no-env-file, so no step inherits the root .env
 // files' settings.
@@ -21,6 +21,7 @@ const GATES: Step[] = [
     { name: 'lint', cmd: ['bun', 'run', 'lint'] },
     { name: 'typecheck', cmd: ['bun', 'run', 'typecheck'] },
     { name: 'typecheck scripts', cmd: ['bun', 'check', '--no-script', '-p', 'scripts/tsconfig.json'] },
+    { name: 'typecheck soak', cmd: ['bun', 'check', '--no-script', '-p', 'docker/soak/tsconfig.json'] },
     { name: 'home imports', cmd: ['bun', 'scripts/check-home-imports.ts'] },
     { name: 'test layout', cmd: ['bun', 'scripts/check-test-layout.ts'] },
     { name: 'docs links', cmd: ['bun', 'scripts/check-docs-links.ts'] },

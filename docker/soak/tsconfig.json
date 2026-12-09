@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "moduleDetection": "force",
+    "types": ["bun"],
+    "paths": {
+      "@apps/api": ["../../apps/api/src/index.ts"],
+      "@elysiajs/eden": [
+        "../../packages/lib/node_modules/@elysiajs/eden/dist/index.d.ts",
+        "../../packages/lib/node_modules/@elysiajs/eden/dist/index.mjs"
+      ]
+    }
+  },
+  "include": ["**/*.ts", "../../assets.d.ts"]
+}
