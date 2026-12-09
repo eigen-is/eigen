@@ -7,7 +7,8 @@
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
-# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote.
+# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
+# reset cuts off that person's open IMAP session and nobody else's.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -1351,6 +1352,87 @@ if should_run 27; then
     fi
 else
     skip "probe 27 not selected"
+fi
+
+# imap_idle <login> <password> <transcript>: a client that logs in over 993, selects the INBOX and idles, in the
+# background. IDLE_WRITER and IDLE_CLIENT are the pids of its writer and its openssl. A fifo, since macOS's bash 3.2
+# has no coproc.
+imap_idle() {
+    rm -f "$3.in"
+    mkfifo "$3.in"
+    {
+        printf 'a1 LOGIN "%s" "%s"\n' "$1" "$2"
+        sleep 2
+        printf 'a2 SELECT INBOX\n'
+        sleep 1
+        printf 'a3 IDLE\n'
+        sleep 120
+    } >"$3.in" 2>/dev/null &
+    IDLE_WRITER=$!
+    openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf <"$3.in" >"$3" 2>/dev/null &
+    IDLE_CLIENT=$!
+}
+
+# The last 300 characters of a transcript, on one line.
+transcript_tail() { oneline "$(tail -c 300 "$1" 2>/dev/null || true)"; }
+
+##############################################################################
+header "Probe 28 — a password reset cuts off an open IMAP client on IDLE, and only that person's"
+##############################################################################
+# Dovecot checks a password only at login, so the API kicks the person's sessions through doveadm. Bob logs in with his
+# address in upper case: Dovecot names the session in lower case, which the kick's mask must match.
+if should_run 28; then
+    bob_email="bob-kick-$RUN@$MAIL_DOMAIN"
+    bob_password="probe-$RUN-bob-password"
+    bob_id=$(api POST /settings/users \
+        "{\"name\":\"Bob Kick\",\"email\":\"$bob_email\",\"password\":\"$bob_password\",\"role\":\"member\"}" | first_id)
+    imap_idle "$(printf '%s' "$bob_email" | tr '[:lower:]' '[:upper:]')" "$bob_password" "$SCRATCH/imap-bob"
+    bob_writer=$IDLE_WRITER bob_client=$IDLE_CLIENT
+    imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice"
+    alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
+    idling=no
+    for _ in $(seq 1 15); do
+        if grep -qs '^+ idling' "$SCRATCH/imap-bob" && grep -qs '^+ idling' "$SCRATCH/imap-alice"; then
+            idling=yes
+            break
+        fi
+        sleep 1
+    done
+    reset='' bob_cut=no alice_on=no relogin=''
+    if [ "$idling" = yes ]; then
+        reset=$(api PUT "/settings/user/$bob_id/password" "{\"password\":\"probe-$RUN-bob-new-password\"}")
+        for _ in $(seq 1 10); do
+            if ! kill -0 "$bob_client" 2>/dev/null; then
+                bob_cut=yes
+                break
+            fi
+            sleep 1
+        done
+        if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
+        relogin=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$bob_email" "$bob_password" |
+            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+    fi
+    for writer in "$bob_writer" "$alice_writer"; do
+        pkill -P "$writer" 2>/dev/null || true
+        kill "$writer" 2>/dev/null || true
+    done
+    kill "$bob_client" "$alice_client" 2>/dev/null || true
+    wait "$bob_writer" "$alice_writer" "$bob_client" "$alice_client" 2>/dev/null || true
+    if [ -z "$bob_id" ]; then
+        fail "creating $bob_email in Admin gave no id"
+    elif [ "$idling" != yes ]; then
+        fail "the IMAP clients never reached IDLE in 15 s: Bob: $(transcript_tail "$SCRATCH/imap-bob") Alice: $(transcript_tail "$SCRATCH/imap-alice")"
+    elif [ "$bob_cut" != yes ]; then
+        fail "Bob's IMAP client was still connected 10 s after his password reset ($(oneline "$reset")): $(transcript_tail "$SCRATCH/imap-bob")"
+    elif [ "$alice_on" != yes ]; then
+        fail "Bob's password reset also cut off Alice's IMAP client: $(transcript_tail "$SCRATCH/imap-alice")"
+    elif ! printf '%s\n' "$relogin" | grep -q '^a1 NO'; then
+        fail "Bob's old password still logs in over IMAP after the reset: $(oneline "$relogin")"
+    else
+        ok "a password reset cut off Bob's IMAP client on IDLE ($(grep '^\* BYE' "$SCRATCH/imap-bob" | tr -d '\r' || true)), Alice's stayed, and his old password gets NO"
+    fi
+else
+    skip "probe 28 not selected"
 fi
 
 ##############################################################################
