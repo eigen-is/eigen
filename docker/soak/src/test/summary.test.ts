@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { OpRow } from '../lib';
 import type { HealthRow, RunLogs } from '../summary';
-import { trend, verdict } from '../summary';
+import { MIN_ACKED_OPS, trend, verdict } from '../summary';
 
 const op = (cls: OpRow['cls'], status = 200): OpRow => ({
     t: 1000,
@@ -234,4 +234,17 @@ test('a queue holding rows in every last-third sample fails, one empty once pass
     ]);
     logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ mailQueue: i === 8 ? 0 : 3 })));
     expect(verdict(logs).reasons).toEqual([]);
+});
+
+test('each enabled domain needs enough acknowledged ops, and chaos may excuse only a share of them', () => {
+    const logs = clean();
+    const of = (domain: string, cls: OpRow['cls'], n: number) =>
+        Array.from({ length: n }, () => ({ ...op(cls), domain }));
+    logs.chaos.push({ t: 1, event: 'work', domains: ['drive', 'chat'] });
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', MIN_ACKED_OPS)];
+    expect(verdict(logs).reasons).toEqual([]);
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', MIN_ACKED_OPS - 1)];
+    expect(verdict(logs).reasons).toEqual([`chat: ${MIN_ACKED_OPS - 1} acknowledged ops, under ${MIN_ACKED_OPS}`]);
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', 30), ...of('chat', 'chaos', 31)];
+    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops answered as chaos, over 50%']);
 });

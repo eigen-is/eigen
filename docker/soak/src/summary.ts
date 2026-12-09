@@ -16,6 +16,8 @@ export type ChaosRow = {
     kind?: WindowKind;
     window?: Window;
     n?: number;
+    // On the `work` line: the domains the users' loops pick.
+    domains?: string[];
     ms?: number;
     cls?: 'FAIL_DRAIN' | 'FAIL_CHAOS';
     detail?: string;
@@ -82,6 +84,9 @@ export type Verdict = {
 // The bars the 2-hour, 20-user baseline run checks.
 export const GROWTH_BAR = 1.5;
 export const WAL_BAR_BYTES = 64 * 2 ** 20;
+// The work each domain the users pick must show: ops answered ok, and at most this share answered as chaos.
+export const MIN_ACKED_OPS = 20;
+export const MAX_TOLERATED_SHARE = 0.5;
 
 const sizeOf = (row: HealthRow, suffix: string): number | undefined =>
     row.files &&
@@ -169,6 +174,17 @@ export function verdict(logs: RunLogs): Verdict {
     for (const cls of FAIL_CLASSES) {
         const n = logs.ops.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
+    }
+    const byDomain = Map.groupBy(logs.ops, (row) => row.domain);
+    for (const domain of logs.chaos.find((row) => row.event === 'work')?.domains ?? []) {
+        const rows = byDomain.get(domain) ?? [];
+        const acked = rows.filter((row) => row.cls === 'ok').length;
+        const excused = rows.filter((row) => row.cls === 'chaos').length;
+        if (acked < MIN_ACKED_OPS) reasons.push(`${domain}: ${acked} acknowledged ops, under ${MIN_ACKED_OPS}`);
+        if (excused > MAX_TOLERATED_SHARE * rows.length)
+            reasons.push(
+                `${domain}: ${excused} of ${rows.length} ops answered as chaos, over ${MAX_TOLERATED_SHARE * 100}%`,
+            );
     }
     if (logs.requests429 > 0) reasons.push(`${logs.requests429} FAIL_STATUS (429 to a user)`);
     for (const cls of ['FAIL_DRAIN', 'FAIL_CHAOS'] as const) {

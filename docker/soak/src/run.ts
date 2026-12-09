@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { actOnApi, chaos, countCrashes, drained, HEALTH_MAX_MS, readWindows, waitHealthy } from './chaos';
+import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, readWindows, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
@@ -136,6 +136,8 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
         weight: knob(`W_${domain.name.toUpperCase()}`, domain.weight),
     }));
     if (weighted.every((w) => w.weight === 0)) throw new Error('every W_<NAME> is 0, so no user has work');
+    const picked = weighted.filter((w) => w.weight > 0 && w.domain.ops.length > 0).map((w) => w.domain.name);
+    chaosEvent(run, { event: 'work', domains: picked });
     const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: { dir: run.dir, stack: run.stack } });
     const chaosDone = chaos(run, deadline);
     const backupsDone = run.knobs.heavy ? backups(run) : undefined;

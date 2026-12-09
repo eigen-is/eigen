@@ -30,7 +30,7 @@ At the end the soak restarts eigen-api gracefully, so every read comes from disk
 | MinIO paused for `CHAOS_PAUSE_S` | `CHAOS_EVERY_S` | a 0 or 503 on an S3 operation; the upload queues must drain within `DRAIN_MAX_S` after |
 | eigen-api `docker restart -t 90`, then `kill -s KILL` and `start`, alternating | `API_CHAOS_EVERY_S` (0 off) | a 503 on any operation, and a 0 or 502 only until `/health` answers again; `/health` must answer within 10 minutes |
 
-Outside a window, or of another status, an answer is a FAIL: `FAIL_STATUS` for a status no operation should get, `FAIL_OUTCOME` for a success that did the wrong thing, `FAIL_DRAIN` and `FAIL_CHAOS` for a queue or service that didn't come back, or a graceful restart, the final one too, that took its whole 90 s, so Docker killed its hung shutdown.
+Outside a window, or of another status, an answer is a FAIL: `FAIL_STATUS` for a status no operation should get, `FAIL_OUTCOME` for a success that did the wrong thing, `FAIL_DRAIN` and `FAIL_CHAOS` for a queue or service that didn't come back, or a graceful restart, the final one too, that took its whole 90 s, so Docker killed its hung shutdown. Each domain the users pick must also show work: at least `MIN_ACKED_OPS` (20) ops answered ok, and no more than `MAX_TOLERATED_SHARE` (half) of its ops answered as chaos, or the run fails, so a domain that did nothing can't pass.
 
 ## Health is a trend, and only a gross ratio fails
 
