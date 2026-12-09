@@ -31,9 +31,13 @@ At the end the soak restarts eigen-api gracefully, so every read comes from disk
 
 Outside a window, or of another status, an answer is a FAIL: `FAIL_STATUS` for a status no operation should get, `FAIL_OUTCOME` for a success that did the wrong thing, `FAIL_DRAIN` and `FAIL_CHAOS` for a queue or service that didn't come back.
 
+## Health is a trend, and only a gross ratio fails
+
+Every 30 s `health.ts` samples eigen-api from outside its process: the Bun process's `VmRSS`, `VmHWM`, threads and open fds through `docker exec`, `docker stats` of every container, `diskFree` from `GET /settings/status` and Postfix's queue (`postqueue -j`). Every 60 s it adds the size of every `*.db` and `*.db-wal` under the data root and the pending uploads through `drive-check.ts`, and every 5 minutes the data root's `du -sk`. The summary leaves out the first `WARMUP_SHARE` of the run, splits the rest of each series in thirds and reports its start, end, peak and the middle and last thirds' medians, memory and open fds first. The run fails on memory or open fds whose last-third median is over `GROWTH_BAR` (1.5) times the middle third's and still rising, on a WAL that stays over `WAL_BAR_BYTES` (64 MB) in every sample after the warm-up, and on a mail queue or pending uploads that hold rows in every last-third sample. Both bars are provisional constants in `summary.ts`: the 2-hour, 20-user baseline run sets them.
+
 ## Knobs
 
-All are environment variables: `REF=HEAD`, `DURATION_MIN=120`, `USERS=20`, `SEED=1`, `THINK_MS=400`, `USER_RATE=600` (requests a minute per user), `MAX_BULK=50`, `W_DRIVE=45`, `W_MAIL=25`, `W_CALENDAR=15`, `W_DOCUMENTS=15`, `W_CHAT=5`, `CHAOS_EVERY_S=600`, `CHAOS_PAUSE_S=60`, `CHAOS_GRACE_S=180`, `API_CHAOS_EVERY_S=1800`, `DRAIN_MAX_S=300`, `MAIL_SETTLE_S=180`, `FINAL_DRAIN_S=300`, `SEARCH_SETTLE_S=180`, `KEEP=0`, `SOAK_LOGS=/tmp/eigen-soak`. The same `SEED` replays the same choices, though the server's timing still differs.
+All are environment variables: `REF=HEAD`, `DURATION_MIN=120`, `USERS=20`, `SEED=1`, `THINK_MS=400`, `USER_RATE=600` (requests a minute per user), `MAX_BULK=50`, `W_DRIVE=45`, `W_MAIL=25`, `W_CALENDAR=15`, `W_DOCUMENTS=15`, `W_CHAT=5`, `CHAOS_EVERY_S=600`, `CHAOS_PAUSE_S=60`, `CHAOS_GRACE_S=180`, `API_CHAOS_EVERY_S=1800`, `DRAIN_MAX_S=300`, `MAIL_SETTLE_S=180`, `FINAL_DRAIN_S=300`, `SEARCH_SETTLE_S=180`, `KEEP=0`, `SOAK_LOGS=/tmp/eigen-soak`, `WARMUP_SHARE=0.2` (the share of the run before the health trends start). The same `SEED` replays the same choices, though the server's timing still differs.
 
 ## The run folder
 
@@ -41,10 +45,10 @@ Each run writes `$SOAK_LOGS/<date>-<time>/`, outside the checkout:
 
 | File | Holds |
 |---|---|
-| `summary.txt` | the verdict, the reasons, the tolerated counts, each operation's count and timings, and the `/health` gap outside restarts |
+| `summary.txt` | the verdict, the reasons, the tolerated counts, each operation's count and timings, the `/health` gap outside restarts, and each health series' trend |
 | `soak.log`, `run.log`, `setup.log` | the shell's, run.ts's and the install's output |
 | `ops-w<i>.jsonl`, `req-<name>.jsonl` | every operation with its class, every request with its status and time |
-| `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | each chaos act and window, which `final` reads again, and eigen-api's start counts; `/health` every 50 ms; memory every 30 s |
+| `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | each chaos act and window, which `final` reads again, and eigen-api's start counts; `/health` every 50 ms; the health samples every 30 s |
 | `preflight.json`, `final-check.json` | the preflight and every problem the final check found |
 | `drive.json`, `mail.json`, `calendar.json`, `documents.json`, `chat.json`, `users.json` | the beliefs and the accounts, which `final` reads again |
 | `api.log`, `postfix.log`, `dovecot.log`, `build-info.txt` | the containers' logs and the ref that ran |
