@@ -14,7 +14,7 @@ import { startServerBackup } from '../lib/backup/server-job';
 import { checkBackupDestination, withSavedSecret } from '../lib/backup/upload';
 import { startArchiveUpload } from '../lib/backup/upload-job';
 import { betterAuth } from './auth';
-import { s3DestinationBody } from './shared-schemas';
+import { enumOf, s3DestinationBody } from './shared-schemas';
 
 export const serverBackupRouter = new Elysia({ name: 'server-backup' })
     .use(betterAuth)
@@ -26,7 +26,7 @@ export const serverBackupRouter = new Elysia({ name: 'server-backup' })
             const job = await startServerBackup({ level: body.level, reason: 'manual', startedBy: user.id });
             return { jobId: job.id };
         },
-        { auth: true, body: t.Object({ level: t.UnionEnum(BACKUP_LEVELS) }) },
+        { auth: true, body: t.Object({ level: enumOf(BACKUP_LEVELS) }) },
     )
 
     .get(

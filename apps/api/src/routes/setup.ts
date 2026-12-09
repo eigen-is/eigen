@@ -6,6 +6,7 @@ import { completeSetup, getSetupStatus } from '../lib/setup/setup';
 import { requireSetupToken } from '../lib/setup/setup-token';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import {
+    enumOf,
     s3ConfigBody,
     s3HardenBody,
     s3PrefixSchema,
@@ -43,7 +44,7 @@ export const setupRouter = new Elysia({ name: 'setup' })
             body: t.Object({
                 setupToken: t.Optional(t.String()),
                 orgName: t.String({ minLength: 1 }),
-                storageType: t.UnionEnum(SERVER_STORAGE_TYPES),
+                storageType: enumOf(SERVER_STORAGE_TYPES),
                 s3Bucket: t.Optional(t.String()),
                 s3Prefix: t.Optional(s3PrefixSchema),
                 s3Region: t.Optional(t.String()),

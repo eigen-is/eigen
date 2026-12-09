@@ -43,34 +43,34 @@
   "dependencies": {
     "@elysiajs/server-timing": "^1.4.1",
     "@hookform/resolvers": "^5.9.2",
-    "@tanstack/react-query": "^5.105.0",
+    "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.170.33",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.575.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hook-form": "^7.91.0",
+    "react-hook-form": "^7.93.0",
     "sonner": "^2.0.8",
-    "tailwind-merge": "^3.7.0",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.2",
-    "@tailwindcss/postcss": "^4.3.3",
-    "@tailwindcss/vite": "^4.3.3",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/router-plugin": "^1.168.36",
     "@types/bun": "^1.4.5",
     "@types/node": "^20.19.43",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
     "babel-plugin-react-compiler": "^1.0.0",
-    "postcss": "^8.5.32",
-    "tailwindcss": "^4.3.3",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.4.2"
   },
   "resolutions": {
     "jsdom": "^29.1.1",
@@ -81,6 +81,6 @@
   "patchedDependencies": {
     "ical.js@2.2.1": "patches/ical.js@2.2.1.patch",
     "numfmt@4.1.5": "patches/numfmt@4.1.5.patch",
-    "elysia@1.4.30": "patches/elysia@1.4.30.patch"
+    "elysia@1.4.32": "patches/elysia@1.4.32.patch"
   }
 }
