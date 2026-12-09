@@ -10,7 +10,7 @@ export const ADMIN_EMAIL = 'alice@test.eigen.is';
 const PASSWORD = 'testpassword123';
 // A test's budget for each start it waits on. The helpers' own deadlines sit well under it, so a stuck child fails
 // with the helper's message and its log rather than with the test's timeout.
-export const LISTEN_TIMEOUT_MS = 60_000;
+export const PROCESS_TEST_TIMEOUT_MS = 60_000;
 const LISTEN_DEADLINE_MS = 25_000;
 const EXIT_DEADLINE_MS = 20_000;
 // Slow enough that a minute of polling stays far under the API's 1000-requests-per-minute rate
@@ -105,9 +105,15 @@ export async function stopApi(api: ApiProcess, signal: NodeJS.Signals): Promise<
 
 // The exit of a process that ends by itself, or was told to.
 export async function waitForExit(api: ApiProcess, after: string): Promise<void> {
-    const outcome = await Promise.race([api.proc.exited, Bun.sleep(EXIT_DEADLINE_MS).then(() => 'timeout' as const)]);
-    if (outcome === 'timeout') {
-        throw new Error(`the API did not exit within ${EXIT_DEADLINE_MS}ms ${after}:\n${api.log()}`);
+    const timedOut = Promise.withResolvers<'timeout'>();
+    const deadline = setTimeout(() => timedOut.resolve('timeout'), EXIT_DEADLINE_MS);
+    try {
+        const outcome = await Promise.race([api.proc.exited, timedOut.promise]);
+        if (outcome === 'timeout') {
+            throw new Error(`the API did not exit within ${EXIT_DEADLINE_MS}ms ${after}:\n${api.log()}`);
+        }
+    } finally {
+        clearTimeout(deadline);
     }
 }
 
@@ -159,5 +165,6 @@ export async function signIn(api: ApiProcess): Promise<Admin> {
 
 // For a file's afterAll: no process outlives its test file.
 export async function killSpawnedApis(): Promise<void> {
-    for (const api of spawned) await stopApi(api, 'SIGKILL');
+    for (const api of spawned) api.proc.kill('SIGKILL');
+    await Promise.all(spawned.map((api) => waitForExit(api, 'of SIGKILL')));
 }

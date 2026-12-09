@@ -12,7 +12,7 @@ import {
     completeSetup,
     json,
     killSpawnedApis,
-    LISTEN_TIMEOUT_MS,
+    PROCESS_TEST_TIMEOUT_MS,
     signIn,
     spawnApi,
     startApi,
@@ -68,7 +68,7 @@ describe('the update pass in a real start', () => {
             expect(schemaVersionAt(registryPath(root))).toBe(2);
             await stopApi(api, 'SIGTERM');
         },
-        LISTEN_TIMEOUT_MS,
+        PROCESS_TEST_TIMEOUT_MS,
     );
 
     test(
@@ -100,7 +100,7 @@ describe('the update pass in a real start', () => {
             expect(schemaVersionAt(registryPath(root))).toBe(2);
             await stopApi(api, 'SIGTERM');
         },
-        2 * LISTEN_TIMEOUT_MS,
+        2 * PROCESS_TEST_TIMEOUT_MS,
     );
 
     // The test holds the write lock of the second home's database, so the pass waits there for SQLite's busy timeout
@@ -153,7 +153,7 @@ describe('the update pass in a real start', () => {
             expect(schemaVersionAt(registryPath(root))).toBe(2);
             await stopApi(api, 'SIGTERM');
         },
-        2 * LISTEN_TIMEOUT_MS,
+        2 * PROCESS_TEST_TIMEOUT_MS,
     );
 
     test(
@@ -184,7 +184,7 @@ describe('the update pass in a real start', () => {
             expect(registryRows(root)).toEqual([`${owner} → jan@other.test`]);
             await stopApi(api, 'SIGTERM');
         },
-        LISTEN_TIMEOUT_MS,
+        PROCESS_TEST_TIMEOUT_MS,
     );
 
     // The alert of a server backup left running opens the owner's home, so it is sent after the pass: an open before
@@ -230,7 +230,7 @@ describe('the update pass in a real start', () => {
             expect(api.log()).not.toContain('Failed to init mount');
             await stopApi(api, 'SIGTERM');
         },
-        3 * LISTEN_TIMEOUT_MS,
+        3 * PROCESS_TEST_TIMEOUT_MS,
     );
 });
 

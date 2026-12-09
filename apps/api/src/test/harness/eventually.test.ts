@@ -4,7 +4,7 @@ import { eventually, rejectionOf } from '../setup';
 afterEach(() => setSystemTime());
 
 describe('eventually', () => {
-    test('slow reads end it at its budget in time, not after a count of attempts', async () => {
+    test('slow reads end it at its budget', async () => {
         let reads = 0;
         const slowRead = async () => {
             reads++;
@@ -15,7 +15,6 @@ describe('eventually', () => {
         const error = await rejectionOf(eventually(slowRead, 'nothing', 500));
 
         expect(error.message).toBe('Timed out after 500ms waiting for nothing');
-        // Counting attempts allowed 500 / 20 = 25 reads of 200 ms each.
         expect(reads).toBeLessThanOrEqual(4);
     });
 

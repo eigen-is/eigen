@@ -12,7 +12,7 @@ import {
     completeSetup,
     json,
     killSpawnedApis,
-    LISTEN_TIMEOUT_MS,
+    PROCESS_TEST_TIMEOUT_MS,
     signIn,
     startApi,
 } from '../api-process-helpers';
@@ -37,7 +37,7 @@ describe('the auth routes behind a proxy path', () => {
         api = await startApi(DATA_ROOT, join(RUN_DIR, 'backups'), 'sso-proxy-path', { VITE_API_HOST: PROXY_PATH });
         await completeSetup(api);
         admin = await signIn(api);
-    }, LISTEN_TIMEOUT_MS + 5_000);
+    }, PROCESS_TEST_TIMEOUT_MS + 5_000);
 
     afterAll(async () => {
         stub.stop(true);
