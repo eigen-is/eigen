@@ -14,6 +14,12 @@ export function compressBlob(bytes: Uint8Array): Buffer {
     return Bun.zstdCompressSync(bytes, { level: 3 });
 }
 
+// The same bytes as compressBlob, compressed on Bun's thread pool, so a large blob holds no event loop.
+export async function compressBlobAsync(bytes: Uint8Array): Promise<Buffer> {
+    if (bytes.byteLength < COMPRESS_MIN_BYTES) return Buffer.from(bytes);
+    return Bun.zstdCompress(bytes, { level: 3 });
+}
+
 export function decompressBlob(stored: Uint8Array): Uint8Array {
     const isZstd = ZSTD_MAGIC.every((byte, i) => stored[i] === byte);
     return isZstd ? Bun.zstdDecompressSync(stored) : stored;

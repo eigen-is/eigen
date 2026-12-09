@@ -48,7 +48,7 @@ Accepted: a comma list in `member.role`, such as `admin,member`, which only a ha
 
 Accepted: a fresh install of this build has no `banned`, `ban_reason`, `ban_expires` or `impersonated_by` columns, which an older build's better-auth reads, so an older build can't use its users database. An update keeps an old database's columns, which nothing reads, so an update and its rollback stay safe. Eigen supports no downgrade past an install; reopen if it ever does.
 
-Eigen offers no bans, because a ban would end a user's browser sessions only. To lock someone out, an admin deletes the account or resets its password, which ends their sessions, app passwords and SSO logins and, within 15 s, closes their open collab sockets and event streams ([COLLAB.md](COLLAB.md#live-reading-and-the-session-are-checked-at-open-and-every-15-s-write-on-every-message)). An SSO member is switched off at their login system too, since after a delete its next sign-in makes a new account.
+Eigen offers no bans, because a ban would end a user's browser sessions only. To lock someone out, an admin deletes the account or resets its password, which ends their sessions, app passwords and SSO logins and, within 15 s, closes their open collab sockets and event streams ([COLLAB.md](COLLAB.md#live-reading-and-the-session-are-checked-at-open-and-every-15-s-write-on-every-edit)). An SSO member is switched off at their login system too, since after a delete its next sign-in makes a new account.
 
 ## The owner and admins sign in with a password
 
