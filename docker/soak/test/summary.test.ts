@@ -94,11 +94,12 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
         problems: [
             { what: 'uncertain', detail: 'u0 file' },
             { what: 'uncertain', detail: 'u1 file' },
+            { what: 'RELAY_LOST', detail: 'u2 copy of evt-u0-1 missing' },
         ],
     };
     const v = verdict(logs);
     expect(v.pass).toBe(true);
-    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2 });
+    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2, RELAY_LOST: 1 });
 });
 
 test('the largest /health gap is reported outside restart and kill windows, never a FAIL', () => {

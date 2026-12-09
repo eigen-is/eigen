@@ -340,10 +340,11 @@ export type OpRow = {
     detail?: string;
 };
 
-// A finding of a final check or the sweep. An uncertain item is counted, never a FAIL; every other finding fails.
+// A finding of a final check or the sweep. An uncertain item and a relay push a restart or kill lost are counted, never
+// a FAIL; every other finding fails.
 export type Problem = { what: string; detail: string };
 
-export const isTolerated = (problem: Problem): boolean => problem.what === 'uncertain';
+export const isTolerated = (problem: Problem): boolean => problem.what === 'uncertain' || problem.what === 'RELAY_LOST';
 
 // A canary carries a token no other item has; the sweep checks the outsider is refused on each path and finds no
 // token, and that its owner's search finds the token when searchable.
