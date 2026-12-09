@@ -149,8 +149,8 @@ export async function backups(run: Run): Promise<void> {
     }
 }
 
-// Starts a job and polls it to its end. One that fails, doesn't verify or is lost is a FAIL_BACKUP, unless a restart
-// or a kill fell inside it.
+// Starts a job and polls it to its end. One that fails, doesn't verify, is lost or ends done with warnings, its own or
+// its archive's, is a FAIL_BACKUP, unless a restart or a kill fell inside it.
 async function backup(
     run: Run,
     user: User,
@@ -169,10 +169,24 @@ async function backup(
         if (job?.state !== 'running') break;
     }
     if (job?.state === 'done') {
-        record(run, user, op, { status: answer.status, cls: 'ok' });
+        const warnings = [...(job.warnings ?? []), ...(await archiveWarnings(run, job))];
+        const detail = warnings.join('; ').slice(0, 300);
+        record(run, user, op, {
+            status: answer.status,
+            cls: detail ? 'FAIL_BACKUP' : 'ok',
+            detail: detail || undefined,
+        });
         return job.artifact;
     }
     const cls = inChaos({ from: op.from, to: Date.now(), s3: false }, run.windows) ? 'chaos' : 'FAIL_BACKUP';
     record(run, user, op, { status: answer.status, cls, detail: job?.error ?? (await said(answer)) });
     return undefined;
+}
+
+// What a home backup's archive lacks of the home, from the warnings its manifest carries.
+async function archiveWarnings(run: Run, job: BackupJob): Promise<string[]> {
+    if (job.kind !== 'backup') return [];
+    const listed = await run.admin.api.admin.backup.artifacts.get({ query: { ownerId: job.ownerId } });
+    if (listed.data === null) return [`the artifacts list → ${listed.status} ${await said(listed)}`];
+    return listed.data.artifacts.find((artifact) => artifact.name === job.artifact)?.manifest?.warnings ?? [];
 }
