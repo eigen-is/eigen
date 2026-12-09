@@ -576,6 +576,46 @@ describe('A get from many homes', () => {
         for (const answer of await Promise.all(waiting)) expect([...answer.keys()]).toEqual([hung.id]);
     });
 
+    // A close can wait minutes on a hung bucket, and a push waits for it with no deadline.
+    test('a closed home still opens while pushes wait for homes whose close hangs', async () => {
+        const closing = members.slice(0, HOME_OPENS_AT_ONCE);
+        const closed = members[HOME_OPENS_AT_ONCE];
+        await closeHomes([closed]);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let waitingOnClose = 0;
+        for (const owner of closing) {
+            const home = await getHomeModule.getHome(owner.id);
+            const close = home.close.bind(home);
+            spyOn(home, 'close').mockImplementation(async () => {
+                waitingOnClose++;
+                await released;
+                return close();
+            });
+            Object.defineProperty(home, 'closing', { configurable: true, get: () => true });
+        }
+        const tag = 'relay:closing';
+        for (const owner of closing) {
+            pushToHomes([owner.id], {
+                type: 'notification',
+                notification: { type: 'admin-alert', title: 'Late', tag },
+            });
+        }
+        let answers: Map<string, DrivePath[]>;
+        try {
+            await eventually(async () => waitingOnClose >= HOME_OPENS_AT_ONCE || undefined, 'every push at its close');
+            answers = await watchesOf([closed]);
+        } finally {
+            release();
+        }
+
+        expect([...answers.keys()]).toEqual([closed.id]);
+        await drainHomeDeliveries();
+        for (const owner of closing) expect(await notificationsWithTag(owner, tag)).toHaveLength(1);
+    });
+
     test('a loaded home answers while every slot is taken', async () => {
         const cold = members.slice(0, HOME_OPENS_AT_ONCE);
         await closeHomes(cold);

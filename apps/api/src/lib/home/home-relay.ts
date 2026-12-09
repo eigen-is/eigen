@@ -20,7 +20,7 @@ import type { DriveQueries } from '../drive/home-calls';
 import { answerDrive } from '../drive/home-calls';
 import type { TeamQueries } from '../team/home-calls';
 import { answerTeam } from '../team/home-calls';
-import { getHome, loadedHome } from './get-home';
+import { closingHome, getHome, loadedHome } from './get-home';
 import type { Home } from './home';
 
 // --- Pushes ---
@@ -75,7 +75,7 @@ async function deliverToEach(ownerIds: Iterable<string>, message: HomeMessage): 
     }
 }
 
-// Waits for its slot however long it takes, because nothing retries a push that gave up.
+// Waits for its home however long it takes, because nothing retries a push that gave up.
 async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
     const home = await openUnderCap(ownerId);
     // A home without a calendar, such as a guest's, ignores every calendar message.
@@ -166,7 +166,7 @@ type HomeQueries = DriveQueries & CalendarQueries & TeamQueries;
 
 const answerers: Answerers<HomeQueries> = { ...answerDrive, ...answerCalendar, ...answerTeam };
 
-// Covers the wait for a slot and the open itself.
+// Covers the wait for a closing home, for a slot and the open itself.
 export const HOME_OPEN_DEADLINE_MS = 4000;
 
 // An open that answers 404 means the owner is gone or being deleted, and is skipped. A home that fails, or that doesn't
@@ -211,9 +211,12 @@ const opens = new Semaphore(HOME_OPENS_AT_ONCE);
 const opening = new Map<string, Promise<Home>>();
 
 // One cap for every open a push or a get makes. A loaded home skips the queue, so a call to it never waits behind
-// homes that are opening. The slot covers the open only, so a handler that reaches another home holds none.
-function openUnderCap(ownerId: string): Promise<Home> {
-    return loadedHome(ownerId) ? getHome(ownerId) : cappedOpen(ownerId);
+// homes that are opening. The slot covers building a home only: a close can wait minutes on the bucket, so it is
+// waited for before the queue, and a handler that reaches another home holds no slot either.
+async function openUnderCap(ownerId: string): Promise<Home> {
+    if (loadedHome(ownerId)) return getHome(ownerId);
+    await closingHome(ownerId)?.close();
+    return cappedOpen(ownerId);
 }
 
 function cappedOpen(ownerId: string): Promise<Home> {
