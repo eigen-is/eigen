@@ -94,6 +94,9 @@ export function readKnobs() {
     };
 }
 
+// User i is 198.18.0.(10 + i), so the last octet runs out at 255.
+export const MAX_USERS = 246;
+
 // RFC 2544's benchmark range, so no address is anyone's. Caddy trusts the header from the harness's private peer, and
 // every limiter keys on it, so each person has a bucket of its own.
 export function ipOf(who: 'admin' | 'outsider' | 'burst' | number): string {
@@ -132,7 +135,7 @@ export function makeClient(spec: ClientSpec): Client {
     const log = join(spec.dir, `req-${spec.name}.jsonl`);
     const stamps: number[] = [];
 
-    // Stays under the API's 1,000 a minute per address with room for a burst, so a 429 to a user is a finding.
+    // Stays under the API's RATE_LIMIT_PER_MINUTE per address with room to spare, so a 429 to a user is a finding.
     async function gate(): Promise<void> {
         for (;;) {
             const now = Date.now();

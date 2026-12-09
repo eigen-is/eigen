@@ -5,15 +5,16 @@
 // it applied of it, and the server stores an update as it applies it. The Documents domain opens a tab per edit and
 // per final read.
 
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
+import {
+    messageYjsSyncStep1 as STEP1,
+    messageYjsSyncStep2 as STEP2,
+    messageYjsUpdate as UPDATE,
+} from 'y-protocols/sync';
 import * as Y from 'yjs';
 import type { Client } from './lib';
-
-const MESSAGE_SYNC = 0;
-export const STEP1 = 0;
-export const STEP2 = 1;
-export const UPDATE = 2;
 
 // A cold open on the S3 drive downloads the document first.
 const SYNC_TIMEOUT_MS = 60_000;
@@ -24,7 +25,7 @@ const REMOTE = Symbol('remote');
 // A copy on its own ArrayBuffer, which a WebSocket send takes.
 export function syncMessage(step: number, payload: Uint8Array): Uint8Array<ArrayBuffer> {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     encoding.writeVarUint(encoder, step);
     encoding.writeVarUint8Array(encoder, payload);
     return new Uint8Array(encoding.toUint8Array(encoder));
@@ -33,7 +34,7 @@ export function syncMessage(step: number, payload: Uint8Array): Uint8Array<Array
 // Null for any frame but a sync message, such as the epoch or an awareness heartbeat.
 export function readSync(frame: Uint8Array): { step: number; payload: Uint8Array } | null {
     const decoder = decoding.createDecoder(frame);
-    if (decoding.readVarUint(decoder) !== MESSAGE_SYNC) return null;
+    if (decoding.readVarUint(decoder) !== COLLAB_SYNC_MESSAGE) return null;
     return { step: decoding.readVarUint(decoder), payload: decoding.readVarUint8Array(decoder) };
 }
 

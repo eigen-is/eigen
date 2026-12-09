@@ -7,20 +7,35 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
 import { chaos, pendingUploads, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
 import type { Client, Domain, Problem, Run, Stack, User } from './lib';
-import { hex, ipOf, knob, makeClient, readKnobs, readStack, record, rng, say, sh, signIn, tools } from './lib';
+import {
+    hex,
+    ipOf,
+    knob,
+    MAX_USERS,
+    makeClient,
+    readKnobs,
+    readStack,
+    record,
+    rng,
+    say,
+    sh,
+    signIn,
+    tools,
+} from './lib';
 import { makeMail } from './mail';
 import type { Preflight } from './summary';
 import { report } from './summary';
 import { sweep } from './sweep';
 
 const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail, makeCalendar, makeDocuments, makeChat];
-const BURST = 1001;
+const BURST = RATE_LIMIT_PER_MINUTE + 1;
 const SAVE_EVERY_MS = 30_000;
 
 type Account = { email: string; password: string };
@@ -29,7 +44,7 @@ type Accounts = { users: Account[]; outsider: Account };
 async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     const stack = readStack(join(dir, 'stack.env'));
     const knobs = readKnobs();
-    if (knobs.users < 2 || knobs.users > 246) throw new Error(`USERS=${knobs.users}: between 2 and 246`);
+    if (knobs.users < 2 || knobs.users > MAX_USERS) throw new Error(`USERS=${knobs.users}: between 2 and ${MAX_USERS}`);
     const spec = (name: string, ip: string) => ({ dir, stack, name, ip, ratePerMin: knobs.userRate });
     const admin = await signIn(spec('admin', ipOf('admin')), stack.adminEmail, stack.adminPassword);
 
@@ -76,7 +91,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     return await finalCheck(run, domains);
 }
 
-// 1,001 cheap requests from one address must draw a 429, and a user's next request from its own address must not.
+// One cheap request past the limit from one address must draw a 429, and a user's next request from its own address must not.
 async function preflightBurst(dir: string, stack: Stack, admin: Client): Promise<Preflight> {
     const burst = makeClient({ dir, stack, name: 'burst', ip: ipOf('burst'), ratePerMin: 10 * BURST });
     let burst429 = false;

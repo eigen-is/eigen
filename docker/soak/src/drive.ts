@@ -6,6 +6,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { CheckInput, MountReport } from './drive-check';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
@@ -163,7 +164,6 @@ export function nameFits(name: string, actual: string, free: boolean): boolean {
     );
 }
 
-const CHANGE_FAILED = 'The item could not be changed';
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
 
 type DriveState = { teamId: string; teamMount: string; counter: number; areas: Area[]; canaries: CanaryToken[] };
@@ -234,7 +234,7 @@ export function makeDrive(run: Run): Domain {
             answer,
             ids,
             (unsureIds) => unsure(area, unsureIds),
-            (f) => f.message === CHANGE_FAILED,
+            (f) => f.message === BULK_CHANGE_FAILED,
         );
 
     async function upload(user: User, area: Area): Promise<void> {

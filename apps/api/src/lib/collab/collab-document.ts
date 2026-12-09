@@ -5,6 +5,7 @@
 // holding its Home while it waits. Before that close, a workbook saves a version and folds the head of its log.
 
 import { restoreYjsDoc } from '@workspace/lib/collab/yjs-utils';
+import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { isRecord } from '@workspace/lib/guards';
 import { writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -29,9 +30,6 @@ import {
 import type { User } from '../user';
 import { COLLAB_DB_CONFIG } from './db-config';
 import { DbProvider } from './db-provider';
-
-const MESSAGE_SYNC = 0;
-export const MESSAGE_AWARENESS = 1;
 
 // A tab that reconnects gets a new awareness client id, so a socket may own a few. The cap stops a flood that would
 // grow the map every peer receives.
@@ -95,7 +93,7 @@ export class CollabDocument {
             const conn = isConnection(origin) ? origin : null;
             this.broadcastMessage(
                 conn,
-                encodeFrame(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update)),
+                encodeFrame(COLLAB_SYNC_MESSAGE, (encoder) => syncProtocol.writeUpdate(encoder, update)),
             );
             const user = conn && this.connections.get(conn);
             if (user) this.recordEditThrottled(user);
@@ -212,7 +210,7 @@ export class CollabDocument {
         const decoder = decoding.createDecoder(message);
         const messageType = decoding.readVarUint(decoder);
 
-        if (messageType === MESSAGE_SYNC) {
+        if (messageType === COLLAB_SYNC_MESSAGE) {
             // A type has more than one varuint spelling, so it is read once, and that read decides what a reader may
             // send and how the frame is applied. A reader still gets the handshake; a step 2 counts as an update.
             const syncType = decoding.readVarUint(decoder);
@@ -220,14 +218,16 @@ export class CollabDocument {
                 if (message.byteLength > MAX_SYNC_STEP_1_BYTES) return;
                 sendFrame(
                     conn,
-                    encodeFrame(MESSAGE_SYNC, (encoder) => syncProtocol.readSyncStep1(decoder, encoder, this.doc)),
+                    encodeFrame(COLLAB_SYNC_MESSAGE, (encoder) =>
+                        syncProtocol.readSyncStep1(decoder, encoder, this.doc),
+                    ),
                 );
             } else if (syncType === syncProtocol.messageYjsSyncStep2 || syncType === syncProtocol.messageYjsUpdate) {
                 if (canWrite) syncProtocol.readUpdate(decoder, this.doc, conn);
             } else {
                 console.warn(`Unknown sync message type: ${syncType}`);
             }
-        } else if (messageType === MESSAGE_AWARENESS) {
+        } else if (messageType === COLLAB_AWARENESS_MESSAGE) {
             const awarenessUpdate = decoding.readVarUint8Array(decoder);
             const user = this.connections.get(conn);
             if (!user) return;
@@ -369,7 +369,7 @@ export class CollabDocument {
         try {
             sendFrame(
                 conn,
-                encodeFrame(MESSAGE_SYNC, (encoder) => syncProtocol.writeSyncStep1(encoder, this.doc)),
+                encodeFrame(COLLAB_SYNC_MESSAGE, (encoder) => syncProtocol.writeSyncStep1(encoder, this.doc)),
             );
             const awarenessStates = this.awareness.getStates();
             if (awarenessStates.size > 0) sendFrame(conn, this.encodeAwareness([...awarenessStates.keys()]));
@@ -392,7 +392,7 @@ export class CollabDocument {
     }
 
     private encodeAwareness(clientIds: number[]): Uint8Array {
-        return encodeFrame(MESSAGE_AWARENESS, (encoder) =>
+        return encodeFrame(COLLAB_AWARENESS_MESSAGE, (encoder) =>
             encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(this.awareness, clientIds)),
         );
     }

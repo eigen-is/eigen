@@ -17,6 +17,7 @@ export * from './mime';
 export * from './mount';
 export * from './preview';
 export * from './public';
+export * from './rate-limit';
 export * from './s3';
 export * from './settings';
 export * from './setup';

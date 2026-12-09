@@ -4,6 +4,7 @@
 
 import cors from '@elysiajs/cors';
 import { serverTiming } from '@elysiajs/server-timing';
+import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import Elysia from 'elysia';
 import { rateLimit } from 'elysia-rate-limit';
@@ -103,7 +104,7 @@ export const app = new Elysia({
     .use(
         rateLimit({
             duration: 60_000,
-            max: 1000,
+            max: RATE_LIMIT_PER_MINUTE,
             generator: (request, server) => clientIpKey(request, server),
             skip: (request) => {
                 const path = new URL(request.url).pathname;

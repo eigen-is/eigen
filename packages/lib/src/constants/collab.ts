@@ -1,5 +1,9 @@
-// What the collab socket's two ends agree on: the close codes the server sends and the tab acts on, and the one frame
-// of its own. Spelled here because the API and every editor's hook both read them.
+// What the collab socket's two ends agree on: y-websocket's frame types, the close codes the server sends and the tab
+// acts on, and the one frame of its own. Spelled here because the API, every editor's hook and the soak read them.
+
+// y-websocket's frame types: a sync message, then an awareness update.
+export const COLLAB_SYNC_MESSAGE = 0;
+export const COLLAB_AWARENESS_MESSAGE = 1;
 
 // Collab WS close for any server-side (5xx) failed open, unreachable storage first (RFC 6455 "try again later"):
 // the client retries. Any other failed open, such as a document in the trash, keeps 1008.

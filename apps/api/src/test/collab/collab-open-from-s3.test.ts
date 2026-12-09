@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { COLLAB_EPOCH_MESSAGE } from '@workspace/lib/constants/collab';
+import { COLLAB_AWARENESS_MESSAGE, COLLAB_EPOCH_MESSAGE } from '@workspace/lib/constants/collab';
 import * as decoding from 'lib0/decoding';
-import { MESSAGE_AWARENESS } from '../../lib/collab/collab-document';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home';
 import type { Mount } from '../../lib/mount/mount';
@@ -93,12 +92,12 @@ describe('a stalled download', () => {
         try {
             await waitFor(() => fakeS3.heldCount > 0);
             await waitFor(() => client.frames.length > 0);
-            expect(client.frames).toEqual([MESSAGE_AWARENESS]);
+            expect(client.frames).toEqual([COLLAB_AWARENESS_MESSAGE]);
             expect(client.ws.readyState).toBe(WebSocket.OPEN);
 
             fakeS3.heal();
             await waitFor(() => client.frames.includes(MESSAGE_SYNC));
-            expect(client.frames.slice(0, 3)).toEqual([MESSAGE_AWARENESS, COLLAB_EPOCH_MESSAGE, MESSAGE_SYNC]);
+            expect(client.frames.slice(0, 3)).toEqual([COLLAB_AWARENESS_MESSAGE, COLLAB_EPOCH_MESSAGE, MESSAGE_SYNC]);
         } finally {
             fakeS3.heal();
             client.ws.close();

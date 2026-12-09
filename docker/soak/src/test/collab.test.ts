@@ -3,8 +3,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as encoding from 'lib0/encoding';
+import {
+    messageYjsSyncStep1 as STEP1,
+    messageYjsSyncStep2 as STEP2,
+    messageYjsUpdate as UPDATE,
+} from 'y-protocols/sync';
 import * as Y from 'yjs';
-import { clockOf, holds, openTab, readSync, rolledBack, STEP1, STEP2, syncMessage, UPDATE } from '../collab';
+import { clockOf, holds, openTab, readSync, rolledBack, syncMessage } from '../collab';
 import type { Stack } from '../lib';
 import { makeClient } from '../lib';
 

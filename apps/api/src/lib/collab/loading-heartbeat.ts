@@ -4,15 +4,15 @@
 // every 10 s until the sync starts. A client applies it as a no-op, and the route's keepalive sends
 // the same frame once the socket is open.
 
+import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
-import { MESSAGE_AWARENESS } from './collab-document';
 
 const LOADING_HEARTBEAT_MS = 10_000;
 
 function encodeEmptyAwarenessMessage(): Uint8Array {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_AWARENESS);
+    encoding.writeVarUint(encoder, COLLAB_AWARENESS_MESSAGE);
     // An awareness update declaring zero clients.
     encoding.writeVarUint8Array(encoder, new Uint8Array([0]));
     return encoding.toUint8Array(encoder);
