@@ -1,7 +1,7 @@
 // Counts the mechanical code standards that Biome can't express, over apps and packages, for `bun run check`. A hard
 // zero fails on any hit. A ratcheted count fails when it rises above its allowance in the baseline file: one total,
-// or one allowance per file, as for casts, `!` and a test's clock reads, so a new one can't hide behind a removal
-// elsewhere. Every run lowers an allowance to a count that fell, so a cleanup needs no second step. `--verbose`
+// or one allowance per file, as for casts, `!`, a test's clock reads and an API test's sleeps and timeouts, so a new
+// one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that fell, so a cleanup needs no second step. `--verbose`
 // prints each file's counts.
 
 import { dialogFooterHits } from './dialog-footer';
@@ -180,6 +180,64 @@ function handDrawnMenuChecks({ path, code }: SourceFile): number {
         const tagEnd = openingTagEnd(code, match.index);
         const close = code.indexOf('</DropdownMenuItem>', tagEnd);
         if (DRAWN_CHECK.test(code.slice(tagEnd + 1, close === -1 ? code.length : close))) hits++;
+    }
+    return hits;
+}
+
+// The API tests' waits and own deadlines. The harness files that wait for every test are exempt.
+const API_TESTS = 'apps/api/src/test/';
+const WAITING_HARNESS = new Set([
+    // eventually() polls for the state a test awaits.
+    'setup.ts',
+    // A spawned API is polled until it listens or exits.
+    'api-process-helpers.ts',
+    // The teardown's own deadline names a stuck one, which bun reports as "(unnamed)".
+    'preload.ts',
+    // A benchmark, no test: its timers pace the probes it measures with.
+    'transform-benchmark.ts',
+]);
+const TEST_WAIT = /\bBun\.sleep\(|\bsetTimeout\(/g;
+// A test, a suite or a hook called by name, up to its first `(`, which for `.each(table)` or `.skipIf(cond)` opens
+// that group rather than the arguments.
+const TEST_CALL = /(?<![\w$.])(?:(test|it|describe)|beforeAll|afterAll|beforeEach|afterEach)(?:\s*\.\s*\w+)*\s*\(/g;
+const CURRIED_CALL = /\s*(?:\.\s*\w+\s*)*\(/y;
+
+function inApiTests(path: string): boolean {
+    return path.startsWith(API_TESTS) && !WAITING_HARNESS.has(path.slice(API_TESTS.length));
+}
+
+// The top-level arguments of the call whose `(` sits at `open`, and the index of its `)`. Strings are blank in `code`,
+// so only brackets nest.
+function callArguments(code: string, open: number): { args: string[]; close: number } {
+    const args: string[] = [];
+    let depth = 0;
+    let start = open + 1;
+    for (let i = open + 1; i < code.length; i++) {
+        const char = code[i];
+        if (char === '(' || char === '[' || char === '{') depth++;
+        else if ((char === ',' || char === ')') && depth === 0) {
+            args.push(code.slice(start, i).trim());
+            start = i + 1;
+            if (char === ')') return { args: args.filter(Boolean), close: i };
+        } else if (char === ')' || char === ']' || char === '}') depth--;
+    }
+    return { args: args.filter(Boolean), close: code.length };
+}
+
+// A deadline after the callback: a test or suite's third argument or a hook's second, a number, a name, an expression
+// or an options object with `timeout`. A `setTimeout` inside the callback sits deeper and never counts.
+function testTimeoutArgs({ path, code }: SourceFile): number {
+    if (!inApiTests(path)) return 0;
+    let hits = 0;
+    for (const match of code.matchAll(TEST_CALL)) {
+        let call = callArguments(code, match.index + match[0].length - 1);
+        CURRIED_CALL.lastIndex = call.close + 1;
+        while (CURRIED_CALL.test(code)) {
+            call = callArguments(code, CURRIED_CALL.lastIndex - 1);
+            CURRIED_CALL.lastIndex = call.close + 1;
+        }
+        const deadline = call.args[match[1] ? 2 : 1];
+        if (deadline !== undefined && (!deadline.startsWith('{') || /\btimeout\b/.test(deadline))) hits++;
     }
     return hits;
 }
@@ -395,6 +453,24 @@ const METRICS: readonly Metric[] = [
         tests: true,
         count: ({ text }) => countMatches(text, /\bperformance\.now\b/g),
         fix: TIME_BOUND_FIX,
+    },
+    {
+        id: 'test-wait',
+        label: 'Sleeps and timers in API tests',
+        hardZero: false,
+        perFile: true,
+        tests: true,
+        count: ({ path, code }) => (inApiTests(path) ? countMatches(code, TEST_WAIT) : 0),
+        fix: 'Wait for the work, not the clock: eventually() or an SSE event, a held gate, a parked fault. See docs/TESTING.md § Every API test meets a seven-point checklist.',
+    },
+    {
+        id: 'test-timeout-arg',
+        label: 'Timeout arguments in API tests',
+        hardZero: false,
+        perFile: true,
+        tests: true,
+        count: testTimeoutArgs,
+        fix: "A test fits bun's 5 s default: shrink its fixture, share its setup, or gate it on CI || EIGEN_SLOW_TESTS. See docs/TESTING.md § Every API test meets a seven-point checklist.",
     },
 ];
 
