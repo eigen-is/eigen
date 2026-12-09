@@ -28,9 +28,13 @@ drizzle's bun-sqlite driver types `.run()` as void, so a write that must count t
 
 `ensureAuthSchemaColumns` also makes an index on every column a hot read looks rows up by, `LOOKUP_INDEXES`, because better-auth's schema declares none: an app password by its hash on every DAV request, a user's memberships on every collab frame and keepalive, a user's password, sessions and app passwords, a team's members and a sign-in code. The membership read took 1,952 µs at 20,000 users with a full scan, and 58 µs with the index. An existing server builds the indexes at its first start, in about 70 ms at 10,000 users, and switches the file to WAL in the same open.
 
-## A connection keeps its 64 most recent statements
+## A connection keeps its 32 most recent statements
 
-Drizzle prepares a statement for every query, and a prepare and its finalize cost more than most of Eigen's queries. A select of one path by id took 13.8 µs as prepare, run and finalize, and 4.5 µs on a kept statement, or 46 µs against 35 µs through Drizzle. So the handle `ManagedDatabase` gives Drizzle (`withStatementCache`) keeps each connection's statements by their SQL text, the least recently used going first, up to `STATEMENTS_PER_CONNECTION`, 64. The cap bounds the memory, as an `IN (...)` list makes new SQL for every length of list. A mount's `metadata.db`, the busiest, ran 60 distinct statements over a whole test file of drive work, and mail and calendar about 20.
+Drizzle prepares a statement for every query, and a prepare and its finalize cost more than most of Eigen's queries. A select of one path by id took 13.8 µs as prepare, run and finalize, and 4.5 µs on a kept statement, or 46 µs against 35 µs through Drizzle. So the handle `ManagedDatabase` gives Drizzle (`withStatementCache`) keeps each connection's statements by their SQL text, the least recently used going first, up to `STATEMENTS_PER_CONNECTION`, 32.
+
+The cap bounds the server's memory, not one connection's. A kept statement of Drizzle's on `metadata.db` holds about 14 KB, as a select names all twenty columns, and a loaded Home holds several connections until it closes. An `IN (...)` list or a multi-row insert makes new SQL for every length, so a long-lived connection fills to the cap. Over the mount, drive-bulk, calendar and mail test files a connection ran at most 47 distinct statements (a mount's `metadata.db`), and 38 on `calendar.db`; the others stayed under 23. A cap of 32 kept the hit rate within 0.2 points of 64 in every file (97.5% against 97.7% on the mount file), while 24 lost up to 2 points and 16 up to 41. At 64 nearly every miss was a statement's first use, and `IN` lists were under a tenth of the misses.
+
+Bun's own cache (`Database.query`, 20 per connection) does not serve: it drops an evicted statement and clears itself at close without finalizing, so the strict close would meet statements left to GC again.
 
 A statement leaves the cache finalized, at eviction and at close before the strict close: SQLite refuses a strict close while a statement lives, and one left to GC can keep its handle after its wrapper is collected, so a close would fail now and then. Drizzle runs a statement to its end at once and never holds one, so a kept statement is never mid-step when its SQL comes again. SQLite prepares a kept statement again after a schema change, and Bun picks up the new columns. `apps/api/src/test/core/managed-database.test.ts` pins that, a failed run and a `VACUUM INTO`. Migrations run on the raw handle before the cache exists, and `users3.db`, which `ManagedDatabase` does not open, keeps no statements.
 
@@ -99,7 +103,7 @@ A config with a `snapshot` key opts into file versioning. `snapshotIfDue` calls 
 
 ## SQLite removes its own WAL and shared-memory files
 
-`close()` syncs and closes strictly. Drizzle's statements are finalized as they run (`withAutoFinalize`), so the file is released before the next open of the same path. The last connection to close removes the `-wal` and `-shm` files, after an exclusive lock proves no connection in any process still has the file. `open` sets `SQLITE_FCNTL_PERSIST_WAL` to 0, because macOS's system SQLite otherwise keeps both files after the last close.
+`close()` syncs and closes strictly. Every statement Drizzle ran is finalized by then (`withStatementCache`), so the file is released before the next open of the same path. The last connection to close removes the `-wal` and `-shm` files, after an exclusive lock proves no connection in any process still has the file. `open` sets `SQLITE_FCNTL_PERSIST_WAL` to 0, because macOS's system SQLite otherwise keeps both files after the last close.
 
 **Never unlink them by hand.** A connection in another process keeps writing into the unlinked WAL, and its writes are lost or corrupt the file.
 

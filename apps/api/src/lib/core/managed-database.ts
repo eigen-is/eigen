@@ -288,13 +288,12 @@ export async function openLocalDatabase<S extends SchemaType>(
     return db;
 }
 
-// Drizzle prepares a statement for every execution, and a prepare costs more than most of our queries. So each
-// connection hands out its recent statements again by their SQL. The cap bounds the memory, since an IN list makes
-// SQL of every length of list, and is above the distinct queries a hot request runs.
-export const STATEMENTS_PER_CONNECTION = 64;
+// Drizzle prepares a statement for every run, which costs more than most of our queries. The cap bounds the server's
+// memory: every loaded Home holds a few connections, and an IN list makes new SQL for every length of list.
+export const STATEMENTS_PER_CONNECTION = 32;
 
-// Every statement leaves finalized, at eviction or at close: sqlite refuses a strict close while one survives, and GC
-// can collect a statement's wrapper long before its handle. Migrations get the raw handle, as they reuse statements.
+// Every statement leaves finalized, at eviction or at close, as sqlite refuses a strict close while one survives. A
+// kept statement is only for Drizzle's calls, which bind every parameter: Bun reuses old bindings on a bare run.
 function withStatementCache(db: Database, statements: Map<string, Statement>): Database {
     return new Proxy(db, {
         get(target, prop) {
