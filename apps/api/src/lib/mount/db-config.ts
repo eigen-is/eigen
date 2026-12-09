@@ -420,10 +420,7 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 `),
             },
             {
-                // A folder's every change asks which paths are shared below it. Few rows are, so the read goes
-                // through the acl index instead of scanning the mount. Search and the lists of one type leave out the
-                // parts of documents, and each row keeps whether it is one, so no read walks down from every document.
-                // A path trashed on its own belongs where it came from.
+                // Few rows are shared, so the acl index answers which are; each row keeps whether a document holds it.
                 version: 14,
                 up: (db) =>
                     db.exec(`
@@ -438,7 +435,7 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                         SELECT part.id FROM paths part JOIN parts ON part.trashedFrom = parts.id
                     )
                     UPDATE paths SET inDocument = 1 WHERE id IN (SELECT id FROM parts);
-                    -- An upload before 0.4.5 kept its client's case, and the lists of one type compare bytes.
+                    -- The lists of one type compare bytes.
                     UPDATE paths SET mimeType = lower(mimeType) WHERE mimeType != lower(mimeType);
                 `),
             },
