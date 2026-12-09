@@ -7,13 +7,13 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, WindowKind } from './lib';
 
-// One line of chaos.jsonl. A `window` line is written when a window closes; end null means it stayed open to the end.
+// One line of chaos.jsonl. A `window` line is written when a window closes.
 export type ChaosRow = {
     t: number;
     event: string;
     kind?: WindowKind;
     start?: number;
-    end?: number | null;
+    end?: number;
     ms?: number;
     cls?: 'FAIL_DRAIN' | 'FAIL_CHAOS';
     detail?: string;
@@ -25,8 +25,6 @@ export type HealthRow = { t: number; rssKb: number | null; stats: string };
 
 export type Preflight = { burst429: boolean; userStatus: number };
 
-export type FinalCheck = { problems: Problem[] };
-
 export type RunLogs = {
     ops: OpRow[];
     chaos: ChaosRow[];
@@ -34,7 +32,7 @@ export type RunLogs = {
     // 429s in every client's request log but the preflight burst's.
     requests429: number;
     preflight?: Preflight;
-    final?: FinalCheck;
+    final?: { problems: Problem[] };
     interrupted: boolean;
 };
 

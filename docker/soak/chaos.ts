@@ -1,12 +1,13 @@
 // The soak's chaos while users work: MinIO paused now and then, after which the upload queues must drain, and
 // eigen-api restarted gracefully or killed and started again, after which /health must answer. Each act opens a
 // window the classes of lib.ts read, open until CHAOS_GRACE_S after the service is back, and leaves lines in
-// chaos.jsonl. run.ts starts it beside the worker loops and stops it before the final check.
+// chaos.jsonl. run.ts runs it beside the worker loops until the deadline and waits for it before the final check.
 
 import { join } from 'node:path';
 import type { PendingReport } from './drive-check';
 import type { Run, Stack, Window, WindowKind } from './lib';
 import { inContainer, jsonl, say, sh } from './lib';
+import type { ChaosRow } from './summary';
 
 const HEALTH_MAX_MS = 10 * 60_000;
 
@@ -39,11 +40,12 @@ export async function pendingUploads(stack: Stack, since: number): Promise<Pendi
     return JSON.parse(out);
 }
 
-export function startChaos(run: Run, until: number): { stop: () => Promise<void> } {
+export async function chaos(run: Run, until: number): Promise<void> {
     const { stack, knobs } = run;
     const file = join(run.dir, 'chaos.jsonl');
-    let stopped = false;
-    const event = (row: object) => jsonl(file, { t: Date.now(), ...row });
+    const event = (row: Omit<ChaosRow, 't'>) => jsonl(file, { t: Date.now(), ...row });
+    // The loops only sleep up to the end of the run, so they stop on their own once it comes.
+    const rest = (ms: number) => Bun.sleep(Math.max(0, Math.min(ms, until - Date.now())));
 
     const open = (kind: WindowKind): Window => {
         const window = { kind, start: Date.now(), end: Number.POSITIVE_INFINITY };
@@ -54,19 +56,9 @@ export function startChaos(run: Run, until: number): { stop: () => Promise<void>
         window.end = at + knobs.chaosGraceS * 1000;
         event({ event: 'window', kind: window.kind, start: window.start, end: window.end });
     };
-    // Sleeps in short steps, so a stop is not held up; false once stopped or past the end.
-    const nap = async (ms: number): Promise<boolean> => {
-        const end = Date.now() + ms;
-        while (Date.now() < end) {
-            if (stopped) return false;
-            await Bun.sleep(Math.min(1000, end - Date.now()));
-        }
-        return !stopped;
-    };
-
     async function drain(since: number): Promise<void> {
         const deadline = since + knobs.drainMaxS * 1000;
-        let last: PendingReport[] | string = [];
+        let last: readonly PendingReport[] | string = [];
         while (Date.now() < deadline) {
             try {
                 last = await pendingUploads(stack, since);
@@ -88,7 +80,7 @@ export function startChaos(run: Run, until: number): { stop: () => Promise<void>
     }
 
     async function minioLoop(): Promise<void> {
-        if (!(await nap((knobs.chaosEveryS * 1000) / 2))) return;
+        await rest((knobs.chaosEveryS * 1000) / 2);
         while (Date.now() + knobs.chaosPauseS * 1000 < until) {
             const window = open('minio');
             const paused = await sh(['docker', 'pause', stack.minio]);
@@ -98,7 +90,7 @@ export function startChaos(run: Run, until: number): { stop: () => Promise<void>
             } else {
                 event({ event: 'pause', kind: 'minio' });
                 say(`chaos: MinIO paused for ${knobs.chaosPauseS} s`);
-                await nap(knobs.chaosPauseS * 1000);
+                await Bun.sleep(knobs.chaosPauseS * 1000);
                 const resumed = await sh(['docker', 'unpause', stack.minio]);
                 const at = Date.now();
                 close(window, at);
@@ -106,14 +98,14 @@ export function startChaos(run: Run, until: number): { stop: () => Promise<void>
                 else event({ event: 'unpause', kind: 'minio' });
                 await drain(at);
             }
-            if (!(await nap(knobs.chaosEveryS * 1000 - (Date.now() - window.start)))) return;
+            await rest(knobs.chaosEveryS * 1000 - (Date.now() - window.start));
         }
     }
 
     async function apiLoop(): Promise<void> {
         if (knobs.apiChaosEveryS === 0) return;
         let kill = false;
-        if (!(await nap((knobs.apiChaosEveryS * 1000) / 2))) return;
+        await rest((knobs.apiChaosEveryS * 1000) / 2);
         while (Date.now() < until) {
             const kind = kill ? 'kill' : 'restart';
             const window = open(kind);
@@ -137,16 +129,9 @@ export function startChaos(run: Run, until: number): { stop: () => Promise<void>
                 event({ event: 'unhealthy', cls: 'FAIL_CHAOS', detail: `no /health 200 in ${HEALTH_MAX_MS / 1000} s` });
             close(window, Date.now());
             kill = !kill;
-            if (!(await nap(knobs.apiChaosEveryS * 1000 - (Date.now() - started)))) return;
+            await rest(knobs.apiChaosEveryS * 1000 - (Date.now() - started));
         }
     }
 
-    const loops = Promise.all([minioLoop(), apiLoop()]);
-    return {
-        async stop() {
-            stopped = true;
-            await loops;
-            await sh(['docker', 'unpause', stack.minio]);
-        },
-    };
+    await Promise.all([minioLoop(), apiLoop()]);
 }

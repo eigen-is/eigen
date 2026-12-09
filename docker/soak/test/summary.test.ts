@@ -105,7 +105,7 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
 test('the largest /health gap is reported outside restart and kill windows, never a FAIL', () => {
     const logs = clean();
     logs.lag.push({ t: 700, ms: 2500 }, { t: 800, ms: 0, err: 'refused' });
-    logs.chaos.push({ t: 750, event: 'window', kind: 'kill', start: 750, end: null });
+    logs.chaos.push({ t: 750, event: 'window', kind: 'kill', start: 750, end: 850 });
     const v = verdict(logs);
     expect(v.pass).toBe(true);
     expect(v.gap).toEqual({ samples: 3, max: 2500, p50: 4, p99: 2500, errors: 0 });

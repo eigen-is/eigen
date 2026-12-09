@@ -7,9 +7,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { pendingUploads, startChaos, waitHealthy } from './chaos';
+import { chaos, pendingUploads, waitHealthy } from './chaos';
 import { makeDrive } from './drive';
-import type { HealthSpec } from './health';
 import type { Client, Domain, Problem, Run, User } from './lib';
 import { ipOf, knob, makeClient, readKnobs, readStack, record, rng, say, sh, signIn, tools } from './lib';
 import { makeMail } from './mail';
@@ -128,15 +127,8 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
             knob(`W_${domain.name.toUpperCase()}`, DOMAIN_WEIGHTS[domain.name] ?? 10),
         ]),
     );
-    const health: HealthSpec = {
-        base: run.stack.base,
-        dir: run.dir,
-        api: run.stack.api,
-        project: run.stack.project,
-        minio: run.stack.minio,
-    };
-    const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: health });
-    const chaos = startChaos(run, deadline);
+    const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: { dir: run.dir, stack: run.stack } });
+    const chaosDone = chaos(run, deadline);
     const saver = setInterval(() => {
         for (const domain of domains) domain.save();
     }, SAVE_EVERY_MS);
@@ -160,9 +152,9 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
             }
         }),
     );
-    say('the workers are done; stopping chaos');
+    say('the workers are done; waiting for chaos to end');
     clearInterval(saver);
-    await chaos.stop();
+    await chaosDone;
     await probe.terminate();
 }
 
