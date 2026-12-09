@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       duration:
-        description: Minutes the simulated users work, 1 to 330 (a job stops at 6 hours; build, seed and final check need the rest)
+        description: Minutes the simulated users work, 1 to 300 (a job stops at 6 hours; build, seed and final check need the rest)
         type: number
         default: 120
 
@@ -34,8 +34,8 @@ jobs:
         env:
           DURATION: ${{ inputs.duration || 120 }}
         run: |
-          if ! [[ $DURATION =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 330 ]; then
-            echo "::error::duration '$DURATION' must be a whole number of minutes from 1 to 330"
+          if ! [[ $DURATION =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 300 ]; then
+            echo "::error::duration '$DURATION' must be a whole number of minutes from 1 to 300"
             exit 1
           fi
           echo "DURATION_MIN=$DURATION" >>"$GITHUB_ENV"
