@@ -8,7 +8,7 @@ Eigen has no central database of user content. Each user and team has a Home, it
 
 | Kind | Files | Opened by | Leaves the disk |
 |---|---|---|---|
-| Server | `users3.db` (better-auth), `eigen.db` (the [share registry](ACL.md#share-registry)), `waitlist.db`, all in `data/server/` (`SERVER_DATABASES`, `apps/api/src/lib/config/paths.ts`) | Once per process, through `createAsyncSingleton` (`apps/api/src/utils/singleton.ts`) | Only in a backup ([BACKUP.md](BACKUP.md)) |
+| Server | `users3.db` (better-auth), `eigen.db` (the [share registry](ACL.md#share-registry)), `waitlist.db`, all in `data/server/` (`SERVER_DATABASES`, `apps/api/src/lib/config/paths.ts`) | Once per process: `users3.db` as `auth.ts` loads, the others through `createAsyncSingleton` (`apps/api/src/utils/singleton.ts`) | Only in a backup ([BACKUP.md](BACKUP.md)) |
 | Home | `mounts/shared.db`, each mount's `metadata.db`, and the mail, contacts, calendar and notification databases (`PATHS`, `apps/api/src/lib/config/paths.ts`) | `Home.getLocalDatabase(config, relativePath)`, once per path | Only in a backup |
 | Container | A collab document's or chat's `data.db` and a collab document's `comments.db`, stored as Drive files keyed by their `pathId` | `Mount.withDatabase` for a reader, `holdDatabase` for an open collab document, one slot per `pathId` | Through the mount, queued on `s3` ([SYNC.md](SYNC.md)), and in a backup |
 
@@ -24,7 +24,9 @@ On every backend the open copies the stored object to a working copy in the moun
 
 drizzle's bun-sqlite driver types `.run()` as void, so a write that must count the rows it matched uses `.returning().all()`.
 
-`users3.db` is the one database `ManagedDatabase` does not open. better-auth owns the connection, there are no versioned migrations, and `ensureAuthSchemaColumns` (`apps/api/src/lib/auth/auth-schema-columns.ts`) adds any missing column at boot. It also makes the indexes on `member.user_id` and `team_member.user_id` and the tables that came after setup's DDL, such as `former_member` and `sso_provider`, whose `domain` is unique, and setup calls it too, so a fresh install has them. A column for such a table goes into its `CREATE TABLE` there and into an `ALTER TABLE` there for a running server. A user's memberships are read on every collab frame and every keepalive: that read took 1,952 µs at 20,000 users with a full scan, and 58 µs with the index.
+`users3.db` is the one database `ManagedDatabase` does not open. `auth.ts` opens one connection to it as it loads, with the pragmas of every other open, and better-auth and Eigen's own queries (`getAuthDrizzleDb`) share it: better-auth's adapter holds no transaction across an await on SQLite, so a second connection would only add lock waits. Setup clears the accounts through it too. `foreign_keys` stays off there, because `authDeleteUserReferences` deletes the rows better-auth leaves behind itself. There are no versioned migrations: `ensureAuthSchemaColumns` (`apps/api/src/lib/auth/auth-schema-columns.ts`) adds any missing column at boot. It also makes the tables that came after setup's DDL, such as `former_member` and `sso_provider`, whose `domain` is unique, and setup calls it too, so a fresh install has them. A column for such a table goes into its `CREATE TABLE` there and into an `ALTER TABLE` there for a running server.
+
+`ensureAuthSchemaColumns` also makes an index on every column a hot read looks rows up by, `LOOKUP_INDEXES`, because better-auth's schema declares none: an app password by its hash on every DAV request, a user's memberships on every collab frame and keepalive, a user's password, sessions and app passwords, a team's members and a sign-in code. The membership read took 1,952 µs at 20,000 users with a full scan, and 58 µs with the index. An existing server builds the indexes at its first start, in about 70 ms at 10,000 users, and switches the file to WAL in the same open.
 
 ## A migration runs in its own transaction
 
@@ -112,6 +114,7 @@ In WAL mode NORMAL loses nothing when the process crashes. A power loss can roll
 | FULL | contacts, calendar | The vCard and VCALENDAR bytes live in their rows, so an acknowledged CardDAV or CalDAV PUT must survive. |
 | FULL | each mount's `metadata.db` | It is the Drive tree. A desktop sync client that got a 201 and later finds the row gone deletes its local file. |
 | FULL | the share registry, `waitlist.db`, notifications | Their rows exist nowhere else, and they write little. |
+| FULL | `users3.db` | Its accounts, passwords and app passwords exist nowhere else. |
 | NORMAL | mail | An index of the Maildir files, which the next sync fills again. |
 | NORMAL | a collab document's `data.db` | Every editor holds the Yjs document and sends its updates again when it reconnects. |
 | NORMAL | `shared.db` | It only points at other owners' paths: a lost row hides a share until the next push for its path. |

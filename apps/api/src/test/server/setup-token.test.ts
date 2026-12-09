@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
     closeSync,
@@ -401,6 +402,10 @@ describe('the /setup routes before setup', () => {
             const [copy = ''] = copies;
             expect(copies).toHaveLength(1);
             expect(statSync(join(dataRoot, 'server', copy)).mode & 0o777).toBe(0o600);
+            // Opened alone and read-only, as an admin restoring it would.
+            const copied = new Database(join(dataRoot, 'server', copy), { readonly: true });
+            expect(copied.query<{ n: number }, []>('SELECT count(*) AS n FROM "user"').get()?.n).toBeGreaterThan(0);
+            copied.close();
             const status: ControlStatus = await (await fetch('http://eigen/status', { unix: SOCKET })).json();
             expect(status.setupCopies.map(({ name }) => name)).toEqual([copy]);
         },
