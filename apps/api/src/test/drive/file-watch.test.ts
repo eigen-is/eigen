@@ -633,7 +633,7 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const edit = new Y.Doc();
             edit.getMap('m').set('k', 'v');
-            collab.handleMessage(conn, syncUpdateMessage(edit), true);
+            await collab.handleMessage(conn, syncUpdateMessage(edit), async () => true);
 
             const edited = await waitForEdited(doc.id, 1);
             expect(edited).toHaveLength(1);
@@ -653,10 +653,10 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const editA = new Y.Doc();
             editA.getMap('m').set('a', '1');
-            collab.handleMessage(connA, syncUpdateMessage(editA), true);
+            await collab.handleMessage(connA, syncUpdateMessage(editA), async () => true);
             const editB = new Y.Doc();
             editB.getMap('m').set('b', '2');
-            collab.handleMessage(connB, syncUpdateMessage(editB), true);
+            await collab.handleMessage(connB, syncUpdateMessage(editB), async () => true);
 
             const edited = await waitForEdited(doc.id, 2);
             expect(edited.map((e) => e.actor).sort()).toEqual(
@@ -674,10 +674,10 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const first = new Y.Doc();
             first.getMap('m').set('k1', 'v1');
-            collab.handleMessage(conn, syncUpdateMessage(first), true);
+            await collab.handleMessage(conn, syncUpdateMessage(first), async () => true);
             const second = new Y.Doc();
             second.getMap('m').set('k2', 'v2');
-            collab.handleMessage(conn, syncUpdateMessage(second), true);
+            await collab.handleMessage(conn, syncUpdateMessage(second), async () => true);
 
             await waitForEdited(doc.id, 1);
             // Let any stray second write land before asserting the negative

@@ -557,7 +557,7 @@ describe('docx import quota', () => {
     // (as in editor.test.ts) to leave `room` bytes.
     async function withMountRoom(room: number, fn: () => Promise<void>): Promise<void> {
         const home = await getHome(ctx.alice.user.id);
-        const used = await home.drive.size(mountId);
+        const used = home.drive.size(mountId);
         const restore = await capUserDrive(ctx.alice.user.id, mountId, (used + room) / (1024 * 1024));
         try {
             await fn();

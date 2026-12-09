@@ -73,7 +73,7 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
                 clock: 1,
                 state: { user: { userId: home.user.id, name: home.user.name, color: '#123456' } },
             }));
-            collab.handleMessage(send, awarenessFrame(entries), true);
+            await collab.handleMessage(send, awarenessFrame(entries), async () => true);
             expect(peer.sent.length).toBe(base);
         } finally {
             collab.unsubscribe(send);
@@ -97,7 +97,7 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
                     state: { user: { userId: home.user.id }, blob: 'x'.repeat(20_000) },
                 },
             ]);
-            collab.handleMessage(send, frame, true);
+            await collab.handleMessage(send, frame, async () => true);
             expect(peer.sent.length).toBe(base);
         } finally {
             collab.unsubscribe(send);
@@ -120,7 +120,7 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
             const own = { clientId: clientIdSeq++, clock: 1, state: { user: { userId: home.user.id } } };
             const frame = awarenessFrame([...removals, own]);
             expect(frame.byteLength).toBeGreaterThan(128 * 1024);
-            collab.handleMessage(send, frame, true);
+            await collab.handleMessage(send, frame, async () => true);
             expect(peer.sent.length).toBe(base);
             expect(send.readyState).toBe(1);
         } finally {
@@ -145,7 +145,7 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
                     state: { user: { userId: 'someone-else', name: 'Impostor', color: '#ff0000' } },
                 },
             ]);
-            collab.handleMessage(send, frame, true);
+            await collab.handleMessage(send, frame, async () => true);
             expect(peer.sent.length).toBe(base);
         } finally {
             collab.unsubscribe(send);
@@ -172,7 +172,7 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
                     },
                 },
             ]);
-            collab.handleMessage(send, frame, true);
+            await collab.handleMessage(send, frame, async () => true);
             expect(peer.sent.length).toBe(base + 1);
         } finally {
             collab.unsubscribe(send);
@@ -194,10 +194,14 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
             const declare = awarenessFrame([
                 { clientId, clock: 1, state: { user: { userId: home.user.id, name: home.user.name } } },
             ]);
-            collab.handleMessage(owner, declare, true);
+            await collab.handleMessage(owner, declare, async () => true);
             const base = peer.sent.length;
             // Attacker knows the victim's clientId + clock from the broadcast and tries to evict it.
-            collab.handleMessage(attacker, awarenessFrame([{ clientId, clock: 2, state: null }]), true);
+            await collab.handleMessage(
+                attacker,
+                awarenessFrame([{ clientId, clock: 2, state: null }]),
+                async () => true,
+            );
             expect(peer.sent.length).toBe(base);
         } finally {
             collab.unsubscribe(owner);
@@ -217,19 +221,19 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
         collab.subscribe(home.user, peer);
         try {
             const clientId = clientIdSeq++;
-            collab.handleMessage(
+            await collab.handleMessage(
                 owner,
                 awarenessFrame([
                     { clientId, clock: 1, state: { user: { userId: home.user.id, name: home.user.name } } },
                 ]),
-                true,
+                async () => true,
             );
             const base = peer.sent.length;
             // Higher clock + self identity: applyAwarenessUpdate would overwrite the victim's slot.
-            collab.handleMessage(
+            await collab.handleMessage(
                 attacker,
                 awarenessFrame([{ clientId, clock: 2, state: { user: { userId: home.user.id, name: 'Hijack' } } }]),
-                true,
+                async () => true,
             );
             expect(peer.sent.length).toBe(base);
         } finally {
@@ -250,22 +254,22 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
         collab.subscribe(home.user, peer);
         try {
             const clientId = clientIdSeq++;
-            collab.handleMessage(
+            await collab.handleMessage(
                 owner,
                 awarenessFrame([
                     { clientId, clock: 1, state: { user: { userId: home.user.id, name: home.user.name } } },
                 ]),
-                true,
+                async () => true,
             );
             collab.unsubscribe(owner); // releases the id (and broadcasts the removal)
             const base = peer.sent.length;
             // A reconnecting tab reusing the same clientID must be able to claim it again.
-            collab.handleMessage(
+            await collab.handleMessage(
                 attacker,
                 awarenessFrame([
                     { clientId, clock: 2, state: { user: { userId: home.user.id, name: home.user.name } } },
                 ]),
-                true,
+                async () => true,
             );
             expect(peer.sent.length).toBe(base + 1);
         } finally {

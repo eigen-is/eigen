@@ -459,7 +459,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
     // -- Atomic delivery --
 
-    test('a delivery goes through tmp then new', async () => {
+    test('a delivery goes through tmp into cur', async () => {
         const eml = testEml('Atomic Delivery');
         const res = await ctx.app.handle(
             new Request(`http://localhost/mail/deliver/${ctx.charlie.user.email}`, {
@@ -470,15 +470,13 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         );
         expect(res.status).toBe(200);
 
-        // After delivery + sync, file should be in cur/, not new/ or tmp/
+        // Eigen knows a delivery's flags, so it skips new/ as a draft save does
         const newFiles = readdirSync(newDir(charlieId, MAILBOX_INBOX));
         const curFiles = readdirSync(curDir(charlieId, MAILBOX_INBOX));
         const tmpDir = join(maildirOf(charlieId), 'tmp');
         const tmpFiles = readdirSync(tmpDir);
 
-        // tmp should be empty (file moved to new then to cur)
         expect(tmpFiles.filter((f) => !f.startsWith('.')).length).toBe(0);
-        // new should be empty (sync moved to cur)
         expect(newFiles.filter((f) => f.includes('Atomic')).length).toBe(0);
         // cur should have the file
         expect(curFiles.some((f) => f.includes(':2,'))).toBe(true);

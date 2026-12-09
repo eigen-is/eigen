@@ -580,7 +580,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             // A peer's edit over a socket that came and went during the run.
             const conn = makeSpyConn();
             sheet.doc.subscribe(home.user, conn);
-            sheet.doc.handleMessage(conn, socketEdit(sheet.doc.doc, edit(0, 1, 2)), true);
+            await sheet.doc.handleMessage(conn, socketEdit(sheet.doc.doc, edit(0, 1, 2)), async () => true);
             sheet.doc.unsubscribe(conn);
             jest.useRealTimers();
             succeed(stub.runs[0]);
@@ -1085,7 +1085,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             const releaseSocket = ownerHome.drive.holdHome();
             const conn = makeSpyConn();
             collab.subscribe(ownerHome.user, conn);
-            collab.handleMessage(conn, socketEdit(collab.doc, edit(0, 0, 7)), true);
+            await collab.handleMessage(conn, socketEdit(collab.doc, edit(0, 0, 7)), async () => true);
             collab.unsubscribe(conn);
             releaseSocket();
 

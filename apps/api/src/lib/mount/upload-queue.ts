@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { and, asc, eq, lte } from 'drizzle-orm';
+import { and, asc, eq, lte, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { settlesWithin } from '../../utils/timing';
 import type { StorageBackend } from '../storage';
@@ -161,19 +161,24 @@ export class UploadQueue {
 
     // A permanent delete calls it, so a queued PUT can't bring back an object it removed. A PUT on the wire is flagged,
     // so the object it lands is deleted again.
-    public async cancel(storageKey: string): Promise<void> {
-        const put = this.putting.get(storageKey);
-        if (put) put.canceled = true;
-        const orphan = this.orphans.get(storageKey);
-        if (orphan) {
-            // A timed-out PUT may still land after the delete that follows this cancel. The flag makes
-            // orphanSettled delete the object again.
-            orphan.canceled = true;
-            orphan.lastAcked = undefined;
+    public async cancel(storageKeys: readonly string[]): Promise<void> {
+        for (const storageKey of storageKeys) {
+            const put = this.putting.get(storageKey);
+            if (put) put.canceled = true;
+            const orphan = this.orphans.get(storageKey);
+            if (orphan) {
+                // A timed-out PUT may still land after the delete that follows this cancel. The flag makes
+                // orphanSettled delete the object again.
+                orphan.canceled = true;
+                orphan.lastAcked = undefined;
+            }
         }
-        const staging = this.getPendingStagingPath(storageKey);
-        this.db.delete(pendingUploads).where(eq(pendingUploads.storageKey, storageKey)).run();
-        if (staging) await bestEffortUnlink(staging);
+        const staged = this.db
+            .delete(pendingUploads)
+            .where(sql`${pendingUploads.storageKey} IN (SELECT value FROM json_each(${JSON.stringify(storageKeys)}))`)
+            .returning({ stagingPath: pendingUploads.stagingPath })
+            .all();
+        await Promise.all(staged.map((row) => bestEffortUnlink(this.resolveStagingPath(row.stagingPath))));
     }
 
     // A failed PUT moves its row's next attempt into the future, so the loop never spins on a dead backend.

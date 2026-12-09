@@ -15,6 +15,7 @@ import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import { setLoopLabel } from '../../utils/loop-lag';
 import { timeSync } from '../../utils/timing';
 import { COMMENT_INDEX_DB_CONFIG } from '../chat/comment-db-config';
 import { ApiError } from '../core/errors';
@@ -92,12 +93,14 @@ export class CollabDocument {
         // so it is made here, once the open can no longer fail.
         this.awareness = new awarenessProtocol.Awareness(doc);
 
+        // The one 'update' handler, so the peers get an edit before data.db stores it.
         this.doc.on('update', (update: Uint8Array, origin: unknown) => {
             const conn = isConnection(origin) ? origin : null;
             this.broadcastMessage(
                 conn,
                 encodeFrame(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update)),
             );
+            this.provider.storeUpdate(update);
             const user = conn && this.connections.get(conn);
             if (user) this.recordEditThrottled(user);
             if (origin !== COMPACTION_ORIGIN) this.throttledTouchUpdatedAt();
@@ -208,8 +211,14 @@ export class CollabDocument {
         if (this.connections.size === 0) this.scheduleClose();
     }
 
-    public handleMessage(conn: ServerWebSocket<unknown>, message: Uint8Array, canWrite: boolean): void {
+    // Only a frame that writes asks canWrite, so awareness and the handshake cost no access check.
+    public async handleMessage(
+        conn: ServerWebSocket<unknown>,
+        message: Uint8Array,
+        canWrite: () => Promise<boolean>,
+    ): Promise<void> {
         if (this.closed) return;
+        setLoopLabel(`collab ${this.path.id}`);
         const decoder = decoding.createDecoder(message);
         const messageType = decoding.readVarUint(decoder);
 
@@ -224,7 +233,10 @@ export class CollabDocument {
                 );
                 sendFrame(conn, answer);
             } else if (syncType === syncProtocol.messageYjsSyncStep2 || syncType === syncProtocol.messageYjsUpdate) {
-                if (canWrite) syncProtocol.readUpdate(decoder, this.doc, conn);
+                // A close during the check destroyed the Y.Doc, and another frame's work ran meanwhile.
+                if (!(await canWrite()) || this.closed) return;
+                setLoopLabel(`collab ${this.path.id}`);
+                syncProtocol.readUpdate(decoder, this.doc, conn);
             } else {
                 console.warn(`Unknown sync message type: ${syncType}`);
             }

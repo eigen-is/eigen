@@ -5,7 +5,7 @@ import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
 
-// Defined once, so the list sorts the members again only when they or the search change, as the contacts list does.
+// Defined once, so the list sorts the members again only when they change, as the contacts list does.
 const nameOf = (member: MyTeamMember) => member.name || member.email;
 const searchFieldsOf = (member: MyTeamMember) => [member.name, member.email];
 

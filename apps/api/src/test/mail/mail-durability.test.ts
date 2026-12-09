@@ -31,9 +31,7 @@ beforeAll(async () => {
     await ensureServer();
     const user = await createTestUser(`durability-${Date.now()}@test.eigen.is`, 'testpassword123', 'Durability');
     userId = user.id;
-    // The welcome mail is appended with skipReconcile; one listing indexes it, so new/ is empty below.
-    const home = await getHome(userId);
-    await home.mail.mailboxGet(MAILBOX_INBOX);
+    await getHome(userId);
 });
 
 const box = (mailbox: string) => boxDir(userId, mailbox);
@@ -86,7 +84,7 @@ async function record(dirs: Record<string, string>, fn: () => Promise<void>): Pr
 }
 
 describe('Maildir write durability', () => {
-    test('a delivery fsyncs the message, then new/, then cur/ once the sync moves it', async () => {
+    test('a delivery fsyncs the message before the rename into cur/', async () => {
         const home = await getHome(userId);
         const dirs = { tmp: inbox('tmp'), new: inbox('new'), cur: inbox('cur') };
 
@@ -96,7 +94,7 @@ describe('Maildir write durability', () => {
 
         // Publishing out of tmp/ does not fsync the staging directory: nothing indexes a name there, and a
         // resurrected one is swept.
-        expect(events).toEqual(['file', 'rename', 'new', 'rename', 'cur']);
+        expect(events).toEqual(['file', 'rename', 'cur']);
         expect(readdirSync(dirs.tmp)).toEqual([]);
     });
 
@@ -332,7 +330,7 @@ describe('Maildir write durability', () => {
     });
 
     test('a delivery survives a directory fsync the file system refuses', async () => {
-        // The message is already in new/ when a directory fsync fails, so failing the delivery would make
+        // The message is already in cur/ when a directory fsync fails, so failing the delivery would make
         // the sending MTA retry a message that landed — every retry a duplicate.
         const home = await getHome(userId);
         const handleProto = await syncProto();
@@ -373,15 +371,19 @@ describe('Maildir write durability', () => {
 
     test('a new/ rename that fails without an errno fails the sync instead of vanishing', async () => {
         const home = await getHome(userId);
+        // A folder with no rows yet, so its first open waits for the sync.
+        const folder = `Refused-${Date.now()}`;
+        seedMaildirFolder(userId, folder);
+        const body = eml('Code-less rename');
+        writeFileSync(join(box(folder), 'new', `${Date.now()}.M${counter++}P1Q1.host,S=${body.byteLength}`), body);
         const realRename = fsPromises.rename;
-        // Only the new/ → cur/ sweep; the delivery's own tmp/ → new/ rename still has to land.
         const spy = spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
             if (String(from).includes('/new/')) throw new Error('rename refused');
             return realRename(from, to);
         });
 
         try {
-            await expect(home.mail.mailboxDeliver(eml('Code-less rename'))).rejects.toThrow('rename refused');
+            await expect(home.mail.mailboxGet(folder)).rejects.toThrow('rename refused');
         } finally {
             spy.mockRestore();
         }
