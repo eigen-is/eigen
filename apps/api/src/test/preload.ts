@@ -2,9 +2,9 @@
 import './test-env';
 import { afterAll } from 'bun:test';
 import { clearSucroseCache } from 'elysia/sucrose';
-// Eager on purpose: it also enters the app's module cycles in an order that works. Made lazy, 30 test files whose own
-// first import reaches Home or a DAV store first throw a TDZ ReferenceError at load.
-import { shutdownAllHomes } from '../lib/home';
+
+// Loading the homes costs a file about a second, so only a file that loaded them shuts them.
+const getHomePath = require.resolve('../lib/home/get-home');
 
 // Every file runs in a fresh global (--isolate), so this hook runs once per file. An unref'd timer still
 // holds its callback until it fires, and two of them reach the whole module graph: each Home's idle
@@ -13,10 +13,12 @@ import { shutdownAllHomes } from '../lib/home';
 // The explicit deadline keeps a stuck teardown from hiding behind the run's default; a slow one is
 // named here, since Bun reports a hook timeout as "(unnamed)" with no file.
 afterAll(async () => {
-    const start = Bun.nanoseconds();
-    await shutdownAllHomes();
-    const ms = (Bun.nanoseconds() - start) / 1_000_000;
-    if (ms > 1_000) console.warn(`[preload] shutdownAllHomes took ${ms.toFixed(0)}ms`);
+    if (require.cache[getHomePath]) {
+        const start = Bun.nanoseconds();
+        await (await import('../lib/home/get-home')).shutdownAllHomes();
+        const ms = (Bun.nanoseconds() - start) / 1_000_000;
+        if (ms > 1_000) console.warn(`[preload] shutdownAllHomes took ${ms.toFixed(0)}ms`);
+    }
     clearSucroseCache(0);
     if (process.env['GITHUB_ACTIONS']) {
         const worker = process.env['BUN_TEST_WORKER_ID'] ?? '0';

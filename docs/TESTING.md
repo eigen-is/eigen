@@ -62,7 +62,7 @@ Setup is lazy: the setup wizard runs once per file, when a test first awaits `en
 
 ## The preload clears the timers that pin a file's module graph
 
-Each Home's idle timeout and Elysia's sucrose cache sweep are unref'd timers whose callbacks keep a finished file's whole app alive. The preload's `afterAll` clears them with `shutdownAllHomes()` and `clearSucroseCache(0)`; a `(fail) (unnamed) hook timed out` after the last file is that hook. `--isolate` needs Bun 1.4.1 or newer (`.bun-version`): older Bun leaks every finished file's globals.
+Each Home's idle timeout and Elysia's sucrose cache sweep are unref'd timers whose callbacks keep a finished file's whole app alive. The preload's `afterAll` clears them with `shutdownAllHomes()`, in a file that loaded the homes, and `clearSucroseCache(0)`; a `(fail) (unnamed) hook timed out` after the last file is that hook. `--isolate` needs Bun 1.4.1 or newer (`.bun-version`): older Bun leaks every finished file's globals.
 
 A native Worker that outlives its test file crashes the parallel suite with `panic: NAPI FATAL ERROR: napi_define_properties`. Start such a job through `Mount.runInBackground`, as a thumbnail does, so `closeAllDatabases` waits for it. Never add `documentTransformRunner.close()` to the preload.
 
