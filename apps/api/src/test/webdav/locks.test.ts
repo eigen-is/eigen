@@ -198,6 +198,26 @@ describe('WebDAV LOCK/UNLOCK', () => {
         expect(home.drive.lockManager.listForPath(pathId)).toHaveLength(0);
     });
 
+    // The bytes go into the file at the destination, and the source is deleted for good, rows and all.
+    test('a MOVE over a file releases the lock on the source', async () => {
+        const { token, url } = await lockFile('lock-move-over-source.txt');
+        await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/lock-move-over-dest.txt`, { body: 'kept' });
+        const drive = (await getHome(ctx.alice.user.id)).drive;
+        const source = await drive.resolvePath(mountId, '/lock-move-over-source.txt');
+        if (!source) throw new Error('expected the source');
+
+        const move = await webdavRequest(ctx.alice.user.email, 'MOVE', url, {
+            headers: {
+                Destination: `http://localhost${baseHref}/lock-move-over-dest.txt`,
+                Overwrite: 'T',
+                If: `(<${token}>)`,
+            },
+        });
+        expect(move.status).toBe(204);
+        expect(await drive.getPath(mountId, source.id)).toBeNull();
+        expect(drive.lockManager.listForPath(source.id)).toEqual([]);
+    });
+
     // Office saves a new file by locking its name before the first PUT (RFC 4918 §7.3).
     test('LOCK on a new name creates an empty file it locks → 201, and a PUT with the token writes it', async () => {
         const url = `${baseHref}/lock-new-name.docx`;

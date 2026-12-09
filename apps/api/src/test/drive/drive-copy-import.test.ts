@@ -756,6 +756,33 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             expect(await treeOf(owner.id, inbox.id)).toEqual(['half', 'half/a-kept.bin']);
         });
 
+        test('a failed copy deleted for good releases a WebDAV lock taken inside it meanwhile', async () => {
+            const { owner, inbox } = await writerAndInbox();
+            const { half } = await folderWithLostFile(owner);
+            const ownerDrive = (await getHome(owner.id)).drive;
+            const locked: string[] = [];
+
+            const res = await copyIntoInbox(owner, half, inbox, async (folderId) => {
+                const [file] = await ownerDrive.getFolderContents(mountId, folderId);
+                ownerDrive.lockManager.acquire({
+                    pathId: file.id,
+                    depth: 0,
+                    scope: 'exclusive',
+                    userId: owner.id,
+                    ttlMs: 60_000,
+                    ifHeader: null,
+                    ancestorPathIds: [],
+                    descendantPathIds: [],
+                });
+                locked.push(file.id);
+            });
+
+            expect(await bulkFailures(res)).toEqual(['Stored data not found']);
+            expect(await ownerDrive.listTrash(mountId)).toEqual([]);
+            expect(locked).toHaveLength(1);
+            expect(ownerDrive.lockManager.listForPath(locked[0])).toEqual([]);
+        });
+
         // A copy to another drive writes the same listing as a copy in one mount, so it leaves versions/
         // behind too. mount-copy.test.ts pins the copy in one mount.
         test('copying a container across drives starts the copy without the source versions/', async () => {
