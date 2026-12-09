@@ -2034,40 +2034,42 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
 
     // An id key takes no tree lock, so the folder's trash and permanent delete run while the bytes are in flight.
     test('a file answers 404 and leaves no object behind', async () => {
+        const listObjects = () => (existsSync(mount.dataDir) ? readdirSync(mount.dataDir) : []);
+        // The other tests of this describe share the mount and leave their own objects.
+        const before = new Set(listObjects());
         const folderId = await mount.createFolder(rootId, 'GoneWhileWriting');
-        let entered!: () => void;
-        const inWrite = new Promise<void>((r) => {
-            entered = r;
-        });
-        let release!: () => void;
-        const gate = new Promise<void>((r) => {
-            release = r;
-        });
+        const inWrite = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
         const write = mount.storage.write.bind(mount.storage);
         const spy = spyOn(mount.storage, 'write').mockImplementation(async (key, data) => {
-            entered();
-            await gate;
+            inWrite.resolve();
+            await release.promise;
             return write(key, data);
         });
         try {
-            const created = seedFile(mount, folderId, 'late.bin', 'application/octet-stream', 5, Buffer.from('hello'));
-            const outcome = created.then(
+            const outcome = seedFile(
+                mount,
+                folderId,
+                'late.bin',
+                'application/octet-stream',
+                5,
+                Buffer.from('hello'),
+            ).then(
                 () => null,
                 (e: unknown) => e,
             );
-            await inWrite;
+            await inWrite.promise;
             await mount.trashPath(folderId);
             await mount.permanentlyDeleteFromTrash(folderId);
-            release();
+            release.resolve();
 
             const err = await outcome;
             expect(err).toBeInstanceOf(ApiError);
-            expect((err as ApiError).status).toBe(404);
+            expect(err).toMatchObject({ status: 404 });
         } finally {
             spy.mockRestore();
         }
-        // This mount stores no other object.
-        expect(existsSync(mount.dataDir) ? readdirSync(mount.dataDir) : []).toEqual([]);
+        expect(listObjects().filter((name) => !before.has(name))).toEqual([]);
     });
 
     // Off `local` a folder delete locks none of its files, and the object at the key is this file's alone.
@@ -2101,7 +2103,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
     test('a folder answers 404', async () => {
         const err = await mount.createFolder('no-such-folder', 'Child').catch((e: unknown) => e);
         expect(err).toBeInstanceOf(ApiError);
-        expect((err as ApiError).status).toBe(404);
+        expect(err).toMatchObject({ status: 404 });
     });
 
     // Drive checked the folder before the move. It was trashed and deleted after that check.
@@ -2113,7 +2115,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
 
         const err = await mount.updatePath(fileId, { parentId: folderId }).catch((e: unknown) => e);
         expect(err).toBeInstanceOf(ApiError);
-        expect((err as ApiError).status).toBe(404);
+        expect(err).toMatchObject({ status: 404 });
         expect((await mount.getPath(fileId))?.parentId).toBe(rootId);
     });
 
@@ -2138,7 +2140,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
             spy.mockRestore();
         }
         expect(err).toBeInstanceOf(ApiError);
-        expect((err as ApiError).status).toBe(404);
+        expect(err).toMatchObject({ status: 404 });
         expect((await mount.getPath(fileId))?.trashedAt).toEqual(trashedAt);
     });
 
