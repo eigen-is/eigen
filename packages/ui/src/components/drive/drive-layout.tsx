@@ -4,7 +4,7 @@
 // and how the detail closes; this lays them out and wires the actions.
 
 import { getDriveItemUrl } from '@workspace/lib/api';
-import { getDriveComparator } from '@workspace/lib/drive';
+import { sortDrivePaths } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveCapabilities } from '@workspace/lib/types/drive-view';
 import { useCallback, useMemo } from 'react';
@@ -21,7 +21,7 @@ export type DriveLayoutProps = {
     ownerId: string;
     mountId: string;
     pathId?: string;
-    folderContents: DrivePath[];
+    folderContents: readonly DrivePath[];
     isLoading: boolean;
     error: Error | null;
     selectedPath?: DrivePath | null;
@@ -75,11 +75,10 @@ export function DriveLayout({
     });
 
     const { key: sortKey, dir: sortDir } = useDriveSort(sort);
-    const activeSortFn = useMemo(
-        () => getDriveComparator(sortKey, sortDir, (path) => date?.of(path) ?? path.updatedAt),
-        [sortKey, sortDir, date],
+    const sortedContents = useMemo(
+        () => sortDrivePaths(folderContents, sortKey, sortDir, (path) => date?.of(path) ?? path.updatedAt),
+        [folderContents, sortKey, sortDir, date],
     );
-    const sortedContents = useMemo(() => [...folderContents].sort(activeSortFn), [folderContents, activeSortFn]);
 
     const wrappedQuickLook = useCallback(
         (path: DrivePath) => {
