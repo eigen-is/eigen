@@ -383,9 +383,7 @@ const TOLERATED = new Set([UNCERTAIN, RELAY_LOST, DOVECOT_TWO_FOLDERS]);
 
 export const isTolerated = (problem: Problem): boolean => TOLERATED.has(problem.what);
 
-// A canary carries a token no other item has; the sweep checks its owner finds the token, by search when searchable,
-// else on its first path, and that others are refused on each path and find no token: the outsider, and the owner's
-// ring neighbours unless the canary is on the team's drive, which every user may read.
+// Every path must answer its owner with the token.
 export type CanaryToken = {
     token: string;
     owner: number;

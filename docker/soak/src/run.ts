@@ -192,12 +192,7 @@ async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean
         }
     }
     say('final check: the outsider sweep');
-    problems.push(
-        ...(await sweep(
-            run,
-            domains.flatMap((domain) => domain.canaryTokens()),
-        )),
-    );
+    problems.push(...(await sweep(run, domains)));
     await countCrashes(run);
     writeFileSync(join(run.dir, 'final-check.json'), JSON.stringify({ problems }, null, 1));
     await dumpLogs(run);

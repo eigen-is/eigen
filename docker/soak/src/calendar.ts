@@ -247,7 +247,6 @@ export function makeCalendar(run: Run): Domain {
                 `/calendar/${user.id}/calendars/${calId}/events/${event.data.id}`,
                 `/calendar/${user.id}/calendars/${calId}/${range}`,
                 `/calendar/${user.id}/${range}`,
-                `/calendar/${user.id}/calendars`,
             ];
             state.canaries.push({ token, owner: user.i, searchable: false, team: false, paths });
         }

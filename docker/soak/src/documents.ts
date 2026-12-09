@@ -272,7 +272,8 @@ export function makeDocuments(run: Run): Domain {
 
             const token = canaryToken(user);
             const canaryType = DOCUMENT_TYPES[(user.i + 1) % DOCUMENT_TYPES.length];
-            const canary = await create(user, own, canaryType, `u${user.i} ${canaryType} canary`, {
+            // The token in its name, so its drive paths answer its owner with it.
+            const canary = await create(user, own, canaryType, `u${user.i} ${canaryType} canary ${token}`, {
                 writers: [],
                 reader: user.i,
             });

@@ -392,7 +392,7 @@ export function makeMail(run: Run): Domain {
             const canary = state.canaries.find((c) => c.owner === user.i);
             const message = inbox.find((m) => m.marker === canary?.token);
             if (!canary || !message) throw new Error(`u${user.i} has no canary mail`);
-            canary.paths = [`/mail/${user.id}/message/${message.id}`, `/mail/${user.id}/mailbox/INBOX`];
+            canary.paths = [`/mail/${user.id}/message/${message.id}`];
         }
         say(`mail seeded: ${state.counter} sends, ${state.canaries.length} canaries`);
         if (run.knobs.heavy) await seedHeavy();

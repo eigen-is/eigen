@@ -72,7 +72,7 @@ export function makeChat(run: Run): Domain {
         const after = await messages(user, room).post({ content: 'The soak starts here.' });
         if (after.data === null) throw new Error(`the chat room's first post: ${after.status} ${await said(after)}`);
         const base = `/chat/${room.ownerId}/${room.mountId}/${room.chatId}/messages`;
-        const paths = [`${base}?limit=1&before=${after.data.id}`, base];
+        const paths = [`${base}?limit=1&before=${after.data.id}`];
         state.canaries.push({ token, owner: 0, searchable: false, team: true, paths });
         save();
         say(`chat seeded: room ${room.chatId}`);
