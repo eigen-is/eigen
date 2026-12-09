@@ -12,7 +12,16 @@ import { LocalFilesystem } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import * as parser from '../../lib/mail/mail-parser';
 import { MailDB } from '../../lib/mail/maildb';
-import { boxDir, fileNameOf, mailRootOf, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
+import { getMailIDfromFileName } from '../../lib/mail/mailutils';
+import {
+    boxDir,
+    fileNameOf,
+    fileUntilIndexed,
+    mailRootOf,
+    makeEml,
+    seedMaildirFile,
+    seedMaildirFolder,
+} from '../mail-test-helpers';
 import type { SSECollector, TestUser } from '../setup';
 import {
     app,
@@ -688,14 +697,13 @@ describe.skipIf(isWindows)('A list of a standard folder', () => {
 // A watcher sees Eigen's own writes too, and diffing a folder of 100k messages holds the event loop for most of a
 // second, so a change the index already holds starts no pass over the folder.
 describe.skipIf(isWindows)('A watched folder diffs itself only for a change the index lacks', () => {
-    // Every event a folder's watcher had queued before the file it waits for is handled by the time that file is.
-    async function filedByAnotherClient(tab: SSECollector, userId: string, boxes: readonly string[]): Promise<void> {
-        for (const box of boxes) {
-            const id = `${Date.now()}.${box}.client`;
-            const indexed = tab.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id);
-            seedMaildirFile(userId, box, id, makeEml(`Filed into ${box} by another client`));
-            await indexed;
-        }
+    // Watched before the tab opens, so the tab attaches nothing that could rebuild FSEvents mid-test. Indexing a file
+    // filed into each box means every event its watcher had queued before is handled.
+    async function watchedTab(user: TestUser, boxes: readonly string[]): Promise<SSECollector> {
+        await (await getHome(user.id)).mail.watchFolders();
+        const tab = await collectSSE(user.id);
+        for (const box of boxes) await fileUntilIndexed(tab, user.id, box);
+        return tab;
     }
 
     test("Eigen's own delivery, flag change, move, delete and draft save start no pass", async () => {
@@ -703,27 +711,23 @@ describe.skipIf(isWindows)('A watched folder diffs itself only for a change the 
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
         const boxes = [MAILBOX_INBOX, MAILBOX_ARCHIVE, MAILBOX_DRAFTS];
-        const tab = await collectSSE(user.id);
+        const [read, moved, deleted] = [
+            await mail.mailboxDeliver(Buffer.from(makeEml('To read'))),
+            await mail.mailboxDeliver(Buffer.from(makeEml('To move'))),
+            await mail.mailboxDeliver(Buffer.from(makeEml('To delete'))),
+        ];
+        const tab = await watchedTab(user, boxes);
         const synced = spyOn(MailDB.prototype, 'listReconcileRows');
         try {
-            await mail.watchFolders();
-            const [read, moved, deleted] = [
-                await mail.mailboxDeliver(Buffer.from(makeEml('To read'))),
-                await mail.mailboxDeliver(Buffer.from(makeEml('To move'))),
-                await mail.mailboxDeliver(Buffer.from(makeEml('To delete'))),
-            ];
-            await filedByAnotherClient(tab, user.id, boxes);
-            synced.mockClear();
-
             await mail.mailboxDeliver(Buffer.from(makeEml('Delivered while watched')));
             await mail.messagesSetFlags([read], { read: true });
             await mail.messagesMove([moved], MAILBOX_ARCHIVE);
             await mail.messagesDelete([deleted]);
             const draft = await mail.messageHandleDraft({ subject: 'Draft while watched', text: 'a' });
             await mail.messageHandleDraft({ id: draft.id, subject: 'Draft saved again', text: 'b' });
-            await filedByAnotherClient(tab, user.id, boxes);
+            for (const box of boxes) await fileUntilIndexed(tab, user.id, box);
 
-            // One pass each, for the file the other client filed.
+            // One pass each, for the file filed last. A late event for an earlier one finds it indexed and agrees.
             expect(boxes.map((box) => synced.mock.calls.filter(([mailbox]) => mailbox === box).length)).toEqual([
                 1, 1, 1,
             ]);
@@ -737,12 +741,10 @@ describe.skipIf(isWindows)('A watched folder diffs itself only for a change the 
         const user = await createTestUser(`mailclient-${Date.now()}@test.eigen.is`, 'testpassword123', 'Client');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
-        const tab = await collectSSE(user.id);
+        const tab = await watchedTab(user, [MAILBOX_INBOX]);
         try {
-            await mail.watchFolders();
             const id = await mail.mailboxDeliver(Buffer.from(makeEml('Changed by another client')));
-            const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
-            const file = join(cur, fileNameOf(user.id, MAILBOX_INBOX, id));
+            const file = join(boxDir(user.id, MAILBOX_INBOX), 'cur', fileNameOf(user.id, MAILBOX_INBOX, id));
 
             const flagged = tab.next(
                 (event) =>
@@ -786,14 +788,12 @@ describe.skipIf(isWindows)('A watched folder diffs itself only for a change the 
         const user = await createTestUser(`mailwelcome-${Date.now()}@test.eigen.is`, 'testpassword123', 'Welcome');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
-        const synced = spyOn(MailDB.prototype, 'listReconcileRows');
-        try {
-            expect((await mail.mailboxGet(MAILBOX_INBOX)).emails).toHaveLength(1);
-            expect(synced).not.toHaveBeenCalled();
-        } finally {
-            synced.mockRestore();
-        }
-        expect(readdirSync(join(boxDir(user.id, MAILBOX_INBOX), 'new'))).toEqual([]);
+        const inbox = boxDir(user.id, MAILBOX_INBOX);
+
+        // Read from the index alone: a list of an inbox without rows would index the file itself.
+        const ids = readdirSync(join(inbox, 'cur')).map(getMailIDfromFileName);
+        expect(ids.map((id) => mail.messageGetSummary(id)?.mailbox)).toEqual([MAILBOX_INBOX]);
+        expect(readdirSync(join(inbox, 'new'))).toEqual([]);
         expect(await mailNewRows(user)).toEqual([]);
     });
 });
