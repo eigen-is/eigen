@@ -81,7 +81,7 @@ On an `s3` mount a version snapshot takes its bytes from the freshest copy and e
 
 ## A cancel beats a PUT in flight
 
-Deleting a file first closes every cached database under it (`closeCachedDbsUnder`), so a dirty one can't re-stage its dead key on a later tick. Then every delete of an object, such as a permanent delete or a failed create, goes through `removeObject`, which cancels the pending upload and deletes the object.
+Deleting a file first closes every cached database under it (`closeCachedDbsUnder`), so a dirty one can't re-stage its dead key on a later tick. Then every delete of objects, such as a permanent delete or a failed create, goes through `Mount.removeObjects`, which cancels the pending uploads of all its keys in one step (`UploadQueue.cancel`) and then deletes the objects ([STORAGE.md](STORAGE.md#a-folder-delete-removes-its-objects-a-thousand-at-a-time)).
 
 `performUpload` reads the row again just before its PUT, with no await between that read and the PUT, so a cancel until then stops the upload. A cancel during the PUT flags it, and a flagged PUT that lands has just brought the object back, so the queue deletes it again. That is safe because the key is a dead UUID that is never reused.
 
@@ -89,7 +89,7 @@ Deleting a file first closes every cached database under it (`closeCachedDbsUnde
 
 ## Each destination has its own semaphore
 
-`getUploadSemaphore` keeps one limiter per S3 destination (endpoint plus bucket), not one per process. What it protects is one provider's rate limit. So a slow or dead provider backs up only its own uploads, never those of team mounts and user-owned endpoints pointing at other buckets.
+`getUploadSemaphore` keeps one limiter per S3 destination (endpoint plus bucket), not one per process. What it protects is one provider's rate limit. So a slow or dead provider backs up only its own uploads, never those of team mounts and user-owned endpoints pointing at other buckets. A delete of objects takes no slot, as a single delete never did, so a delete forever or a failed create's rollback never queues behind a bucket's uploads.
 
 Each queued PUT races `UPLOAD_PUT_TIMEOUT_MS` (120 s), because `S3Storage` can't abort a request. A timeout counts as a failure and backoff takes over. Without it a black-holed request would park the drain and hold its semaphore slot, and a few such hangs would starve every mount sharing the limiter.
 
