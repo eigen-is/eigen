@@ -81,6 +81,9 @@ export class Mount {
     private readonly baseDir: string;
     private readonly locks: FolderLocks;
     private readonly background = new Set<Promise<void>>();
+    // The bytes of every file row, trashed ones included, which the quota reads on every write. A write moves it only
+    // once its transaction commits, so a rollback leaves it as it was.
+    private fileBytes: number;
 
     // `holdHome` holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves, such
     // as a backup's read of a disabled mount, has none.
@@ -101,6 +104,7 @@ export class Mount {
         this.storage = storage;
         this.db = db;
         this.history = new FileHistory(db, ownerId, config.id);
+        this.fileBytes = sizes.sumFileSizes(this);
 
         // The destination key puts all uploads to one provider on one concurrency limiter, so a slow
         // bucket can't hold up uploads to another one.
@@ -174,6 +178,10 @@ export class Mount {
     // On `local` a storage key is the item's name path, so a rename or move also moves the bytes.
     public get isPathBased(): boolean {
         return this.config.storageType === 'local';
+    }
+
+    public get totalSize(): number {
+        return this.fileBytes;
     }
 
     // ---- Lifecycle ----
@@ -268,7 +276,7 @@ export class Mount {
 
         // On `local` a sheet's bytes are one folder, whose key is read off the rows this deletes.
         const folders = this.isPathBased ? await Promise.all(listed.map((sheet) => this.getStorageKey(sheet.id))) : [];
-        const files = this.db.transaction((tx) => listed.flatMap((sheet) => this.deleteSubtreeInTx(tx, sheet.id)));
+        const files = this.deleteSubtrees(listed.map((sheet) => sheet.id));
         for (const sheet of listed) {
             console.log(`[Mount] ${this.ownerId}: deleted the sheet "${sheet.name}", which Eigen 0.5.0 cannot read`);
         }
@@ -626,6 +634,7 @@ export class Mount {
                 if (error) throw error;
                 sizes.shiftSizesAround(tx, values.id, () => tx.insert(paths).values(values).run());
             });
+            if (values.type === 'file') this.fileBytes += values.size ?? 0;
         } catch (e) {
             rethrowPathWriteError(e, values.name);
         }
@@ -727,22 +736,24 @@ export class Mount {
                 if (storageKey === null) return;
                 const deleted = this.db.transaction((tx) =>
                     sizes.shiftSizesAround(tx, pathId, () =>
-                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ id: paths.id }).get(),
+                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ size: paths.size }).get(),
                     ),
                 );
-                if (deleted) await this.removeObject(pathId, storageKey);
+                if (!deleted) return;
+                this.fileBytes -= deleted.size ?? 0;
+                await this.removeObject(pathId, storageKey);
             });
         } else if (this.isPathBased && this.storage.deleteDir) {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
-                const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
+                const files = this.deleteSubtrees([pathId]);
                 await this.removeFolders(files, storageKey ? [storageKey] : []);
             });
         } else {
             // An id key does not depend on its folder, so every object goes after all the rows, as
             // for a single file.
-            const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
+            const files = this.deleteSubtrees([pathId]);
             for (const { id, file } of files) await this.removeObject(id, file);
         }
     }
@@ -811,15 +822,21 @@ export class Mount {
         return null;
     }
 
-    // The parentId foreign key cascades the delete to everything under the folder. The files are read first, since a
+    // The parentId foreign key cascades the delete to everything under each folder. The files are read first, since a
     // RETURNING lists only the folder, so their thumbnails and objects can go after the rows.
-    private deleteSubtreeInTx(tx: Tx, folderId: string): { id: string; file: string }[] {
-        const files = tx
-            .select({ id: paths.id, file: paths.file })
-            .from(paths)
-            .where(and(eq(paths.type, 'file'), sql`${paths.id} IN (${descendantIds(folderId)})`))
-            .all();
-        sizes.shiftSizesAround(tx, folderId, () => tx.delete(paths).where(eq(paths.id, folderId)).run());
+    private deleteSubtrees(folderIds: readonly string[]): { id: string; file: string; size: number | null }[] {
+        const files = this.db.transaction((tx) =>
+            folderIds.flatMap((folderId) => {
+                const below = tx
+                    .select({ id: paths.id, file: paths.file, size: paths.size })
+                    .from(paths)
+                    .where(and(eq(paths.type, 'file'), sql`${paths.id} IN (${descendantIds(folderId)})`))
+                    .all();
+                sizes.shiftSizesAround(tx, folderId, () => tx.delete(paths).where(eq(paths.id, folderId)).run());
+                return below;
+            }),
+        );
+        for (const { size } of files) this.fileBytes -= size ?? 0;
         return files;
     }
 
@@ -1075,8 +1092,13 @@ export class Mount {
 
     // ---- Sizes ----
 
-    public async getFileTotals(): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
-        return sizes.getFileTotals(this);
+    public getFileTotals(): Pick<MountInfo, 'totalSize' | 'fileCount'> {
+        return { totalSize: this.fileBytes, fileCount: sizes.countFiles(this) };
+    }
+
+    // For a write that sibling modules commit, such as a document's sync.
+    public addToTotalSize(bytes: number): void {
+        this.fileBytes += bytes;
     }
 }
 

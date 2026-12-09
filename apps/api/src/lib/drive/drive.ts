@@ -244,14 +244,14 @@ export class Drive {
                 name: mount.name,
                 storageType: mount.config.storageType,
                 isDefault: id === this.defaultMountId,
-                ...(await mount.getFileTotals()),
+                ...mount.getFileTotals(),
             });
         }
         return infos;
     }
 
-    public async size(mountId: string): Promise<number> {
-        return (await this.getMount(mountId).getFileTotals()).totalSize;
+    public size(mountId: string): number {
+        return this.getMount(mountId).totalSize;
     }
 
     private getMount(mountId: string): Mount {

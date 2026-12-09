@@ -2,9 +2,8 @@
 // paths row caches. A write that changes a row's size, its folder or whether it is live shifts the cached
 // size of every folder above the row in its own transaction, and a read of a folder with no cached size
 // computes it and stores it. Mount and its siblings call these for their writes, such as a move or a
-// trash, and for Drive, such as for the quota.
+// trash, and Mount seeds the total its quota reads from the sum here.
 
-import type { MountInfo } from '@workspace/lib/types/mount';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../core';
 import type { Mount } from './mount';
@@ -12,13 +11,22 @@ import type * as schema from './schema';
 import { paths } from './schema';
 
 // Trashed files count, as their bytes are still stored. An aggregate answers exactly one row.
-export async function getFileTotals(mount: Mount): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
-    const [totals] = await mount.db
-        .select({ totalSize: sql<number>`COALESCE(SUM(${paths.size}), 0)`, fileCount: sql<number>`COUNT(*)` })
+export function sumFileSizes(mount: Mount): number {
+    const [{ total }] = mount.db
+        .select({ total: sql<number>`COALESCE(SUM(${paths.size}), 0)` })
         .from(paths)
         .where(eq(paths.type, 'file'))
         .all();
-    return totals;
+    return total;
+}
+
+export function countFiles(mount: Mount): number {
+    const [{ count }] = mount.db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(paths)
+        .where(eq(paths.type, 'file'))
+        .all();
+    return count;
 }
 
 // Runs a write that changes the size of pathId's row, its folder or whether it is live. The size comes off every
@@ -37,16 +45,20 @@ export function setFileSize(
     pathId: string,
     values: { size: number; hash?: string | null; contentDirty?: number },
 ): typeof paths.$inferSelect | undefined {
-    return mount.db.transaction((tx) =>
-        shiftSizesAround(tx, pathId, () =>
+    const committed = mount.db.transaction((tx) => {
+        const before = tx.select({ size: paths.size }).from(paths).where(eq(paths.id, pathId)).get();
+        const row = shiftSizesAround(tx, pathId, () =>
             tx
                 .update(paths)
                 .set({ ...values, updatedAt: new Date() })
                 .where(eq(paths.id, pathId))
                 .returning()
                 .get(),
-        ),
-    );
+        );
+        return row && { row, grown: values.size - (before?.size ?? 0) };
+    });
+    if (committed) mount.addToTotalSize(committed.grown);
+    return committed?.row;
 }
 
 export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): number {

@@ -15,7 +15,7 @@ export async function getMountQuotaState(ownerId: string, mountId: string): Prom
     const { teamIds } = await getMemberships(ownerId);
     const owner = parseOwnerId(ownerId).type === 'team' ? 'team' : 'user';
     const quotas = await resolveUserQuotas(home.drive.getMountConfig(mountId), teamIds, owner);
-    return { used: await home.drive.size(mountId), max: quotas.mountMax };
+    return { used: home.drive.size(mountId), max: quotas.mountMax };
 }
 
 // creditExisting is the size of the file being overwritten, so an in-place rewrite is charged only its growth.
