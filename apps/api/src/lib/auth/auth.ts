@@ -190,15 +190,7 @@ export const auth = betterAuth({
                     if (user['twoFactorEnabled'] !== true) return;
                     const userId = ctx?.context.session?.user.id;
                     if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
-                    getAuthDrizzleDb()
-                        .delete(authSchema.verification)
-                        .where(
-                            and(
-                                like(authSchema.verification.identifier, 'trust-device-%'),
-                                eq(authSchema.verification.value, userId),
-                            ),
-                        )
-                        .run();
+                    forgetTrustedDevices(userId);
                 },
             },
             delete: {
@@ -375,6 +367,16 @@ export function authDeleteUserReferences(userId: string): void {
     db.delete(authSchema.teamMember).where(eq(authSchema.teamMember.userId, userId)).run();
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+}
+
+// Every browser the user ticked Trust this device in asks for the 2FA code again.
+export function forgetTrustedDevices(userId: string): void {
+    getAuthDrizzleDb()
+        .delete(authSchema.verification)
+        .where(
+            and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
+        )
+        .run();
 }
 
 // The server backup's copy, through the handle the server writes with.

@@ -18,7 +18,7 @@ export async function resetUserPassword(user: User, password: string): Promise<v
     }
     await checkPasswordLength(password);
     await setCredentialPassword(user.id, password);
-    await revokeSignIns(user.id);
+    await revokeSignIns(user);
 }
 
 export async function checkPasswordLength(password: string): Promise<void> {
