@@ -9,7 +9,7 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'calendar',
     currentVersion: 3,
     schema,
-    // A calendar's bytes live here, so an acknowledged PUT must survive a power loss.
+    // FULL: a calendar's bytes live here, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
     migrations: [
         {

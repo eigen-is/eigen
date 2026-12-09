@@ -2643,6 +2643,7 @@ describe('Folder sizes', () => {
             name: 'test-doc',
             currentVersion: 1,
             schema: testDocSchema,
+            synchronous: 'NORMAL',
             migrations: [
                 {
                     version: 1,
@@ -2685,6 +2686,7 @@ describe('Managed-db open vs create', () => {
         name: 'open-create-test',
         currentVersion: 1,
         schema: minimalSchema,
+        synchronous: 'NORMAL',
         migrations: [
             {
                 version: 1,
@@ -2905,6 +2907,7 @@ describe('trash/restore content reindex', () => {
             name: 'restore-reindex-test',
             currentVersion: 1,
             schema: docSchema,
+            synchronous: 'NORMAL',
             migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
         };
         let body = 'grendelone';

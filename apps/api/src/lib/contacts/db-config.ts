@@ -1,3 +1,7 @@
+// The schema of a home's contacts.db, as versioned migrations: the vCard bytes of each card with the rows projected
+// from them, the book's sync state, its tombstones and its labels. Contacts opens the file through the managed
+// database, which runs the migrations it lacks.
+
 import type { DatabaseConfig } from '../core/managed-database';
 import * as schema from './schema';
 
@@ -5,7 +9,7 @@ export const CONTACTS_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'contacts',
     currentVersion: 5,
     schema,
-    // The book's bytes live here now, so an acknowledged PUT must survive a power loss.
+    // FULL: the book's bytes live here, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
     migrations: [
         {

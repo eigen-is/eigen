@@ -4,9 +4,21 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { like, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { CALENDAR_DB_CONFIG } from '../../lib/calendar/db-config';
+import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
+import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
+import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
+import { CONTACTS_DB_CONFIG } from '../../lib/contacts/db-config';
 import type { DatabaseConfig } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
+import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
+import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
+import { mountDbConfig } from '../../lib/mount/db-config';
+import { notificationCenterDbConfig } from '../../lib/notification-center/db-config';
+import { shareRegistryDbConfig } from '../../lib/share/db-config';
+import { NO_ACCOUNTS } from '../../lib/user/update-accounts';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
+import { WAITLIST_DB_CONFIG } from '../../lib/waitlist/db-config';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-managed-db-${Date.now()}`);
 const items = sqliteTable('items', { id: integer('id').primaryKey({ autoIncrement: true }), v: text('v') });
@@ -21,6 +33,7 @@ function makeConfig(writesPerSnapshot: number): DatabaseConfig<Schema> {
             { version: 1, up: (db) => db.run('CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, v TEXT)') },
         ],
         snapshot: { policy: DEFAULT_RETENTION, writesPerSnapshot },
+        synchronous: 'NORMAL',
     };
 }
 
@@ -52,31 +65,55 @@ describe('ManagedDatabase open-vs-create intent', () => {
     });
 });
 
-describe('ManagedDatabase durability option', () => {
-    // 0 = OFF, 1 = NORMAL, 2 = FULL.
-    const synchronousOf = (mdb: ManagedDatabase<Schema>) =>
-        (mdb.db.all(sql`PRAGMA synchronous`)[0] as { synchronous: number }).synchronous;
+describe('ManagedDatabase durability class', () => {
+    // synchronous: 1 = NORMAL, 2 = FULL. temp_store: 2 = MEMORY.
+    const pragmaOf = (mdb: ManagedDatabase<Schema>, pragma: 'synchronous' | 'temp_store') =>
+        mdb.db.all<Record<string, number>>(sql.raw(`PRAGMA ${pragma}`))[0][pragma];
 
-    // What WAL alone gives on this SQLite build: NORMAL on macOS's system library
-    // (SQLITE_DEFAULT_WAL_SYNCHRONOUS=1), FULL on bun's bundled Linux one. Only the FULL option is absolute.
-    const walDefault = () => {
-        const raw = new BunDatabase(nextDbPath(), { create: true });
-        raw.run('PRAGMA journal_mode = WAL;');
-        const value = (raw.query('PRAGMA synchronous').get() as { synchronous: number }).synchronous;
-        raw.close();
-        return value;
-    };
+    test.each([
+        ['NORMAL', 1],
+        ['FULL', 2],
+    ] as const)(
+        'a config naming %s gets it, whatever the SQLite build defaults to, and temp tables in memory',
+        async (synchronous, expected) => {
+            const mdb = new ManagedDatabase({ ...makeConfig(1000), synchronous }, nextDbPath());
+            await mdb.open(0);
+            expect(pragmaOf(mdb, 'synchronous')).toBe(expected);
+            expect(pragmaOf(mdb, 'temp_store')).toBe(2);
+            await mdb.close({ skipFinalSnapshot: true });
+        },
+    );
 
-    test('a config asking for FULL gets it, and one that does not keeps the WAL default', async () => {
-        const normal = new ManagedDatabase(makeConfig(1000), nextDbPath());
-        await normal.open(0);
-        expect(synchronousOf(normal)).toBe(walDefault());
-        await normal.close({ skipFinalSnapshot: true });
-
-        const full = new ManagedDatabase({ ...makeConfig(1000), synchronous: 'FULL' }, nextDbPath());
-        await full.open(0);
-        expect(synchronousOf(full)).toBe(2);
-        await full.close({ skipFinalSnapshot: true });
+    // Pins the owner's ruling: an index or a database whose clients re-send runs NORMAL, the truth runs FULL.
+    test('each production database runs its class', () => {
+        const classes = Object.fromEntries(
+            [
+                MAIL_DB_CONFIG,
+                COLLAB_DB_CONFIG,
+                CHAT_ROOM_DB_CONFIG,
+                COMMENT_INDEX_DB_CONFIG,
+                SHARED_DB_CONFIG,
+                CONTACTS_DB_CONFIG,
+                CALENDAR_DB_CONFIG,
+                WAITLIST_DB_CONFIG,
+                shareRegistryDbConfig(null),
+                notificationCenterDbConfig(NO_ACCOUNTS),
+                mountDbConfig(NO_ACCOUNTS),
+            ].map((c) => [c.name, c.synchronous]),
+        );
+        expect(classes).toEqual({
+            mail: 'NORMAL',
+            collab: 'NORMAL',
+            chatroom: 'NORMAL',
+            'comment-index': 'NORMAL',
+            shared: 'NORMAL',
+            contacts: 'FULL',
+            calendar: 'FULL',
+            waitlist: 'FULL',
+            'share-registry': 'FULL',
+            'notification-center': 'FULL',
+            'mount-metadata': 'FULL',
+        });
     });
 });
 

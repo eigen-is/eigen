@@ -1,6 +1,6 @@
 # Databases
 
-> **TLDR:** Every Eigen database is SQLite through Drizzle, opened by `ManagedDatabase` (`apps/api/src/lib/core/managed-database.ts`), which owns versioned migrations, WAL mode, dirty tracking, the sync tick and the snapshot trigger. Each domain keeps its schema and migrations in its own `db-config.ts`. There are three kinds: server databases in `data/server/`, a Home's local databases, and container databases that live in Drive and sync through their mount. Not obvious from the code: an open refuses a schema newer than the binary, a migration that turns an address into an account gets the accounts from the update pass and refuses without them, only contacts and calendar ask for `synchronous = FULL`, the `-wal` and `-shm` files are SQLite's to remove, and an instance lock keeps a second API off a data folder.
+> **TLDR:** Every Eigen database is SQLite through Drizzle, opened by `ManagedDatabase` (`apps/api/src/lib/core/managed-database.ts`), which owns versioned migrations, WAL mode, dirty tracking, the sync tick and the snapshot trigger. Each domain keeps its schema and migrations in its own `db-config.ts`. There are three kinds: server databases in `data/server/`, a Home's local databases, and container databases that live in Drive and sync through their mount. Not obvious from the code: an open refuses a schema newer than the binary, a migration that turns an address into an account gets the accounts from the update pass and refuses without them, every database names its durability class, `synchronous` NORMAL or FULL, because the SQLite builds default differently, the `-wal` and `-shm` files are SQLite's to remove, and an instance lock keeps a second API off a data folder.
 
 Eigen has no central database of user content. Each user and team has a Home, its own data folder ([STORAGE.md](STORAGE.md#every-owners-data-lives-under-one-folder)), with small databases of its own: one per mount for the Drive tree, plus one for each domain it serves, such as mail, contacts and calendar. Each collab document and chat carries its databases inside its container, the Drive folder that is the document ([COLLAB.md](COLLAB.md)), so they go along when the document is copied or backed up. No database mixes two owners' content, and that keeps a Home movable ([SCALABILITY.md](SCALABILITY.md)) and a document portable. Read this doc before you add a table, a migration or a database.
 
@@ -101,11 +101,23 @@ The one exception is a file with no connection on it that is being thrown away o
 
 Every open sets `busy_timeout=5000`, `journal_mode=WAL` and `foreign_keys=ON`, the timeout first. The journal pragma takes a lock even on a file already in WAL mode, and without the timeout it fails at once with "database is locked" instead of waiting: while another connection closes the file, since the last one takes it whole to remove its `-wal`, and on a file in DELETE mode, such as one a backup archive holds, while any other connection reads it.
 
-## A database that holds the truth runs synchronous FULL
+## Every database names its durability class
 
-A database whose rows are the truth, rather than an index of something else, also sets `synchronous: 'FULL'` in its config, and `open` runs `PRAGMA synchronous = FULL` right after the WAL pragma. It is set per connection, never stored in the file.
+Each config names how hard a commit must reach the disk, `synchronous: 'NORMAL'` or `'FULL'`, and `open` runs `PRAGMA synchronous` with it right after the WAL pragma. The field is required because the SQLite build's own default in WAL mode differs: Bun's bundled SQLite on Linux, so production and CI, stays at FULL, while macOS's system library is built with `SQLITE_DEFAULT_WAL_SYNCHRONOUS=1` and drops to NORMAL. The pragma is set per connection and never stored in the file, so changing a class needs no migration. Every open also runs `PRAGMA temp_store = MEMORY`, so a sort or a temporary index never writes a temp file.
 
-`CONTACTS_DB_CONFIG` and `CALENDAR_DB_CONFIG` ask for it. The vCard and VCALENDAR bytes live in their rows, so an acknowledged CardDAV or CalDAV PUT must survive a power loss, and both write at address-book volume. Every other database takes the SQLite build's default for WAL. That default differs. Bun's bundled SQLite on Linux, so production and CI, stays at FULL. macOS's system library is built with `SQLITE_DEFAULT_WAL_SYNCHRONOUS=1` and drops to NORMAL on entering WAL. So the option buys nothing in production today and everything on a developer's laptop. A crash on an index database costs at most the last commits of something that can be rebuilt.
+In WAL mode NORMAL loses nothing when the process crashes. A power loss can roll back the commits since the last checkpoint, but never corrupts the file; for a container database, whose only checkpoint is the sync, that is up to the last 30 seconds. FULL syncs the WAL on every commit, so an acknowledged write survives a power loss too. That cost 9,010 µs per commit on a Docker volume against 7 µs for NORMAL, so a database pays it only when a lost commit can't come back.
+
+| Class | Database | Why |
+|---|---|---|
+| FULL | contacts, calendar | The vCard and VCALENDAR bytes live in their rows, so an acknowledged CardDAV or CalDAV PUT must survive. |
+| FULL | each mount's `metadata.db` | It is the Drive tree. A desktop sync client that got a 201 and later finds the row gone deletes its local file. |
+| FULL | the share registry, `waitlist.db`, notifications | Their rows exist nowhere else, and they write little. |
+| NORMAL | mail | An index of the Maildir files, which the next sync fills again. |
+| NORMAL | a collab document's `data.db` | Every editor holds the Yjs document and sends its updates again when it reconnects. |
+| NORMAL | `shared.db` | It only points at other owners' paths: a lost row hides a share until the next push for its path. |
+| NORMAL | a chat's `data.db`, a document's `comments.db` | They write on every post, resolve or assignment. |
+
+Accepted: a power loss can roll back the last messages of a chat, or the last resolve or assignment in `comments.db`, which no client sends again. FULL would sync on every post. Reopen if a lost message is reported after a power loss.
 
 ## A container database has one slot per `pathId`
 

@@ -17,6 +17,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
         name: 'mount-metadata',
         currentVersion: CURRENT_VERSION,
         schema,
+        // FULL: the Drive tree itself. A sync client that got a 201 and then finds the row gone deletes its local file.
+        synchronous: 'FULL',
         migrations: [
             {
                 version: 1,

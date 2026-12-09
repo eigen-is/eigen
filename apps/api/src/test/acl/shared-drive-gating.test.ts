@@ -35,6 +35,7 @@ describe('SharedDrive gating enumeration', () => {
         name: 'gating-probe',
         currentVersion: 0,
         schema: {},
+        synchronous: 'NORMAL',
         migrations: [],
     };
 
