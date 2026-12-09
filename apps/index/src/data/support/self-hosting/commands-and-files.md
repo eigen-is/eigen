@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, commands, logs, status, files]
 related: [self-hosting/troubleshooting, self-hosting/update, self-hosting/back-up-and-restore]
 order: 110
-updated: 2026-12-03
+updated: 2026-12-09
 ---
 
 Everything you do with Eigen on the server goes through `./eigen` in the install folder. `./eigen help` lists the commands, and `./eigen <command> --help` tells more about one.
@@ -25,6 +25,7 @@ Everything you do with Eigen on the server goes through `./eigen` in the install
 | `./eigen backup` | Backs up the whole server into `backups/` while Eigen runs. Its exit code tells a script whether the backup verified and reached the bucket. Eigen keeps these backups until you delete them; for a backup every night, turn on the nightly backup instead. See [Back up now](/support/self-hosting/back-up-and-restore#back-up-now). |
 | `./eigen restore <backup>` | Puts a whole-server backup back, on this server or a new one. `--in 10m` warns everyone first, then waits. |
 | `./eigen reset-password <email>` | Sets a new password for an account. See [Reset a password from the server](/support/self-hosting/reset-a-password). |
+| `./eigen reset-2fa <email>` | Turns off two-factor authentication for an account that lost its authenticator and recovery codes, the owner's included. See [Remove two-factor authentication](/support/self-hosting/reset-a-password#remove-two-factor-authentication). |
 
 `./eigen` runs one command that changes Eigen at a time, like an update, a rollback, or a restore. A second one stops with "Another ./eigen command is running." `./eigen backup` does not count: it changes nothing, and runs on the running server.
 

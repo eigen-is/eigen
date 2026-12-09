@@ -21,7 +21,7 @@ import {
     getSessionFromCtx,
 } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
@@ -29,16 +29,12 @@ import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } 
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
-    getDomain,
-    getOrgName,
     getServedOrigin,
     getServerConfig,
     isMemberDomainAddress,
     isRoleAddress,
 } from '../config/server-config';
 import { ApiError } from '../core';
-import { composeOtpEmail } from '../mailer/mail-composers';
-import { sendMail } from '../mailer/mailer';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -183,12 +179,26 @@ export const auth = betterAuth({
                 },
             },
             update: {
-                // The hook is not told whose row changes, so an address no account holds is a new one. An update that
-                // only changes the name or the image has no email.
-                before: async (user) => {
+                // The hook gets the changed fields, not the row, so an address no account holds is a new one. An
+                // update that only changes the name or the image has no email.
+                before: async (user, ctx) => {
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
+                    // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
+                    // now. Every turn-on is the signed-in user's own, so a missing session means better-auth changed.
+                    if (user['twoFactorEnabled'] !== true) return;
+                    const userId = ctx?.context.session?.user.id;
+                    if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
+                    getAuthDrizzleDb()
+                        .delete(authSchema.verification)
+                        .where(
+                            and(
+                                like(authSchema.verification.identifier, 'trust-device-%'),
+                                eq(authSchema.verification.value, userId),
+                            ),
+                        )
+                        .run();
                 },
             },
             delete: {
@@ -254,17 +264,9 @@ export const auth = betterAuth({
         },
     },
     plugins: [
-        twoFactor({
-            issuer: 'eigen',
-            otpOptions: {
-                async sendOTP({ user, otp }) {
-                    const ok = await sendMail(
-                        composeOtpEmail({ name: user.name, email: user.email }, otp, '2fa', getOrgName(), getDomain()),
-                    );
-                    if (!ok) throw new ApiError(500, 'Failed to send verification code');
-                },
-            },
-        }),
+        // No emailed codes: they would turn 2FA on without an authenticator, and Space's 2FA sign-in takes only an
+        // authenticator's code or a backup code.
+        twoFactor({ issuer: 'eigen' }),
         eigenMembers,
         // For the members, teams and roles only: people arrive through the waitlist or an admin, never its invitations.
         organization({
