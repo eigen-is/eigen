@@ -1,0 +1,68 @@
+name: Soak
+
+# The soak (docker/soak/) on develop: 20 users for two hours each night, or for as long as a manual run asks. GitHub
+# fires a schedule only from the workflow file on the default branch, main, which moves only for a release: the nightly
+# starts once a release carries this file. A manual run works from develop at once.
+on:
+  schedule:
+    # 02:17 UTC: night in Europe, done before the working day, and off the hour, when GitHub's schedules queue up.
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Minutes the simulated users work, 1 to 330 (a job stops at 6 hours; build, seed and final check need the rest)
+        type: number
+        default: 120
+
+# The job runs the soak and uploads its logs: it opens no issue, comments on nothing and publishes nothing.
+permissions:
+  contents: read
+
+# A named bash runs with -o pipefail; the default runs `bash -e` alone.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  soak:
+    runs-on: ubuntu-26.04
+    # The duration, plus about an hour for the image build (uncached on a runner), the seed, the final check (a restart,
+    # the drains and settles) and the cleanup. A manual run gets the 6-hour cap, since an expression can't add.
+    timeout-minutes: ${{ github.event_name == 'schedule' && 180 || 360 }}
+    steps:
+      - name: Duration
+        env:
+          DURATION: ${{ inputs.duration || 120 }}
+        run: |
+          if ! [[ $DURATION =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 330 ]; then
+            echo "::error::duration '$DURATION' must be a whole number of minutes from 1 to 330"
+            exit 1
+          fi
+          echo "DURATION_MIN=$DURATION" >>"$GITHUB_ENV"
+
+      # A schedule runs on main; the soak is of develop, where the work lands.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || github.ref }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - run: bun install --frozen-lockfile
+
+      # soak.sh exits 0 only when summary.txt opens with PASS. USERS is the default, written out so a new default
+      # doesn't change the nightly; the heavy run is on demand, never here. MinIO's override needs Compose 2.24 or newer.
+      - name: Soak
+        env:
+          USERS: 20
+          SOAK_LOGS: ${{ runner.temp }}/soak
+        run: ./docker/soak/soak.sh
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: soak-${{ github.run_id }}
+          path: ${{ runner.temp }}/soak
+          # Two weeks of nightlies, to compare a failure with the runs before it.
+          retention-days: 14
