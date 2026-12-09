@@ -3,6 +3,8 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+// The API exports no subpath for its mount schema; a test may reach into another workspace's source.
+import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
 import type { Area } from '../drive-beliefs';
 import {
     addItem,
@@ -34,7 +36,8 @@ type Row = {
     trashedFrom?: string;
 };
 
-// A `local` mount as the API lays it out: metadata.db with the columns the check reads, data/ with the bytes.
+// A `local` mount as the API lays it out: metadata.db built by the API's own migrations, data/ with the bytes. So a
+// schema change the drive check doesn't follow fails here.
 function fakeMount(name: string, rows: Row[], bytes: Record<string, string>, pending: string[] = []): string {
     const dir = join(root, 'data', 'home', name, 'mounts', 'default');
     mkdirSync(join(dir, 'data'), { recursive: true });
@@ -43,12 +46,10 @@ function fakeMount(name: string, rows: Row[], bytes: Record<string, string>, pen
         writeFileSync(join(dir, 'data', key), text);
     }
     const db = new Database(join(dir, 'metadata.db'));
-    db.run(`CREATE TABLE paths (id TEXT PRIMARY KEY, file TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, type TEXT NOT NULL,
-        parentId TEXT, size INTEGER DEFAULT 0, hash TEXT, trashedAt INTEGER, trashedFrom TEXT)`);
-    db.run(`CREATE TABLE pending_uploads (storageKey TEXT PRIMARY KEY, stagingPath TEXT NOT NULL, attempt INTEGER NOT NULL
-        DEFAULT 0, enqueuedAt INTEGER NOT NULL, nextAttemptAt INTEGER NOT NULL, isDatabase INTEGER NOT NULL DEFAULT 1)`);
+    for (const migration of MOUNT_DB_CONFIG.migrations) migration.up(db);
     const insert = db.prepare(
-        'INSERT INTO paths (id, file, name, type, parentId, size, hash, trashedAt, trashedFrom) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO paths (id, file, name, type, parentId, ownerId, mimeType, size, hash, trashedAt, trashedFrom)
+        VALUES (?, ?, ?, ?, ?, 'u', 'application/octet-stream', ?, ?, ?, ?)`,
     );
     for (const r of rows) {
         insert.run(
@@ -63,9 +64,10 @@ function fakeMount(name: string, rows: Row[], bytes: Record<string, string>, pen
             r.trashedFrom ?? null,
         );
     }
-    for (const [k, key] of pending.entries()) {
-        db.prepare('INSERT INTO pending_uploads VALUES (?, ?, ?, ?, ?, ?)').run(key, `s${k}`, 2, 1000 * (k + 1), 0, 0);
-    }
+    const enqueue = db.prepare(
+        'INSERT INTO pending_uploads (storageKey, stagingPath, attempt, enqueuedAt, nextAttemptAt) VALUES (?, ?, 2, ?, 0)',
+    );
+    for (const [k, key] of pending.entries()) enqueue.run(key, `s${k}`, 1000 * (k + 1));
     db.close();
     return dir;
 }
