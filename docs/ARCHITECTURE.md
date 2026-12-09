@@ -180,7 +180,7 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 
 The API imports `sheet` only through `@workspace/sheet/engine`, the half with no DOM and no state, and that half's leaf `engine/a1-notation`. It loads its `Workbook` there (`loadBook`, through `readBook`), so the server reads a workbook with the editor's code. The entry points at TypeScript source, so a DOM or state import in the engine fails the API's type check ([SHEETS.md § The engine is the half the server imports](SHEETS.md#the-engine-is-the-half-the-server-imports)).
 
-The soak (`docker/soak/`) sits on top: it may import the API's route types (`@apps/api`), lib's React-free subpaths and sheet's engine, and nothing imports it, so no shipped code depends on a test harness.
+The soak (`docker/soak/`) sits on top: it may import the API's route types (`@apps/api`), lib's React-free subpaths and sheet's engine, its tests build the API's mount schema from source, and nothing imports it, so no shipped code depends on a test harness.
 
 ### Backend imports of lib
 
