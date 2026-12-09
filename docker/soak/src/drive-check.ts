@@ -95,6 +95,8 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
         return existsSync(full) && statSync(full).isFile() ? new Uint8Array(readFileSync(full)) : null;
     };
 
+    // A copy S3 makes by itself has no hash in its row, so a belief is held against the bytes' own hash.
+    const hashes = new Map<string, string>();
     for (const row of rows) {
         if (row.parentId && !byId.has(row.parentId)) add('orphan', { id: row.id, name: row.name });
         if (row.type !== 'file' || inDocument(row)) continue;
@@ -108,13 +110,14 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
         }
         if (bytes === null) {
             add(pendingKeys.has(key) ? 'staged only' : 'bytes missing', { id: row.id, name: row.name, key });
-        } else if (row.size !== null && bytes.length !== row.size) {
+            continue;
+        }
+        const hash = sha256(bytes);
+        hashes.set(row.id, hash);
+        if (row.size !== null && bytes.length !== row.size) {
             add('size', { id: row.id, name: row.name, key, row: row.size, found: bytes.length });
-        } else if (row.hash) {
-            const hash = sha256(bytes);
-            if (hash !== row.hash) {
-                add('hash', { id: row.id, name: row.name, key, row: row.hash.slice(0, 12), found: hash.slice(0, 12) });
-            }
+        } else if (row.hash && hash !== row.hash) {
+            add('hash', { id: row.id, name: row.name, key, row: row.hash.slice(0, 12), found: hash.slice(0, 12) });
         }
     }
 
@@ -134,13 +137,14 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
     for (const p of pending) add('pending uploads left', { id: p.storageKey, row: p.attempt });
     for (const belief of mount.believed) {
         const row = byId.get(belief.id);
+        const hash = hashes.get(belief.id);
         if (!row) add('believed missing', { id: belief.id });
-        else if (row.hash !== belief.sha) {
+        else if (hash !== undefined && hash !== belief.sha) {
             add('believed hash', {
                 id: belief.id,
                 name: row.name,
-                row: row.hash?.slice(0, 12),
-                found: belief.sha.slice(0, 12),
+                row: belief.sha.slice(0, 12),
+                found: hash.slice(0, 12),
             });
         }
     }

@@ -133,6 +133,18 @@ test('a consistent mount and its believed files pass', async () => {
     expect(report.problems).toEqual([]);
 });
 
+test('a file whose row has no hash, such as an S3 copy, is believed by its bytes', async () => {
+    const rows = consistentRows();
+    rows[3].hash = null;
+    const dir = fakeMount('unhashed', rows, consistentBytes);
+    const check2 = (sha: string) =>
+        check({ mode: 'rows', mounts: [{ label: 'u0', dir, believed: [{ id: 'f2', sha }] }] });
+    const [right]: MountReport[] = await check2(world);
+    expect(right.problems).toEqual([]);
+    const [wrong]: MountReport[] = await check2(hello);
+    expect(kinds(wrong)).toEqual({ 'believed hash': 1 });
+});
+
 test('each problem kind is found and counted', async () => {
     const rows = consistentRows();
     rows[1].hash = sha256(new TextEncoder().encode('other'));

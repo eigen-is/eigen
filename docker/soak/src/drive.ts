@@ -437,7 +437,7 @@ export function makeDrive(run: Run): Domain {
                 if (!path) problem(`${item.type} ${item.id} ${item.name} believed live under ${parent}, missing`);
                 else if (!nameFits(item.name, path.name, item.free ?? false))
                     problem(`${item.id} is named ${path.name}, believed ${item.name}`);
-                else if (item.sha !== undefined && path.hash !== item.sha)
+                else if (item.sha !== undefined && path.hash !== null && path.hash !== item.sha)
                     problem(`${item.id} ${item.name} hashes ${path.hash}, uploaded ${item.sha}`);
             }
         }
