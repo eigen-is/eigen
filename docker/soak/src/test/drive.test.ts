@@ -278,15 +278,22 @@ test('an unanswered op makes its targets, their subtrees and their trash roots u
     expect(certainLive(a).map((item) => item.id)).toEqual(['f2']);
 });
 
-test('only an unanswered delete for good, or one after an uncertain op, leaves an item maybe gone', () => {
+test('only an unanswered delete for good leaves an item maybe gone', () => {
     const a = area();
     unsure(a, ['f2']);
     expect(a.items.f2.mayBeGone).toBeUndefined();
     trash(a, ['A'], []);
-    unsure(a, ['A'], true);
+    unsure(a, ['A'], 'gone');
     for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
+});
+
+test('a delete for good leaves maybe gone what an unanswered move may have put under it, and nothing else', () => {
+    const a = area();
+    unsure(a, ['f2']);
+    unsure(a, ['B'], 'moved');
     purge(a, [], []);
-    expect(a.items.f2.mayBeGone).toBe(true);
+    expect(a.items.f2.mayBeGone).toBeUndefined();
+    for (const id of ['B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
 });
 
 test('a restore whose folder is uncertain makes the item uncertain', () => {
@@ -296,6 +303,8 @@ test('a restore whose folder is uncertain makes the item uncertain', () => {
     a.items.A.uncertain = true;
     restore(a, ['f1'], []);
     expect(a.items.f1.uncertain).toBe(true);
+    purge(a, [], []);
+    expect(a.items.f1.mayBeGone).toBe(true);
 });
 
 test('restorable drops a root whose folder lies in another chosen root', () => {

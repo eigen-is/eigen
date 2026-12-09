@@ -99,14 +99,13 @@ export function makeDrive(run: Run): Domain {
         });
 
     // Another user may have touched a shared folder, so a plain refusal is no FAIL; the server's own crash is.
-    // A delete for good that may have gone through leaves its items possibly gone.
     const settle = (
         area: Area,
         op: OpSpec,
         user: User,
         answer: Parameters<typeof settleBulk>[3],
         ids: readonly string[],
-        mayBeGone = false,
+        risk?: Parameters<typeof unsure>[2],
     ) =>
         settleBulk(
             run,
@@ -114,7 +113,7 @@ export function makeDrive(run: Run): Domain {
             op,
             answer,
             ids,
-            (unsureIds) => unsure(area, unsureIds, mayBeGone),
+            (unsureIds) => unsure(area, unsureIds, risk),
             (f) => f.message === BULK_CHANGE_FAILED,
         );
 
@@ -268,6 +267,7 @@ export function makeDrive(run: Run): Domain {
             user,
             await tree(area).path.move.put({ ids, targetParentId: target }),
             ids,
+            'moved',
         );
         if (failed) move(area, ids, target, failed);
     }
@@ -300,7 +300,7 @@ export function makeDrive(run: Run): Domain {
         if (roots.length === 0) return trashSome(user, area);
         const ids = user.tools.sample(roots, user.tools.subsetSize(roots.length, run.knobs.maxBulk));
         const op = spec(area, 'delete for good', ids.length);
-        const failed = await settle(area, op, user, await tree(area).trash.delete.post({ ids }), ids, true);
+        const failed = await settle(area, op, user, await tree(area).trash.delete.post({ ids }), ids, 'gone');
         if (failed) purge(area, ids, failed);
     }
 
