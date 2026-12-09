@@ -1,8 +1,8 @@
 // `bun run check`: every gate CI runs, every workspace's tests and the soak harness's, side by side on the machine's
-// cores, the API suite on several isolated workers, with CI's 30 s test timeout. Each step's output is printed whole when the step ends, so
-// steps that run together never interleave. Every step runs to its end, the summary names each failed step, and the
-// exit code is 1 when any failed. `bun run check` starts it with --no-env-file, so no step inherits the root .env
-// files' settings.
+// cores, the API suite on several isolated workers, with CI's 30 s test timeout. Each step's output is printed whole
+// when the step ends, so steps that run together never interleave. Every step runs to its end, the summary names each
+// failed step, and the exit code is 1 when any failed. `bun run check` starts it with --no-env-file, so no step
+// inherits the root .env files' settings.
 
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
