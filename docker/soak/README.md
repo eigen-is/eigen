@@ -1,0 +1,53 @@
+# The soak
+
+The soak installs one git ref as a stranger would, lets simulated users work on it for hours while MinIO pauses and eigen-api restarts or dies under them, then checks that nothing was lost, nothing leaked and every answer was one a person could live with. It runs one stack at a time and is never part of `bun run check`; [TESTING-DOCKER.md § The soak runs alone, for hours](../../docs/TESTING-DOCKER.md#the-soak-runs-alone-for-hours) says when to run it.
+
+```bash
+./docker/soak/soak.sh                                   # REF=HEAD, 20 users, 2 hours
+USERS=4 DURATION_MIN=8 CHAOS_EVERY_S=120 API_CHAOS_EVERY_S=180 KEEP=1 ./docker/soak/soak.sh   # the smoke run
+./docker/soak/soak.sh final /tmp/eigen-soak/<run>       # the final check again, on a kept stack
+./docker/soak/soak.sh down /tmp/eigen-soak/<run>        # removes a kept stack
+```
+
+It exits 0 only when `summary.txt` opens with `PASS`.
+
+## The install is a static one, so each user has an address of its own
+
+`soak.sh` installs with `--proxy`, so `eigen-static` sits behind a host proxy and trusts `X-Real-IP` from a private peer. Each client sends its own address from the benchmark range 198.18.0.0/15: the admin, each user, the outsider and the preflight's burst. The API's per-address limit then counts each user alone, as it would for real people, and a 429 to a user is always a failure. The preflight proves it: 1,001 requests from the burst address must draw a 429, and the admin's next request must not.
+
+## Every user keeps beliefs, and the final check compares them with the server
+
+Each user runs one loop: it picks a domain by its `W_<NAME>` weight, then an operation, and records what it believes the server now holds. Drive believes each item's parent, name, hash and state (live, trashed, gone); Mail believes each marker's folder and flags. An answer it can't trust, such as one during chaos, marks its targets uncertain: they may be either way at the end, and the summary counts them as tolerated.
+
+At the end the soak restarts eigen-api gracefully, so every read comes from disk, waits for the upload queues, mail and the search index, and runs each domain's final check. Drive's runs `drive-check.ts` inside the container on a copy of each `metadata.db`, so nothing outside eigen-api opens a live SQLite file. Then the outsider, a member who shares nothing, tries every canary: a file, folder or mail holding a token no other item has. Any answer with content is a LEAK.
+
+## Chaos opens windows, and only some failures are forgiven inside them
+
+| Chaos | Every | Forgiven inside its window (until `CHAOS_GRACE_S` after recovery) |
+|---|---|---|
+| MinIO paused for `CHAOS_PAUSE_S` | `CHAOS_EVERY_S` | a 0 or 503 on an S3 operation; the upload queues must drain within `DRAIN_MAX_S` after |
+| eigen-api `docker restart -t 90`, then `kill -s KILL` and `start`, alternating | `API_CHAOS_EVERY_S` (0 off) | a 0, 502 or 503 on any operation; `/health` must answer within 10 minutes |
+
+Outside a window, or of another status, an answer is a FAIL: `FAIL_STATUS` for a status no operation should get, `FAIL_OUTCOME` for a success that did the wrong thing, `FAIL_DRAIN` and `FAIL_CHAOS` for a queue or service that didn't come back.
+
+## Knobs
+
+All are environment variables: `REF=HEAD`, `DURATION_MIN=120`, `USERS=20`, `SEED=1`, `THINK_MS=400`, `USER_RATE=600` (requests a minute per user), `MAX_BULK=50`, `W_DRIVE=45`, `W_MAIL=25`, `CHAOS_EVERY_S=600`, `CHAOS_PAUSE_S=60`, `CHAOS_GRACE_S=180`, `API_CHAOS_EVERY_S=1800`, `DRAIN_MAX_S=300`, `MAIL_SETTLE_S=180`, `FINAL_DRAIN_S=300`, `SEARCH_SETTLE_S=180`, `KEEP=0`, `SOAK_LOGS=/tmp/eigen-soak`. The same `SEED` replays the same choices, though the server's timing still differs.
+
+## The run folder
+
+Each run writes `$SOAK_LOGS/<date>-<time>/`, outside the checkout:
+
+| File | Holds |
+|---|---|
+| `summary.txt` | the verdict, the reasons, the tolerated counts, each operation's count and timings, and the `/health` gap outside restarts |
+| `soak.log`, `run.log`, `setup.log` | the shell's, run.ts's and the install's output |
+| `ops-w<i>.jsonl`, `req-<name>.jsonl` | every operation with its class, every request with its status and time |
+| `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | each chaos act and window, `/health` every 50 ms, memory every 30 s |
+| `preflight.json`, `final-check.json` | the preflight and every problem the final check found |
+| `drive.json`, `mail.json`, `users.json` | the beliefs and the accounts, which `final` reads again |
+| `api.log`, `postfix.log`, `dovecot.log`, `build-info.txt` | the containers' logs and the ref that ran |
+
+## Files
+
+`soak.sh` installs and removes; `run.ts` runs; `lib.ts` holds the clients, classes and windows; `drive.ts` and `mail.ts` the domains; `drive-check.ts` runs inside eigen-api; `chaos.ts`, `health.ts` and `sweep.ts` the chaos, the probe and the outsider; `summary.ts` the verdict. Tests in `test/` run with `bun test` here and in `bun run check`.
