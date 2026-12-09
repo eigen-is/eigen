@@ -128,6 +128,26 @@ describe('DELETE .../file/:pathId/versions', () => {
         expect(await versionIds(mount, thread.id)).toHaveLength(1);
     });
 
+    // A save and a restore each write a version, so the history shows that neither ran.
+    test('a reader may neither save nor restore a version, and the history stays as it was', async () => {
+        const owner = ctx.alice.user;
+        const { doc, drive, mount } = await docWithHistory(owner.id, aliceMountId, aliceRootId);
+        await drivePut(owner.sessionToken, owner.id, aliceMountId, `path/${doc.id}/acl`, {
+            add: [{ id: ctx.charlie.user.email, read: true, write: false }],
+        });
+        const [version] = await drive.listVersions(aliceMountId, doc.id);
+        const before = await versionIds(mount, doc.id);
+        const base = `/drive/${owner.id}/${aliceMountId}/file/${doc.id}/versions`;
+
+        const saved = await authedRequest(ctx.charlie.user.sessionToken, `${base}/save`, { method: 'POST' });
+        expect([saved.status, await saved.text()]).toEqual([403, 'No write permission']);
+        const restored = await authedRequest(ctx.charlie.user.sessionToken, `${base}/${version.name}/restore`, {
+            method: 'POST',
+        });
+        expect([restored.status, await restored.text()]).toEqual([403, 'No write permission']);
+        expect(await versionIds(mount, doc.id)).toEqual(before);
+    });
+
     test('every member of a team deletes the history of a team document', async () => {
         const { doc, thread, mount } = await docWithHistory(teamOwner, teamMountId, teamRootId);
 

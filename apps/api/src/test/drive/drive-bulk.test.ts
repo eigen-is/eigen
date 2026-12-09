@@ -109,6 +109,43 @@ describe('A bulk move', () => {
         expect((await path(hidden.id)).parentId).not.toBe(target.id);
     });
 
+    // Otherwise an editor of one folder could move what it holds to where they may only read.
+    test('into a folder the caller may read but not write, every path fails and none moves', async () => {
+        const shared = await folder('move-writable');
+        const readOnly = await folder('move-read-only');
+        await shareWithBob(shared.id);
+        await drivePut(alice.sessionToken, alice.id, MOUNT, `path/${readOnly.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+        });
+        const item = await file(shared.id, 'stays.txt');
+
+        const res = await driveMove(ctx.bob.user.sessionToken, alice.id, MOUNT, [item.id], readOnly.id);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({
+            failed: [{ id: item.id, message: 'No write permission on target folder' }],
+        });
+        expect((await path(item.id)).parentId).toBe(shared.id);
+    });
+
+    // A move takes the item out of its folder, so write on the item alone does not let it leave.
+    test('out of a folder the caller may only read, the path fails and stays', async () => {
+        const readOnly = await folder('move-from-read-only');
+        const target = await folder('move-from-target');
+        await drivePut(alice.sessionToken, alice.id, MOUNT, `path/${readOnly.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+        });
+        await shareWithBob(target.id);
+        const item = await file(readOnly.id, 'held.txt');
+        await shareWithBob(item.id);
+
+        const res = await driveMove(ctx.bob.user.sessionToken, alice.id, MOUNT, [item.id], target.id);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({
+            failed: [{ id: item.id, message: 'No write permission on source folder' }],
+        });
+        expect((await path(item.id)).parentId).toBe(readOnly.id);
+    });
+
     test('into a target folder in the trash, every path fails and none moves', async () => {
         const target = await folder('move-gone-target');
         const a = await file(rootId, `gone-target-${crypto.randomUUID()}.txt`);

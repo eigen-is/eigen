@@ -447,6 +447,32 @@ describe('Drive', () => {
             expect(contents.find((item: DrivePath) => item.name === 'read-only-blocked.txt')).toBeUndefined();
         });
 
+        test('Bob cannot create a document while folder is read-only', async () => {
+            const list = async () =>
+                (
+                    await driveGetList(
+                        ctx.alice.user.sessionToken,
+                        ctx.alice.user.id,
+                        aliceMountId,
+                        `folder/${sharedFolderId}`,
+                    )
+                ).map((item) => item.id);
+            const before = await list();
+            const res = await authedRequest(
+                ctx.bob.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/folder/${sharedFolderId}/create/doc`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fileName: 'read-only-doc' }),
+                },
+            );
+
+            expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No write permission');
+            expect(await list()).toEqual(before);
+        });
+
         // A user who may not write never holds the owner's home, not even for the length of the refusal.
         test("a refused upload never holds the owner's home", async () => {
             const home = await getHome(ctx.alice.user.id);
@@ -565,6 +591,28 @@ describe('Drive', () => {
             const data = await assertJson<DrivePath[]>(res);
             const shared = findOrFail(data, (item) => item.id === sharedFolderId);
             expect<unknown>(shared.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
+        });
+
+        test('Bob cannot rename a file in the folder while it is read-only', async () => {
+            const res = await authedRequest(
+                ctx.bob.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${bobSharedFileId}/rename`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ newName: 'renamed-while-read-only.txt' }),
+                },
+            );
+            expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No write permission');
+
+            const file = await driveGet<DrivePath>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `file/${bobSharedFileId}`,
+            );
+            expect(file.name).toBe('shared-file.txt');
         });
 
         test('Alice restores Bob write access', async () => {
