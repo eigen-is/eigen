@@ -323,7 +323,8 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
     test('an orphaned plain file keeps its kind: the repair re-uploads it instead of dropping it', async () => {
         const { mount, fault } = await createS3Mount('orphan-plain-file');
         await mount.init();
-        const queue = mount.uploadQueue!;
+        const queue = mount.uploadQueue;
+        if (!queue) throw new Error('an s3 mount has an upload queue');
         const key = 'restored-plain-file.png';
 
         // v1 stages and its PUT parks past the ceiling: an orphan, still live in-process.
@@ -334,7 +335,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
             () => queue.enqueueStaged(key, first, false),
             () => fault.parkedCount === 1,
         );
-        await mount.uploadQueue?.drain();
+        await queue.drain();
         expect(pendingUploadCount(mount)).toBe(1);
 
         // v2 supersedes it and acks while the orphan is unsettled, so its bytes are retained.
@@ -342,7 +343,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         const second = queue.newStagingPath();
         writeFileSync(second, 'v2');
         queue.enqueueStaged(key, second, false);
-        await mount.uploadQueue?.drain({ flushNow: true });
+        await queue.drain({ flushNow: true });
         expect(pendingUploadCount(mount)).toBe(0);
 
         // The orphan lands, rolling the object back to v1; its settlement re-stages the retained v2.
@@ -351,6 +352,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
             const object = mount.storage.read(key);
             return (await object.exists()) && (await object.text()) === 'v2';
         });
+        expect(await mount.storage.read(key).text()).toBe('v2');
     });
 
     // Finding 2: invariant 7 had a timeout-shaped hole. The in-time variant is guarded (putOk &&

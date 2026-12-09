@@ -135,9 +135,6 @@
     "apps/api/src/test/mail/mail-custom-mailboxes.test.ts": 6,
     "apps/api/src/test/mail/mail-spam-filter.test.ts": 3,
     "apps/api/src/test/mail/mail-sync.test.ts": 3,
-    "apps/api/src/test/mount/mount-background.test.ts": 2,
-    "apps/api/src/test/mount/mount-unique-name.test.ts": 1,
-    "apps/api/src/test/mount/mount.test.ts": 9,
     "apps/api/src/test/preview/preview.test.ts": 4,
     "apps/api/src/test/search/search-fanout.test.ts": 1,
     "apps/api/src/test/search/search.test.ts": 11,
@@ -145,11 +142,6 @@
     "apps/api/src/test/server/setup-token.test.ts": 1,
     "apps/api/src/test/server/sse.test.ts": 4,
     "apps/api/src/test/share/reconciliation.test.ts": 1,
-    "apps/api/src/test/storage/docdb-open-close-race.test.ts": 1,
-    "apps/api/src/test/storage/s3-read-retry.test.ts": 3,
-    "apps/api/src/test/storage/slow-download.test.ts": 1,
-    "apps/api/src/test/storage/upload-queue-home-hold.test.ts": 1,
-    "apps/api/src/test/storage/upload-queue-two-queues.test.ts": 1,
     "apps/api/src/test/webdav/lock-manager.test.ts": 2
   },
   "test-timeout-arg": {
@@ -235,9 +227,6 @@
     "apps/api/src/test/server/server-files.test.ts": 1,
     "apps/api/src/test/server/setup-token.test.ts": 5,
     "apps/api/src/test/shared/sharp-resize.test.ts": 2,
-    "apps/api/src/test/storage/docdb-open-close-race.test.ts": 15,
-    "apps/api/src/test/storage/sync-resilience.test.ts": 2,
-    "apps/api/src/test/storage/versioning.test.ts": 1,
     "apps/api/src/test/versioning/restore.test.ts": 6,
     "apps/api/src/test/webdav/locks.test.ts": 1
   }

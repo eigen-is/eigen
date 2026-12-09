@@ -102,7 +102,7 @@ describe('the background jobs of a mount', () => {
 
             release();
             expect(await settlesWithin(closing, SETTLE_BOUND_MS)).toBe(true);
-            await Bun.sleep(20);
+            await mount.backgroundDone();
 
             expect(order).toEqual([`row ${file.id}.webp`, 'closed']);
             expect(errors.mock.calls).toEqual([]);
@@ -149,7 +149,7 @@ describe('the background jobs of a mount', () => {
 
             release();
             expect(await settlesWithin(closing, SETTLE_BOUND_MS)).toBe(true);
-            await Bun.sleep(20);
+            await mount.backgroundDone();
 
             expect(deleted).toHaveLength(1);
             const left = await Promise.all(ids.map((id) => mount.getPath(id)));
