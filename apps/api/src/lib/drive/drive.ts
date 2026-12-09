@@ -847,12 +847,6 @@ export class Drive {
         });
     }
 
-    // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
-    // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
-    private lockedAtOrUnder(mount: Mount, pathId: string): string[] {
-        return mount.idsAtOrUnder(pathId, this.lockManager.lockedPathIds());
-    }
-
     public async restorePath(mountId: string, pathId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
         const item = await mount.getPath(pathId);
@@ -901,6 +895,12 @@ export class Drive {
     // along, reaches their locks.
     public async lockedIdsUnder(mountId: string, pathId: string): Promise<string[]> {
         return this.lockedAtOrUnder(this.getMount(mountId), pathId).filter((id) => id !== pathId);
+    }
+
+    // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
+    // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
+    private lockedAtOrUnder(mount: Mount, pathId: string): string[] {
+        return mount.idsAtOrUnder(pathId, this.lockManager.lockedPathIds());
     }
 
     // ---- Access and sharing ----
