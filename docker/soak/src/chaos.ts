@@ -10,7 +10,9 @@ import { DATA_ROOT, inContainer, jsonl, say, sh } from './lib';
 import type { ChaosRow } from './summary';
 import { lines, windowsOf } from './summary';
 
-const HEALTH_MAX_MS = 10 * 60_000;
+export const HEALTH_MAX_MS = 10 * 60_000;
+// What a graceful restart gives eigen-api to stop before Docker kills it.
+const STOP_GRACE_S = 90;
 
 // Polls /health until it answers; false after 10 minutes.
 export async function waitHealthy(stack: Stack): Promise<boolean> {
@@ -50,6 +52,38 @@ export async function countCrashes(run: Pick<Run, 'dir' | 'stack'>): Promise<voi
     const inspected = await sh(['docker', 'inspect', '-f', '{{.RestartCount}}', run.stack.api]);
     if (inspected.code === 0) chaosEvent(run, { event: 'crashes', n: Number(inspected.out.trim()) });
     else chaosEvent(run, { event: 'crashes-unread', cls: 'FAIL_CHAOS', detail: inspected.out });
+}
+
+// A restart or kill of eigen-api, its time logged. A graceful restart that took its whole grace was killed at the end
+// of it, so its shutdown hung.
+export async function actOnApi(
+    run: Pick<Run, 'dir' | 'stack'>,
+    act: 'restart' | 'kill' | 'final-restart',
+): Promise<void> {
+    const { api } = run.stack;
+    const commands =
+        act === 'kill'
+            ? [
+                  ['docker', 'kill', '-s', 'KILL', api],
+                  ['docker', 'start', api],
+              ]
+            : [['docker', 'restart', '-t', String(STOP_GRACE_S), api]];
+    await countCrashes(run);
+    const from = Date.now();
+    let failed = '';
+    for (const command of commands) {
+        const done = await sh(command);
+        if (done.code !== 0) failed ||= `${command.join(' ')}: ${done.out}`;
+    }
+    const ms = Date.now() - from;
+    chaosEvent(run, { event: act, ms });
+    if (failed) chaosEvent(run, { event: `${act}-failed`, cls: 'FAIL_CHAOS', detail: failed });
+    else if (act !== 'kill' && ms >= STOP_GRACE_S * 1000)
+        chaosEvent(run, {
+            event: `${act}-hung`,
+            cls: 'FAIL_CHAOS',
+            detail: `${ms} ms, past its ${STOP_GRACE_S} s grace`,
+        });
 }
 
 export async function chaos(run: Run, until: number): Promise<void> {
@@ -123,20 +157,7 @@ export async function chaos(run: Run, until: number): Promise<void> {
             const window = open(kind);
             const started = Date.now();
             say(`chaos: eigen-api ${kind}`);
-            await countCrashes(run);
-            const acts = kill
-                ? [
-                      ['docker', 'kill', '-s', 'KILL', stack.api],
-                      ['docker', 'start', stack.api],
-                  ]
-                : [['docker', 'restart', '-t', '90', stack.api]];
-            let failed = '';
-            for (const act of acts) {
-                const done = await sh(act);
-                if (done.code !== 0) failed ||= `${act.join(' ')}: ${done.out}`;
-            }
-            event({ event: kind, kind });
-            if (failed) event({ event: `${kind}-failed`, cls: 'FAIL_CHAOS', detail: failed });
+            await actOnApi(run, kind);
             if (await waitHealthy(stack)) event({ event: 'healthy', ms: Date.now() - started });
             else
                 event({ event: 'unhealthy', cls: 'FAIL_CHAOS', detail: `no /health 200 in ${HEALTH_MAX_MS / 1000} s` });

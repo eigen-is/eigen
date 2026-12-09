@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { chaos, chaosEvent, countCrashes, pendingUploads, readWindows, waitHealthy } from './chaos';
+import { actOnApi, chaos, countCrashes, HEALTH_MAX_MS, pendingUploads, readWindows, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
@@ -170,12 +170,9 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
 async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
-    await countCrashes(run);
-    chaosEvent(run, { event: 'final-restart' });
-    const restarted = await sh(['docker', 'restart', '-t', '90', run.stack.api]);
-    if (restarted.code !== 0) problems.push({ what: 'final restart', detail: restarted.out });
+    await actOnApi(run, 'final-restart');
     if (!(await waitHealthy(run.stack)))
-        problems.push({ what: 'final restart', detail: 'no /health 200 in 10 minutes' });
+        problems.push({ what: 'final restart', detail: `no /health 200 in ${HEALTH_MAX_MS / 60_000} minutes` });
     const drainDeadline = Date.now() + run.knobs.finalDrainS * 1000;
     for (;;) {
         const pending = await pendingUploads(run.stack, Date.now());
