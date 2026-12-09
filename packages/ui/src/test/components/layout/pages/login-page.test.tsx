@@ -245,6 +245,14 @@ test("a failed sign-in's sentence goes on the next submit", async () => {
     expect(messageUnder('Password')).toBe('Invalid');
 });
 
+test("a failed sign-in's sentence goes when the one-domain SSO button tries again", async () => {
+    ssoDomains = ['acme.example'];
+    await renderPage(<LoginPage />, '/?error=access_denied');
+    expect(alertText()).toBe('Sign-in was cancelled.');
+    await act(async () => button(SSO_BUTTON).click());
+    expect(alertText()).toBeNull();
+});
+
 test('a click on a tab goes on into its first field', async () => {
     await renderPage(<LoginPage />);
     await clickTab('Guest');
