@@ -22,6 +22,7 @@ import {
     createTeam,
     createTestUser,
     driveGet,
+    eventually,
     extractSessionToken,
     findOrFail,
     firstMountId,
@@ -324,7 +325,7 @@ describe('share reconciliation', () => {
             }),
         );
 
-        let pulledFirst: boolean;
+        let pulled = false;
         try {
             await alice.drive.updateACLDelta(
                 'default',
@@ -334,12 +335,15 @@ describe('share reconciliation', () => {
                 undefined,
                 alice.user,
             );
-            const pulling = reconcileShares(user);
-            pulledFirst = await Promise.race([pulling.then(() => true), Bun.sleep(2_000).then(() => false)]);
+            const pulling = reconcileShares(user).then(() => {
+                pulled = true;
+            });
+            // The delivery to the slow newcomer stays held until the pull is done, so a pull that waited for it fails.
+            await eventually(async () => pulled || undefined, 'the pull while the delivery is held');
+            await pulling;
         } finally {
             gate.resolve();
         }
-        expect(pulledFirst).toBe(true);
 
         await relay.drainHomeDeliveries();
         expect(await sharedWithMe(sessionToken, user.id)).toContain(file.id);

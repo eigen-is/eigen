@@ -50,7 +50,7 @@ describe('eigen.db v2, the registry the update pass rebuilds', () => {
 
         const refused = await openLocalDatabase(SHARE_REGISTRY_DB_CONFIG, filePath).catch((error: unknown) => error);
 
-        expect(refused).toBeInstanceOf(NotConvertedError);
+        expect(refused instanceof NotConvertedError && refused.status).toBe(503);
         expect(schemaVersionAt(filePath)).toBe(1);
         expect(rowsIn(filePath)).toEqual(before);
     });

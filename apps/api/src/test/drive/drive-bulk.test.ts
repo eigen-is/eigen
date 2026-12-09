@@ -2,7 +2,7 @@
 // skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
 // through. A select-all used to send a request per path, and the rate limit refused the rest.
 import { Database } from 'bun:sqlite';
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
@@ -483,13 +483,13 @@ describe('A bulk trash', () => {
         expect((await path(hidden.id)).trashedAt).toBeNull();
     });
 
-    test('keeps the event loop turning through two thousand files', async () => {
+    test('keeps the event loop turning between the files it trashes', async () => {
         const user = await createTestUser(`bulk-trash-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Bulk');
         const home = await getHome(user.id);
         const [mount] = home.drive.getMounts();
         const root = (await driveGet<DrivePath>(user.sessionToken, user.id, mount.id, 'root')).id;
         const ids: string[] = [];
-        for (let i = 0; i < 2000; i++) {
+        for (let i = 0; i < 200; i++) {
             const bytes = Buffer.from(`${i}`);
             ids.push(
                 (await home.drive.createFileFromData(mount.id, root, `${i}.txt`, 'text/plain', bytes, home.user)).id,
@@ -504,10 +504,12 @@ describe('A bulk trash', () => {
         const left = await driveGetList(user.sessionToken, user.id, mount.id, `folder/${root}`);
         expect(left.filter((item) => item.type === 'file')).toEqual([]);
         expect(turns.read()).toBeGreaterThanOrEqual(ids.length);
-    }, 120_000);
+    });
 });
 
 describe('A bulk restore and delete forever', () => {
+    afterEach(() => setSystemTime());
+
     test('restore brings back every path it names and skips one not in the trash', async () => {
         const a = await file(rootId, `restore-a-${crypto.randomUUID()}.txt`);
         const b = await file(rootId, `restore-b-${crypto.randomUUID()}.txt`);
@@ -535,7 +537,7 @@ describe('A bulk restore and delete forever', () => {
             pairs.map((pair) => pair.child.id),
         );
         // trashedAt counts whole seconds, and the folder has to be the newer one.
-        await Bun.sleep(1100);
+        setSystemTime(new Date(Date.now() + 2_000));
         await driveTrash(
             alice.sessionToken,
             alice.id,

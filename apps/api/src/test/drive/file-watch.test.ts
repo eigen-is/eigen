@@ -8,6 +8,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import type { CollabDocument } from '../../lib/collab/collab-document';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home';
 import { getUserById } from '../../lib/user';
@@ -31,6 +32,7 @@ import {
     eventually,
     findOrFail,
     getTestContext,
+    present,
 } from '../setup';
 
 function fileEventTag(ownerId: string, mountId: string, pathId: string): string {
@@ -433,13 +435,14 @@ describe('File watch + fan-out', () => {
         await drivePut(aliceToken, aliceOwnerId, mountId, `path/${file.id}/rename`, { newName: 'listed2.txt' });
 
         const watches = await assertJson<DrivePath[]>(await authedRequest(bobToken, `/drive/${aliceOwnerId}/watches`));
-        const item = watches.find((w) => w.id === file.id);
-        expect(item).toBeDefined();
-        expect(item!.ownerId).toBe(aliceOwnerId);
-        expect(item!.mountId).toBe(mountId);
-        expect(item!.name).toBe('listed2.txt');
-        expect(item!.type).toBe('file');
-        expect(item!.mimeType).toBe('text/plain');
+        const item = findOrFail(watches, (w) => w.id === file.id);
+        expect([item.ownerId, item.mountId, item.name, item.type, item.mimeType]).toEqual([
+            aliceOwnerId,
+            mountId,
+            'listed2.txt',
+            'file',
+            'text/plain',
+        ]);
     });
 
     test('watches the caller can no longer read are filtered out', async () => {
@@ -595,15 +598,18 @@ describe('File events: collab edits, client posts, comments', () => {
         );
     }
 
-    // recordFileEvent is fire-and-forget from the collab update handler — poll briefly.
-    async function waitForEdited(pathId: string, count: number): Promise<FileEvent[]> {
-        let edited: FileEvent[] = [];
-        for (let i = 0; i < 40; i++) {
-            edited = (await history(pathId)).filter((e) => e.eventType === 'edited');
-            if (edited.length >= count) return edited;
-            await new Promise((r) => setTimeout(r, 25));
-        }
-        return edited;
+    // The collab update handler records an edit without waiting for the write.
+    function waitForEdited(pathId: string, count: number): Promise<FileEvent[]> {
+        return eventually(async () => {
+            const edited = (await history(pathId)).filter((e) => e.eventType === 'edited');
+            return edited.length >= count ? edited : undefined;
+        }, `${count} edited rows`);
+    }
+
+    // A socket the document can send to and close. Without close(), the teardown's destruct throws before it lets go
+    // of data.db, and the Home's close then waits out the holder deadline.
+    function socket(): Parameters<CollabDocument['handleMessage']>[0] {
+        return { send() {}, close() {}, readyState: 1 } as unknown as Parameters<CollabDocument['handleMessage']>[0];
     }
 
     function syncUpdateMessage(doc: Y.Doc): Uint8Array {
@@ -626,10 +632,9 @@ describe('File events: collab edits, client posts, comments', () => {
             const doc = await createDoc('EditAttrib');
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
-            const aliceUser = await getUserById(ctx.alice.user.id);
-            expect(aliceUser).not.toBeNull();
-            const conn = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab.handleMessage>[0];
-            collab.subscribe(aliceUser!, conn);
+            const aliceUser = present(await getUserById(ctx.alice.user.id), 'Alice');
+            const conn = socket();
+            collab.subscribe(aliceUser, conn);
 
             const edit = new Y.Doc();
             edit.getMap('m').set('k', 'v');
@@ -644,12 +649,12 @@ describe('File events: collab edits, client posts, comments', () => {
             const doc = await createDoc('EditTwoUsers');
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
-            const aliceUser = await getUserById(ctx.alice.user.id);
-            const bobUser = await getUserById(ctx.bob.user.id);
-            const connA = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab.handleMessage>[0];
-            const connB = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab.handleMessage>[0];
-            collab.subscribe(aliceUser!, connA);
-            collab.subscribe(bobUser!, connB);
+            const aliceUser = present(await getUserById(ctx.alice.user.id), 'Alice');
+            const bobUser = present(await getUserById(ctx.bob.user.id), 'Bob');
+            const connA = socket();
+            const connB = socket();
+            collab.subscribe(aliceUser, connA);
+            collab.subscribe(bobUser, connB);
 
             const editA = new Y.Doc();
             editA.getMap('m').set('a', '1');
@@ -668,36 +673,41 @@ describe('File events: collab edits, client posts, comments', () => {
             const doc = await createDoc('EditThrottle');
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
-            const aliceUser = await getUserById(ctx.alice.user.id);
-            const conn = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab.handleMessage>[0];
-            collab.subscribe(aliceUser!, conn);
+            const aliceUser = present(await getUserById(ctx.alice.user.id), 'Alice');
+            const conn = socket();
+            collab.subscribe(aliceUser, conn);
+            const record = spyOn(home.drive, 'recordFileEvent');
 
-            const first = new Y.Doc();
-            first.getMap('m').set('k1', 'v1');
-            collab.handleMessage(conn, syncUpdateMessage(first), true);
-            const second = new Y.Doc();
-            second.getMap('m').set('k2', 'v2');
-            collab.handleMessage(conn, syncUpdateMessage(second), true);
-
-            await waitForEdited(doc.id, 1);
-            // Let any stray second write land before asserting the negative
-            await new Promise((r) => setTimeout(r, 100));
-            const edited = (await history(doc.id)).filter((e) => e.eventType === 'edited');
-            expect(edited).toHaveLength(1);
+            try {
+                const first = new Y.Doc();
+                first.getMap('m').set('k1', 'v1');
+                collab.handleMessage(conn, syncUpdateMessage(first), true);
+                const second = new Y.Doc();
+                second.getMap('m').set('k2', 'v2');
+                collab.handleMessage(conn, syncUpdateMessage(second), true);
+                // The handler asks for the write in the same turn, so the calls are all there is.
+                expect(record.mock.calls.map((call) => call[3])).toEqual([{ eventType: 'edited' }]);
+            } finally {
+                record.mockRestore();
+            }
+            expect(await waitForEdited(doc.id, 1)).toHaveLength(1);
         });
 
         test('server-origin updates do not record edited events', async () => {
             const doc = await createDoc('EditServerOrigin');
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
+            const record = spyOn(home.drive, 'recordFileEvent');
 
-            collab.doc.transact(() => {
-                collab.doc.getMap('m').set('k', 'v');
-            });
-
-            await new Promise((r) => setTimeout(r, 150));
-            const edited = (await history(doc.id)).filter((e) => e.eventType === 'edited');
-            expect(edited).toHaveLength(0);
+            try {
+                collab.doc.transact(() => {
+                    collab.doc.getMap('m').set('k', 'v');
+                });
+                // The handler asks for the write in the same turn, so no call means no row.
+                expect(record.mock.calls).toEqual([]);
+            } finally {
+                record.mockRestore();
+            }
         });
     });
 
@@ -713,10 +723,8 @@ describe('File events: collab edits, client posts, comments', () => {
             expect(res.status).toBe(200);
             expect(await res.json()).toEqual({ success: true });
 
-            const moved = (await history(board.id)).find((e) => e.eventType === 'card-moved');
-            expect(moved).toBeDefined();
-            expect(moved!.details).toEqual(cardMoved.details);
-            expect(moved!.actor).toBe(testRef(ctx.alice.user.id));
+            const moved = (await history(board.id)).filter((e) => e.eventType === 'card-moved');
+            expect(moved.map((e) => [e.details, e.actor])).toEqual([[cardMoved.details, testRef(ctx.alice.user.id)]]);
         });
 
         test('a read-only collaborator cannot post client events', async () => {
@@ -724,6 +732,8 @@ describe('File events: collab edits, client posts, comments', () => {
             await shareWith(board.id, ctx.bob.user.email);
             const res = await postClientEvent(bobToken, board.id, cardMoved);
             expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No write permission');
+            expect((await history(board.id)).filter((e) => e.eventType === 'card-moved')).toEqual([]);
         });
 
         test('server-only event types are rejected by the route schema', async () => {
@@ -796,7 +806,7 @@ describe('File events: collab edits, client posts, comments', () => {
             const thread = await drivePost(aliceToken, aliceOwnerId, mountId, `folder/${chatFolder.id}/create/chat`, {
                 fileName: 'comment-internal',
             });
-            expect(thread.id).toBeDefined();
+            expect([thread.name, thread.parentId]).toEqual(['comment-internal.eigenchat', chatFolder.id]);
             const evts = await history(board.id);
             expect(evts.some((e) => e.pathName === 'comment-internal')).toBe(false);
         });

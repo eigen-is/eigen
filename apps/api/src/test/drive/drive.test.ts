@@ -34,7 +34,10 @@ import {
     driveUpload,
     eventually,
     findOrFail,
+    firstMountId,
     getTestContext,
+    present,
+    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 import { webdavRequest } from '../webdav/setup';
@@ -50,30 +53,24 @@ describe('Drive', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
 
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        expect(mounts).toBeDefined();
-        expect(mounts!.length).toBeGreaterThan(0);
-        aliceMountId = mounts![0].id;
-
-        const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
-        expect(root).toBeDefined();
-        expect(root.id).toBeDefined();
-        aliceRootId = root.id;
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+        aliceRootId = (await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root')).id;
     });
 
     describe('Mounts', () => {
         test('list mounts returns default mount', async () => {
             const { data, error } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
             expect(error).toBeNull();
-            expect(data).toBeDefined();
-            expect(data!.length).toBeGreaterThan(0);
-            expect(data![0].isDefault).toBe(true);
+            expect(data?.map((mount) => [mount.id, mount.isDefault])).toEqual([['default', true]]);
         });
 
         test('root folder exists', async () => {
-            const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
-            expect(root).toBeDefined();
-            expect(root.id).toBe(aliceRootId);
+            const res = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/root`,
+            );
+            const root = await assertJson<DrivePath>(res);
+            expect([root.id, root.parentId, root.type]).toEqual([aliceRootId, null, 'folder']);
         });
 
         test('a malformed ownerId is rejected with 400, not 404', async () => {
@@ -94,7 +91,6 @@ describe('Drive', () => {
                 { folderName: 'Test Folder' },
             );
 
-            expect(data).toBeDefined();
             expect(data.name).toBe('Test Folder');
             expect(data.type).toBe('folder');
             folderId = data.id;
@@ -108,7 +104,6 @@ describe('Drive', () => {
                 `folder/${aliceRootId}`,
             );
 
-            expect(Array.isArray(contents)).toBe(true);
             const folder = findOrFail(contents, (item) => item.id === folderId);
             expect(folder.name).toBe('Test Folder');
         });
@@ -181,7 +176,6 @@ describe('Drive', () => {
                 file,
             );
 
-            expect(data).toBeDefined();
             expect(data.name).toBe(testFileName);
             expect(data.size).toBe(testFileContent.length);
             expect(data.mimeType).toStartWith('text/plain');
@@ -203,9 +197,9 @@ describe('Drive', () => {
         test('storage size increased after upload', async () => {
             const { data: size } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
 
-            expect(size).toBeDefined();
-            expect(size!.drive.default.used).toBeGreaterThan(0);
-            expect(size!.total.used).toBeGreaterThan(0);
+            const { drive, total } = present(size, 'the home size');
+            expect(drive.default.used).toBeGreaterThanOrEqual(testFileContent.length);
+            expect(total.used).toBeGreaterThanOrEqual(drive.default.used);
         });
 
         test('download file returns correct content', async () => {
@@ -227,7 +221,7 @@ describe('Drive', () => {
             expect(res.status).toBe(200);
             expect(res.headers.get('content-disposition')).toContain('attachment');
             expect(res.headers.get('cache-control')).toContain('no-cache');
-            expect(res.headers.get('etag')).toBeDefined();
+            expect(res.headers.get('etag')).toMatch(/^(W\/)?"[^"]+"$/);
         });
 
         test('Bob cannot download without permission', async () => {
@@ -235,7 +229,8 @@ describe('Drive', () => {
                 ctx.bob.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${uploadedFileId}/download`,
             );
-            expect([403, 404, 500]).toContain(res.status);
+            expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No read permission');
         });
 
         test('upload image generates thumbnail', async () => {
@@ -251,8 +246,18 @@ describe('Drive', () => {
                 imageFile,
             );
 
-            expect(data).toBeDefined();
             expect(data.name).toBe('test-image.png');
+            // An upload gets its thumbnail in the background.
+            const thumbnail = await eventually(async () => {
+                const path = await driveGet(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `path/${data.id}`,
+                );
+                return path.thumbnail ?? undefined;
+            }, 'the thumbnail of the uploaded image');
+            expect(thumbnail).toBe(`${data.id}.webp`);
         });
 
         test('upload invalid image has no thumbnail', async () => {
@@ -266,7 +271,6 @@ describe('Drive', () => {
                 imageFile,
             );
 
-            expect(data).toBeDefined();
             expect(data.name).toBe('invalid.png');
             expect(data.thumbnail).toBeNull(); // No thumbnail for invalid image
         });
@@ -382,13 +386,10 @@ describe('Drive', () => {
         });
 
         test('Bob can read shared folder', async () => {
-            const contents = await driveGetList(
-                ctx.bob.user.sessionToken,
-                ctx.alice.user.id,
-                aliceMountId,
-                `folder/${sharedFolderId}`,
-            );
-            expect(Array.isArray(contents)).toBe(true);
+            const url = `/drive/${ctx.alice.user.id}/${aliceMountId}/folder/${sharedFolderId}`;
+            const bobs = await assertJson<DrivePath[]>(await authedRequest(ctx.bob.user.sessionToken, url));
+            const alices = await assertJson<DrivePath[]>(await authedRequest(ctx.alice.user.sessionToken, url));
+            expect(bobs.map((item) => item.id)).toEqual(alices.map((item) => item.id));
         });
 
         test('Bob has read but no write permission on shared folder', async () => {
@@ -418,7 +419,8 @@ describe('Drive', () => {
         test('Alice sees folder in shared-by-me', async () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/shared/by-me`);
             const data = await assertJson<DrivePath[]>(res);
-            findOrFail(data, (item) => item.id === sharedFolderId);
+            const shared = findOrFail(data, (item) => item.id === sharedFolderId);
+            expect<unknown>(shared.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
         });
 
         test('Bob cannot upload file while folder is read-only', async () => {
@@ -433,7 +435,8 @@ describe('Drive', () => {
                 },
             );
 
-            expect(res.status).not.toBe(200);
+            expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No write permission');
 
             const contents = await driveGetList(
                 ctx.alice.user.sessionToken,
@@ -464,7 +467,7 @@ describe('Drive', () => {
         });
 
         test('Bob cannot change ACL while read-only', async () => {
-            await authedRequest(
+            const res = await authedRequest(
                 ctx.bob.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${sharedFolderId}/acl`,
                 {
@@ -475,6 +478,8 @@ describe('Drive', () => {
                     }),
                 },
             );
+            expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No permission to change sharing');
 
             const folder = await driveGet(
                 ctx.alice.user.sessionToken,
@@ -810,12 +815,19 @@ describe('Drive', () => {
         });
 
         test('Child ACL can escalate permissions on top of parent', async () => {
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${childFolderId}/acl`, {
-                add: [
-                    { id: ctx.charlie.user.id, read: true, write: true },
-                    { id: BOB_EMAIL, read: true, write: true },
-                ],
-            });
+            const put = await drivePut(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `path/${childFolderId}/acl`,
+                {
+                    add: [
+                        { id: ctx.charlie.user.id, read: true, write: true },
+                        { id: BOB_EMAIL, read: true, write: true },
+                    ],
+                },
+            );
+            expect(put).toEqual({ success: true });
 
             const write = await driveGetPermission(
                 ctx.bob.user.sessionToken,
@@ -1199,8 +1211,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${aliceRootId}/breadcrumb`,
             );
-            expect(Array.isArray(data)).toBe(true);
-            expect(data.length).toBeGreaterThan(0);
+            expect(data.map((item) => item.id)).toEqual([aliceRootId]);
         });
 
         test('breadcrumb for nested folder includes all ancestors', async () => {
@@ -1210,11 +1221,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${nestedFolderId}/breadcrumb`,
             );
-            expect(Array.isArray(breadcrumb)).toBe(true);
-            expect(breadcrumb.length).toBeGreaterThanOrEqual(2);
-            const names = breadcrumb.map((item: DrivePath) => item.name);
-            expect(names).toContain('Breadcrumb L1');
-            expect(names).toContain('Breadcrumb L2');
+            expect(breadcrumb.map((item) => item.name)).toEqual(['Drive', 'Breadcrumb L1', 'Breadcrumb L2']);
         });
 
         test('breadcrumb respects permissions on shared paths', async () => {
@@ -1228,8 +1235,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${nestedFolderId}/breadcrumb`,
             );
-            expect(Array.isArray(breadcrumb)).toBe(true);
-            expect(breadcrumb.some((item: DrivePath) => item.name === 'Breadcrumb L2')).toBe(true);
+            expect(breadcrumb.map((item) => item.name)).toEqual(['Breadcrumb L2']);
         });
 
         // The file view asks for the file's own chain: its folder's chain is empty to a viewer shared only the file.
@@ -1292,7 +1298,11 @@ describe('Drive', () => {
             expect(res.status).toBe(200);
         });
 
-        test('ACL with invalid email returns 400', async () => {
+        test.each([
+            ['a word', 'not-an-email'],
+            ['a user name', 'justausername'],
+            ['an empty string', ''],
+        ])('an ACL entry naming %s instead of an address returns 400', async (_what, id) => {
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folderId}/acl`,
@@ -1300,37 +1310,7 @@ describe('Drive', () => {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: 'not-an-email', read: true, write: false }],
-                    }),
-                },
-            );
-            expect(res.status).toBe(400);
-        });
-
-        test('ACL with missing @ returns 400', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folderId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: 'justausername', read: true, write: false }],
-                    }),
-                },
-            );
-            expect(res.status).toBe(400);
-        });
-
-        test('ACL with empty email returns 400', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folderId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: '', read: true, write: false }],
+                        add: [{ id, read: true, write: false }],
                     }),
                 },
             );
@@ -1356,29 +1336,18 @@ describe('Drive', () => {
         });
 
         test('invalid ACL does not overwrite existing valid ACL', async () => {
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folderId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: BOB_EMAIL, read: true, write: true }],
-                    }),
-                },
-            );
-
-            await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folderId}/acl`,
-                {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        add: [{ id: 'garbage', read: true, write: true }],
-                    }),
-                },
-            );
+            const put = (id: string) =>
+                authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folderId}/acl`,
+                    {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ add: [{ id, read: true, write: true }] }),
+                    },
+                );
+            expect((await put(ctx.bob.user.id)).status).toBe(200);
+            expect((await put('garbage')).status).toBe(400);
 
             const path = await driveGet(
                 ctx.alice.user.sessionToken,
@@ -1386,9 +1355,7 @@ describe('Drive', () => {
                 aliceMountId,
                 `path/${folderId}`,
             );
-            expect(path.acl).toBeDefined();
-            expect(path.acl).toHaveLength(1);
-            expect<string | undefined>(path.acl?.[0]?.id).toBe(ctx.bob.user.id);
+            expect<unknown>(path.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: true }]);
         });
     });
 
@@ -1737,6 +1704,12 @@ describe('Drive', () => {
             );
             expect(charlieWrite.canWrite).toBe(false); // Confirm Charlie has no write access
 
+            const before = await driveGet(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `path/${boundaryFolder}`,
+            );
             const res = await authedRequest(
                 ctx.charlie.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${boundaryFolder}/acl`,
@@ -1749,6 +1722,14 @@ describe('Drive', () => {
                 },
             );
             expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No permission to change sharing');
+            const after = await driveGet(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `path/${boundaryFolder}`,
+            );
+            expect(after.acl).toEqual(before.acl);
         });
 
         test('user with write access can modify ACL', async () => {
@@ -1781,6 +1762,12 @@ describe('Drive', () => {
             );
             expect(charlieWrite.canWrite).toBe(false);
 
+            const before = await driveGet(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `path/${boundaryFolder}`,
+            );
             const res = await authedRequest(
                 ctx.charlie.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${boundaryFolder}/acl`,
@@ -1793,6 +1780,14 @@ describe('Drive', () => {
                 },
             );
             expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No permission to change sharing');
+            const after = await driveGet(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `path/${boundaryFolder}`,
+            );
+            expect(after.acl).toEqual(before.acl);
         });
 
         test('empty ACL array revokes all access except owner', async () => {
@@ -2122,6 +2117,11 @@ describe('Drive', () => {
                 },
             );
             expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No write permission');
+            const names = (
+                await driveGetList(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `folder/${aclFolder}`)
+            ).map((item) => item.name);
+            expect(names.filter((name) => name === 'Should Fail')).toEqual([]);
         });
 
         test('ACL inheritance respects immediate changes', async () => {
@@ -2181,7 +2181,7 @@ describe('Drive', () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, embedUrl());
             expect(res.status).toBe(200);
             expect(res.headers.get('cache-control')).toContain('no-cache');
-            expect(res.headers.get('etag')).toBeDefined();
+            expect(res.headers.get('etag')).toMatch(/^(W\/)?"[^"]+"$/);
         });
 
         test('full response advertises Accept-Ranges', async () => {
@@ -2231,20 +2231,17 @@ describe('Drive', () => {
                 imageFile,
             );
 
-            // Thumbnail generation is async — poll until ready
-            let res: Response | undefined;
-            for (let i = 0; i < 20; i++) {
-                res = await authedRequest(
+            // An upload gets its thumbnail in the background.
+            const res = await eventually(async () => {
+                const thumb = await authedRequest(
                     ctx.alice.user.sessionToken,
                     `/drive/${ctx.alice.user.id}/${aliceMountId}/thumb/${uploaded.id}.webp`,
                 );
-                if (res.status === 200) break;
-                await new Promise((r) => setTimeout(r, 250));
-            }
-            expect(res!.status).toBe(200);
-            expect(res!.headers.get('content-type')).toBe('image/webp');
-            expect(res!.headers.get('cache-control')).toContain('private');
-            expect(res!.headers.get('x-content-type-options')).toBe('nosniff');
+                return thumb.status === 200 ? thumb : undefined;
+            }, 'the thumbnail of the uploaded image');
+            expect(res.headers.get('content-type')).toBe('image/webp');
+            expect(res.headers.get('cache-control')).toContain('private');
+            expect(res.headers.get('x-content-type-options')).toBe('nosniff');
         });
 
         test('thumbnail returns 404 for non-existent file', async () => {
@@ -2266,9 +2263,9 @@ describe('Drive', () => {
 
         test('MIME filter returns files of specified type', async () => {
             const res = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/mime/text-plain`);
-            expect(res.status).toBe(200);
-            const data = await res.json();
-            expect(Array.isArray(data)).toBe(true);
+            const names = (await assertJson<DrivePath[]>(res)).map((item) => item.name);
+            expect(names).toContain('mime-test.txt');
+            expect(names).not.toContain('mime-test.json');
         });
 
         test('MIME filter handles empty results', async () => {
@@ -2276,9 +2273,7 @@ describe('Drive', () => {
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/mime/application-x-custom`,
             );
-            const data = await assertJson<DrivePath[]>(res);
-            expect(Array.isArray(data)).toBe(true);
-            expect(data.length).toBe(0);
+            expect(await assertJson<DrivePath[]>(res)).toEqual([]);
         });
     });
 
@@ -2297,8 +2292,10 @@ describe('Drive', () => {
                 },
             );
             const data = await assertJson<DrivePath[]>(res);
-            expect(Array.isArray(data)).toBe(true);
-            expect(data.length).toBe(2);
+            expect(data.map((item) => [item.name, item.parentId])).toEqual([
+                ['multi1.txt', aliceRootId],
+                ['multi2.txt', aliceRootId],
+            ]);
         });
     });
 
@@ -2389,8 +2386,7 @@ describe('Drive', () => {
                 uniqueRoot,
                 file,
             );
-            expect(uploaded).toBeDefined();
-            expect(uploaded.name).not.toBe('documents');
+            expect(uploaded.name).toBe('documents (2)');
             expect(uploaded.details?.originalName).toBe('documents');
         });
 
@@ -2735,9 +2731,10 @@ describe('Drive', () => {
         test('a file renamed to a text type is found by its text', async () => {
             const file = await upload('notes.bin', 'application/octet-stream', 'quokkaword in a note');
             const { drive } = await getHome(ownerId());
-            const found = () => drive.search({ q: 'quokkaword', limit: 10 }).some((path) => path.id === file.id);
+            const found = () => drive.search({ q: 'quokkaword', limit: 10 }).find((path) => path.id === file.id);
             await rename(file.id, 'notes.txt');
-            await eventually(async () => found() || undefined, 'the text in the search index');
+            const hit = await eventually(async () => found(), 'the text in the search index');
+            expect(hit.name).toBe('notes.txt');
         });
 
         test('a renamed document keeps its type', async () => {
@@ -2952,7 +2949,8 @@ describe('Drive', () => {
 
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`);
             const data = await assertJson<DrivePath[]>(res);
-            findOrFail(data, (item) => item.id === childId);
+            const child = findOrFail(data, (item) => item.id === childId);
+            expect<unknown>(child.acl).toEqual([{ id: ctx.bob.user.id, read: true, write: false }]);
         });
 
         test('delete parent folder removes child from shared-with-me', async () => {
@@ -3047,9 +3045,7 @@ describe('Drive', () => {
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/folder/${trashSubFolderId}`,
             );
-            // The subfolder listing returns empty or 404 because parent is trashed
-            // The actual subfolder children are implicitly hidden because the parent is reparented to root
-            expect([200, 404]).toContain(subRes.status);
+            expect(subRes.status).toBe(404);
         });
 
         test('trashed file cannot be renamed', async () => {
@@ -3131,10 +3127,8 @@ describe('Drive', () => {
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/trash`,
             );
             expect(res.status).toBe(200);
-            const trashList = (await res.json()) as DrivePath[];
-            expect(Array.isArray(trashList)).toBe(true);
-            const found = trashList.find((item) => item.id === trashMgmtFileId);
-            expect(found).toBeDefined();
+            const trashList = await assertJson<DrivePath[]>(res);
+            expect(trashList.filter((item) => item.id === trashMgmtFileId)).toHaveLength(1);
         });
 
         test('POST /trash/restore restores item to folder listing', async () => {
@@ -3159,8 +3153,8 @@ describe('Drive', () => {
                 aliceMountId,
                 `folder/${aliceRootId}`,
             );
-            const restored = contents.find((item) => item.id === trashMgmtFileId);
-            expect(restored).toBeDefined();
+            const restored = findOrFail(contents, (item) => item.id === trashMgmtFileId);
+            expect(restored.trashedAt).toBeNull();
         });
 
         test('POST /trash/delete permanently deletes item', async () => {
@@ -3207,18 +3201,28 @@ describe('Drive', () => {
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/trash`,
             );
-            const trashList = (await trashRes.json()) as DrivePath[];
-            expect(Array.isArray(trashList)).toBe(true);
-            expect(trashList.length).toBe(0);
+            expect(await assertJson<DrivePath[]>(trashRes)).toEqual([]);
         });
 
         test('non-owner cannot empty trash', async () => {
+            const kept = await driveUpload(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                aliceRootId,
+                new File(['kept'], `kept-${crypto.randomUUID()}.txt`, { type: 'text/plain' }),
+            );
+            await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [kept.id]);
+
             const res = await authedRequest(
                 ctx.bob.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/trash/empty`,
                 { method: 'POST' },
             );
             expect(res.status).toBe(403);
+            expect(await res.text()).toBe('Only the drive owner can empty trash');
+            const trash = await driveGetList(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'trash');
+            expect(trash.map((item) => item.id)).toEqual([kept.id]);
         });
     });
 
@@ -3317,7 +3321,7 @@ describe('Drive', () => {
                 visibility: 'private',
             });
 
-            await authedRequest(
+            const res = await authedRequest(
                 ctx.alice.user.sessionToken,
                 `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${doc.id}/email-collaborators`,
                 {
@@ -3330,7 +3334,7 @@ describe('Drive', () => {
                     }),
                 },
             );
-            await new Promise((r) => setTimeout(r, 100));
+            expect(await assertJson(res)).toEqual({ sent: 1 });
 
             const calls = spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === ctx.bob.user.email));
             expect(calls.length).toBe(1);
@@ -3429,10 +3433,9 @@ describe('Drive', () => {
                 file,
             );
 
-            const actor = await getUserById(ctx.alice.user.id);
-            expect(actor).not.toBeNull();
-            const source = await getSharedDrive(ctx.alice.user.id, actor!);
-            const target = await getSharedDrive(teamOwner, actor!);
+            const actor = present(await getUserById(ctx.alice.user.id), 'Alice');
+            const source = await getSharedDrive(ctx.alice.user.id, actor);
+            const target = await getSharedDrive(teamOwner, actor);
 
             const {
                 copies: [copied],
@@ -3709,19 +3712,21 @@ describe('Drive', () => {
             );
 
             const aliceHome = await getHome(ctx.alice.user.id);
-            const commentsDb = await aliceHome.drive.getChildByName(aliceMountId, doc.id, 'comments.db');
-            expect(commentsDb).not.toBeNull();
+            const commentsDb = present(
+                await aliceHome.drive.getChildByName(aliceMountId, doc.id, 'comments.db'),
+                'the comments database',
+            );
 
-            const bob = await getUserById(ctx.bob.user.id);
-            const bobShared = await getSharedDrive(ctx.alice.user.id, bob!);
+            const bob = present(await getUserById(ctx.bob.user.id), 'Bob');
+            const bobShared = await getSharedDrive(ctx.alice.user.id, bob);
 
             // Bob holds no share on the doc. Opening its managed DB by pathId must be refused —
             // pre-fix the wrapper delegated with no ACL check, an arbitrary-DB-open hole on the seam.
             const open = () =>
-                bobShared.withDatabase(aliceMountId, COMMENT_INDEX_DB_CONFIG, commentsDb!.id, async (managed) =>
+                bobShared.withDatabase(aliceMountId, COMMENT_INDEX_DB_CONFIG, commentsDb.id, async (managed) =>
                     managed.db.select().from(comments).all(),
                 );
-            await expect(open()).rejects.toThrow('No read permission');
+            expect((await rejectionOf(open())).message).toBe('No read permission');
 
             // Granting read on the container (comments.db inherits it) lets the same open through.
             await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}/acl`, {

@@ -84,13 +84,19 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             const getActivePath = mount.getActivePath.bind(mount);
             let joined: unknown = null;
             let lateOpen: Promise<unknown> = Promise.resolve();
+            // The open reads its row only once the trash's close of that document waits for it.
+            const closing = Promise.withResolvers<void>();
+            const closeCollabDocument = home.drive.closeCollabDocument.bind(home.drive);
+            const closeSpy = spyOn(home.drive, 'closeCollabDocument').mockImplementation((closeMountId, id, opts) => {
+                if (id === closedDoc.id) closing.resolve();
+                return closeCollabDocument(closeMountId, id, opts);
+            });
             const spy = spyOn(mount, 'trashPath').mockImplementationOnce(async (pathId) => {
                 const trashed = await trashPath(pathId);
                 joined = await home.drive.getCollabDocument(mountId, doc.id);
                 collab.doc.getMap('state').set('during', 'typed');
-                // The open reads its row only once the trash's close waits for it.
                 activeSpy.mockImplementationOnce(async (id) => {
-                    await Bun.sleep(50);
+                    await closing.promise;
                     return getActivePath(id);
                 });
                 lateOpen = home.drive.getCollabDocument(mountId, closedDoc.id).catch((e: unknown) => e);
@@ -103,6 +109,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             } finally {
                 spy.mockRestore();
                 activeSpy.mockRestore();
+                closeSpy.mockRestore();
             }
 
             expect(joined).toBe(collab);
