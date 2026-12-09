@@ -2,15 +2,13 @@
 // and ends the setup state, once. Because a failed attempt can leave half a setup behind, it starts by clearing the
 // auth database, after a copy when it holds accounts. The setup route calls it after it has checked the setup link.
 
-import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import type { S3Config } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { validateUsername } from '@workspace/lib/validation';
-import { auth } from '../auth/auth';
+import { auth, getAuthDrizzleDb } from '../auth/auth';
 import { ensureAuthSchemaColumns } from '../auth/auth-schema-columns';
-import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
+import { getServerDataPath } from '../config/paths';
 import { getMailDomain, isSetupRequired, updateServerConfig } from '../config/server-config';
 import { updateServerSettings } from '../config/server-settings';
 import { buildSetupCopyName } from '../config/setup-copies';
@@ -109,14 +107,7 @@ export async function completeSetup(input: SetupInput): Promise<SetupResult> {
 }
 
 function resetAuthDatabase(): void {
-    const dbPath = getServerDataPath(SERVER_DATABASES.users);
-    const dataDir = dirname(dbPath);
-
-    if (!existsSync(dataDir)) {
-        mkdirSync(dataDir, { recursive: true });
-    }
-
-    const db = new Database(dbPath);
+    const db = getAuthDrizzleDb().$client;
 
     db.run(`CREATE TABLE IF NOT EXISTS "user" (
         "id" text PRIMARY KEY NOT NULL,
@@ -282,6 +273,4 @@ function resetAuthDatabase(): void {
     ]) {
         db.run(`DELETE FROM "${table}"`);
     }
-
-    db.close();
 }

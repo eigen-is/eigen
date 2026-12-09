@@ -1,10 +1,23 @@
-// Gives users3.db the columns better-auth expects, the indexes Eigen's own reads need and the tables that came after
+// Gives users3.db the columns better-auth expects, the indexes its hot lookups need and the tables that came after
 // setup's first ones, such as the former members and the sign-in providers. That database has no versioned
 // migrations: setup creates better-auth's first tables once, so a column they lack is added here, at boot, before
 // better-auth reads the database. A new column on one of those tables goes here, in the schema and in setup's DDL
 // together. Setup runs this too, so an index lives here alone, and a new table here and in the schema.
 
 import type { Database } from 'bun:sqlite';
+
+// The columns a hot read looks rows up by, such as a user's memberships on every collab frame and keepalive, or an
+// app password's hash on every DAV request.
+const LOOKUP_INDEXES = [
+    ['member', 'user_id'],
+    ['team_member', 'user_id'],
+    ['team_member', 'team_id'],
+    ['account', 'user_id'],
+    ['session', 'user_id'],
+    ['apikey', 'key'],
+    ['apikey', 'reference_id'],
+    ['verification', 'identifier'],
+] as const;
 
 export function ensureAuthSchemaColumns(db: Database): void {
     const columnsOf = (table: string) => db.query<{ name: string }, []>(`PRAGMA table_info("${table}")`).all();
@@ -59,10 +72,9 @@ export function ensureAuthSchemaColumns(db: Database): void {
             "domain_verified" integer
         )`);
     }
-    // A user's memberships are read on every collab frame and every keepalive.
-    for (const table of ['member', 'team_member']) {
+    for (const [table, column] of LOOKUP_INDEXES) {
         if (columnsOf(table).length > 0) {
-            db.run(`CREATE INDEX IF NOT EXISTS "${table}_user_id_idx" ON "${table}" ("user_id")`);
+            db.run(`CREATE INDEX IF NOT EXISTS "${table}_${column}_idx" ON "${table}" ("${column}")`);
         }
     }
 }

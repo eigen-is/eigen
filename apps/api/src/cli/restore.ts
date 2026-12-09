@@ -196,8 +196,7 @@ function changedSince(since: string | undefined): (...paths: string[]) => boolea
     return (...paths) => paths.some((path) => (statSync(path, { throwIfNoEntry: false })?.ctimeMs ?? 0) >= after);
 }
 
-// users3.db has no schema version to compare, so only its pages are checked. The API runs beside this check, and its
-// journal locks out readers while a sign-in writes, so that writer is waited out as for every other database.
+// users3.db has no schema version to compare, so only its pages are checked.
 function checkPages(filePath: string): void {
     if (!existsSync(filePath)) return;
     const verdict = quickCheck(filePath);
