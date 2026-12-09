@@ -630,7 +630,7 @@ export class Drive {
         const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? Bun.file(to.name).type : UNKNOWN_TYPE;
         const retyped = named !== UNKNOWN_TYPE && named !== Bun.file(path.name).type;
         const updated = await mount.updatePath(path.id, { ...to, ...(retyped && { mimeType: named }) });
-        this.releaseLocksUnder(mount, path.id);
+        this.lockManager.releaseAllForPaths(this.lockedAtOrUnder(mount, path.id));
         if (retyped) {
             // The thumbnail and the search text depend on the type, so both are made again, as after an overwrite. The
             // thumbnail job downloads the bytes itself, so the rename never waits for them.
@@ -830,7 +830,8 @@ export class Drive {
         return eachPath(this, mountId, ids, 'live', (id) => this.deletePath(mountId, id, user));
     }
 
-    // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it.
+    // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it. The locked
+    // paths are read before the remove, as a delete for good takes the rows that read walks.
     private async removePath(
         mountId: string,
         pathId: string,
@@ -840,15 +841,11 @@ export class Drive {
         return this.runInOrder(`acl:${mountId}:${pathId}`, async () => {
             const item = await mount.getActivePath(pathId);
             if (item.parentId === null) throw new ApiError(400, 'Cannot trash root folder');
+            // Read before, for a delete for good, whose rows are gone after; and after, for a lock taken meanwhile.
+            const locked = this.lockedAtOrUnder(mount, item.id);
             await remove(mount, item);
-            this.releaseLocksUnder(mount, item.id);
+            this.lockManager.releaseAllForPaths([...locked, ...this.lockedAtOrUnder(mount, item.id)]);
         });
-    }
-
-    // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
-    // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
-    private releaseLocksUnder(mount: Mount, pathId: string): void {
-        this.lockManager.releaseAllForPaths([pathId, ...mount.collectDescendantIds(pathId)]);
     }
 
     public async restorePath(mountId: string, pathId: string, user: User): Promise<void> {
@@ -895,9 +892,16 @@ export class Drive {
         return crumbs.slice(0, -1).map((crumb) => crumb.id);
     }
 
-    // A WebDAV LOCK on a folder, and a write that takes one along, reaches the locks on everything under it.
-    public async descendantIds(mountId: string, pathId: string): Promise<string[]> {
-        return this.getMount(mountId).collectDescendantIds(pathId);
+    // The locked paths below the path, not the path itself. A WebDAV LOCK on a folder, and a write that takes one
+    // along, reaches their locks.
+    public async lockedIdsUnder(mountId: string, pathId: string): Promise<string[]> {
+        return this.lockedAtOrUnder(this.getMount(mountId), pathId).filter((id) => id !== pathId);
+    }
+
+    // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
+    // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
+    private lockedAtOrUnder(mount: Mount, pathId: string): string[] {
+        return mount.idsAtOrUnder(pathId, this.lockManager.lockedPathIds());
     }
 
     // ---- Access and sharing ----
@@ -1161,6 +1165,10 @@ export class Drive {
 
     public hasCollabDocument(mountId: string, pathId: string): boolean {
         return this.documents.has(mountId, pathId);
+    }
+
+    public openCollabPathIds(mountId: string): string[] {
+        return this.documents.openPathIds(mountId);
     }
 
     public async closeCollabDocument(

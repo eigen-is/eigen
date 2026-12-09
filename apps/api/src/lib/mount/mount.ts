@@ -360,8 +360,21 @@ export class Mount {
         return current;
     }
 
-    public collectDescendantIds(parentId: string): string[] {
-        return this.db.all<{ id: string }>(descendantIds(parentId)).map((row) => row.id);
+    // Which of `ids` are the folder or sit below it, trashed or not. The walk goes up from each id, so it costs the
+    // few ids asked about, never the size of the subtree.
+    public idsAtOrUnder(folderId: string, ids: readonly string[]): string[] {
+        if (ids.length === 0) return [];
+        return this.db
+            .all<{ id: string }>(sql`
+                WITH RECURSIVE up(start, id) AS (
+                    SELECT id, id FROM paths WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+                    UNION
+                    SELECT up.start, p.parentId FROM paths p JOIN up ON p.id = up.id
+                        WHERE up.id <> ${folderId} AND p.parentId IS NOT NULL
+                )
+                SELECT DISTINCT start AS id FROM up WHERE id = ${folderId}
+            `)
+            .map((row) => row.id);
     }
 
     public async getBreadcrumb(pathId: string): Promise<DrivePath[]> {
@@ -408,17 +421,15 @@ export class Mount {
 
     // Trashed paths included. Given a folder, only the paths below it, and not the folder itself.
     public async getPathsWithACL(underFolderId?: string): Promise<DrivePath[]> {
-        const results = await this.db
+        const rows = await this.db
             .select()
             .from(paths)
-            .where(
-                and(
-                    sql`${paths.acl} IS NOT NULL AND json_array_length(${paths.acl}) > 0`,
-                    underFolderId ? sql`${paths.id} IN (${descendantIds(underFolderId)})` : undefined,
-                ),
-            )
+            .where(sql`${paths.acl} IS NOT NULL AND json_array_length(${paths.acl}) > 0`)
             .all();
-        return results.map((r) => this.toDrivePath(r));
+        if (!underFolderId) return rows.map((r) => this.toDrivePath(r));
+        const ids = rows.map((r) => r.id);
+        const under = new Set(this.idsAtOrUnder(underFolderId, ids));
+        return rows.filter((r) => r.id !== underFolderId && under.has(r.id)).map((r) => this.toDrivePath(r));
     }
 
     // A folder whose cached size was cleared gets it computed and stored again here, so a plain read
@@ -759,18 +770,33 @@ export class Mount {
     }
 
     // Why pathId can't go into targetParentId, or null. A trashed folder up to the root is a 404, because its permanent
-    // delete would take the row with it. Depth counts from the deepest row under pathId.
+    // delete would take the row with it. Every write checked the depth, so only a move deeper can take the rows under
+    // pathId past the limit, and only such a move reads how deep they go.
     public targetFolderErrorInTx(tx: Tx, pathId: string, targetParentId: string | null): ApiError | null {
-        let [{ depth }] = tx.all<{ depth: number }>(sql`
-            WITH RECURSIVE below(id, level) AS (
-                SELECT ${pathId}, 0
-                UNION ALL
-                SELECT p.id, b.level + 1 FROM paths p JOIN below b ON p.parentId = b.id
-                    WHERE b.level < ${MAX_FOLDER_DEPTH}
-            )
-            SELECT MAX(level) AS depth FROM below
-        `);
-        let current = targetParentId;
+        if (!targetParentId) return null;
+        const rows = tx
+            .select({ id: paths.id, parentId: paths.parentId, trashedAt: paths.trashedAt })
+            .from(paths)
+            .where(sql`${paths.id} IN (${ancestorIds(targetParentId, pathId)})`)
+            .all();
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        const chainLength = (id: string | null): number => {
+            const row = id ? byId.get(id) : undefined;
+            return row ? 1 + chainLength(row.parentId) : 0;
+        };
+        let depth = 0;
+        if (chainLength(targetParentId) >= chainLength(pathId)) {
+            [{ depth }] = tx.all<{ depth: number }>(sql`
+                WITH RECURSIVE below(id, level) AS (
+                    SELECT ${pathId}, 0
+                    UNION ALL
+                    SELECT p.id, b.level + 1 FROM paths p JOIN below b ON p.parentId = b.id
+                        WHERE b.level < ${MAX_FOLDER_DEPTH}
+                )
+                SELECT MAX(level) AS depth FROM below
+            `);
+        }
+        let current: string | null = targetParentId;
         while (current) {
             if (current === pathId) {
                 return new ApiError(400, 'Cannot move a folder into itself or its own descendant');
@@ -778,11 +804,7 @@ export class Mount {
             if (++depth > MAX_FOLDER_DEPTH) {
                 return new ApiError(400, `Folders can be nested at most ${MAX_FOLDER_DEPTH} levels deep`);
             }
-            const row = tx
-                .select({ parentId: paths.parentId, trashedAt: paths.trashedAt })
-                .from(paths)
-                .where(eq(paths.id, current))
-                .get();
+            const row = byId.get(current);
             if (!row || row.trashedAt) return new ApiError(404, 'Folder not found');
             current = row.parentId;
         }

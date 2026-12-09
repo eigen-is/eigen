@@ -13,6 +13,7 @@ import { getHome } from '../../lib/home/get-home';
 import { docxToPmJson } from '../../lib/import/doc/from-docx';
 import { importDocxToEigendocUpdate } from '../../lib/import/doc/transform';
 import { importIntoDocument } from '../../lib/import/import-document';
+import { descendantIds } from '../../lib/mount/helpers';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../lib/ooxml/zip';
 import { getUserById } from '../../lib/user';
 import { seedEigendoc } from '../fixtures/golden-documents';
@@ -282,7 +283,7 @@ describe('Eigendoc docx import/convert', () => {
         const collab = await home.drive.getCollabDocument(mountId, docPath.id);
         let idsAtUpdate: string[] | null = null;
         const onUpdate = () => {
-            idsAtUpdate ??= mount.collectDescendantIds(docPath.id);
+            idsAtUpdate ??= mount.db.all<{ id: string }>(descendantIds(docPath.id)).map((row) => row.id);
         };
         collab.doc.on('update', onUpdate);
         try {

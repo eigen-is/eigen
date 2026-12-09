@@ -11,6 +11,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { copySize } from '../../lib/mount/copy';
+import { descendantIds } from '../../lib/mount/helpers';
 import { getThumbnail } from '../../lib/shared/thumbnails';
 import { getUserById } from '../../lib/user';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
@@ -431,7 +432,10 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     }
 
                     const { mount } = await drive.resolveFile(to.mountId, copied.id);
-                    const written = new Set([copied.id, ...mount.collectDescendantIds(copied.id)]);
+                    const written = new Set([
+                        copied.id,
+                        ...mount.db.all<{ id: string }>(descendantIds(copied.id)).map((row) => row.id),
+                    ]);
                     const shown = sse.events
                         .filter((event) => 'path' in event && written.has(event.path.id))
                         .filter((event) => event.type !== SSEventType.DRIVE_FILE_HISTORY_UPDATED)
@@ -750,6 +754,33 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             expect(trashed.map((path) => path.name)).toEqual(['half']);
             await ownerDrive.restorePath(mountId, trashed[0].id, ownerUser);
             expect(await treeOf(owner.id, inbox.id)).toEqual(['half', 'half/a-kept.bin']);
+        });
+
+        test('a failed copy deleted for good releases a WebDAV lock taken inside it meanwhile', async () => {
+            const { owner, inbox } = await writerAndInbox();
+            const { half } = await folderWithLostFile(owner);
+            const ownerDrive = (await getHome(owner.id)).drive;
+            const locked: string[] = [];
+
+            const res = await copyIntoInbox(owner, half, inbox, async (folderId) => {
+                const [file] = await ownerDrive.getFolderContents(mountId, folderId);
+                ownerDrive.lockManager.acquire({
+                    pathId: file.id,
+                    depth: 0,
+                    scope: 'exclusive',
+                    userId: owner.id,
+                    ttlMs: 60_000,
+                    ifHeader: null,
+                    ancestorPathIds: [],
+                    descendantPathIds: [],
+                });
+                locked.push(file.id);
+            });
+
+            expect(await bulkFailures(res)).toEqual(['Stored data not found']);
+            expect(await ownerDrive.listTrash(mountId)).toEqual([]);
+            expect(locked).toHaveLength(1);
+            expect(ownerDrive.lockManager.listForPath(locked[0])).toEqual([]);
         });
 
         // A copy to another drive writes the same listing as a copy in one mount, so it leaves versions/

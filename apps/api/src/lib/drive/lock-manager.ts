@@ -99,6 +99,11 @@ export class LockManager {
         this.settle();
     }
 
+    public lockedPathIds(): string[] {
+        this.gc();
+        return [...new Set([...this.locks.values()].map((lock) => lock.pathId))];
+    }
+
     public listForPath(pathId: string): readonly Lock[] {
         this.gc();
         return [...this.locks.values()].filter((lock) => lock.pathId === pathId);
