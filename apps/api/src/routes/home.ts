@@ -6,6 +6,7 @@ import type { HomeSizeResponse, MyTeam } from '@workspace/lib/types/settings';
 import { Elysia } from 'elysia';
 import { requireSelf } from '../lib/auth/access';
 import { getHome } from '../lib/home';
+import { sizeHome } from '../lib/home/home-jobs';
 import { listMyTeams } from '../lib/team/my-teams';
 import { getMemberships } from '../lib/user';
 import { betterAuth } from './auth';
@@ -19,7 +20,7 @@ export const homeRouter = new Elysia({ name: 'home' })
             requireSelf(params.ownerId, user.id);
             const home = await getHome(user.id);
             const { teamIds } = await getMemberships(user.id);
-            return await home.size(teamIds);
+            return await sizeHome(home, teamIds);
         },
         { auth: true },
     )
