@@ -179,7 +179,7 @@ export const auth = betterAuth({
                 },
             },
             update: {
-                // The hook is not told whose row changes, so an address no account holds is a new one. An update that
+                // The hook gets the changed fields, not the row, so an address no account holds is a new one. An update that
                 // only changes the name or the image has no email.
                 before: async (user, ctx) => {
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
