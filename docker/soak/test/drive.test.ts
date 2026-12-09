@@ -128,10 +128,8 @@ test('a consistent mount and its believed files pass', async () => {
     ];
     const [report]: MountReport[] = await check({
         mode: 'rows',
-        mounts: [{ label: 'u0', dir, storage: 'local', believed }],
+        mounts: [{ label: 'u0', dir, believed }],
     });
-    expect(report.err).toBeUndefined();
-    expect(report.files).toBe(3);
     expect(report.problems).toEqual([]);
 });
 
@@ -151,7 +149,7 @@ test('each problem kind is found and counted', async () => {
     ];
     const [report]: MountReport[] = await check({
         mode: 'rows',
-        mounts: [{ label: 'u0', dir, storage: 'local', believed }],
+        mounts: [{ label: 'u0', dir, believed }],
     });
     expect(kinds(report)).toEqual({
         hash: 1,
@@ -172,12 +170,12 @@ test('each problem kind is found and counted', async () => {
     expect(examples['folder size']).toEqual(['d1']);
 });
 
-test('a mount without metadata.db answers an error, not a crash', async () => {
+test('a mount without metadata.db is a problem, not a crash', async () => {
     const [report]: MountReport[] = await check({
         mode: 'rows',
-        mounts: [{ label: 'none', dir: join(root, 'nope'), storage: 'local', believed: [] }],
+        mounts: [{ label: 'none', dir: join(root, 'nope'), believed: [] }],
     });
-    expect(report.err).toContain('no metadata.db');
+    expect(kinds(report)).toEqual({ 'no metadata.db': 1 });
 });
 
 test('pending counts, in every mount under the data root, the rows enqueued at or before a time', async () => {
@@ -188,7 +186,6 @@ test('pending counts, in every mount under the data root, the rows enqueued at o
         label: 'home/pending/mounts/default',
         pending: 2,
         older: 1,
-        maxAttempt: 2,
     });
     const late: PendingReport[] = await check({ mode: 'pending', root: data, since: 0 });
     expect(late.every((m) => m.older === 0)).toBe(true);

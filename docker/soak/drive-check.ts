@@ -1,40 +1,24 @@
 // The soak's look at the drives from inside eigen-api, where it runs as a script with its input on stdin. It reads a
 // copy of each mount's metadata.db and -wal, never the live file, and checks rows against bytes, folder sizes, orphans,
 // staged copies and pending uploads, and that each file the users believe in has its row and hash; or it counts the
-// pending uploads, which the chaos drain watch polls. It imports nothing outside Bun, as no node_modules is there.
+// pending uploads, which the chaos drain watch polls. At run time it imports only Bun's own modules, as the container
+// has no node_modules for the soak.
 
 import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { S3Config } from './lib';
 
-export type CheckMount = {
-    label: string;
-    dir: string;
-    storage: 'local' | 's3';
-    s3?: {
-        endpoint: string;
-        bucket: string;
-        prefix: string;
-        accessKeyId: string;
-        secretAccessKey: string;
-        region: string;
-    };
-    believed: { id: string; sha: string }[];
-};
+// A mount with `s3` keeps its bytes on S3, one without on the local disk.
+export type CheckMount = { label: string; dir: string; s3?: S3Config; believed: { id: string; sha: string }[] };
 
 // Pending counts every mount under the data root, since a queue anywhere, such as a document's, holds the drain up.
 export type CheckInput = { mode: 'rows'; mounts: CheckMount[] } | { mode: 'pending'; root: string; since: number };
 
 export type Finding = { id: string; name?: string; key?: string; row?: string | number; found?: string | number };
-export type MountReport = {
-    label: string;
-    err?: string;
-    rows: number;
-    files: number;
-    problems: { kind: string; n: number; examples: Finding[] }[];
-};
-export type PendingReport = { label: string; pending: number; older: number; maxAttempt: number };
+export type MountReport = { label: string; problems: { kind: string; n: number; examples: Finding[] }[] };
+export type PendingReport = { label: string; pending: number; older: number };
 
 type Row = {
     id: string;
@@ -70,8 +54,9 @@ function withCopy<T>(dir: string, read: (db: Database) => T): T {
 const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 
 async function checkRows(mount: CheckMount): Promise<MountReport> {
-    const report: MountReport = { label: mount.label, rows: 0, files: 0, problems: [] };
-    if (!existsSync(join(mount.dir, 'metadata.db'))) return { ...report, err: `no metadata.db in ${mount.dir}` };
+    if (!existsSync(join(mount.dir, 'metadata.db'))) {
+        return { label: mount.label, problems: [{ kind: 'no metadata.db', n: 1, examples: [{ id: mount.dir }] }] };
+    }
     const { rows, pending } = withCopy(mount.dir, (db) => ({
         rows: db.query<Row, []>('SELECT id, file, name, type, parentId, size, hash, trashedFrom FROM paths').all(),
         pending: db.query<Pending, []>('SELECT storageKey, attempt, enqueuedAt FROM pending_uploads').all(),
@@ -80,11 +65,10 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
     const add = (kind: string, finding: Finding) => found.set(kind, [...(found.get(kind) ?? []), finding]);
     const byId = new Map(rows.map((row) => [row.id, row]));
     const pendingKeys = new Set(pending.map((p) => p.storageKey));
-    report.rows = rows.length;
 
     // As the mount finds a key: the file segments up the chain on `local`, the row's own file on S3.
     const keyOf = (row: Row): string => {
-        if (mount.storage === 's3') return row.file;
+        if (mount.s3) return row.file;
         const segments: string[] = [];
         for (let at: Row | undefined = row; at?.parentId; at = byId.get(at.parentId)) {
             if (at.file) segments.unshift(at.file);
@@ -112,7 +96,6 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
     for (const row of rows) {
         if (row.parentId && !byId.has(row.parentId)) add('orphan', { id: row.id, name: row.name });
         if (row.type !== 'file' || inDocument(row)) continue;
-        report.files++;
         const key = keyOf(row);
         let bytes: Uint8Array | null;
         try {
@@ -125,14 +108,11 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
             add(pendingKeys.has(key) ? 'staged only' : 'bytes missing', { id: row.id, name: row.name, key });
         } else if (row.size !== null && bytes.length !== row.size) {
             add('size', { id: row.id, name: row.name, key, row: row.size, found: bytes.length });
-        } else if (row.hash && sha256(bytes) !== row.hash) {
-            add('hash', {
-                id: row.id,
-                name: row.name,
-                key,
-                row: row.hash.slice(0, 12),
-                found: sha256(bytes).slice(0, 12),
-            });
+        } else if (row.hash) {
+            const hash = sha256(bytes);
+            if (hash !== row.hash) {
+                add('hash', { id: row.id, name: row.name, key, row: row.hash.slice(0, 12), found: hash.slice(0, 12) });
+            }
         }
     }
 
@@ -162,20 +142,15 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
             });
         }
     }
-    report.problems = [...found].map(([kind, list]) => ({ kind, n: list.length, examples: list.slice(0, 8) }));
-    return report;
+    const problems = [...found].map(([kind, list]) => ({ kind, n: list.length, examples: list.slice(0, 8) }));
+    return { label: mount.label, problems };
 }
 
 function countPending(root: string, label: string, since: number): PendingReport {
     const rows = withCopy(join(root, label), (db) =>
         db.query<Pending, []>('SELECT storageKey, attempt, enqueuedAt FROM pending_uploads').all(),
     );
-    return {
-        label,
-        pending: rows.length,
-        older: rows.filter((row) => row.enqueuedAt <= since).length,
-        maxAttempt: rows.reduce((max, row) => Math.max(max, row.attempt), 0),
-    };
+    return { label, pending: rows.length, older: rows.filter((row) => row.enqueuedAt <= since).length };
 }
 
 if (import.meta.main) {

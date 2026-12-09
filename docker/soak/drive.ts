@@ -643,13 +643,11 @@ export function makeDrive(run: Run): Domain {
                 ...run.users.map((user) => ({
                     label: `u${user.i}`,
                     dir: `/app/data/home/${user.id}/mounts/default`,
-                    storage: 'local' as const,
                     believed: believedOn(user.id),
                 })),
                 {
                     label: 'team',
                     dir: `/app/data/team/${state.teamOwner.slice('team_'.length)}/mounts/${state.teamMount}`,
-                    storage: 's3',
                     s3: run.stack.s3,
                     believed: believedOn(state.teamOwner),
                 },
@@ -659,12 +657,6 @@ export function makeDrive(run: Run): Domain {
             await inContainer(run.stack, join(import.meta.dir, 'drive-check.ts'), JSON.stringify(input)),
         );
         for (const report of reports) {
-            if (report.err)
-                problems.push({
-                    what: 'drive rows vs bytes',
-                    detail: `${report.label}: ${report.err}`,
-                    tolerated: false,
-                });
             for (const p of report.problems) {
                 problems.push({
                     what: 'drive rows vs bytes',
