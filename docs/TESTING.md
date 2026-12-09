@@ -28,6 +28,20 @@ Without the preload, a file that imports `../lib` before `../setup` opens the ch
 
 `bun test` reads an unknown flag's value as a name filter: `--concurrency 1` runs only tests whose name holds "1". After changing a test command, check that the test count didn't drop.
 
+## Every API test meets a seven-point checklist
+
+The checklist holds every test in `apps/api/src/test/` to one bar and links the sections that say how. It never costs a test: one that matters but cannot meet a point stays, with a named exception such as the slow gate or a probed platform skip. A test is deleted only as a duplicate or because it cannot fail.
+
+1. **Stable.** It waits for the work, never the clock: `eventually`, an SSE event or a held gate ([§ Each API test file boots its own server](#each-api-test-file-boots-its-own-server)), or a parked fault ([§ Storage faults](#storage-faults-are-parked-and-driven-never-slept-through)). A platform difference is probed, as `foldsBeyondLowerCase` in `mount-unique-name.test.ts` does, never read from `process.platform`.
+2. **Can't time out.** It fits bun's 5 s default and takes no timeout argument. One that still cannot, after its fixture is shrunk and its setup shared, moves behind `CI || EIGEN_SLOW_TESTS` with a one-line reason ([§ Slow and Linux-only suites](#slow-and-linux-only-suites-run-on-ci)). A helper's deadline (`eventually`, `waitForListen`, `waitForExit`) sits under 30 s, so a stuck wait fails with its own message.
+3. **Proves something.** A mutation of the code it covers turns it red: no `toBeDefined()` or `toBeTruthy()` where the value can be compared, no assertion on its own setup or a mock's answer, and a late rejection read with `rejectionOf` ([§ Storage faults](#storage-faults-are-parked-and-driven-never-slept-through)).
+4. **Not a duplicate.** One behaviour is pinned once, at the level its contract lives; near-identical tests become one `test.each`.
+5. **Covers its domain.** Every route has a test that calls it, permission check included, and every branch of a risk seam (an ACL check, a lock, a stored format, a cross-home call, a parser of untrusted bytes) has a test that a hand-written mutant turns red.
+6. **Looks like its siblings.** Shared helpers, no casts or `!`, one `describe` per contract, plain-English names. A suite that sets `process.env` calls `restoreEnvAfterEach`, and assertions count only the test's own data ([§ Each API test file boots its own server](#each-api-test-file-boots-its-own-server)).
+7. **Cheap.** It boots its file's server, lazily, only when it needs routes, and seeds only what it asserts on. A cost is bounded by a count, never milliseconds ([§ A cost is bounded](#a-cost-is-bounded-by-its-output-a-count-or-a-ratio-never-by-milliseconds)).
+
+The API's local `test` script passes no `--timeout`, so bun's 5 s default and the `test-timeout-arg` ratchet enforce point 2 where a test is written; CI keeps `--timeout 30000` because its runners are much slower ([§ CI](#ci)). The `test-wait` ratchet holds point 1 the same way: both count each file's sleeps or timeout arguments, which may only go down ([CODE-EXAMPLES.md § Standards Gates](CODE-EXAMPLES.md#standards-gates)).
+
 ## `bun test` runs in UTC
 
 So a bug that only shows at local midnight passes. Run the date and sheet-engine suites once under `TZ=Europe/Amsterdam`, or set `process.env.TZ` in the test and put back `originalTz ?? 'UTC'`: deleting `TZ` switches every later test in the process to the machine's zone, and assigning `undefined` keeps the test's.
