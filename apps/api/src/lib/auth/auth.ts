@@ -179,8 +179,8 @@ export const auth = betterAuth({
                 },
             },
             update: {
-                // The hook gets the changed fields, not the row, so an address no account holds is a new one. An update that
-                // only changes the name or the image has no email.
+                // The hook gets the changed fields, not the row, so an address no account holds is a new one. An
+                // update that only changes the name or the image has no email.
                 before: async (user, ctx) => {
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });

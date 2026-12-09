@@ -2,8 +2,9 @@
 # Installs Eigen as a stranger does, with ./eigen in a docker:cli container that has no Bun, and runs the operator
 # commands against it: status, the control socket, the setup link, reset-password, reset-2fa, full backups on the
 # running API and restores of them with their refusals and an interrupt, stop, and what status, backup, reset-password
-# and reset-2fa say with Eigen stopped, and that another user of the host lists no backups/ and reads no backup's record. The main
-# install is edge,mail,spam as uid 1001 in a folder whose name has capitals and a space; a second one is edge only, as root.
+# and reset-2fa say with Eigen stopped, and that another user of the host lists no backups/ and reads no backup's
+# record. The main install is edge,mail,spam as uid 1001 in a folder whose name has capitals and a space; a second one
+# is edge only, as root.
 #
 # Usage:  ./docker/test-cli.sh
 # Needs:  docker, curl, git. Builds every image in Docker (a few minutes on a cold cache).

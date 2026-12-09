@@ -91,7 +91,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
-| 1 | 2FA with an authenticator app | Yes | better-auth's `twoFactor` plugin, set up in Space under Security, with backup codes, a code by mail and "Trust this device" | |
+| 1 | 2FA with an authenticator app | Yes | better-auth's `twoFactor` plugin, set up in Space under Security, with backup codes and "Trust this device" | |
 | 2 | Hardware security keys | No | No passkey or WebAuthn plugin | [Security pack](ROADMAP.md#security-pack) |
 | 3 | An equivalent of Advanced Protection for high-risk accounts | No | No stricter mode per account | None |
 | 4 | Encryption in transit | Yes | Caddy serves HTTPS with Let's Encrypt. Mail submission and IMAP require TLS; server-to-server mail on port 25 uses TLS when the other side offers it | |
