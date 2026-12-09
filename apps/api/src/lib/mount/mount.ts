@@ -668,8 +668,7 @@ export class Mount {
                 this.withTreeExclusive(async () => {
                     // Read under the locks, so a move of this item that took them first counts.
                     const current = await this.getActivePath(pathId);
-                    // A rename or move of the root writes nothing.
-                    if (current.parentId === null) return;
+                    if (current.parentId === null) throw new ApiError(400, 'Cannot move or rename root folder');
                     const oldKey = await this.getStorageKey(pathId);
                     const name = updates.name ?? path.posix.basename(oldKey);
                     const parentId = updates.parentId ?? current.parentId;
@@ -687,9 +686,10 @@ export class Mount {
         } else {
             const current = await this.getPath(pathId);
             if (!current) throw new ApiError(404, 'Path not found');
+            if (current.parentId === null) throw new ApiError(400, 'Cannot move or rename root folder');
             const name = updates.name ?? current.name;
             const parentId = updates.parentId ?? current.parentId;
-            if (parentId) this.assertUniqueName(parentId, name, pathId);
+            this.assertUniqueName(parentId, name, pathId);
             this.writePlace(pathId, set, name);
         }
 

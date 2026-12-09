@@ -3043,3 +3043,19 @@ describe('content reindex failure handling', () => {
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(containerId);
     });
 });
+
+describe('the root cannot be renamed or moved', () => {
+    for (const storageType of ['local', 'local-key'] as const) {
+        test(`a rename of the root is refused, not reported as done, on ${storageType}`, async () => {
+            const config = createTestMountConfig(`root-rename-${storageType}`, storageType);
+            const mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
+            await mount.init();
+            const root = await mount.getRootFolder();
+
+            const error = await mount.updatePath(root.id, { name: 'renamed' }).catch((e: unknown) => e);
+
+            expect(error).toBeInstanceOf(ApiError);
+            expect((await mount.getRootFolder()).name).toBe(root.name);
+        });
+    }
+});
