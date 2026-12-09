@@ -1,5 +1,6 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { ServerWebSocket } from 'elysia/ws/bun';
+import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
@@ -7,34 +8,27 @@ import * as Y from 'yjs';
 
 import { getHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, driveGet, drivePost, getTestContext } from '../setup';
+import { assertJson, authedRequest, driveGet, drivePost, firstMountId, getTestContext, present } from '../setup';
 
-type WebSocketResponse = Response & { webSocket?: WebSocket };
+// A socket stand-in a CollabDocument subscribes, broadcasts to and closes: it records every frame and the close.
+class SpyConn {
+    public readyState: number = WebSocket.OPEN;
+    public closedWith: { code?: number; reason?: string } | null = null;
+    public readonly sent: unknown[] = [];
 
-// A ServerWebSocket stand-in the CollabDocument can subscribe/broadcast/close on.
-// The HTTP→WS upgrade never completes under app.handle() (every real-WS test below
-// early-returns on status !== 101), so these tests use live connections in the
-// owner-home CollabDocument.
-type SpyConn = ServerWebSocket<undefined> & {
-    readyState: number;
-    closedWith: { code?: number; reason?: string } | null;
-    sent: unknown[];
-};
+    public send(data: unknown): void {
+        this.sent.push(data);
+    }
 
-function makeSpyConn(): SpyConn {
-    const conn = {
-        readyState: 1, // OPEN
-        closedWith: null as { code?: number; reason?: string } | null,
-        sent: [] as unknown[],
-        send(data: unknown) {
-            conn.sent.push(data);
-        },
-        close(code?: number, reason?: string) {
-            conn.closedWith = { code, reason };
-            conn.readyState = 3; // CLOSED
-        },
-    };
-    return conn as unknown as SpyConn;
+    public close(code?: number, reason?: string): void {
+        this.closedWith = { code, reason };
+        this.readyState = WebSocket.CLOSED;
+    }
+}
+
+// The document calls only send, readyState and close, so the rest of ServerWebSocket is left out, which takes a cast.
+function makeSpyConn(): SpyConn & ServerWebSocket<undefined> {
+    return new SpyConn() as unknown as SpyConn & ServerWebSocket<undefined>;
 }
 
 function syncUpdateMessage(doc: Y.Doc): Uint8Array {
@@ -53,31 +47,20 @@ function awarenessMessage(awareness: awarenessProtocol.Awareness, clientId: numb
 
 describe('Collab', () => {
     let ctx: TestContext;
-    let aliceRootId: string;
     let aliceMountId: string;
     let docId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
-        expect(mounts).toBeDefined();
-        expect(mounts!.length).toBeGreaterThan(0);
-        aliceMountId = mounts![0].id;
-
+        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
-        expect(root).toBeDefined();
-        expect(root.id).toBeDefined();
-        aliceRootId = root.id;
-
         const doc = await drivePost(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             aliceMountId,
-            `folder/${aliceRootId}/create/doc`,
-            { fileName: 'Collab Test Doc' },
+            `folder/${root.id}/create/doc`,
+            { fileName: `Collab Test Doc ${crypto.randomUUID()}` },
         );
-        expect(doc.id).toBeDefined();
         docId = doc.id;
     });
 
@@ -90,7 +73,7 @@ describe('Collab', () => {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        add: [{ id: 'bob@test.eigen.is', read: true, write: false }],
+                        add: [{ id: ctx.bob.user.email, read: true, write: false }],
                     }),
                 },
             );
@@ -99,20 +82,19 @@ describe('Collab', () => {
                 ctx.bob.user.sessionToken,
                 `/collab/${ctx.alice.user.id}/${aliceMountId}/${docId}/info`,
             );
-            const data = await assertJson<{ canRead: boolean; canWrite: boolean; path: string }>(res);
+            const data = await assertJson<{ canRead: boolean; canWrite: boolean; path: { id: string } }>(res);
             expect(data.canRead).toBe(true);
             expect(data.canWrite).toBe(false);
-            expect(data.path).toBeDefined();
+            expect(data.path.id).toBe(docId);
         });
     });
 
-    // The HTTP→WS upgrade does not complete under app.handle(), so the WebSocket integration tests
-    // below skip their bodies (status !== 101). Test the write-permission guard at its real seam
-    // instead: CollabDocument.handleMessage drops sync writes (sub-types 1/2) when canWrite is false.
-    describe('handleMessage write enforcement', () => {
-        test('closing a document while it reopens yields a fresh, usable instance', async () => {
+    describe('a document that closes', () => {
+        test('a reopen while it closes yields a fresh, usable instance, and the old one closes its sockets', async () => {
             const home = await getHome(ctx.alice.user.id);
             const collab1 = await home.drive.getCollabDocument(aliceMountId, docId);
+            const oldConn = makeSpyConn();
+            collab1.subscribe(home.user, oldConn);
 
             // closeCollabDocument synchronously deletes the map entry, then suspends at the async
             // destruct. Reopening in that window must build a fresh doc, not the one being closed.
@@ -121,9 +103,10 @@ describe('Collab', () => {
             await closing;
 
             expect(collab2).not.toBe(collab1);
+            expect(oldConn.closedWith).toEqual({ code: undefined, reason: undefined });
 
             // A closed doc's handleMessage no-ops, so a write applying proves collab2 is live.
-            const conn = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab2.handleMessage>[0];
+            const conn = makeSpyConn();
             const edit = new Y.Doc();
             edit.getMap('reopen-test').set('k', 'v');
             collab2.handleMessage(conn, syncUpdateMessage(edit), true);
@@ -192,37 +175,50 @@ describe('Collab', () => {
         });
     });
 
-    describe('WebSocket Connection', () => {
-        test('WebSocket ping-pong works if connected', async () => {
-            const wsRes = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/ws/collab/${ctx.alice.user.id}/${aliceMountId}/${docId}`,
-                {
-                    headers: {
-                        Upgrade: 'websocket',
-                        Connection: 'Upgrade',
-                    },
-                },
-            );
+    // A text frame is never an update: only 'ping' gets an answer. Needs a real listening server.
+    describe('a text frame on the socket', () => {
+        let port: number;
 
-            if (wsRes.status !== 101) {
-                return;
+        beforeAll(() => {
+            port = present(ctx.app.listen(0).server?.port, 'a listening port');
+        });
+
+        afterAll(() => {
+            ctx.app.stop();
+        });
+
+        test("'ping' is answered 'pong', and any other text gets no answer and leaves the socket open", async () => {
+            // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+            const ws: WebSocket = Reflect.construct(WebSocket, [
+                `ws://localhost:${port}/ws/collab/${ctx.alice.user.id}/${aliceMountId}/${docId}`,
+                { headers: { cookie: `better-auth.session_token=${ctx.alice.user.sessionToken}` } },
+            ]);
+            ws.binaryType = 'arraybuffer';
+            const texts: string[] = [];
+            const step2 = Promise.withResolvers<void>();
+            ws.onmessage = ({ data }) => {
+                if (typeof data === 'string') texts.push(data);
+                else if (data instanceof ArrayBuffer) {
+                    const decoder = decoding.createDecoder(new Uint8Array(data));
+                    const isSync = decoding.readVarUint(decoder) === 0;
+                    if (isSync && decoding.readVarUint(decoder) === syncProtocol.messageYjsSyncStep2) step2.resolve();
+                }
+            };
+            await new Promise((resolve) => ws.addEventListener('open', resolve, { once: true }));
+            try {
+                // The server answers frames in order, so once the step 1 sent last is answered, every text before it is.
+                const step1 = encoding.createEncoder();
+                encoding.writeVarUint(step1, 0);
+                syncProtocol.writeSyncStep1(step1, new Y.Doc());
+                ws.send('invalid string data');
+                ws.send('ping');
+                ws.send(new Uint8Array(encoding.toUint8Array(step1)));
+                await step2.promise;
+                expect(texts).toEqual(['pong']);
+                expect(ws.readyState).toBe(WebSocket.OPEN);
+            } finally {
+                ws.close();
             }
-
-            const ws = (wsRes as WebSocketResponse).webSocket!;
-            const pongPromise = new Promise<string>((resolve) => {
-                ws.onmessage = (event: { data: string }) => {
-                    if (event.data === 'pong') {
-                        resolve('pong');
-                    }
-                };
-            });
-
-            ws.send('ping');
-            const result = await Promise.race([pongPromise, new Promise((_, reject) => setTimeout(reject, 5000))]);
-            expect(result).toBe('pong');
-
-            ws.close();
         });
     });
 });

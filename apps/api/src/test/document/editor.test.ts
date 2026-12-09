@@ -66,29 +66,16 @@ describe('Editor', () => {
             expect(data.content).toBe('# Hello');
         });
 
-        test('returns code editMode for .json files', async () => {
-            const uploaded = await uploadTextFile('config.json', '{"key": "value"}', 'application/json');
+        test.each([
+            { ext: 'json', mimeType: 'application/json', content: '{"key": "value"}', editMode: 'code' },
+            { ext: 'ts', mimeType: 'text/typescript', content: 'const x: number = 1;', editMode: 'code' },
+            { ext: 'sh', mimeType: 'text/x-shellscript', content: '#!/bin/bash\necho hello', editMode: 'code' },
+            { ext: 'txt', mimeType: 'text/plain', content: 'Some notes', editMode: 'plaintext' },
+        ])('returns $editMode editMode for .$ext files', async ({ ext, mimeType, content, editMode }) => {
+            const uploaded = await uploadTextFile(`file.${ext}`, content, mimeType);
             const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('code');
-            expect(data.content).toBe('{"key": "value"}');
-        });
-
-        test('returns code editMode for .ts files', async () => {
-            const uploaded = await uploadTextFile('app.ts', 'const x: number = 1;', 'text/typescript');
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('code');
-        });
-
-        test('returns code editMode for .sh files', async () => {
-            const uploaded = await uploadTextFile('run.sh', '#!/bin/bash\necho hello', 'text/x-shellscript');
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('code');
-        });
-
-        test('returns plaintext editMode for .txt files', async () => {
-            const uploaded = await uploadTextFile('notes.txt', 'Some notes');
-            const { data } = await editorGet(uploaded.id);
-            expect(data.editMode).toBe('plaintext');
+            expect(data.editMode).toBe(editMode);
+            expect(data.content).toBe(content);
         });
 
         test('a loose file under an Eigen mime edits by its name, frontmatter split off', async () => {

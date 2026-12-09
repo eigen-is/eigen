@@ -1,7 +1,5 @@
-// Regression net for the collab/Yjs audit's chat-restore-wipe P1:
-// restoreContainer's replaceContainerDataDb rewrites a chat's data.db in place under the container
-// lock, while posts keep opening the room. Posts racing a restore must leave one data.db and a coherent
-// message set.
+// restoreContainer rewrites a chat's data.db in place under the container lock, while posts keep opening the
+// room. Posts racing a restore must leave one data.db and a coherent message set.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -22,7 +20,7 @@ import {
 
 type DriveT = Awaited<ReturnType<typeof getHome>>['drive'];
 
-const macrotask = () => new Promise<void>((r) => setTimeout(r, 0));
+const macrotask = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('chat restore racing message posts', () => {
     let ctx: TestContext;
@@ -46,19 +44,21 @@ describe('chat restore racing message posts', () => {
         const ownerId = ctx.alice.user.id;
         for (let i = 0; i < 6; i++) {
             const chat = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${rootId}/create/chat`, {
-                fileName: `race-chat-restore-${i}`,
+                fileName: `race-chat-restore-${i}-${crypto.randomUUID()}`,
             });
             await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'v1' });
             const saved = await drive.saveVersion(mountId, chat.id);
             await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'v2' });
 
+            const statuses: number[] = [];
             const posts = (async () => {
                 for (let j = 0; j < 5; j++) {
-                    try {
-                        await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: `during-${i}-${j}` });
-                    } catch {
-                        // a post may legitimately 4xx mid-restore — the invariants below are what matter
-                    }
+                    const res = await authedRequest(token, `/chat/${ownerId}/${mountId}/${chat.id}/messages`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ content: `during-${i}-${j}` }),
+                    });
+                    statuses.push(res.status);
                     if (j % 2 === 0) await macrotask();
                 }
             })();
@@ -66,6 +66,9 @@ describe('chat restore racing message posts', () => {
                 drive.restoreContainer(mountId, chat.id, saved.name, alice),
                 posts,
             ]);
+
+            // A post that meets the restore waits for it or is refused for a retry, never with a 500.
+            expect(statuses.filter((status) => status !== 200 && status !== 503)).toEqual([]);
 
             // Invariant 1: exactly one data.db child, always.
             const contents = await drive.getFolderContents(mountId, chat.id);
@@ -79,11 +82,11 @@ describe('chat restore racing message posts', () => {
                 expect(bodies).toContain('v1'); // restored base present
                 expect(bodies).not.toContain('v2'); // post-snapshot message rolled back
             } else {
-                console.log(`  [iter ${i}] restore rejected:`, (restoreRes.reason as Error).message);
+                console.log(`  [iter ${i}] restore rejected:`, String(restoreRes.reason));
                 expect(bodies).toContain('v2'); // failed restore must leave pre-race state intact
             }
         }
-    }, 120_000);
+    });
 });
 
 // A chat request that is still using data.db when a version restore of the chat replaces it. The
@@ -108,7 +111,9 @@ describe('chat request in flight across a version restore', () => {
     // A chat with one saved version, holding 'v1', and a newer message 'v2' the restore rolls back.
     async function chatWithVersion(fileName: string): Promise<{ chat: DrivePath; version: string }> {
         const { sessionToken: token, id: ownerId } = ctx.alice.user;
-        const chat = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${rootId}/create/chat`, { fileName });
+        const chat = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${rootId}/create/chat`, {
+            fileName: `${fileName}-${crypto.randomUUID()}`,
+        });
         await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'v1' });
         const saved = await drive.saveVersion(mountId, chat.id);
         await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'v2' });

@@ -24,6 +24,7 @@ import {
     driveGet,
     drivePost,
     drivePut,
+    eventually,
     findOrFail,
     firstMountId,
     getTestContext,
@@ -55,6 +56,7 @@ describe('Comment assignee', () => {
     let mountId: string;
     let docId: string;
     let chatFolderId: string;
+    let rootId: string;
     const chatName = 'assign-flow.eigenchat';
 
     async function listComments(): Promise<CommentEntry[]> {
@@ -83,7 +85,18 @@ describe('Comment assignee', () => {
         ctx = await getTestContext();
         mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        const top = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        // A folder of this run's own, so a rerun's documents do not meet the names of the last run's.
+        const root = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${top.id}`,
+            {
+                folderName: `run-${crypto.randomUUID()}`,
+            },
+        );
+        rootId = root.id;
         const doc = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -256,8 +269,7 @@ describe('Comment assignee', () => {
     // The assignee hears of it once, as the assignment, so the watchers' copy skips them by who they are.
     test('an assignee who watches the document gets the assignment and no watcher notification', async () => {
         const token = ctx.alice.user.sessionToken;
-        const root = await driveGet<DrivePath>(token, ctx.alice.user.id, mountId, 'root');
-        const doc = await drivePost<DrivePath>(token, ctx.alice.user.id, mountId, `folder/${root.id}/create/doc`, {
+        const doc = await drivePost<DrivePath>(token, ctx.alice.user.id, mountId, `folder/${rootId}/create/doc`, {
             fileName: 'assign-watcher',
         });
         await drivePut(token, ctx.alice.user.id, mountId, `path/${doc.id}/acl`, {
@@ -323,19 +335,31 @@ describe('Comment assignee', () => {
         expect((await notificationsFor(ctx.bob.user.id)).some((n) => n.tag === tag)).toBe(false);
     });
 
-    test("a status change on the owner's drive tells the document's open tabs", async () => {
+    test("a status change on the owner's drive tells the open tabs of the owner and of every member", async () => {
         const home = await getHome(ctx.alice.user.id);
+        const memberHome = await getHome(ctx.bob.user.id);
         const heard: SSEvent[] = [];
+        const memberHeard: SSEvent[] = [];
         const listener = (event: SSEvent) => heard.push(event);
+        const memberListener = (event: SSEvent) => memberHeard.push(event);
+        const indexUpdates = (events: SSEvent[]) =>
+            events.filter((event) => event.type === SSEventType.CHAT_COMMENT_INDEX_UPDATED).length;
         home.subscribeSSE(listener);
+        memberHome.subscribeSSE(memberListener);
         try {
             await home.drive.setCommentStatus(mountId, docId, chatName, 'resolved', home.user);
             await home.drive.setCommentStatus(mountId, docId, chatName, 'open', home.user);
-            await Bun.sleep(50);
+            // A member hears last, once the readers are resolved, so the owner's count is final by then.
+            await eventually(
+                async () => (indexUpdates(memberHeard) === 2 ? true : undefined),
+                "the member's two comment index updates",
+            );
         } finally {
             home.unsubscribeSSE(listener);
+            memberHome.unsubscribeSSE(memberListener);
         }
-        expect(heard.filter((event) => event.type === SSEventType.CHAT_COMMENT_INDEX_UPDATED).length).toBe(2);
+        expect(indexUpdates(heard)).toBe(2);
+        expect(indexUpdates(memberHeard)).toBe(2);
     });
 
     test('the owner writing to a path that does not exist gets a 404, with no write check in the way', async () => {
@@ -507,7 +531,17 @@ describe('Assignment email', () => {
         ctx = await getTestContext();
         const { data: mounts } = await ctx.alice.api.drive({ ownerId: ctx.alice.user.id }).mounts.get();
         mountId = findOrFail(mounts ?? [], () => true).id;
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        const top = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        // A folder of this run's own, so a rerun's documents do not meet the names of the last run's.
+        const root = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${top.id}`,
+            {
+                folderName: `run-${crypto.randomUUID()}`,
+            },
+        );
         rootId = root.id;
         guest = await createTestGuest('Assign Guest');
         otherGuest = await createTestGuest('Other Guest');

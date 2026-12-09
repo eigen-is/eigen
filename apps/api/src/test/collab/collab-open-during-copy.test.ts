@@ -27,7 +27,7 @@ describe('opening a document copy before its data.db lands', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/doc`,
-            { fileName: 'copy-source' },
+            { fileName: `copy-source-${crypto.randomUUID()}` },
         );
         const collab = await home.drive.getCollabDocument(mountId, source.id);
         collab.doc.getMap('state').set('marker', 'copied');

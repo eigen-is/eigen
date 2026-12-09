@@ -49,7 +49,17 @@ describe('Comment search', () => {
         ctx = await getTestContext();
         mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        const top = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        // A folder of this run's own, so a rerun's documents do not meet the names of the last run's.
+        const root = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${top.id}`,
+            {
+                folderName: `run-${crypto.randomUUID()}`,
+            },
+        );
         const doc = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -73,7 +83,7 @@ describe('Comment search', () => {
     test('finds a thread by a word in its body', async () => {
         const res = await commentSearch(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'pineapple');
         const matches = await assertJson<DocCommentMatch[]>(res);
-        expect(matches.length).toBeGreaterThanOrEqual(1);
+        expect(matches.map((m) => m.id)).toEqual(['thread-pineapple.eigenchat']);
         const hit = findOrFail(matches, (m: DocCommentMatch) => m.id === 'thread-pineapple.eigenchat');
         expect(hit.label.toLowerCase()).toContain('pineapple');
         // Who spoke last, by reference.
@@ -177,7 +187,11 @@ describe('Comment search', () => {
     });
 
     test('an emote names its sender and target by name, and never by a member’s address', async () => {
-        const dana = await createTestUser('dana@test.eigen.is', 'testpassword123', 'Dana Quillfeather');
+        const dana = await createTestUser(
+            `dana-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Dana Quillfeather',
+        );
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: dana.email, read: true, write: true }],
         });

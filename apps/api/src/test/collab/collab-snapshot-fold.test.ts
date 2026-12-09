@@ -28,7 +28,7 @@ describe('a collab document folds its updates into one snapshot', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/doc`,
-            { fileName: 'snapshot-fold' },
+            { fileName: `snapshot-fold-${crypto.randomUUID()}` },
         );
         const collab = await home.drive.getCollabDocument(mountId, created.id);
         try {

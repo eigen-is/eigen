@@ -17,8 +17,18 @@ import { modelAfter, modelOf } from '../../../../../packages/sheet/src/test/engi
 import { compactBook, readBook, replaceBook } from '../../lib/document/sheets';
 import { TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 
-// The gate runs it with 2,000.
-const SEEDS = Number(process.env['FOLD_LAW_SEEDS'] ?? 300);
+// All 300 seeds take about 13 s, so a run by hand draws 60 and CI the next 60 on each run, five runs covering what
+// EIGEN_SLOW_TESTS draws at once. The gate runs it with FOLD_LAW_SEEDS=2000.
+const ALL_SEEDS = Number(process.env['FOLD_LAW_SEEDS'] ?? 300);
+const SLICE = 60;
+const ciFirst = 1 + ((Number(process.env['GITHUB_RUN_NUMBER'] ?? 0) * SLICE) % ALL_SEEDS);
+const [FIRST_SEED, LAST_SEED] =
+    process.env['EIGEN_SLOW_TESTS'] || process.env['FOLD_LAW_SEEDS']
+        ? [1, ALL_SEEDS]
+        : process.env['CI']
+          ? [ciFirst, ciFirst + SLICE - 1]
+          : [1, SLICE];
+const SEEDS = LAST_SEED - FIRST_SEED + 1;
 
 // The time a fold's job is killed at, as the runner gives it to the child.
 const jobDeadline = () => Date.now() + TRANSFORM_LIMITS.compact.deadlineMs;
@@ -340,7 +350,7 @@ describe('compactBook', () => {
 describe('the fold law', () => {
     test(`a fold of any prefix of a random log, then the rest, is the whole log (${SEEDS} seeds)`, () => {
         const drew = { refused: 0, forged: 0, landed: 0, folds: 0 };
-        for (let seed = 1; seed <= SEEDS; seed += 1) {
+        for (let seed = FIRST_SEED; seed <= LAST_SEED; seed += 1) {
             const random = randomOf(seed);
             const content = randomBookContent(random);
             const snapshot = encodeBook(content);
@@ -369,7 +379,7 @@ describe('the fold law', () => {
         expect(drew.forged).toBeGreaterThan(SEEDS / 2);
         expect(drew.landed).toBeGreaterThan(SEEDS * 3);
         expect(drew.folds).toBeGreaterThan(SEEDS * 6);
-    }, 600_000);
+    });
 
     test('a fold of a state no book loads from writes nothing, whatever the log', () => {
         for (let seed = 1; seed <= 40; seed += 1) {

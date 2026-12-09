@@ -54,7 +54,7 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
             ctx.alice.user.id,
             aliceMountId,
             `folder/${root.id}/create/doc`,
-            { fileName: 'Awareness Limits Doc' },
+            { fileName: `Awareness Limits Doc ${crypto.randomUUID()}` },
         );
         docId = doc.id;
     });

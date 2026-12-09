@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import type { ChatMessage, CommentEntry, DrivePath } from '@workspace/lib/types';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
 import type { FileEvent } from '@workspace/lib/types/file-history';
@@ -47,19 +47,31 @@ describe('Comment Index', () => {
     let mountId: string;
     let docId: string;
     let chatFolderId: string;
+    let rootId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        const top = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        // A folder of this run's own, so a rerun's documents do not meet the names of the last run's.
+        const root = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${top.id}`,
+            {
+                folderName: `run-${crypto.randomUUID()}`,
+            },
+        );
+        rootId = root.id;
 
         // Create a doc — CollabDocument.create() creates comments.db + chat/ folder
         const doc = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${root.id}/create/doc`,
+            `folder/${rootId}/create/doc`,
             {
                 fileName: 'comment-test-doc',
             },
@@ -178,22 +190,29 @@ describe('Comment Index', () => {
         }
 
         test('resolve sets status and resolvedBy', async () => {
-            const res = await collabPatch(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                docId,
-                `comments/${chatName}/status`,
-                { status: 'resolved', title: 'Fix header' },
-            );
-            expect(res.status).toBe(200);
+            // The row stores whole seconds, so the clock is held on one to compare the stamp exactly.
+            const at = new Date(Math.ceil(Date.now() / 1000) * 1000);
+            setSystemTime(at);
+            try {
+                const res = await collabPatch(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    mountId,
+                    docId,
+                    `comments/${chatName}/status`,
+                    { status: 'resolved', title: 'Fix header' },
+                );
+                expect(res.status).toBe(200);
+            } finally {
+                setSystemTime();
+            }
 
             const listRes = await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'comments');
             const comments = await assertJson<CommentEntry[]>(listRes);
             const resolved = findOrFail(comments, (c: CommentEntry) => c.chatName === chatName);
             expect(resolved.status).toBe('resolved');
             expect(resolved.resolvedBy).toBe(testRef(ctx.alice.user.id));
-            expect(resolved.resolvedAt).toBeTruthy();
+            expect(resolved.resolvedAt).toEqual(at);
             expect(resolved.title).toBe('Fix header');
 
             const event = findOrFail(await statusEvents('resolved'), (e: FileEvent) => {
@@ -236,12 +255,11 @@ describe('Comment Index', () => {
         let editChatId: string;
 
         beforeAll(async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${rootId}/create/doc`,
                 { fileName: 'edit-delete-doc' },
             );
             editDocId = doc.id;
@@ -362,12 +380,11 @@ describe('Comment Index', () => {
         let doc2Id: string;
 
         beforeAll(async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc2 = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${rootId}/create/doc`,
                 { fileName: 'multi-comment-doc' },
             );
             doc2Id = doc2.id;
@@ -417,12 +434,11 @@ describe('Comment Index', () => {
         let doc3Id: string;
 
         beforeAll(async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc3 = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${rootId}/create/doc`,
                 { fileName: 'whisper-doc' },
             );
             doc3Id = doc3.id;
@@ -475,14 +491,12 @@ describe('Comment Index', () => {
 
     describe('standalone chat is not indexed', () => {
         test('standalone chat messages do not affect any comment index', async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-
             // Create standalone chat (not inside a doc)
             const chat = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/chat`,
+                `folder/${rootId}/create/chat`,
                 { fileName: 'standalone-chat' },
             );
 
@@ -503,7 +517,7 @@ describe('Comment Index', () => {
                 `/chat/${ctx.alice.user.id}/${mountId}/${chat.id}/messages`,
             );
             const msgs = await assertJson<ChatMessage[]>(messages);
-            expect(msgs.length).toBeGreaterThanOrEqual(1);
+            expect(msgs.map((message) => message.content)).toEqual(['standalone message']);
         });
     });
 
@@ -511,12 +525,11 @@ describe('Comment Index', () => {
         let permDocId: string;
 
         beforeAll(async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${rootId}/create/doc`,
                 { fileName: 'perm-doc' },
             );
             permDocId = doc.id;
@@ -570,7 +583,8 @@ describe('Comment Index', () => {
                 permDocId,
                 'comments',
             );
-            expect(res.status).toBe(200);
+            const comments = await assertJson<CommentEntry[]>(res);
+            expect(comments.map((comment) => comment.chatName)).toEqual(['perm-chat.eigenchat']);
         });
 
         test('reader cannot resolve comments', async () => {
@@ -617,12 +631,11 @@ describe('Comment Index', () => {
 
     describe('comments.db created with collab document', () => {
         test('new doc has comments.db in folder contents', async () => {
-            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
             const doc = await drivePost<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${root.id}/create/doc`,
+                `folder/${rootId}/create/doc`,
                 { fileName: 'check-comments-db' },
             );
 
@@ -632,8 +645,7 @@ describe('Comment Index', () => {
                 mountId,
                 `folder/${doc.id}`,
             );
-            const commentsDb = contents.find((p: DrivePath) => p.name === 'comments.db');
-            expect(commentsDb).toBeTruthy();
+            expect(contents.map((p: DrivePath) => p.name)).toContain('comments.db');
         });
     });
 });

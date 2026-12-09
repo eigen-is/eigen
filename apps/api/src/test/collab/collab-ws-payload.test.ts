@@ -1,12 +1,11 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { connect } from 'node:net';
 import { constants, inflateRawSync } from 'node:zlib';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
-import type { TestContext } from '../setup';
-import { getTestContext } from '../setup';
+import { app } from '../setup';
 
 // Regression net for collab/Yjs audit finding #5 (deep-dive doc removed — see git history): app.ts
 // must keep an explicit maxPayloadLength on the root websocket config — Bun's
@@ -32,7 +31,7 @@ const MESSAGE_SYNC = 0;
 // JSON inside state.snapshot.
 function sheetFlushFrame(jsonBytes: number): Uint8Array<ArrayBuffer> {
     const doc = new Y.Doc();
-    let update: Uint8Array | undefined;
+    let update: Uint8Array = new Uint8Array();
     doc.on('update', (u: Uint8Array) => {
         update = u;
     });
@@ -42,7 +41,7 @@ function sheetFlushFrame(jsonBytes: number): Uint8Array<ArrayBuffer> {
     doc.destroy();
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, MESSAGE_SYNC);
-    syncProtocol.writeUpdate(encoder, update!);
+    syncProtocol.writeUpdate(encoder, update);
     const encoded = encoding.toUint8Array(encoder);
     // Re-back on a plain ArrayBuffer: WebSocket.send wants BufferSource.
     const frame = new Uint8Array(encoded.byteLength);
@@ -82,21 +81,14 @@ async function throughWebSocket(
     const closeCode = await new Promise<number | null>((resolve) => {
         const ws = new WebSocket(`ws://localhost:${server.port}`);
         ws.binaryType = 'arraybuffer';
-        const timer = setTimeout(() => {
-            try {
-                ws.close();
-            } catch {}
-            resolve(null);
-        }, 20_000);
         ws.onopen = () => {
             if (direction === 'c2s') ws.send(frame);
         };
         ws.onmessage = (ev) => {
-            if (direction === 's2c') delivered = (ev.data as ArrayBuffer).byteLength;
+            if (direction === 's2c' && ev.data instanceof ArrayBuffer) delivered = ev.data.byteLength;
             ws.close(1000, 'done');
         };
         ws.onclose = (ev) => {
-            clearTimeout(timer);
             resolve(ev.code);
         };
     });
@@ -106,26 +98,21 @@ async function throughWebSocket(
 }
 
 describe('Collab WS payload limits (audit finding #5)', () => {
-    let appWsOptions: Record<string, unknown>;
-
-    beforeAll(async () => {
-        const ctx: TestContext = await getTestContext();
-        // The seam Elysia hands to Bun.serve — only root-instance config counts.
-        appWsOptions = (ctx.app.config as { websocket?: Record<string, unknown> }).websocket ?? {};
-    });
+    // The seam Elysia hands to Bun.serve — only root-instance config counts.
+    const appWsOptions: Record<string, unknown> = { ...app.config.websocket };
 
     test('a mid-size sheet flush frame (4 MB) is delivered under the app websocket config', async () => {
         const frame = sheetFlushFrame(4 * 1024 * 1024);
         const result = await throughWebSocket(appWsOptions, frame, 'c2s');
         expect(result.delivered).toBe(frame.byteLength);
         expect(result.closeCode).toBe(1000);
-    }, 30_000);
+    });
 
     test('the initial-sync direction (server→client whole state) is not payload-limited', async () => {
         const frame = sheetFlushFrame(20 * 1024 * 1024);
         const result = await throughWebSocket(appWsOptions, frame, 's2c');
         expect(result.delivered).toBe(frame.byteLength);
-    }, 30_000);
+    });
 
     // The finding itself: a ~150k-cell sheet's whole-workbook frame (>16 MB)
     // must survive the app websocket config. Under Bun's 16 MB default this
@@ -137,7 +124,7 @@ describe('Collab WS payload limits (audit finding #5)', () => {
         const result = await throughWebSocket(appWsOptions, frame, 'c2s');
         expect(result.delivered).toBe(frame.byteLength);
         expect(result.closeCode).toBe(1000);
-    }, 30_000);
+    });
 });
 
 // The first frame the server sends, read raw off a socket that offers permessage-deflate the way Safari does.
@@ -174,8 +161,7 @@ describe('Collab WS deflate output', () => {
     // deflated whole (a state vector past ~170 clients) would never load there. Bun's shared compressor
     // (`perMessageDeflate: true`) stopped doing this in 1.4.4; this fails on an older Bun.
     test('a deflated frame leaves the deflate stream open', async () => {
-        const ctx: TestContext = await getTestContext();
-        const appWsOptions = (ctx.app.config as { websocket?: Record<string, unknown> }).websocket ?? {};
+        const appWsOptions: Record<string, unknown> = { ...app.config.websocket };
         const frame = sheetFlushFrame(2048);
         const server = Bun.serve({
             port: 0,
