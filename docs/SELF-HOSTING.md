@@ -61,7 +61,7 @@ The help center at eigen.is follows `main`, which moves only for a release, so i
 | `stop` | Stops Eigen. When a server backup or its upload to the backup bucket is running, it waits for that to end first |
 | `logs [service]` | Follows the logs of every service, or of one |
 | `reset-password` | Sets a new password for an account and signs it out everywhere |
-| `reset-2fa` | Turns off 2FA for an account that lost its authenticator and recovery codes, the owner's included ([SERVER-SETTINGS.md § Removing 2FA keeps the sessions and forgets the trusted devices](SERVER-SETTINGS.md#removing-2fa-keeps-the-sessions-and-forgets-the-trusted-devices)) |
+| `reset-2fa` | Turns off 2FA for an account that lost its authenticator and recovery codes, the owner's included ([SERVER-SETTINGS.md § Removing 2FA keeps the sessions and the app passwords](SERVER-SETTINGS.md#removing-2fa-keeps-the-sessions-and-the-app-passwords)) |
 
 One command that changes Eigen runs at a time, under `.eigen/lock`. `backup` takes no lock: it changes nothing and runs inside the API. Each step writes its output to `.eigen/last-step.log`, which a failure points at; the launcher makes it anew for each step, readable by you alone. What the backup and restore do, and why, is in [BACKUP.md](BACKUP.md).
 
