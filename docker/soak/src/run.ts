@@ -1,7 +1,8 @@
 // The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address has its own
 // rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each domain's seed,
-// a worker loop per user beside the chaos and the health probe until the deadline, then the final restart, each
-// domain's final check, the sweep and the summary. `final` repeats only the final part on a kept stack.
+// a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the deadline, then
+// the final restart, each domain's final check, the sweep and the summary. `final` repeats only the final part on a
+// kept stack.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import { apiStarts, chaos, chaosEvent, pendingUploads, readWindows, waitHealthy 
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
+import { backups, MAX_UPLOAD_MB, makeHeavy } from './heavy';
 import type { Client, Domain, Problem, Run, Stack, User } from './lib';
 import {
     hex,
@@ -44,6 +46,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     const stack = readStack(join(dir, 'stack.env'));
     const knobs = readKnobs();
     if (knobs.users < 2 || knobs.users > MAX_USERS) throw new Error(`USERS=${knobs.users}: between 2 and ${MAX_USERS}`);
+    if (knobs.heavyBigMB > MAX_UPLOAD_MB) throw new Error(`HEAVY_BIG_MB=${knobs.heavyBigMB}: at most ${MAX_UPLOAD_MB}`);
     const spec = (name: string, ip: string) => ({ dir, stack, name, ip, ratePerMin: knobs.userRate });
     const admin = await signIn(spec('admin', ipOf('admin')), stack.adminEmail, stack.adminPassword);
 
@@ -58,7 +61,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
             quotas: {
                 homeDataMaxMB: 200_000,
                 defaultMountMaxSizeMB: 100_000,
-                maxUploadSizeMB: 1023,
+                maxUploadSizeMB: MAX_UPLOAD_MB,
                 trashRetentionDays: 0,
             },
         });
@@ -78,7 +81,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
         accounts.outsider.password,
     );
     const run: Run = { dir, stack, knobs, admin, outsider, users, windows: finalOnly ? readWindows({ dir }) : [] };
-    const domains = DOMAINS.map((make) => make(run));
+    const domains = [...DOMAINS, ...(knobs.heavy ? [makeHeavy] : [])].map((make) => make(run));
 
     if (!finalOnly) {
         for (const domain of domains) {
@@ -136,6 +139,7 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     if (weighted.every((w) => w.weight === 0)) throw new Error('every W_<NAME> is 0, so no user has work');
     const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: { dir: run.dir, stack: run.stack } });
     const chaosDone = chaos(run, deadline);
+    const backupsDone = run.knobs.heavy ? backups(run) : undefined;
     const saver = setInterval(() => {
         for (const domain of domains) domain.save();
     }, SAVE_EVERY_MS);
@@ -156,9 +160,10 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
             }
         }),
     );
-    say('the workers are done; waiting for chaos to end');
+    say('the workers are done; waiting for chaos and the backups to end');
     clearInterval(saver);
     await chaosDone;
+    await backupsDone;
     await probe.terminate();
 }
 

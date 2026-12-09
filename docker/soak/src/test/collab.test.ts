@@ -127,6 +127,7 @@ const stack: Stack = {
     minio: '',
     postfix: '',
     dovecot: '',
+    imapsPort: 0,
     adminEmail: '',
     adminPassword: '',
     s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '', region: '' },

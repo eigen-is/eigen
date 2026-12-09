@@ -291,6 +291,10 @@ export function report(dir: string): Verdict {
         }
     }
 
+    const heavy = ops.filter((row) => row.domain === 'heavy');
+    if (heavy.length > 0) add('\nHEAVY seed and backup times');
+    for (const row of heavy) add(`  u${row.user} ${row.op}: ${row.n} in ${Math.round(row.ms / 1000)} s, ${row.cls}`);
+
     add('\nCHAOS');
     const count = (event: string) => chaos.filter((row) => row.event === event).length;
     const drains = chaos.filter((row) => row.event === 'drained').map((row) => row.ms ?? 0);

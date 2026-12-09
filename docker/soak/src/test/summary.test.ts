@@ -43,13 +43,22 @@ test('clean logs pass', () => {
 });
 
 test('each failure class of an op fails the run, named and counted', () => {
-    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET'] as const) {
+    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const) {
         const logs = clean();
         logs.ops.push(op(cls, 500), op(cls, 500));
         const v = verdict(logs);
         expect(v.pass).toBe(false);
         expect(v.reasons).toEqual([`2 ${cls}`]);
     }
+});
+
+test('a backup that failed or did not verify fails the run; one a restart cut short is chaos', () => {
+    const logs = clean();
+    const backup = (cls: OpRow['cls']): OpRow => ({ ...op(cls), domain: 'heavy', op: 'verify', ms: 90_000 });
+    logs.ops.push(backup('ok'), backup('chaos'));
+    expect(verdict(logs).tolerated).toEqual({ chaos: 1 });
+    logs.ops.push(backup('FAIL_BACKUP'));
+    expect(verdict(logs).reasons).toEqual(['1 FAIL_BACKUP']);
 });
 
 test('a drain that timed out and a chaos act that failed fail the run', () => {
@@ -117,11 +126,12 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
             { what: 'uncertain', detail: 'u0 file' },
             { what: 'uncertain', detail: 'u1 file' },
             { what: 'RELAY_LOST', detail: 'u2 copy of evt-u0-1 missing' },
+            { what: 'DOVECOT_TWO_FOLDERS', detail: 'u1 soak-u1-9 in two folders: INBOX, Archive' },
         ],
     };
     const v = verdict(logs);
     expect(v.pass).toBe(true);
-    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2, RELAY_LOST: 1 });
+    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2, RELAY_LOST: 1, DOVECOT_TWO_FOLDERS: 1 });
 });
 
 test('the largest /health gap is reported outside restart and kill windows, never a FAIL', () => {
