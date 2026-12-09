@@ -174,7 +174,7 @@ test('a trend takes start, end and peak from every sample and the medians from t
         start: 100,
         end: 36,
         peak: 100,
-        middle: 21,
+        first: 12,
         last: 31,
         lastLow: 30,
         rising: true,
@@ -189,20 +189,26 @@ test('a flat memory passes, and its trend is reported', () => {
     logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: (400 + (i % 3)) * MB, fds: 80 })));
     const v = verdict(logs);
     expect(v.reasons).toEqual([]);
-    expect(v.health.find((s) => s.name === 'API RSS')?.trend.middle).toBe(401 * MB);
+    expect(v.health.find((s) => s.name === 'API RSS')?.trend.first).toBe(401 * MB);
 });
 
-test('memory or fds whose last third is over 1.5 times the middle and still rising fail the run', () => {
+test('memory or fds whose last third is over 1.5 times the first and still rising fail the run', () => {
     const logs = clean();
     const climb = (i: number) => (i < 20 ? 400 : 400 + (i - 19) * 40);
     logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: climb(i) * MB, fds: climb(i) })));
     expect(verdict(logs).reasons).toEqual([
-        'API RSS grew 1.65 times from the middle third to the last and still rises',
-        'API open fds grew 1.65 times from the middle third to the last and still rises',
+        'API RSS grew 1.65 times from the first third to the last and still rises',
+        'API open fds grew 1.65 times from the first third to the last and still rises',
     ]);
     const levelled = (i: number) => (i < 20 ? 400 : 800);
     logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: levelled(i) * MB })));
     expect(verdict(logs).reasons).toEqual([]);
+});
+
+test('a steady leak from the start fails, though no third is far over the one before it', () => {
+    const logs = clean();
+    logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: (10 + 10 * i) * MB })));
+    expect(verdict(logs).reasons).toEqual(['API RSS grew 2.52 times from the first third to the last and still rises']);
 });
 
 test('a WAL over the bar after the warm-up fails, one that shrinks once passes', () => {

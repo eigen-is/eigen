@@ -62,7 +62,7 @@ export type Trend = {
     start: number;
     end: number;
     peak: number;
-    middle: number;
+    first: number;
     last: number;
     // The last third's smallest sample.
     lastLow: number;
@@ -79,7 +79,7 @@ export type Verdict = {
     health: SeriesTrend[];
 };
 
-// Provisional bars, which the 2-hour, 20-user baseline run sets.
+// The bars the 2-hour, 20-user baseline run checks.
 export const GROWTH_BAR = 1.5;
 export const WAL_BAR_BYTES = 64 * 2 ** 20;
 
@@ -115,7 +115,7 @@ export function trend(series: readonly { t: number; v: number }[], warmEnd: numb
         start: all[0],
         end: all[all.length - 1],
         peak: Math.max(...all),
-        middle: median(after.slice(Math.floor(after.length / 3), Math.floor((2 * after.length) / 3))),
+        first: median(after.slice(0, Math.floor(after.length / 3))),
         last: median(lastThird),
         lastLow: Math.min(...lastThird),
         rising: half > 0 && median(lastThird.slice(-half)) > median(lastThird.slice(0, half)),
@@ -144,9 +144,9 @@ function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
         const t = trend(series, warmEnd);
         if (!t) continue;
         out.push({ name, bytes: bytes ?? false, trend: t });
-        if (rule === 'grows' && t.last > GROWTH_BAR * t.middle && t.rising)
+        if (rule === 'grows' && t.last > GROWTH_BAR * t.first && t.rising)
             reasons.push(
-                `${name} grew ${(t.last / t.middle).toFixed(2)} times from the middle third to the last and still rises`,
+                `${name} grew ${(t.last / t.first).toFixed(2)} times from the first third to the last and still rises`,
             );
         if (rule === 'queue' && t.lastLow > 0) reasons.push(`${name} held rows in every sample of the last third`);
     }
@@ -320,14 +320,14 @@ export function report(dir: string): Verdict {
     }
     if (v.health.length > 0) {
         add(
-            `  after a ${Math.round(logs.warmupShare * 100)}% warm-up: start → end (peak); middle-third → last-third median, their ratio`,
+            `  after a ${Math.round(logs.warmupShare * 100)}% warm-up: start → end (peak); first-third → last-third median, their ratio`,
         );
     }
     for (const { name, bytes, trend: t } of v.health) {
         const show = (n: number) => (bytes ? `${Math.round(n / 2 ** 20)} MB` : String(n));
-        const ratio = t.middle > 0 ? `${(t.last / t.middle).toFixed(2)}×` : '-';
+        const ratio = t.first > 0 ? `${(t.last / t.first).toFixed(2)}×` : '-';
         add(
-            `  ${name.padEnd(16)} ${show(t.start)} → ${show(t.end)} (peak ${show(t.peak)}); ${show(t.middle)} → ${show(t.last)}, ${ratio}${t.rising ? ', still rising' : ''}`,
+            `  ${name.padEnd(16)} ${show(t.start)} → ${show(t.end)} (peak ${show(t.peak)}); ${show(t.first)} → ${show(t.last)}, ${ratio}${t.rising ? ', still rising' : ''}`,
         );
     }
     let largest = { wal: '', bytes: 0 };
