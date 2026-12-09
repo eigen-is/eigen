@@ -113,6 +113,7 @@ test('the domain step stays in sight while it loads and says so when its read fa
     step = undefined;
     const loading = await renderDetail();
     expect(loading.textContent).toContain('Verify the domain');
+    expect(loading.textContent).not.toContain('Could not load');
     await unmount();
     stepFailed = true;
     const failed = await renderDetail();

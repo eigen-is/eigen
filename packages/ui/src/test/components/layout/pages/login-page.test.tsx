@@ -1,7 +1,7 @@
-// The sign-in page keeps the page rules on its three forms: username and password, a guest's email, and the code the
-// guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal reads under the
-// field it is about rather than in a banner while a rate limit, a server error or no connection is a toast, and each
-// form still sends exactly what it sent before.
+// The sign-in page keeps the page rules on its four forms: username and password, an SSO work email, a guest's email
+// and the code the guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal
+// reads under its field while a rate limit, a server error or no connection is a toast, a failed SSO sign-in's fixed
+// words show above the form until the next try, and each form still sends exactly what it sent before.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';

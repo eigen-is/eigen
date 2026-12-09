@@ -5,7 +5,7 @@
 
 import { useCheckSsoDnsRecord, useRemoveSsoProvider, useSsoDnsStep } from '@workspace/lib/settings';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
-import type { SsoProvider } from '@workspace/lib/types/sso';
+import type { SsoDnsStep, SsoProvider } from '@workspace/lib/types/sso';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
@@ -98,59 +98,50 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
 
 function DnsStepSection({ provider }: { provider: SsoProvider }) {
     const { data: step, isError } = useSsoDnsStep(provider);
-    const check = useCheckSsoDnsRecord(provider.providerId);
-    const [confirming, setConfirming] = useState(false);
-
-    if (!step) {
-        return (
-            <>
-                <Separator />
-                <DetailSection label="Verify the domain">
-                    {isError ? (
-                        <ErrorState message={`Could not load the DNS record for ${provider.domain}.`} />
-                    ) : (
-                        <LoadingState />
-                    )}
-                </DetailSection>
-            </>
-        );
-    }
-
-    const guests = step.guests;
+    let body = <LoadingState />;
+    if (step) body = <DnsStep provider={provider} step={step} />;
+    else if (isError) body = <ErrorState message={`Could not load the DNS record for ${provider.domain}.`} />;
 
     return (
         <>
             <Separator />
-            <DetailSection label="Verify the domain">
-                <div className="space-y-4">
-                    {step.record && (
-                        <>
-                            <p className="text-muted-foreground">
-                                Add this TXT record to the DNS of {provider.domain}. Until it is checked, nobody signs
-                                in through this provider.
-                            </p>
-                            <CopyInput label="Name" value={step.record.name} />
-                            <CopyInput label="Value" value={step.record.value} />
-                        </>
-                    )}
-                    {guests.length > 0 && (
-                        <>
-                            <p className="text-muted-foreground">
-                                These guests have addresses on {provider.domain}. Once the domain is verified, those
-                                addresses belong to members, so the check deletes these guests.
-                            </p>
-                            <GuestList guests={guests} />
-                        </>
-                    )}
-                    <Button
-                        size="sm"
-                        pending={check.isPending}
-                        onClick={() => (guests.length > 0 ? setConfirming(true) : check.mutate())}
-                    >
-                        Check record
-                    </Button>
-                </div>
-            </DetailSection>
+            <DetailSection label="Verify the domain">{body}</DetailSection>
+        </>
+    );
+}
+
+function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider; step: SsoDnsStep }) {
+    const check = useCheckSsoDnsRecord(provider.providerId);
+    const [confirming, setConfirming] = useState(false);
+
+    return (
+        <div className="space-y-4">
+            {record && (
+                <>
+                    <p className="text-muted-foreground">
+                        Add this TXT record to the DNS of {provider.domain}. Until it is checked, nobody signs in
+                        through this provider.
+                    </p>
+                    <CopyInput label="Name" value={record.name} />
+                    <CopyInput label="Value" value={record.value} />
+                </>
+            )}
+            {guests.length > 0 && (
+                <>
+                    <p className="text-muted-foreground">
+                        These guests have addresses on {provider.domain}. Once the domain is verified, those addresses
+                        belong to members, so the check deletes these guests.
+                    </p>
+                    <GuestList guests={guests} />
+                </>
+            )}
+            <Button
+                size="sm"
+                pending={check.isPending}
+                onClick={() => (guests.length > 0 ? setConfirming(true) : check.mutate())}
+            >
+                Check record
+            </Button>
             <ConfirmDialog
                 open={confirming}
                 onOpenChange={setConfirming}
@@ -159,7 +150,7 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
                     <>
                         Check the record and delete{' '}
                         {guests.length === 1 ? 'this guest' : `these ${guests.length} guests`},{' '}
-                        <strong>{new Intl.ListFormat('en').format(guests.map((g) => g.name))}</strong>?
+                        <strong>{new Intl.ListFormat('en').format(guests.map((guest) => guest.name))}</strong>?
                     </>
                 }
                 confirmText="Delete"
@@ -168,17 +159,17 @@ function DnsStepSection({ provider }: { provider: SsoProvider }) {
                     await check.mutateAsync();
                 }}
             />
-        </>
+        </div>
     );
 }
 
 function GuestList({ guests }: { guests: readonly AdminUserRow[] }) {
     return (
         <ul className="space-y-1">
-            {guests.map((g) => (
-                <li key={g.id} className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate">{g.name}</span>
-                    <span className="truncate text-muted-foreground">{g.email}</span>
+            {guests.map((guest) => (
+                <li key={guest.id} className="flex min-w-0 items-baseline gap-2">
+                    <span className="truncate">{guest.name}</span>
+                    <span className="truncate text-muted-foreground">{guest.email}</span>
                 </li>
             ))}
         </ul>
