@@ -1,11 +1,12 @@
 // The users list sorts by name until a header is clicked: a text column then sorts A to Z, a size or date
 // column largest or newest first, and a second click flips it. A search matches a name or an email. An
 // account outside the organization says so, and an empty list says whether the search or the server
-// left it empty. Only a member of the organization joins the selection. A member who signs in with SSO or may do so has a badge beside the role. The toolbar offers Allow SSO
-// for everyone only while a member may be allowed, and it asks first, naming how many and what to do with an account
-// that may not be its member's, then allows exactly those. The 2FA column shows a check for on, a dash for off and
-// SSO for an account without a password, says in its tooltip that it covers password sign-in, sorts those without
-// 2FA first, and the guests page leaves it out.
+// left it empty, naming guests on the guests page. Only a member of the organization joins the selection. A member who
+// signs in with SSO has a badge beside the role. The toolbar offers Allow SSO for everyone only while a member may be
+// allowed, and it asks first, naming how many and what to do with an account that may not be its member's, then allows
+// exactly those. The 2FA column shows a check for on, a dash for off and SSO for an account without a password, while a
+// screen reader, which reads the whole row as one button, hears it in words. Its tooltip says it covers password
+// sign-in, it sorts those without 2FA first, and the guests page leaves it out.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -130,6 +131,10 @@ test('an empty list says whether the search or the server left it empty', async 
     expect((await renderTable({ users: [] })).textContent).toContain('No users found');
     await unmount();
     expect((await renderTable({ users: [], guests: true })).textContent).toContain('No guest users');
+    await unmount();
+    expect((await renderTable({ searchQuery: 'nobody', guests: true })).textContent).toContain(
+        'No guests match your search.',
+    );
 });
 
 test('only a member who signs in with SSO has a badge beside the role', async () => {
@@ -146,12 +151,16 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
     expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
 });
 
-// Each row's 2FA cell, the third: a check, or its text.
+// Each row's 2FA cell, the third, as the eye sees it (a check, or its text) and as a screen reader hears it.
 const twoFactorCells = (container: HTMLElement) =>
     [...container.querySelectorAll('button.eigen-list-item')].map((row) => {
-        const cell = row.children[2];
-        return cell?.querySelector('svg') ? 'check' : cell?.textContent;
+        const shown = row.children[2]?.querySelector('[aria-hidden="true"]');
+        return shown?.tagName.toLowerCase() === 'svg' ? 'check' : shown?.textContent;
     });
+const twoFactorSpoken = (container: HTMLElement) =>
+    [...container.querySelectorAll('button.eigen-list-item')].map(
+        (row) => row.children[2]?.querySelector('.sr-only')?.textContent,
+    );
 const twoFactorHeader = (container: HTMLElement) =>
     [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === '2FA');
 const withTwoFactor = [grace, { ...ada, twoFactor: 'on' as const }, { ...linus, twoFactor: 'sso' as const }];
@@ -159,6 +168,11 @@ const withTwoFactor = [grace, { ...ada, twoFactor: 'on' as const }, { ...linus, 
 test('2FA shows a check for on, a dash for off, and SSO for an account without a password', async () => {
     const table = await renderTable({ users: withTwoFactor });
     expect(twoFactorCells(table)).toEqual(['check', '—', 'SSO']);
+});
+
+test('a screen reader hears the 2FA cell in words', async () => {
+    const table = await renderTable({ users: withTwoFactor });
+    expect(twoFactorSpoken(table)).toEqual(['2FA on', '2FA off', '2FA through SSO']);
 });
 
 test('the 2FA header says it covers password sign-in', async () => {

@@ -245,10 +245,13 @@ test('a password reset reads the users list again however it ends, since it ends
 test("Remove 2FA removes exactly this user's and reads the users list again however it ends", async () => {
     const done = await mutate(useRemoveTwoFactor, 'u1');
     expect(authCalls).toEqual([['two-factor', { userId: 'u1' }]]);
-    twoFactorReply = refusal(403, "Only the owner can remove the owner's 2FA");
+    twoFactorReply = refusal(
+        400,
+        "The owner's 2FA comes off only in Space with the owner's password, or on the server with ./eigen reset-2fa",
+    );
     const failed = await mutate(useRemoveTwoFactor, 'u1');
     twoFactorReply = OK;
-    expect(failed.failure).toMatchObject({ status: 403 });
+    expect(failed.failure).toMatchObject({ status: 400 });
     expect(wasToasted(failed.failure)).toBe(true);
     for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
