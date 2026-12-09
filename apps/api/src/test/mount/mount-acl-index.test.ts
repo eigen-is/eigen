@@ -1,7 +1,7 @@
-import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
+import { SQLiteBunSession } from 'drizzle-orm/bun-sqlite';
 import { openLocalDatabase } from '../../lib/core/managed-database';
 import { getHome } from '../../lib/home';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
@@ -16,11 +16,11 @@ describe('the shared rows of a mount', () => {
     test('the read of the shared rows goes through the partial index', async () => {
         const user = await createTestUser('acl-index@test.eigen.is', 'testpassword123', 'Acl Index');
         const [mount] = (await getHome(user.id)).drive.getMounts();
-        const spy = spyOn(Database.prototype, 'prepare');
+        const spy = spyOn(SQLiteBunSession.prototype, 'prepareQuery');
         let seen: string[];
         try {
             await mount.getPathsWithACL((await mount.getRootFolder()).id);
-            seen = spy.mock.calls.map(([query]) => query);
+            seen = spy.mock.calls.map(([query]) => query.sql);
         } finally {
             spy.mockRestore();
         }

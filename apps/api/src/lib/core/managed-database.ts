@@ -1,7 +1,7 @@
-// One SQLite database of the server, opened through Drizzle: it runs the versioned migrations, tracks whether
-// writes are pending, syncs them on a timer and at close, and says when a version is due. The caller says what a
-// sync, an open, a close and a version mean, such as a document database's upload. Server, Home and container
-// databases all open through this class.
+// One SQLite database of the server, opened through Drizzle: it runs the versioned migrations, keeps the connection's
+// recent statements prepared, tracks whether writes are pending, syncs them on a timer and at close, and says when a
+// version is due. The caller says what a sync, an open, a close and a version mean, such as a document database's
+// upload. Server, Home and container databases all open through this class.
 
 import type { Statement } from 'bun:sqlite';
 import { constants, Database } from 'bun:sqlite';
@@ -53,6 +53,8 @@ export class ManagedDatabase<S extends SchemaType> {
     private callbacks: SyncCallbacks;
     private rawDb: Database | null = null;
     private drizzleDb: BunSQLiteDatabase<S> | null = null;
+    // The connection's prepared statements by their SQL, least recently used first.
+    private statements = new Map<string, Statement>();
     private syncTimer: Timer | null = null;
     private lastSyncedChanges = 0;
     private lastSnapshotChanges = 0;
@@ -103,8 +105,10 @@ export class ManagedDatabase<S extends SchemaType> {
                         console.error(`[${this.config.name}] close snapshot failed:`, err),
                     );
                 }
-                // Statements are finalized as they run, so a strict close succeeds. Should one still be live, sqlite
-                // keeps the connection as a zombie until it is finalized.
+                // With every statement finalized a strict close succeeds. Should one still be live, sqlite keeps the
+                // connection as a zombie until it is finalized.
+                for (const statement of this.statements.values()) statement.finalize();
+                this.statements.clear();
                 try {
                     raw.close(true);
                 } catch (err) {
@@ -169,7 +173,7 @@ export class ManagedDatabase<S extends SchemaType> {
             throw e;
         }
 
-        this.drizzleDb = drizzle(withAutoFinalize(this.rawDb), { schema: this.config.schema });
+        this.drizzleDb = drizzle(withStatementCache(this.rawDb, this.statements), { schema: this.config.schema });
 
         if (this.callbacks.onSync && autoSyncMs > 0) {
             this.syncTimer = setInterval(() => {
@@ -284,35 +288,33 @@ export async function openLocalDatabase<S extends SchemaType>(
     return db;
 }
 
-// Drizzle prepares one statement per execution and leaves it to GC, and sqlite refuses a strict close while any
-// survive. So each is finalized right after its one run. Migrations get the raw handle, as they reuse statements.
-function withAutoFinalize(db: Database): Database {
+// Drizzle prepares a statement for every execution, and a prepare costs more than most of our queries. So each
+// connection hands out its recent statements again by their SQL. The cap bounds the memory, since an IN list makes
+// SQL of every length of list, and is above the distinct queries a hot request runs.
+export const STATEMENTS_PER_CONNECTION = 64;
+
+// Every statement leaves finalized, at eviction or at close: sqlite refuses a strict close while one survives, and GC
+// can collect a statement's wrapper long before its handle. Migrations get the raw handle, as they reuse statements.
+function withStatementCache(db: Database, statements: Map<string, Statement>): Database {
     return new Proxy(db, {
         get(target, prop) {
-            if (prop === 'prepare') {
-                return (...args: Parameters<Database['prepare']>) => finalizeAfterRun(target.prepare(...args));
-            }
+            if (prop === 'prepare') return (query: string) => cachedStatement(target, statements, query);
             const value = Reflect.get(target, prop, target);
             return typeof value === 'function' ? value.bind(target) : value;
         },
     });
 }
 
-const STATEMENT_RUNNERS = new Set<string | symbol>(['run', 'all', 'get', 'values']);
-
-function finalizeAfterRun(stmt: Statement): Statement {
-    return new Proxy(stmt, {
-        get(target, prop) {
-            const value = Reflect.get(target, prop, target);
-            if (typeof value !== 'function') return value;
-            if (!STATEMENT_RUNNERS.has(prop)) return value.bind(target);
-            return (...args: unknown[]) => {
-                try {
-                    return value.apply(target, args);
-                } finally {
-                    target.finalize();
-                }
-            };
-        },
-    });
+// The map keeps the order of use, so its first key is the statement used least recently.
+function cachedStatement(db: Database, statements: Map<string, Statement>, query: string): Statement {
+    const cached = statements.get(query);
+    statements.delete(query);
+    const statement = cached ?? db.prepare(query);
+    statements.set(query, statement);
+    for (const [oldest, evicted] of statements) {
+        if (statements.size <= STATEMENTS_PER_CONNECTION) break;
+        evicted.finalize();
+        statements.delete(oldest);
+    }
+    return statement;
 }
