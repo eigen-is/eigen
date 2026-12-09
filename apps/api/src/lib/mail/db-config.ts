@@ -17,7 +17,7 @@ const EMAILS_AU_TRIGGER = `CREATE TRIGGER IF NOT EXISTS emails_au
 
 export const MAIL_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'mail',
-    currentVersion: 7,
+    currentVersion: 8,
     schema,
     // NORMAL: an index of the Maildir files, which the next sync fills again.
     synchronous: 'NORMAL',
@@ -98,9 +98,7 @@ export const MAIL_DB_CONFIG: DatabaseConfig<typeof schema> = {
 
                 ${EMAILS_AU_TRIGGER}
 
-                -- Populate from existing rows. No-op on a fresh database; fills the index on
-                -- upgrade. Idempotent on re-run because the migration framework's version gate
-                -- prevents this block from running twice.
+                -- Fills the index from the rows an older file already holds.
                 INSERT INTO emails_fts(rowid, subject, fromShort, fromAddress, toShort, toAddress, recipientsAll, textShort)
                 SELECT rowid, subject, fromShort, fromAddress, toShort, toAddress, recipientsAll, textShort FROM emails;
             `),
@@ -144,6 +142,14 @@ export const MAIL_DB_CONFIG: DatabaseConfig<typeof schema> = {
                 DROP INDEX IF EXISTS idx_emails_date;
                 DROP TRIGGER emails_au;
                 ${EMAILS_AU_TRIGGER}
+            `),
+        },
+        {
+            version: 8,
+            up: (db) =>
+                db.exec(`
+                CREATE INDEX IF NOT EXISTS idx_emails_size ON emails(size);
+                CREATE INDEX IF NOT EXISTS idx_emails_reconcile ON emails(mailbox, id, filename, size, receivedAt);
             `),
         },
     ],
