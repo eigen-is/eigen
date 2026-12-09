@@ -37,7 +37,8 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
                 value: text,
             });
         }
-        out.push(...found.sort((a, b) => a.r - b.r || a.c - b.c));
+        // A spread would pass every match as an argument, which overflows the stack on a sheet of many matches.
+        for (const match of found.sort((a, b) => a.r - b.r || a.c - b.c)) out.push(match);
     }
     return out;
 }
