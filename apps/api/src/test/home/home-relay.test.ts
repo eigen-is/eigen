@@ -12,13 +12,9 @@ import { Drive } from '../../lib/drive/drive';
 import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
 import * as getHomeModule from '../../lib/home/get-home';
-import {
-    drainHomeDeliveries,
-    getFromHomes,
-    HOME_OPEN_DEADLINE_MS,
-    HOME_OPENS_AT_ONCE,
-    pushToHomes,
-} from '../../lib/home/home-relay';
+import { HOME_OPENS_AT_ONCE } from '../../lib/home/get-home';
+import { Home } from '../../lib/home/home';
+import { drainHomeDeliveries, getFromHomes, HOME_OPEN_DEADLINE_MS, pushToHomes } from '../../lib/home/home-relay';
 import * as teamModule from '../../lib/team/team';
 import type { User } from '../../lib/user';
 import { getMemberships } from '../../lib/user';
@@ -82,27 +78,38 @@ async function notificationsWithTag(member: TestUser, tag: string): Promise<Noti
     return rows.filter((row) => row.tag === tag);
 }
 
-// Holds the homes of these members at their opening until release(), and counts how many are opening at once.
-function holdMemberHomes(held: readonly TestUser[] = members): { peak: () => number; release: () => void } {
+// Holds the homes of these members until release(), and counts how many are held at once. At 'open' it holds every
+// getHome of them, a loaded home's included. At 'build' it holds only the build of a new Home, inside its slot.
+function holdMemberHomes(
+    held: readonly TestUser[] = members,
+    at: 'open' | 'build' = 'open',
+): { peak: () => number; release: () => void } {
     const memberIds = new Set(held.map((member) => member.id));
-    const openHome = getHomeModule.getHome;
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    let opening = 0;
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    let holding = 0;
     let peak = 0;
-    spyOn(getHomeModule, 'getHome').mockImplementation(async (ownerId) => {
-        if (!memberIds.has(ownerId)) return openHome(ownerId);
-        opening++;
-        peak = Math.max(peak, opening);
+    async function hold<T>(ownerId: string, go: () => Promise<T>): Promise<T> {
+        if (!memberIds.has(ownerId)) return go();
+        holding++;
+        peak = Math.max(peak, holding);
         try {
             await released;
-            return await openHome(ownerId);
+            return await go();
         } finally {
-            opening--;
+            holding--;
         }
-    });
+    }
+    if (at === 'open') {
+        const getHome = getHomeModule.getHome;
+        spyOn(getHomeModule, 'getHome').mockImplementation((ownerId, options) =>
+            hold(ownerId, () => getHome(ownerId, options)),
+        );
+    } else {
+        const init = Home.prototype.init;
+        spyOn(Home.prototype, 'init').mockImplementation(function (this: Home) {
+            return hold(this.user.id, () => init.call(this));
+        });
+    }
     return { peak: () => peak, release };
 }
 
@@ -275,7 +282,7 @@ describe('A fan-out to many homes', () => {
     test('of many pushes at once never opens more homes at once than the cap, and reaches each', async () => {
         const tag = 'relay:capped';
         for (const member of members) await getHomeModule.evictHome(member.id);
-        const held = holdMemberHomes();
+        const held = holdMemberHomes(members, 'build');
         try {
             for (const member of members) {
                 pushToHomes([member.id], {
@@ -540,7 +547,7 @@ describe('A get from many homes', () => {
     test('never opens more homes at once than the cap, also once the deadline has passed', async () => {
         const cold = members.slice(0, HOME_OPENS_AT_ONCE + 3);
         await closeHomes(cold);
-        const held = holdMemberHomes(cold);
+        const held = holdMemberHomes(cold, 'build');
         spyOn(console, 'error').mockImplementation(() => {});
         jest.useFakeTimers();
         let answers: Map<string, DrivePath[]>;
@@ -561,7 +568,7 @@ describe('A get from many homes', () => {
     test('many callers of one home that hangs leave the other slots free', async () => {
         const [hung, healthy] = members;
         await closeHomes([hung, healthy]);
-        const held = holdMemberHomes([hung]);
+        const held = holdMemberHomes([hung], 'build');
         const waiting = Array.from({ length: HOME_OPENS_AT_ONCE }, () => watchesOf([hung]));
         let answers: Map<string, DrivePath[]>;
         try {
@@ -619,7 +626,7 @@ describe('A get from many homes', () => {
     test('a loaded home answers while every slot is taken', async () => {
         const cold = members.slice(0, HOME_OPENS_AT_ONCE);
         await closeHomes(cold);
-        const held = holdMemberHomes(cold);
+        const held = holdMemberHomes(cold, 'build');
         const waiting = watchesOf(cold);
         let answers: Map<string, DrivePath[]>;
         try {
