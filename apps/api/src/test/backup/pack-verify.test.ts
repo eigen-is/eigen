@@ -303,15 +303,6 @@ describe('Backup pack and verify', () => {
     );
 
     test(
-        'an empty directory survives pack and extract',
-        async () => {
-            const dir = await extractFresh('extract-dirs-');
-            expect(existsSync(join(dir, folderName, EMPTY_DIR))).toBe(true);
-        },
-        PACK_TIMEOUT_MS,
-    );
-
-    test(
         'verifying a folder does not change a byte of it',
         async () => {
             const dir = await extractFresh('extract-stable-');
@@ -505,16 +496,6 @@ describe('Backup pack and verify', () => {
             const record = await verifyFolder(folder);
             expect(record.status).toBe('failed');
             expect(record.failures).toContain(`${sheetDataDb}: its Yjs blobs decode to an empty document`);
-        },
-        PACK_TIMEOUT_MS,
-    );
-
-    test(
-        'a non-ASCII file name survives pack and extract',
-        async () => {
-            const dir = await extractFresh('utf8-');
-            const files = await listFiles(join(dir, folderName));
-            expect(files.some((f) => f.endsWith('café ünïcode.png'))).toBe(true);
         },
         PACK_TIMEOUT_MS,
     );

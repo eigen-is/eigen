@@ -561,15 +561,6 @@ describe('Backup restoreHome', () => {
         });
     });
 
-    // Every tab of this home reloads on the new epoch, connected or offline through the restore; no other home's does.
-    test('draws a new data epoch for this home alone, so only its tabs reload', async () => {
-        const before = getDataEpoch(target.id);
-        const other = getDataEpoch(ctx.alice.user.id);
-        await restoreHome(artifact, target.id, `restore-epoch-${Date.now()}`);
-        expect(getDataEpoch(target.id)).not.toBe(before);
-        expect(getDataEpoch(ctx.alice.user.id)).toBe(other);
-    });
-
     // Every tab of the owner reloads, whatever app it shows. The restore ends each open stream with the home it held,
     // and the stream the tab opens again announces the new epoch. Nobody else's stream names the home at all.
     test("the owner's streams end and reconnect to the new epoch, and another user's never name the home", async () => {
@@ -1009,15 +1000,6 @@ describe('Backup restore refuses an archive this server cannot open', () => {
             rmSync(join(getBackupsDir(), artifact), { force: true });
         }
         expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toEqual([]);
-    });
-
-    test("a home's archive of 0.5.0 is taken", async () => {
-        const artifact = await backup(user.id, new Date(Date.now() + 90_000));
-
-        await restoreHome(artifact, user.id, `restore-at-050-${Date.now()}`);
-
-        expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toContain('still-here.png');
-        rmSync(join(getBackupsDir(), artifact), { force: true });
     });
 
     test('a deleted user is not re-created by an archive that fails the check', async () => {

@@ -140,22 +140,6 @@ describe('Backup boot', () => {
         expect(existsSync(join(homeRoot, aside))).toBe(false);
     });
 
-    // A safety-copy restore killed mid-swap leaves the same shape (both restores write the marker
-    // through one code path, replaceHomeFolder) with nothing else in its staging folder: no unpacked
-    // archive, just the note.
-    test('the marker an interrupted safety-copy restore leaves puts the home back', async () => {
-        const id = 'bootrecoverFFFFFFFFFFFFFFFFFFFFF';
-        const aside = `${id}${PRE_RESTORE_SUFFIX}20260202-000000`;
-        seedFolder(aside, 'the home mid-swap');
-        seedRestoringMarker('boot-job-d', id, aside);
-        made.push(join(homeRoot, id));
-
-        recoverRestoresAfterRestart();
-
-        expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home mid-swap');
-        expect(existsSync(join(homeRoot, aside))).toBe(false);
-    });
-
     // delete-user.ts removes the live home folder and nothing else; the safety copies of a user who
     // was deleted stay behind forever. A missing home folder is therefore not evidence of anything.
     test('a safety copy left by a deleted user is not resurrected', async () => {

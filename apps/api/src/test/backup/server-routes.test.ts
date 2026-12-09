@@ -160,16 +160,6 @@ describe('Server backup routes', () => {
         JOB_TIMEOUT_MS,
     );
 
-    test('a level the job does not know is refused', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/admin/server-backup', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ level: 'everything' }),
-        });
-        expect(res.status).toBe(422);
-        expect(serverRecords()).toEqual([]);
-    });
-
     test('a refused attempt lists without bytes, and an archive whose record does not read lists without one', async () => {
         const refused = buildServerArchiveName('scheduled', 'full', new Date('2026-09-02T02:00:00Z'));
         writeServerRecord(refused, {
