@@ -11,6 +11,7 @@ import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMemberIds, getTeamMembers } from '../team/team';
+import { addressOwner } from './address-owner';
 import { isGuest } from './guest';
 import type { User } from './user';
 import {
@@ -152,10 +153,11 @@ export function referenceOfUser(user: User): Reference {
 }
 
 // The stamp an address added to an event takes: the member who holds it now, else the member who held it last before
-// their account was deleted, so its next holder is never stamped. Null for an address no member held.
+// their account was deleted, so its next holder is never stamped. Null for a team's address and one no member held.
 export async function stampForAddress(address: string): Promise<Reference | null> {
-    const holder = await getUserByEmail(address);
-    if (holder) return isGuest(holder) ? null : referenceOfUser(holder);
+    const owner = await addressOwner(address);
+    if (owner.kind === 'user') return isGuest(owner.user) ? null : referenceOfUser(owner.user);
+    if (owner.kind === 'team') return null;
     return getFormerMemberIdByEmail(address);
 }
 

@@ -1,15 +1,23 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getTeamMemberIds } from '../../lib/team/team';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { acceptReference, accountsAmong, resolveReference, resolveReferences } from '../../lib/user/references';
+import {
+    acceptReference,
+    accountsAmong,
+    resolveReference,
+    resolveReferences,
+    stampForAddress,
+} from '../../lib/user/references';
 import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
 import type { TestContext, TestUser } from '../setup';
-import { createTestGuest, createTestUser, getTestContext, rejectionOf } from '../setup';
+import { createTeam, createTestGuest, createTestUser, getTestContext, rejectionOf } from '../setup';
 
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
@@ -102,6 +110,16 @@ describe('references', () => {
                 expect(await statusOf(acceptReference(value, ['person', 'team', 'email']))).toBe(400);
             }
         });
+    });
+
+    test("stampForAddress gives a team's address no stamp, even one a deleted member held", async () => {
+        const held = await createTestUser(`ref-held-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Held');
+        await deleteUserCompletely(held.id);
+        expect<string | null>(await stampForAddress(held.email)).toBe(held.id);
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Stamp Team');
+        getAuthDrizzleDb().insert(mailAddress).values({ address: held.email, teamId }).run();
+        expect(await stampForAddress(held.email)).toBeNull();
+        expect(await stampForAddress(held.email.toUpperCase())).toBeNull();
     });
 
     describe('resolveReference', () => {
