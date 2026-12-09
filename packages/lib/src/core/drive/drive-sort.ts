@@ -1,38 +1,40 @@
 // The order a Drive listing draws its rows in, such as a folder, Trash or the file picker: by name with
 // folders first, by date or by size, ties broken by name. Names compare as users see them, without the
 // Eigen extension, so "B Chat" comes before "B Chat Two", and the full name breaks a tie between a doc
-// and a sheet that share one.
+// and a sheet that share one. Each row's keys are read once before the sort, as a folder can hold thousands.
 
+import { nameCollator } from '@workspace/lib/collator';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveSortDir, DriveSortKey } from '@workspace/lib/types/drive-view';
 
-function byName(a: DrivePath, b: DrivePath): number {
-    const options = { sensitivity: 'base' } as const;
-    return (
-        stripEigenExtension(a.name).localeCompare(stripEigenExtension(b.name), undefined, options) ||
-        a.name.localeCompare(b.name, undefined, options)
-    );
-}
+type SortRow = { path: DrivePath; shownName: string; folder: boolean; field: number };
 
-export function getDriveComparator(
+export function sortDrivePaths(
+    paths: readonly DrivePath[],
     sortKey: DriveSortKey,
     sortDir: DriveSortDir,
     // The date the listing shows, such as the time an item was trashed.
     getModified: (p: DrivePath) => Date = (p) => p.updatedAt,
-): (a: DrivePath, b: DrivePath) => number {
+): DrivePath[] {
     const sign = sortDir === 'desc' ? -1 : 1;
-    return (a, b) => {
+    const rows: SortRow[] = paths.map((path) => ({
+        path,
+        shownName: stripEigenExtension(path.name),
+        folder: path.type === 'folder',
+        field: sortKey === 'modified' ? getModified(path).getTime() : path.size,
+    }));
+    rows.sort((a, b) => {
         // Only a name sort groups folders first, so a date or size column reads strictly in order.
         if (sortKey === 'name') {
-            if (a.type === 'folder' && b.type !== 'folder') return -1;
-            if (a.type !== 'folder' && b.type === 'folder') return 1;
+            if (a.folder !== b.folder) return a.folder ? -1 : 1;
+            return byName(a, b) * sign;
         }
-        let field = 0;
-        if (sortKey === 'name') field = byName(a, b);
-        else if (sortKey === 'modified') field = getModified(a).getTime() - getModified(b).getTime();
-        else field = a.size - b.size;
-        if (field !== 0) return field * sign;
-        return byName(a, b);
-    };
+        return (a.field - b.field) * sign || byName(a, b);
+    });
+    return rows.map((row) => row.path);
+}
+
+function byName(a: SortRow, b: SortRow): number {
+    return nameCollator.compare(a.shownName, b.shownName) || nameCollator.compare(a.path.name, b.path.name);
 }
