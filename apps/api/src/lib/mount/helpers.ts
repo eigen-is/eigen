@@ -7,7 +7,6 @@ import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { MountConfig, MountSettings } from '@workspace/lib/types';
-import { EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
 import { mapStorageType } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -19,22 +18,6 @@ import { LocalStorage, S3Storage } from '../storage';
 import type { Mount } from './mount';
 import { trashStorageKey } from './names';
 import { paths } from './schema';
-
-// The ids of every Eigen document container and of every path inside one. A query adds it as
-// `parentId NOT IN (…)` to leave out the insides of documents, such as their data.db, media and
-// comment chats. The user never sees those rows in Drive, so search must not show them either.
-export const docContainerDescendantIds = sql`
-    WITH RECURSIVE doc_tree AS (
-        SELECT id FROM paths
-        WHERE type IN (${sql.join(
-            EIGEN_DOC_TYPES.map((t) => sql`${t}`),
-            sql`, `,
-        )}) AND trashedAt IS NULL
-        UNION ALL
-        SELECT child.id FROM paths child INNER JOIN doc_tree dt ON child.parentId = dt.id
-    )
-    SELECT id FROM doc_tree
-`;
 
 // Each of `pathIds` and every folder above it, up to the mount root. A query adds it as `id IN (…)`, so
 // one query reads whole chains, such as for a breadcrumb.

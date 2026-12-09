@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { desc, eq, isNotNull, sql } from 'drizzle-orm';
+import type { Tx } from '../core';
 import { ApiError } from '../core';
 import { folderIn, withFreeName } from '../drive/naming';
 import {
@@ -19,6 +20,7 @@ import {
 } from './helpers';
 import type { Mount } from './mount';
 import { trashStorageKey } from './names';
+import type * as schema from './schema';
 import { paths } from './schema';
 import { shiftSizesAround } from './sizes';
 
@@ -110,12 +112,15 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
             if (!row) throw new ApiError(404, 'Path not found');
             if (!row.trashedFrom) throw new ApiError(400, 'Item is not in trash');
 
-            // The original folder takes the item back only where a move could put it. Otherwise the
-            // item goes to the root.
+            // The original folder takes the item back only where a move could put it. Otherwise the item goes to the
+            // root, except a part of a document, which never leaves its document. A 404 means that folder is gone or in
+            // the trash.
             const trashedFrom = row.trashedFrom;
-            const targetParentId = mount.db.transaction((tx) => mount.targetFolderErrorInTx(tx, pathId, trashedFrom))
-                ? root.id
-                : trashedFrom;
+            let targetParentId = trashedFrom;
+            const refusal = mount.db.transaction((tx) => mount.targetFolderErrorInTx(tx, pathId, trashedFrom));
+            if (refusal && !row.inDocument) targetParentId = root.id;
+            else if (refusal?.status === 404) throw new ApiError(409, 'Restore the document first');
+            else if (refusal) throw refusal;
 
             const now = new Date();
             await withFreeName(folderIn(mount, targetParentId), row.name, async (restoreName) => {
@@ -224,45 +229,33 @@ export async function purgeTrash(mount: Mount, maxAgeDays: number): Promise<void
 // restore that got the lock first is never undone. It returns false when the item is gone or not in trash.
 export async function permanentlyDeleteFromTrash(mount: Mount, pathId: string): Promise<boolean> {
     return mount.withPathLock(pathId, async () => {
-        const row = await mount.db
-            .select({ type: paths.type, trashedAt: paths.trashedAt })
-            .from(paths)
-            .where(eq(paths.id, pathId))
-            .get();
+        const row = await mount.db.select({ trashedAt: paths.trashedAt }).from(paths).where(eq(paths.id, pathId)).get();
         if (!row?.trashedAt) return false;
-
-        if (row.type !== 'file') {
-            // Each one is a trash root of its own, so a restore may race it too.
-            for (const orphan of trashRootsFrom(mount, pathId)) {
-                await permanentlyDeleteFromTrash(mount, orphan.id);
-            }
-        }
-
         await mount.deletePath(pathId);
         return true;
     });
 }
 
-// The trash roots a folder's permanent delete takes with it: the items trashed on their own from inside
-// the folder, and from inside those in turn. They are read before the delete, so their watchers can be told.
+// Read before a folder's delete, so the watchers of what it takes with it can be told.
 export async function listTrashRootsInside(mount: Mount, folderId: string): Promise<DrivePath[]> {
-    const found: DrivePath[] = [];
+    return mount.db.transaction((tx) => trashRootsInsideInTx(tx, folderId)).map((row) => mount.toDrivePath(row));
+}
+
+// The trash roots a folder's delete for good takes with it: the items trashed on their own from inside the folder,
+// and from inside those in turn, which could never go back once the folder is gone.
+export function trashRootsInsideInTx(tx: Tx<typeof schema>, folderId: string): (typeof paths.$inferSelect)[] {
+    const found: (typeof paths.$inferSelect)[] = [];
     const collect = (id: string): void => {
-        for (const row of trashRootsFrom(mount, id)) {
-            found.push(mount.toDrivePath(row));
+        const rows = tx
+            .select()
+            .from(paths)
+            .where(sql`${paths.trashedFrom} = ${id} OR ${paths.trashedFrom} IN (${descendantIds(id)})`)
+            .all();
+        for (const row of rows) {
+            found.push(row);
             collect(row.id);
         }
     };
     collect(folderId);
     return found;
-}
-
-// The trash roots whose original folder is the path or lies under it, which could never go back once the path is
-// deleted.
-function trashRootsFrom(mount: Mount, pathId: string): (typeof paths.$inferSelect)[] {
-    return mount.db
-        .select()
-        .from(paths)
-        .where(sql`${paths.trashedFrom} = ${pathId} OR ${paths.trashedFrom} IN (${descendantIds(pathId)})`)
-        .all();
 }

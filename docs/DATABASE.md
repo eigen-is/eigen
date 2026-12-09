@@ -42,6 +42,8 @@ A statement leaves the cache finalized, at eviction and at close before the stri
 
 `__schema_version` holds the version stamp. Each pending migration runs between `BEGIN` and `COMMIT` together with the stamp update, so a failing one rolls back and leaves the version where it was. Any failure inside `open()` closes the raw handle before it rethrows, so the same file reopens cleanly once repaired.
 
+A database gets at most one new version per release. A change made between releases goes into that release's new version until it ships, and a version that shipped is never edited.
+
 `PRAGMA foreign_keys` can't change inside that transaction and is on, so a table rebuild that runs `DROP TABLE` on a referenced table cascades: on `paths` it silently empties `file_events` and `path_watchers`. Add, copy and drop columns instead.
 
 ## An open refuses a schema newer than the binary

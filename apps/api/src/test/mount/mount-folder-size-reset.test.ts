@@ -50,6 +50,7 @@ describe('the folder sizes an older build cached', () => {
             old.exec(`
                 DROP INDEX idx_paths_content_dirty;
                 DROP INDEX idx_paths_acl;
+                ALTER TABLE paths DROP COLUMN inDocument;
                 UPDATE paths SET size = 999 WHERE type != 'file';
                 UPDATE __schema_version SET version = 12;
             `);

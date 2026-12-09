@@ -421,9 +421,24 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
             },
             {
                 // A folder's every change asks which paths are shared below it. Few rows are, so the read goes
-                // through this index instead of scanning the mount.
+                // through the acl index instead of scanning the mount. Search and the lists of one type leave out the
+                // parts of documents, and each row keeps whether it is one, so no read walks down from every document.
+                // A path trashed on its own belongs where it came from.
                 version: 14,
-                up: (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_paths_acl ON paths(id) WHERE acl IS NOT NULL;`),
+                up: (db) =>
+                    db.exec(`
+                    CREATE INDEX IF NOT EXISTS idx_paths_acl ON paths(id) WHERE acl IS NOT NULL;
+                    ALTER TABLE paths ADD COLUMN inDocument INTEGER NOT NULL DEFAULT 0;
+                    WITH RECURSIVE parts(id) AS (
+                        SELECT part.id FROM paths part JOIN paths doc ON doc.id IN (part.parentId, part.trashedFrom)
+                        WHERE doc.type IN ('doc', 'stickies', 'slides', 'sheets', 'chat', 'vector')
+                        UNION
+                        SELECT part.id FROM paths part JOIN parts ON part.parentId = parts.id
+                        UNION
+                        SELECT part.id FROM paths part JOIN parts ON part.trashedFrom = parts.id
+                    )
+                    UPDATE paths SET inDocument = 1 WHERE id IN (SELECT id FROM parts);
+                `),
             },
         ],
     };

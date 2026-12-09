@@ -59,7 +59,7 @@ export async function permanentlyDelete(drive: Drive, mount: Mount, item: DriveP
     if (!(await mount.permanentlyDeleteFromTrash(item.id))) return false;
 
     for (const [index, root] of roots.entries()) {
-        // A restore can take the lock of an item trashed on its own first, and then the item stays.
+        // A restore of an item trashed on its own can land first, and then the item stays.
         if (root !== item && (await mount.getPath(root.id))) continue;
         drive.emit(
             isContainerType(root.type) ? SSEventType.DRIVE_FOLDER_DELETED : SSEventType.DRIVE_FILE_DELETED,

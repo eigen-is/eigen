@@ -28,6 +28,9 @@ export const paths = sqliteTable('paths', {
     updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
     trashedAt: integer('trashedAt', { mode: 'timestamp' }),
     trashedFrom: text('trashedFrom'),
+    // Whether a folder above the row is a document, so the row is one of its parts. Set at the insert and never
+    // changed, as nothing moves a row across a document's edge.
+    inDocument: integer('inDocument', { mode: 'boolean' }).notNull().default(false),
     // The Drive-wide content search. A write of a text file's body, or a container's sync, sets contentDirty, and the
     // content reindex sweep clears it. contentIndexedAt holds a container to one extract every two minutes.
     contentDirty: integer('contentDirty').notNull().default(0),

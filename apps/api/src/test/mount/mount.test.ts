@@ -1556,18 +1556,16 @@ describe('restorePath (local-key storage)', () => {
         expect(child!.trashedAt).not.toBeNull();
     });
 
-    test('restore when original parent deleted restores to root', async () => {
+    test('a folder deleted for good takes a file trashed from inside it', async () => {
         const folderId = await mount.createFolder(rootId, 'RestoreDeletedParent');
         const data = Buffer.from('orphan');
         const fileId = await seedFile(mount, folderId, 'orphan.txt', 'text/plain', data.length, data);
-
         await mount.trashPath(fileId);
-        // Delete the original parent permanently
+
         await mount.deletePath(folderId);
 
-        const restored = await mount.restorePath(fileId);
-        expect(restored.parentId).toBe(rootId);
-        expect(restored.trashedAt).toBeNull();
+        expect(await mount.getPath(fileId)).toBeNull();
+        await expect(mount.restorePath(fileId)).rejects.toMatchObject({ status: 404 });
     });
 
     test('restore when original parent trashed restores to root', async () => {
@@ -1691,18 +1689,17 @@ describe('restorePath (local path-based storage)', () => {
         expect(existsSync(join(mount.dataDir, 'RestoreLocalConflict', restored.name))).toBe(true);
     });
 
-    test('restore when original parent deleted restores to root', async () => {
+    test('a folder deleted for good takes a file trashed from inside it, and its bytes in the trash', async () => {
         const folderId = await mount.createFolder(rootId, 'RestoreLocalDelParent');
         const data = Buffer.from('orphan-local');
         const fileId = await seedFile(mount, folderId, 'orphan-local.txt', 'text/plain', data.length, data);
-
         await mount.trashPath(fileId);
+        const trashKey = await mount.getStorageKey(fileId);
+
         await mount.deletePath(folderId);
 
-        const restored = await mount.restorePath(fileId);
-        expect(restored.parentId).toBe(rootId);
-        // File should exist at root on disk
-        expect(existsSync(join(mount.dataDir, restored.name))).toBe(true);
+        expect(await mount.getPath(fileId)).toBeNull();
+        expect(existsSync(join(mount.dataDir, trashKey))).toBe(false);
     });
 
     test('restore when an ancestor of the original parent is trashed restores to root', async () => {
@@ -1986,8 +1983,9 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
         expect(await mount.getPath(fileId)).toBeNull();
     });
 
-    // The same race on a separately trashed child, which the folder's delete takes with it.
-    test('a child restored while its trashed folder is deleted is reported gone', async () => {
+    // The same race on a separately trashed child, which the folder's delete takes with it unless the restore lands
+    // first.
+    test('a child restored before its trashed folder is deleted stays restored', async () => {
         const folderId = await mount.createFolder(rootId, 'RacedChildParent');
         const childId = await seedFile(mount, folderId, 'raced-child.txt', 'text/plain', 1, Buffer.from('c'));
         await mount.trashPath(childId);
@@ -1996,13 +1994,11 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
         let restored: Promise<string | number> | undefined;
         const deletePath = mount.deletePath.bind(mount);
         const spy = spyOn(mount, 'deletePath').mockImplementation(async (id) => {
-            if (id === childId) {
-                restored = mount.restorePath(childId).then(
-                    () => 'restored',
-                    (e: ApiError) => e.status,
-                );
-                await Bun.sleep(5);
-            }
+            restored = mount.restorePath(childId).then(
+                () => 'restored',
+                (e: ApiError) => e.status,
+            );
+            await Bun.sleep(5);
             return deletePath(id);
         });
         try {
@@ -2011,8 +2007,8 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
             spy.mockRestore();
         }
 
-        expect(await restored).toBe(404);
-        expect(await mount.getPath(childId)).toBeNull();
+        expect(await restored).toBe('restored');
+        expect((await mount.getActivePath(childId)).parentId).toBe(rootId);
         expect(await mount.getPath(folderId)).toBeNull();
     });
 });

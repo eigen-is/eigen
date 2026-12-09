@@ -7,7 +7,6 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { sanitizeFtsQuery } from '../core';
 import { CONTAINER_DATA_DB } from './container-dbs';
-import { docContainerDescendantIds } from './helpers';
 import type { Mount } from './mount';
 import { paths } from './schema';
 
@@ -66,8 +65,6 @@ export function searchPaths(mount: Mount, opts: { q: string; limit: number }): D
     const match = sanitizeFtsQuery(opts.q);
     if (!match) return [];
 
-    // The parts inside a document, such as its data.db, its media and its comment threads, are left out of both
-    // passes (docContainerDescendantIds).
     const nameRanked = mount.db.all<{ id: string }>(sql`
         SELECT p.id AS id
         FROM paths_fts
@@ -75,7 +72,7 @@ export function searchPaths(mount: Mount, opts: { q: string; limit: number }): D
         WHERE paths_fts MATCH ${match}
           AND p.trashedAt IS NULL
           AND p.parentId IS NOT NULL
-          AND p.parentId NOT IN (${docContainerDescendantIds})
+          AND p.inDocument = 0
         ORDER BY bm25(paths_fts), p.updatedAt DESC, p.id DESC
         LIMIT ${opts.limit}
     `);
@@ -88,7 +85,7 @@ export function searchPaths(mount: Mount, opts: { q: string; limit: number }): D
         WHERE paths_content_fts MATCH ${match}
           AND p.trashedAt IS NULL
           AND p.parentId IS NOT NULL
-          AND p.parentId NOT IN (${docContainerDescendantIds})
+          AND p.inDocument = 0
         ORDER BY bm25(paths_content_fts), p.updatedAt DESC, p.id DESC
         LIMIT ${opts.limit}
     `);
