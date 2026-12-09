@@ -10,7 +10,7 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 13;
+const CURRENT_VERSION = 14;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
@@ -97,6 +97,12 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                     db.exec(`
                     UPDATE paths SET size = NULL WHERE type != 'file';
                 `),
+            },
+            {
+                // A folder's every change asks which paths are shared below it. Few rows are, so the read goes
+                // through this index instead of scanning the mount.
+                version: 14,
+                up: (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_paths_acl ON paths(id) WHERE acl IS NOT NULL;`),
             },
             {
                 // Write-behind upload queue. Additive; never touches existing rows.
@@ -418,6 +424,12 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                         WHERE contentDirty = 1 AND trashedAt IS NULL;
                     UPDATE paths SET size = NULL WHERE type != 'file';
                 `),
+            },
+            {
+                // A folder's every change asks which paths are shared below it. Few rows are, so the read goes
+                // through this index instead of scanning the mount.
+                version: 14,
+                up: (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_paths_acl ON paths(id) WHERE acl IS NOT NULL;`),
             },
         ],
     };
