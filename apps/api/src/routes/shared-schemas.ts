@@ -28,10 +28,16 @@ type _EigenDocSchemaCoversAll =
 const _eigenDocSchemaCheck: _EigenDocSchemaCoversAll = true;
 void _eigenDocSchemaCheck;
 
-// An optional enum field of a partial-update body. Elysia gives a UnionEnum its first value as its default and fills it
-// into a body that leaves the field out, so a save that sends other fields would overwrite the stored one.
+// An enum field as a union of literals. Elysia fills a UnionEnum's default, its first value or an explicit undefined, into
+// a body that leaves the field out, so a partial save would overwrite the stored value and an omitted role make an admin.
+// Unsafe gives the union of a mapped array its literal type, which TypeBox infers only from a written tuple.
+export function enumOf<const T extends readonly [string, ...string[]]>(values: T) {
+    return t.Unsafe<T[number]>(t.Union(values.map((value) => t.Literal(value))));
+}
+
+// An optional enum field of a partial-update body.
 export function optionalEnum<const T extends readonly [string, ...string[]]>(values: T) {
-    return t.Optional(t.UnionEnum(values, { default: undefined }));
+    return t.Optional(enumOf(values));
 }
 
 // An id in a body, such as of a path, a mount or an owner. Each names a file, a folder or a row whose name a file system
