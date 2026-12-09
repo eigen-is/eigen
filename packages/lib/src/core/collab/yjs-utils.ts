@@ -1,8 +1,8 @@
 // Helpers over a collaborative app's Y.Doc. A version restore rebuilds the live doc's roots from a snapshot in one
 // transaction, so connected peers converge through the normal update stream. Typed reads cover the item maps and id
 // arrays that apps such as Slides and Stickies keep, and the cards a Stickies board shows; writeCardToDoc writes one
-// comment card. Callers include the server's collab document, which restores through it, the comment-card hooks, the
-// Stickies board in the browser and on the server, and the demo seeder.
+// comment card. Its callers are such as the server's collab document, which restores through it, the comment-card hooks
+// and the Stickies board.
 
 import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
 import type { YjsRootKind } from '@workspace/lib/types/drive';
