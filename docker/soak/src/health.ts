@@ -6,6 +6,7 @@
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
+import { chaosEvent } from './chaos';
 import { ipOf, signIn } from './client';
 import { DATA_ROOT } from './drive';
 import type { Run } from './lib';
@@ -91,7 +92,9 @@ async function sample({ dir, stack }: Probe): Promise<void> {
 
 if (!isMainThread) {
     const probe: Probe = workerData;
-    const stopped = (error: unknown) => console.error('the health probe stopped:', error);
+    // A probe that stops leaves the trends judged on part of the run, so it fails the run.
+    const stopped = (error: unknown) =>
+        chaosEvent(probe, { event: 'health-stopped', cls: 'FAIL_CHAOS', detail: String(error) });
     probeLag(probe).catch(stopped);
     sample(probe).catch(stopped);
 }
