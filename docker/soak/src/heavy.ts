@@ -5,15 +5,14 @@
 // and the backups' times go into the op log, which the summary reports.
 
 import type { BackupJob } from '@workspace/lib/types/backup';
-import type { DrivePath } from '@workspace/lib/types/drive';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { Upload } from './drive';
+import { uploadFiles } from './drive';
 import type { Answer, Domain, OpSpec, Problem, Run, User } from './lib';
 import { inChaos, must, ownRoot, persisted, poll, record, said, say, sha256 } from './lib';
 
 export const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;
-// The API's own ceiling for maxUploadSizeMB.
-export const MAX_UPLOAD_MB = 1023;
 
 // A level stops branching once it holds this many folders, so the depth knob alone never makes the tree explode.
 const WIDEST_LEVEL = 64;
@@ -44,7 +43,6 @@ export function treePlan(files: number, depth: number): PlannedFolder[] {
 }
 
 type HeavyFile = { name: string; parent: string; sha: string };
-type Sent = { file: File; sha: string };
 
 export function makeHeavy(run: Run): Domain {
     const { state, save } = persisted<{ files: Record<string, HeavyFile> }>(run, 'heavy', () => ({ files: {} }));
@@ -54,25 +52,26 @@ export function makeHeavy(run: Run): Domain {
     const timed = (op: string, from: number, n: number) =>
         record(run, user, { domain: 'heavy', op, from, n }, { status: 200, cls: 'ok' });
 
-    async function upload(parent: string, files: readonly Sent[]): Promise<void> {
-        const form = new FormData();
-        for (const { file } of files) form.append('file', file);
-        const answer = await user.fetch(`/drive/${user.id}/${DEFAULT_MOUNT_ID}/file/${parent}`, {
-            method: 'POST',
-            body: form,
-        });
-        if (answer.status !== 200) throw new Error(`heavy upload: ${answer.status} ${await said(answer)}`);
-        const rows: DrivePath[] = await answer.json();
+    async function upload(parent: string, files: readonly Upload[]): Promise<void> {
+        const rows = await must(
+            'heavy upload',
+            uploadFiles(
+                user,
+                { owner: user.id, mount: DEFAULT_MOUNT_ID },
+                parent,
+                files.map((f) => f.file),
+            ),
+        );
         for (const [k, row] of rows.entries()) state.files[row.id] = { name: row.name, parent, sha: files[k].sha };
     }
 
-    function small(): Sent {
+    function small(): Upload {
         const bytes = user.tools.bytes(user.tools.int(1000, 16_000));
         return { file: new File([bytes], `f${++counter}.bin`), sha: sha256(bytes) };
     }
 
     // One random megabyte repeated behind a random head, so the file is unique without a big file's worth of random.
-    function big(): Sent {
+    function big(): Upload {
         const block = user.tools.bytes(2 ** 20);
         const parts = [user.tools.bytes(64), ...Array.from({ length: run.knobs.heavyBigMB }, () => block)];
         const hasher = new Bun.CryptoHasher('sha256');

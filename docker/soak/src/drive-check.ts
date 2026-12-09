@@ -14,8 +14,10 @@ import type { S3Config } from './lib';
 // A mount with `s3` keeps its bytes on S3, one without on the local disk.
 export type CheckMount = { label: string; dir: string; s3?: S3Config; believed: { id: string; sha: string }[] };
 
-// Pending counts every mount under the data root, since a queue anywhere, such as a document's, holds the drain up.
-export type CheckInput = { mode: 'rows'; mounts: CheckMount[] } | { mode: 'pending'; root: string; since: number };
+// `mounts` is a glob of every mount's folder under `root`.
+export type CheckInput =
+    | { mode: 'rows'; mounts: CheckMount[] }
+    | { mode: 'pending'; root: string; mounts: string; since: number };
 
 export type Finding = { id: string; name?: string; key?: string; row?: string | number; found?: string | number };
 export type MountReport = { label: string; problems: { kind: string; n: number; examples: Finding[] }[] };
@@ -175,7 +177,7 @@ if (import.meta.main) {
     const input: CheckInput = JSON.parse(await Bun.stdin.text());
     const out =
         input.mode === 'pending'
-            ? [...new Bun.Glob('{home,team}/*/mounts/*/metadata.db').scanSync(input.root)].map((db) =>
+            ? [...new Bun.Glob(`${input.mounts}/metadata.db`).scanSync(input.root)].map((db) =>
                   countPending(input.root, dirname(db), input.since),
               )
             : await Promise.all(input.mounts.map(checkRows));

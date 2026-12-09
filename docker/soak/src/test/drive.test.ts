@@ -195,13 +195,14 @@ test('a mount without metadata.db is a problem, not a crash', async () => {
 test('pending counts, in every mount under the data root, the rows enqueued at or before a time', async () => {
     fakeMount('pending', consistentRows(), consistentBytes, ['k1', 'k2']);
     const data = join(root, 'data');
-    const early: PendingReport[] = await check({ mode: 'pending', root: data, since: 1500 });
+    const mounts = '{home,team}/*/mounts/*';
+    const early: PendingReport[] = await check({ mode: 'pending', root: data, mounts, since: 1500 });
     expect(early.find((m) => m.label === 'home/pending/mounts/default')).toEqual({
         label: 'home/pending/mounts/default',
         pending: 2,
         older: 1,
     });
-    const late: PendingReport[] = await check({ mode: 'pending', root: data, since: 0 });
+    const late: PendingReport[] = await check({ mode: 'pending', root: data, mounts, since: 0 });
     expect(late.every((m) => m.older === 0)).toBe(true);
 });
 

@@ -4,9 +4,9 @@
 // chaos log, which a later final check reads its windows back from.
 
 import { join } from 'node:path';
-import type { PendingReport } from './drive-check';
+import { pendingUploads } from './drive';
 import type { Run, Stack, Window, WindowKind } from './lib';
-import { DATA_ROOT, inContainer, jsonl, poll, say, sh } from './lib';
+import { jsonl, poll, say, sh } from './lib';
 import type { ChaosRow } from './summary';
 
 export const HEALTH_MAX_MS = 10 * 60_000;
@@ -21,16 +21,6 @@ export async function waitHealthy(stack: Stack): Promise<boolean> {
             () => 0,
         );
     return (await poll(Date.now() + HEALTH_MAX_MS, 1000, health, (status) => status === 200)) === 200;
-}
-
-// The pending uploads of every mount, and how many were enqueued at or before `since`.
-export async function pendingUploads(stack: Stack, since: number): Promise<PendingReport[]> {
-    const out = await inContainer(
-        stack,
-        join(import.meta.dir, 'drive-check.ts'),
-        JSON.stringify({ mode: 'pending', root: DATA_ROOT, since }),
-    );
-    return JSON.parse(out);
 }
 
 // Null once every upload enqueued by `since` has left its queue, else what is left when `until` passes. A database

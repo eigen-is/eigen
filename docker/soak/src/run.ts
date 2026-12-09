@@ -7,13 +7,14 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
 import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
-import { backups, MAX_UPLOAD_MB, makeHeavy } from './heavy';
+import { backups, makeHeavy } from './heavy';
 import type { Client, Domain, Problem, Run, Stack, User } from './lib';
 import {
     hex,
@@ -48,7 +49,8 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     const stack = readStack(join(dir, 'stack.env'));
     const knobs = readKnobs();
     if (knobs.users < 2 || knobs.users > MAX_USERS) throw new Error(`USERS=${knobs.users}: between 2 and ${MAX_USERS}`);
-    if (knobs.heavyBigMB > MAX_UPLOAD_MB) throw new Error(`HEAVY_BIG_MB=${knobs.heavyBigMB}: at most ${MAX_UPLOAD_MB}`);
+    if (knobs.heavyBigMB > UPLOAD_CAP_MAX_MB)
+        throw new Error(`HEAVY_BIG_MB=${knobs.heavyBigMB}: at most ${UPLOAD_CAP_MAX_MB}`);
     const spec = (name: string, ip: string) => ({ dir, stack, name, ip, ratePerMin: knobs.userRate });
     const admin = await signIn(spec('admin', ipOf('admin')), stack.adminEmail, stack.adminPassword);
 
@@ -62,7 +64,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
         const quotas = {
             homeDataMaxMB: 200_000,
             defaultMountMaxSizeMB: 100_000,
-            maxUploadSizeMB: MAX_UPLOAD_MB,
+            maxUploadSizeMB: UPLOAD_CAP_MAX_MB,
             trashRetentionDays: 0,
         };
         await must('quotas', admin.api.settings.server.put({ quotas }));

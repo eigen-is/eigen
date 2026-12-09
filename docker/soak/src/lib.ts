@@ -434,13 +434,6 @@ export function persisted<T>(run: Pick<Run, 'dir'>, name: string, initial: () =>
     return { state, save: () => writeFileSync(file, JSON.stringify(state)) };
 }
 
-// Where eigen-api keeps a mount's database and bytes inside its container.
-export const DATA_ROOT = '/app/data';
-
-export function mountDir(home: 'home' | 'team', id: string, mountId: string): string {
-    return `${DATA_ROOT}/${home}/${id}/mounts/${mountId}`;
-}
-
 export function searchFor(client: Client, q: string) {
     return client.api.search({ ownerId: client.id }).get({ query: { q, teams: '1', limit: 50 } });
 }
