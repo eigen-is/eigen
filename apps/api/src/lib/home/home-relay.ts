@@ -2,7 +2,8 @@
 // access change or a notification, to other homes, and a failed delivery never fails its caller. getFromHomes asks many
 // homes one question, such as which paths a user watches there: the domain that owns the question keeps its handler, few
 // homes open at once and one that is too slow is left out. broadcastToHomes tells the open tabs of the homes that are
-// loaded. Today every call runs in this process. When homes live in several processes, only this file has to change.
+// loaded, and loadedOwners names those homes. Today every call runs in this process. When homes live in several
+// processes, only this file has to change.
 
 import type { Attendee, CalendarShare } from '@workspace/lib/types/calendar';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
@@ -20,7 +21,7 @@ import type { DriveQueries } from '../drive/home-calls';
 import { answerDrive } from '../drive/home-calls';
 import type { TeamQueries } from '../team/home-calls';
 import { answerTeam } from '../team/home-calls';
-import { getHome, loadedHome } from './get-home';
+import { getHome, loadedHome, loadedOwnerIds } from './get-home';
 import type { Home } from './home';
 
 // --- Pushes ---
@@ -152,6 +153,11 @@ export async function drainHomeDeliveries(): Promise<void> {
 // A closed home has no tab to tell, so this opens no home and stores nothing.
 export function broadcastToHomes(ownerIds: Iterable<string>, event: SSEvent): void {
     for (const ownerId of new Set(ownerIds)) loadedHome(ownerId)?.broadcast(event);
+}
+
+// The owners whose homes are loaded, the only ones a broadcast reaches, so a sender can look up its readers among them.
+export function loadedOwners(): string[] {
+    return loadedOwnerIds();
 }
 
 // --- Reads across homes ---

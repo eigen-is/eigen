@@ -6,8 +6,7 @@
 import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEvent, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { loadedOwnerIds } from '../home/get-home';
-import { broadcastToHomes } from '../home/home-relay';
+import { broadcastToHomes, loadedOwners } from '../home/home-relay';
 import { accountsAmong } from '../user/references';
 
 // Callers pass a whole DrivePath, so the ids are picked here rather than spread.
@@ -28,7 +27,7 @@ export function buildDriveEvent(
 // team's members included, whose homes are loaded. A home that is not loaded has no tab to tell, so only those
 // accounts are looked up, and a team as big as the org costs what its loaded homes cost.
 export async function loadedReaders(ownerId: string, readers: readonly Reference[]): Promise<string[]> {
-    const ids = await accountsAmong(readers, loadedOwnerIds());
+    const ids = await accountsAmong(readers, loadedOwners());
     ids.delete(ownerId);
     return [...ids];
 }
