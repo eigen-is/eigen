@@ -416,11 +416,12 @@ describe('Mount (local-key storage)', () => {
     test('an overwrite whose folder is trashed mid-upload lands in the trashed file and answers its row', async () => {
         const folderId = await mount.createFolder(rootId, 'TrashedMidUpload');
         const fileId = await seedFile(mount, folderId, 'inside.txt', 'text/plain', 3, Buffer.from('old'));
-        const trashedAt = holdClockOnWholeSecond();
         fault.parkWrites = true;
         try {
             const write = overwriteFile(mount, fileId, Buffer.from('newer'));
             await fault.waitForParked(() => true);
+            // Held only now: waitForParked's deadline reads Date.now, which a held clock stops.
+            const trashedAt = holdClockOnWholeSecond();
             await mount.trashPath(folderId);
             await fault.releaseOldestParked();
             const committed = await write;
@@ -1047,6 +1048,7 @@ describe('trashPath (local-key storage)', () => {
 
         // Folder itself should have trashedFrom set (it's the top-level trashed item)
         const trashList = await mount.listTrash();
+        expect(trashList.map((t) => t.id)).toContain(folderId);
         expect(await mount.getTrashedFrom(folderId)).toBe(rootId);
 
         // Child should NOT appear in trash list (trashedFrom is null)

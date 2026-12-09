@@ -27,7 +27,7 @@ describe('Streaming Upload', () => {
             ctx.alice.user.id,
             aliceMountId,
             `folder/${root.id}`,
-            { folderName: 'Streaming Tests' },
+            { folderName: `Streaming Tests ${crypto.randomUUID()}` },
         );
         folderId = folder.id;
     });

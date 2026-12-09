@@ -214,7 +214,7 @@ describe('write-behind upload pipeline', () => {
         await managed.flush();
         await mount.uploadQueue?.drain({ flushNow: true });
 
-        expect(pendingUploadCount(mount)).toBeGreaterThan(0); // one row per key, newest wins
+        expect(pendingUploadCount(mount)).toBe(1); // one row per key, newest wins
 
         fault.failNextWrites = 0;
         await mount.closeDatabase(dataDbId);
@@ -420,7 +420,7 @@ describe('write-behind upload pipeline', () => {
         managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
         await m1.mount.closeDatabase(dataDbId);
         await m1.mount.uploadQueue?.drain({ flushNow: true });
-        expect(pendingUploadCount(m1.mount)).toBeGreaterThan(0);
+        expect(pendingUploadCount(m1.mount)).toBe(1);
 
         // Plant an orphan staging file (a crash between stageCopy and the row insert leaves one).
         const orphan = join(m1.mount.stagingDir, `${crypto.randomUUID()}.db`);
@@ -494,7 +494,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
         await managed.flush();
         await fault.waitForParked((p) => p.key === buildStorageKey(dataDbId, 'data.db'));
         fault.parkWrites = false;
-        expect(pendingUploadCount(mount)).toBeGreaterThan(0);
+        expect(pendingUploadCount(mount)).toBe(1);
         expect(await countBackingRows(mount, dataDbId, TEST_DIR)).toBe(1); // "S3" still stale {1}
 
         // readFile is freshest-first (the seam behind downloadFile / receiveCopy): it must surface

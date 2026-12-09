@@ -158,6 +158,7 @@ describe('the background jobs of a mount', () => {
             release();
         }
     });
+
     test('a mount close waits for a job that a running job starts', async () => {
         const config = createTestMountConfig(`chained-${Date.now()}`, 'local-key');
         const mount = await Mount.open('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));

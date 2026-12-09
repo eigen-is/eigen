@@ -117,8 +117,10 @@ describe('S3 reads do not retry a definite answer', () => {
 });
 
 describe('a retry stays inside the storage deadline', () => {
+    // The probe settles from the deadline's race, so the count waits for the retry loop's next turn, not the probe.
     test('a HEAD stops retrying when the deadline fires during its wait', async () => {
         fake.slowDowns.set(key, 3);
+        const attempts = spyOn(storage, 'read');
         jest.useFakeTimers();
         try {
             const probe = storage.exists('image.png').catch((error: unknown) => error);
@@ -130,26 +132,38 @@ describe('a retry stays inside the storage deadline', () => {
             expect(await probe).toMatchObject({ status: 503 });
             // The deadline's abort cleared the wait, so no later HEAD can be sent.
             expect(jest.getTimerCount()).toBe(0);
+            await eventLoopTurn();
+            expect(attempts).toHaveBeenCalledTimes(1);
         } finally {
             jest.useRealTimers();
+            attempts.mockRestore();
         }
         expect(fake.heads.get(key)).toBe(1);
     });
 
-    // retryStorageRequest warns right before it waits, so the abort lands inside the wait.
+    // retryStorageRequest warns right before it waits, so the abort lands inside the wait. The timer count comes before
+    // any await on the read: a wait the abort did not reach would hold it on the fake clock forever.
     test("a GET stops retrying when its read's signal aborts during the wait", async () => {
         fake.slowDowns.set(key, 3);
         const waiting = Promise.withResolvers<void>();
         const warn = spyOn(console, 'warn').mockImplementation(() => waiting.resolve());
+        const file = storage.read('image.png');
+        const attempts = spyOn(file, 'stream');
+        jest.useFakeTimers();
         try {
             const controller = new AbortController();
-            const read = readStorageFile(storage.read('image.png'), { signal: controller.signal });
-            read.catch(() => {});
+            const read = readStorageFile(file, { signal: controller.signal }).catch((error: unknown) => error);
             await waiting.promise;
             controller.abort();
-            await expect(read).rejects.toMatchObject({ status: 503 });
+            await eventLoopTurn();
+            // The abort cleared the wait, so no later GET can be sent.
+            expect(jest.getTimerCount()).toBe(0);
+            expect(await read).toMatchObject({ status: 503 });
+            await eventLoopTurn();
+            expect(attempts).toHaveBeenCalledTimes(1);
             expect(warn).toHaveBeenCalledTimes(1);
         } finally {
+            jest.useRealTimers();
             warn.mockRestore();
         }
         expect(fake.gets.get(key)).toBe(1);
