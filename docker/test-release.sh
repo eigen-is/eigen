@@ -303,7 +303,9 @@ missing_items() {
     api GET "/drive/$ADMIN_ID/default/file/$SHEET_ID/export/html" | grep -qF "$SHEET_CELL" ||
         missing="$missing 'sheet cell'"
     api GET "/calendar/$ADMIN_ID/calendars/$CAL_ID/events/$EVENT_ID" | grep -q '"Release event"' || missing="$missing event"
-    api GET "/contacts/$ADMIN_ID/contacts/$CONTACT_ID" | grep -q '"release@example.com"' || missing="$missing contact"
+    listing=$(api GET "/contacts/$ADMIN_ID/contacts")
+    printf '%s' "$listing" | grep -qF "\"$CONTACT_ID\"" && printf '%s' "$listing" | grep -qF '"release@example.com"' ||
+        missing="$missing contact"
     api GET "/chat/$ADMIN_ID/default/$CHAT_ID/messages" | grep -q '"survives the update"' || missing="$missing message"
     api GET "/drive/$ADMIN_ID/default/file/$RENAMED_ID/download" | grep -qxF "$SEED_TEXT" ||
         missing="$missing 'renamed file'"

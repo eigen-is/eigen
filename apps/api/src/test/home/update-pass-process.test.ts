@@ -12,7 +12,7 @@ import {
     completeSetup,
     json,
     killSpawnedApis,
-    LISTEN_TIMEOUT_MS,
+    PROCESS_TEST_TIMEOUT_MS,
     signIn,
     spawnApi,
     startApi,
@@ -68,7 +68,7 @@ describe('the update pass in a real start', () => {
             expect(schemaVersionAt(registryPath(root))).toBe(2);
             await stopApi(api, 'SIGTERM');
         },
-        LISTEN_TIMEOUT_MS,
+        PROCESS_TEST_TIMEOUT_MS,
     );
 
     test(
@@ -100,11 +100,11 @@ describe('the update pass in a real start', () => {
             expect(schemaVersionAt(registryPath(root))).toBe(2);
             await stopApi(api, 'SIGTERM');
         },
-        2 * LISTEN_TIMEOUT_MS,
+        2 * PROCESS_TEST_TIMEOUT_MS,
     );
 
-    // Another process holds the write lock of the second home's database, so the pass waits there, as long as a
-    // busy database is waited for, and the kill lands while it does.
+    // The test holds the write lock of the second home's database, so the pass waits there for SQLite's busy timeout
+    // of five seconds, and the kill lands while it does.
     test(
         'a kill after the first home leaves eigen.db at 1, and the next start converts the rest with the accounts',
         async () => {
@@ -119,9 +119,15 @@ describe('the update pass in a real start', () => {
             const killed = spawnApi(root, backups, 'killed');
             try {
                 await eventually(
-                    async () => (schemaVersionAt(first) === 13 ? true : undefined),
+                    async () => {
+                        if (killed.proc.exitCode !== null) {
+                            throw new Error(`the API exited before the first home converted:\n${killed.log()}`);
+                        }
+                        return schemaVersionAt(first) === 13 ? true : undefined;
+                    },
                     'the first home to be converted',
-                    LISTEN_TIMEOUT_MS,
+                    20_000,
+                    killed.log,
                 );
                 await stopApi(killed, 'SIGKILL');
             } finally {
@@ -129,6 +135,11 @@ describe('the update pass in a real start', () => {
                 lock.close();
             }
 
+            // Only the signal ended it: the pass had neither given up on the second home nor exited.
+            if (killed.proc.signalCode !== 'SIGKILL') {
+                throw new Error(`the pass ended (${killed.proc.exitCode}) before the kill:\n${killed.log()}`);
+            }
+            expect(killed.log()).not.toContain('could not be converted');
             expect(killed.log()).not.toContain(LISTENING);
             expect(sharesIn(first)).toEqual({ 'to-member': [BEN.id] });
             expect(sharesIn(second)).toEqual({ 'to-member': [ANNA.email] });
@@ -142,7 +153,7 @@ describe('the update pass in a real start', () => {
             expect(schemaVersionAt(registryPath(root))).toBe(2);
             await stopApi(api, 'SIGTERM');
         },
-        2 * LISTEN_TIMEOUT_MS,
+        2 * PROCESS_TEST_TIMEOUT_MS,
     );
 
     test(
@@ -173,7 +184,7 @@ describe('the update pass in a real start', () => {
             expect(registryRows(root)).toEqual([`${owner} → jan@other.test`]);
             await stopApi(api, 'SIGTERM');
         },
-        LISTEN_TIMEOUT_MS,
+        PROCESS_TEST_TIMEOUT_MS,
     );
 
     // The alert of a server backup left running opens the owner's home, so it is sent after the pass: an open before
@@ -219,7 +230,7 @@ describe('the update pass in a real start', () => {
             expect(api.log()).not.toContain('Failed to init mount');
             await stopApi(api, 'SIGTERM');
         },
-        3 * LISTEN_TIMEOUT_MS,
+        3 * PROCESS_TEST_TIMEOUT_MS,
     );
 });
 

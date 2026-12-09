@@ -115,7 +115,12 @@ export class ContentReindexQueue {
                     // A row trashed since the batch read has no live data.db. Its restore drains it again.
                     if ((await this.mount.getPath(path.id))?.trashedAt) continue;
                     // The index can always be built again, so one bad body only logs and never stops the loop.
-                    console.error(`[content-reindex] extract failed for ${path.id}:`, err);
+                    // An ApiError is a handled refusal, such as a busy server, and its stack says nothing.
+                    if (err instanceof ApiError) {
+                        console.warn(`[content-reindex] extract refused for ${path.id}: ${err.message}`);
+                    } else {
+                        console.error(`[content-reindex] extract failed for ${path.id}:`, err);
+                    }
                 }
                 // Stamped after a failure too, so the cap holds off the retry and a short storage outage is
                 // retried on a later drain.

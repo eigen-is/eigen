@@ -6,7 +6,7 @@ import { EVENT_MAX_BYTES } from '../../lib/calendar/resource-store';
 import { getMailDomain, getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { evictHome, getHome } from '../../lib/home/get-home';
-import { sizeUserHome } from '../../lib/home/home-jobs';
+import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
 import { makeCalendar } from '../calendar-test-helpers';
 import { basicAuth } from '../dav-test-helpers';
@@ -110,14 +110,14 @@ const setBudget = (mb: number) => updateServerSettings({ quotas: { homeDataMaxMB
 // bytes overflows and only an edit inside the headroom or a shrinking rewrite fits.
 async function fillBudget(user: TestUser): Promise<void> {
     const home = await getHome(user.id);
-    await setBudget((await home.size()).homeData.used / MB);
+    await setBudget((await sizeHome(home, [])).homeData.used / MB);
 }
 
 // Half a MiB under what the Home holds: the state an admin who lowered a quota leaves behind, still inside
 // the edit headroom, where a rewrite that adds a little fits and every create projects over the ceiling.
 async function overfillBudget(user: TestUser): Promise<void> {
     const home = await getHome(user.id);
-    await setBudget(((await home.size()).homeData.used - MB / 2) / MB);
+    await setBudget(((await sizeHome(home, [])).homeData.used - MB / 2) / MB);
 }
 
 // The ceiling is one server-wide setting, so whatever a test does to it, the next test starts where it did.
@@ -284,7 +284,7 @@ describe('Calendar storage quota', () => {
             const fat = await assertJson<CalendarEvent>(await createEvent(user, calendarId, 'Fat', 1.5 * MB));
             const url = `/calendar/${user.id}/calendars/${calendarId}/events/${fat.id}`;
             const home = await getHome(user.id);
-            await setBudget(((await home.size()).homeData.used - 1.5 * MB) / MB);
+            await setBudget(((await sizeHome(home, [])).homeData.used - 1.5 * MB) / MB);
 
             expect((await putJson(user, url, { description: 'x'.repeat(1.5 * MB + 800) })).status).toBe(507);
             expect((await putJson(user, url, { description: 'x'.repeat(1.5 * MB - 800) })).status).toBe(200);
@@ -505,7 +505,7 @@ describe('Calendar storage quota', () => {
 
             const home = await getHome(user.id);
             // Room for a PARTSTAT and nothing near an override of a 2 MB event.
-            await setBudget(((await home.size()).homeData.used + 256 * 1024) / MB);
+            await setBudget(((await sizeHome(home, [])).homeData.used + 256 * 1024) / MB);
 
             const reply = (uid: string, recurrenceId: string[]) => [
                 'BEGIN:VEVENT',
@@ -619,7 +619,7 @@ describe('Calendar storage quota', () => {
             const home = await getHome(user.id);
             const calendarBytes = await home.calendar.size();
             const parts = (await home.mail.size()) + (await home.contacts.size()) + calendarBytes;
-            const booted = await home.size();
+            const booted = await sizeHome(home, []);
             expect(booted.homeData.used).toBe(parts);
             expect((await sizeUserHome(user.id)).homeData.used).toBe(parts);
             return calendarBytes;

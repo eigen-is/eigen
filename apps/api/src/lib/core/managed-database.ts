@@ -143,11 +143,13 @@ export class ManagedDatabase<S extends SchemaType> {
             // macOS's system SQLite keeps -wal and -shm after the last close; turn that off so the
             // last connection removes them, once its exclusive lock proves no other process has the file.
             this.rawDb.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
+            // Before the journal pragma, which takes a lock even on a WAL file: without a timeout, another process
+            // closing or reading the file fails the open at once.
+            this.rawDb.run('PRAGMA busy_timeout = 5000;');
             this.rawDb.run('PRAGMA journal_mode = WAL;');
             // Per connection, so it is re-applied on every open, not stored in the file.
             if (this.config.synchronous === 'FULL') this.rawDb.run('PRAGMA synchronous = FULL;');
             this.rawDb.run('PRAGMA foreign_keys = ON;');
-            this.rawDb.run('PRAGMA busy_timeout = 5000;');
             // onSync may copy the main file while commits go on, so only the sync's own checkpoint may write it.
             if (this.callbacks.onSync) this.rawDb.run('PRAGMA wal_autocheckpoint = 0;');
 

@@ -8,6 +8,7 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../../lib/core';
 import { ApiError, eventLoopTurn, isEnoent, storageGone } from '../../lib/core';
 import { captureCollabSource } from '../../lib/document/transform/collab-source';
+import { BUSY_MESSAGE } from '../../lib/document/transform/runner';
 import { getUniqueFileName } from '../../lib/drive/naming';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
 import { CONTENT_REINDEX_CAP_SECONDS, ContentReindexQueue } from '../../lib/mount/content-reindex-queue';
@@ -2995,6 +2996,31 @@ describe('content reindex failure handling', () => {
         await queue.close();
         expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(true);
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
+    });
+
+    // A busy server refuses many extracts in a row, and a stack trace for each one buries the real failures.
+    test('an extract the busy runner refuses logs one line and retries after the cap', async () => {
+        const txt = await mount.touchFile(rootId, 'reindex-busy.txt', 'text/plain');
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'busy-test',
+            extract: async () => {
+                throw new ApiError(503, BUSY_MESSAGE);
+            },
+        });
+        const errors = spyOn(console, 'error');
+        const warnings = spyOn(console, 'warn');
+        try {
+            await queue.drain();
+            await queue.close();
+            expect(errors.mock.calls).toEqual([]);
+            expect(warnings.mock.calls).toEqual([[`[content-reindex] extract refused for ${txt}: ${BUSY_MESSAGE}`]]);
+        } finally {
+            errors.mockRestore();
+            warnings.mockRestore();
+        }
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(txt);
+        expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
     });
 
     // A gone data.db answers 410 on every open, so retrying it every cap window never ends. It indexes as

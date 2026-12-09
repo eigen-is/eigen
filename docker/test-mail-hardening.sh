@@ -1156,7 +1156,7 @@ learned_after() {
 
 # move <id> <mailbox>: Alice moves the message, as the mail app does.
 move() {
-    api PUT "/mail/$ADMIN_ID/message/move" "{\"messageId\":\"$1\",\"targetMailbox\":\"$2\"}" >/dev/null
+    api PUT "/mail/$ADMIN_ID/message/move" "{\"ids\":[\"$1\"],\"mailbox\":\"$2\"}" >/dev/null
 }
 
 # A message to Alice with this subject and body line, from another server on port 25.

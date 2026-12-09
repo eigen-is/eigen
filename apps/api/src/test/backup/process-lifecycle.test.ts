@@ -12,8 +12,8 @@ import {
     completeSetup,
     json,
     killSpawnedApis,
-    LISTEN_TIMEOUT_MS,
     POLL_MS,
+    PROCESS_TEST_TIMEOUT_MS,
     signIn,
     startApi,
     stopApi,
@@ -163,7 +163,7 @@ describe('Backup across signals', () => {
             expect(names).toContain('seed-0.bin');
             expect(names).not.toContain('after-backup.bin');
         },
-        LISTEN_TIMEOUT_MS + 2 * JOB_TIMEOUT_MS,
+        PROCESS_TEST_TIMEOUT_MS + 2 * JOB_TIMEOUT_MS,
     );
 
     test(
@@ -192,7 +192,7 @@ describe('Backup across signals', () => {
             expect(list.artifacts[0].manifest).not.toBeNull();
             expect(list.artifacts[0].verify.status).toBe('verified');
         },
-        LISTEN_TIMEOUT_MS + JOB_TIMEOUT_MS,
+        PROCESS_TEST_TIMEOUT_MS + JOB_TIMEOUT_MS,
     );
 });
 
@@ -244,7 +244,7 @@ describe('Boot recovery in a real boot', () => {
         seedMarker('job-deleted', deleted, null);
         mkdirSync(join(unpacking, `home-${finished}`, 'home'), { recursive: true });
         api = await startApi(dataRoot, backupsDir, 'boot-recovery');
-    }, LISTEN_TIMEOUT_MS);
+    }, PROCESS_TEST_TIMEOUT_MS);
 
     test('the API answers only once the recovery and the staging wipe have run', async () => {
         expect(await (await fetch(`${api.base}/health`)).text()).toBe('OK');

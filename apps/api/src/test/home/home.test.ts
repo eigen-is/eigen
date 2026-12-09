@@ -8,6 +8,7 @@ import { getPublicConfig, getServerConfig } from '../../lib/config/server-config
 import { ApiError } from '../../lib/core';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
 import type { HomeSettings } from '../../lib/home/home';
+import { sizeHome } from '../../lib/home/home-jobs';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -234,13 +235,13 @@ describe('Home init', () => {
             Buffer.from('some bytes'),
             home.user,
         );
-        const before = await home.size();
+        const before = await sizeHome(home, []);
         expect(before.drive.default.used).toBeGreaterThan(0);
         await home.settings.set({ mounts: { default: { enabled: false } } });
         await evictHome(user.id);
 
         const reopened = await getHome(user.id);
-        expect(await reopened.size()).toEqual(before);
+        expect(await sizeHome(reopened, [])).toEqual(before);
     });
 });
 
