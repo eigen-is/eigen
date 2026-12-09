@@ -162,6 +162,21 @@ describe('a drive change on a team drive', () => {
         }
     });
 
+    // A move tells the members of the old place and of the new one, and on a team drive they are the same people.
+    test("reaches a member's stream once on a move", async () => {
+        const token = ctx.alice.user.sessionToken;
+        const moved = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-moved');
+        const target = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-target');
+        const bobSSE = await collectSSE(ctx.bob.user.id);
+        await driveMove(token, teamOwner, teamMountId, [moved.id], target.id);
+        const isMoved = driveEvent(SSEventType.DRIVE_PATH_MOVED, moved.id);
+        await bobSSE.next(isMoved);
+        await settle();
+        bobSSE.stop();
+
+        expect(bobSSE.events.filter(isMoved)).toHaveLength(1);
+    });
+
     test('opens no home of a member that is not loaded, and reaches it once it is', async () => {
         const away = await createTestUser('sse-fanout-away@test.eigen.is', 'testpassword123', 'Away Member');
         await addMember(ctx, teamId, away.id);

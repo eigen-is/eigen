@@ -151,7 +151,7 @@ export async function drainHomeDeliveries(): Promise<void> {
 
 // A closed home has no tab to tell, so this opens no home and stores nothing.
 export function broadcastToHomes(ownerIds: Iterable<string>, event: SSEvent): void {
-    for (const ownerId of ownerIds) loadedHome(ownerId)?.broadcast(event);
+    for (const ownerId of new Set(ownerIds)) loadedHome(ownerId)?.broadcast(event);
 }
 
 // --- Reads across homes ---
