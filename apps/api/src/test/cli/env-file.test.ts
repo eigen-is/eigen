@@ -131,4 +131,10 @@ describe('env file', () => {
             'An env file value cannot span lines',
         );
     });
+
+    test('refuses a carriage return in a value as well', () => {
+        expect(() => writeEnvFile(join(DIR, 'multi.env'), new Map([['A', 'one\rtwo']]))).toThrow(
+            'An env file value cannot span lines',
+        );
+    });
 });

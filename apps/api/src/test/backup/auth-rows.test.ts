@@ -256,6 +256,24 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
     });
 
+    test('an auth.json that is not a set of rows is refused before the home is taken', async () => {
+        const stranger = await createTestUser(emailOf('unreadable'), PASSWORD, 'Auth Rows Unreadable');
+        await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);
+        const artifact = await backupWithAuthRows(stranger.id, new Date(), (rows) => {
+            // A table that is no list of rows, as a hand-edited or truncated file has.
+            Object.assign(rows, { member: 7 });
+        });
+        expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
+
+        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-unreadable-${Date.now()}`));
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        expect(failed instanceof ApiError && failed.status).toBe(400);
+        expect(failed.message).toBe('auth.json is not a set of users3.db rows');
+        expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, stranger.id)).all()).toEqual([]);
+        expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
+    });
+
     test('an identity row with no email is refused before the home is taken', async () => {
         const stranger = await createTestUser(emailOf('noemail'), PASSWORD, 'Auth Rows No Email');
         await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);

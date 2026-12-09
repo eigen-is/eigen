@@ -6,6 +6,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     symlinkSync,
@@ -998,6 +999,80 @@ describe('The unpack', () => {
             const error = await rejectionOf(extractArtifact(artifact, join(dir, `implicit-${name}-out`)));
             expect(error).toHaveProperty('code', 'ENOENT');
         }
+    });
+
+    // An artifact may be a file somebody uploaded, so each test below unpacks bytes no writer of ours makes.
+    async function unpack(label: string, ...entries: Iterable<Uint8Array>[]): Promise<string> {
+        const artifact = join(dir, `${label}.tar.zst`);
+        writeFileSync(artifact, Bun.zstdCompressSync(Buffer.concat(entries.flatMap((part) => [...part]))));
+        const out = mkdtempSync(join(dir, `${label}-out-`));
+        await extractArtifact(artifact, out);
+        return out;
+    }
+
+    function* entry(name: string, typeflag: string, body = new Uint8Array()): Generator<Uint8Array> {
+        yield* headerChunks(name, body.length, Date.now(), typeflag, 0o600);
+        yield body;
+        yield new Uint8Array((512 - (body.length % 512)) % 512);
+    }
+
+    const rootFolder = () => headerChunks('root/', 0, Date.now(), DIRECTORY_TYPEFLAG, 0o700);
+
+    test.each(['root/../../escape.txt', '/escape.txt'])(
+        'an entry named %s is refused, and nothing is written',
+        async (name) => {
+            const out = mkdtempSync(join(dir, 'named-'));
+            const artifact = join(out, 'named.tar.zst');
+            writeFileSync(
+                artifact,
+                Bun.zstdCompressSync(
+                    Buffer.concat([...rootFolder(), ...entry(name, FILE_TYPEFLAG, Buffer.from('evil'))]),
+                ),
+            );
+            const target = join(out, 'unpacked');
+            const error = await rejectionOf(extractArtifact(artifact, target));
+            expect(error.message).toBe(`backup archive: refusing tar entry "${name}"`);
+            expect(readdirSync(out).sort()).toEqual(['named.tar.zst', 'unpacked']);
+            expect(readdirSync(target)).toEqual(['root']);
+        },
+    );
+
+    test.each(['1', '2', '3', '4', '6'])(
+        'an entry of typeflag %s, a link or a device, is refused',
+        async (typeflag) => {
+            const error = await rejectionOf(unpack(`typeflag-${typeflag}`, rootFolder(), entry('root/link', typeflag)));
+            expect(error.message).toBe('backup archive: refusing tar entry "root/link", a link or a device');
+        },
+    );
+
+    test("a ustar entry's prefix and name are joined into its path, as bsdtar writes them", async () => {
+        const [header] = headerChunks('c.txt', 4, Date.now(), FILE_TYPEFLAG, 0o600);
+        const prefixed = Uint8Array.from(header);
+        prefixed.set(Buffer.from('root/a'), 345);
+        const out = await unpack(
+            'prefix',
+            rootFolder(),
+            headerChunks('root/a/', 0, Date.now(), DIRECTORY_TYPEFLAG, 0o700),
+            [prefixed, Buffer.from('mail'), new Uint8Array(508)],
+        );
+        expect(readFileSync(join(out, 'root/a/c.txt'), 'utf8')).toBe('mail');
+    });
+
+    test("a GNU long name names the entry after it, and a global pax header's path names none", async () => {
+        const longName = `root/${'long-'.repeat(30)}.txt`;
+        const record = ' path=root/hijacked.txt\n';
+        const pax = `${record.length + 2}${record}`;
+        const out = await unpack(
+            'long-names',
+            rootFolder(),
+            entry('././@LongLink', 'L', Buffer.from(longName)),
+            entry(longName.slice(0, 100), FILE_TYPEFLAG, Buffer.from('long')),
+            entry('pax_global_header', 'g', Buffer.from(pax)),
+            entry('root/own.txt', FILE_TYPEFLAG, Buffer.from('own')),
+        );
+        expect(readdirSync(join(out, 'root')).sort()).toEqual([basename(longName), 'own.txt'].sort());
+        expect(readFileSync(join(out, longName), 'utf8')).toBe('long');
+        expect(readFileSync(join(out, 'root/own.txt'), 'utf8')).toBe('own');
     });
 
     // The room is checked on the disk the verify unpacks on, the backups folder's.

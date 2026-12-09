@@ -206,6 +206,45 @@ describe('Backup boot', () => {
         expect(existsSync(notes)).toBe(false);
     });
 
+    // A folder already holds the name the half-written one would be parked under, so only the operator can clear it.
+    test('a home whose park name is taken is left shut, with advice to move the folder by hand', async () => {
+        const id = 'bootrecoverSSSSSSSSSSSSSSSSSSSSS';
+        const aside = `${id}${PRE_RESTORE_SUFFIX}20260101-000000`;
+        const parkName = `${id}${FAILED_RESTORE_SUFFIX}20261231-235959`;
+        seedFolder(id, 'half-written');
+        seedFolder(aside, 'the home as it was');
+        seedFolder(parkName, 'an earlier failed restore');
+        const notes = seedRestoringMarker('boot-job-s', id, aside, parkName);
+        const logged = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            recoverRestoresAfterRestart();
+            expect(logged.mock.calls.flat().join('\n')).toContain(
+                `${join(homeRoot, parkName)} is already there, so move the folder at ${join(homeRoot, id)} aside by hand`,
+            );
+        } finally {
+            logged.mockRestore();
+        }
+
+        expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('half-written');
+        expect(readFileSync(join(homeRoot, aside, 'marker'), 'utf8')).toBe('the home as it was');
+        expect(existsSync(join(notes, 'restoring.json'))).toBe(true);
+        expect((await rejectionOf(openHome(id))).message).toContain('Restore in progress');
+        clearHomeRestoring(id);
+    });
+
+    // A boot that put the home back but could not remove the note finds the copy gone: the folder in place is the home.
+    test('a marker whose copy is already back leaves the home in place', async () => {
+        const id = 'bootrecoverUUUUUUUUUUUUUUUUUUUUU';
+        seedFolder(id, 'the home, put back');
+        const notes = seedRestoringMarker('boot-job-u', id, `${id}${PRE_RESTORE_SUFFIX}20260101-000000`);
+
+        recoverRestoresAfterRestart();
+
+        expect(readFileSync(join(homeRoot, id, 'marker'), 'utf8')).toBe('the home, put back');
+        expect(readdirSync(homeRoot).filter((name) => name.startsWith(`${id}${FAILED_RESTORE_SUFFIX}`))).toEqual([]);
+        expect(existsSync(notes)).toBe(false);
+    });
+
     // A notes folder that cannot be removed, such as with EBUSY, must not stop the server from starting either.
     test('a notes folder whose removal throws is left for the next boot, and the boot goes on', async () => {
         const id = 'bootrecoverQQQQQQQQQQQQQQQQQQQQQ';

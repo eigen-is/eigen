@@ -15,6 +15,7 @@ import { startServerBackup } from '../../lib/backup/server-job';
 import * as upload from '../../lib/backup/upload';
 import { backupKey, checkBackupDestination, uploadServerArchive } from '../../lib/backup/upload';
 import * as uploadJob from '../../lib/backup/upload-job';
+import * as verifyServerArchive from '../../lib/backup/verify-server-archive';
 import { getDataRoot, PATHS, USER_HOMES_DIR } from '../../lib/config/paths';
 import { getDomain } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -720,6 +721,59 @@ describe('Upload of server archives', () => {
                 (await post(buildServerArchiveName('manual', 'full', new Date('2026-09-09T02:00:00Z')))).status,
             ).toBe(404);
             expect(await new S3Storage({ ...bucket, prefix: '' }).list()).toEqual([]);
+        });
+
+        test('upload refuses an archive its backup still writes, one already going up and one with no record, saying which', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const post = (name: string) => ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
+            const refusal = async (name: string) => {
+                const res = await post(name);
+                return [res.status, String(res.error?.value)];
+            };
+
+            // The archive is in its place, and its job still verifies it.
+            const verifying = Promise.withResolvers<void>();
+            const verified = Promise.withResolvers<void>();
+            const read = verifyServerArchive.readServerArchive;
+            const verify = spyOn(verifyServerArchive, 'readServerArchive').mockImplementation(async (...args) => {
+                verifying.resolve();
+                await verified.promise;
+                return read(...args);
+            });
+            const gate = Promise.withResolvers<void>();
+            const real = upload.uploadServerArchive;
+            const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
+                await gate.promise;
+                return real(...args);
+            });
+            try {
+                const started = await startServerBackup({ level: 'full', reason: 'manual' });
+                const writing = present(started.artifact, 'the archive name');
+                await verifying.promise;
+                expect(await refusal(writing)).toEqual([409, `${writing} is still being written`]);
+                verified.resolve();
+                const job = await waitForJob(started.id);
+
+                const going = basename(writeArchive('manual', '2026-09-02T02:00:00.000Z'));
+                const goingUp = await post(going);
+                expect(goingUp.status).toBe(200);
+                expect(await refusal(going)).toEqual([409, `${going} is already being uploaded`]);
+
+                const unrecorded = buildServerArchiveName('manual', 'full', new Date('2026-09-03T02:00:00Z'));
+                writeFileSync(join(getBackupsDir(), unrecorded), 'bytes');
+                expect(await refusal(unrecorded)).toEqual([
+                    409,
+                    `${unrecorded} has no readable record, so it is not uploaded`,
+                ]);
+                gate.resolve();
+                expect((await waitForJob(present(job.uploadJobId, 'the upload job'))).state).toBe('done');
+                expect((await waitForJob(present(goingUp.data, 'the upload').jobId)).state).toBe('done');
+            } finally {
+                verified.resolve();
+                gate.resolve();
+                verify.mockRestore();
+                held.mockRestore();
+            }
         });
 
         test('the owner tests a destination, a blank secret standing for the saved one only on the same bucket and key', async () => {
