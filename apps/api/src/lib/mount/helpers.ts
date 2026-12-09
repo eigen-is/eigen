@@ -174,10 +174,8 @@ export function isSqliteFile(filePath: string): boolean {
     }
 }
 
-// The total size Mount.getFileTotals answers, read from the file, so it needs no live mount. The admin usage view
-// sizes every home at once, and opening each Home would take seconds. A home whose default mount is
-// switched off has no live mount to ask. The open is read-write on purpose. A WAL database that nobody
-// holds open has no -shm file beside it, and a read-only open of it fails. Only this SELECT runs.
+// The sum a Mount seeds its total size from, read from the file, so a home is sized without opening it. The open is
+// read-write because a read-only open of a WAL database nobody holds fails for want of its -shm file.
 export function readMountTotalSize(metadataPath: string): number {
     if (!fs.existsSync(metadataPath)) return 0;
     const db = new Database(metadataPath, { readwrite: true, create: false });

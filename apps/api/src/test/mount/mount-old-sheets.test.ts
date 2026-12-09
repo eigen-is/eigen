@@ -120,6 +120,8 @@ describe('the sheets from before 0.5.0', () => {
                 for (const key of seeded.goneKeys) expect(await second.mount.storage.exists(key)).toBe(false);
                 for (const key of seeded.keptKeys) expect(await second.mount.storage.exists(key)).toBe(true);
                 expect(readRows(metadataPath(baseDir, config()), 'SELECT pathId FROM old_sheets')).toEqual([]);
+                // The drive's total counts only the files that are left, the kept document and the readme.
+                expect(second.mount.totalSize).toBe(10);
                 // Each deleted sheet is named once, with its home.
                 const lines = logged.mock.calls.map((call) => String(call[0]));
                 for (const sheet of ['Budget', 'Old budget', 'Forecast']) {

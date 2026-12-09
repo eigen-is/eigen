@@ -217,7 +217,7 @@ describe('Streaming Upload', () => {
         await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, folderId, seed);
 
         const home = await getHome(ctx.alice.user.id);
-        const usedMB = (await home.drive.size(aliceMountId)) / (1024 * 1024);
+        const usedMB = home.drive.size(aliceMountId) / (1024 * 1024);
         const restore = await capUserDrive(ctx.alice.user.id, aliceMountId, usedMB);
         try {
             const file = new File(['tiny'], 'over-quota.txt', { type: 'text/plain' });

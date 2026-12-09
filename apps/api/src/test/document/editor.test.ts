@@ -296,7 +296,7 @@ describe('Editor', () => {
         // leave room for the seed but not for a 4 MB save.
         async function withFullMount(run: () => Promise<void>): Promise<void> {
             const home = await getHome(ctx.alice.user.id);
-            const usedMB = (await home.drive.size(mountId)) / (1024 * 1024);
+            const usedMB = home.drive.size(mountId) / (1024 * 1024);
             const restore = await capUserDrive(ctx.alice.user.id, mountId, usedMB + 1);
             try {
                 await run();
