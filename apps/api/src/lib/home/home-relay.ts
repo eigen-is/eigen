@@ -20,7 +20,7 @@ import type { DriveQueries } from '../drive/home-calls';
 import { answerDrive } from '../drive/home-calls';
 import type { TeamQueries } from '../team/home-calls';
 import { answerTeam } from '../team/home-calls';
-import { closingHome, getHome, loadedHome } from './get-home';
+import { closingHome, getHome, loadedHome, refuseShutHome } from './get-home';
 import type { Home } from './home';
 
 // --- Pushes ---
@@ -215,6 +215,8 @@ const opening = new Map<string, Promise<Home>>();
 // waited for before the queue, and a handler that reaches another home holds no slot either.
 async function openUnderCap(ownerId: string): Promise<Home> {
     if (loadedHome(ownerId)) return getHome(ownerId);
+    // A Home being restored or deleted is refused before its close is waited for.
+    refuseShutHome(ownerId);
     await closingHome(ownerId)?.close();
     return cappedOpen(ownerId);
 }
