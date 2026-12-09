@@ -1037,7 +1037,7 @@ deliver_mail() {
 # mail_id <mailbox> <subject>: the ID of Alice's message with that subject in that mailbox, as the API lists it.
 mail_id() {
     api GET "/mail/$ADMIN_ID/mailbox/$1" |
-        grep -o "\"id\":\"[^\"]*\",\"filename\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
+        grep -o "\"id\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
 }
 
 # delivered_within <mailbox> <subject> <seconds>: its ID once it is there, or nothing.
