@@ -87,7 +87,9 @@ export function SsoProvidersTable({
 
     const visible = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        const filtered = q ? providers.filter((p) => p.domain.includes(q) || issuerHost(p).includes(q)) : providers;
+        const filtered = q
+            ? providers.filter((provider) => provider.domain.includes(q) || issuerHost(provider).includes(q))
+            : providers;
         const compare = (a: SsoProvider, b: SsoProvider): number => {
             switch (sort.col) {
                 case 'domain':
@@ -110,7 +112,7 @@ export function SsoProvidersTable({
                 icon={<Building2 className="h-6 w-6" />}
                 message="No sign-in providers yet"
                 hint="Let people on your domain sign in with your organization's login system, such as authentik, Keycloak or Okta."
-                action={<Button onClick={onAdd}>Add provider</Button>}
+                action={<Button onClick={onAdd}>Add sign-in provider</Button>}
             />
         );
     }
