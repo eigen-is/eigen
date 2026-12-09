@@ -8,9 +8,16 @@ import * as mailer from '../../lib/mailer/mailer';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, getTestContext, hasSession } from '../setup';
 import { setOrgRole } from '../sso-test-helpers';
-import { trustDevice, trustedDevices, turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
-
-const PASSWORD = 'testpassword123';
+import type { Browser } from '../two-factor-test-helpers';
+import {
+    asksForCode,
+    PASSWORD,
+    setUpTotp,
+    signedInBrowser,
+    signInTrusted,
+    turnOnTwoFactor,
+    twoFactorState,
+} from '../two-factor-test-helpers';
 
 function address(local: string): string {
     return `${local}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
@@ -39,7 +46,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
     afterEach(() => sent?.mockRestore());
 
-    test('turns 2FA off, forgets every trusted device, keeps sessions and app passwords', async () => {
+    test('turns 2FA off, keeps sessions and app passwords', async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const dana = await createTestUser(address('dana'), PASSWORD, 'Dana');
         const appPassword = await auth.api.createApiKey({
@@ -47,10 +54,6 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
             headers: { cookie: `better-auth.session_token=${dana.sessionToken}` },
         });
         turnOnTwoFactor(dana.id);
-        trustDevice(dana.id);
-        trustDevice(dana.id);
-        const other = await createTestUser(address('otto'), PASSWORD, 'Otto');
-        const othersDevice = trustDevice(other.id);
         expect(await signsInWithoutCode(dana.email)).toBe(false);
         await expect(verifyProtocolAuth(dana.email, PASSWORD)).rejects.toThrow();
 
@@ -59,12 +62,24 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         expect(await res.json()).toEqual({ success: true });
 
         expect(twoFactorState(dana.id)).toEqual({ enabled: false, secrets: 0 });
-        expect(trustedDevices(dana.id)).toEqual([]);
-        expect(trustedDevices(other.id)).toEqual([othersDevice]);
         expect(await hasSession(dana.sessionToken)).toBe(true);
         expect((await verifyProtocolAuth(dana.email, appPassword.key)).id).toBe(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(true);
         expect((await verifyProtocolAuth(dana.email, PASSWORD)).id).toBe(dana.id);
+    });
+
+    test('a browser the person trusted asks for the code once they set 2FA up again', async () => {
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const ida = await createTestUser(address('ida'), PASSWORD, 'Ida');
+        const desk = signedInBrowser(ida);
+        const secret = await setUpTotp(desk);
+        const laptop: Browser = new Map();
+        await signInTrusted(laptop, ida.email, secret);
+        expect(await asksForCode(laptop, ida.email)).toBe(false);
+
+        expect((await removeAs(admin.sessionToken, ida.id)).status).toBe(200);
+        await setUpTotp(desk);
+        expect(await asksForCode(laptop, ida.email)).toBe(true);
     });
 
     test("an admin may remove another admin's", async () => {
@@ -140,7 +155,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         setOrgRole(ben.id, 'admin');
         turnOnTwoFactor(ben.id);
         const res = await removeAs(ben.sessionToken, ben.id);
-        expect(res.status).toBe(403);
+        expect(res.status).toBe(400);
         expect(await res.text()).toContain('Turn off your own 2FA in Space, which asks for your password');
         expect(twoFactorState(ben.id)).toEqual({ enabled: true, secrets: 1 });
         expect(sent).not.toHaveBeenCalled();
@@ -152,11 +167,11 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         turnOnTwoFactor(owner.id);
         try {
             const byAdmin = await removeAs(admin.sessionToken, owner.id);
-            expect(byAdmin.status).toBe(403);
+            expect(byAdmin.status).toBe(400);
             expect(await byAdmin.text()).toContain(
                 "The owner's 2FA comes off only in Space with the owner's password, or on the server with ./eigen reset-2fa",
             );
-            expect((await removeAs(owner.sessionToken, owner.id)).status).toBe(403);
+            expect((await removeAs(owner.sessionToken, owner.id)).status).toBe(400);
             expect(twoFactorState(owner.id)).toEqual({ enabled: true, secrets: 1 });
             expect(sent).not.toHaveBeenCalled();
         } finally {

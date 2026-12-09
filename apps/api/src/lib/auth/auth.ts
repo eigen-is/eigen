@@ -19,28 +19,22 @@ import {
     createAuthMiddleware,
     freshSessionMiddleware,
     getSessionFromCtx,
-    isAPIError,
 } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq, like } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
-import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
 import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
-    getDomain,
-    getOrgName,
     getServedOrigin,
     getServerConfig,
     isMemberDomainAddress,
     isRoleAddress,
 } from '../config/server-config';
 import { ApiError } from '../core';
-import { composeOtpEmail } from '../mailer/mail-composers';
-import { sendMail } from '../mailer/mailer';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -187,10 +181,24 @@ export const auth = betterAuth({
             update: {
                 // The hook is not told whose row changes, so an address no account holds is a new one. An update that
                 // only changes the name or the image has no email.
-                before: async (user) => {
+                before: async (user, ctx) => {
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
+                    // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
+                    // now. Every turn-on is the signed-in user's own, so a missing session means better-auth changed.
+                    if (user['twoFactorEnabled'] !== true) return;
+                    const userId = ctx?.context.session?.user.id;
+                    if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
+                    getAuthDrizzleDb()
+                        .delete(authSchema.verification)
+                        .where(
+                            and(
+                                like(authSchema.verification.identifier, 'trust-device-%'),
+                                eq(authSchema.verification.value, userId),
+                            ),
+                        )
+                        .run();
                 },
             },
             delete: {
@@ -226,13 +234,6 @@ export const auth = betterAuth({
             const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
             if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
         }),
-        // better-auth's own disable forgets only the browser it runs in, and a trust left in another would skip the
-        // 2FA the person sets up again. A refused call, such as one with a wrong password, returns its APIError.
-        after: createAuthMiddleware(async (ctx) => {
-            const user = ctx.context.session?.user;
-            if (ctx.path !== '/two-factor/disable' || !user || isAPIError(ctx.context.returned)) return;
-            forgetTrustedDevices(getAuthDrizzleDb(), user.id);
-        }),
     },
     user: {
         validateUserInfo: validateSsoLogin,
@@ -263,17 +264,9 @@ export const auth = betterAuth({
         },
     },
     plugins: [
-        twoFactor({
-            issuer: 'eigen',
-            otpOptions: {
-                async sendOTP({ user, otp }) {
-                    const ok = await sendMail(
-                        composeOtpEmail({ name: user.name, email: user.email }, otp, '2fa', getOrgName(), getDomain()),
-                    );
-                    if (!ok) throw new ApiError(500, 'Failed to send verification code');
-                },
-            },
-        }),
+        // No emailed codes: they would turn 2FA on without an authenticator, and Space's 2FA sign-in takes only an
+        // authenticator's code or a backup code.
+        twoFactor({ issuer: 'eigen' }),
         eigenMembers,
         // For the members, teams and roles only: people arrive through the waitlist or an admin, never its invitations.
         organization({
@@ -387,19 +380,6 @@ export function authDeleteUserReferences(userId: string): void {
     db.delete(authSchema.teamMember).where(eq(authSchema.teamMember.userId, userId)).run();
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
-}
-
-// Every browser the user ticked Trust this device in, which better-auth keeps as verification rows. It takes the
-// handle so a caller can run it inside its own transaction.
-export function forgetTrustedDevices(
-    db: BaseSQLiteDatabase<'sync', void, Record<string, unknown>>,
-    userId: string,
-): void {
-    db.delete(authSchema.verification)
-        .where(
-            and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
-        )
-        .run();
 }
 
 // The server backup's copy, through the handle the server writes with.
