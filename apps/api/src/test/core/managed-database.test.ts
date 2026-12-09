@@ -564,6 +564,27 @@ describe('ManagedDatabase leaves its journals to SQLite', () => {
     });
 });
 
+describe('ManagedDatabase open under contention', () => {
+    test('a file still in DELETE mode switches to WAL once a reader in another process lets go', async () => {
+        // A pre-WAL file needs an exclusive lock to change its journal mode, so the open waits for the reader.
+        const dbPath = nextDbPath();
+        const old = new BunDatabase(dbPath, { create: true });
+        old.run('CREATE TABLE legacy (x INTEGER)');
+        old.close();
+
+        const other = spawnHolder(dbPath);
+        try {
+            await other.send('hold 300');
+            const db = new ManagedDatabase(makeConfig(1000), dbPath);
+            await db.open(0);
+            expect(db.db.get(sql`PRAGMA journal_mode`)).toEqual(['wal']);
+            await db.close({ skipFinalSnapshot: true });
+        } finally {
+            other.proc.kill();
+        }
+    });
+});
+
 function countLike(db: ManagedDatabase<Schema>, pattern: string): number | undefined {
     return db.db.select({ n: sql<number>`count(*)` }).from(items).where(like(items.v, pattern)).get()?.n;
 }
@@ -572,7 +593,8 @@ function countLikeRaw(db: BunDatabase, pattern: string): number | undefined {
     return db.query<{ n: number }, [string]>('SELECT count(*) AS n FROM items WHERE v LIKE ?').get(pattern)?.n;
 }
 
-// A second process on the same file: each stdin line is one command, answered by one stdout line.
+// A second process on the same file: each stdin line is one command, answered by one stdout line. `hold <ms>`
+// answers once it holds a read lock, and lets go after that many milliseconds.
 const HOLDER_SCRIPT = `
 import { Database } from 'bun:sqlite';
 const db = new Database(process.env.DB_PATH);
@@ -581,6 +603,11 @@ let written = 0;
 for await (const line of console) {
     const [command, count] = line.split(' ');
     if (command === 'read') db.query('SELECT count(*) FROM items').get();
+    if (command === 'hold') {
+        db.run('BEGIN');
+        db.query('SELECT count(*) FROM sqlite_master').get();
+        setTimeout(() => db.run('COMMIT'), Number(count));
+    }
     if (command === 'write') {
         for (let i = 0; i < Number(count); i++) db.run('INSERT INTO items (v) VALUES (?)', ['other-' + written++]);
     }

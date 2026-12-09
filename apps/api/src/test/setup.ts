@@ -1,3 +1,7 @@
+// The in-process API that API test files drive: the app booted once per worker behind ensureServer(), the seeded
+// users of getTestContext(), and request helpers such as authedRequest and the drive calls. It also holds the waits
+// for work that lands after a call answers, such as eventually and collectSSE.
+
 // test-env sets EIGEN_DATA_ROOT before the app/auth imports below open their SQLite files. Keep it first.
 import './test-env';
 import { Database } from 'bun:sqlite';
@@ -107,16 +111,9 @@ export type TestContext = {
 let context: TestContext | null = null;
 
 export function extractSessionToken(headers: Headers): string {
-    const setCookie = headers.get('set-cookie') || '';
+    const setCookie = headers.get('set-cookie') ?? '';
     const match = setCookie.match(/better-auth\.session_token=([^;]+)/);
-    if (!match) {
-        const allCookies = setCookie.split(',').map((c) => c.trim());
-        for (const cookie of allCookies) {
-            const tokenMatch = cookie.match(/better-auth\.session_token=([^;]+)/);
-            if (tokenMatch) return tokenMatch[1];
-        }
-        throw new Error(`Session token not found in set-cookie header: ${setCookie}`);
-    }
+    if (!match) throw new Error(`Session token not found in set-cookie header: ${setCookie}`);
     return match[1];
 }
 
@@ -236,10 +233,8 @@ export async function getTestContext(): Promise<TestContext> {
 
 export async function authedRequest(sessionToken: string, path: string, options?: RequestInit): Promise<Response> {
     await ensureServer();
-    // Delivery to recipient homes is async (fire-and-forget after the mutation returns).
-    // Draining here gives every test read-your-fanout consistency: a cross-user assertion
-    // that follows a share/revoke/rename/trash sees the delivered mirror state, matching
-    // what a real client experiences after its SSE-triggered refetch. No-op when idle.
+    // Delivery to other homes runs after the call answers, so a cross-user assertion waits for it here, as a real
+    // client's refetch after its SSE event would.
     await drainHomeDeliveries();
     return app.handle(
         new Request(`http://localhost${path}`, {
@@ -303,18 +298,29 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
 // A cross-home fan-out (an invitation, a share) lands a moment after the call that triggered it answers: the receiving
 // Home writes its own file. So does background work, such as a preview regeneration served stale. Poll for what it
 // promises rather than reading once or sleeping a guess; work that spawns a child (a document transform) gets a longer
-// budget.
+// budget, and `diagnostics`, such as the child's log, goes into the error.
 export async function eventually<T>(
     read: () => Promise<T | undefined>,
     what = 'the expected state',
     timeoutMs = 2_000,
+    diagnostics?: () => string,
 ): Promise<T> {
-    for (let attempt = 0; attempt < timeoutMs / 20; attempt++) {
-        const found = await read();
-        if (found !== undefined) return found;
-        await new Promise((resolve) => setTimeout(resolve, 20));
+    // A timer, not a clock read: a test may hold Date still with setSystemTime while it waits.
+    let expired = false;
+    const deadline = setTimeout(() => {
+        expired = true;
+    }, timeoutMs);
+    try {
+        for (;;) {
+            const found = await read();
+            if (found !== undefined) return found;
+            if (expired) break;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+    } finally {
+        clearTimeout(deadline);
     }
-    throw new Error(`Timed out waiting for ${what}`);
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for ${what}${diagnostics ? `:\n${diagnostics()}` : ''}`);
 }
 
 // The error a promise rejects with, for one that settles after an event-loop turn, such as a backup or a restore.
@@ -538,7 +544,7 @@ export async function driveUploadMultiple<T = DrivePath>(
     return res.json() as Promise<T[]>;
 }
 
-// --- Team setup helpers (shared by the *-fanout integration tests). Team admin actions run as alice. ---
+// Team admin actions run as alice.
 
 export async function createTeam(ctx: TestContext, orgId: string, name: string): Promise<string> {
     const res = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/create-team', {
@@ -603,15 +609,13 @@ export function chatGet<T = unknown>(token: string, ownerId: string, mountId: st
     return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then((r) => r.json() as Promise<T>);
 }
 
-// A mount's metadata.db, for a test that reads storage keys straight out of the table. Read-write
-// on purpose: a WAL database whose owner is not holding it open has no -shm beside it, and a
-// read-only open of one fails outright (SQLITE_CANTOPEN) — the shape of every home folder a restore
-// leaves behind. Only ever used for SELECTs.
+// Read-write although tests only read: a read-only open of a WAL database with no -shm beside it, as a closed home
+// leaves it, fails with SQLITE_CANTOPEN.
 export function openMountMetadata(metadataPath: string): Database {
     return new Database(metadataPath, { readwrite: true, create: false });
 }
 
-// Smallest valid 4x4 PNG — the shared image fixture for upload/thumbnail/avatar tests.
+// The smallest valid 4x4 PNG.
 export const TEST_PNG_BYTES = new Uint8Array([
     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 4, 0, 0, 0, 4, 8, 2, 0, 0, 0, 38, 147, 9, 41,
     0, 0, 0, 9, 112, 72, 89, 115, 0, 0, 3, 232, 0, 0, 3, 232, 1, 181, 123, 82, 107, 0, 0, 0, 17, 73, 68, 65, 84, 120,

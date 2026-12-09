@@ -1,17 +1,18 @@
+// A real API process for the promises only a process can keep, such as its boot order and its exit code. Each one is
+// `bun src/index.ts` on a data root, backups folder and port of its own, driven over HTTP.
+
 import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
 
-// A real API process for the promises only a process can keep, such as its boot order and its exit code. Each one is
-// `bun src/index.ts` on a data root, backups folder and port of its own, driven over HTTP.
-
 const API_DIR = join(import.meta.dir, '../..');
 export const ADMIN_EMAIL = 'alice@test.eigen.is';
 const PASSWORD = 'testpassword123';
-// Every wait is bounded and says what it was waiting for: a broken promise has to fail with a
-// message, not hang until the harness kills the run.
-export const LISTEN_TIMEOUT_MS = 60_000;
-const EXIT_TIMEOUT_MS = 120_000;
+// A test's budget for each start it waits on. The helpers' own deadlines sit well under it, so a stuck child fails
+// with the helper's message and its log rather than with the test's timeout.
+export const PROCESS_TEST_TIMEOUT_MS = 60_000;
+const LISTEN_DEADLINE_MS = 25_000;
+const EXIT_DEADLINE_MS = 20_000;
 // Slow enough that a minute of polling stays far under the API's 1000-requests-per-minute rate
 // limit, fast enough to catch a restore the moment it starts working.
 export const POLL_MS = 150;
@@ -44,9 +45,8 @@ export function spawnApi(
     const port = freePort();
     const proc = Bun.spawn(['bun', 'src/index.ts'], {
         cwd: API_DIR,
-        // Everything the child could share with this worker is overridden: its own data root, its
-        // own backups folder, its own port. `bun src/index.ts` loads no .env of its own — the dev
-        // script is the only thing that passes one.
+        // Everything the child could share with this worker is its own. `bun src/index.ts` loads no .env; only the
+        // dev script passes one.
         env: {
             ...process.env,
             EIGEN_DATA_ROOT: dataRoot,
@@ -82,20 +82,20 @@ export async function startApi(
 }
 
 export async function waitForListen(api: ApiProcess): Promise<void> {
-    const deadline = Date.now() + LISTEN_TIMEOUT_MS;
+    const deadline = Date.now() + LISTEN_DEADLINE_MS;
     while (Date.now() < deadline) {
         if (api.proc.exitCode !== null) {
             throw new Error(`the API exited (${api.proc.exitCode}) before it listened:\n${api.log()}`);
         }
         try {
-            const res = await fetch(`${api.base}/health`);
+            const res = await fetch(`${api.base}/health`, { signal: AbortSignal.timeout(deadline - Date.now()) });
             if ((await res.text()) === 'OK') return;
         } catch {
             // Not listening yet: the port refuses the connection until Bun.serve is up.
         }
         await Bun.sleep(POLL_MS);
     }
-    throw new Error(`the API did not listen within ${LISTEN_TIMEOUT_MS}ms:\n${api.log()}`);
+    throw new Error(`the API did not listen within ${LISTEN_DEADLINE_MS}ms:\n${api.log()}`);
 }
 
 export async function stopApi(api: ApiProcess, signal: NodeJS.Signals): Promise<void> {
@@ -105,9 +105,15 @@ export async function stopApi(api: ApiProcess, signal: NodeJS.Signals): Promise<
 
 // The exit of a process that ends by itself, or was told to.
 export async function waitForExit(api: ApiProcess, after: string): Promise<void> {
-    const outcome = await Promise.race([api.proc.exited, Bun.sleep(EXIT_TIMEOUT_MS).then(() => 'timeout' as const)]);
-    if (outcome === 'timeout') {
-        throw new Error(`the API did not exit within ${EXIT_TIMEOUT_MS}ms ${after}:\n${api.log()}`);
+    const timedOut = Promise.withResolvers<'timeout'>();
+    const deadline = setTimeout(() => timedOut.resolve('timeout'), EXIT_DEADLINE_MS);
+    try {
+        const outcome = await Promise.race([api.proc.exited, timedOut.promise]);
+        if (outcome === 'timeout') {
+            throw new Error(`the API did not exit within ${EXIT_DEADLINE_MS}ms ${after}:\n${api.log()}`);
+        }
+    } finally {
+        clearTimeout(deadline);
     }
 }
 
@@ -144,8 +150,7 @@ export async function completeSetup(api: ApiProcess): Promise<void> {
     if (!res.ok) throw new Error(`setup failed (${res.status}): ${await res.text()}`);
 }
 
-// The sessions are rows in users3.db, which a restore never touches — but every process gets its own
-// sign-in here anyway, so no test depends on a token outliving the process that issued it.
+// A sign-in per process, so no test depends on a token outliving the process that issued it.
 export async function signIn(api: ApiProcess): Promise<Admin> {
     const res = await fetch(`${api.base}/auth/sign-in/email`, {
         method: 'POST',
@@ -160,8 +165,6 @@ export async function signIn(api: ApiProcess): Promise<Admin> {
 
 // For a file's afterAll: no process outlives its test file.
 export async function killSpawnedApis(): Promise<void> {
-    for (const api of spawned) {
-        api.proc.kill('SIGKILL');
-        await api.proc.exited;
-    }
+    for (const api of spawned) api.proc.kill('SIGKILL');
+    await Promise.all(spawned.map((api) => waitForExit(api, 'of SIGKILL')));
 }
