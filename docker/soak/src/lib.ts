@@ -26,7 +26,8 @@ export function readKnobs() {
     return {
         durationMin: knob('DURATION_MIN', 120),
         users: knob('USERS', 20),
-        seed: knob('SEED', 1),
+        // Unset, a fresh 31-bit seed, so each run makes other choices; the run logs it for a replay.
+        seed: knob('SEED', 1 + Math.floor(Math.random() * (2 ** 31 - 1))),
         thinkMs: knob('THINK_MS', 400),
         userRate: knob('USER_RATE', 600),
         maxBulk: knob('MAX_BULK', 50),

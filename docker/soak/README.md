@@ -42,7 +42,7 @@ Every 30 s `health.ts` samples eigen-api from outside its process: the Bun proce
 
 ## Knobs
 
-All are environment variables, each a number of zero or more: `REF=HEAD`, `DURATION_MIN=120`, `USERS=20` (2 to 246, as user i sends from 198.18.0.(10 + i)), `SEED=1`, `THINK_MS=400`, `USER_RATE=600` (requests a minute per user), `MAX_BULK=50`, `W_DRIVE=45`, `W_MAIL=25`, `W_CALENDAR=15`, `W_DOCUMENTS=15`, `W_CHAT=5` (0 turns a domain off; all 0 is refused), `CHAOS_EVERY_S=600`, `CHAOS_PAUSE_S=60`, `CHAOS_GRACE_S=180`, `API_CHAOS_EVERY_S=1800`, `DRAIN_MAX_S=300`, `MAIL_SETTLE_S=180`, `FINAL_DRAIN_S=300`, `SEARCH_SETTLE_S=180`, `KEEP=0`, `SOAK_LOGS=/tmp/eigen-soak`, `WARMUP_SHARE=0.2` (the share of the run before the health trends start), and for a heavy run `HEAVY=0`, `HEAVY_FILES=30000`, `HEAVY_DEPTH=8`, `HEAVY_BIG=3`, `HEAVY_BIG_MB=500` (at most 1,023), `HEAVY_MAILS=100000`. The same `SEED` replays the same choices, though the server's timing still differs.
+All are environment variables, each a number of zero or more: `REF=HEAD`, `DURATION_MIN=120`, `USERS=20` (2 to 246, as user i sends from 198.18.0.(10 + i)), `SEED` (unset, a fresh one each run), `THINK_MS=400`, `USER_RATE=600` (requests a minute per user), `MAX_BULK=50`, `W_DRIVE=45`, `W_MAIL=25`, `W_CALENDAR=15`, `W_DOCUMENTS=15`, `W_CHAT=5` (0 turns a domain off; all 0 is refused), `CHAOS_EVERY_S=600`, `CHAOS_PAUSE_S=60`, `CHAOS_GRACE_S=180`, `API_CHAOS_EVERY_S=1800`, `DRAIN_MAX_S=300`, `MAIL_SETTLE_S=180`, `FINAL_DRAIN_S=300`, `SEARCH_SETTLE_S=180`, `KEEP=0`, `SOAK_LOGS=/tmp/eigen-soak`, `WARMUP_SHARE=0.2` (the share of the run before the health trends start), and for a heavy run `HEAVY=0`, `HEAVY_FILES=30000`, `HEAVY_DEPTH=8`, `HEAVY_BIG=3`, `HEAVY_BIG_MB=500` (at most 1,023), `HEAVY_MAILS=100000`. Each run logs its seed on the `work` line of `chaos.jsonl` and the summary prints it near the top; `SEED=<n>` replays that run's choices, though the server's timing still differs.
 
 ## The run folder
 
@@ -53,7 +53,7 @@ Each run writes `$SOAK_LOGS/<date>-<time>/`, outside the checkout:
 | `summary.txt` | the verdict, the reasons, the tolerated counts, each operation's count and timings, the `/health` gap outside restarts, and each health series' trend |
 | `soak.log`, `run.log`, `setup.log` | the shell's, run.ts's and the install's output |
 | `ops-w<i>.jsonl`, `req-<name>.jsonl` | every operation with its class, every request with its status and time |
-| `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | each chaos act and window, which `final` reads again, and eigen-api's crash counts; `/health` every 50 ms; the health samples every 30 s |
+| `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | the seed, each chaos act and window, which `final` reads again, and eigen-api's crash counts; `/health` every 50 ms; the health samples every 30 s |
 | `preflight.json`, `final-check.json`, `interrupted` | the preflight, every problem the final check found, and the time of a Ctrl-C, which fails the run |
 | `drive.json`, `mail.json`, `calendar.json`, `documents.json`, `chat.json`, `heavy.json`, `users.json` | the beliefs and the accounts, which `final` reads again |
 | `api.log`, `postfix.log`, `dovecot.log`, `build-info.txt` | the containers' logs and the ref that ran |

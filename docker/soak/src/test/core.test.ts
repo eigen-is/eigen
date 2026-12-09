@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { ipOf } from '../client';
 import type { Window } from '../lib';
-import { classify, neighbours, rng, tools } from '../lib';
+import { classify, neighbours, readKnobs, rng, tools } from '../lib';
 
 const minio: Window = { kind: 'minio', start: 1000, back: 1500, end: 2000 };
 const restart: Window = { kind: 'restart', start: 5000, back: 5500, end: 6000 };
@@ -113,4 +113,23 @@ test('tools stay in range and replay', () => {
     expect(seen.get('b') ?? 0).toBeGreaterThan(seen.get('a') ?? 0);
     expect(t.bytes(17)).toHaveLength(17);
     expect(tools(rng(9)).bytes(32)).toEqual(tools(rng(9)).bytes(32));
+});
+
+test('without SEED each run draws a fresh seed, and SEED=n replays n', () => {
+    const before = Bun.env.SEED;
+    try {
+        delete Bun.env.SEED;
+        const seeds = [readKnobs().seed, readKnobs().seed];
+        expect(seeds[0]).not.toBe(seeds[1]);
+        for (const seed of seeds) {
+            expect(Number.isInteger(seed)).toBe(true);
+            expect(seed).toBeGreaterThan(0);
+            expect(seed).toBeLessThan(2 ** 31);
+        }
+        Bun.env.SEED = '123456789';
+        expect(readKnobs().seed).toBe(123456789);
+    } finally {
+        if (before === undefined) delete Bun.env.SEED;
+        else Bun.env.SEED = before;
+    }
 });
