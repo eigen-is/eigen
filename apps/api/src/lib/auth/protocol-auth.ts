@@ -101,6 +101,8 @@ async function checkAppPassword(user: User, password: string): Promise<boolean> 
             const key = db.select().from(apikey).where(eq(apikey.id, id)).get();
             const now = new Date();
             if (!key || key.enabled === false || key.referenceId !== user.id) return false;
+            // A match for verifyApiKey only while the plugin's rate limit is off; a key with a quota takes the full check.
+            if (key.remaining !== null) return false;
             if (key.expiresAt && now > key.expiresAt) return false;
             if (!key.lastRequest || now.getTime() - key.lastRequest.getTime() >= LAST_USED_STEP_MS) {
                 db.update(apikey).set({ lastRequest: now }).where(eq(apikey.id, id)).run();

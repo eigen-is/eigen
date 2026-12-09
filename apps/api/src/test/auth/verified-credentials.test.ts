@@ -94,6 +94,21 @@ describe('a verified credential is remembered', () => {
             });
         }
 
+        test('with a quota takes the full check every time', async () => {
+            const member = await freshMember();
+            const { id, key } = await appPassword(member);
+            await verifyProtocolAuth(member.email, key);
+            getAuthDrizzleDb().update(apikey).set({ remaining: 5 }).where(eq(apikey.id, id)).run();
+            const verifyApiKey = spyOn(auth.api, 'verifyApiKey');
+            try {
+                await verifyProtocolAuth(member.email, key);
+                await verifyProtocolAuth(member.email, key);
+                expect(verifyApiKey).toHaveBeenCalledTimes(2);
+            } finally {
+                verifyApiKey.mockRestore();
+            }
+        });
+
         test("is refused for another user after its owner's check", async () => {
             const owner = await freshMember();
             const other = await freshMember();
