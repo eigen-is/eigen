@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 import { getDefaultMountId, webdavRequest } from './setup';
@@ -10,6 +11,48 @@ describe('WebDAV resource PROPFIND', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await getDefaultMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
+    });
+
+    test('Depth 1 lists every lock on the row of its own child, with many locks on the drive', async () => {
+        const { email, id, sessionToken } = ctx.alice.user;
+        const folderName = `locked-${crypto.randomUUID()}`;
+        const root = await driveGet(sessionToken, id, mountId, 'root');
+        const folder = await drivePost(sessionToken, id, mountId, `folder/${root.id}`, { folderName });
+        const children = [];
+        for (let i = 0; i < 6; i++) {
+            children.push(
+                await drivePost(sessionToken, id, mountId, `folder/${folder.id}`, { folderName: `child-${i}` }),
+            );
+        }
+        const lockManager = (await getHome(id)).drive.lockManager;
+        const tokensOf = new Map<string, string[]>();
+        for (const [i, child] of children.entries()) {
+            for (let n = 0; n < i % 3; n++) {
+                const lock = lockManager.acquire({
+                    pathId: child.id,
+                    depth: 0,
+                    scope: 'shared',
+                    userId: id,
+                    ttlMs: 60_000,
+                    ifHeader: null,
+                    ancestorPathIds: [],
+                    descendantPathIds: [],
+                });
+                tokensOf.set(child.name, [...(tokensOf.get(child.name) ?? []), lock.token]);
+            }
+        }
+
+        const res = await webdavRequest(email, 'PROPFIND', `/webdav/${id}/${mountId}/${folderName}/`, {
+            headers: { Depth: '1' },
+        });
+        expect(res.status).toBe(207);
+        const rows = (await res.text()).split('<D:response>').slice(1);
+        expect(rows).toHaveLength(children.length + 1);
+        for (const child of children) {
+            const row = rows.find((r) => r.includes(`/${folderName}/${child.name}/</D:href>`)) ?? '';
+            const tokens = [...row.matchAll(/<D:locktoken><D:href>([^<]+)<\/D:href><\/D:locktoken>/g)].map((m) => m[1]);
+            expect(tokens.sort()).toEqual((tokensOf.get(child.name) ?? []).sort());
+        }
     });
 
     test('Depth 0 on the root collection returns the collection only', async () => {

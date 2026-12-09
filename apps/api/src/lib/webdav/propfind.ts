@@ -40,6 +40,7 @@ export async function handleResourcePropfind(args: {
 
     const baseHref = mountHref(ownerId, mountId);
     const isCollection = isContainerType(path.type);
+    const locks = drive.lockManager.locksByPath();
 
     const rowResponse = (href: string, rowPath: DrivePath, quotaUsed?: number, quotaAvailable?: number): string =>
         response(href, [
@@ -49,7 +50,7 @@ export async function handleResourcePropfind(args: {
                     isCollection: isContainerType(rowPath.type),
                     quotaUsed,
                     quotaAvailable,
-                    locks: drive.lockManager.listForPath(rowPath.id),
+                    locks: locks.get(rowPath.id) ?? [],
                 }),
                 ...deadPropsXml(rowPath),
             ]),

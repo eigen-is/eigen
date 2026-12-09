@@ -901,7 +901,7 @@ export class Drive {
     // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
     // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
     private lockedAtOrUnder(mount: Mount, pathId: string): string[] {
-        return mount.idsAtOrUnder(pathId, this.lockManager.lockedPathIds());
+        return mount.idsAtOrUnder(pathId, [...this.lockManager.locksByPath().keys()]);
     }
 
     // ---- Access and sharing ----
