@@ -7,7 +7,7 @@
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Glob } from 'bun';
+import { listWorkspaces } from './workspaces';
 
 type Step = { name: string; cmd: string[]; cwd?: string; cores?: number };
 type Result = Step & { ok: boolean; seconds: number };
@@ -31,9 +31,8 @@ const GATES: Step[] = [
 // Every workspace with a `test` script, as `bun --filter '*' test` finds them. The API suite takes the workers and
 // the per-file timings CI uses, which start its slowest files first.
 const suites: Step[] = [];
-for await (const manifest of new Glob('{apps,packages,docker}/*/package.json').scan('.')) {
-    const workspace = manifest.replaceAll('\\', '/').replace('/package.json', '');
-    const pkg = await Bun.file(manifest).json();
+for (const workspace of await listWorkspaces()) {
+    const pkg = await Bun.file(`${workspace}/package.json`).json();
     if (!pkg.scripts?.test) continue;
     const api = workspace === 'apps/api';
     const cmd = ['bun', 'run', 'test', '--timeout=30000'];

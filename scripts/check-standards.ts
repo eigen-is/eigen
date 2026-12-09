@@ -1,14 +1,15 @@
 // Counts the mechanical code standards that Biome can't express, over the workspaces, for `bun run check`. A hard
 // zero fails on any hit. A ratcheted count fails when it rises above its allowance in the baseline file: one total,
 // or one allowance per file, as for casts, `!`, a test's clock reads and an API test's sleeps and timeouts, so a new
-// one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that fell, so a cleanup needs no second step. `--verbose`
-// prints each file's counts.
+// one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that fell, so a cleanup needs
+// no second step. `--verbose` prints each file's counts.
 
 import { dialogFooterHits } from './dialog-footer';
 import { sentenceCaseHits } from './sentence-case';
 import { stripNoise } from './strip-noise';
 import type { ExportsMaps, Primitive, SourceFile } from './unused-primitives';
 import { isTest, readPrimitivesIndex, unusedPrimitives } from './unused-primitives';
+import { listWorkspaces } from './workspaces';
 
 const BASELINE_PATH = 'scripts/standards-baseline.json';
 
@@ -486,9 +487,11 @@ for (const primitive of primitives.unused) {
 const counts = new Map<string, number>(METRICS.map((metric) => [metric.id, 0]));
 const breakdown = new Map<string, Map<string, number>>(METRICS.map((metric) => [metric.id, new Map()]));
 
+const workspaces = await listWorkspaces();
 for (const file of sources) {
     const { path } = file;
-    if (!/^(?:apps|packages|docker\/soak)\/.*\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue;
+    if (!/\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue;
+    if (!workspaces.some((dir) => path.startsWith(`${dir}/`))) continue;
     for (const metric of METRICS) {
         if (isTest(path) !== (metric.tests ?? false)) continue;
         const hits = metric.count(file);
