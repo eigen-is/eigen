@@ -74,7 +74,7 @@ Each domain answers `size()` from in-memory byte counters, seeded at init and mo
 
 - **Contacts**: the stored vCards plus the `avatars/` folder ([CONTACTS.md](CONTACTS.md)).
 - **Calendar**: the stored bytes of every resource, `SUM(length(ics))` over `calendar.db` ([CALENDAR.md](CALENDAR.md)).
-- **Mail**: `SUM(emails.size)` over the message index, plus the draft attachments staged in `draft-attachments/` (`MaildirStore.size()`). The sync's own insert and delete phases move the index counter, so a Dovecot expunge counts too. Dovecot's index files and the `draft-meta/` sidecars are not counted. The welcome mail is: `skipReconcile` only delays its indexing to the first pass over the inbox.
+- **Mail**: `SUM(emails.size)` over the message index, plus the draft attachments staged in `draft-attachments/` (`MaildirStore.size()`). The sync's own insert and delete phases move the index counter, so a Dovecot expunge counts too. Dovecot's index files and the `draft-meta/` sidecars are not counted. The welcome mail is, since it is filed with its row like any delivery.
 
 A staged attachment is charged from the moment it lands until the draft saves or the 24-hour sweep removes it, and staging is refused once the budget is full. It is the one write charged only after it lands: the ceiling is read before its bytes stream in, so uploads running at the same moment each see the same room and can overshoot together by what they carry.
 

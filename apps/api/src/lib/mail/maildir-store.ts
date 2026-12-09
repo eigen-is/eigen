@@ -14,14 +14,21 @@ import {
     STANDARD_MAILBOXES,
 } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type { Attachment, DraftAttachmentUpload, Email, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
+import type {
+    Attachment,
+    DraftAttachmentUpload,
+    Email,
+    EmailSummary,
+    MaildirMailbox,
+    ParsedMail,
+} from '@workspace/lib/types/mail';
 import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { PATHS } from '../config/paths';
 import { isHostedAddress } from '../config/server-config';
 import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
-import { parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
+import { indexedEmailOf, parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
 import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store';
 import type { EmailFileRow } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
@@ -100,12 +107,12 @@ export class MaildirStore {
     private readonly db: MailDB;
     private events!: MailStoreEvents;
     private readonly reconcilingMailboxes = new Map<string, Promise<void>>();
-    // Mailboxes whose running sync was joined: the joiner's change may land after that pass read the folder.
-    private readonly reconcileAgain = new Set<string>();
+    // What the next pass of a mailbox's sync must look at: the files its watchers named, or null for the whole folder.
+    // A request that joins a running sync lands here, since its change may come after that pass read the folder.
+    private readonly pendingSyncs = new Map<string, Set<string> | null>();
     private readonly lastReconcileStartedAt = new Map<string, number>();
-    // The ids of arrivals whose file no sync has indexed yet, read by whichever sync reaches the file first.
-    private readonly deliveries = new Set<string>();
-    // Reconciliation (doReconcileMailbox) must not straddle a mutation's fs+db pair, or its delete phase drops just-moved rows.
+    // A sync must not straddle a mutation's file-and-row pair: its delete phase would drop just-moved rows, and a
+    // watcher's check would find a file without its row.
     private readonly storeLock = new Semaphore(1);
     // Keyed by watched directory, so a list can tell whether its folder still has both watchers.
     private readonly watchers = new Map<string, FSWatcher>();
@@ -172,8 +179,11 @@ export class MaildirStore {
             // A listing still in flight during teardown would re-attach what unwatch() just closed.
             if (identity === null || this.home.closing || this.watchers.has(dir)) continue;
             try {
-                const watcher = this.storage.watch(dir, () => {
-                    this.reconcileMailbox(mailbox).catch((err) => console.error('maildir: mailbox sync failed', err));
+                const watcher = this.storage.watch(dir, (_event, name) => {
+                    const changed = name === null ? undefined : path.join(subdir, name);
+                    this.reconcileMailbox(mailbox, changed).catch((err) =>
+                        console.error('maildir: mailbox sync failed', err),
+                    );
                     // inotify leaves a removed dir's handle dead without an error, and a dir recreated since is another dir.
                     this.dirIdentity(dir)
                         .then(async (current) => {
@@ -304,26 +314,31 @@ export class MaildirStore {
             .attachments;
     }
 
-    // skipReconcile leaves discovery to the next pass. arrival marks mail arriving, the only file a sync reports as new;
-    // anything else is indexed and broadcast but announces nothing. receivedAt backdates the file, now by default.
+    // Files any message but a draft into cur/ with its row, as a draft save does. Bytes that don't parse stay for IMAP
+    // clients without one, as a sync leaves them. Only an arrival announces new mail; receivedAt backdates the file.
     public async append(
         mailbox: string,
         message: Buffer,
-        opts?: { skipReconcile?: boolean; arrival?: boolean; receivedAt?: Date },
+        parsed: ParsedMail | undefined,
+        opts?: { arrival?: boolean; receivedAt?: Date },
     ): Promise<string> {
         const uniqueId = createUniqueMessageId();
-        // Recorded before the file lands: a watcher-driven sync can reach it first and must find it.
-        if (opts?.arrival) this.deliveries.add(uniqueId);
-        try {
-            // Lock covers only the delivery — the follow-up reconcile takes the lock itself.
-            await this.storeLock.run(() =>
-                this.deliver(mailbox, PATHS.MAIL.NEW, `${uniqueId},S=${message.byteLength}`, message, opts?.receivedAt),
-            );
-        } catch (e) {
-            this.deliveries.delete(uniqueId);
-            throw e;
-        }
-        if (!opts?.skipReconcile) await this.reconcileMailbox(mailbox);
+        const filename = buildMaildirFilename(uniqueId, {}, message.byteLength);
+        const receivedAt = opts?.receivedAt ?? new Date();
+        const row = parsed && {
+            ...indexedEmailOf(uniqueId, mailbox, parsed, message.byteLength),
+            receivedAt,
+            filename,
+            ...emailFlagsOf(filename),
+        };
+        await this.storeLock.run(async () => {
+            await this.deliver(mailbox, filename, message, receivedAt);
+            if (!row) return;
+            this.db.insertEmails([row]);
+            this.indexBytes += row.size;
+            for (const summary of this.db.getSummaries([uniqueId]))
+                this.events.received(summary, opts?.arrival ?? false);
+        });
         return uniqueId;
     }
 
@@ -346,7 +361,7 @@ export class MaildirStore {
             );
             // The save's own clock: a stat after the rename fails once a client renames the file first.
             const receivedAt = new Date();
-            await this.deliver(MAILBOX_DRAFTS, PATHS.MAIL.CUR, filename, bytes, receivedAt);
+            await this.deliver(MAILBOX_DRAFTS, filename, bytes, receivedAt);
 
             const saved: Email = { ...parsed, receivedAt, ...emailFlagsOf(filename) };
             this.db.insertEmails([{ ...saved, filename }]);
@@ -514,25 +529,30 @@ export class MaildirStore {
 
     // -- Sync --
 
-    private async reconcileMailbox(mailbox: string): Promise<void> {
+    // A watcher names the file that changed, and a pass that has only names diffs the folder only when one of them
+    // disagrees with the index. Eigen's own writes never do, so only another program's change costs a whole pass.
+    private async reconcileMailbox(mailbox: string, changed?: string): Promise<void> {
         // A watcher's fire-and-forget sync started during teardown would query a closed db.
         if (this.home.closing) return;
         this.lastReconcileStartedAt.set(mailbox, Date.now());
+        const pending = this.pendingSyncs.get(mailbox);
+        if (changed === undefined || pending === null) this.pendingSyncs.set(mailbox, null);
+        else if (pending) pending.add(changed);
+        else this.pendingSyncs.set(mailbox, new Set([changed]));
         const running = this.reconcilingMailboxes.get(mailbox);
-        if (running) {
-            this.reconcileAgain.add(mailbox);
-            return running;
-        }
+        if (running) return running;
 
-        // Cleared inside the lock, so a caller that joins a pass still waiting for the lock costs no extra one.
+        // Taken inside the lock, so a caller that joins a pass still waiting for the lock costs no extra one.
         const promise = (async () => {
             try {
                 do {
-                    await this.storeLock.run(() => {
-                        this.reconcileAgain.delete(mailbox);
-                        return this.doReconcileMailbox(mailbox);
+                    await this.storeLock.run(async () => {
+                        const names = this.pendingSyncs.get(mailbox);
+                        this.pendingSyncs.delete(mailbox);
+                        if (names && (await this.indexAgrees(mailbox, names))) return;
+                        await this.doReconcileMailbox(mailbox);
                     });
-                } while (this.reconcileAgain.has(mailbox) && !this.home.closing);
+                } while (this.pendingSyncs.has(mailbox) && !this.home.closing);
             } finally {
                 // In the same turn as the last check, so nobody joins a loop that already ended.
                 this.reconcilingMailboxes.delete(mailbox);
@@ -540,6 +560,31 @@ export class MaildirStore {
         })();
         this.reconcilingMailboxes.set(mailbox, promise);
         return promise;
+    }
+
+    // A file in cur/ agrees when its row is here under exactly its name, which carries the flags, and a file gone when
+    // no row here names it. A file in new/ is indexed by no row, so only one already moved on agrees.
+    private async indexAgrees(mailbox: string, changed: ReadonlySet<string>): Promise<boolean> {
+        if (changed.size > INDEX_CHUNK) return false;
+        const dir = this.mailboxDir(mailbox);
+        const ids = [...changed].map((name) => getMailIDfromFileName(path.basename(name)));
+        const rows = new Map(this.db.getFileRows(ids).map((row) => [row.id, row]));
+        for (const name of changed) {
+            const file = path.basename(name);
+            if (file.startsWith('.')) continue;
+            let onDisk = true;
+            try {
+                await this.storage.stat(path.join(dir, name));
+            } catch (e: unknown) {
+                // Only a file known gone can agree: an error such as EACCES leaves the answer to the whole pass.
+                if (!isEnoent(e)) return false;
+                onDisk = false;
+            }
+            const row = rows.get(getMailIDfromFileName(file));
+            const indexed = path.dirname(name) === PATHS.MAIL.CUR && row?.mailbox === mailbox && row.filename === file;
+            if (onDisk !== indexed) return false;
+        }
+        return true;
     }
 
     private async doReconcileMailbox(mailbox: string): Promise<void> {
@@ -576,7 +621,6 @@ export class MaildirStore {
                         ...emailFlagsOf(fileName),
                     });
                 } catch (e: unknown) {
-                    this.deliveries.delete(id);
                     if (!isEnoent(e))
                         console.warn(
                             `reconcileMailbox: failed to parse ${fileName}:`,
@@ -591,10 +635,9 @@ export class MaildirStore {
             this.db.insertEmails(parsed);
             this.indexBytes += parsed.reduce((sum, p) => sum + p.size - (movedFrom.get(p.id)?.size ?? 0), 0);
             for (const row of this.db.getSummaries(ids)) {
-                const arrival = this.deliveries.delete(row.id);
                 const from = movedFrom.get(row.id);
                 if (from) this.events.moved(row, from.mailbox);
-                else this.events.received(row, arrival);
+                else this.events.received(row, false);
             }
         }
 
@@ -775,20 +818,14 @@ export class MaildirStore {
         if (!isInbox) await this.storage.syncDir(this.basePath);
     }
 
-    // Maildir delivery: staged in `tmp/` and fsynced, then renamed into `new` for an append or `cur` for Eigen's own write.
-    // A backdated file gets its mtime in `tmp/`, so no sync can index it with the time of the write.
-    private async deliver(
-        mailbox: string,
-        subdir: 'new' | 'cur',
-        filename: string,
-        bytes: Buffer,
-        receivedAt?: Date,
-    ): Promise<void> {
+    // Maildir delivery: staged in `tmp/` and fsynced, then renamed into `cur/`, since Eigen knows the flags of what it
+    // writes. The mtime is set in `tmp/`, so the file never shows a time other than the one its row holds.
+    private async deliver(mailbox: string, filename: string, bytes: Buffer, receivedAt: Date): Promise<void> {
         const mailboxPath = this.mailboxDir(mailbox);
         const tmpPath = path.join(mailboxPath, PATHS.MAIL.TMP, filename);
         await this.storage.writeDurable(tmpPath, bytes, receivedAt);
-        await this.storage.mkdir(path.join(mailboxPath, subdir));
-        await this.storage.renameDurable(tmpPath, path.join(mailboxPath, subdir, filename));
+        await this.storage.mkdir(path.join(mailboxPath, PATHS.MAIL.CUR));
+        await this.storage.renameDurable(tmpPath, path.join(mailboxPath, PATHS.MAIL.CUR, filename));
     }
 
     private async moveNewToCur(mailbox: string): Promise<void> {

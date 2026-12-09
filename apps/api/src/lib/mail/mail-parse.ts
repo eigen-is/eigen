@@ -28,8 +28,17 @@ export async function parseEml(messageId: string, mailbox: string, file: BunFile
 
 // Lets a draft save skip the disk read-back of the bytes it just wrote.
 export function parseEmlBytes(messageId: string, mailbox: string, bytes: Buffer): IndexedEmail {
-    const parsedMail = timeSync('parseMail', () => parseMail(bytes));
-    return { ...toEmail(messageId, mailbox, parsedMail, bytes.length), html: null };
+    return indexedEmailOf(
+        messageId,
+        mailbox,
+        timeSync('parseMail', () => parseMail(bytes)),
+        bytes.length,
+    );
+}
+
+// For a caller that parsed the bytes already, such as a delivery that read its spam verdict first.
+export function indexedEmailOf(messageId: string, mailbox: string, parsedMail: ParsedMail, size: number): IndexedEmail {
+    return { ...toEmail(messageId, mailbox, parsedMail, size), html: null };
 }
 
 // The one entry that hands out a body, sanitized: every surface that renders a message reads its result. A draft's

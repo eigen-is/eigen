@@ -122,7 +122,7 @@ export class Mail {
         if (!this.hasMailbox) return;
         if (isNew) {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
-            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true });
+            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, parseMail(welcome));
         }
         this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
         this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
@@ -175,7 +175,7 @@ export class Mail {
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
         const spam = isSpamFilterEnabled() && parsed?.spam === true;
-        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, {
+        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, parsed, {
             arrival: true,
             receivedAt,
         });
@@ -188,10 +188,12 @@ export class Mail {
 
     // No invitation runs on import: the file carries no DKIM verdict this server recorded.
     public async messageImport(bytes: Buffer): Promise<ImportMailResult> {
-        // The sync after the append parses the message anyway, so only the headers are split here.
+        // The parse is the one the store indexes. Only the split headers carry the time the last server stamped.
         let headers: PartHeaders;
+        let parsed: ParsedMail;
         try {
             headers = splitMime(bytes).headers;
+            parsed = timeSync('parseMail', () => parseMail(bytes));
         } catch {
             throw new ApiError(400, NOT_AN_EMAIL_FILE);
         }
@@ -205,7 +207,7 @@ export class Mail {
         const receivedAt = [headers.receivedDate, headers.date].find(
             (date) => date && date.getTime() >= 0 && date.getTime() <= Date.now(),
         );
-        const id = await this.store.append(MAILBOX_INBOX, bytes, { receivedAt });
+        const id = await this.store.append(MAILBOX_INBOX, bytes, parsed, { receivedAt });
         return { id };
     }
 
