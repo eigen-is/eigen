@@ -140,6 +140,24 @@ describe('Comment assignee', () => {
         expect(res.status).toBe(403);
     });
 
+    test('a reader may not assign, and the stored assignee stays as it was', async () => {
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: ctx.charlie.user.email, read: true, write: false }],
+        });
+
+        const res = await patchAssignee(
+            ctx.charlie.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            docId,
+            chatName,
+            ctx.bob.user.email,
+        );
+
+        expect(res.status).toBe(403);
+        expect(findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName).assignee).toBeNull();
+    });
+
     test('assigning a non-member email → 400', async () => {
         const res = await patchAssignee(
             ctx.alice.user.sessionToken,

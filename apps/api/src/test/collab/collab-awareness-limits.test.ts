@@ -153,6 +153,28 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
         }
     });
 
+    test('a connection holds at most eight client ids across its frames: a ninth new id is dropped', async () => {
+        const home = await getHome(ctx.alice.user.id);
+        const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+        const send = makeSpyConn();
+        const peer = makeSpyConn();
+        collab.subscribe(home.user, send);
+        collab.subscribe(home.user, peer);
+        const state = { user: { userId: home.user.id, name: home.user.name } };
+        try {
+            const start = peer.sent.length;
+            for (let i = 0; i < 8; i++) {
+                collab.handleMessage(send, awarenessFrame([{ clientId: clientIdSeq++, clock: 1, state }]), true);
+            }
+            expect(peer.sent.length).toBe(start + 8);
+            collab.handleMessage(send, awarenessFrame([{ clientId: clientIdSeq++, clock: 1, state }]), true);
+            expect(peer.sent.length).toBe(start + 8);
+        } finally {
+            collab.unsubscribe(send);
+            collab.unsubscribe(peer);
+        }
+    });
+
     test("a second connection cannot remove the first connection's client id", async () => {
         const home = await getHome(ctx.alice.user.id);
         const collab = await home.drive.getCollabDocument(aliceMountId, docId);

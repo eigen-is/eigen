@@ -112,6 +112,19 @@ describe('Collab', () => {
             collab2.handleMessage(conn, syncUpdateMessage(edit), true);
             expect(collab2.doc.getMap('reopen-test').get('k')).toBe('v');
         });
+
+        test('an unsubscribe drops the sockets already closing too, so they hold the document open no longer', async () => {
+            const home = await getHome(ctx.alice.user.id);
+            const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+            const leaving = makeSpyConn();
+            const closing = makeSpyConn();
+            collab.subscribe(home.user, leaving);
+            collab.subscribe(home.user, closing);
+            closing.readyState = WebSocket.CLOSING;
+
+            collab.unsubscribe(leaving);
+            expect(collab.connectionCount).toBe(0);
+        });
     });
 
     // The fan-out contract every broadcast path shares: a server-origin update goes to
