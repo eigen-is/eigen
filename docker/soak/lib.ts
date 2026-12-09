@@ -347,7 +347,7 @@ export type Problem = { what: string; detail: string };
 export const isTolerated = (problem: Problem): boolean => problem.what === 'uncertain' || problem.what === 'RELAY_LOST';
 
 // A canary carries a token no other item has; the sweep checks the outsider is refused on each path and finds no
-// token, and that its owner's search finds the token when searchable.
+// token, and that its owner finds the token: by search when searchable, else on its first path.
 export type CanaryToken = { token: string; owner: number; searchable: boolean; paths: readonly string[] };
 
 export function canaryToken(user: User): string {
