@@ -17,6 +17,7 @@ import { getTestContext, rejectionOf, TEST_PNG_BYTES } from '../setup';
 describe('a change that has landed', () => {
     let home: Home;
     let mount: Mount;
+    // A fresh folder per run, so a rerun finds none of the names below taken.
     let rootId: string;
     let alice: User;
     let bobId: string;
@@ -25,8 +26,9 @@ describe('a change that has landed', () => {
         const ctx = await getTestContext();
         home = await getHome(ctx.alice.user.id);
         [mount] = home.drive.getMounts();
-        rootId = (await home.drive.getRootFolder(mount.id)).id;
         alice = (await getUserById(ctx.alice.user.id))!;
+        const root = await home.drive.getRootFolder(mount.id);
+        rootId = (await home.drive.createFolder(mount.id, root.id, `landed-${crypto.randomUUID()}`, alice)).id;
         bobId = ctx.bob.user.id;
     });
 

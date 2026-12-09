@@ -128,26 +128,6 @@ describe('DELETE .../file/:pathId/versions', () => {
         expect(await versionIds(mount, thread.id)).toHaveLength(1);
     });
 
-    // A save and a restore each write a version, so the history shows that neither ran.
-    test('a reader may neither save nor restore a version, and the history stays as it was', async () => {
-        const owner = ctx.alice.user;
-        const { doc, drive, mount } = await docWithHistory(owner.id, aliceMountId, aliceRootId);
-        await drivePut(owner.sessionToken, owner.id, aliceMountId, `path/${doc.id}/acl`, {
-            add: [{ id: ctx.charlie.user.email, read: true, write: false }],
-        });
-        const [version] = await drive.listVersions(aliceMountId, doc.id);
-        const before = await versionIds(mount, doc.id);
-        const base = `/drive/${owner.id}/${aliceMountId}/file/${doc.id}/versions`;
-
-        const saved = await authedRequest(ctx.charlie.user.sessionToken, `${base}/save`, { method: 'POST' });
-        expect([saved.status, await saved.text()]).toEqual([403, 'No write permission']);
-        const restored = await authedRequest(ctx.charlie.user.sessionToken, `${base}/${version.name}/restore`, {
-            method: 'POST',
-        });
-        expect([restored.status, await restored.text()]).toEqual([403, 'No write permission']);
-        expect(await versionIds(mount, doc.id)).toEqual(before);
-    });
-
     test('every member of a team deletes the history of a team document', async () => {
         const { doc, thread, mount } = await docWithHistory(teamOwner, teamMountId, teamRootId);
 
@@ -215,6 +195,37 @@ describe('DELETE .../file/:pathId/versions', () => {
         expect(res.status).toBe(400);
         const drive: Drive = (await getHome(owner.id)).drive;
         expect((await drive.getPath(aliceMountId, child.id))?.id).toBe(child.id);
+    });
+});
+
+// A save and a restore each write a version, so the history shows that neither ran.
+describe('a reader saving or restoring a version', () => {
+    test('a reader may neither save nor restore a version, and the history stays as it was', async () => {
+        const {
+            alice: { user: owner },
+            charlie: { user: reader },
+        } = await getTestContext();
+        const mountId = await firstMountId(owner.sessionToken, owner.id);
+        const root = await driveGet<DrivePath>(owner.sessionToken, owner.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(owner.sessionToken, owner.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: `reader-${crypto.randomUUID()}`,
+        });
+        const drive = (await getHome(owner.id)).drive;
+        const { mount } = await drive.resolveFile(mountId, doc.id);
+        const version = await drive.saveVersion(mountId, doc.id);
+        await drivePut(owner.sessionToken, owner.id, mountId, `path/${doc.id}/acl`, {
+            add: [{ id: reader.email, read: true, write: false }],
+        });
+        const before = await versionIds(mount, doc.id);
+        const base = `/drive/${owner.id}/${mountId}/file/${doc.id}/versions`;
+
+        const saved = await authedRequest(reader.sessionToken, `${base}/save`, { method: 'POST' });
+        expect([saved.status, await saved.text()]).toEqual([403, 'No write permission']);
+        const restored = await authedRequest(reader.sessionToken, `${base}/${version.name}/restore`, {
+            method: 'POST',
+        });
+        expect([restored.status, await restored.text()]).toEqual([403, 'No write permission']);
+        expect(await versionIds(mount, doc.id)).toEqual(before);
     });
 });
 

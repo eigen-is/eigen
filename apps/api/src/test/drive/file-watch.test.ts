@@ -66,7 +66,8 @@ describe('File watch + fan-out', () => {
     let bobToken: string;
     let aliceOwnerId: string;
     let mountId: string;
-    let rootId: string;
+    // A fresh folder per run, so a rerun finds none of the names below taken.
+    let parentId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -81,11 +82,14 @@ describe('File watch + fan-out', () => {
         const root = await assertJson<{ id: string }>(
             await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/root`),
         );
-        rootId = root.id;
+        const parent = await drivePost(aliceToken, aliceOwnerId, mountId, `folder/${root.id}`, {
+            folderName: `watch-${crypto.randomUUID()}`,
+        });
+        parentId = parent.id;
     });
 
     async function createFolder(name: string): Promise<DrivePath> {
-        return drivePost(aliceToken, aliceOwnerId, mountId, `folder/${rootId}`, { folderName: name });
+        return drivePost(aliceToken, aliceOwnerId, mountId, `folder/${parentId}`, { folderName: name });
     }
 
     async function shareWith(pathId: string, email: string): Promise<void> {
@@ -564,7 +568,8 @@ describe('File events: collab edits, client posts, comments', () => {
     let bobToken: string;
     let aliceOwnerId: string;
     let mountId: string;
-    let rootId: string;
+    // A fresh folder per run, so a rerun finds none of the names below taken.
+    let parentId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -579,11 +584,14 @@ describe('File events: collab edits, client posts, comments', () => {
         const root = await assertJson<{ id: string }>(
             await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/root`),
         );
-        rootId = root.id;
+        const parent = await drivePost(aliceToken, aliceOwnerId, mountId, `folder/${root.id}`, {
+            folderName: `events-${crypto.randomUUID()}`,
+        });
+        parentId = parent.id;
     });
 
     function createDoc(name: string, type: 'doc' | 'stickies' = 'doc'): Promise<DrivePath> {
-        return drivePost(aliceToken, aliceOwnerId, mountId, `folder/${rootId}/create/${type}`, { fileName: name });
+        return drivePost(aliceToken, aliceOwnerId, mountId, `folder/${parentId}/create/${type}`, { fileName: name });
     }
 
     async function shareWith(pathId: string, email: string, write = false): Promise<void> {
@@ -812,7 +820,7 @@ describe('File events: collab edits, client posts, comments', () => {
         });
 
         test('entities inside a standalone chat container are also suppressed', async () => {
-            const chat = await drivePost(aliceToken, aliceOwnerId, mountId, `folder/${rootId}/create/chat`, {
+            const chat = await drivePost(aliceToken, aliceOwnerId, mountId, `folder/${parentId}/create/chat`, {
                 fileName: 'TeamChat',
             });
             const children = await driveGet<DrivePath[]>(aliceToken, aliceOwnerId, mountId, `folder/${chat.id}`);

@@ -71,7 +71,11 @@ beforeAll(async () => {
     // Alice and Bob are members. Charlie never is, and the ex-member leaves before the tests run.
     teamId = await createTeam(ctx, orgId, 'SSE Fanout Team');
     teamOwner = teamOwnerId(teamId);
-    exMember = await createTestUser('sse-fanout-ex@test.eigen.is', 'testpassword123', 'Ex Member');
+    exMember = await createTestUser(
+        `sse-fanout-ex-${crypto.randomUUID()}@test.eigen.is`,
+        'testpassword123',
+        'Ex Member',
+    );
     await addMember(ctx, teamId, ctx.alice.user.id);
     await addMember(ctx, teamId, ctx.bob.user.id);
     await addMember(ctx, teamId, exMember.id);
@@ -147,16 +151,22 @@ describe('a drive change on a team drive', () => {
 
 describe('a drive change inside a shared folder', () => {
     let aliceMountId: string;
-    let aliceRoot: DrivePath;
     let privateFolder: DrivePath;
     let sharedFolder: DrivePath;
 
     beforeAll(async () => {
         const token = ctx.alice.user.sessionToken;
         aliceMountId = await firstMountId(token, ctx.alice.user.id);
-        aliceRoot = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
+        const aliceRoot = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
         // Bob can read the shared folder, but not the private folder around it.
-        privateFolder = await createFolder(token, ctx.alice.user.id, aliceMountId, aliceRoot.id, 'sse-private');
+        // A fresh name per run, so a rerun finds none of the names below taken.
+        privateFolder = await createFolder(
+            token,
+            ctx.alice.user.id,
+            aliceMountId,
+            aliceRoot.id,
+            `sse-private-${crypto.randomUUID()}`,
+        );
         sharedFolder = await createFolder(token, ctx.alice.user.id, aliceMountId, privateFolder.id, 'sse-shared');
         await drivePut(token, ctx.alice.user.id, aliceMountId, `path/${sharedFolder.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
@@ -190,7 +200,7 @@ describe('a drive change inside a shared folder', () => {
     // they may not see.
     test('reaches no sharee who may not read the folder', async () => {
         const token = ctx.alice.user.sessionToken;
-        const dropBox = await createFolder(token, ctx.alice.user.id, aliceMountId, aliceRoot.id, 'sse-write-only');
+        const dropBox = await createFolder(token, ctx.alice.user.id, aliceMountId, privateFolder.id, 'sse-write-only');
         await drivePut(token, ctx.alice.user.id, aliceMountId, `path/${dropBox.id}/acl`, {
             add: [{ id: ctx.charlie.user.email, read: false, write: true }],
         });
@@ -246,11 +256,20 @@ describe('a drive change inside a shared folder', () => {
 // through the event of the folder around it.
 describe('a change to a folder above a shared path', () => {
     let aliceMountId: string;
-    let aliceRoot: DrivePath;
+    // A fresh folder per run, so a rerun finds none of the names below taken.
+    let parent: DrivePath;
 
     beforeAll(async () => {
-        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        aliceRoot = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
+        const token = ctx.alice.user.sessionToken;
+        aliceMountId = await firstMountId(token, ctx.alice.user.id);
+        const root = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
+        parent = await createFolder(
+            token,
+            ctx.alice.user.id,
+            aliceMountId,
+            root.id,
+            `sse-above-${crypto.randomUUID()}`,
+        );
     });
 
     async function share(pathId: string, user: TestUser, write: boolean): Promise<void> {
@@ -264,9 +283,9 @@ describe('a change to a folder above a shared path', () => {
     test('reaches the sharee of a file inside on a trash, a restore and a move, and nobody else', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
-        const folder = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-above-share');
-        const target = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-above-target');
-        const beside = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-above-beside');
+        const folder = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-above-share');
+        const target = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-above-target');
+        const beside = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-above-beside');
         const file = await driveUpload(
             token,
             ownerId,
@@ -301,7 +320,7 @@ describe('a change to a folder above a shared path', () => {
     test('tells a sharee of the folder and of a path inside it once', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
-        const folder = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-shared-twice');
+        const folder = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-shared-twice');
         const inner = await createFolder(token, ownerId, aliceMountId, folder.id, 'sse-shared-twice-inner');
         await share(folder.id, ctx.bob.user, false);
         await share(inner.id, ctx.bob.user, true);
@@ -331,7 +350,7 @@ describe('a chat message in a shared chat', () => {
         const aliceMountId = await firstMountId(token, ctx.alice.user.id);
         const aliceRoot = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
         const chat = await drivePost(token, ctx.alice.user.id, aliceMountId, `folder/${aliceRoot.id}/create/chat`, {
-            fileName: 'sse-fanout-chat',
+            fileName: `sse-fanout-chat-${crypto.randomUUID()}`,
         });
         await drivePut(token, ctx.alice.user.id, aliceMountId, `path/${chat.id}/acl`, {
             add: [

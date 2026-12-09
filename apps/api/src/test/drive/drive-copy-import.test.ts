@@ -77,15 +77,21 @@ async function importFromDrive(
 describe('Drive — /copy and /import-from-drive', () => {
     let ctx: TestContext;
     const mountId = 'default';
-    let aliceRootId: string;
-    let bobRootId: string;
+    // A fresh folder per run in each drive, so a rerun finds none of the names below taken.
+    let aliceFolderId: string;
+    let bobFolderId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const aliceRoot = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        aliceRootId = aliceRoot.id;
-        const bobRoot = await driveGet(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, 'root');
-        bobRootId = bobRoot.id;
+        const freshFolder = async (user: TestUser): Promise<string> => {
+            const root = await driveGet(user.sessionToken, user.id, mountId, 'root');
+            const folder = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
+                folderName: `copy-import-${crypto.randomUUID()}`,
+            });
+            return folder.id;
+        };
+        aliceFolderId = await freshFolder(ctx.alice.user);
+        bobFolderId = await freshFolder(ctx.bob.user);
     });
 
     describe('/copy', () => {
@@ -95,14 +101,14 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
             const res = await copyFile(ctx.alice.user.sessionToken, source.ownerId, source.mountId, source.id, {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
-                targetParentId: aliceRootId,
+                targetParentId: aliceFolderId,
             });
             const copied = await onlyCopy(res);
             expect(copied.id).not.toBe(source.id);
@@ -116,14 +122,14 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.bob.user.sessionToken,
                 ctx.bob.user.id,
                 mountId,
-                bobRootId,
+                bobFolderId,
                 file,
             );
 
             const res = await copyFile(ctx.alice.user.sessionToken, bobsFile.ownerId, bobsFile.mountId, bobsFile.id, {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
-                targetParentId: aliceRootId,
+                targetParentId: aliceFolderId,
             });
             expect(await bulkFailures(res)).toEqual(['No read permission on source']);
         });
@@ -134,14 +140,14 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
             const res = await copyFile(ctx.alice.user.sessionToken, source.ownerId, source.mountId, source.id, {
                 targetOwnerId: ctx.bob.user.id,
                 targetMountId: mountId,
-                targetParentId: bobRootId,
+                targetParentId: bobFolderId,
             });
             expect(await bulkFailures(res)).toEqual(['No read permission']);
         });
@@ -150,7 +156,7 @@ describe('Drive — /copy and /import-from-drive', () => {
             const res = await copyFile(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'nonexistent-id', {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
-                targetParentId: aliceRootId,
+                targetParentId: aliceFolderId,
             });
             expect(await assertJson<DriveCopyResult>(res)).toEqual({
                 failed: [{ id: 'nonexistent-id', message: 'Path not found' }],
@@ -165,7 +171,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
@@ -174,7 +180,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 const res = await copyFile(ctx.alice.user.sessionToken, source.ownerId, source.mountId, source.id, {
                     targetOwnerId: ctx.alice.user.id,
                     targetMountId: mountId,
-                    targetParentId: aliceRootId,
+                    targetParentId: aliceFolderId,
                 });
                 expect(await bulkFailures(res)).toEqual(['Upload too large']);
             } finally {
@@ -209,7 +215,7 @@ describe('Drive — /copy and /import-from-drive', () => {
             beforeAll(async () => {
                 const token = ctx.alice.user.sessionToken;
                 const ownerId = ctx.alice.user.id;
-                folder = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${aliceRootId}`, {
+                folder = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${aliceFolderId}`, {
                     folderName: `half-${crypto.randomUUID()}`,
                 });
                 await driveUpload(token, ownerId, mountId, folder.id, new File(['kept'], 'kept.txt'));
@@ -223,7 +229,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                     ctx.alice.user.sessionToken,
                     ctx.alice.user.id,
                     mountId,
-                    `folder/${aliceRootId}`,
+                    `folder/${aliceFolderId}`,
                     {
                         folderName: `half-target-${crypto.randomUUID()}`,
                     },
@@ -895,7 +901,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${aliceRootId}/create/doc`,
+                `folder/${aliceFolderId}/create/doc`,
                 { fileName: 'Target doc' },
             );
             targetDocId = doc.id;
@@ -909,7 +915,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.bob.user.sessionToken,
                 ctx.bob.user.id,
                 mountId,
-                bobRootId,
+                bobFolderId,
                 file,
             );
 
@@ -936,7 +942,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${aliceRootId}`,
+                `folder/${aliceFolderId}`,
                 { folderName: 'not-a-source.docx' },
             );
             const res = await importFromDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, targetDocId, {
@@ -956,7 +962,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
@@ -985,7 +991,7 @@ describe('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
             const home = await getHome(ctx.alice.user.id);
