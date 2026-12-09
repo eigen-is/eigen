@@ -242,6 +242,12 @@ describe('a range read', () => {
         // A search on the calendar alone reads every event of it, as a scan would.
         for (const plan of plans)
             expect(plan).not.toMatch(/SCAN (events|series)\b|events USING INDEX \w+ \(calendarId=\?\)/);
+        // The series sit among every event of their calendar, so the reads of the masters go through the index of
+        // masters alone: the masters read, the parents of the overrides and the CalDAV branch.
+        const masters = '"rrule" is not null and "events"."parentEventId" is null and "events"."startTime" <= ?';
+        const masterPlans = plans.filter((_, i) => seen[i].includes(masters));
+        expect(masterPlans.length).toBe(3);
+        for (const plan of masterPlans) expect(plan).toContain('idx_events_calendar_series');
     });
 });
 

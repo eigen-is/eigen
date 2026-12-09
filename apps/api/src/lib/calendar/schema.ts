@@ -80,6 +80,9 @@ export const events = sqliteTable(
     (table) => ({
         calendarStartTime: index('idx_events_calendar_start').on(table.calendarId, table.startTime),
         calendarEndTime: index('idx_events_calendar_end').on(table.calendarId, table.endTime),
+        calendarSeries: index('idx_events_calendar_series')
+            .on(table.calendarId, table.startTime)
+            .where(sql`rrule IS NOT NULL AND parentEventId IS NULL`),
         parentEvent: index('idx_events_parent').on(table.parentEventId),
         linkedEvent: index('idx_events_linked').on(table.organizerEventId, table.organizerUserId),
         resource: index('idx_events_resource').on(table.resourceId),
