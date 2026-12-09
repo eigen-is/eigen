@@ -39,4 +39,19 @@ describe('The rate limit', () => {
         expect(session.status).toBe(200);
         expect(session.headers.get('RateLimit-Limit')).toBeNull();
     });
+
+    // Each file runs isolated with a fresh bucket, and no other test here sends these addresses.
+    test('keys on the client address, so one client at the limit leaves another one through', async () => {
+        const ctx = await getTestContext();
+        const { user } = ctx.alice;
+        const path = `/mail/${user.id}/mailboxes`;
+        const from = (ip: string) => authedRequest(user.sessionToken, path, { headers: { 'X-Real-IP': ip } });
+
+        for (let sent = 0; sent < 1000; sent += 100) {
+            const batch = await Promise.all(Array.from({ length: 100 }, () => from('198.18.0.1')));
+            expect(batch.every((res) => res.status === 200)).toBe(true);
+        }
+        expect((await from('198.18.0.1')).status).toBe(429);
+        expect((await from('198.18.0.2')).status).toBe(200);
+    });
 });
