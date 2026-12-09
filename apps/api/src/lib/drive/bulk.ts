@@ -2,12 +2,12 @@
 // single path takes, with the owner's home held and a turn of the event loop between paths. Each id goes once, a folder
 // before what is in it, and a path the act refuses fails alone while the rest still goes.
 
+import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { ApiError, eventLoopTurn, inChunks } from '../core';
 import type { Drive } from './drive';
 
-const CHANGE_FAILED = 'The item could not be changed';
 const ORDER_CHUNK = 250;
 
 // Which paths a 404 skips as gone, as what was asked still holds: those no longer live, or no longer in the trash. A
@@ -42,7 +42,7 @@ export function eachPath(
             } catch (error) {
                 if (!(error instanceof ApiError)) {
                     console.error(`drive: changing path ${id} failed`, error);
-                    failed.push({ id, message: CHANGE_FAILED });
+                    failed.push({ id, message: BULK_CHANGE_FAILED });
                 } else if (error.status !== 404 || !skipGone) {
                     failed.push({ id, message: error.message });
                 } else {

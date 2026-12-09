@@ -1,0 +1,149 @@
+// What a soak user believes of one area of a drive: each item's parent, name, hash and state, live, trashed or gone,
+// changed by each op as the mount changes it, such as a trash taking a folder's subtree along. The Drive domain keeps
+// one area per user and drive and compares them with the server at the end.
+
+type ItemState = 'live' | 'trashed' | 'gone';
+
+export type Item = {
+    id: string;
+    type: 'file' | 'folder';
+    name: string;
+    parent: string;
+    sha?: string;
+    state: ItemState;
+    // On a trash root, the folder it left.
+    trashedFrom?: string;
+    // A restore may take a free name beside the old one.
+    free?: boolean;
+    // An op on it got no clear answer, so the final check accepts any state but gone.
+    uncertain?: boolean;
+    // That op was a delete for good, so the item may be gone too.
+    mayBeGone?: boolean;
+};
+
+export type Area = {
+    kind: 'own' | 'team' | 'share';
+    user: number;
+    owner: string;
+    mount: string;
+    mountRoot: string;
+    root: string;
+    s3: boolean;
+    items: Record<string, Item>;
+};
+
+type NewItem = Pick<Item, 'id' | 'type' | 'name' | 'parent' | 'sha'>;
+
+export function newArea(spec: Omit<Area, 'items'>): Area {
+    return { ...spec, items: {} };
+}
+
+export function addItem(area: Area, item: NewItem): void {
+    area.items[item.id] = { ...item, state: 'live' };
+}
+
+export function rename(area: Area, id: string, name: string): void {
+    area.items[id].name = name;
+    area.items[id].free = false;
+}
+
+export function move(area: Area, ids: readonly string[], target: string, failed: readonly string[]): void {
+    for (const id of ids) if (!failed.includes(id)) area.items[id].parent = target;
+}
+
+// The item and everything under it by parent; a trash root hangs under the mount root, so it is no part of it.
+export function below(area: Area, id: string): string[] {
+    const found = [id];
+    for (let i = 0; i < found.length; i++) {
+        for (const item of Object.values(area.items)) if (item.parent === found[i]) found.push(item.id);
+    }
+    return found;
+}
+
+// below() and the trash roots that left a folder in it, which a delete for good takes along.
+function takenAlong(area: Area, id: string): string[] {
+    const found = below(area, id);
+    for (let i = 0; i < found.length; i++) {
+        for (const item of Object.values(area.items)) {
+            if (item.trashedFrom === found[i] && !found.includes(item.id)) found.push(...below(area, item.id));
+        }
+    }
+    return found;
+}
+
+export function trash(area: Area, ids: readonly string[], failed: readonly string[]): void {
+    for (const id of ids) {
+        const item = area.items[id];
+        if (failed.includes(id) || item.state !== 'live') continue;
+        for (const under of below(area, id).slice(1)) {
+            if (area.items[under].state === 'live') area.items[under].state = 'trashed';
+        }
+        Object.assign(item, { state: 'trashed', trashedFrom: item.parent, parent: area.mountRoot });
+    }
+}
+
+// The ids come through restorable(), so no item lands in a folder another of them brings back, and order can't matter.
+export function restore(area: Area, ids: readonly string[], failed: readonly string[]): void {
+    for (const id of ids) {
+        const item = area.items[id];
+        if (failed.includes(id) || item.trashedFrom === undefined) continue;
+        // The mount puts it back in the folder it left while that is live, else at the mount root.
+        const from = item.trashedFrom;
+        const folder = from === area.root || from === area.mountRoot ? undefined : area.items[from];
+        if (folder?.uncertain) {
+            unsure(area, [id]);
+            continue;
+        }
+        const parent = folder === undefined || folder.state === 'live' ? from : area.mountRoot;
+        Object.assign(item, { state: 'live', parent, free: true, trashedFrom: undefined });
+        for (const under of below(area, id).slice(1)) {
+            const child = area.items[under];
+            if (child.state === 'trashed' && child.trashedFrom === undefined) child.state = 'live';
+        }
+    }
+}
+
+// An uncertain move may have put an item under what a delete for good takes, so every uncertain item may be gone after.
+export function purge(area: Area, ids: readonly string[], failed: readonly string[]): void {
+    for (const id of ids) {
+        if (failed.includes(id) || area.items[id].state !== 'trashed') continue;
+        for (const gone of takenAlong(area, id)) area.items[gone].state = 'gone';
+    }
+    for (const item of Object.values(area.items)) if (item.uncertain) item.mayBeGone = true;
+}
+
+export function unsure(area: Area, ids: readonly string[], mayBeGone = false): void {
+    for (const id of ids) {
+        for (const under of takenAlong(area, id)) {
+            area.items[under].uncertain = true;
+            if (mayBeGone) area.items[under].mayBeGone = true;
+        }
+    }
+}
+
+// Trash roots to restore at once whose landing no other chosen root holds, so the order of the restore can't matter.
+export function restorable(area: Area, ids: readonly string[]): string[] {
+    return ids.filter((id) => {
+        const from = area.items[id].trashedFrom;
+        return !ids.some((other) => other !== id && from !== undefined && below(area, other).includes(from));
+    });
+}
+
+export function certainLive(area: Area): Item[] {
+    return Object.values(area.items).filter((item) => item.state === 'live' && !item.uncertain);
+}
+
+// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`. The server numbers on from a name
+// that already ends in a number, so `photo (2).jpg` may land as `photo (3).jpg`.
+export function nameFits(name: string, actual: string, free: boolean): boolean {
+    if (actual === name) return true;
+    if (!free) return false;
+    const dot = name.lastIndexOf('.');
+    const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    const base = stem.replace(/ \(\d+\)$/, '');
+    return (
+        actual.startsWith(`${base} (`) &&
+        actual.endsWith(`)${ext}`) &&
+        /^ \(\d+\)$/.test(actual.slice(base.length, actual.length - ext.length))
+    );
+}

@@ -1,0 +1,117 @@
+import { expect, test } from 'bun:test';
+import type { Window } from '../lib';
+import { classify, ipOf, neighbours, rng, tools } from '../lib';
+
+const minio: Window = { kind: 'minio', start: 1000, back: 1500, end: 2000 };
+const restart: Window = { kind: 'restart', start: 5000, back: 5500, end: 6000 };
+const kill: Window = { kind: 'kill', start: 8000, back: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY };
+const windows = [minio, restart, kill];
+const span = (from: number, to: number, s3 = false) => ({ from, to, s3 });
+
+test('a 2xx or an allowed status is ok, anywhere', () => {
+    expect(classify(200, span(0, 10), windows)).toBe('ok');
+    expect(classify(204, span(1500, 1600, true), windows)).toBe('ok');
+    expect(classify(404, { ...span(0, 10), allow: [404] }, windows)).toBe('ok');
+});
+
+test('outside a window, failures keep their class', () => {
+    expect(classify(404, span(0, 10), windows)).toBe('FAIL_STATUS');
+    expect(classify(500, span(0, 10), windows)).toBe('FAIL_5XX');
+    expect(classify(503, span(0, 10, true), windows)).toBe('FAIL_5XX');
+    expect(classify(502, span(0, 10), windows)).toBe('FAIL_5XX');
+    expect(classify(0, span(0, 10), windows)).toBe('FAIL_NET');
+});
+
+test('a minio window tolerates a 503 or no answer on an S3 op only', () => {
+    expect(classify(503, span(1500, 1600, true), windows)).toBe('chaos');
+    expect(classify(0, span(1500, 1600, true), windows)).toBe('chaos');
+    expect(classify(503, span(1500, 1600, false), windows)).toBe('FAIL_5XX');
+    expect(classify(0, span(1500, 1600, false), windows)).toBe('FAIL_NET');
+    expect(classify(500, span(1500, 1600, true), windows)).toBe('FAIL_5XX');
+    expect(classify(502, span(1500, 1600, true), windows)).toBe('FAIL_5XX');
+});
+
+test('a restart or kill window tolerates a 502, 503 or no answer on any op', () => {
+    for (const at of [5500, 9000]) {
+        expect(classify(502, span(at, at + 10), windows)).toBe('chaos');
+        expect(classify(503, span(at, at + 10), windows)).toBe('chaos');
+        expect(classify(0, span(at, at + 10), windows)).toBe('chaos');
+        expect(classify(500, span(at, at + 10), windows)).toBe('FAIL_5XX');
+        expect(classify(404, span(at, at + 10), windows)).toBe('FAIL_STATUS');
+    }
+});
+
+test('after the API is back, the grace forgives a 503 but no longer a 502 or no answer', () => {
+    expect(classify(503, span(5800, 5900), windows)).toBe('chaos');
+    expect(classify(502, span(5800, 5900), windows)).toBe('FAIL_5XX');
+    expect(classify(0, span(5800, 5900), windows)).toBe('FAIL_NET');
+});
+
+test('an op that overlaps a window at either end is in it', () => {
+    expect(classify(503, span(900, 1001, true), windows)).toBe('chaos');
+    expect(classify(503, span(1999, 3000, true), windows)).toBe('chaos');
+    expect(classify(503, span(2001, 3000, true), windows)).toBe('FAIL_5XX');
+    expect(classify(502, span(4000, 5000), windows)).toBe('chaos');
+    expect(classify(502, span(4000, 4999), windows)).toBe('FAIL_5XX');
+});
+
+test('a 429 to a user fails in every window', () => {
+    expect(classify(429, span(0, 10), windows)).toBe('FAIL_STATUS');
+    expect(classify(429, span(5500, 5600), windows)).toBe('FAIL_STATUS');
+    expect(classify(429, { ...span(0, 10), allow: [429] }, windows)).toBe('FAIL_STATUS');
+});
+
+test('ipOf gives each client its own RFC 2544 address', () => {
+    expect(ipOf('admin')).toBe('198.18.0.1');
+    expect(ipOf('outsider')).toBe('198.18.1.1');
+    expect(ipOf('burst')).toBe('198.18.2.1');
+    expect(ipOf(0)).toBe('198.18.0.10');
+    expect(ipOf(19)).toBe('198.18.0.29');
+    const all = new Set([
+        ipOf('admin'),
+        ipOf('outsider'),
+        ipOf('burst'),
+        ...Array.from({ length: 245 }, (_, i) => ipOf(i)),
+    ]);
+    expect(all.size).toBe(248);
+});
+
+test('neighbours are the users either side in the ring, each once', () => {
+    expect(neighbours(0, 5)).toEqual([1, 4]);
+    expect(neighbours(1, 2)).toEqual([0]);
+});
+
+test('rng replays a sequence from its seed', () => {
+    const a = rng(5);
+    const b = rng(5);
+    expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+    expect(rng(6)()).not.toBe(rng(5)());
+});
+
+test('tools stay in range and replay', () => {
+    const t = tools(rng(3));
+    for (let i = 0; i < 500; i++) {
+        const size = t.subsetSize(10, 50);
+        expect(size).toBeGreaterThanOrEqual(1);
+        expect(size).toBeLessThanOrEqual(10);
+        const k = t.int(2, 6);
+        expect(k).toBeGreaterThanOrEqual(2);
+        expect(k).toBeLessThanOrEqual(6);
+    }
+    expect(new Set(t.sample([1, 2, 3, 4, 5], 3)).size).toBe(3);
+    expect(t.sample([1, 2], 5)).toHaveLength(2);
+    const seen = new Map<string, number>();
+    const items = [
+        { key: 'a', weight: 1 },
+        { key: 'b', weight: 3 },
+        { key: 'c', weight: 0 },
+    ];
+    for (let i = 0; i < 2000; i++) {
+        const { key } = t.weighted(items);
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    expect(seen.has('c')).toBe(false);
+    expect(seen.get('b') ?? 0).toBeGreaterThan(seen.get('a') ?? 0);
+    expect(t.bytes(17)).toHaveLength(17);
+    expect(tools(rng(9)).bytes(32)).toEqual(tools(rng(9)).bytes(32));
+});

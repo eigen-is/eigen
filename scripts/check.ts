@@ -31,7 +31,7 @@ const GATES: Step[] = [
 // Every workspace with a `test` script, as `bun --filter '*' test` finds them. The API suite takes the workers and
 // the per-file timings CI uses, which start its slowest files first.
 const suites: Step[] = [];
-for await (const manifest of new Glob('{apps,packages}/*/package.json').scan('.')) {
+for await (const manifest of new Glob('{apps,packages,docker}/*/package.json').scan('.')) {
     const workspace = manifest.replaceAll('\\', '/').replace('/package.json', '');
     const pkg = await Bun.file(manifest).json();
     if (!pkg.scripts?.test) continue;

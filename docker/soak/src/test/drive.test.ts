@@ -1,0 +1,317 @@
+import { Database } from 'bun:sqlite';
+import { afterAll, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Area } from '../drive-beliefs';
+import {
+    addItem,
+    certainLive,
+    move,
+    nameFits,
+    newArea,
+    purge,
+    rename,
+    restorable,
+    restore,
+    trash,
+    unsure,
+} from '../drive-beliefs';
+import type { CheckInput, MountReport, PendingReport } from '../drive-check';
+import { sha256 } from '../lib';
+
+const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+type Row = {
+    id: string;
+    file: string;
+    name: string;
+    type: string;
+    parentId: string | null;
+    size: number | null;
+    hash: string | null;
+    trashedFrom?: string;
+};
+
+// A `local` mount as the API lays it out: metadata.db with the columns the check reads, data/ with the bytes.
+function fakeMount(name: string, rows: Row[], bytes: Record<string, string>, pending: string[] = []): string {
+    const dir = join(root, 'data', 'home', name, 'mounts', 'default');
+    mkdirSync(join(dir, 'data'), { recursive: true });
+    for (const [key, text] of Object.entries(bytes)) {
+        mkdirSync(join(dir, 'data', key, '..'), { recursive: true });
+        writeFileSync(join(dir, 'data', key), text);
+    }
+    const db = new Database(join(dir, 'metadata.db'));
+    db.run(`CREATE TABLE paths (id TEXT PRIMARY KEY, file TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, type TEXT NOT NULL,
+        parentId TEXT, size INTEGER DEFAULT 0, hash TEXT, trashedAt INTEGER, trashedFrom TEXT)`);
+    db.run(`CREATE TABLE pending_uploads (storageKey TEXT PRIMARY KEY, stagingPath TEXT NOT NULL, attempt INTEGER NOT NULL
+        DEFAULT 0, enqueuedAt INTEGER NOT NULL, nextAttemptAt INTEGER NOT NULL, isDatabase INTEGER NOT NULL DEFAULT 1)`);
+    const insert = db.prepare(
+        'INSERT INTO paths (id, file, name, type, parentId, size, hash, trashedAt, trashedFrom) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    for (const r of rows) {
+        insert.run(
+            r.id,
+            r.file,
+            r.name,
+            r.type,
+            r.parentId,
+            r.size,
+            r.hash,
+            r.trashedFrom ? 1700000000 : null,
+            r.trashedFrom ?? null,
+        );
+    }
+    for (const [k, key] of pending.entries()) {
+        db.prepare('INSERT INTO pending_uploads VALUES (?, ?, ?, ?, ?, ?)').run(key, `s${k}`, 2, 1000 * (k + 1), 0, 0);
+    }
+    db.close();
+    return dir;
+}
+
+const hello = sha256(new TextEncoder().encode('hello'));
+const world = sha256(new TextEncoder().encode('world!!'));
+const gone = sha256(new TextEncoder().encode('gone'));
+
+function consistentRows(): Row[] {
+    return [
+        { id: 'root', file: '', name: 'root', type: 'folder', parentId: null, size: 5 + 13, hash: null },
+        { id: 'f1', file: 'a.txt', name: 'a.txt', type: 'file', parentId: 'root', size: 5, hash: hello },
+        { id: 'd1', file: 'docs', name: 'docs', type: 'folder', parentId: 'root', size: 7 + 6, hash: null },
+        { id: 'f2', file: 'b.bin', name: 'b.bin', type: 'file', parentId: 'd1', size: 7, hash: world },
+        { id: 'doc', file: 'Plan.eigendoc', name: 'Plan', type: 'doc', parentId: 'd1', size: 6, hash: null },
+        { id: 'ddb', file: 'data.db', name: 'data.db', type: 'file', parentId: 'doc', size: 99, hash: null },
+        {
+            id: 't1',
+            file: '.trash/t1.txt',
+            name: 't1.txt',
+            type: 'file',
+            parentId: 'root',
+            size: 4,
+            hash: gone,
+            trashedFrom: 'd1',
+        },
+    ];
+}
+const consistentBytes = {
+    'a.txt': 'hello',
+    'docs/b.bin': 'world!!',
+    'docs/Plan.eigendoc/data.db': 'dbdbdb',
+    '.trash/t1.txt': 'gone',
+};
+
+async function check(input: CheckInput) {
+    const child = Bun.spawn(['bun', join(import.meta.dir, '..', 'drive-check.ts')], {
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'pipe',
+    });
+    child.stdin.write(JSON.stringify(input));
+    await child.stdin.end();
+    const [out, err, code] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+    ]);
+    if (code !== 0) throw new Error(err);
+    return JSON.parse(out);
+}
+
+const kinds = (report: MountReport) => Object.fromEntries(report.problems.map((p) => [p.kind, p.n]));
+
+test('a consistent mount and its believed files pass', async () => {
+    const dir = fakeMount('ok', consistentRows(), consistentBytes);
+    const believed = [
+        { id: 'f1', sha: hello },
+        { id: 't1', sha: gone },
+    ];
+    const [report]: MountReport[] = await check({
+        mode: 'rows',
+        mounts: [{ label: 'u0', dir, believed }],
+    });
+    expect(report.problems).toEqual([]);
+});
+
+test('a file whose row has no hash, such as an S3 copy, is believed by its bytes', async () => {
+    const rows = consistentRows();
+    rows[3].hash = null;
+    const dir = fakeMount('unhashed', rows, consistentBytes);
+    const check2 = (sha: string) =>
+        check({ mode: 'rows', mounts: [{ label: 'u0', dir, believed: [{ id: 'f2', sha }] }] });
+    const [right]: MountReport[] = await check2(world);
+    expect(right.problems).toEqual([]);
+    const [wrong]: MountReport[] = await check2(hello);
+    expect(kinds(wrong)).toEqual({ 'believed hash': 1 });
+});
+
+test('each problem kind is found and counted', async () => {
+    const rows = consistentRows();
+    rows[1].hash = sha256(new TextEncoder().encode('other'));
+    rows[3].size = 8;
+    rows.push(
+        { id: 'f3', file: 'missing.txt', name: 'missing.txt', type: 'file', parentId: 'root', size: 0, hash: null },
+        { id: 'o1', file: 'x', name: 'x', type: 'file', parentId: 'nowhere', size: 0, hash: null },
+        { id: 'p1', file: 'staged.bin', name: 'staged.bin', type: 'file', parentId: 'root', size: 0, hash: null },
+    );
+    const dir = fakeMount('bad', rows, consistentBytes, ['staged.bin']);
+    const believed = [
+        { id: 'f2', sha: hello },
+        { id: 'lost', sha: hello },
+    ];
+    const [report]: MountReport[] = await check({
+        mode: 'rows',
+        mounts: [{ label: 'u0', dir, believed }],
+    });
+    expect(kinds(report)).toEqual({
+        hash: 1,
+        size: 1,
+        'bytes missing': 2,
+        orphan: 1,
+        'staged only': 1,
+        'pending uploads left': 1,
+        'folder size': 1,
+        'believed missing': 1,
+        'believed hash': 1,
+    });
+    const examples = Object.fromEntries(report.problems.map((p) => [p.kind, p.examples.map((e) => e.id)]));
+    expect(examples.hash).toEqual(['f1']);
+    expect(examples['bytes missing'].sort()).toEqual(['f3', 'o1']);
+    expect(examples['believed missing']).toEqual(['lost']);
+    expect(examples['believed hash']).toEqual(['f2']);
+    expect(examples['folder size']).toEqual(['d1']);
+});
+
+test('a mount without metadata.db is a problem, not a crash', async () => {
+    const [report]: MountReport[] = await check({
+        mode: 'rows',
+        mounts: [{ label: 'none', dir: join(root, 'nope'), believed: [] }],
+    });
+    expect(kinds(report)).toEqual({ 'no metadata.db': 1 });
+});
+
+test('pending counts, in every mount under the data root, the rows enqueued at or before a time', async () => {
+    fakeMount('pending', consistentRows(), consistentBytes, ['k1', 'k2']);
+    const data = join(root, 'data');
+    const early: PendingReport[] = await check({ mode: 'pending', root: data, since: 1500 });
+    expect(early.find((m) => m.label === 'home/pending/mounts/default')).toEqual({
+        label: 'home/pending/mounts/default',
+        pending: 2,
+        older: 1,
+    });
+    const late: PendingReport[] = await check({ mode: 'pending', root: data, since: 0 });
+    expect(late.every((m) => m.older === 0)).toBe(true);
+});
+
+// Beliefs: one area with M the mount root, R the area's root, folders A and B, files f1, f2, f3.
+function area() {
+    const a = newArea({ kind: 'own', user: 0, owner: 'u', mount: 'default', mountRoot: 'M', root: 'R', s3: false });
+    addItem(a, { id: 'A', type: 'folder', name: 'A', parent: 'R' });
+    addItem(a, { id: 'f1', type: 'file', name: 'f1.bin', parent: 'A', sha: 's1' });
+    addItem(a, { id: 'f2', type: 'file', name: 'f2.bin', parent: 'R', sha: 's2' });
+    addItem(a, { id: 'B', type: 'folder', name: 'B', parent: 'A' });
+    addItem(a, { id: 'f3', type: 'file', name: 'f3.bin', parent: 'B', sha: 's3' });
+    return a;
+}
+const state = (a: Area, id: string) => {
+    const item = a.items[id];
+    return `${item.state} ${item.parent}${item.trashedFrom ? ` from ${item.trashedFrom}` : ''}${item.uncertain ? ' ?' : ''}`;
+};
+
+test('an upload, a rename and a move change only what succeeded', () => {
+    const a = area();
+    expect(state(a, 'f1')).toBe('live A');
+    rename(a, 'f2', 'g.bin');
+    expect(a.items.f2.name).toBe('g.bin');
+    move(a, ['f2', 'f1'], 'B', ['f1']);
+    expect(state(a, 'f2')).toBe('live B');
+    expect(state(a, 'f1')).toBe('live A');
+});
+
+test('a trash takes the subtree along, a restore brings it back where it came from', () => {
+    const a = area();
+    trash(a, ['A'], []);
+    expect(state(a, 'A')).toBe('trashed M from R');
+    expect(state(a, 'f1')).toBe('trashed A');
+    expect(state(a, 'f3')).toBe('trashed B');
+    restore(a, ['A'], []);
+    expect(state(a, 'A')).toBe('live R');
+    expect(a.items.A.free).toBe(true);
+    for (const id of ['f1', 'B', 'f3']) expect(a.items[id].state).toBe('live');
+});
+
+test('what was trashed on its own stays in the trash when its folder comes back', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    trash(a, ['B'], []);
+    restore(a, ['B'], []);
+    expect(state(a, 'B')).toBe('live A');
+    expect(state(a, 'f3')).toBe('trashed M from B');
+});
+
+test('a restore whose folder is in the trash or gone lands at the mount root', () => {
+    const a = area();
+    trash(a, ['f1'], []);
+    trash(a, ['A'], []);
+    restore(a, ['f1'], []);
+    expect(state(a, 'f1')).toBe('live M');
+    trash(a, ['f2'], []);
+    restore(a, ['f2'], ['f2']);
+    expect(state(a, 'f2')).toBe('trashed M from R');
+});
+
+test('a delete for good takes the subtree and the roots trashed from inside it', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    trash(a, ['A'], []);
+    purge(a, ['A'], []);
+    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].state).toBe('gone');
+    expect(state(a, 'f2')).toBe('live R');
+});
+
+test('an unanswered op makes its targets, their subtrees and their trash roots uncertain', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    unsure(a, ['A']);
+    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].uncertain).toBe(true);
+    expect(a.items.f2.uncertain).toBeUndefined();
+    expect(certainLive(a).map((item) => item.id)).toEqual(['f2']);
+});
+
+test('only an unanswered delete for good, or one after an uncertain op, leaves an item maybe gone', () => {
+    const a = area();
+    unsure(a, ['f2']);
+    expect(a.items.f2.mayBeGone).toBeUndefined();
+    trash(a, ['A'], []);
+    unsure(a, ['A'], true);
+    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
+    purge(a, [], []);
+    expect(a.items.f2.mayBeGone).toBe(true);
+});
+
+test('a restore whose folder is uncertain makes the item uncertain', () => {
+    const a = area();
+    trash(a, ['f1'], []);
+    unsure(a, ['B']);
+    a.items.A.uncertain = true;
+    restore(a, ['f1'], []);
+    expect(a.items.f1.uncertain).toBe(true);
+});
+
+test('restorable drops a root whose folder lies in another chosen root', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    trash(a, ['B'], []);
+    trash(a, ['f2'], []);
+    expect(restorable(a, ['f3', 'B', 'f2']).sort()).toEqual(['B', 'f2']);
+    expect(restorable(a, ['B', 'f3']).sort()).toEqual(['B']);
+});
+
+test('a copy or a restore may take a free name beside the one it asked for', () => {
+    expect(nameFits('a.bin', 'a.bin', false)).toBe(true);
+    expect(nameFits('a.bin', 'a (2).bin', false)).toBe(false);
+    expect(nameFits('a.bin', 'a (2).bin', true)).toBe(true);
+    expect(nameFits('a', 'a (13)', true)).toBe(true);
+    expect(nameFits('a.bin', 'b (2).bin', true)).toBe(false);
+    expect(nameFits('a (4).bin', 'a (5).bin', true)).toBe(true);
+});

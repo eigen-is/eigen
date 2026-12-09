@@ -1,0 +1,150 @@
+// The soak's chaos while users work: MinIO paused now and then, after which the upload queues must drain, and
+// eigen-api restarted gracefully or killed and started again, after which /health must answer. Each act opens a
+// window the op classes read, open until CHAOS_GRACE_S after the service is back, and leaves lines in the run's
+// chaos log, which a later final check reads its windows back from.
+
+import { join } from 'node:path';
+import type { PendingReport } from './drive-check';
+import type { Run, Stack, Window, WindowKind } from './lib';
+import { DATA_ROOT, inContainer, jsonl, say, sh } from './lib';
+import type { ChaosRow } from './summary';
+import { lines, windowsOf } from './summary';
+
+const HEALTH_MAX_MS = 10 * 60_000;
+// What the API's server logs once it listens.
+const API_LISTENING = 'Elysia is running at';
+
+// Polls /health until it answers; false after 10 minutes.
+export async function waitHealthy(stack: Stack): Promise<boolean> {
+    const deadline = Date.now() + HEALTH_MAX_MS;
+    while (Date.now() < deadline) {
+        const status = await fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) }).then(
+            (response) => response.status,
+            () => 0,
+        );
+        if (status === 200) return true;
+        await Bun.sleep(1000);
+    }
+    return false;
+}
+
+// The pending uploads of every mount, and how many were enqueued at or before `since`.
+export async function pendingUploads(stack: Stack, since: number): Promise<PendingReport[]> {
+    const out = await inContainer(
+        stack,
+        join(import.meta.dir, 'drive-check.ts'),
+        JSON.stringify({ mode: 'pending', root: DATA_ROOT, since }),
+    );
+    return JSON.parse(out);
+}
+
+export function chaosEvent(run: Pick<Run, 'dir'>, row: Omit<ChaosRow, 't'>): void {
+    jsonl(join(run.dir, 'chaos.jsonl'), { t: Date.now(), ...row });
+}
+
+export function readWindows(run: Pick<Run, 'dir'>): Window[] {
+    return windowsOf(lines(join(run.dir, 'chaos.jsonl')));
+}
+
+// How often eigen-api has started, by the line it logs once it listens.
+export async function apiStarts(stack: Stack): Promise<number> {
+    const logs = await sh(['sh', '-c', `docker logs ${stack.api} 2>&1`]);
+    if (logs.code !== 0) throw new Error(`docker logs ${stack.api}: ${logs.out}`);
+    return logs.out.split('\n').filter((line) => line.includes(API_LISTENING)).length;
+}
+
+export async function chaos(run: Run, until: number): Promise<void> {
+    const { stack, knobs } = run;
+    const event = (row: Omit<ChaosRow, 't'>) => chaosEvent(run, row);
+    // The loops only sleep up to the end of the run, so they stop on their own once it comes.
+    const rest = (ms: number) => Bun.sleep(Math.max(0, Math.min(ms, until - Date.now())));
+
+    const open = (kind: WindowKind): Window => {
+        const window = { kind, start: Date.now(), back: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY };
+        run.windows.push(window);
+        return window;
+    };
+    const close = (window: Window, at: number) => {
+        window.back = at;
+        window.end = at + knobs.chaosGraceS * 1000;
+        event({ event: 'window', kind: window.kind, window });
+    };
+    async function drain(since: number): Promise<void> {
+        const deadline = since + knobs.drainMaxS * 1000;
+        let last: readonly PendingReport[] | string = [];
+        while (Date.now() < deadline) {
+            try {
+                last = await pendingUploads(stack, since);
+                if (last.every((mount) => mount.older === 0)) {
+                    event({ event: 'drained', ms: Date.now() - since });
+                    return;
+                }
+            } catch (error) {
+                last = String(error).slice(0, 300);
+            }
+            await Bun.sleep(5000);
+        }
+        event({
+            event: 'drain-timeout',
+            cls: 'FAIL_DRAIN',
+            ms: Date.now() - since,
+            detail: JSON.stringify(last).slice(0, 500),
+        });
+    }
+
+    async function minioLoop(): Promise<void> {
+        await rest((knobs.chaosEveryS * 1000) / 2);
+        while (Date.now() + knobs.chaosPauseS * 1000 < until) {
+            const window = open('minio');
+            const paused = await sh(['docker', 'pause', stack.minio]);
+            if (paused.code !== 0) {
+                event({ event: 'pause-failed', cls: 'FAIL_CHAOS', detail: paused.out });
+                close(window, Date.now());
+            } else {
+                event({ event: 'pause', kind: 'minio' });
+                say(`chaos: MinIO paused for ${knobs.chaosPauseS} s`);
+                await Bun.sleep(knobs.chaosPauseS * 1000);
+                const resumed = await sh(['docker', 'unpause', stack.minio]);
+                const at = Date.now();
+                close(window, at);
+                if (resumed.code !== 0) event({ event: 'unpause-failed', cls: 'FAIL_CHAOS', detail: resumed.out });
+                else event({ event: 'unpause', kind: 'minio' });
+                await drain(at);
+            }
+            await rest(knobs.chaosEveryS * 1000 - (Date.now() - window.start));
+        }
+    }
+
+    async function apiLoop(): Promise<void> {
+        if (knobs.apiChaosEveryS === 0) return;
+        let kill = false;
+        await rest((knobs.apiChaosEveryS * 1000) / 2);
+        while (Date.now() < until) {
+            const kind = kill ? 'kill' : 'restart';
+            const window = open(kind);
+            const started = Date.now();
+            say(`chaos: eigen-api ${kind}`);
+            const acts = kill
+                ? [
+                      ['docker', 'kill', '-s', 'KILL', stack.api],
+                      ['docker', 'start', stack.api],
+                  ]
+                : [['docker', 'restart', '-t', '90', stack.api]];
+            let failed = '';
+            for (const act of acts) {
+                const done = await sh(act);
+                if (done.code !== 0) failed ||= `${act.join(' ')}: ${done.out}`;
+            }
+            event({ event: kind, kind });
+            if (failed) event({ event: `${kind}-failed`, cls: 'FAIL_CHAOS', detail: failed });
+            if (await waitHealthy(stack)) event({ event: 'healthy', ms: Date.now() - started });
+            else
+                event({ event: 'unhealthy', cls: 'FAIL_CHAOS', detail: `no /health 200 in ${HEALTH_MAX_MS / 1000} s` });
+            close(window, Date.now());
+            kill = !kill;
+            await rest(knobs.apiChaosEveryS * 1000 - (Date.now() - started));
+        }
+    }
+
+    await Promise.all([minioLoop(), apiLoop()]);
+}
