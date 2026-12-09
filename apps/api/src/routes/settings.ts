@@ -1,7 +1,7 @@
 // The routes behind the Admin app's settings and users pages, such as the server settings, the S3
 // configuration, the server status, the list of users and guests with their roles and teams, a new
-// member, a member's role, a user's deletion or password reset, and the mark that lets a member sign
-// in with SSO. Every route needs an admin or the owner.
+// member, a member's role, a user's deletion, password reset or 2FA removal, and the mark that lets a
+// member sign in with SSO. Every route needs an admin or the owner.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -41,6 +41,7 @@ import { getOrgRole, getUserById } from '../lib/user';
 import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
 import { deleteUserCompletely } from '../lib/user/delete-user';
 import { allowSso, createMember, setMemberRole } from '../lib/user/member';
+import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
@@ -367,6 +368,27 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return { success: true };
         },
         { body: t.Object({ password: t.String() }), auth: true },
+    )
+
+    .delete(
+        '/settings/user/:userId/two-factor',
+        async ({ params, user }): Promise<{ success: boolean }> => {
+            await requireAdmin(user.id);
+            const target = await getUserById(params.userId);
+            if (!target) throw new ApiError(404, 'User not found');
+            if (target.id === user.id) {
+                throw new ApiError(403, 'Turn off your own 2FA in Space, which asks for your password');
+            }
+            if ((await getOrgRole(target.id)) === 'owner') {
+                throw new ApiError(
+                    403,
+                    "The owner's 2FA comes off only in Space with the owner's password, or on the server with ./eigen reset-2fa",
+                );
+            }
+            removeTwoFactor(target, user);
+            return { success: true };
+        },
+        { auth: true },
     )
 
     .put(

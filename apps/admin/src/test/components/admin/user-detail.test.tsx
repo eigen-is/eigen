@@ -5,7 +5,9 @@
 // a leave with it unsaved asks first. Cancel puts the saved role back. A member on a proven SSO domain shows
 // whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member
 // an admin asks for a password first when their row says a promotion needs one, whatever their SSO state, and
-// otherwise sends the one role write at once.
+// otherwise sends the one role write at once. Remove 2FA shows for someone else's account with 2FA on, never the
+// owner's, and asks first, saying what the person signs in with, that their apps take the password again, and the mail.
+// Its question stays in sight when 2FA goes off behind it, so it can't come back by itself when 2FA is on again.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -31,10 +33,12 @@ mock.module('@tanstack/react-router', () => ({ ...realRouter, useNavigate: () =>
 const deleteUser = mock(async (_userId: string) => {});
 const setRole = mock(async (_input: { userId: string; role: string; password?: string }) => {});
 const allowSso = mock(async (_userIds: readonly string[]) => {});
+const removeTwoFactor = mock(async (_userId: string) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useAllowSso: () => ({ mutateAsync: allowSso, isPending: false }),
+    useRemoveTwoFactor: () => ({ mutateAsync: removeTwoFactor, isPending: false }),
     useDeleteUser: () => ({ mutateAsync: deleteUser, isPending: false }),
     useSetMemberRole: () => ({ mutateAsync: setRole, isPending: false }),
 }));
@@ -54,7 +58,7 @@ afterAll(() => {
     for (const [path, real] of realSections) mock.module(path, () => real);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const router = await import('@tanstack/react-router');
 const { UserDetail, UserDetailToolbar } = await import('../../../components/admin/user-detail');
 
@@ -70,6 +74,7 @@ const account = (id: string, role: AdminUserRow['role']): AdminUserRow => ({
     lastActiveAt: null,
     teams: [],
     promotionNeedsPassword: false,
+    twoFactor: 'off',
 });
 
 // In a memory router, since the role's leave guard asks the router.
@@ -286,4 +291,67 @@ test('Reset password on a member who signs in with SSO says it ends their SSO si
     ));
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Reset password"]')?.click());
     expect(prompt()?.textContent).toContain('Their SSO sign-in ends too');
+});
+
+async function renderToolbar(user: AdminUserRow) {
+    let container: HTMLElement;
+    ({ container, unmount } = await renderInDocument(createElement(UserDetailToolbar, { user })));
+    return container;
+}
+const removeButton = (scope: ParentNode) => scope.querySelector<HTMLButtonElement>('button[aria-label="Remove 2FA"]');
+
+test("Remove 2FA shows for someone else's account with 2FA on, never the owner's or one's own", async () => {
+    me = { id: 'admin-1' };
+    for (const role of ['admin', 'member'] as const) {
+        expect(removeButton(await renderToolbar({ ...account(USER, role), twoFactor: 'on' }))).not.toBeNull();
+        await unmount();
+    }
+    const hidden: AdminUserRow[] = [
+        { ...account(USER, 'member'), twoFactor: 'off' },
+        { ...account(USER, 'member'), twoFactor: 'sso' },
+        { ...account(OWNER, 'owner'), twoFactor: 'on' },
+        { ...account('admin-1', 'admin'), twoFactor: 'on' },
+    ];
+    for (const user of hidden) {
+        expect(removeButton(await renderToolbar(user))).toBeNull();
+        await unmount();
+    }
+    me = { id: OWNER };
+    expect(removeButton(await renderToolbar({ ...account(OWNER, 'owner'), twoFactor: 'on' }))).toBeNull();
+});
+
+test('Remove 2FA asks first, saying how they sign in, that their apps take the password, and the mail', async () => {
+    me = { id: 'admin-1' };
+    removeTwoFactor.mockClear();
+    const toolbar = await renderToolbar({ ...account(USER, 'member'), twoFactor: 'on' });
+    await act(async () => removeButton(toolbar)?.click());
+    expect(removeTwoFactor).not.toHaveBeenCalled();
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Remove 2FA for Ada');
+    expect(prompt()?.textContent).toContain(
+        'Ada then signs in with their password alone and can set up 2FA again. Until they do, their mail, calendar and file apps accept their account password too. An email lets them know that their 2FA was removed.',
+    );
+    await act(async () => promptButton('Remove 2FA')?.click());
+    expect(removeTwoFactor.mock.calls).toEqual([[USER]]);
+    expect(prompt()).toBeNull();
+});
+
+test('the Remove 2FA question does not come back by itself when 2FA goes off and on again', async () => {
+    me = { id: 'admin-1' };
+    let setTwoFactor: (twoFactor: AdminUserRow['twoFactor']) => void = () => {};
+    function Toolbar() {
+        const [twoFactor, set] = useState<AdminUserRow['twoFactor']>('on');
+        setTwoFactor = set;
+        return createElement(UserDetailToolbar, { user: { ...account(USER, 'member'), twoFactor } });
+    }
+    let container: HTMLElement;
+    ({ container, unmount } = await renderInDocument(createElement(Toolbar)));
+    await act(async () => removeButton(container)?.click());
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Remove 2FA for Ada');
+    // Someone else removes it while the question is open: it stays in sight until it is answered.
+    await act(async () => setTwoFactor('off'));
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Remove 2FA for Ada');
+    await act(async () => promptButton('Cancel')?.click());
+    // The person sets 2FA up again later.
+    await act(async () => setTwoFactor('on'));
+    expect(prompt()).toBeNull();
 });

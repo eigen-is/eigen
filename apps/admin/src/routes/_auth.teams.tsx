@@ -48,7 +48,7 @@ function TeamsPage({ organizationId }: { organizationId: string }) {
         <AdminTeamsToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} organizationId={organizationId} />
     );
 
-    const detailToolbar = team ? <TeamDetailToolbar team={team} organizationId={organizationId} /> : null;
+    const detailToolbar = team ? <TeamDetailToolbar key={team.id} team={team} organizationId={organizationId} /> : null;
 
     return (
         <ListDetailLayout

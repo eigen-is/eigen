@@ -1,7 +1,7 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with its
-// org role, teams, last activity, whether making it an admin needs a password and, for a plain member whose address can
-// sign in through a proven provider, its SSO state. getAllUsersUsage sizes each home from its folder and databases
-// without booting it, a few at once.
+// org role, teams, last activity, its 2FA, whether making it an admin needs a password and, for a plain member whose
+// address can sign in through a proven provider, its SSO state. getAllUsersUsage sizes each home from its folder and
+// databases without booting it, a few at once.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -14,7 +14,7 @@ import { provenSsoDomains } from '../auth/sso';
 import { getServerConfig } from '../config/server-config';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
-import { canUseSso, getLogins, isSsoLogin, promotionNeedsPassword } from './member';
+import { canUseSso, getLogins, hasPassword, isSsoLogin, promotionNeedsPassword } from './member';
 
 const CONCURRENCY = 4;
 
@@ -64,6 +64,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             createdAt: user.createdAt,
             lastLoginAt: user.lastLoginAt,
             emailVerified: user.emailVerified,
+            twoFactorEnabled: user.twoFactorEnabled,
         })
         .from(user)
         .where(where)
@@ -104,6 +105,9 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             if (logins.some(isSsoLogin)) sso = 'linked';
             else sso = u.emailVerified ? 'allowed' : 'eligible';
         }
+        let twoFactor: AdminUserRow['twoFactor'] = 'sso';
+        if (u.twoFactorEnabled) twoFactor = 'on';
+        else if (hasPassword(logins)) twoFactor = 'off';
         return {
             id: u.id,
             name: u.name,
@@ -114,6 +118,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             teams: (teamsByUser.get(u.id) ?? []).map(({ id, name }) => ({ id, name })),
             sso,
             promotionNeedsPassword: promotionNeedsPassword(logins),
+            twoFactor,
         };
     });
 }

@@ -1,6 +1,6 @@
 // The Admin app's hooks for an organization's members, such as listing them, changing a member's role, creating or
-// deleting a user, resetting a password and allowing SSO. The member list comes from better-auth's organization
-// plugin; every write goes to the API's settings routes, one request each.
+// deleting a user, resetting a password, removing 2FA and allowing SSO. The member list comes from better-auth's
+// organization plugin; every write goes to the API's settings routes, one request each.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
@@ -97,6 +97,23 @@ export function useResetUserPassword() {
         },
         onSuccess: () => {
             toast.success('Password has been reset');
+        },
+        onSettled: () => invalidateAdminUsers(queryClient),
+        onError: onMutationError,
+    });
+}
+
+// A refusal means the row the admin saw is out of date, such as a deleted account, so the list is read again.
+export function useRemoveTwoFactor() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (userId: string) => {
+            const response = await settingsApi.user({ userId })['two-factor'].delete();
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
+        onSuccess: () => {
+            toast.success('2FA has been removed');
         },
         onSettled: () => invalidateAdminUsers(queryClient),
         onError: onMutationError,

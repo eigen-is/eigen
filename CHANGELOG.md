@@ -4,6 +4,14 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for someone who lost their authenticator and codes, never the owner or yourself. An email tells them. A locked-out owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
+
+### Fixed
+
+- **Turning 2FA off in Space** — every device you ticked **Trust this device** on asks for the code at its next sign-in once you set 2FA up again, not only the browser you turned it off in. Thanks to [Tobias Sattler](https://github.com/seitsu)
+
 ## [0.5.1] - 2026-12-09
 
 Mail gets a spam filter when you host your own mail: it files spam in Spam, learns from **Not spam** and **Report spam**, and empties Spam after 30 days. Members can sign in with your organization's login system, such as authentik or Keycloak, through single sign-on that the owner sets up in Admin. Selecting thousands of messages, contacts or files and archiving, moving or deleting them works in one go. This release fixes several security issues, so update soon. The update downloads about 0.4 GB more for the spam filter, also when you don't host mail.

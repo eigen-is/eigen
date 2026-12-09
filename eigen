@@ -49,6 +49,7 @@ Commands:
   restart          Start Eigen, and any part of it that stopped
   stop             Stop Eigen; ./eigen restart starts it again
   reset-password   Set a new password for an account
+  reset-2fa        Turn off 2FA for an account that lost its authenticator
   backup           Back up the whole server into backups/ while Eigen runs
   restore          Put a whole-server backup back
   logs             Follow the logs
@@ -1695,12 +1696,12 @@ case $COMMAND in
         if [ "$COMMAND" = restart ] && [ -n "$(stale_bundle)" ]; then write_bundle "$(image api)"; fi
         "$COMMAND"
         ;;
-    reset-password)
-        case ${1:-} in -h | --help) cli_help reset-password ;; esac
+    reset-password | reset-2fa)
+        case ${1:-} in -h | --help) cli_help "$COMMAND" ;; esac
         need_install
-        wordmark reset-password
+        wordmark "$COMMAND"
         if ! api_running; then die "Eigen is not running." "Run ./eigen logs eigen-api to see why."; fi
-        api_cli reset-password "$@"
+        api_cli "$COMMAND" "$@"
         ;;
     backup) backup "$@" ;;
     restore) restore "$@" ;;

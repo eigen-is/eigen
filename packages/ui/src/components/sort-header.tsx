@@ -2,6 +2,7 @@
 // teams: column headers that sort on a click, and the row that keeps them in view. Callers own the
 // sort state and the grid columns.
 
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workspace/ui/components/tooltip';
 import { cn } from '@workspace/ui/lib/utils';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -28,12 +29,14 @@ export type SortHeaderProps = {
     align?: 'left' | 'right';
     // Display + spacing utilities the caller controls (container-query visibility, padding).
     className?: string;
+    // What a short label leaves out, shown on hover.
+    tooltip?: string;
 };
 
 // One column header: the label and, on the active column, the direction arrow. Display and
 // container-query visibility come in via className, so the header collapses with its cells.
-export function SortHeader({ label, active, dir, onClick, align = 'left', className }: SortHeaderProps) {
-    return (
+export function SortHeader({ label, active, dir, onClick, align = 'left', className, tooltip }: SortHeaderProps) {
+    const header = (
         <button
             type="button"
             onClick={onClick}
@@ -47,6 +50,13 @@ export function SortHeader({ label, active, dir, onClick, align = 'left', classN
             {active &&
                 (dir === 'asc' ? <ArrowUp className="h-3 w-3 shrink-0" /> : <ArrowDown className="h-3 w-3 shrink-0" />)}
         </button>
+    );
+    if (!tooltip) return header;
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>{header}</TooltipTrigger>
+            <TooltipContent>{tooltip}</TooltipContent>
+        </Tooltip>
     );
 }
 

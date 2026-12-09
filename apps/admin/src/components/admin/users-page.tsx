@@ -38,7 +38,8 @@ export function AdminUsersPage({ users, isLoading, userId, usage, guests }: Admi
         <AdminUsersToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} guests={guests} users={users} />
     );
 
-    const detailToolbar = selected ? <UserDetailToolbar user={selected} guest={guests} /> : null;
+    // key: each user's toolbar and detail start fresh, so a dialog left open can't confirm on the next user shown.
+    const detailToolbar = selected ? <UserDetailToolbar key={selected.id} user={selected} guest={guests} /> : null;
 
     return (
         <ListDetailLayout
@@ -46,7 +47,7 @@ export function AdminUsersPage({ users, isLoading, userId, usage, guests }: Admi
             detail={
                 userId &&
                 (selected ? (
-                    <UserDetail user={selected} usage={usage?.[selected.id]} guest={guests} />
+                    <UserDetail key={selected.id} user={selected} usage={usage?.[selected.id]} guest={guests} />
                 ) : (
                     <EmptyState message={guests ? 'Guest not found' : 'User not found'} />
                 ))
