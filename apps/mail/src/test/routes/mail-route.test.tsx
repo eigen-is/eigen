@@ -8,7 +8,8 @@
 // Spam offers Not spam too, and a search keeps its rows while it refetches. Sent and Drafts offer neither. With the
 // keyboard shortcuts on, `!` in Spam, Sent and Drafts and `e` in Archive move nothing, so the open message stays open
 // and the cursor stays put. Mod+Z undoes the last move from the list, and not from the search field. Until the config
-// says the user has a mailbox here, the app asks for no mailbox, list or message.
+// says the user has a mailbox here, the app asks for no mailbox, list or message. The open message's row shows what the
+// list holds, so one marked unread shows unread and Shift+I marks it read.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
@@ -56,8 +57,10 @@ const SPAM = [email('s1', 'Prize', new Date('2026-01-05T13:00:00Z'), 'Junk')];
 const ARCHIVED = [email('a1', 'Old', new Date('2026-01-05T12:00:00Z'), 'Archive')];
 const SENT = [email('t1', 'Reply', new Date('2026-01-05T11:00:00Z'), 'Sent')];
 const DRAFTS = [email('d1', 'Unsent', new Date('2026-01-05T10:00:00Z'), 'Drafts')];
-const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...DRAFTS];
-const LISTS: Record<string, Email[]> = { junk: SPAM, archive: ARCHIVED, sent: SENT, drafts: DRAFTS };
+// A message the list holds as unread, as it does after Shift+U on the open message.
+const UNREAD = [{ ...email('u1', 'Later', new Date('2026-01-05T09:00:00Z'), 'Later'), isRead: false }];
+const ALL = [...EMAILS, ...SPAM, ...ARCHIVED, ...SENT, ...DRAFTS, ...UNREAD];
+const LISTS: Record<string, Email[]> = { junk: SPAM, archive: ARCHIVED, sent: SENT, drafts: DRAFTS, later: UNREAD };
 const MAILBOXES: MaildirMailbox[] = [
     { path: 'INBOX', flags: [], total: 2, unread: 0 },
     { path: 'Junk', flags: ['\\Junk'], total: 1, unread: 0 },
@@ -74,6 +77,20 @@ const moveMutation = {
     mutate: recordMove,
     mutateAsync: async (move: Move) => {
         recordMove(move);
+        return { failed: [] };
+    },
+};
+// Each read flag the route asks for, by message id.
+type FlagChange = { ids: readonly string[]; read?: boolean };
+const readChanges: string[] = [];
+const recordFlags = ({ ids, read }: FlagChange) => {
+    for (const id of ids) readChanges.push(`${id} ${read}`);
+};
+const flagsMutation = {
+    ...mutation,
+    mutate: recordFlags,
+    mutateAsync: async (change: FlagChange) => {
+        recordFlags(change);
         return { failed: [] };
     },
 };
@@ -126,7 +143,7 @@ mock.module('@workspace/lib/mail', () => ({
     },
     useMoveEmails: () => moveMutation,
     useDeleteEmails: () => mutation,
-    useSetEmailFlags: () => mutation,
+    useSetEmailFlags: () => flagsMutation,
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
@@ -497,4 +514,14 @@ test.each([
     await press(key, shift);
     expect(cursorRow()).toBe(row(0));
     expect(moves).toEqual([]);
+});
+
+test('the open message shows unread in the list when the list says so, and Shift+I marks it read', async () => {
+    settings.keyboardShortcuts = true;
+    await open('/box/later?mailId=u1');
+    const unreadDot = () => row(0)?.querySelector('[class*="bg-(--app-current-color)"]');
+    expect(unreadDot()).not.toBeNull();
+    readChanges.length = 0;
+    await press('I', true);
+    expect(readChanges).toEqual(['u1 true']);
 });
