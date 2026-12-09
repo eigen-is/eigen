@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import * as Y from 'yjs';
-import { writeCardToDoc } from '../../../../core/comments/hooks/use-create-comment-card';
+import { writeCardToDoc } from '../../../../core/collab/yjs-utils';
 import type { CommentCardPatch } from '../../../../core/comments/hooks/use-update-comment-card';
 import { useUpdateCommentCard } from '../../../../core/comments/hooks/use-update-comment-card';
 import { installHappyDom } from '../../../happy-dom';

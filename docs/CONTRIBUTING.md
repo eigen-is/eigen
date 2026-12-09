@@ -132,7 +132,13 @@ This builds the images from the clone, downloading from npm, PyPI and Debian, an
 
 From then on, use the clone as a server admin would: `./eigen logs`, `./eigen status`, `./eigen restart`, `./eigen backup`. To try new commits, pull them into the clone and run `./eigen setup` again, which rebuilds; `./eigen update` does not work on a local build. Don't run your own `docker compose up` in the clone: `./eigen setup` and `./eigen restart` remove every container they didn't start.
 
-To start over, stop it with `docker compose --env-file .env.production down`, move `data/` and `caddy-data/` elsewhere, and run `./eigen setup` again.
+To start over, stop it with `docker compose --env-file .env.production down`, move `data/` and `caddy-data/` elsewhere, and run `./eigen setup` again. A fresh `data/` takes a new `--mail-domain`. On a Mac, move `data/` from inside Docker, not in your shell or Finder:
+
+```bash
+docker run --rm -v "$PWD:/install" -w /install --entrypoint mv ghcr.io/eigen-is/eigen/api:local data data.old
+```
+
+Docker Desktop's file share remembers a folder you rename on the Mac. For minutes or longer, the next container still finds the old folder as `data/`, and setup reads the old mail domain from it: it refuses a new `--mail-domain`, or keeps the old one. A Linux server has no such cache.
 
 - The API runs as uid 1000, as in production.
 - If the stack was off for more than 7 days, Caddy's local certificates have expired: `docker compose --env-file .env.production restart caddy` renews them.

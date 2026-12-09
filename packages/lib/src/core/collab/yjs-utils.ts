@@ -1,8 +1,10 @@
 // Helpers over a collaborative app's Y.Doc. A version restore rebuilds the live doc's roots from a snapshot in one
 // transaction, so connected peers converge through the normal update stream. Typed reads cover the item maps and id
-// arrays that apps such as Slides and Stickies keep, and the cards a Stickies board shows. Callers include the
-// server's collab document, which restores through it, and the Stickies board in the browser and on the server.
+// arrays that apps such as Slides and Stickies keep, and the cards a Stickies board shows; writeCardToDoc writes one
+// comment card. Callers include the server's collab document, which restores through it, the comment-card hooks, the
+// Stickies board in the browser and on the server, and the demo seeder.
 
+import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
 import type { YjsRootKind } from '@workspace/lib/types/drive';
 import * as Y from 'yjs';
 
@@ -157,6 +159,20 @@ function cloneXmlChildren(source: Y.XmlFragment | Y.XmlElement): (Y.XmlElement |
 // Y.Map.
 export function getItemMapRoot(doc: Y.Doc, name: string): Y.Map<unknown> {
     return doc.getMap<unknown>(name);
+}
+
+// The caller opens the transaction, so the card and its anchor land in one undo step.
+export function writeCardToDoc(doc: Y.Doc, mapName: CommentMapName, card: CommentCard): void {
+    const y = new Y.Map<unknown>();
+    y.set('id', card.id);
+    y.set('title', card.title);
+    y.set('description', card.description);
+    if (card.color) y.set('color', card.color);
+    y.set('chatName', card.chatName);
+    if (card.creator) y.set('creator', card.creator);
+    if (card.createdAt !== undefined) y.set('createdAt', card.createdAt);
+    if (card.attachments?.length) y.set('attachments', card.attachments);
+    getItemMapRoot(doc, mapName).set(card.id, y);
 }
 
 export function getIdArrayRoot(doc: Y.Doc, name: string): Y.Array<string> {
