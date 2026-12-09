@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { makeCalendar } from './calendar';
 import { chaos, pendingUploads, waitHealthy } from './chaos';
 import { makeDrive } from './drive';
 import type { Client, Domain, Problem, Run, Stack, User } from './lib';
@@ -16,7 +17,7 @@ import type { Preflight } from './summary';
 import { report } from './summary';
 import { sweep } from './sweep';
 
-const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail];
+const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail, makeCalendar];
 const BURST = 1001;
 const SAVE_EVERY_MS = 30_000;
 
