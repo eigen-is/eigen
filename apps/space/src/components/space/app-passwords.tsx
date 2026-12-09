@@ -79,9 +79,6 @@ export function AppPasswords({ email }: { email: string }) {
                             Copy this password now. You won't be able to see it again.
                         </AlertDescription>
                         <CopyInput value={newKey} successMessage="App password copied to clipboard" />
-                        <Button variant="outline" size="sm" onClick={() => setNewKey(null)}>
-                            Done
-                        </Button>
                     </Alert>
                 )}
 

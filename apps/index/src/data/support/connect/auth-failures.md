@@ -6,7 +6,7 @@ category: Authentication
 tags: [authentication, app passwords, imap, caldav, webdav, "401", integrations]
 related: [connect/app-passwords, connect/overview]
 order: 200
-updated: 2026-11-11
+updated: 2026-12-09
 ---
 
 If an external client shows a sign-in error or refuses to connect, the cause is almost always one of three things: the wrong password, the wrong username, or a connection over plain HTTP instead of HTTPS. This article covers each case.
@@ -15,7 +15,7 @@ If an external client shows a sign-in error or refuses to connect, the cause is 
 
 A `401 Unauthorized` error means Eigen received your username and password but could not confirm them.
 
-**The password was typed or pasted incorrectly.** App passwords are long and easy to mis-copy. Open the [**Integrations**](/space/services) page, find the password in the **App passwords** list, and delete it using the trash icon. Then click **Generate** to create a fresh one. Copy the new password straight from the box before you click **Done**.
+**The password was typed or pasted incorrectly.** App passwords are long and easy to mis-copy. Open the [**Integrations**](/space/services) page, find the password in the **App passwords** list, and delete it using the trash icon. Then click **Generate** to create a fresh one. Copy the new password straight from the box.
 
 **Two-factor authentication is on, but you used your main password.** When two-factor authentication is enabled, external clients cannot use your main Eigen password. An app password is required. Create one on the [**Integrations**](/space/services) page and enter it in your client instead.
 
