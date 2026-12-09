@@ -3,7 +3,7 @@
 // calls it for one owner's book, and the shared DAV code builds the rows and keeps the byte budget.
 
 import { VCARD_CONTENT_TYPE } from '@workspace/lib/constants/contact';
-import { CARDS_PER_CHUNK } from '../contacts/card-store';
+import { CARD_BYTES_PER_CHUNK, CARDS_PER_CHUNK } from '../contacts/card-store';
 import type { Contacts } from '../contacts/contacts';
 import type { CardRow } from '../contacts/dav-store';
 import { inChunks, normalizeResourceUri } from '../core';
@@ -97,15 +97,13 @@ async function handleQuery(
     // Matching stops at the cap, so the assembly is bounded too, not just the response.
     const cap = Math.min(report.limit ?? QUERY_RESULT_CAP, QUERY_RESULT_CAP);
     const matched: { row: CardRow; served: { bytes: Uint8Array; etag: string } }[] = [];
-    scan: for await (const chunk of inChunks(await contacts.listCards(), CARDS_PER_CHUNK)) {
+    const cards = await contacts.listCards();
+    const chunks = inChunks(cards, CARDS_PER_CHUNK, { max: CARD_BYTES_PER_CHUNK, of: (card) => card.size });
+    for await (const chunk of chunks) {
+        if (matched.length >= cap) break;
         const stored = await contacts.getCards(chunk.map((card) => card.id));
         for (const card of chunk) {
-            if (matched.length >= cap) {
-                if (cap === QUERY_RESULT_CAP) {
-                    console.warn(`carddav: addressbook-query hit the ${QUERY_RESULT_CAP}-result cap, truncating`);
-                }
-                break scan;
-            }
+            if (matched.length >= cap) break;
             // Missing when it was deleted between the listing and this read.
             const got = stored.get(card.id);
             if (!got) continue;
@@ -117,6 +115,9 @@ async function handleQuery(
             }
             if (matchCard(lines, report.filter)) matched.push({ row: card, served: got });
         }
+    }
+    if (matched.length === QUERY_RESULT_CAP) {
+        console.warn(`carddav: addressbook-query hit the ${QUERY_RESULT_CAP}-result cap, truncating`);
     }
 
     const responses: string[] = [];

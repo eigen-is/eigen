@@ -68,9 +68,24 @@ export function eventLoopTurn(): Promise<void> {
 }
 
 // A batch in chunks of `size`, with a turn of the event loop between them, so a change of thousands never holds it.
-export async function* inChunks<T>(items: readonly T[], size: number): AsyncGenerator<T[]> {
-    for (let i = 0; i < items.length; i += size) {
-        if (i > 0) await eventLoopTurn();
-        yield items.slice(i, i + size);
+// With a weight, a chunk also ends before it would pass `weight.max`, though one heavy item still makes a chunk.
+export async function* inChunks<T>(
+    items: readonly T[],
+    size: number,
+    weight?: { max: number; of: (item: T) => number },
+): AsyncGenerator<T[]> {
+    let chunk: T[] = [];
+    let total = 0;
+    for (const item of items) {
+        const itemWeight = weight?.of(item) ?? 0;
+        if (chunk.length === size || (weight && chunk.length > 0 && total + itemWeight > weight.max)) {
+            yield chunk;
+            await eventLoopTurn();
+            chunk = [];
+            total = 0;
+        }
+        chunk.push(item);
+        total += itemWeight;
     }
+    if (chunk.length > 0) yield chunk;
 }
