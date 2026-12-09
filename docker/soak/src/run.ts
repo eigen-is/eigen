@@ -1,38 +1,27 @@
-// The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address has its own
-// rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each domain's seed,
-// a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the deadline, then
-// the final restart, each domain's final check, the sweep and the summary. `final` repeats only the final part on a
-// kept stack.
+// The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address
+// has its own rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each
+// domain's seed, a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the
+// deadline, then the final restart, each domain's final check, the sweep and the summary. `final` repeats only the
+// final part on a kept stack.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { apiStarts, chaos, chaosEvent, pendingUploads, readWindows, waitHealthy } from './chaos';
+import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, waitHealthy } from './chaos';
 import { makeChat } from './chat';
+import type { Client, Stack } from './client';
+import { ipOf, MAX_USERS, makeClient, must, readStack, signIn } from './client';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
-import { backups, MAX_UPLOAD_MB, makeHeavy } from './heavy';
-import type { Client, Domain, Problem, Run, Stack, User } from './lib';
-import {
-    hex,
-    ipOf,
-    knob,
-    MAX_USERS,
-    makeClient,
-    readKnobs,
-    readStack,
-    record,
-    rng,
-    say,
-    sh,
-    signIn,
-    tools,
-} from './lib';
+import { backups, makeHeavy } from './heavy';
+import type { Domain, Problem, Run, User } from './lib';
+import { hex, knob, lines, readKnobs, record, rng, say, sh, tools } from './lib';
 import { makeMail } from './mail';
-import type { Preflight } from './summary';
-import { report } from './summary';
+import type { ChaosRow, Preflight } from './summary';
+import { report, windowsOf } from './summary';
 import { sweep } from './sweep';
 
 const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail, makeCalendar, makeDocuments, makeChat];
@@ -46,7 +35,8 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     const stack = readStack(join(dir, 'stack.env'));
     const knobs = readKnobs();
     if (knobs.users < 2 || knobs.users > MAX_USERS) throw new Error(`USERS=${knobs.users}: between 2 and ${MAX_USERS}`);
-    if (knobs.heavyBigMB > MAX_UPLOAD_MB) throw new Error(`HEAVY_BIG_MB=${knobs.heavyBigMB}: at most ${MAX_UPLOAD_MB}`);
+    if (knobs.heavyBigMB > UPLOAD_CAP_MAX_MB)
+        throw new Error(`HEAVY_BIG_MB=${knobs.heavyBigMB}: at most ${UPLOAD_CAP_MAX_MB}`);
     const spec = (name: string, ip: string) => ({ dir, stack, name, ip, ratePerMin: knobs.userRate });
     const admin = await signIn(spec('admin', ipOf('admin')), stack.adminEmail, stack.adminPassword);
 
@@ -57,17 +47,17 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
             say('preflight failed: the per-IP limit does not see X-Real-IP; is this a static install?');
             return false;
         }
-        const quotas = await admin.api.settings.server.put({
-            quotas: {
-                homeDataMaxMB: 200_000,
-                defaultMountMaxSizeMB: 100_000,
-                maxUploadSizeMB: MAX_UPLOAD_MB,
-                trashRetentionDays: 0,
-            },
-        });
-        if (quotas.error) throw new Error(`quotas: ${quotas.status} ${JSON.stringify(quotas.error)}`);
+        const quotas = {
+            homeDataMaxMB: 200_000,
+            defaultMountMaxSizeMB: 100_000,
+            maxUploadSizeMB: UPLOAD_CAP_MAX_MB,
+            trashRetentionDays: 0,
+        };
+        await must('quotas', admin.api.settings.server.put({ quotas }));
     }
-    const accounts = finalOnly ? readAccounts(dir) : await createAccounts(dir, stack.run, knobs.users, admin);
+    const accounts: Accounts = finalOnly
+        ? JSON.parse(readFileSync(join(dir, 'users.json'), 'utf8'))
+        : await createAccounts(dir, stack.run, knobs.users, admin);
     const users: User[] = await Promise.all(
         accounts.users.map(async (account, i) => ({
             ...(await signIn(spec(`u${i}`, ipOf(i)), account.email, account.password)),
@@ -80,7 +70,8 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
         accounts.outsider.email,
         accounts.outsider.password,
     );
-    const run: Run = { dir, stack, knobs, admin, outsider, users, windows: finalOnly ? readWindows({ dir }) : [] };
+    const windows = finalOnly ? windowsOf(lines<ChaosRow>(join(dir, 'chaos.jsonl'))) : [];
+    const run: Run = { dir, stack, knobs, admin, outsider, users, windows };
     const domains = [...DOMAINS, ...(knobs.heavy ? [makeHeavy] : [])].map((make) => make(run));
 
     if (!finalOnly) {
@@ -88,7 +79,6 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
             say(`seeding ${domain.name}`);
             await domain.seed();
         }
-        chaosEvent(run, { event: 'api-starts', n: await apiStarts(stack) });
         await work(run, domains);
     }
     return await finalCheck(run, domains);
@@ -109,16 +99,14 @@ async function preflightBurst(dir: string, stack: Stack, admin: Client): Promise
     return { burst429, userStatus };
 }
 
-function readAccounts(dir: string): Accounts {
-    return JSON.parse(readFileSync(join(dir, 'users.json'), 'utf8'));
-}
-
 async function createAccounts(dir: string, runName: string, n: number, admin: Client): Promise<Accounts> {
     const secret = hex(crypto.getRandomValues(new Uint8Array(12)));
     const make = async (name: string, email: string): Promise<Account> => {
         const password = `soak-${runName}-${name}-${secret}`;
-        const answer = await admin.api.settings.users.post({ name: `Soak ${name}`, email, password, role: 'member' });
-        if (answer.error) throw new Error(`create ${email}: ${answer.status} ${JSON.stringify(answer.error)}`);
+        await must(
+            `create ${email}`,
+            admin.api.settings.users.post({ name: `Soak ${name}`, email, password, role: 'member' }),
+        );
         return { email, password };
     };
     const accounts: Accounts = {
@@ -137,6 +125,8 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
         weight: knob(`W_${domain.name.toUpperCase()}`, domain.weight),
     }));
     if (weighted.every((w) => w.weight === 0)) throw new Error('every W_<NAME> is 0, so no user has work');
+    const picked = weighted.filter((w) => w.weight > 0 && w.domain.ops.length > 0).map((w) => w.domain.name);
+    chaosEvent(run, { event: 'work', domains: picked });
     const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: { dir: run.dir, stack: run.stack } });
     const chaosDone = chaos(run, deadline);
     const backupsDone = run.knobs.heavy ? backups(run) : undefined;
@@ -162,6 +152,7 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     );
     say('the workers are done; waiting for chaos and the backups to end');
     clearInterval(saver);
+    for (const domain of domains) domain.save();
     await chaosDone;
     await backupsDone;
     await probe.terminate();
@@ -169,25 +160,15 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
 
 // After a graceful restart every read comes from disk; then the queues drain, and each domain and the sweep check.
 async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
+    rmSync(join(run.dir, 'final-check.json'), { force: true });
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
-    chaosEvent(run, { event: 'final-restart' });
-    const restarted = await sh(['docker', 'restart', '-t', '90', run.stack.api]);
-    if (restarted.code !== 0) problems.push({ what: 'final restart', detail: restarted.out });
+    await actOnApi(run, 'final-restart');
     if (!(await waitHealthy(run.stack)))
-        problems.push({ what: 'final restart', detail: 'no /health 200 in 10 minutes' });
-    chaosEvent(run, { event: 'api-starts', n: await apiStarts(run.stack) });
-    const drainDeadline = Date.now() + run.knobs.finalDrainS * 1000;
-    for (;;) {
-        const pending = await pendingUploads(run.stack, Date.now());
-        if (pending.every((mount) => mount.pending === 0)) break;
-        if (Date.now() > drainDeadline) {
-            const left = pending.filter((mount) => mount.pending > 0).map((mount) => `${mount.label} ${mount.pending}`);
-            problems.push({ what: 'pending uploads left', detail: left.join(', ') });
-            break;
-        }
-        await Bun.sleep(5000);
-    }
+        problems.push({ what: 'final restart', detail: `no /health 200 in ${HEALTH_MAX_MS / 60_000} minutes` });
+    const since = Date.now();
+    const left = await drained(run.stack, since, since + run.knobs.finalDrainS * 1000);
+    if (left !== null) problems.push({ what: 'pending uploads left', detail: left });
     for (const domain of domains) {
         say(`final check: ${domain.name}`);
         try {
@@ -200,12 +181,8 @@ async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean
         }
     }
     say('final check: the outsider sweep');
-    problems.push(
-        ...(await sweep(
-            run,
-            domains.flatMap((domain) => domain.canaryTokens()),
-        )),
-    );
+    problems.push(...(await sweep(run, domains)));
+    await countCrashes(run);
     writeFileSync(join(run.dir, 'final-check.json'), JSON.stringify({ problems }, null, 1));
     await dumpLogs(run);
     return report(run.dir).pass;

@@ -8,7 +8,7 @@ const IDLE_S = 300;
 // The greeting comes before any command, so it waits under the untagged tag.
 const GREETING = '*';
 
-export type Answer = { text: string; untagged: string[] };
+type Answer = { text: string; untagged: string[] };
 type Waiter = { tag: string; untagged: string[]; done: (answer: Answer) => void; fail: (error: Error) => void };
 
 export const quoted = (text: string): string => `"${text.replace(/["\\]/g, (c) => `\\${c}`)}"`;

@@ -1,56 +1,87 @@
 // The soak's chaos while users work: MinIO paused now and then, after which the upload queues must drain, and
 // eigen-api restarted gracefully or killed and started again, after which /health must answer. Each act opens a
 // window the op classes read, open until CHAOS_GRACE_S after the service is back, and leaves lines in the run's
-// chaos log, which a later final check reads its windows back from.
+// chaos log, such as its time and the crashes Docker counted before it, which the summary and a later final check
+// read back.
 
 import { join } from 'node:path';
-import type { PendingReport } from './drive-check';
-import type { Run, Stack, Window, WindowKind } from './lib';
-import { DATA_ROOT, inContainer, jsonl, say, sh } from './lib';
+import type { Stack } from './client';
+import { pendingUploads } from './drive';
+import type { Run, Window, WindowKind } from './lib';
+import { jsonl, poll, say, sh } from './lib';
 import type { ChaosRow } from './summary';
-import { lines, windowsOf } from './summary';
 
-const HEALTH_MAX_MS = 10 * 60_000;
-// What the API's server logs once it listens.
-const API_LISTENING = 'Elysia is running at';
+export const HEALTH_MAX_MS = 10 * 60_000;
+// What a graceful restart gives eigen-api to stop before Docker kills it.
+const STOP_GRACE_S = 90;
 
-// Polls /health until it answers; false after 10 minutes.
+// Polls /health until it answers; false after HEALTH_MAX_MS.
 export async function waitHealthy(stack: Stack): Promise<boolean> {
-    const deadline = Date.now() + HEALTH_MAX_MS;
-    while (Date.now() < deadline) {
-        const status = await fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) }).then(
+    const health = () =>
+        fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) }).then(
             (response) => response.status,
             () => 0,
         );
-        if (status === 200) return true;
-        await Bun.sleep(1000);
-    }
-    return false;
+    return (await poll(Date.now() + HEALTH_MAX_MS, 1000, health, (status) => status === 200)) === 200;
 }
 
-// The pending uploads of every mount, and how many were enqueued at or before `since`.
-export async function pendingUploads(stack: Stack, since: number): Promise<PendingReport[]> {
-    const out = await inContainer(
-        stack,
-        join(import.meta.dir, 'drive-check.ts'),
-        JSON.stringify({ mode: 'pending', root: DATA_ROOT, since }),
-    );
-    return JSON.parse(out);
+// Null once every upload enqueued by `since` has left its queue, else what is left when `until` passes. A database
+// copied as the API wrote it may not read, so a failed count is tried again.
+export async function drained(stack: Stack, since: number, until: number): Promise<string | null> {
+    const left = async (): Promise<string | null> => {
+        try {
+            const mounts = await pendingUploads(stack, since);
+            const older = mounts.flatMap((mount) => (mount.older > 0 ? [`${mount.label} ${mount.older}`] : []));
+            return older.length === 0 ? null : older.join(', ');
+        } catch (error) {
+            return String(error).slice(0, 300);
+        }
+    };
+    return poll(until, 5000, left, (value) => value === null);
 }
 
 export function chaosEvent(run: Pick<Run, 'dir'>, row: Omit<ChaosRow, 't'>): void {
     jsonl(join(run.dir, 'chaos.jsonl'), { t: Date.now(), ...row });
 }
 
-export function readWindows(run: Pick<Run, 'dir'>): Window[] {
-    return windowsOf(lines(join(run.dir, 'chaos.jsonl')));
+// Docker counts only the restarts its restart policy makes, which follow a crash, and a manual start or restart sets
+// the count back to 0, so it is read before each of those and at the end.
+export async function countCrashes(run: Pick<Run, 'dir' | 'stack'>): Promise<void> {
+    const inspected = await sh(['docker', 'inspect', '-f', '{{.RestartCount}}', run.stack.api]);
+    if (inspected.code === 0) chaosEvent(run, { event: 'crashes', n: Number(inspected.out.trim()) });
+    else chaosEvent(run, { event: 'crashes-unread', cls: 'FAIL_CHAOS', detail: inspected.out });
 }
 
-// How often eigen-api has started, by the line it logs once it listens.
-export async function apiStarts(stack: Stack): Promise<number> {
-    const logs = await sh(['sh', '-c', `docker logs ${stack.api} 2>&1`]);
-    if (logs.code !== 0) throw new Error(`docker logs ${stack.api}: ${logs.out}`);
-    return logs.out.split('\n').filter((line) => line.includes(API_LISTENING)).length;
+// A restart or kill of eigen-api, its time logged. A graceful restart that took its whole grace was killed at the end
+// of it, so its shutdown hung.
+export async function actOnApi(
+    run: Pick<Run, 'dir' | 'stack'>,
+    act: 'restart' | 'kill' | 'final-restart',
+): Promise<void> {
+    const { api } = run.stack;
+    const commands =
+        act === 'kill'
+            ? [
+                  ['docker', 'kill', '-s', 'KILL', api],
+                  ['docker', 'start', api],
+              ]
+            : [['docker', 'restart', '-t', String(STOP_GRACE_S), api]];
+    await countCrashes(run);
+    const from = Date.now();
+    let failed = '';
+    for (const command of commands) {
+        const done = await sh(command);
+        if (done.code !== 0) failed ||= `${command.join(' ')}: ${done.out}`;
+    }
+    const ms = Date.now() - from;
+    chaosEvent(run, { event: act, ms });
+    if (failed) chaosEvent(run, { event: `${act}-failed`, cls: 'FAIL_CHAOS', detail: failed });
+    else if (act !== 'kill' && ms >= STOP_GRACE_S * 1000)
+        chaosEvent(run, {
+            event: `${act}-hung`,
+            cls: 'FAIL_CHAOS',
+            detail: `${ms} ms, past its ${STOP_GRACE_S} s grace`,
+        });
 }
 
 export async function chaos(run: Run, until: number): Promise<void> {
@@ -70,26 +101,9 @@ export async function chaos(run: Run, until: number): Promise<void> {
         event({ event: 'window', kind: window.kind, window });
     };
     async function drain(since: number): Promise<void> {
-        const deadline = since + knobs.drainMaxS * 1000;
-        let last: readonly PendingReport[] | string = [];
-        while (Date.now() < deadline) {
-            try {
-                last = await pendingUploads(stack, since);
-                if (last.every((mount) => mount.older === 0)) {
-                    event({ event: 'drained', ms: Date.now() - since });
-                    return;
-                }
-            } catch (error) {
-                last = String(error).slice(0, 300);
-            }
-            await Bun.sleep(5000);
-        }
-        event({
-            event: 'drain-timeout',
-            cls: 'FAIL_DRAIN',
-            ms: Date.now() - since,
-            detail: JSON.stringify(last).slice(0, 500),
-        });
+        const left = await drained(stack, since, since + knobs.drainMaxS * 1000);
+        if (left === null) event({ event: 'drained', ms: Date.now() - since });
+        else event({ event: 'drain-timeout', cls: 'FAIL_DRAIN', ms: Date.now() - since, detail: left.slice(0, 500) });
     }
 
     async function minioLoop(): Promise<void> {
@@ -124,19 +138,7 @@ export async function chaos(run: Run, until: number): Promise<void> {
             const window = open(kind);
             const started = Date.now();
             say(`chaos: eigen-api ${kind}`);
-            const acts = kill
-                ? [
-                      ['docker', 'kill', '-s', 'KILL', stack.api],
-                      ['docker', 'start', stack.api],
-                  ]
-                : [['docker', 'restart', '-t', '90', stack.api]];
-            let failed = '';
-            for (const act of acts) {
-                const done = await sh(act);
-                if (done.code !== 0) failed ||= `${act.join(' ')}: ${done.out}`;
-            }
-            event({ event: kind, kind });
-            if (failed) event({ event: `${kind}-failed`, cls: 'FAIL_CHAOS', detail: failed });
+            await actOnApi(run, kind);
             if (await waitHealthy(stack)) event({ event: 'healthy', ms: Date.now() - started });
             else
                 event({ event: 'unhealthy', cls: 'FAIL_CHAOS', detail: `no /health 200 in ${HEALTH_MAX_MS / 1000} s` });

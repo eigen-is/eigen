@@ -2,13 +2,14 @@
 // MinIO, a share with each ring neighbour and a canary; its ops upload, list, read back, rename, copy, move, trash,
 // restore and delete for good, single or bulk, and keep beliefs of where each item is and what its bytes hash to. The
 // final check compares the beliefs with what the API answers, then the rows with the bytes through the drive check
-// inside eigen-api.
+// inside eigen-api, which also counts the pending uploads the drains wait for.
 
 import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
-import type { DrivePath } from '@workspace/lib/types/drive';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import type { Client, Stack } from './client';
+import { authPost, must, said } from './client';
 import type { Area } from './drive-beliefs';
 import {
     addItem,
@@ -24,19 +25,16 @@ import {
     trash,
     unsure,
 } from './drive-beliefs';
-import type { CheckInput, MountReport } from './drive-check';
+import type { CheckInput, MountReport, PendingReport } from './drive-check';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
 import {
-    authPost,
     canaryToken,
     inContainer,
     judge,
-    mountDir,
     neighbours,
     ownRoot,
     persisted,
     record,
-    said,
     say,
     settleBulk,
     sha256,
@@ -47,9 +45,26 @@ import {
 } from './lib';
 
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
+// Where eigen-api keeps its data inside its container, and where a mount's database and bytes sit under it.
+export const DATA_ROOT = '/app/data';
+const mountPath = (home: string, id: string, mountId: string) => `${home}/${id}/mounts/${mountId}`;
+const DRIVE_CHECK = join(import.meta.dir, 'drive-check.ts');
 
 type DriveState = { counter: number; areas: Area[]; canaries: CanaryToken[] };
-type Upload = { name: string; bytes: Uint8Array<ArrayBuffer>; sha: string };
+export type Upload = { file: File; sha: string };
+
+// A multipart upload into one folder, as the drive's upload button sends it.
+export function uploadFiles(user: Client, at: Pick<Area, 'owner' | 'mount'>, parent: string, files: readonly File[]) {
+    const folder = user.api.drive({ ownerId: at.owner })({ mountId: at.mount }).file({ pathId: parent });
+    return folder.post({ file: files });
+}
+
+// The pending uploads of every mount, which a queue anywhere, such as a document's, holds, and how many of them were
+// enqueued at or before `since`.
+export async function pendingUploads(stack: Stack, since: number): Promise<PendingReport[]> {
+    const input: CheckInput = { mode: 'pending', root: DATA_ROOT, mounts: mountPath('{home,team}', '*', '*'), since };
+    return JSON.parse(await inContainer(stack, DRIVE_CHECK, JSON.stringify(input)));
+}
 
 export function makeDrive(run: Run): Domain {
     const { state, save } = persisted<DriveState>(run, 'drive', () => ({ counter: 0, areas: [], canaries: [] }));
@@ -71,42 +86,21 @@ export function makeDrive(run: Run): Domain {
     ];
     const childrenOf = (area: Area, folder: string) => certainLive(area).filter((item) => item.parent === folder);
 
-    async function must<T>(
-        what: string,
-        call: Promise<{ data: T | null; status: number; error: unknown }>,
-    ): Promise<T> {
-        const answer = await call;
-        if (answer.data === null) throw new Error(`${what}: ${answer.status} ${await said(answer)}`);
-        return answer.data;
-    }
-
-    function uploadFiles(
-        user: User,
-        at: Pick<Area, 'owner' | 'mount'>,
-        parent: string,
-        files: readonly Pick<Upload, 'name' | 'bytes'>[],
-    ) {
-        const form = new FormData();
-        for (const f of files) form.append('file', new File([f.bytes], f.name));
-        return user.fetch(`/drive/${at.owner}/${at.mount}/file/${parent}`, { method: 'POST', body: form });
-    }
-
     const randomFiles = (user: User, area: Area, n: number, maxSize: number, extensions: readonly string[]) =>
         Array.from({ length: n }, (): Upload => {
             const bytes = user.tools.bytes(user.tools.int(100, maxSize));
             const name = `${area.kind}-u${user.i}-${next()}${user.tools.pick(extensions)}`;
-            return { name, bytes, sha: sha256(bytes) };
+            return { file: new File([bytes], name), sha: sha256(bytes) };
         });
 
     // Another user may have touched a shared folder, so a plain refusal is no FAIL; the server's own crash is.
-    // A delete for good that may have gone through leaves its items possibly gone.
     const settle = (
         area: Area,
         op: OpSpec,
         user: User,
         answer: Parameters<typeof settleBulk>[3],
         ids: readonly string[],
-        mayBeGone = false,
+        risk?: Parameters<typeof unsure>[2],
     ) =>
         settleBulk(
             run,
@@ -114,7 +108,7 @@ export function makeDrive(run: Run): Domain {
             op,
             answer,
             ids,
-            (unsureIds) => unsure(area, unsureIds, mayBeGone),
+            (unsureIds) => unsure(area, unsureIds, risk),
             (f) => f.message === BULK_CHANGE_FAILED,
         );
 
@@ -124,9 +118,14 @@ export function makeDrive(run: Run): Domain {
         const n = tools.rand() < 0.6 ? 1 : tools.int(2, 6);
         const files = randomFiles(user, area, n, area.s3 ? 256_000 : 64_000, EXTENSIONS);
         const op = spec(area, 'upload', files.length);
-        const answer = await uploadFiles(user, area, parent, files);
-        if ((await judge(run, user, op, answer)) !== 'ok') return;
-        const rows: DrivePath[] = await answer.json();
+        const answer = await uploadFiles(
+            user,
+            area,
+            parent,
+            files.map((f) => f.file),
+        );
+        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return;
+        const rows = answer.data;
         if (rows.length !== files.length) {
             record(run, user, op, {
                 status: 200,
@@ -135,7 +134,7 @@ export function makeDrive(run: Run): Domain {
             });
         }
         for (const row of rows) {
-            const sent = files.find((f) => nameFits(f.name, row.name, true));
+            const sent = files.find((f) => nameFits(f.file.name, row.name, true));
             addItem(area, { id: row.id, type: 'file', name: row.name, parent, sha: sent?.sha });
         }
     }
@@ -188,7 +187,8 @@ export function makeDrive(run: Run): Domain {
 
     // Some children of one folder, as a person selects them, and the folders they may go to: not into themselves.
     function selection(user: User, area: Area, folderShare: number) {
-        const from = user.tools.pick(folders(area).filter((f) => childrenOf(area, f).length > 0));
+        const parents = new Set(certainLive(area).map((item) => item.parent));
+        const from = user.tools.pick(folders(area).filter((f) => parents.has(f)));
         if (from === undefined) return null;
         const pool = childrenOf(area, from).filter((item) => item.type === 'file' || user.tools.rand() < folderShare);
         const chosen = user.tools.sample(pool, user.tools.subsetSize(pool.length, run.knobs.maxBulk));
@@ -268,6 +268,7 @@ export function makeDrive(run: Run): Domain {
             user,
             await tree(area).path.move.put({ ids, targetParentId: target }),
             ids,
+            'moved',
         );
         if (failed) move(area, ids, target, failed);
     }
@@ -300,7 +301,7 @@ export function makeDrive(run: Run): Domain {
         if (roots.length === 0) return trashSome(user, area);
         const ids = user.tools.sample(roots, user.tools.subsetSize(roots.length, run.knobs.maxBulk));
         const op = spec(area, 'delete for good', ids.length);
-        const failed = await settle(area, op, user, await tree(area).trash.delete.post({ ids }), ids, true);
+        const failed = await settle(area, op, user, await tree(area).trash.delete.post({ ids }), ids, 'gone');
         if (failed) purge(area, ids, failed);
     }
 
@@ -338,19 +339,24 @@ export function makeDrive(run: Run): Domain {
         };
         const fill = async (user: User, area: Area, parent: string, n: number) => {
             const files = randomFiles(user, area, n, 16_000, ['.bin']);
-            const answer = await uploadFiles(user, area, parent, files);
-            if (answer.status !== 200) throw new Error(`seed upload: ${answer.status} ${await said(answer)}`);
-            const rows: DrivePath[] = await answer.json();
+            const rows = await must(
+                'seed upload',
+                uploadFiles(
+                    user,
+                    area,
+                    parent,
+                    files.map((f) => f.file),
+                ),
+            );
             for (const [k, row] of rows.entries())
                 addItem(area, { id: row.id, type: 'file', name: row.name, parent, sha: files[k].sha });
         };
         const canary = async (user: User, at: Pick<Area, 'owner' | 'mount'>, parent: string, label: string) => {
             const token = canaryToken(user);
             const folder = await makeFolder(user, at, parent, `${label}-canary`);
-            const bytes = new TextEncoder().encode(`The soak's canary ${token}. No one but its owner may read it.`);
-            const answer = await uploadFiles(user, at, folder, [{ name: `canary ${token}.txt`, bytes }]);
-            if (answer.status !== 200) throw new Error(`canary upload: ${answer.status} ${await said(answer)}`);
-            const [row]: DrivePath[] = await answer.json();
+            const text = `The soak's canary ${token}. No one but its owner may read it.`;
+            const file = new File([text], `canary ${token}.txt`);
+            const [row] = await must('canary upload', uploadFiles(user, at, folder, [file]));
             const base = `/drive/${at.owner}/${at.mount}`;
             state.canaries.push({
                 token,
@@ -480,27 +486,24 @@ export function makeDrive(run: Run): Domain {
             mounts: [
                 ...run.users.map((user) => ({
                     label: `u${user.i}`,
-                    dir: mountDir('home', user.id, DEFAULT_MOUNT_ID),
+                    dir: `${DATA_ROOT}/${mountPath('home', user.id, DEFAULT_MOUNT_ID)}`,
                     believed: believedOn(user.id),
                 })),
                 {
                     label: 'team',
-                    dir: mountDir('team', onTeam.teamId, onTeam.mountId),
+                    dir: `${DATA_ROOT}/${mountPath('team', onTeam.teamId, onTeam.mountId)}`,
                     s3: run.stack.s3,
                     believed: believedOn(onTeam.ownerId),
                 },
             ],
         };
-        const reports: MountReport[] = JSON.parse(
-            await inContainer(run.stack, join(import.meta.dir, 'drive-check.ts'), JSON.stringify(input)),
-        );
+        const reports: MountReport[] = JSON.parse(await inContainer(run.stack, DRIVE_CHECK, JSON.stringify(input)));
         for (const report of reports) {
             for (const p of report.problems) {
                 const detail = `${report.label} ${p.kind} ×${p.n}: ${JSON.stringify(p.examples)}`;
                 problems.push({ what: 'drive rows vs bytes', detail });
             }
         }
-        save();
         return problems;
     }
 

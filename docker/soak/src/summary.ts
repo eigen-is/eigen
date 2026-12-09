@@ -6,16 +6,18 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated, knob } from './lib';
+import { FAIL_CLASSES, isTolerated, lines, readKnobs } from './lib';
 
-// One line of chaos.jsonl. A `window` line is written when a window closes; an `api-starts` line counts how often
-// eigen-api has started, at the start of the work and after each final restart.
+// One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
+// Docker's restart policy made since the last manual start or restart.
 export type ChaosRow = {
     t: number;
     event: string;
     kind?: WindowKind;
     window?: Window;
     n?: number;
+    // On the `work` line: the domains the users' loops pick.
+    domains?: string[];
     ms?: number;
     cls?: 'FAIL_DRAIN' | 'FAIL_CHAOS';
     detail?: string;
@@ -23,9 +25,9 @@ export type ChaosRow = {
 
 export type LagRow = { t: number; ms: number; err?: string };
 
-// One line of health.jsonl, every 30 s, in bytes or a count, its probes all from outside eigen-api's process: the
-// database files and pending uploads come every second row, the data root's size every tenth, and a probe that
-// failed, such as during a restart, leaves its field out.
+// One line of health.jsonl, in bytes or a count, its probes all from outside eigen-api's process. The database files
+// and the data root's size come only in some rows, and a probe that failed, such as during a restart, leaves its
+// field out.
 export type HealthRow = {
     t: number;
     stats: string;
@@ -35,7 +37,6 @@ export type HealthRow = {
     fds?: number;
     diskFree?: number;
     mailQueue?: number;
-    pending?: number;
     files?: Record<string, number>;
     dataRoot?: number;
 };
@@ -56,22 +57,22 @@ export type RunLogs = {
     warmupShare: number;
 };
 
-export type Gap = { samples: number; max: number; p50: number; p99: number; errors: number };
+type Gap = { samples: number; max: number; p50: number; p99: number; errors: number };
 
-export type Trend = {
+type Trend = {
     start: number;
     end: number;
     peak: number;
-    middle: number;
+    first: number;
     last: number;
     // The last third's smallest sample.
     lastLow: number;
     rising: boolean;
 };
 
-export type SeriesTrend = { name: string; bytes: boolean; trend: Trend };
+type SeriesTrend = { name: string; bytes: boolean; trend: Trend };
 
-export type Verdict = {
+type Verdict = {
     pass: boolean;
     reasons: string[];
     tolerated: Record<string, number>;
@@ -79,9 +80,12 @@ export type Verdict = {
     health: SeriesTrend[];
 };
 
-// Provisional bars, which the 2-hour, 20-user baseline run sets.
-export const GROWTH_BAR = 1.5;
-export const WAL_BAR_BYTES = 64 * 2 ** 20;
+// The bars the 2-hour, 20-user baseline run checks.
+const GROWTH_BAR = 1.5;
+const WAL_BAR_BYTES = 64 * 2 ** 20;
+// The work each domain the users pick must show: ops answered ok, and at most this share answered as chaos.
+export const MIN_ACKED_OPS = 20;
+const MAX_TOLERATED_SHARE = 0.5;
 
 const sizeOf = (row: HealthRow, suffix: string): number | undefined =>
     row.files &&
@@ -100,7 +104,6 @@ const SERIES: { name: string; of: (row: HealthRow) => number | undefined; bytes?
     { name: 'data root', of: (row) => row.dataRoot, bytes: true },
     { name: 'free disk', of: (row) => row.diskFree, bytes: true },
     { name: 'mail queue', of: (row) => row.mailQueue, rule: 'queue' },
-    { name: 'pending uploads', of: (row) => row.pending, rule: 'queue' },
 ];
 
 // The samples after the warm-up fall in thirds by count; the last third still rises when its second half's median
@@ -115,7 +118,7 @@ export function trend(series: readonly { t: number; v: number }[], warmEnd: numb
         start: all[0],
         end: all[all.length - 1],
         peak: Math.max(...all),
-        middle: median(after.slice(Math.floor(after.length / 3), Math.floor((2 * after.length) / 3))),
+        first: median(after.slice(0, Math.floor(after.length / 3))),
         last: median(lastThird),
         lastLow: Math.min(...lastThird),
         rising: half > 0 && median(lastThird.slice(-half)) > median(lastThird.slice(0, half)),
@@ -144,9 +147,9 @@ function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
         const t = trend(series, warmEnd);
         if (!t) continue;
         out.push({ name, bytes: bytes ?? false, trend: t });
-        if (rule === 'grows' && t.last > GROWTH_BAR * t.middle && t.rising)
+        if (rule === 'grows' && t.last > GROWTH_BAR * t.first && t.rising)
             reasons.push(
-                `${name} grew ${(t.last / t.middle).toFixed(2)} times from the middle third to the last and still rises`,
+                `${name} grew ${(t.last / t.first).toFixed(2)} times from the first third to the last and still rises`,
             );
         if (rule === 'queue' && t.lastLow > 0) reasons.push(`${name} held rows in every sample of the last third`);
     }
@@ -170,13 +173,24 @@ export function verdict(logs: RunLogs): Verdict {
         const n = logs.ops.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
     }
+    const byDomain = Map.groupBy(logs.ops, (row) => row.domain);
+    for (const domain of logs.chaos.find((row) => row.event === 'work')?.domains ?? []) {
+        const rows = byDomain.get(domain) ?? [];
+        const acked = rows.filter((row) => row.cls === 'ok').length;
+        const excused = rows.filter((row) => row.cls === 'chaos').length;
+        if (acked < MIN_ACKED_OPS) reasons.push(`${domain}: ${acked} acknowledged ops, under ${MIN_ACKED_OPS}`);
+        if (excused > MAX_TOLERATED_SHARE * rows.length)
+            reasons.push(
+                `${domain}: ${excused} of ${rows.length} ops answered as chaos, over ${MAX_TOLERATED_SHARE * 100}%`,
+            );
+    }
     if (logs.requests429 > 0) reasons.push(`${logs.requests429} FAIL_STATUS (429 to a user)`);
     for (const cls of ['FAIL_DRAIN', 'FAIL_CHAOS'] as const) {
         const n = logs.chaos.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
     }
-    const extra = extraStarts(logs.chaos);
-    if (extra > 0) reasons.push(`${extra} eigen-api starts no restart, kill or final restart explains`);
+    const crashes = logs.chaos.reduce((sum, row) => sum + (row.event === 'crashes' ? (row.n ?? 0) : 0), 0);
+    if (crashes > 0) reasons.push(`${crashes} eigen-api crashes, restarted by Docker`);
     if (!logs.final) reasons.push('no final check');
     const tolerated: Record<string, number> = {};
     const chaosAnswers = logs.ops.filter((row) => row.cls === 'chaos').length;
@@ -189,14 +203,6 @@ export function verdict(logs: RunLogs): Verdict {
     for (const [what, n] of failing) reasons.push(`final check: ${n} ${what}`);
     const health = healthOf(logs, reasons);
     return { pass: reasons.length === 0, reasons, tolerated, gap: gapOf(logs), health };
-}
-
-// Each restart, kill and final restart starts eigen-api once; any other start is a crash.
-function extraStarts(chaos: readonly ChaosRow[]): number {
-    const counts = chaos.flatMap((row) => (row.event === 'api-starts' && row.n !== undefined ? [row.n] : []));
-    if (counts.length < 2) return 0;
-    const acts = chaos.filter((row) => ['restart', 'kill', 'final-restart'].includes(row.event)).length;
-    return counts[counts.length - 1] - counts[0] - acts;
 }
 
 // A restart or kill stops /health on purpose, so only the samples outside those windows count.
@@ -222,40 +228,32 @@ export function windowsOf(chaos: readonly ChaosRow[]): Window[] {
     return chaos.flatMap((row) => row.window ?? []);
 }
 
-export function lines(file: string) {
-    if (!existsSync(file)) return [];
-    return readFileSync(file, 'utf8')
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-        .map((line) => JSON.parse(line));
-}
-
-function json(file: string) {
+function json<T>(file: string): T | undefined {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
 }
 
 export function report(dir: string): Verdict {
     const files = readdirSync(dir);
-    const ops: OpRow[] = files.filter((f) => /^ops-.*\.jsonl$/.test(f)).flatMap((f) => lines(join(dir, f)));
+    const ops = files.filter((f) => /^ops-.*\.jsonl$/.test(f)).flatMap((f) => lines<OpRow>(join(dir, f)));
     const requests = files
         .filter((f) => /^req-.*\.jsonl$/.test(f))
         .map((f): { client: string; rows: { s: number }[] } => ({
             client: f.slice(4, -6),
-            rows: lines(join(dir, f)),
+            rows: lines<{ s: number }>(join(dir, f)),
         }));
-    const chaos: ChaosRow[] = lines(join(dir, 'chaos.jsonl'));
+    const chaos = lines<ChaosRow>(join(dir, 'chaos.jsonl'));
     const logs: RunLogs = {
         ops,
         chaos,
-        lag: lines(join(dir, 'lag.jsonl')),
+        lag: lines<LagRow>(join(dir, 'lag.jsonl')),
         requests429: requests
             .filter(({ client }) => client !== 'burst')
             .reduce((sum, { rows }) => sum + rows.filter((row) => row.s === 429).length, 0),
-        preflight: json(join(dir, 'preflight.json')),
-        final: json(join(dir, 'final-check.json')),
+        preflight: json<Preflight>(join(dir, 'preflight.json')),
+        final: json<{ problems: Problem[] }>(join(dir, 'final-check.json')),
         interrupted: existsSync(join(dir, 'interrupted')),
-        health: lines(join(dir, 'health.jsonl')),
-        warmupShare: knob('WARMUP_SHARE', 0.2),
+        health: lines<HealthRow>(join(dir, 'health.jsonl')),
+        warmupShare: readKnobs().warmupShare,
     };
     const v = verdict(logs);
     const out: string[] = [v.pass ? 'PASS' : `FAIL: ${v.reasons.join('; ')}`, ''];
@@ -265,9 +263,7 @@ export function report(dir: string): Verdict {
     add(`run ${dir}`);
 
     add('\nOPS');
-    const groups = new Map<string, OpRow[]>();
-    for (const row of ops)
-        groups.set(`${row.domain} ${row.op}`, [...(groups.get(`${row.domain} ${row.op}`) ?? []), row]);
+    const groups = Map.groupBy(ops, (row) => `${row.domain} ${row.op}`);
     add(
         `  ${'domain op'.padEnd(28)} ${'n'.padStart(6)} ${'ids'.padStart(7)} ${'p50'.padStart(6)} ${'p95'.padStart(6)} ${'max'.padStart(7)}  classes`,
     );
@@ -320,14 +316,14 @@ export function report(dir: string): Verdict {
     }
     if (v.health.length > 0) {
         add(
-            `  after a ${Math.round(logs.warmupShare * 100)}% warm-up: start → end (peak); middle-third → last-third median, their ratio`,
+            `  after a ${Math.round(logs.warmupShare * 100)}% warm-up: start → end (peak); first-third → last-third median, their ratio`,
         );
     }
     for (const { name, bytes, trend: t } of v.health) {
         const show = (n: number) => (bytes ? `${Math.round(n / 2 ** 20)} MB` : String(n));
-        const ratio = t.middle > 0 ? `${(t.last / t.middle).toFixed(2)}×` : '-';
+        const ratio = t.first > 0 ? `${(t.last / t.first).toFixed(2)}×` : '-';
         add(
-            `  ${name.padEnd(16)} ${show(t.start)} → ${show(t.end)} (peak ${show(t.peak)}); ${show(t.middle)} → ${show(t.last)}, ${ratio}${t.rising ? ', still rising' : ''}`,
+            `  ${name.padEnd(16)} ${show(t.start)} → ${show(t.end)} (peak ${show(t.peak)}); ${show(t.first)} → ${show(t.last)}, ${ratio}${t.rising ? ', still rising' : ''}`,
         );
     }
     let largest = { wal: '', bytes: 0 };

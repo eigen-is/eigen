@@ -4,7 +4,7 @@
 
 type ItemState = 'live' | 'trashed' | 'gone';
 
-export type Item = {
+type Item = {
     id: string;
     type: 'file' | 'folder';
     name: string;
@@ -19,6 +19,8 @@ export type Item = {
     uncertain?: boolean;
     // That op was a delete for good, so the item may be gone too.
     mayBeGone?: boolean;
+    // That op was a move, so the item may sit under what a later delete for good takes.
+    mayHaveMoved?: boolean;
 };
 
 export type Area = {
@@ -74,7 +76,7 @@ function takenAlong(area: Area, id: string): string[] {
 export function trash(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
         const item = area.items[id];
-        if (failed.includes(id) || item.state !== 'live') continue;
+        if (failed.includes(id)) continue;
         for (const under of below(area, id).slice(1)) {
             if (area.items[under].state === 'live') area.items[under].state = 'trashed';
         }
@@ -91,7 +93,7 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
         const from = item.trashedFrom;
         const folder = from === area.root || from === area.mountRoot ? undefined : area.items[from];
         if (folder?.uncertain) {
-            unsure(area, [id]);
+            unsure(area, [id], 'moved');
             continue;
         }
         const parent = folder === undefined || folder.state === 'live' ? from : area.mountRoot;
@@ -103,20 +105,21 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
     }
 }
 
-// An uncertain move may have put an item under what a delete for good takes, so every uncertain item may be gone after.
 export function purge(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
-        if (failed.includes(id) || area.items[id].state !== 'trashed') continue;
+        if (failed.includes(id)) continue;
         for (const gone of takenAlong(area, id)) area.items[gone].state = 'gone';
     }
-    for (const item of Object.values(area.items)) if (item.uncertain) item.mayBeGone = true;
+    for (const item of Object.values(area.items)) if (item.mayHaveMoved) item.mayBeGone = true;
 }
 
-export function unsure(area: Area, ids: readonly string[], mayBeGone = false): void {
+// `gone` for a delete for good, `moved` for a move or a restore that may have landed elsewhere.
+export function unsure(area: Area, ids: readonly string[], risk?: 'gone' | 'moved'): void {
     for (const id of ids) {
         for (const under of takenAlong(area, id)) {
             area.items[under].uncertain = true;
-            if (mayBeGone) area.items[under].mayBeGone = true;
+            if (risk === 'gone') area.items[under].mayBeGone = true;
+            if (risk === 'moved') area.items[under].mayHaveMoved = true;
         }
     }
 }

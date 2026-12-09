@@ -5,10 +5,9 @@ import type { Window } from '../lib';
 import { isTolerated } from '../lib';
 
 const restart: Window = { kind: 'restart', start: 50_000, back: 55_000, end: 60_000 };
-const kill: Window = { kind: 'kill', start: 80_000, back: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY };
+const kill: Window = { kind: 'kill', start: 80_000, back: 85_000, end: 90_000 };
 const windows = [restart, kill];
-const calm = { from: 100, to: 200, chaos: false };
-const inRestart = { from: 50_100, to: 50_200, chaos: true };
+const calm = 100;
 
 function event(recurring = false): Belief {
     const belief = newEvent(0, 'evt-u0-1', 'cal0', recurring);
@@ -73,29 +72,27 @@ test('an invited user holds a copy that follows the last write, and a removed on
     expect(whats(compareCalendar(2, [b], [copy(b)], windows))).toEqual(['calendar copies']);
 });
 
-test('a copy a chaos-answered write inside the outage never reached is RELAY_LOST, tolerated', () => {
+test('a copy whose push may have run into a kill is RELAY_LOST, tolerated, even after a 200', () => {
     const b = event();
-    wrote(b, inRestart, { guests: [1], etag: 'tag2' });
+    wrote(b, kill.start - 1000, { guests: [1], etag: 'tag2' });
     const missing = compareCalendar(1, [b], [], windows);
     expect(whats(missing)).toEqual(['RELAY_LOST']);
     expect(missing.every(isTolerated)).toBe(true);
-    wrote(b, { from: 79_990, to: 80_005, chaos: true }, { title: 'evt-u0-1 r1', etag: 'tag3' });
+    wrote(b, kill.back, { title: 'evt-u0-1 r1', etag: 'tag3' });
     expect(whats(compareCalendar(1, [b], [copy(b, 'evt-u0-1 r0')], windows))).toEqual(['RELAY_LOST']);
-    wrote(b, { from: 200_000, to: 200_100, chaos: true }, { guests: [], etag: 'tag4' });
-    expect(whats(compareCalendar(1, [b], [copy(b, 'evt-u0-1 r1')], windows))).toEqual(['RELAY_LOST']);
-    wrote(b, calm, { guests: [1], etag: 'tag5' });
-    expect(whats(compareCalendar(1, [b], [], []))).toEqual(['calendar copies']);
+    wrote(b, kill.back + 1000, { guests: [], etag: 'tag4' });
+    expect(whats(compareCalendar(1, [b], [copy(b, 'evt-u0-1 r1')], windows))).toEqual(['calendar copies']);
 });
 
-test('a write answered ok, or one in the grace after the outage, that lost its copy fails', () => {
+test('a restart drains its pushes, so a copy it lost fails, and so does one lost far from a kill', () => {
     const b = event();
-    wrote(b, { ...inRestart, chaos: false }, { guests: [1], etag: 'tag2' });
+    wrote(b, restart.start + 100, { guests: [1], etag: 'tag2' });
     expect(whats(compareCalendar(1, [b], [], windows))).toEqual(['calendar copies']);
-    wrote(b, { from: 57_000, to: 57_100, chaos: true }, { title: 'evt-u0-1 r1', etag: 'tag3' });
+    wrote(b, kill.start - 60_000, { title: 'evt-u0-1 r1', etag: 'tag3' });
     expect(whats(compareCalendar(1, [b], [copy(b, 'evt-u0-1 r0')], windows))).toEqual(['calendar copies']);
 });
 
-test('an uncertain edit leaves its event listed once in any title; its copies may be either way', () => {
+test('an uncertain edit leaves its event listed once in any title; its copy may be stale, never doubled', () => {
     const b = event();
     wrote(b, calm, { guests: [1] });
     b.uncertain = true;
@@ -106,6 +103,14 @@ test('an uncertain edit leaves its event listed once in any title; its copies ma
     expect(whats(compareCalendar(0, [b], [], windows))).toEqual(['uncertain', 'calendar events']);
     expect(whats(compareCalendar(1, [b], [], windows))).toEqual(['uncertain']);
     expect(whats(compareCalendar(1, [b], [copy(b)], windows))).toEqual(['uncertain']);
+    expect(whats(compareCalendar(1, [b], [copy(b), { ...copy(b), id: 'c2' }], windows))).toEqual(['calendar copies']);
+});
+
+test('an uncertain write whose push may have run into a kill is RELAY_LOST, not uncertain', () => {
+    const b = event();
+    wrote(b, kill.start + 10, { guests: [1], etag: 'tag2' });
+    b.uncertain = true;
+    expect(whats(compareCalendar(1, [b], [], windows))).toEqual(['RELAY_LOST']);
 });
 
 test('an uncertain create or delete may leave its event missing', () => {

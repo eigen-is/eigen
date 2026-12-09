@@ -29,6 +29,7 @@ import { readVectorFromDoc } from '@workspace/lib/vector/read-vector';
 import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector/write-vector';
 import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
+import { must, said } from './client';
 import type { DocAt, Outcome } from './collab';
 import { openTab } from './collab';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
@@ -38,7 +39,7 @@ import {
     judge,
     ownRoot,
     persisted,
-    said,
+    poll,
     say,
     searchFor,
     share,
@@ -54,7 +55,7 @@ export const DOCUMENT_TYPES: readonly DriveCollabType[] = [
     DRIVE_TYPE_STICKIES,
 ];
 
-export type DocMark = { by: number; acked: boolean };
+type DocMark = { by: number; acked: boolean };
 
 export type DocBelief = {
     key: string;
@@ -80,7 +81,7 @@ const STATE_RETRY_MS = 5000;
 const FOLD_WAIT_MS = 5 * 60_000;
 const SEARCH_SAMPLE = 3;
 
-let docSchema: ReturnType<typeof getSchema> | undefined;
+const DOC_SCHEMA = getSchema(getDocExtensions());
 
 export function markersIn(text: string): Set<string> {
     return new Set(text.match(MARKER));
@@ -103,13 +104,11 @@ export function writeMarker(b: Pick<DocBelief, 'type' | 'frameId'>, doc: Y.Doc, 
             return;
         }
         case DRIVE_TYPE_DOC: {
-            docSchema ??= getSchema(getDocExtensions());
-            const schema = docSchema;
             const fragment = doc.getXmlFragment('default');
             const body: JSONContent = yXmlFragmentToProsemirrorJSON(fragment);
             const paragraph = { type: 'paragraph', content: [{ type: 'text', text: marker }] };
             const json = { ...body, content: [...(body.content ?? []), paragraph] };
-            doc.transact(() => prosemirrorJSONToYXmlFragment(schema, json, fragment));
+            doc.transact(() => prosemirrorJSONToYXmlFragment(DOC_SCHEMA, json, fragment));
             return;
         }
         case DRIVE_TYPE_STICKIES:
@@ -203,7 +202,7 @@ export function makeDocuments(run: Run): Domain {
         const op = spec(b, drop ? 'edit dropped' : 'edit', n);
         const tab = await openTab(user, b.at);
         if ('failed' in tab) {
-            await judge(run, user, op, { status: 0, error: tab.failed });
+            await judge(run, user, op, { status: tab.status, error: tab.failed });
             return;
         }
         let outcome: Outcome = 'acked';
@@ -235,13 +234,11 @@ export function makeDocuments(run: Run): Domain {
         key: string,
         roles: Pick<DocBelief, 'writers' | 'reader'>,
     ): Promise<DocBelief> {
-        const answer = await user.api
+        const folder = user.api
             .drive({ ownerId: spot.ownerId })({ mountId: spot.mountId })
-            .folder({ pathId: spot.parent })
-            .create({ type })
-            .post({ fileName: `soak ${key}` });
-        if (answer.data === null) throw new Error(`create ${key}: ${answer.status} ${await said(answer)}`);
-        const at = { ownerId: spot.ownerId, mountId: spot.mountId, pathId: answer.data.id };
+            .folder({ pathId: spot.parent });
+        const made = await must(`create ${key}`, folder.create({ type }).post({ fileName: `soak ${key}` }));
+        const at = { ownerId: spot.ownerId, mountId: spot.mountId, pathId: made.id };
         const b: DocBelief = { key, type, at, s3: spot.s3, ...roles, frameId: '', markers: {} };
         if (type === DRIVE_TYPE_VECTOR || type === DRIVE_TYPE_SLIDES) {
             b.frameId = newFrameId();
@@ -272,7 +269,8 @@ export function makeDocuments(run: Run): Domain {
 
             const token = canaryToken(user);
             const canaryType = DOCUMENT_TYPES[(user.i + 1) % DOCUMENT_TYPES.length];
-            const canary = await create(user, own, canaryType, `u${user.i} ${canaryType} canary`, {
+            // The token in its name, so its drive paths answer its owner with it.
+            const canary = await create(user, own, canaryType, `u${user.i} ${canaryType} canary ${token}`, {
                 writers: [],
                 reader: user.i,
             });
@@ -293,17 +291,13 @@ export function makeDocuments(run: Run): Domain {
 
     // The stored state as a fresh Y.Doc; a full transform queue answers 503 until it has room.
     async function stored(b: DocBelief, deadline: number): Promise<Y.Doc | Problem> {
-        for (;;) {
-            const answer = await run.users[b.reader].fetch(statePath(b.at));
-            if (answer.status === 200) {
-                const doc = new Y.Doc();
-                Y.applyUpdate(doc, new Uint8Array(await answer.arrayBuffer()));
-                return doc;
-            }
-            if (answer.status !== 503 || Date.now() > deadline)
-                return { what: 'documents read', detail: `${b.key} state → ${answer.status} ${await said(answer)}` };
-            await Bun.sleep(STATE_RETRY_MS);
-        }
+        const read = () => run.users[b.reader].fetch(statePath(b.at));
+        const answer = await poll(deadline, STATE_RETRY_MS, read, (a) => a.status !== 503);
+        if (answer.status !== 200)
+            return { what: 'documents read', detail: `${b.key} state → ${answer.status} ${await said(answer)}` };
+        const doc = new Y.Doc();
+        Y.applyUpdate(doc, new Uint8Array(await answer.arrayBuffer()));
+        return doc;
     }
 
     async function finalDoc(b: DocBelief): Promise<Problem[]> {
@@ -324,15 +318,12 @@ export function makeDocuments(run: Run): Domain {
     // The server folds a workbook's log into its snapshot a linger after the last tab leaves.
     async function folded(b: DocBelief): Promise<Problem[]> {
         const deadline = Date.now() + FOLD_WAIT_MS;
-        for (;;) {
-            const doc = await stored(b, deadline);
-            if (!(doc instanceof Y.Doc)) return [doc];
-            const left = batchLog(doc).length;
-            if (left === 0) return compareDocument(b, markersIn(readDocument(b.type, doc, true)), 'folded snapshot');
-            if (Date.now() > deadline)
-                return [{ what: 'sheets fold', detail: `${b.key}: ${left} batches still in the log` }];
-            await Bun.sleep(STATE_RETRY_MS * 2);
-        }
+        const isFolded = (doc: Y.Doc | Problem) => !(doc instanceof Y.Doc) || batchLog(doc).length === 0;
+        const doc = await poll(deadline, STATE_RETRY_MS * 2, () => stored(b, deadline), isFolded);
+        if (!(doc instanceof Y.Doc)) return [doc];
+        const left = batchLog(doc).length;
+        if (left > 0) return [{ what: 'sheets fold', detail: `${b.key}: ${left} batches still in the log` }];
+        return compareDocument(b, markersIn(readDocument(b.type, doc, true)), 'folded snapshot');
     }
 
     // The reader's search finds the last few acknowledged markers of each document, by the readers export uses.
@@ -342,16 +333,13 @@ export function makeDocuments(run: Run): Domain {
             .filter((marker) => b.markers[marker].acked)
             .slice(-SEARCH_SAMPLE);
         const problems: Problem[] = [];
+        const holds = (answer: Awaited<ReturnType<typeof searchFor>>) =>
+            answer.data?.file.some((path) => path.id === b.at.pathId) ?? false;
         for (const marker of sample) {
-            for (;;) {
-                const answer = await searchFor(reader, marker);
-                if (answer.data?.file.some((path) => path.id === b.at.pathId)) break;
-                if (Date.now() > deadline) {
-                    const detail = `${b.key}: u${b.reader}'s search for ${marker} → ${answer.status} ${await said(answer)}`;
-                    problems.push({ what: 'document search', detail });
-                    break;
-                }
-                await Bun.sleep(STATE_RETRY_MS);
+            const answer = await poll(deadline, STATE_RETRY_MS, () => searchFor(reader, marker), holds);
+            if (!holds(answer)) {
+                const detail = `${b.key}: u${b.reader}'s search for ${marker} → ${answer.status} ${await said(answer)}`;
+                problems.push({ what: 'document search', detail });
             }
         }
         return problems;
@@ -363,7 +351,6 @@ export function makeDocuments(run: Run): Domain {
         problems.push(...(await Promise.all(sheets.map(folded))).flat());
         const deadline = Date.now() + run.knobs.searchSettleS * 1000;
         problems.push(...(await Promise.all(state.docs.map((b) => searched(b, deadline)))).flat());
-        save();
         return problems;
     }
 

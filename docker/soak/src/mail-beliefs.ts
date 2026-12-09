@@ -1,0 +1,83 @@
+// What a soak user believes of its mailbox: each marker's folder and flags, changed by each op as the server changes
+// them, such as a send landing in the sender's Sent and each recipient's INBOX. The Mail domain keeps one mailbox per
+// user and compares it with every message the final check pages.
+
+import type { Problem } from './lib';
+import { CANARY_TOKEN, DOVECOT_TWO_FOLDERS, UNCERTAIN } from './lib';
+
+type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'gone';
+// An uncertain send or delete for good may have left the message nowhere; any other uncertain op leaves it somewhere.
+// A raced one was moved over IMAP while Eigen flagged it.
+type MailMark = {
+    folder: Folder;
+    read: boolean;
+    flagged: boolean;
+    uncertain?: boolean;
+    mayBeGone?: boolean;
+    raced?: boolean;
+};
+// `uids` holds the INBOX UID Dovecot gave a message appended over IMAP, until a move over IMAP names it.
+export type Mailbox = { user: number; marks: Record<string, MailMark>; uids: Record<string, number> };
+export type Found = { marker: string; folder: string; read: boolean; flagged: boolean };
+
+export function newMailbox(user: number): Mailbox {
+    return { user, marks: {}, uids: {} };
+}
+
+export function mailMarkerOf(subject: string): string | undefined {
+    return (subject.match(/\bsoak-u\d+-\d+\b/) ?? subject.match(CANARY_TOKEN))?.[0];
+}
+
+// A send from no mailbox the soak keeps, such as the admin's canary, has no Sent copy to believe.
+export function sent(boxes: readonly Mailbox[], from: number | null, to: readonly number[], marker: string): void {
+    if (from !== null) boxes[from].marks[marker] = { folder: 'Sent', read: true, flagged: false };
+    for (const i of to) boxes[i].marks[marker] = { folder: 'INBOX', read: false, flagged: false };
+}
+
+// `gone` is a delete for good.
+export function moved(box: Mailbox, markers: readonly string[], folder: Folder): void {
+    for (const marker of markers) box.marks[marker].folder = folder;
+}
+
+export function flagged(box: Mailbox, markers: readonly string[], flags: { read?: boolean; flagged?: boolean }): void {
+    for (const marker of markers) Object.assign(box.marks[marker], flags);
+}
+
+export function unsureMarks(box: Mailbox, markers: readonly string[], mayBeGone = false): void {
+    for (const marker of markers) {
+        box.marks[marker].uncertain = true;
+        if (mayBeGone) box.marks[marker].mayBeGone = true;
+    }
+}
+
+// A heavy mailbox holds a hundred thousand markers, so the found ones are looked up, not searched.
+export function compareMail(box: Mailbox, found: readonly Found[]): Problem[] {
+    const problems: Problem[] = [];
+    const problem = (detail: string) => problems.push({ what: 'mail markers', detail: `u${box.user} ${detail}` });
+    const byMarker = Map.groupBy(found, (f) => f.marker);
+    for (const [marker, mark] of Object.entries(box.marks)) {
+        const here = byMarker.get(marker) ?? [];
+        if (here.length > 1) {
+            const detail = `u${box.user} ${marker} in two folders: ${here.map((f) => f.folder).join(', ')}`;
+            problems.push({ what: mark.raced ? DOVECOT_TWO_FOLDERS : 'mail markers', detail });
+        }
+        if (mark.uncertain) {
+            problems.push({ what: UNCERTAIN, detail: `u${box.user} mail ${marker}` });
+            if (here.length === 0 && !mark.mayBeGone) problem(`${marker} uncertain but not gone for good, missing`);
+            continue;
+        }
+        if (here.length > 1) continue;
+        const [at] = here;
+        if (mark.folder === 'gone') {
+            if (at) problem(`${marker} believed deleted for good, in ${at.folder}`);
+        } else if (!at) problem(`${marker} believed in ${mark.folder}, missing`);
+        else if (at.folder !== mark.folder) problem(`${marker} in ${at.folder}, believed in ${mark.folder}`);
+        else if (mark.folder !== 'Sent' && (at.read !== mark.read || at.flagged !== mark.flagged)) {
+            problem(
+                `${marker} in ${at.folder} read ${at.read} flagged ${at.flagged}, believed read ${mark.read} flagged ${mark.flagged}`,
+            );
+        }
+    }
+    for (const f of found) if (!(f.marker in box.marks)) problem(`${f.marker} in ${f.folder}, never believed`);
+    return problems;
+}

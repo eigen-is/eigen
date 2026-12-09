@@ -2,6 +2,12 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import {
+    COLLAB_ACCESS_LOST_CLOSE,
+    COLLAB_ACCESS_LOST_REASON,
+    COLLAB_STORAGE_UNAVAILABLE_CLOSE,
+    COLLAB_STORAGE_UNAVAILABLE_REASON,
+} from '@workspace/lib/constants/collab';
 import * as encoding from 'lib0/encoding';
 import {
     messageYjsSyncStep1 as STEP1,
@@ -9,9 +15,9 @@ import {
     messageYjsUpdate as UPDATE,
 } from 'y-protocols/sync';
 import * as Y from 'yjs';
+import type { Stack } from '../client';
+import { makeClient } from '../client';
 import { clockOf, holds, openTab, readSync, rolledBack, syncMessage } from '../collab';
-import type { Stack } from '../lib';
-import { makeClient } from '../lib';
 
 // The client tab's doc after a first sync from the server, as openTab leaves it.
 function synced(server: Y.Doc): Y.Doc {
@@ -85,8 +91,13 @@ test('a frame that is no sync message reads as null', () => {
 
 // A stand-in for the collab route over a real socket. It speaks first, as the route does, with the epoch, a heartbeat
 // and its own step 1. Path `late` applies an update after it has answered the step 1 behind it, `closer` hangs up on
-// an update, `refused` closes at once.
+// an update, `refused` closes at once, `busy` closes as a store that is down does and `denied` as access lost does.
 const docs = new Map<string, Y.Doc>();
+const REFUSALS: Record<string, { code: number; reason: string } | undefined> = {
+    refused: { code: 1008, reason: 'Failed to open document' },
+    busy: { code: COLLAB_STORAGE_UNAVAILABLE_CLOSE, reason: COLLAB_STORAGE_UNAVAILABLE_REASON },
+    denied: { code: COLLAB_ACCESS_LOST_CLOSE, reason: COLLAB_ACCESS_LOST_REASON },
+};
 const server = Bun.serve<{ mode: string }>({
     port: 0,
     fetch(request, srv) {
@@ -96,7 +107,8 @@ const server = Bun.serve<{ mode: string }>({
     },
     websocket: {
         open(ws) {
-            if (ws.data.mode === 'refused') return ws.close(1008, 'Failed to open document');
+            const refusal = REFUSALS[ws.data.mode];
+            if (refusal) return ws.close(refusal.code, refusal.reason);
             const doc = docs.get(ws.data.mode) ?? new Y.Doc();
             docs.set(ws.data.mode, doc);
             const epoch = encoding.createEncoder();
@@ -160,6 +172,11 @@ test('a socket that closes before the answer leaves the change unacknowledged', 
     expect(await tab.write((doc) => doc.getMap('m').set('marker', 'dm0x3'), true)).toBe('closed');
 });
 
-test('a refused open says how it closed', async () => {
-    expect(await openTab(client, at('refused'))).toEqual({ failed: 'closed 1008 Failed to open document' });
+test('a refused open says how it closed, with the status its close code stands for', async () => {
+    expect(await openTab(client, at('refused'))).toEqual({
+        failed: 'closed 1008 Failed to open document',
+        status: 400,
+    });
+    expect(await openTab(client, at('busy'))).toEqual({ failed: 'closed 1013 storage-unavailable', status: 503 });
+    expect(await openTab(client, at('denied'))).toEqual({ failed: 'closed 4403 access-lost', status: 403 });
 });

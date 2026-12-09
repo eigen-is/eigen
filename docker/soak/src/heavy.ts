@@ -5,15 +5,16 @@
 // and the backups' times go into the op log, which the summary reports.
 
 import type { BackupJob } from '@workspace/lib/types/backup';
-import type { DrivePath } from '@workspace/lib/types/drive';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { Answer } from './client';
+import { must, said } from './client';
+import type { Upload } from './drive';
+import { uploadFiles } from './drive';
 import type { Domain, OpSpec, Problem, Run, User } from './lib';
-import { inChaos, ownRoot, persisted, record, said, say, sha256 } from './lib';
+import { inChaos, ownRoot, persisted, poll, record, say, sha256 } from './lib';
 
-export const HEAVY_FILES_USER = 0;
+const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;
-// The API's own ceiling for maxUploadSizeMB.
-export const MAX_UPLOAD_MB = 1023;
 
 // A level stops branching once it holds this many folders, so the depth knob alone never makes the tree explode.
 const WIDEST_LEVEL = 64;
@@ -22,7 +23,7 @@ const PARALLEL_UPLOADS = 4;
 const POLL_MS = 5000;
 
 // `parent` indexes the plan, and a parent always comes before its children; -1 is the user's drive root.
-export type PlannedFolder = { name: string; parent: number; files: number };
+type PlannedFolder = { name: string; parent: number; files: number };
 
 // A tree `depth` levels below its root folder, two children to a folder until a level is wide enough, with the
 // files spread evenly over every folder.
@@ -44,7 +45,6 @@ export function treePlan(files: number, depth: number): PlannedFolder[] {
 }
 
 type HeavyFile = { name: string; parent: string; sha: string };
-type Sent = { file: File; sha: string };
 
 export function makeHeavy(run: Run): Domain {
     const { state, save } = persisted<{ files: Record<string, HeavyFile> }>(run, 'heavy', () => ({ files: {} }));
@@ -54,25 +54,26 @@ export function makeHeavy(run: Run): Domain {
     const timed = (op: string, from: number, n: number) =>
         record(run, user, { domain: 'heavy', op, from, n }, { status: 200, cls: 'ok' });
 
-    async function upload(parent: string, files: readonly Sent[]): Promise<void> {
-        const form = new FormData();
-        for (const { file } of files) form.append('file', file);
-        const answer = await user.fetch(`/drive/${user.id}/${DEFAULT_MOUNT_ID}/file/${parent}`, {
-            method: 'POST',
-            body: form,
-        });
-        if (answer.status !== 200) throw new Error(`heavy upload: ${answer.status} ${await said(answer)}`);
-        const rows: DrivePath[] = await answer.json();
+    async function upload(parent: string, files: readonly Upload[]): Promise<void> {
+        const rows = await must(
+            'heavy upload',
+            uploadFiles(
+                user,
+                { owner: user.id, mount: DEFAULT_MOUNT_ID },
+                parent,
+                files.map((f) => f.file),
+            ),
+        );
         for (const [k, row] of rows.entries()) state.files[row.id] = { name: row.name, parent, sha: files[k].sha };
     }
 
-    function small(): Sent {
+    function small(): Upload {
         const bytes = user.tools.bytes(user.tools.int(1000, 16_000));
         return { file: new File([bytes], `f${++counter}.bin`), sha: sha256(bytes) };
     }
 
     // One random megabyte repeated behind a random head, so the file is unique without a big file's worth of random.
-    function big(): Sent {
+    function big(): Upload {
         const block = user.tools.bytes(2 ** 20);
         const parts = [user.tools.bytes(64), ...Array.from({ length: run.knobs.heavyBigMB }, () => block)];
         const hasher = new Bun.CryptoHasher('sha256');
@@ -86,9 +87,11 @@ export function makeHeavy(run: Run): Domain {
         const ids: string[] = [];
         for (const folder of plan) {
             const parent = folder.parent < 0 ? await ownRoot(user) : ids[folder.parent];
-            const made = await drive.folder({ pathId: parent }).post({ folderName: folder.name });
-            if (made.data === null) throw new Error(`heavy mkdir ${folder.name}: ${made.status} ${await said(made)}`);
-            ids.push(made.data.id);
+            const made = await must(
+                `heavy mkdir ${folder.name}`,
+                drive.folder({ pathId: parent }).post({ folderName: folder.name }),
+            );
+            ids.push(made.id);
         }
         timed('seed tree', from, plan.length);
         from = Date.now();
@@ -149,30 +152,46 @@ export async function backups(run: Run): Promise<void> {
     }
 }
 
-// Starts a job and polls it to its end. One that fails, doesn't verify or is lost is a FAIL_BACKUP, unless a restart
-// or a kill fell inside it.
+// Starts a job and polls it to its end. One that fails, doesn't verify, is lost or ends done with warnings, its own or
+// its archive's, is a FAIL_BACKUP, unless a restart or a kill fell inside it.
 async function backup(
     run: Run,
     user: User,
     name: string,
-    start: () => Promise<{ data: { jobId: string } | null; status: number; error: unknown }>,
+    start: () => Promise<Answer<{ jobId: string }>>,
 ): Promise<string | undefined> {
     const op: OpSpec = { domain: 'heavy', op: name, from: Date.now() };
     const started = await start();
-    let answer: { status: number; error: unknown } = started;
-    let job: BackupJob | null = null;
-    while (started.data !== null) {
-        await Bun.sleep(POLL_MS);
-        const polled = await run.admin.api.admin.backup.jobs({ id: started.data.jobId }).get();
-        answer = polled;
-        job = polled.data;
-        if (job?.state !== 'running') break;
+    let answer: Answer<BackupJob> = { ...started, data: null };
+    if (started.data !== null) {
+        const jobs = run.admin.api.admin.backup.jobs({ id: started.data.jobId });
+        answer = await poll(
+            Number.POSITIVE_INFINITY,
+            POLL_MS,
+            () => jobs.get(),
+            (a) => a.data?.state !== 'running',
+        );
     }
+    const job = answer.data;
     if (job?.state === 'done') {
-        record(run, user, op, { status: answer.status, cls: 'ok' });
+        const warnings = [...(job.warnings ?? []), ...(await archiveWarnings(run, job))];
+        const detail = warnings.join('; ').slice(0, 300);
+        record(run, user, op, {
+            status: answer.status,
+            cls: detail ? 'FAIL_BACKUP' : 'ok',
+            detail: detail || undefined,
+        });
         return job.artifact;
     }
     const cls = inChaos({ from: op.from, to: Date.now(), s3: false }, run.windows) ? 'chaos' : 'FAIL_BACKUP';
     record(run, user, op, { status: answer.status, cls, detail: job?.error ?? (await said(answer)) });
     return undefined;
+}
+
+// What a home backup's archive lacks of the home, from the warnings its manifest carries.
+async function archiveWarnings(run: Run, job: BackupJob): Promise<string[]> {
+    if (job.kind !== 'backup') return [];
+    const listed = await run.admin.api.admin.backup.artifacts.get({ query: { ownerId: job.ownerId } });
+    if (listed.data === null) return [`the artifacts list → ${listed.status} ${await said(listed)}`];
+    return listed.data.artifacts.find((artifact) => artifact.name === job.artifact)?.manifest?.warnings ?? [];
 }

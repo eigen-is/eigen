@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { OpRow } from '../lib';
 import type { HealthRow, RunLogs } from '../summary';
-import { trend, verdict } from '../summary';
+import { MIN_ACKED_OPS, trend, verdict } from '../summary';
 
 const op = (cls: OpRow['cls'], status = 200): OpRow => ({
     t: 1000,
@@ -148,18 +148,22 @@ test('the largest /health gap is reported outside restart and kill windows, neve
     expect(v.gap).toEqual({ samples: 3, max: 2500, p50: 4, p99: 2500, errors: 0 });
 });
 
-test('eigen-api starts once per restart, kill and final restart; another start fails', () => {
+test("a restart Docker's policy made after a crash fails, summed over the counts a manual start resets", () => {
     const logs = clean();
     logs.chaos.push(
-        { t: 10, event: 'api-starts', n: 2 },
+        { t: 10, event: 'crashes', n: 0 },
         { t: 20, event: 'restart', kind: 'restart' },
-        { t: 30, event: 'kill', kind: 'kill' },
-        { t: 40, event: 'final-restart' },
-        { t: 50, event: 'api-starts', n: 5 },
+        { t: 30, event: 'crashes', n: 0 },
+        { t: 40, event: 'kill', kind: 'kill' },
+        { t: 50, event: 'crashes', n: 0 },
     );
     expect(verdict(logs).pass).toBe(true);
-    logs.chaos.push({ t: 60, event: 'final-restart' }, { t: 70, event: 'api-starts', n: 7 });
-    expect(verdict(logs).reasons).toEqual(['1 eigen-api starts no restart, kill or final restart explains']);
+    logs.chaos.push(
+        { t: 60, event: 'crashes', n: 1 },
+        { t: 70, event: 'final-restart' },
+        { t: 80, event: 'crashes', n: 2 },
+    );
+    expect(verdict(logs).reasons).toEqual(['3 eigen-api crashes, restarted by Docker']);
 });
 
 const MB = 2 ** 20;
@@ -174,7 +178,7 @@ test('a trend takes start, end and peak from every sample and the medians from t
         start: 100,
         end: 36,
         peak: 100,
-        middle: 21,
+        first: 12,
         last: 31,
         lastLow: 30,
         rising: true,
@@ -189,20 +193,26 @@ test('a flat memory passes, and its trend is reported', () => {
     logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: (400 + (i % 3)) * MB, fds: 80 })));
     const v = verdict(logs);
     expect(v.reasons).toEqual([]);
-    expect(v.health.find((s) => s.name === 'API RSS')?.trend.middle).toBe(401 * MB);
+    expect(v.health.find((s) => s.name === 'API RSS')?.trend.first).toBe(401 * MB);
 });
 
-test('memory or fds whose last third is over 1.5 times the middle and still rising fail the run', () => {
+test('memory or fds whose last third is over 1.5 times the first and still rising fail the run', () => {
     const logs = clean();
     const climb = (i: number) => (i < 20 ? 400 : 400 + (i - 19) * 40);
     logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: climb(i) * MB, fds: climb(i) })));
     expect(verdict(logs).reasons).toEqual([
-        'API RSS grew 1.65 times from the middle third to the last and still rises',
-        'API open fds grew 1.65 times from the middle third to the last and still rises',
+        'API RSS grew 1.65 times from the first third to the last and still rises',
+        'API open fds grew 1.65 times from the first third to the last and still rises',
     ]);
     const levelled = (i: number) => (i < 20 ? 400 : 800);
     logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: levelled(i) * MB })));
     expect(verdict(logs).reasons).toEqual([]);
+});
+
+test('a steady leak from the start fails, though no third is far over the one before it', () => {
+    const logs = clean();
+    logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: (10 + 10 * i) * MB })));
+    expect(verdict(logs).reasons).toEqual(['API RSS grew 2.52 times from the first third to the last and still rises']);
 });
 
 test('a WAL over the bar after the warm-up fails, one that shrinks once passes', () => {
@@ -217,11 +227,21 @@ test('a WAL over the bar after the warm-up fails, one that shrinks once passes',
 
 test('a queue holding rows in every last-third sample fails, one empty once passes', () => {
     const logs = clean();
-    logs.health = healthRows(Array.from({ length: 10 }, () => ({ mailQueue: 3, pending: 2 })));
-    expect(verdict(logs).reasons).toEqual([
-        'mail queue held rows in every sample of the last third',
-        'pending uploads held rows in every sample of the last third',
-    ]);
+    logs.health = healthRows(Array.from({ length: 10 }, () => ({ mailQueue: 3 })));
+    expect(verdict(logs).reasons).toEqual(['mail queue held rows in every sample of the last third']);
     logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ mailQueue: i === 8 ? 0 : 3 })));
     expect(verdict(logs).reasons).toEqual([]);
+});
+
+test('each enabled domain needs enough acknowledged ops, and chaos may excuse only a share of them', () => {
+    const logs = clean();
+    const of = (domain: string, cls: OpRow['cls'], n: number) =>
+        Array.from({ length: n }, () => ({ ...op(cls), domain }));
+    logs.chaos.push({ t: 1, event: 'work', domains: ['drive', 'chat'] });
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', MIN_ACKED_OPS)];
+    expect(verdict(logs).reasons).toEqual([]);
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', MIN_ACKED_OPS - 1)];
+    expect(verdict(logs).reasons).toEqual([`chat: ${MIN_ACKED_OPS - 1} acknowledged ops, under ${MIN_ACKED_OPS}`]);
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', 30), ...of('chat', 'chaos', 31)];
+    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops answered as chaos, over 50%']);
 });

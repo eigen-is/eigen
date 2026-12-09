@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { ipOf } from '../client';
 import type { Window } from '../lib';
-import { classify, ipOf, neighbours, rng, tools } from '../lib';
+import { classify, neighbours, rng, tools } from '../lib';
 
 const minio: Window = { kind: 'minio', start: 1000, back: 1500, end: 2000 };
 const restart: Window = { kind: 'restart', start: 5000, back: 5500, end: 6000 };
@@ -8,10 +9,9 @@ const kill: Window = { kind: 'kill', start: 8000, back: Number.POSITIVE_INFINITY
 const windows = [minio, restart, kill];
 const span = (from: number, to: number, s3 = false) => ({ from, to, s3 });
 
-test('a 2xx or an allowed status is ok, anywhere', () => {
+test('a 2xx is ok, anywhere', () => {
     expect(classify(200, span(0, 10), windows)).toBe('ok');
     expect(classify(204, span(1500, 1600, true), windows)).toBe('ok');
-    expect(classify(404, { ...span(0, 10), allow: [404] }, windows)).toBe('ok');
 });
 
 test('outside a window, failures keep their class', () => {
@@ -58,7 +58,6 @@ test('an op that overlaps a window at either end is in it', () => {
 test('a 429 to a user fails in every window', () => {
     expect(classify(429, span(0, 10), windows)).toBe('FAIL_STATUS');
     expect(classify(429, span(5500, 5600), windows)).toBe('FAIL_STATUS');
-    expect(classify(429, { ...span(0, 10), allow: [429] }, windows)).toBe('FAIL_STATUS');
 });
 
 test('ipOf gives each client its own RFC 2544 address', () => {

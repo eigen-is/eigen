@@ -1,7 +1,13 @@
 import { expect, test } from 'bun:test';
 import { isTolerated } from '../lib';
-import type { Found, Mailbox } from '../mail';
-import { compareMail, flagged, mailMarkerOf, moved, newMailbox, racedMarks, sent, unsureMarks } from '../mail';
+import type { Found, Mailbox } from '../mail-beliefs';
+import { compareMail, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from '../mail-beliefs';
+
+// As an IMAP move racing a flag change in Eigen leaves them.
+function raced(box: Mailbox, markers: readonly string[]): void {
+    unsureMarks(box, markers);
+    for (const marker of markers) box.marks[marker].raced = true;
+}
 
 function boxes(): Mailbox[] {
     return [newMailbox(0), newMailbox(1), newMailbox(2)];
@@ -93,7 +99,7 @@ test('only an uncertain send or delete for good may leave a marker nowhere', () 
 test('a message an IMAP move raced with a flag change may sit in either folder, and in two only by name', () => {
     const b = boxes();
     for (const m of ['a', 'b', 'c']) sent(b, null, [1], m);
-    racedMarks(b[1], ['a', 'b']);
+    raced(b[1], ['a', 'b']);
     const problems = compareMail(b[1], [
         found('a', 'Archive', false, true),
         found('b', 'INBOX'),
@@ -113,7 +119,7 @@ test('a message an IMAP move raced with a flag change may sit in either folder, 
 test('a raced message still has to be somewhere', () => {
     const b = boxes();
     sent(b, null, [1], 'a');
-    racedMarks(b[1], ['a']);
+    raced(b[1], ['a']);
     expect(compareMail(b[1], []).map((p) => p.detail)).toEqual([
         'u1 mail a',
         'u1 a uncertain but not gone for good, missing',
