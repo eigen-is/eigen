@@ -126,6 +126,7 @@
     "apps/api/src/test/fake-s3-server.ts": 1,
     "apps/api/src/test/fault-storage-helpers.ts": 3,
     "apps/api/src/test/fixtures/transform-test-child.ts": 2,
+    "apps/api/src/test/harness/eventually.test.ts": 1,
     "apps/api/src/test/home/get-home-teardown.test.ts": 3,
     "apps/api/src/test/home/home-init-teardown.test.ts": 3,
     "apps/api/src/test/home/home-relay.test.ts": 4,
