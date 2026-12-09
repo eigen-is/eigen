@@ -4,7 +4,7 @@
 // clock rolled back to before the change asks for exactly what the server applied of it, and the server stores an
 // update as it applies it.
 
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
+import { COLLAB_STORAGE_UNAVAILABLE_CLOSE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import {
@@ -20,6 +20,8 @@ const SYNC_TIMEOUT_MS = 60_000;
 const ACK_TIMEOUT_MS = 60_000;
 const ACK_RETRY_MS = 250;
 const REMOTE = Symbol('remote');
+// RFC 6455's policy close, which the server sends for an open it refuses, such as a document in the trash.
+const REFUSED_CLOSE = 1008;
 
 // A copy on its own ArrayBuffer, which a WebSocket send takes.
 export function syncMessage(step: number, payload: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -65,17 +67,27 @@ export type Tab = {
     close: () => void;
 };
 
+// The HTTP status a close code stands for, so the op classes judge a refused open as they would a request: the
+// 4400 band mirrors HTTP's 4xx, and a close without a code of the server's own is a dropped connection, status 0.
+function statusOf(code: number): number {
+    if (code === COLLAB_STORAGE_UNAVAILABLE_CLOSE) return 503;
+    if (code === REFUSED_CLOSE) return 400;
+    return code >= 4400 && code < 4500 ? code - 4000 : 0;
+}
+
 // A synced tab, or why the socket closed or never synced.
-export async function openTab(client: Caller, at: DocAt): Promise<Tab | { failed: string }> {
+export async function openTab(client: Caller, at: DocAt): Promise<Tab | { failed: string; status: number }> {
     const doc = new Y.Doc();
     const ws = await client.socket(`/ws/collab/${at.ownerId}/${at.mountId}/${at.pathId}`);
     ws.binaryType = 'arraybuffer';
     let closed: string | null = null;
+    let status = 0;
     const waiting: ((answer: Uint8Array | null) => void)[] = [];
     const opened = Promise.withResolvers<boolean>();
     ws.onopen = () => opened.resolve(true);
     ws.onclose = ({ code, reason }) => {
         closed = `closed ${code} ${reason}`.trim();
+        status = statusOf(code);
         opened.resolve(false);
         for (const resolve of waiting.splice(0)) resolve(null);
     };
@@ -103,7 +115,7 @@ export async function openTab(client: Caller, at: DocAt): Promise<Tab | { failed
     const synced = open ? await ask(Y.encodeStateVector(doc), SYNC_TIMEOUT_MS) : null;
     if (!(synced instanceof Uint8Array)) {
         ws.close();
-        return { failed: closed ?? (open ? 'no sync step 2' : 'no open') };
+        return { failed: closed ?? (open ? 'no sync step 2' : 'no open'), status };
     }
 
     async function write(change: (doc: Y.Doc) => void, wait: boolean): Promise<Outcome> {

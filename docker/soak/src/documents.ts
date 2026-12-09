@@ -203,7 +203,7 @@ export function makeDocuments(run: Run): Domain {
         const op = spec(b, drop ? 'edit dropped' : 'edit', n);
         const tab = await openTab(user, b.at);
         if ('failed' in tab) {
-            await judge(run, user, op, { status: 0, error: tab.failed });
+            await judge(run, user, op, { status: tab.status, error: tab.failed });
             return;
         }
         let outcome: Outcome = 'acked';
