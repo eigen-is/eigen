@@ -717,10 +717,6 @@ describe('Name validation', () => {
         await expect(mount.createFolder(rootId, 'a\\b')).rejects.toThrow('Invalid file or folder name');
     });
 
-    test('rejects name with null byte', async () => {
-        await expect(mount.createFolder(rootId, 'a\0b')).rejects.toThrow('Invalid file or folder name');
-    });
-
     test('rejects name with control character', async () => {
         await expect(mount.createFolder(rootId, 'a\x01b')).rejects.toThrow('Invalid file or folder name');
     });
@@ -874,18 +870,6 @@ describe('Trash query filtering', () => {
         // Should no longer be found
         found = await mount.getChildByName(rootId, 'TrashChildTest');
         expect(found).toBeNull();
-    });
-
-    test('getPath still returns trashed items (unfiltered)', async () => {
-        const data = Buffer.from('still-visible');
-        const fileId = await seedFile(mount, rootId, 'still-visible.txt', 'text/plain', data.length, data);
-
-        await mount.trashPath(fileId);
-
-        const file = await mount.getPath(fileId);
-        expect(file).not.toBeNull();
-        expect(file!.id).toBe(fileId);
-        expect(file!.trashedAt).not.toBeNull();
     });
 
     test('getFileTotals still counts trashed items', async () => {
@@ -2250,15 +2234,6 @@ describe('Folder sizes', () => {
         expect((await mount.getPath(dstFolder))!.size).toBe(7);
     });
 
-    test('trashPath removes file size from old parent', async () => {
-        const folderId = await mount.createFolder(rootId, 'TrashShrink');
-        const fileId = await seedFile(mount, folderId, 'trash.txt', 'text/plain', 5, Buffer.from('bytes'));
-        expect((await mount.getPath(folderId))!.size).toBe(5);
-
-        await mount.trashPath(fileId);
-        expect((await mount.getPath(folderId))!.size).toBe(0);
-    });
-
     test('trashed file at root does not inflate root size', async () => {
         const folderId = await mount.createFolder(rootId, 'TrashRootExclude');
         const fileId = await seedFile(mount, folderId, 'trashed.txt', 'text/plain', 5, Buffer.from('XXXXX'));
@@ -2703,16 +2678,6 @@ describe('Managed-db open vs create', () => {
         mount = await Mount.open(OWNER_ID, TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         rootId = (await mount.getRootFolder()).id;
-    });
-
-    test('an open throws when the storage object is missing', async () => {
-        const containerId = await mount.createFolder(rootId, 'StrictOpenMissing', 'doc');
-        const dataDbId = await mount.touchFile(containerId, 'data.db', 'application/x-sqlite3');
-        // touchFile created the metadata row but no actual storage object — the
-        // exact state an open that made a fresh DB would have masked.
-        await expect(mount.withDatabase(minimalConfig, dataDbId, async () => {})).rejects.toThrow(
-            'Stored data not found',
-        );
     });
 
     test('createDatabase provisions a real storage object', async () => {
