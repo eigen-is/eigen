@@ -10,7 +10,7 @@ import type { ChatAttachment, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { Caller, EffectiveMember } from '@workspace/lib/types/drive-access';
-import { isReference } from '@workspace/lib/types/drive-access';
+import { isReference, readerRefs } from '@workspace/lib/types/drive-access';
 import type { NotificationPersistInput } from '@workspace/lib/types/notification';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEventChat } from '@workspace/lib/types/sse';
@@ -395,10 +395,7 @@ export class ChatRoom {
             ownerId: this.path.ownerId,
             mountId: this.path.mountId,
         });
-        const readers = loadedReaders(
-            this.path.ownerId,
-            members.filter((member) => member.read).map((member) => member.ref),
-        );
+        const readers = loadedReaders(this.path.ownerId, readerRefs(members));
         broadcastToOwnerAndMembers(this.path.ownerId, readers, event).catch((error: unknown) => {
             console.error('Failed to broadcast a chat event:', error);
         });
@@ -442,10 +439,9 @@ export class ChatRoom {
     }
 }
 
-// The references of the people in the chat. A share can grant write without read, and such a person can't read the
-// chat, so no message names them or tells them anything.
+// No message names or tells a member who can't read the chat.
 function peopleInChat(members: readonly EffectiveMember[]): ReadonlySet<string> {
-    return new Set(members.filter((member) => member.read).map((member) => member.ref));
+    return new Set(readerRefs(members));
 }
 
 // The newest text of the thread, newest first, for the comment index. It is built again in full on

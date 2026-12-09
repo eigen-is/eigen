@@ -65,6 +65,11 @@ export type InviteResult = {
 
 export type EffectiveMember = { ref: Reference; read: boolean; write: boolean };
 
+// A share can grant write without read, and only a reader is in a chat or hears of a path.
+export function readerRefs(members: readonly EffectiveMember[]): Reference[] {
+    return members.filter((member) => member.read).map((member) => member.ref);
+}
+
 // What the caller may do with one path.
 export type DrivePathPermissions = { canRead: boolean; canWrite: boolean };
 

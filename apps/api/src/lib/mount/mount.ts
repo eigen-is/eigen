@@ -28,7 +28,7 @@ import { ApiError, computeEtag, matchesIfMatch, StaleWriteError } from '../core'
 import { FileHistory } from '../drive/history';
 import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
-import { DELETES_IN_FLIGHT, readStorageFile } from '../storage';
+import { readStorageFile } from '../storage';
 import type { User } from '../user';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
@@ -61,6 +61,9 @@ import { UploadQueue } from './upload-queue';
 type Tx = DatabaseTx<typeof schema>;
 
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
+
+// Enough to keep the disk busy without queueing a whole folder's thumbnail unlinks at once.
+const THUMBNAIL_DELETES_IN_FLIGHT = 64;
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
 type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
@@ -417,9 +420,7 @@ export class Mount {
         });
     }
 
-    // Neither the root nor the insides of a document container, such as its data.db and media, are listed. Every type
-    // that starts with the prefix sorts below the prefix and the highest character, so the read is one range of the
-    // index on mimeType.
+    // Leaves out the root and a document container's insides. A prefix range reads one span of the mimeType index.
     public async getPathsByMimeType(mimeTypePrefix: string): Promise<DrivePath[]> {
         const results = await this.db
             .select()
@@ -802,9 +803,8 @@ export class Mount {
         if (error) throw error;
     }
 
-    // Why pathId can't go into targetParentId, or null. A trashed folder up to the root is a 404, because its permanent
-    // delete would take the row with it. Every write checked the depth, so only a move deeper can take the rows under
-    // pathId past the limit, and only such a move reads how deep they go.
+    // A trashed folder up to the root is a 404, as its delete would take the row. Only a move deeper can push the rows
+    // under pathId past the depth limit, so only such a move reads how deep they go.
     public targetFolderErrorInTx(tx: Tx, pathId: string, targetParentId: string | null): ApiError | null {
         if (!targetParentId) return null;
         const rows = tx
@@ -844,10 +844,8 @@ export class Mount {
         return null;
     }
 
-    // The parentId foreign key cascades the delete to everything under each folder. The items trashed on their own
-    // from inside go too, as they could never go back, and on `local` the key of each is its place in the trash. The
-    // files are read first, since a RETURNING lists only the deleted row, so their thumbnails and objects can go after
-    // the rows.
+    // The foreign key cascades each delete, and a RETURNING lists only the deleted row, so the files below are read
+    // first. The items trashed from inside go too, as they could never go back; on `local` their keys sit in the trash.
     private deleteSubtrees(folderIds: readonly string[]): { files: RemovedFile[]; trashKeys: string[] } {
         const removed = this.db.transaction((tx) => {
             const trashRoots = folderIds.flatMap((folderId) => trash.trashRootsInsideInTx(tx, folderId));
@@ -897,8 +895,8 @@ export class Mount {
 
     private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
         const named = files.filter((file) => file.thumbnail !== null);
-        for (let start = 0; start < named.length; start += DELETES_IN_FLIGHT) {
-            const chunk = named.slice(start, start + DELETES_IN_FLIGHT);
+        for (let start = 0; start < named.length; start += THUMBNAIL_DELETES_IN_FLIGHT) {
+            const chunk = named.slice(start, start + THUMBNAIL_DELETES_IN_FLIGHT);
             await Promise.all(chunk.map((file) => deleteThumbnail(this.thumbsDir, file.id)));
         }
     }

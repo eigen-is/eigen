@@ -17,7 +17,7 @@ import {
 } from '../setup';
 
 // A distinctive mime so the aggregate list only ever contains this test's files, regardless of
-// what other suites uploaded. `.replace('-', '/')` in the route swaps the FIRST hyphen only.
+// what other suites uploaded. mimeTypeOfSlug swaps the first hyphen only.
 const FANOUT_MIME = 'application/x-eigen-fanout';
 const MIME_SEGMENT = 'application-x-eigen-fanout';
 

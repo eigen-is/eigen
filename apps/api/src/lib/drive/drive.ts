@@ -636,6 +636,8 @@ export class Drive {
         const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? Bun.file(to.name).type : UNKNOWN_TYPE;
         const retyped = named !== UNKNOWN_TYPE && named !== Bun.file(path.name).type;
         const updated = await mount.updatePath(path.id, { ...to, ...(retyped && { mimeType: named }) });
+        // A WebDAV client can't refresh or unlock a lock at the old URL, so each lock at or under the path would hold
+        // the home until it expires.
         this.lockManager.releaseAllForPaths(this.lockedAtOrUnder(mount, path.id));
         if (retyped) {
             // The thumbnail and the search text depend on the type, so both are made again, as after an overwrite. The
@@ -836,8 +838,6 @@ export class Drive {
         return eachPath(this, mountId, ids, 'live', (id) => this.deletePath(mountId, id, user));
     }
 
-    // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it. The locked
-    // paths are read before the remove, as a delete for good takes the rows that read walks.
     private async removePath(
         mountId: string,
         pathId: string,
@@ -904,8 +904,6 @@ export class Drive {
         return this.lockedAtOrUnder(this.getMount(mountId), pathId).filter((id) => id !== pathId);
     }
 
-    // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
-    // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
     private lockedAtOrUnder(mount: Mount, pathId: string): string[] {
         return mount.idsAtOrUnder(pathId, [...this.lockManager.locksByPath().keys()]);
     }
@@ -1003,10 +1001,8 @@ export class Drive {
         return this.membersToTellOf(mount, await mount.getBreadcrumb(pathId));
     }
 
-    // The ids of the members besides the owner whose open tabs hear of a change to the last crumb, read once per change
-    // for its drive event and its history event. A folder's change also reaches the sharees of the paths shared below
-    // it, as their Shared with me shows those where they live. An unshared path in a user's home has only its owner, so
-    // it costs no account lookup.
+    // The members besides the owner who hear of a change to the last crumb. A folder's change reaches the sharees below
+    // it too, as their Shared with me shows those paths; an unshared path in a user's home costs no account lookup.
     public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<string[]> {
         const path = crumbs.at(-1);
         const sharedBelow = path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];

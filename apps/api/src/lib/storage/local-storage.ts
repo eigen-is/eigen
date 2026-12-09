@@ -11,9 +11,10 @@ import { PATHS } from '../config/paths';
 import type { WriteData } from '../core';
 import { ApiError, isEnoent, LocalFilesystem, resolveWithinBase } from '../core';
 import type { StorageBackend } from './types';
+import { deleteInChunks } from './types';
 
 // Enough to keep the disk busy without queueing a whole folder's unlinks at once.
-export const DELETES_IN_FLIGHT = 64;
+const DELETES_IN_FLIGHT = 64;
 
 export class LocalStorage implements StorageBackend {
     private readonly mountDir: LocalFilesystem;
@@ -47,17 +48,10 @@ export class LocalStorage implements StorageBackend {
     }
 
     public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
-        const kept: string[] = [];
-        for (let start = 0; start < keys.length; start += DELETES_IN_FLIGHT) {
-            const chunk = keys.slice(start, start + DELETES_IN_FLIGHT);
-            if (start > 0 && signal.aborted) {
-                kept.push(...chunk);
-                continue;
-            }
+        return deleteInChunks(keys, DELETES_IN_FLIGHT, signal, async (chunk) => {
             const deleted = await Promise.all(chunk.map((key) => this.delete(key)));
-            kept.push(...chunk.filter((_, i) => !deleted[i]));
-        }
-        return kept;
+            return chunk.filter((_, i) => !deleted[i]);
+        });
     }
 
     public async exists(key: string): Promise<boolean> {

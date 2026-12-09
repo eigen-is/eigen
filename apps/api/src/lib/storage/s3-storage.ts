@@ -22,6 +22,7 @@ import {
 } from '../core';
 import { errnoOf, storageRequest, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
 import type { StorageBackend } from './types';
+import { deleteInChunks } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
 export async function checkS3Connection(
@@ -441,16 +442,9 @@ export class S3Storage implements StorageBackend {
         }
     }
 
-    // DeleteObjects, a thousand keys a request, one after another until `signal` stops them; the first is always sent,
-    // so a delete started before the abort removes its object. AWS and MinIO refuse one without the Content-MD5 that
-    // signedS3Request sends with every body.
+    // DeleteObjects, a thousand keys a request, one request after another.
     public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
-        const kept: string[] = [];
-        for (let start = 0; start < keys.length; start += S3_DELETE_BATCH) {
-            const batch = keys.slice(start, start + S3_DELETE_BATCH);
-            kept.push(...(start > 0 && signal.aborted ? batch : await this.deleteBatch(batch)));
-        }
-        return kept;
+        return deleteInChunks(keys, S3_DELETE_BATCH, signal, (batch) => this.deleteBatch(batch));
     }
 
     // A 200 still names each key it could not delete in an Error, as the key went over the wire, and Quiet leaves the
