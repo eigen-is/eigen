@@ -133,6 +133,18 @@ export class MailDB {
         );
     }
 
+    // A row's existence, not a count, so the question costs one index probe at any mailbox size.
+    public hasEmails({ mailbox, unread }: { mailbox: string; unread?: boolean }): boolean {
+        return (
+            this.db
+                .select({ one: sql`1` })
+                .from(schema.emails)
+                .where(and(eq(schema.emails.mailbox, mailbox), unread ? eq(schema.emails.isRead, false) : undefined))
+                .limit(1)
+                .get() !== undefined
+        );
+    }
+
     public getEmailsCountUnread(mailbox: string): number {
         return (
             this.db

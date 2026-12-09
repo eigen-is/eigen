@@ -29,7 +29,7 @@ import { isHostedAddress } from '../config/server-config';
 import { ApiError, inChunks, isEnoent, isSafePathSegment, LocalFilesystem } from '../core';
 import type { Home } from '../home';
 import { indexedEmailOf, parseEml, parseEmlBytes, parseEmlForReader } from './mail-parse';
-import type { MailFlag, MailSearchOptions, MailStoreEvents } from './mail-store';
+import type { MailFlag, MailSearchOptions, MailStoreEvents, RenamedMessage } from './mail-store';
 import type { EmailFileRow } from './maildb';
 import { MailDB, RECEIVED_AT_MISSING, readMailIndexSize } from './maildb';
 import {
@@ -90,8 +90,6 @@ function safeFileId(id: string): string {
 
 // What a batch changed, and the messages whose file it could not change.
 type FileChanges<Row> = { changed: Row[]; failed: BulkResult['failed'] };
-// A message a move or a flag change renamed, as it is now, and the mailbox it was in.
-export type RenamedMessage = { email: EmailSummary; from: string };
 
 // The reason a person sees says nothing of the error, which names the server's paths, so that is only logged.
 const CHANGE_FAILED = "The message's file could not be changed";
@@ -266,7 +264,7 @@ export class MaildirStore {
         }
         // An open with no rows, or a row without a received time, waits for its sync; otherwise the index answers at once
         // and the sync's events carry what changed. A watched folder and a later page start no sync.
-        if (this.db.getEmailsCount(mailbox) === 0 || this.db.hasRowsWithoutReceivedAt(mailbox)) {
+        if (!this.db.hasEmails({ mailbox }) || this.db.hasRowsWithoutReceivedAt(mailbox)) {
             await this.reconcileMailbox(mailbox);
         } else if (!opts.before && !this.isWatched(mailbox)) {
             this.reconcileMailbox(mailbox).catch((err) =>
@@ -282,8 +280,8 @@ export class MaildirStore {
         return this.db.getSummaries([messageId]).at(0);
     }
 
-    public unreadCount(mailbox: string): number {
-        return this.db.getEmailsCountUnread(mailbox);
+    public hasUnread(mailbox: string): boolean {
+        return this.db.hasEmails({ mailbox, unread: true });
     }
 
     // null means "no summary row" only: a parse, read or DB fault propagates rather than masking as a missing message.
@@ -336,8 +334,7 @@ export class MaildirStore {
             if (!row) return;
             this.db.insertEmails([row]);
             this.indexBytes += row.size;
-            for (const summary of this.db.getSummaries([uniqueId]))
-                this.events.received(summary, opts?.arrival ?? false);
+            this.events.received(this.db.getSummaries([uniqueId]), opts?.arrival ?? false);
         });
         return uniqueId;
     }
@@ -517,7 +514,7 @@ export class MaildirStore {
                 break;
             }
             changes.changed.push(...rows);
-            for (const { id, mailbox } of gone) this.events.deleted(id, mailbox);
+            this.events.deleted(gone);
         }
         return changes;
     }
@@ -634,11 +631,15 @@ export class MaildirStore {
             const movedFrom = new Map(this.db.getSummaries(ids).map((row) => [row.id, row]));
             this.db.insertEmails(parsed);
             this.indexBytes += parsed.reduce((sum, p) => sum + p.size - (movedFrom.get(p.id)?.size ?? 0), 0);
+            const moved: RenamedMessage[] = [];
+            const received: EmailSummary[] = [];
             for (const row of this.db.getSummaries(ids)) {
                 const from = movedFrom.get(row.id);
-                if (from) this.events.moved(row, from.mailbox);
-                else this.events.received(row, false);
+                if (from) moved.push({ email: row, from: from.mailbox });
+                else received.push(row);
             }
+            this.events.moved(moved);
+            this.events.received(received, false);
         }
 
         // A row without a received time reads it from its file, as a rebuilt index would.
@@ -665,13 +666,13 @@ export class MaildirStore {
         });
         for await (const chunk of inChunks(renamed, INDEX_CHUNK)) {
             this.db.updateFiles(chunk);
-            for (const row of this.db.getSummaries(chunk.map(({ id }) => id))) this.events.flagsChanged(row);
+            this.events.flagsChanged(this.db.getSummaries(chunk.map(({ id }) => id)));
         }
 
         const gone = dbRecords.filter((record) => !diskFiles.has(record.id));
         for await (const chunk of inChunks(gone, INDEX_CHUNK)) {
             this.dropRows(chunk);
-            for (const { id } of chunk) this.events.deleted(id, mailbox);
+            this.events.deleted(chunk.map(({ id }) => ({ id, mailbox })));
         }
     }
 
