@@ -6,7 +6,7 @@ import type { BunFile } from 'bun';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { ApiError, ManagedDatabase } from '../../lib/core';
-import { HOLDER_WAIT_MS, IDLE_CLOSE_MS } from '../../lib/mount/document-db';
+import { HOLDER_WAIT_MS, IDLE_CLOSE_MS, withDocumentDb } from '../../lib/mount/document-db';
 import { Mount } from '../../lib/mount/mount';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
@@ -325,6 +325,29 @@ describe('the sync tick of an open document', () => {
         for (const version of await listVersions(mount, containerId)) {
             expect(await countRowsInFile(await mount.readFile(version.id), TEST_DIR)).toBe(2);
         }
+    });
+
+    // A close that ran beside the upload would sync the same bytes again and close the database under it.
+    test('a close during its upload waits for the upload, then closes with the write stored once', async () => {
+        const { mount, storage } = await createGatedLocalMount('tick-close-waits');
+        const { dataDbId, managed, fireTick } = await provisionDocWithTick(mount);
+        const key = await mount.getStorageKey(dataDbId);
+        const writes = spyOn(storage, 'write');
+        const gate = storage.armWrite();
+
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'ticked' }).run();
+        fireTick();
+        await gate.parked;
+        const closing = mount.closeDatabase(dataDbId);
+        expect(await settlesWithin([closing], STALL_BOUND_MS)).toBe(false);
+        expect(writes.mock.calls.filter(([written]) => written === key)).toHaveLength(1);
+
+        gate.release();
+        await closing;
+        expect(() => managed.db).toThrow('Database not open');
+        // The close found the tick's sync stored the write, so it sent nothing more.
+        expect(writes.mock.calls.filter(([written]) => written === key)).toHaveLength(1);
+        expect(await countStoredRows(mount, dataDbId)).toBe(1);
     });
 
     test('a flush, a save and a reader that come during its snapshot all finish after it', async () => {
@@ -739,6 +762,37 @@ describe('holders', () => {
         jest.advanceTimersByTime(IDLE_CLOSE_MS);
         await slot?.tail;
         expect(slot?.db).toBeNull();
+    });
+
+    // The idle timer fires while a reader waits its turn behind another call on the slot, so the close it queues runs
+    // after the reader came back.
+    test('an idle close that runs after a reader came back leaves the database open for it', async () => {
+        const { mount } = await createGatedLocalMount('idle-close-holder-back');
+        const { dataDbId, managed } = await provisionDoc(mount, docConfig);
+        jest.useFakeTimers();
+        (await mount.holdDatabase(docConfig, dataDbId)).release();
+        const slot = mount.documentDbs.get(dataDbId);
+        const busy = Promise.withResolvers<void>();
+        const parked = withDocumentDb(mount, dataDbId, () => busy.promise);
+        const returning = mount.holdDatabase(docConfig, dataDbId);
+        jest.advanceTimersByTime(IDLE_CLOSE_MS);
+        busy.resolve();
+        await parked;
+        const hold = await returning;
+
+        // A close that took the database from its holder would wait HOLDER_WAIT_MS for it to let go.
+        let closeRan = false;
+        void slot?.tail.then(() => {
+            closeRan = true;
+        });
+        for (let turn = 0; turn < 100 && !closeRan && !slot?.lastHolderGone; turn++) await Promise.resolve();
+        jest.advanceTimersByTime(HOLDER_WAIT_MS);
+        await slot?.tail;
+        expect(slot?.db).toBe(managed);
+        expect(hold.db).toBe(managed);
+        hold.db.db.insert(docSchema.items).values({ id: 1, data: 'held' }).run();
+        expect(hold.db.db.select().from(docSchema.items).all()).toEqual([{ id: 1, data: 'held' }]);
+        hold.release();
     });
 
     test('a close waits for a reader in flight, which reads the open database', async () => {

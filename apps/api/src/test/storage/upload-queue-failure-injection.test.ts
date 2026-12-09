@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -459,6 +459,46 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         await fault.releaseOldestParked();
         await waitFor(async () => !(await fault.exists(key)));
         expect(await fault.exists(key)).toBe(false);
+    });
+});
+
+describe('a cancel before the PUT starts', () => {
+    // The queue checks that the staged copy exists before it uploads, and a permanent delete can land during that
+    // check. A PUT sent after it would bring the deleted object back.
+    test('a cancel during the check of the staged copy sends no PUT and leaves no object', async () => {
+        const { mount, fault } = await createS3Mount('cancel-before-put');
+        await mount.init();
+        const queue = mount.uploadQueue;
+        if (!queue) throw new Error('an s3 mount has an upload queue');
+        const key = 'canceled-before-put.png';
+        const staged = queue.newStagingPath();
+        writeFileSync(staged, 'deleted');
+        const writes = spyOn(fault, 'write');
+        const file = Bun.file;
+        const files = spyOn(Bun, 'file').mockImplementation((path, options) => {
+            // Every file the drain opens, its staged copy included, it opens by path.
+            if (typeof path !== 'string') throw new Error(`the drain opened ${String(path)}, not a path`);
+            const opened = file(path, options);
+            if (path !== staged) return opened;
+            const exists = opened.exists.bind(opened);
+            return Object.assign(opened, {
+                exists: async () => {
+                    const found = await exists();
+                    await queue.cancel(key);
+                    return found;
+                },
+            });
+        });
+        try {
+            queue.enqueueStaged(key, staged, false);
+            await queue.drain();
+        } finally {
+            files.mockRestore();
+        }
+
+        expect(writes.mock.calls.filter(([written]) => written === key)).toEqual([]);
+        expect(await fault.exists(key)).toBe(false);
+        expect(pendingUploadCount(mount)).toBe(0);
     });
 });
 

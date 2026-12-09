@@ -6,7 +6,7 @@ import type { SQL } from 'drizzle-orm';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../../lib/core';
-import { ApiError, eventLoopTurn, isEnoent, storageGone } from '../../lib/core';
+import { ApiError, computeEtag, eventLoopTurn, isEnoent, StaleWriteError, storageGone } from '../../lib/core';
 import { captureCollabSource } from '../../lib/document/transform/collab-source';
 import { getUniqueFileName } from '../../lib/drive/naming';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
@@ -31,6 +31,7 @@ import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
+import { rejectionOf } from '../setup';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-${Date.now()}`);
 const OWNER_ID = 'test-owner-id';
@@ -384,6 +385,20 @@ describe('Mount (local-key storage)', () => {
         const fileId = await mount.touchFile(rootId, 'committed.txt', 'text/plain');
         const committed = await overwriteFile(mount, fileId, Buffer.from('committed content'));
         expect(committed).toEqual(await mount.getActivePath(fileId));
+    });
+
+    // Two editors save from one version: the first lands, the second must not overwrite it unseen.
+    test('of two overwrites from one version the second answers 412 and keeps the first one', async () => {
+        const fileId = await seedFile(mount, rootId, 'two-editors.txt', 'text/plain', 4, Buffer.from('base'));
+        const base = computeEtag(await mount.getActivePath(fileId));
+        const first = await overwriteFile(mount, fileId, Buffer.from('first'), base);
+        expect(first).toMatchObject({ size: 5, hash: sha256('first') });
+
+        const stale = await rejectionOf(overwriteFile(mount, fileId, Buffer.from('second!'), base));
+        expect(stale).toBeInstanceOf(StaleWriteError);
+        expect(stale).toMatchObject({ status: 412, currentEtag: computeEtag(first) });
+        expect(await (await mount.readFile(fileId))?.text()).toBe('first');
+        expect(await mount.getPath(fileId)).toMatchObject({ size: 5, hash: sha256('first') });
     });
 
     test('writeFileFromTemp refuses a file trashed with its folder and keeps its bytes', async () => {

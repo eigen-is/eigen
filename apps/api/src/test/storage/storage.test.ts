@@ -2,8 +2,11 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { ApiError } from '../../lib/core';
+import { errnoOf } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
+import { rejectionOf } from '../setup';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-storage-${Date.now()}`);
 
@@ -64,6 +67,17 @@ describe('LocalStorage', () => {
 
     test('a rename of a missing key is a 404', async () => {
         await expect(storage.rename('never-written.txt', 'elsewhere.txt')).rejects.toMatchObject({ status: 404 });
+    });
+
+    // Only a missing source is a 404. A rename onto a folder that holds files fails for its own reason.
+    test('a rename onto a folder that is not empty keeps its own error', async () => {
+        await storage.write('rename-from/a.txt', Buffer.from('a'));
+        await storage.write('rename-onto/b.txt', Buffer.from('b'));
+        const error = await rejectionOf(storage.rename('rename-from', 'rename-onto'));
+        expect(error).not.toBeInstanceOf(ApiError);
+        expect(errnoOf(error)).toMatch(/^(ENOTEMPTY|EEXIST)$/);
+        expect(await storage.exists('rename-from/a.txt')).toBe(true);
+        expect(await storage.exists('rename-onto/b.txt')).toBe(true);
     });
 
     test('deleteDir removes directory tree', async () => {
