@@ -572,13 +572,14 @@ export class MaildirStore {
         for (const name of changed) {
             const file = path.basename(name);
             if (file.startsWith('.')) continue;
-            const onDisk = await this.storage.stat(path.join(dir, name)).then(
-                () => true,
-                (e: unknown) => {
-                    if (isEnoent(e)) return false;
-                    throw e;
-                },
-            );
+            let onDisk = true;
+            try {
+                await this.storage.stat(path.join(dir, name));
+            } catch (e: unknown) {
+                // Only a file known gone can agree: an error such as EACCES leaves the answer to the whole pass.
+                if (!isEnoent(e)) return false;
+                onDisk = false;
+            }
             const row = rows.get(getMailIDfromFileName(file));
             const indexed = path.dirname(name) === PATHS.MAIL.CUR && row?.mailbox === mailbox && row.filename === file;
             if (onDisk !== indexed) return false;

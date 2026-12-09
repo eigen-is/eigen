@@ -762,6 +762,30 @@ describe.skipIf(isWindows)('A watched folder diffs itself only for a change the 
         }
     });
 
+    test('a changed file the check cannot stat is indexed by a pass over the folder', async () => {
+        const user = await createTestUser(`mailstat-${Date.now()}@test.eigen.is`, 'testpassword123', 'Stat');
+        await initHome(user);
+        const tab = await watchedTab(user, [MAILBOX_INBOX]);
+        const id = `${Date.now()}.unreadable`;
+        const stat = LocalFilesystem.prototype.stat;
+        const denied = spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (
+            this: LocalFilesystem,
+            filePath: string,
+        ) {
+            return filePath.includes(id)
+                ? Promise.reject(new Error('EACCES: permission denied'))
+                : stat.call(this, filePath);
+        });
+        try {
+            const indexed = tab.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id);
+            seedMaildirFile(user.id, MAILBOX_INBOX, id, makeEml('Behind a failing stat'));
+            await indexed;
+        } finally {
+            denied.mockRestore();
+            tab.stop();
+        }
+    });
+
     test('a delivery is parsed once, filed unread in cur/ with its row and announced', async () => {
         const user = await createTestUser(`mailonce-${Date.now()}@test.eigen.is`, 'testpassword123', 'Once');
         await initHome(user);
