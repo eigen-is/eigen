@@ -42,6 +42,7 @@ Mail gets a spam filter when you host your own mail: it files spam in Spam, lear
 - **Folders in Drive** — a folder that showed a wrong size shows the right one, and moving or copying into a folder of thousands goes faster. The update recounts every folder once
 - **Dragging between drives** — a folder in another drive, such as a team's, no longer lights up as a drop target. Use **Copy to…** instead
 - **Files on S3** — a file you replace while a backup is being restored keeps your new version, and a save made while the server shuts down for an update is kept
+- **Updates and busy accounts** — an update, or opening an account while something else reads its data, waits a moment instead of failing with "database is locked"
 - **Stickies on a phone** — a swipe scrolls the board. Press and hold a card or column title to drag it, or let go in place for the card's menu
 - **Password managers** — 1Password, LastPass and Bitwarden stay out of required name and title fields, such as a card's **Title**
 
