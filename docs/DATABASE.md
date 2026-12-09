@@ -97,9 +97,11 @@ A config with a `snapshot` key opts into file versioning. `snapshotIfDue` calls 
 
 The one exception is a file with no connection on it that is being thrown away or replaced: a working copy in `tmp/`. Its `-wal` and `-shm` go with it (`Mount.cleanupTemp`), because SQLite replays a leftover `-wal` into whatever main file next appears at that path. A download or a staged-copy recovery runs it before writing the fresh main file, and a download refuses to write while a `-wal` it could not remove is still there.
 
-## A database that holds the truth runs synchronous FULL
+## An open waits for a busy file
 
 Every open sets `busy_timeout=5000`, `journal_mode=WAL` and `foreign_keys=ON`, the timeout first. The journal pragma takes a lock even on a file already in WAL mode, and without the timeout it fails at once with "database is locked" instead of waiting: while another connection closes the file, since the last one takes it whole to remove its `-wal`, and on a file in DELETE mode, such as one a backup archive holds, while any other connection reads it.
+
+## A database that holds the truth runs synchronous FULL
 
 A database whose rows are the truth, rather than an index of something else, also sets `synchronous: 'FULL'` in its config, and `open` runs `PRAGMA synchronous = FULL` right after the WAL pragma. It is set per connection, never stored in the file.
 
