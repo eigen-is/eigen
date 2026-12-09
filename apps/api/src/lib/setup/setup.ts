@@ -2,7 +2,7 @@
 // and ends the setup state, once. Because a failed attempt can leave half a setup behind, it starts by clearing the
 // auth database, after a copy when it holds accounts. The setup route calls it after it has checked the setup link.
 
-import { writeFileSync } from 'node:fs';
+import { chmodSync } from 'node:fs';
 import type { S3Config } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { validateUsername } from '@workspace/lib/validation';
@@ -248,8 +248,10 @@ function resetAuthDatabase(): void {
     const [{ n: existingUsers }] = db.query<{ n: number }, []>('SELECT count(*) AS n FROM "user"').all();
     if (existingUsers > 0) {
         const backupPath = getServerDataPath(buildSetupCopyName(new Date()));
-        // Its password hashes and sessions are for the API's user alone, as in users3.db.
-        writeFileSync(backupPath, db.serialize(), { mode: 0o600 });
+        // VACUUM INTO writes a rollback-mode file, which opens alone, unlike a WAL connection's serialize. Its password
+        // hashes and sessions are for the API's user alone, as in users3.db.
+        db.run('VACUUM INTO ?', [backupPath]);
+        chmodSync(backupPath, 0o600);
         console.warn(
             `[setup] users3.db already held ${existingUsers} user(s); backed up to ${backupPath} before clearing`,
         );
