@@ -22,17 +22,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@work
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
+import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@workspace/ui/components/table';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
+import { useReturnedSsoError } from '@workspace/ui/hooks/use-returned-sso-error';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { useState } from 'react';
 
-export function AppPasswords({ email, ssoError }: { email: string; ssoError?: string }) {
+export function AppPasswords({ email }: { email: string }) {
+    const { error: ssoError } = useReturnedSsoError();
     const { data: passwords } = useAppPasswords();
     const createAppPassword = useCreateAppPassword();
     const deleteAppPassword = useDeleteAppPassword();
@@ -73,22 +74,22 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
             </CardHeader>
             <CardContent className="space-y-4">
                 {newKey && (
-                    <Notice>
-                        <p className="text-sm font-medium">
+                    <Alert className="space-y-2">
+                        <AlertDescription className="font-medium">
                             Copy this password now. You won't be able to see it again.
-                        </p>
+                        </AlertDescription>
                         <CopyInput value={newKey} successMessage="App password copied to clipboard" />
                         <Button variant="outline" size="sm" onClick={() => setNewKey(null)}>
                             Done
                         </Button>
-                    </Notice>
+                    </Alert>
                 )}
 
                 {mustConfirm && (
-                    <Notice>
-                        <p className="text-sm font-medium">
+                    <Alert className="space-y-2">
+                        <AlertDescription className="font-medium">
                             For your security, confirm with SSO, then generate the app password again.
-                        </p>
+                        </AlertDescription>
                         {failure && (
                             <Alert variant="destructive">
                                 <AlertDescription>{failure}</AlertDescription>
@@ -102,7 +103,7 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
                         >
                             Confirm with SSO
                         </Button>
-                    </Notice>
+                    </Alert>
                 )}
 
                 <FormShell className="flex items-start gap-2" onSubmit={() => run(handleCreate)}>
@@ -133,26 +134,27 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {passwords.map((pw) => (
-                                    <TableRow key={pw.id}>
-                                        <TableCell className="font-medium">{pw.name ?? 'Unnamed'}</TableCell>
-                                        <TableCell className="text-muted-foreground">
-                                            {formatDate(pw.createdAt)}
-                                        </TableCell>
-                                        <TableCell className="text-muted-foreground">
-                                            {pw.lastRequest ? formatDate(pw.lastRequest) : 'Never'}
-                                        </TableCell>
-                                        <TableCell>
-                                            <TooltipButton
-                                                icon={Trash2}
-                                                tooltipText="Delete"
-                                                onClick={() =>
-                                                    deleteDialog.openDialog({ id: pw.id, name: pw.name ?? 'Unnamed' })
-                                                }
-                                            />
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
+                                {passwords.map((pw) => {
+                                    const label = pw.name ?? 'Unnamed';
+                                    return (
+                                        <TableRow key={pw.id}>
+                                            <TableCell className="font-medium">{label}</TableCell>
+                                            <TableCell className="text-muted-foreground">
+                                                {formatDate(pw.createdAt)}
+                                            </TableCell>
+                                            <TableCell className="text-muted-foreground">
+                                                {pw.lastRequest ? formatDate(pw.lastRequest) : 'Never'}
+                                            </TableCell>
+                                            <TableCell>
+                                                <TooltipButton
+                                                    icon={Trash2}
+                                                    tooltipText="Delete"
+                                                    onClick={() => deleteDialog.openDialog({ id: pw.id, name: label })}
+                                                />
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
                             </TableBody>
                         </Table>
                     </>
@@ -179,8 +181,4 @@ export function AppPasswords({ email, ssoError }: { email: string; ssoError?: st
             )}
         </Card>
     );
-}
-
-function Notice({ children }: { children: ReactNode }) {
-    return <div className="rounded-md border bg-accent text-accent-foreground p-4 space-y-2">{children}</div>;
 }
