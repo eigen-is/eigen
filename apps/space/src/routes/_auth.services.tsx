@@ -12,7 +12,6 @@ import { teamOwnerId } from '@workspace/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
-import { useReturnedSsoError } from '@workspace/ui/hooks/use-returned-sso-error';
 import { Calendar, FolderTree, Mail, UsersRound } from 'lucide-react';
 import { AppPasswords } from '../components/space/app-passwords';
 
@@ -22,7 +21,6 @@ export const Route = createFileRoute('/_auth/services')({
 
 function ServicesComponent() {
     const { user } = Route.useRouteContext();
-    const { error } = useReturnedSsoError();
     const hasMailbox = useHasMailbox();
     const webdavBase = `${API_HOST}/webdav`;
     const { data: personalMounts } = useMounts(user.id);
@@ -53,11 +51,11 @@ function ServicesComponent() {
                     <CardContent className="space-y-3">
                         <CopyInput label="Server URL" value={`${DAV_HOST}/`} />
                         <CopyInput label="Server URL (Thunderbird)" value={`${DAV_HOST}/calendars/${user.id}/`} />
-                        {calendars?.map((cal) => (
+                        {calendars?.map((calendar) => (
                             <CopyInput
-                                key={cal.id}
-                                label={`Calendar — ${cal.name}`}
-                                value={`${DAV_HOST}/calendars/${user.id}/${encodeURIComponent(cal.id)}/`}
+                                key={calendar.id}
+                                label={`Calendar — ${calendar.name}`}
+                                value={`${DAV_HOST}/calendars/${user.id}/${encodeURIComponent(calendar.id)}/`}
                             />
                         ))}
                         <CopyInput label="Username" value={user.email} />
@@ -116,26 +114,26 @@ function ServicesComponent() {
                     </CardHeader>
                     <CardContent className="space-y-3">
                         <CopyInput label="Username" value={user.email} />
-                        {personalMounts?.map((m) => (
+                        {personalMounts?.map((mount) => (
                             <CopyInput
-                                key={m.id}
-                                label={`Personal — ${m.name}`}
-                                value={`${webdavBase}/${user.id}/${m.id}/`}
+                                key={mount.id}
+                                label={`Personal — ${mount.name}`}
+                                value={`${webdavBase}/${user.id}/${mount.id}/`}
                             />
                         ))}
                         {teams?.flatMap((team) =>
-                            team.mounts.map((m) => (
+                            team.mounts.map((mount) => (
                                 <CopyInput
-                                    key={`${team.id}-${m.id}`}
-                                    label={`${team.name} — ${m.name}`}
-                                    value={`${webdavBase}/${teamOwnerId(team.id)}/${m.id}/`}
+                                    key={`${team.id}-${mount.id}`}
+                                    label={`${team.name} — ${mount.name}`}
+                                    value={`${webdavBase}/${teamOwnerId(team.id)}/${mount.id}/`}
                                 />
                             )),
                         )}
                     </CardContent>
                 </Card>
 
-                <AppPasswords email={user.email} ssoError={error} />
+                <AppPasswords email={user.email} />
             </div>
         </SettingsPage>
     );

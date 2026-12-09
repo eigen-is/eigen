@@ -18,6 +18,8 @@ const ssoSignIn = { mutate: mock((_start: { email: string }) => {}), isPending: 
 let ssoStartAnswer: Error | null = null;
 // The options each render gave the SSO hook.
 const ssoOptions: ({ confirm: boolean } | undefined)[] = [];
+// The code a confirm with SSO came back to the page with.
+let returnedSsoError: string | undefined;
 const PASSWORDS = [{ id: 'k1', name: 'Thunderbird', createdAt: new Date('2026-11-01'), lastRequest: null }];
 const EMAIL = 'anouk@acme.example';
 afterEach(() => {
@@ -27,6 +29,7 @@ afterEach(() => {
     ssoSignIn.mutate.mockClear();
     ssoStartAnswer = null;
     ssoOptions.length = 0;
+    returnedSsoError = undefined;
 });
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
@@ -46,18 +49,27 @@ mock.module('@workspace/lib/auth', () => ({
         return { ...ssoSignIn, error, mutate, reset: () => setError(null) };
     },
 }));
+const realReturnedSsoError = { ...(await import('@workspace/ui/hooks/use-returned-sso-error')) };
+mock.module('@workspace/ui/hooks/use-returned-sso-error', () => ({
+    useReturnedSsoError: () => ({ error: returnedSsoError, clearError: () => {} }),
+}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
+    mock.module('@workspace/ui/hooks/use-returned-sso-error', () => realReturnedSsoError);
 });
 
 const { act, createElement, useState } = await import('react');
 const { authFailure } = await import('@workspace/lib/api-error');
 const { AppPasswords } = await import('../../../components/space/app-passwords');
 
-const renderCard = (ssoError?: string) => renderInDocument(createElement(AppPasswords, { email: EMAIL, ssoError }));
+const renderCard = (ssoError?: string) => {
+    returnedSsoError = ssoError;
+    return renderInDocument(createElement(AppPasswords, { email: EMAIL }));
+};
 const NOTICE = 'For your security, confirm with SSO, then generate the app password again.';
 const CONFIRM = 'Confirm with SSO';
-const alertText = () => document.querySelector('[role="alert"]')?.textContent;
+// The notice is an alert too, so the failure is the alert inside it.
+const alertText = () => document.querySelector('[role="alert"] [role="alert"]')?.textContent;
 const refuseAsStale = () =>
     createAppPassword.mutateAsync.mockImplementation(async () => {
         throw authFailure({ status: 403, message: 'Session is not fresh', code: 'SESSION_NOT_FRESH' }, '');
