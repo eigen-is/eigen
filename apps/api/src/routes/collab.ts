@@ -34,7 +34,6 @@ import { getDataEpoch } from '../lib/home/data-epoch';
 import { COLLAB_STATE_FORMAT, getCollabState } from '../lib/preview/preview-cache';
 import type { User } from '../lib/user';
 import { getSessionUser } from '../lib/user';
-import { setLoopLabel } from '../utils/loop-lag';
 import { betterAuth } from './auth';
 
 // Who a socket opened as, with the drive that checks them.
@@ -280,7 +279,6 @@ export const collabRouter = new Elysia({
 
             try {
                 const { mountId, pathId } = ws.data.params;
-                setLoopLabel(`collab ${pathId}`);
                 await collabDocument.handleMessage(ws.raw, message, () =>
                     access.drive.canWrite(mountId, pathId, access.user),
                 );

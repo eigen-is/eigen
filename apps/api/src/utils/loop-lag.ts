@@ -1,6 +1,6 @@
 // Watches the API's event loop for blocks. A timer that should fire every 20 ms logs how late it fired, when that is
-// over 50 ms, with the label of the last request or collab frame that started, so a blocked loop can be told apart
-// from a slow await. The server starts it once at boot; the request hooks and the collab socket set the label.
+// over 50 ms, with the label of the last work that started, such as a request, a collab frame or a fold, so a blocked
+// loop can be told apart from a slow await. The server starts it once at boot; that work sets the label as it starts.
 
 const TICK_MS = 20;
 const LAG_THRESHOLD_MS = 50;

@@ -15,6 +15,7 @@ import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import { setLoopLabel } from '../../utils/loop-lag';
 import { timeSync } from '../../utils/timing';
 import { COMMENT_INDEX_DB_CONFIG } from '../chat/comment-db-config';
 import { ApiError } from '../core/errors';
@@ -217,6 +218,7 @@ export class CollabDocument {
         canWrite: () => Promise<boolean>,
     ): Promise<void> {
         if (this.closed) return;
+        setLoopLabel(`collab ${this.path.id}`);
         const decoder = decoding.createDecoder(message);
         const messageType = decoding.readVarUint(decoder);
 
@@ -231,8 +233,9 @@ export class CollabDocument {
                 );
                 sendFrame(conn, answer);
             } else if (syncType === syncProtocol.messageYjsSyncStep2 || syncType === syncProtocol.messageYjsUpdate) {
-                // A close during the check destroyed the Y.Doc.
+                // A close during the check destroyed the Y.Doc, and another frame's work ran meanwhile.
                 if (!(await canWrite()) || this.closed) return;
+                setLoopLabel(`collab ${this.path.id}`);
                 syncProtocol.readUpdate(decoder, this.doc, conn);
             } else {
                 console.warn(`Unknown sync message type: ${syncType}`);

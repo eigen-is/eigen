@@ -6,6 +6,7 @@
 import { desc, lt, lte } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import * as Y from 'yjs';
+import { setLoopLabel } from '../../utils/loop-lag';
 import { timeSync } from '../../utils/timing';
 import type { ManagedDatabase } from '../core';
 import { compressBlob, compressBlobAsync } from './blob-codec';
@@ -82,6 +83,7 @@ export class DbProvider {
     }
 
     private async fold(): Promise<void> {
+        setLoopLabel(`fold ${this.label}`);
         try {
             const fold = timeSync(`fold encode ${this.label}`, () => this.capture());
             if (!fold) return;
