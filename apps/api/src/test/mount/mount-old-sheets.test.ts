@@ -115,7 +115,7 @@ describe('the sheets from before 0.5.0', () => {
                 const second = await openMount(baseDir, config(), storage);
                 await second.mount.backgroundDone();
 
-                expect(schemaVersionAt(metadataPath(baseDir, config()))).toBe(15);
+                expect(schemaVersionAt(metadataPath(baseDir, config()))).toBe(14);
                 expect((await pathIds(second.mount)).sort()).toEqual([...seeded.kept].sort());
                 for (const key of seeded.goneKeys) expect(await second.mount.storage.exists(key)).toBe(false);
                 for (const key of seeded.keptKeys) expect(await second.mount.storage.exists(key)).toBe(true);

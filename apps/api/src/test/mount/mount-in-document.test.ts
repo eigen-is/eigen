@@ -203,10 +203,10 @@ describe('the paths inside a document', () => {
     });
 });
 
-describe('a drive at v14', () => {
+describe('a drive at v13', () => {
     test('marks every path below a document when it opens, at every depth, trashed ones too', async () => {
-        const filePath = join(DIR, 'v14', 'metadata.db');
-        writeDatabaseAt(MOUNT_DB_CONFIG, 14, filePath, (db) => {
+        const filePath = join(DIR, 'v13', 'metadata.db');
+        writeDatabaseAt(MOUNT_DB_CONFIG, 13, filePath, (db) => {
             const add = db.prepare(
                 `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, trashedAt, trashedFrom) VALUES (?, ?, ?, ?, 'o', ?, ?, ?)`,
             );
@@ -238,7 +238,7 @@ describe('a drive at v14', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(14);
         const inside = readRows<{ id: string }>(filePath, `SELECT id FROM paths WHERE inDocument = 1 ORDER BY id`);
         expect(inside.map((row) => row.id)).toEqual(
             sorted([

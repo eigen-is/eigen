@@ -60,7 +60,7 @@ describe('the folder sizes an older build cached', () => {
 
         const second = await openMount();
         try {
-            expect(schemaVersionAt(metadataPath)).toBe(15);
+            expect(schemaVersionAt(metadataPath)).toBe(14);
             expect(readRows(metadataPath, `SELECT size FROM paths WHERE type != 'file'`)).toEqual([
                 { size: null },
                 { size: null },

@@ -52,7 +52,7 @@ describe('the dirty rows of the content reindex', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(15);
+        expect(schemaVersionAt(filePath)).toBe(14);
         expect(readRows(filePath, `SELECT name FROM sqlite_master WHERE name = '${INDEX}'`)).toEqual([{ name: INDEX }]);
         expect(readRows(filePath, `SELECT id, contentDirty FROM paths ORDER BY id`)).toEqual([
             { id: 'notes', contentDirty: 1 },

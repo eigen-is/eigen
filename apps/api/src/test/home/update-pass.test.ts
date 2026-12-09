@@ -161,7 +161,7 @@ describe('the update pass on a data root from before 0.5.0', () => {
     });
 
     test('a share entry names a member by id, keeps an outside address and a team, and loses a leftover', () => {
-        expect(schemaVersionAt(anna)).toBe(15);
+        expect(schemaVersionAt(anna)).toBe(14);
         expect(sharesIn(anna)).toEqual({
             'to-member': [BEN.id],
             'to-outside-member': [FREELANCER.id],
