@@ -16,12 +16,10 @@ import { readMailTotalSize } from '../mail/maildir-store';
 import { createDefaultMountConfig, createMountConfig, DEFAULT_MOUNT_ID, readMountTotalSize } from '../mount/helpers';
 import { getMemberships } from '../user';
 import { openHome } from './get-home';
-import { GuestHome } from './guest-home';
 import type { Home, HomeSettings } from './home';
 
-// A guest's drive holds only what others shared with them, so a guest counts no storage.
 export async function sizeHome(home: Home, teamIds: readonly string[]): Promise<HomeSizeResponse> {
-    if (home instanceof GuestHome || !home.hasDrive) return homeSize();
+    if (!home.countsStorage) return homeSize();
     return userHomeSize(home.homeDir, home.settings.get(), await home.dataSize(), teamIds);
 }
 

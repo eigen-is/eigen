@@ -17,4 +17,8 @@ export class GuestHome extends Home {
         this._drive = new Drive(this);
         this._notifications = new NotificationCenter(this);
     }
+
+    public override get countsStorage(): boolean {
+        return false;
+    }
 }

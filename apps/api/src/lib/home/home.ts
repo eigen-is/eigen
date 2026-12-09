@@ -89,7 +89,8 @@ export abstract class Home {
         return this._notifications;
     }
 
-    public get hasDrive(): boolean {
+    // A home counts storage when it has a drive. A guest's drive holds only what others shared with them, so it counts none.
+    public get countsStorage(): boolean {
         return !!this._drive;
     }
 
