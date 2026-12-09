@@ -5,6 +5,8 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
+import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
+import { docUpdates } from '../../lib/collab/schema';
 import { getHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, driveGet, drivePost, getTestContext } from '../setup';
@@ -21,12 +23,13 @@ type SpyConn = ServerWebSocket<undefined> & {
     sent: unknown[];
 };
 
-function makeSpyConn(): SpyConn {
+function makeSpyConn(onSend?: () => void): SpyConn {
     const conn = {
         readyState: 1, // OPEN
         closedWith: null as { code?: number; reason?: string } | null,
         sent: [] as unknown[],
         send(data: unknown) {
+            onSend?.();
             conn.sent.push(data);
         },
         close(code?: number, reason?: string) {
@@ -161,24 +164,46 @@ describe('Collab', () => {
 
     // The HTTP→WS upgrade does not complete under app.handle(), so the WebSocket integration tests
     // below skip their bodies (status !== 101). Test the write-permission guard at its real seam
-    // instead: CollabDocument.handleMessage drops sync writes (sub-types 1/2) when canWrite is false.
+    // instead: CollabDocument.handleMessage asks for write only for a frame that writes, and drops it without.
     describe('handleMessage write enforcement', () => {
-        test('a read-only connection cannot mutate the document; a writable one can', async () => {
+        test("only a step 2 or an update asks for write, and a reader's is dropped", async () => {
             const home = await getHome(ctx.alice.user.id);
             const collab = await home.drive.getCollabDocument(aliceMountId, docId);
-            const conn = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab.handleMessage>[0];
+            const conn = makeSpyConn();
+            collab.subscribe(home.user, conn);
+            let asked = 0;
+            const reader = async () => {
+                asked++;
+                return false;
+            };
+            const writer = async () => {
+                asked++;
+                return true;
+            };
+            try {
+                const remoteDoc = new Y.Doc();
+                const remoteAwareness = new awarenessProtocol.Awareness(remoteDoc);
+                remoteAwareness.setLocalState({ user: { name: 'write-check', userId: home.user.id } });
+                await collab.handleMessage(conn, awarenessMessage(remoteAwareness, remoteDoc.clientID), writer);
+                const step1 = encoding.createEncoder();
+                encoding.writeVarUint(step1, 0); // MESSAGE_SYNC
+                syncProtocol.writeSyncStep1(step1, remoteDoc);
+                await collab.handleMessage(conn, encoding.toUint8Array(step1), writer);
+                remoteAwareness.destroy();
+                expect(asked).toBe(0);
 
-            const edit = new Y.Doc();
-            edit.getMap('write-test').set('k', 'v');
-            const message = syncUpdateMessage(edit);
+                const edit = new Y.Doc();
+                edit.getMap('write-test').set('k', 'v');
+                const message = syncUpdateMessage(edit);
+                await collab.handleMessage(conn, message, reader);
+                expect(collab.doc.getMap('write-test').get('k')).toBeUndefined();
 
-            // canWrite=false: the update must be dropped.
-            collab.handleMessage(conn, message, false);
-            expect(collab.doc.getMap('write-test').get('k')).toBeUndefined();
-
-            // canWrite=true: the identical update now applies.
-            collab.handleMessage(conn, message, true);
-            expect(collab.doc.getMap('write-test').get('k')).toBe('v');
+                await collab.handleMessage(conn, message, writer);
+                expect(collab.doc.getMap('write-test').get('k')).toBe('v');
+                expect(asked).toBe(2);
+            } finally {
+                collab.unsubscribe(conn);
+            }
         });
 
         test('closing a document while it reopens yields a fresh, usable instance', async () => {
@@ -197,7 +222,7 @@ describe('Collab', () => {
             const conn = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab2.handleMessage>[0];
             const edit = new Y.Doc();
             edit.getMap('reopen-test').set('k', 'v');
-            collab2.handleMessage(conn, syncUpdateMessage(edit), true);
+            await collab2.handleMessage(conn, syncUpdateMessage(edit), async () => true);
             expect(collab2.doc.getMap('reopen-test').get('k')).toBe('v');
         });
     });
@@ -223,13 +248,35 @@ describe('Collab', () => {
 
                 const edit = new Y.Doc();
                 edit.getMap('fanout-conn').set('k', 'v');
-                collab.handleMessage(originConn, syncUpdateMessage(edit), true);
+                await collab.handleMessage(originConn, syncUpdateMessage(edit), async () => true);
                 expect(collab.doc.getMap('fanout-conn').get('k')).toBe('v');
                 expect(originConn.sent.length).toBe(originBase + 1);
                 expect(otherConn.sent.length).toBe(otherBase + 2);
             } finally {
                 collab.unsubscribe(originConn);
                 collab.unsubscribe(otherConn);
+            }
+        });
+
+        test('a peer gets an update before it is stored', async () => {
+            const home = await getHome(ctx.alice.user.id);
+            const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+            const dataDb = await home.drive.holdDatabase(aliceMountId, COLLAB_DB_CONFIG, collab.dataDbPathId);
+            const storedRows = () => dataDb.db.db.select().from(docUpdates).all().length;
+            const storedAtSend: number[] = [];
+            const peer = makeSpyConn(() => storedAtSend.push(storedRows()));
+            collab.subscribe(home.user, peer);
+            try {
+                const before = storedRows();
+                storedAtSend.length = 0;
+                collab.doc.getMap('broadcast-first').set('k', 'v');
+                expect({ storedAtSend, storedAfter: storedRows() }).toEqual({
+                    storedAtSend: [before],
+                    storedAfter: before + 1,
+                });
+            } finally {
+                collab.unsubscribe(peer);
+                dataDb.release();
             }
         });
 
@@ -249,7 +296,11 @@ describe('Collab', () => {
 
                 const originBase = originConn.sent.length;
                 const otherBase = otherConn.sent.length;
-                collab.handleMessage(originConn, awarenessMessage(remoteAwareness, remoteDoc.clientID), true);
+                await collab.handleMessage(
+                    originConn,
+                    awarenessMessage(remoteAwareness, remoteDoc.clientID),
+                    async () => true,
+                );
 
                 expect(originConn.sent.length).toBe(originBase);
                 expect(otherConn.sent.length).toBe(otherBase + 1);

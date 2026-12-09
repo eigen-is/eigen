@@ -92,12 +92,14 @@ export class CollabDocument {
         // so it is made here, once the open can no longer fail.
         this.awareness = new awarenessProtocol.Awareness(doc);
 
+        // The one 'update' handler, so the peers get an edit before data.db stores it.
         this.doc.on('update', (update: Uint8Array, origin: unknown) => {
             const conn = isConnection(origin) ? origin : null;
             this.broadcastMessage(
                 conn,
                 encodeFrame(MESSAGE_SYNC, (encoder) => syncProtocol.writeUpdate(encoder, update)),
             );
+            this.provider.storeUpdate(update);
             const user = conn && this.connections.get(conn);
             if (user) this.recordEditThrottled(user);
             if (origin !== COMPACTION_ORIGIN) this.throttledTouchUpdatedAt();
@@ -208,7 +210,12 @@ export class CollabDocument {
         if (this.connections.size === 0) this.scheduleClose();
     }
 
-    public handleMessage(conn: ServerWebSocket<unknown>, message: Uint8Array, canWrite: boolean): void {
+    // Only a frame that writes asks canWrite, so awareness and the handshake cost no access check.
+    public async handleMessage(
+        conn: ServerWebSocket<unknown>,
+        message: Uint8Array,
+        canWrite: () => Promise<boolean>,
+    ): Promise<void> {
         if (this.closed) return;
         const decoder = decoding.createDecoder(message);
         const messageType = decoding.readVarUint(decoder);
@@ -224,7 +231,7 @@ export class CollabDocument {
                 );
                 sendFrame(conn, answer);
             } else if (syncType === syncProtocol.messageYjsSyncStep2 || syncType === syncProtocol.messageYjsUpdate) {
-                if (canWrite) syncProtocol.readUpdate(decoder, this.doc, conn);
+                if (await canWrite()) syncProtocol.readUpdate(decoder, this.doc, conn);
             } else {
                 console.warn(`Unknown sync message type: ${syncType}`);
             }

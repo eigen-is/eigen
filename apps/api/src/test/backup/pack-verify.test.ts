@@ -199,12 +199,12 @@ describe('Backup pack and verify', () => {
         const paragraph = new Y.XmlElement('paragraph');
         paragraph.insert(0, [new Y.XmlText(DOC_PROBE)]);
         docEdit.getXmlFragment('default').insert(0, [paragraph]);
-        docCollab.handleMessage(conn, syncUpdateMessage(docEdit), true);
+        await docCollab.handleMessage(conn, syncUpdateMessage(docEdit), async () => true);
 
         const sheetCollab = await home.drive.getCollabDocument(mountId, sheet.id);
         const sheetEdit = new Y.Doc();
         sheetEdit.getMap('state').set('probe', DOC_PROBE);
-        sheetCollab.handleMessage(conn, syncUpdateMessage(sheetEdit), true);
+        await sheetCollab.handleMessage(conn, syncUpdateMessage(sheetEdit), async () => true);
 
         // Content in a root the type registry does not declare — an older app version's document, or
         // a fixture like this one. Stage 3 must read it as a document, not as an empty one.
@@ -214,7 +214,7 @@ describe('Backup pack and verify', () => {
         const otherCollab = await home.drive.getCollabDocument(mountId, other.id);
         const otherEdit = new Y.Doc();
         otherEdit.getText('not-a-declared-root').insert(0, DOC_PROBE);
-        otherCollab.handleMessage(conn, syncUpdateMessage(otherEdit), true);
+        await otherCollab.handleMessage(conn, syncUpdateMessage(otherEdit), async () => true);
 
         // A path past tar's 100-byte name field, so packing has to write a pax header for it.
         await driveUpload(

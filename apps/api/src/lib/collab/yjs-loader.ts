@@ -83,16 +83,18 @@ export function readYjsStateVersion(managedDb: ManagedDatabase<typeof schema>): 
 // caller's decision.
 export function materializeYjsState(
     payload: YjsStatePayload,
-    doc?: Y.Doc,
+    doc: Y.Doc = new Y.Doc(),
     label?: string,
-): { doc: Y.Doc; updatesApplied: number; bytesApplied: number; blobsSkipped: number } {
-    if (!doc) doc = new Y.Doc();
+): { doc: Y.Doc; snapshotRawBytes: number; updatesApplied: number; bytesApplied: number; blobsSkipped: number } {
+    let snapshotRawBytes = 0;
     let bytesApplied = 0;
     let blobsSkipped = 0;
 
     if (payload.snapshot) {
         try {
-            Y.applyUpdate(doc, decompressBlob(new Uint8Array(payload.snapshot.data)));
+            const data = decompressBlob(new Uint8Array(payload.snapshot.data));
+            Y.applyUpdate(doc, data);
+            snapshotRawBytes = data.byteLength;
         } catch (error) {
             if (isOutOfMemory(error)) throw error;
             blobsSkipped++;
@@ -112,14 +114,14 @@ export function materializeYjsState(
         }
     }
 
-    return { doc, updatesApplied: payload.updates.length, bytesApplied, blobsSkipped };
+    return { doc, snapshotRawBytes, updatesApplied: payload.updates.length, bytesApplied, blobsSkipped };
 }
 
 export function loadYjsState(
     managedDb: ManagedDatabase<typeof schema>,
     doc?: Y.Doc,
     label?: string,
-): { doc: Y.Doc; updatesApplied: number; bytesApplied: number } {
+): { doc: Y.Doc; snapshotRawBytes: number; updatesApplied: number; bytesApplied: number } {
     const payload = readYjsStatePayload(managedDb);
     return timeSync(`materializeYjsState ${label ?? ''}`, () => materializeYjsState(payload, doc, label));
 }
