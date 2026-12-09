@@ -62,7 +62,7 @@ The organization's invitation routes are in `disabledPaths`, since an invitation
 
 A team serves two purposes: an ACL group (share with `team_{id}` instead of emails) and the owner of shared drives. A team member row has no role, so every member is equal. Adding a member runs `reconcileShares` for the team, which delivers the shares already made to it.
 
-Team routes (`apps/api/src/routes/team.ts`) use two guards from `apps/api/src/lib/auth/access.ts`. `requireTeamAccess` lets an org admin or owner in without membership and otherwise demands membership of that team; members may read the team's members and settings. `requireTeamAdmin` demands org admin or owner, so only they read the team's mounts, which carry the S3 secret, and change team settings, mounts, calendar and avatar.
+Team routes (`apps/api/src/routes/team.ts`) use two guards from `apps/api/src/lib/auth/access.ts`. `requireTeamAccess` lets an org admin or owner in without membership and otherwise demands membership of that team; members may read the team's members and settings. The settings file also holds the mounts, so the settings route answers with the fields a member may read, named one by one, and a field added to the file stays private until it is named there. `requireTeamAdmin` demands org admin or owner, so only they read the team's mounts, which carry the S3 secret, and change team settings, mounts, calendar and avatar.
 
 ## Every team route takes the prefixed team id
 

@@ -12,6 +12,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
+### Security
+
+- **Team mounts** — only team admins can read a team mount's S3 secret. The fix in 0.3.3 missed the team's settings, where every member could still read it
+
 ## [0.5.1] - 2026-12-09
 
 Mail gets a spam filter when you host your own mail: it files spam in Spam, learns from **Not spam** and **Report spam**, and empties Spam after 30 days. Members can sign in with your organization's login system, such as authentik or Keycloak, through single sign-on that the owner sets up in Admin. Selecting thousands of messages, contacts or files and archiving, moving or deleting them works in one go. This release fixes several security issues, so update soon. The update downloads about 0.4 GB more for the spam filter, also when you don't host mail.

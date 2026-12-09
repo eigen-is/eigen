@@ -25,6 +25,11 @@ function teamId(ownerId: string): string {
     return parsed.id;
 }
 
+// The settings a member may read, named one by one: the file also holds the mounts and their storage secret.
+function membersView({ calendar, memberOverrides, notifyMembers }: TeamSettings): TeamSettings {
+    return { calendar, memberOverrides, notifyMembers };
+}
+
 export const teamRouter = new Elysia({ name: 'team' })
     .use(betterAuth)
 
@@ -48,7 +53,7 @@ export const teamRouter = new Elysia({ name: 'team' })
         async ({ params, user }): Promise<TeamSettings> => {
             await requireTeamAccess(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
-            return home.settings.get();
+            return membersView(home.settings.get());
         },
         { auth: true },
     )
@@ -60,7 +65,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             const home = await getTeamHome(params.ownerId);
             const { memberOverrides, ...rest } = body;
             // Only a body that names memberOverrides replaces them: the merge copies an undefined through.
-            return await home.settings.set({
+            const saved = await home.settings.set({
                 ...rest,
                 ...(memberOverrides && {
                     memberOverrides: {
@@ -69,6 +74,7 @@ export const teamRouter = new Elysia({ name: 'team' })
                     },
                 }),
             });
+            return membersView(saved);
         },
         {
             body: t.Object({

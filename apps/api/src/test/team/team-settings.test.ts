@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { TeamSettings } from '@workspace/lib/types/settings';
 import { getServerConfig } from '../../lib/config/server-config';
+import { getTeamHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, getTestContext } from '../setup';
 
@@ -51,6 +52,23 @@ describe('Team settings', () => {
             await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`),
         );
         expect(settings.memberOverrides).toEqual(overrides);
+    });
+
+    test('a member reads them without the mounts and their storage secret', async () => {
+        const home = await getTeamHome(ownerId);
+        const s3Config = {
+            endpoint: 'https://s3.test',
+            bucket: 'b',
+            prefix: '',
+            accessKeyId: 'id',
+            secretAccessKey: 'secret',
+        };
+        await home.settings.set({ mounts: { leak: { storageType: 's3', enabled: false, s3Config } } });
+        const read = await authedRequest(ctx.bob.user.sessionToken, `/team/${ownerId}/settings`);
+        expect(await read.text()).not.toContain('secret');
+        const saved = await putSettings(ctx.alice.user.sessionToken, { notifyMembers: true });
+        expect(await saved.text()).not.toContain('secret');
+        await home.settings.set({ mounts: { leak: undefined } });
     });
 
     test('a member who is not an org admin cannot change them', async () => {
