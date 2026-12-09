@@ -1,10 +1,10 @@
-import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import { DRIVE_MIME_CHAT, EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
 import { sql } from 'drizzle-orm';
+import { SQLiteBunSession } from 'drizzle-orm/bun-sqlite';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase, openLocalDatabase } from '../../lib/core';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
@@ -161,11 +161,11 @@ describe('the paths inside a document', () => {
     });
 
     test('a list of one type reads a range of the index on the type', async () => {
-        const spy = spyOn(Database.prototype, 'prepare');
+        const spy = spyOn(SQLiteBunSession.prototype, 'prepareQuery');
         let seen: string[];
         try {
             await mount.getPathsByMimeType(PDF);
-            seen = spy.mock.calls.map(([query]) => query);
+            seen = spy.mock.calls.map(([query]) => query.sql);
         } finally {
             spy.mockRestore();
         }
@@ -293,5 +293,25 @@ describe('a drive at v13', () => {
             ]),
         );
         expect(readRows(filePath, `SELECT COUNT(*) AS n FROM paths`)).toEqual([{ n: 18 }]);
+    });
+
+    test('lowercases a type an older upload kept in its own case, so the lists of one type find it', async () => {
+        const filePath = join(DIR, 'v13-case', 'metadata.db');
+        writeDatabaseAt(MOUNT_DB_CONFIG, 13, filePath, (db) => {
+            const add = db.prepare(
+                `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType) VALUES (?, ?, ?, ?, 'o', ?)`,
+            );
+            add.run('root', 'root', 'folder', null, 'folder');
+            add.run('photo', 'photo', 'file', 'root', 'Image/PNG');
+            add.run('report', 'report', 'file', 'root', PDF);
+            add.finalize();
+        });
+
+        await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
+
+        expect(readRows(filePath, `SELECT id, mimeType FROM paths WHERE id != 'root' ORDER BY id`)).toEqual([
+            { id: 'photo', mimeType: 'image/png' },
+            { id: 'report', mimeType: PDF },
+        ]);
     });
 });

@@ -438,6 +438,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                         SELECT part.id FROM paths part JOIN parts ON part.trashedFrom = parts.id
                     )
                     UPDATE paths SET inDocument = 1 WHERE id IN (SELECT id FROM parts);
+                    -- An upload before 0.4.5 kept its client's case, and the lists of one type compare bytes.
+                    UPDATE paths SET mimeType = lower(mimeType) WHERE mimeType != lower(mimeType);
                 `),
             },
         ],
