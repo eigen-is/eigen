@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { makeCalendar } from './calendar';
 import { chaos, pendingUploads, waitHealthy } from './chaos';
+import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
 import type { Client, Domain, Problem, Run, Stack, User } from './lib';
 import { hex, ipOf, knob, makeClient, readKnobs, readStack, record, rng, say, sh, signIn, tools } from './lib';
@@ -17,7 +18,7 @@ import type { Preflight } from './summary';
 import { report } from './summary';
 import { sweep } from './sweep';
 
-const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail, makeCalendar];
+const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail, makeCalendar, makeDocuments];
 const BURST = 1001;
 const SAVE_EVERY_MS = 30_000;
 

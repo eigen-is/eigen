@@ -69,6 +69,20 @@ test('a final-check problem and a leak fail the run by name', () => {
     expect(verdict(logs).reasons).toEqual(['final check: 2 drive rows vs bytes', 'final check: 1 LEAK']);
 });
 
+test('a lost document marker or chat message fails the run, an uncertain one is counted', () => {
+    const logs = clean();
+    logs.final = {
+        problems: [
+            { what: 'LOST_EDIT', detail: 'team sheets stored state: dm0x1 by u0 acknowledged, missing' },
+            { what: 'uncertain', detail: 'team sheets dm1x2' },
+            { what: 'uncertain', detail: 'chat cm1x3' },
+        ],
+    };
+    const v = verdict(logs);
+    expect(v.reasons).toEqual(['final check: 1 LOST_EDIT']);
+    expect(v.tolerated).toEqual({ uncertain: 2 });
+});
+
 test('a 429 to a user, a missing final check, a missing preflight 429 and an interrupt fail the run', () => {
     const logs = clean();
     logs.requests429 = 3;

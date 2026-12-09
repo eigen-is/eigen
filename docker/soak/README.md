@@ -17,9 +17,9 @@ It exits 0 only when `summary.txt` opens with `PASS`.
 
 ## Every user keeps beliefs, and the final check compares them with the server
 
-Each user runs one loop: it picks a domain by its `W_<NAME>` weight, then an operation, and records what it believes the server now holds. Drive believes each item's parent, name, hash and state (live, trashed, gone); Mail believes each marker's folder and flags; Calendar believes each event's title, etag and guests, and what each guest's linked copy should show. An answer it can't trust, such as one during chaos, marks its targets uncertain: they may be either way at the end, and the summary counts them as tolerated. So does `RELAY_LOST`: an invitation, or its removal, sent inside a restart or kill window that never reached its guest, since the home relay keeps no queue.
+Each user runs one loop: it picks a domain by its `W_<NAME>` weight, then an operation, and records what it believes the server now holds. Drive believes each item's parent, name, hash and state (live, trashed, gone); Mail believes each marker's folder and flags; Calendar believes each event's title, etag and guests, and what each guest's linked copy should show. Documents believes each marker it wrote into a document of every collab type, on the team's S3 drive and in shares, acknowledged once a sync step 2 from the server holds it. An answer it can't trust, such as one during chaos, marks its targets uncertain: they may be either way at the end, and the summary counts them as tolerated. So does `RELAY_LOST`: an invitation, or its removal, sent inside a restart or kill window that never reached its guest, since the home relay keeps no queue.
 
-At the end the soak restarts eigen-api gracefully, so every read comes from disk, waits for the upload queues, mail and the search index, and runs each domain's final check. Drive's runs `drive-check.ts` inside the container on a copy of each `metadata.db`, so nothing outside eigen-api opens a live SQLite file. Then the outsider, a member who shares nothing, tries every canary: a file, folder, mail or calendar holding a token no other item has. Any answer with content is a LEAK.
+At the end the soak restarts eigen-api gracefully, so every read comes from disk, waits for the upload queues, mail and the search index, and runs each domain's final check. Drive's runs `drive-check.ts` inside the container on a copy of each `metadata.db`, so nothing outside eigen-api opens a live SQLite file. Documents reads each document through a fresh collab tab, its stored state, the owner's search and, for a workbook, its snapshot once the server folded its log. An acknowledged marker missing from any of them is a `LOST_EDIT`. Then the outsider, a member who shares nothing, tries every canary: a file, folder, mail, calendar or document holding a token no other item has. Any answer with content is a LEAK.
 
 ## Chaos opens windows, and only some failures are forgiven inside them
 
@@ -32,7 +32,7 @@ Outside a window, or of another status, an answer is a FAIL: `FAIL_STATUS` for a
 
 ## Knobs
 
-All are environment variables: `REF=HEAD`, `DURATION_MIN=120`, `USERS=20`, `SEED=1`, `THINK_MS=400`, `USER_RATE=600` (requests a minute per user), `MAX_BULK=50`, `W_DRIVE=45`, `W_MAIL=25`, `W_CALENDAR=15`, `CHAOS_EVERY_S=600`, `CHAOS_PAUSE_S=60`, `CHAOS_GRACE_S=180`, `API_CHAOS_EVERY_S=1800`, `DRAIN_MAX_S=300`, `MAIL_SETTLE_S=180`, `FINAL_DRAIN_S=300`, `SEARCH_SETTLE_S=180`, `KEEP=0`, `SOAK_LOGS=/tmp/eigen-soak`. The same `SEED` replays the same choices, though the server's timing still differs.
+All are environment variables: `REF=HEAD`, `DURATION_MIN=120`, `USERS=20`, `SEED=1`, `THINK_MS=400`, `USER_RATE=600` (requests a minute per user), `MAX_BULK=50`, `W_DRIVE=45`, `W_MAIL=25`, `W_CALENDAR=15`, `W_DOCUMENTS=15`, `CHAOS_EVERY_S=600`, `CHAOS_PAUSE_S=60`, `CHAOS_GRACE_S=180`, `API_CHAOS_EVERY_S=1800`, `DRAIN_MAX_S=300`, `MAIL_SETTLE_S=180`, `FINAL_DRAIN_S=300`, `SEARCH_SETTLE_S=180`, `KEEP=0`, `SOAK_LOGS=/tmp/eigen-soak`. The same `SEED` replays the same choices, though the server's timing still differs.
 
 ## The run folder
 
@@ -45,9 +45,9 @@ Each run writes `$SOAK_LOGS/<date>-<time>/`, outside the checkout:
 | `ops-w<i>.jsonl`, `req-<name>.jsonl` | every operation with its class, every request with its status and time |
 | `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | each chaos act and window, `/health` every 50 ms, memory every 30 s |
 | `preflight.json`, `final-check.json` | the preflight and every problem the final check found |
-| `drive.json`, `mail.json`, `users.json` | the beliefs and the accounts, which `final` reads again |
+| `drive.json`, `mail.json`, `calendar.json`, `documents.json`, `users.json` | the beliefs and the accounts, which `final` reads again |
 | `api.log`, `postfix.log`, `dovecot.log`, `build-info.txt` | the containers' logs and the ref that ran |
 
 ## Files
 
-`soak.sh` installs and removes; `run.ts` runs; `lib.ts` holds the clients, classes and windows; `drive.ts`, `mail.ts` and `calendar.ts` the domains; `drive-check.ts` runs inside eigen-api; `chaos.ts`, `health.ts` and `sweep.ts` the chaos, the probe and the outsider; `summary.ts` the verdict. Tests in `test/` run with `bun test` here and in `bun run check`.
+`soak.sh` installs and removes; `run.ts` runs; `lib.ts` holds the clients, classes and windows; `drive.ts`, `mail.ts`, `calendar.ts` and `documents.ts` the domains, `collab.ts` the collab tab Documents writes through; `drive-check.ts` runs inside eigen-api; `chaos.ts`, `health.ts` and `sweep.ts` the chaos, the probe and the outsider; `summary.ts` the verdict. Tests in `test/` run with `bun test` here and in `bun run check`.

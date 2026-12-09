@@ -9,7 +9,19 @@ import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { CheckInput, MountReport } from './drive-check';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { authPost, canaryToken, inContainer, judge, neighbours, record, said, say, settleBulk, sha256 } from './lib';
+import {
+    authPost,
+    canaryToken,
+    inContainer,
+    judge,
+    neighbours,
+    record,
+    said,
+    say,
+    settleBulk,
+    sha256,
+    TEAM_MOUNT,
+} from './lib';
 
 type ItemState = 'live' | 'trashed' | 'gone';
 
@@ -414,7 +426,7 @@ export function makeDrive(run: Run): Domain {
             'add the S3 team mount',
             admin.api
                 .team({ ownerId: teamOwner })
-                .mount.post({ name: 'Soak S3', storageType: 's3', maxSizeMB: 100_000, s3Config: run.stack.s3 }),
+                .mount.post({ name: TEAM_MOUNT, storageType: 's3', maxSizeMB: 100_000, s3Config: run.stack.s3 }),
         );
         state = { ...state, teamId: team.id, teamMount: mount.id };
         const teamRoot = await must(

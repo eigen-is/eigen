@@ -365,6 +365,18 @@ export function canaryToken(user: User): string {
     return `cnry${hex(user.tools.bytes(8))}`;
 }
 
+// The name of the team's S3 drive the Drive seed adds, which other domains find among the user's teams.
+export const TEAM_MOUNT = 'Soak S3';
+
+export async function teamDrive(user: User): Promise<{ ownerId: string; mountId: string; rootId: string }> {
+    const teams = await user.api.home({ ownerId: user.id })['my-teams'].get();
+    for (const team of teams.data ?? []) {
+        const mount = team.mounts.find((m) => m.name === TEAM_MOUNT);
+        if (mount) return { ownerId: `team_${team.id}`, mountId: mount.id, rootId: mount.rootPathId };
+    }
+    throw new Error(`u${user.i} finds no ${TEAM_MOUNT} drive: ${teams.status} ${await said(teams)}`);
+}
+
 export type Domain = {
     name: string;
     // The default of its W_<NAME> knob: how often a user's loop picks this domain.
