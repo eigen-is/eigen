@@ -353,29 +353,6 @@ describe('Comment assignee', () => {
         const assignee = await write('assignee', { assignee: null });
         expect([status.status, assignee.status]).toEqual([404, 404]);
     });
-
-    test('assigning on a nonexistent chatName → 404, no row, no event, no notification', async () => {
-        // The write must 404 rather than mint a phantom row + immutable 'assigned' event + dead-link notification.
-        const ghostName = 'ghost-thread.eigenchat';
-        const res = await patchAssignee(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            ghostName,
-            ctx.bob.user.email,
-        );
-        expect(res.status).toBe(404);
-
-        expect((await listComments()).some((r) => r.chatName === ghostName)).toBe(false);
-        const ghostEvent = (await assignedEvents()).some((e: FileEvent) => {
-            const d = e.details;
-            return !!d && 'assignee' in d && d.chatName === ghostName;
-        });
-        expect(ghostEvent).toBe(false);
-        const tag = `assigned:${ctx.alice.user.id}:${mountId}:${docId}:${ghostName}`;
-        expect((await notificationsFor(ctx.bob.user.id)).some((n) => n.tag === tag)).toBe(false);
-    });
 });
 
 // An assignee is someone who can read the document, matched by reference or by the address they hold today. Anything

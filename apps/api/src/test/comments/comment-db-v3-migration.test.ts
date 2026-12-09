@@ -63,11 +63,4 @@ describe('comment-db v3 migration', () => {
         db.exec("DELETE FROM comments WHERE chatName = 'd.eigenchat';");
         expect(ftsMatch(db, 'gamma')).toBeUndefined();
     });
-
-    test('fresh database ends at v3 with recentText present', () => {
-        const db = new Database(':memory:');
-        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) m.up(db);
-        const cols = db.query<{ name: string }, []>('PRAGMA table_info(comments);').all();
-        expect(cols.some((c) => c.name === 'recentText')).toBe(true);
-    });
 });

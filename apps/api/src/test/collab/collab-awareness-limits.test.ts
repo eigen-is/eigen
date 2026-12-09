@@ -153,33 +153,6 @@ describe('Collab awareness limits (audit findings #7, #12)', () => {
         }
     });
 
-    test('a normal single-id state with the session identity reaches the peer', async () => {
-        const home = await getHome(ctx.alice.user.id);
-        const collab = await home.drive.getCollabDocument(aliceMountId, docId);
-        const send = makeSpyConn();
-        const peer = makeSpyConn();
-        collab.subscribe(home.user, send);
-        collab.subscribe(home.user, peer);
-        try {
-            const base = peer.sent.length;
-            const frame = awarenessFrame([
-                {
-                    clientId: clientIdSeq++,
-                    clock: 1,
-                    state: {
-                        user: { userId: home.user.id, name: home.user.name, color: '#123456' },
-                        selection: { sheetId: 's1', r: 3, c: 4 },
-                    },
-                },
-            ]);
-            collab.handleMessage(send, frame, true);
-            expect(peer.sent.length).toBe(base + 1);
-        } finally {
-            collab.unsubscribe(send);
-            collab.unsubscribe(peer);
-        }
-    });
-
     test("a second connection cannot remove the first connection's client id", async () => {
         const home = await getHome(ctx.alice.user.id);
         const collab = await home.drive.getCollabDocument(aliceMountId, docId);

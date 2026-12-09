@@ -107,7 +107,7 @@
     "apps/api/src/test/collab/collab-restore-race.test.ts": 1,
     "apps/api/src/test/collab/collab-state-route.test.ts": 4,
     "apps/api/src/test/collab/collab-ws-payload.test.ts": 1,
-    "apps/api/src/test/collab/collab.test.ts": 7,
+    "apps/api/src/test/collab/collab.test.ts": 1,
     "apps/api/src/test/comments/comment-assignee.test.ts": 1,
     "apps/api/src/test/core/managed-database.test.ts": 6,
     "apps/api/src/test/core/timing.test.ts": 2,

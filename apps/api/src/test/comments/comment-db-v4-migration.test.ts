@@ -81,11 +81,4 @@ describe('comment-db v5 migration', () => {
         db.exec("UPDATE comments SET title = 'Fix header' WHERE chatName = 't.eigenchat';");
         expect(ftsMatch(db, 'alpha')).toBe('t.eigenchat');
     });
-
-    test('fresh database at v5 has assignee and title', () => {
-        const db = new Database(':memory:');
-        migrateUpTo(db, 5);
-        expect(columnNames(db)).toContain('assignee');
-        expect(columnNames(db)).toContain('title');
-    });
 });

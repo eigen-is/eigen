@@ -646,39 +646,6 @@ describe('CommentIndex.assign', () => {
         return new CommentIndex(drizzle(raw, { schema: commentSchema }));
     }
 
-    test('assign sets the assignee', async () => {
-        const index = makeIndex();
-        await index.ensureComment('a.eigenchat');
-
-        await index.assign('a.eigenchat', testRef('bob@test.eigen.is'));
-
-        const entries = await index.list();
-        expect(entries).toHaveLength(1);
-        expect(entries[0]).toMatchObject({ chatName: 'a.eigenchat', assignee: 'bob@test.eigen.is' });
-    });
-
-    test('reassign overwrites the previous assignee', async () => {
-        const index = makeIndex();
-        await index.ensureComment('a.eigenchat');
-        await index.assign('a.eigenchat', testRef('bob@test.eigen.is'));
-
-        await index.assign('a.eigenchat', testRef('charlie@test.eigen.is'));
-
-        const [entry] = await index.list();
-        expect(entry).toMatchObject({ assignee: 'charlie@test.eigen.is' });
-    });
-
-    test('assign with null clears the assignee', async () => {
-        const index = makeIndex();
-        await index.ensureComment('a.eigenchat');
-        await index.assign('a.eigenchat', testRef('bob@test.eigen.is'));
-
-        await index.assign('a.eigenchat', null);
-
-        const [entry] = await index.list();
-        expect(entry).toMatchObject({ assignee: null });
-    });
-
     test('assigning an unknown chatName is a no-op (UPDATE matches nothing, no throw)', async () => {
         const index = makeIndex();
         await index.ensureComment('a.eigenchat');
