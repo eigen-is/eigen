@@ -1,8 +1,8 @@
 // Every time one owner's Home reaches into another, it goes through this file. pushToHomes hands a message, such as an
 // access change or a notification, to other homes, and a failed delivery never fails its caller. getFromHomes asks many
-// homes one question, such as which paths a user watches there: the domain that owns the question keeps its handler, few
-// homes open at once and one that is too slow is left out. broadcastToHomes tells the open tabs of the homes that are
-// loaded. Today every call runs in this process. When homes live in several processes, only this file has to change.
+// homes one question, such as which paths a user watches there: the domain that owns the question keeps its handler, and
+// a home too slow to open is left out. Both open few homes at once. broadcastToHomes tells the open tabs of the homes
+// that are loaded. Today every call runs in this process. When homes live in several processes, only this file changes.
 
 import type { Attendee, CalendarShare } from '@workspace/lib/types/calendar';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
@@ -20,7 +20,7 @@ import type { DriveQueries } from '../drive/home-calls';
 import { answerDrive } from '../drive/home-calls';
 import type { TeamQueries } from '../team/home-calls';
 import { answerTeam } from '../team/home-calls';
-import { getHome, loadedHome } from './get-home';
+import { closingHome, getHome, loadedHome, refuseShutHome } from './get-home';
 import type { Home } from './home';
 
 // --- Pushes ---
@@ -75,8 +75,9 @@ async function deliverToEach(ownerIds: Iterable<string>, message: HomeMessage): 
     }
 }
 
+// Waits for its home however long it takes, because nothing retries a push that gave up.
 async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
-    const home = await getHome(ownerId);
+    const home = await openUnderCap(ownerId);
     // A home without a calendar, such as a guest's, ignores every calendar message.
     if (message.type.startsWith('calendar:') && !home.hasCalendar) return;
 
@@ -165,16 +166,8 @@ type HomeQueries = DriveQueries & CalendarQueries & TeamQueries;
 
 const answerers: Answerers<HomeQueries> = { ...answerDrive, ...answerCalendar, ...answerTeam };
 
-export const HOME_OPENS_AT_ONCE = 4;
-
-// Covers the wait for a slot and the open itself.
+// Covers the wait for a closing home, for a slot and the open itself.
 export const HOME_OPEN_DEADLINE_MS = 4000;
-
-const opens = new Semaphore(HOME_OPENS_AT_ONCE);
-
-// The capped opens still running. Every caller of one owner waits for the same open, so a home that hangs takes one
-// slot however many ask for it.
-const opening = new Map<string, Promise<Home>>();
 
 // An open that answers 404 means the owner is gone or being deleted, and is skipped. A home that fails, or that doesn't
 // open within the deadline, is logged and left out, so the others still answer and this never rejects.
@@ -187,7 +180,7 @@ export async function getFromHomes<K extends keyof HomeQueries>(
     await Promise.all(
         ownerIds.map(async (ownerId) => {
             try {
-                const home = await openUnderCap(ownerId).catch((err) => {
+                const home = await openWithinDeadline(ownerId).catch((err) => {
                     if (err instanceof ApiError && err.status === 404) return null;
                     throw err;
                 });
@@ -200,12 +193,32 @@ export async function getFromHomes<K extends keyof HomeQueries>(
     return answers;
 }
 
-// A loaded home skips the queue, so a read of it never waits behind homes that are opening. The deadline only ends
-// this caller's wait: an open cannot be cancelled, so it keeps its slot until it settles.
-async function openUnderCap(ownerId: string): Promise<Home> {
-    const home = loadedHome(ownerId) ? getHome(ownerId) : cappedOpen(ownerId);
+// The deadline only ends this caller's wait: an open cannot be cancelled, so it keeps its slot until it settles.
+async function openWithinDeadline(ownerId: string): Promise<Home> {
+    const home = openUnderCap(ownerId);
     if (await settlesWithin(home, HOME_OPEN_DEADLINE_MS)) return home;
     throw new ApiError(503, `Home ${ownerId} did not open within ${HOME_OPEN_DEADLINE_MS} ms`);
+}
+
+// --- Opening a home ---
+
+export const HOME_OPENS_AT_ONCE = 4;
+
+const opens = new Semaphore(HOME_OPENS_AT_ONCE);
+
+// The capped opens still running. Every caller of one owner waits for the same open, so a home that hangs takes one
+// slot however many ask for it.
+const opening = new Map<string, Promise<Home>>();
+
+// One cap for every open a push or a get makes. A loaded home skips the queue, so a call to it never waits behind
+// homes that are opening. The slot covers building a home only: a close can wait minutes on the bucket, so it is
+// waited for before the queue, and a handler that reaches another home holds no slot either.
+async function openUnderCap(ownerId: string): Promise<Home> {
+    if (loadedHome(ownerId)) return getHome(ownerId);
+    // A Home being restored or deleted is refused before its close is waited for.
+    refuseShutHome(ownerId);
+    await closingHome(ownerId)?.close();
+    return cappedOpen(ownerId);
 }
 
 function cappedOpen(ownerId: string): Promise<Home> {

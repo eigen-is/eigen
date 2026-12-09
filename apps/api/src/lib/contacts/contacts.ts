@@ -606,6 +606,10 @@ export class Contacts {
         return davStore.getCard(this, uri);
     }
 
+    public async getCards(ids: readonly string[]): Promise<Map<string, { bytes: Uint8Array; etag: string }>> {
+        return davStore.getCards(this, ids);
+    }
+
     public async getCardMeta(uri: string): Promise<CardRow | null> {
         return davStore.getCardMeta(this, uri);
     }

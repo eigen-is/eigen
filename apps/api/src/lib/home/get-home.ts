@@ -42,6 +42,12 @@ export function loadedHome(ownerId: string): Home | undefined {
     return home && !home.closing ? home : undefined;
 }
 
+// The home if it is closing. Never opens one.
+export function closingHome(ownerId: string): Home | undefined {
+    const home = homeFactories.get(ownerId)?.peek();
+    return home?.closing ? home : undefined;
+}
+
 // The mark is the lock: a second restore of one home would move a folder aside that the first one is
 // still writing, and whichever finished first would unlock the home for both.
 export function markHomeRestoring(ownerId: string): void {

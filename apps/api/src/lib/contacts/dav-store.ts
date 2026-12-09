@@ -4,7 +4,7 @@
 // and photo in step. The CardDAV server and the contact import call it.
 
 import { contactFullName } from '@workspace/lib/types/contact';
-import { eq, gt } from 'drizzle-orm';
+import { eq, gt, inArray } from 'drizzle-orm';
 import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { writeUserProfile } from '../user/profile';
@@ -72,6 +72,16 @@ export async function getCard(contacts: Contacts, uri: string): Promise<{ bytes:
         .where(atUri(uri))
         .get();
     return row ? { bytes: row.vcard, etag: row.etag } : null;
+}
+
+// getCard for many cards in one read, keyed by id. A card deleted since it was listed is missing.
+export function getCards(contacts: Contacts, ids: readonly string[]): Map<string, { bytes: Uint8Array; etag: string }> {
+    const rows = contacts.db
+        .select({ id: schema.contacts.id, vcard: schema.contacts.vcard, etag: schema.contacts.etag })
+        .from(schema.contacts)
+        .where(inArray(schema.contacts.id, ids))
+        .all();
+    return new Map(rows.map((row) => [row.id, { bytes: row.vcard, etag: row.etag }]));
 }
 
 // A single-row lookup that leaves the blob alone: a PROPFIND never returns the bytes.

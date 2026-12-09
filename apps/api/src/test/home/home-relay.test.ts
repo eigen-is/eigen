@@ -7,6 +7,7 @@ import { parseOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
+import { eventLoopTurn } from '../../lib/core/stream';
 import { Drive } from '../../lib/drive/drive';
 import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
@@ -257,7 +258,8 @@ describe('A fan-out to many homes', () => {
             await Bun.sleep(50);
             expect(held.peak()).toBe(1);
 
-            await aliceChangesAccess(other, { add: [{ id: members[0].email, read: true, write: false }] });
+            // To another member: a second delivery to the first would wait on that member's open, whatever its path.
+            await aliceChangesAccess(other, { add: [{ id: members[1].email, read: true, write: false }] });
             await Bun.sleep(50);
             expect(held.peak()).toBe(2);
         } finally {
@@ -266,7 +268,29 @@ describe('A fan-out to many homes', () => {
         await drainHomeDeliveries();
         const shared = await (await getHomeModule.getHome(members[0].id)).drive.getSharedPathsWithMe();
         expect(shared.some((path) => path.id === file.id)).toBe(false);
-        expect(shared.some((path) => path.id === other.id)).toBe(true);
+        const sharedOther = await (await getHomeModule.getHome(members[1].id)).drive.getSharedPathsWithMe();
+        expect(sharedOther.some((path) => path.id === other.id)).toBe(true);
+    });
+
+    test('of many pushes at once never opens more homes at once than the cap, and reaches each', async () => {
+        const tag = 'relay:capped';
+        for (const member of members) await getHomeModule.evictHome(member.id);
+        const held = holdMemberHomes();
+        try {
+            for (const member of members) {
+                pushToHomes([member.id], {
+                    type: 'notification',
+                    notification: { type: 'admin-alert', title: 'Capped', tag },
+                });
+            }
+            await eventually(async () => held.peak() >= HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
+            expect(held.peak()).toBe(HOME_OPENS_AT_ONCE);
+        } finally {
+            held.release();
+        }
+        await drainHomeDeliveries();
+        for (const member of members) expect(await notificationsWithTag(member, tag)).toHaveLength(1);
     });
 });
 
@@ -550,6 +574,46 @@ describe('A get from many homes', () => {
 
         expect([...answers.keys()]).toEqual([healthy.id]);
         for (const answer of await Promise.all(waiting)) expect([...answer.keys()]).toEqual([hung.id]);
+    });
+
+    // A close can wait minutes on a hung bucket, and a push waits for it with no deadline.
+    test('a closed home still opens while pushes wait for homes whose close hangs', async () => {
+        const closing = members.slice(0, HOME_OPENS_AT_ONCE);
+        const closed = members[HOME_OPENS_AT_ONCE];
+        await closeHomes([closed]);
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let waitingOnClose = 0;
+        for (const owner of closing) {
+            const home = await getHomeModule.getHome(owner.id);
+            const close = home.close.bind(home);
+            spyOn(home, 'close').mockImplementation(async () => {
+                waitingOnClose++;
+                await released;
+                return close();
+            });
+            Object.defineProperty(home, 'closing', { configurable: true, get: () => true });
+        }
+        const tag = 'relay:closing';
+        for (const owner of closing) {
+            pushToHomes([owner.id], {
+                type: 'notification',
+                notification: { type: 'admin-alert', title: 'Late', tag },
+            });
+        }
+        let answers: Map<string, DrivePath[]>;
+        try {
+            await eventually(async () => waitingOnClose >= HOME_OPENS_AT_ONCE || undefined, 'every push at its close');
+            answers = await watchesOf([closed]);
+        } finally {
+            release();
+        }
+
+        expect([...answers.keys()]).toEqual([closed.id]);
+        await drainHomeDeliveries();
+        for (const owner of closing) expect(await notificationsWithTag(owner, tag)).toHaveLength(1);
     });
 
     test('a loaded home answers while every slot is taken', async () => {
