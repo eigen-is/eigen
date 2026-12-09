@@ -16,6 +16,7 @@ import {
     renameTarget,
     renameThenWriteRow,
     rethrowPathWriteError,
+    setInDocumentInTx,
 } from './helpers';
 import type { Mount } from './mount';
 import { trashStorageKey } from './names';
@@ -35,7 +36,7 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
             // neither. Off `local` a move takes no lock, so trashedFrom takes the parentId the row has at this write.
             const now = new Date();
             const writeRow = async (file?: string): Promise<void> => {
-                mount.db.transaction((tx) =>
+                mount.db.transaction((tx) => {
                     shiftSizesAround(tx, pathId, () =>
                         tx
                             .update(paths)
@@ -48,8 +49,9 @@ export async function trashPath(mount: Mount, pathId: string): Promise<DrivePath
                             })
                             .where(eq(paths.id, pathId))
                             .run(),
-                    ),
-                );
+                    );
+                    setInDocumentInTx(tx, pathId);
+                });
             };
 
             if (mount.isPathBased && mount.storage.rename) {
@@ -140,6 +142,7 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
                                     .where(eq(paths.id, pathId))
                                     .run(),
                             );
+                            setInDocumentInTx(tx, pathId);
                         });
                     } catch (e) {
                         rethrowPathWriteError(e, restoreName);

@@ -13,7 +13,7 @@ import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER, EIGEN_DOC_TYPE_INFO, isContainerT
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
@@ -37,10 +37,10 @@ import {
     claimDiskKey,
     createMountStorage,
     descendantIds,
-    docContainerDescendantIds,
     nameTakenError,
     renameThenWriteRow,
     rethrowPathWriteError,
+    setInDocumentInTx,
 } from './helpers';
 import type { FolderLocks } from './locks';
 import { folderLocks } from './locks';
@@ -54,6 +54,8 @@ import * as trash from './trash';
 import { UploadQueue } from './upload-queue';
 
 type Tx = DatabaseTx<typeof schema>;
+
+const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
 
 export class Mount {
     public readonly id: string;
@@ -411,16 +413,20 @@ export class Mount {
         });
     }
 
-    // The insides of a document container, such as its data.db and media, are never listed.
+    // Neither the root nor the insides of a document container, such as its data.db and media, are listed. Every type
+    // that starts with the prefix sorts below the prefix and the highest character, so the read is one range of the
+    // index on mimeType.
     public async getPathsByMimeType(mimeTypePrefix: string): Promise<DrivePath[]> {
         const results = await this.db
             .select()
             .from(paths)
             .where(
                 and(
-                    sql`${paths.mimeType} LIKE ${`${mimeTypePrefix}%`}`,
+                    gte(paths.mimeType, mimeTypePrefix),
+                    lt(paths.mimeType, mimeTypePrefix + HIGHEST_CHAR),
                     isNull(paths.trashedAt),
-                    sql`${paths.parentId} NOT IN (${docContainerDescendantIds})`,
+                    isNotNull(paths.parentId),
+                    eq(paths.inDocument, false),
                 ),
             )
             .all();
@@ -633,6 +639,7 @@ export class Mount {
                 const error = this.targetFolderErrorInTx(tx, values.id, values.parentId ?? null);
                 if (error) throw error;
                 sizes.shiftSizesAround(tx, values.id, () => tx.insert(paths).values(values).run());
+                setInDocumentInTx(tx, values.id);
             });
             if (values.type === 'file') this.fileBytes += values.size ?? 0;
         } catch (e) {
@@ -765,6 +772,7 @@ export class Mount {
             this.db.transaction((tx) => {
                 this.assertMovableInTx(tx, pathId, set.parentId);
                 sizes.shiftSizesAround(tx, pathId, () => tx.update(paths).set(set).where(eq(paths.id, pathId)).run());
+                if (set.parentId !== undefined) setInDocumentInTx(tx, pathId);
             });
         } catch (e) {
             rethrowPathWriteError(e, name);

@@ -13,28 +13,35 @@ import type { SQL } from 'drizzle-orm';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { PATHS } from '../config/paths';
 import { getS3Config, getServerSettings } from '../config/server-settings';
+import type { Tx } from '../core';
 import { ApiError } from '../core';
 import type { StorageBackend } from '../storage';
 import { LocalStorage, S3Storage } from '../storage';
 import type { Mount } from './mount';
 import { trashStorageKey } from './names';
+import type * as schema from './schema';
 import { paths } from './schema';
 
-// The ids of every Eigen document container and of every path inside one. A query adds it as
-// `parentId NOT IN (…)` to leave out the insides of documents, such as their data.db, media and
-// comment chats. The user never sees those rows in Drive, so search must not show them either.
-export const docContainerDescendantIds = sql`
-    WITH RECURSIVE doc_tree AS (
-        SELECT id FROM paths
-        WHERE type IN (${sql.join(
-            EIGEN_DOC_TYPES.map((t) => sql`${t}`),
-            sql`, `,
-        )}) AND trashedAt IS NULL
-        UNION ALL
-        SELECT child.id FROM paths child INNER JOIN doc_tree dt ON child.parentId = dt.id
-    )
-    SELECT id FROM doc_tree
-`;
+// Sets inDocument on the path from its parent, and when that changed, on everything below it. A write that gives a row
+// its parent, such as a create, a move, a trash or a restore, runs it in its transaction. A row that stays where it was
+// inside or outside a document stops at the first SELECT, so it costs nothing for the rows below.
+export function setInDocumentInTx(tx: Tx<typeof schema>, pathId: string): void {
+    const documentTypes = sql.join(
+        EIGEN_DOC_TYPES.map((t) => sql`${t}`),
+        sql`, `,
+    );
+    tx.run(sql`
+        WITH RECURSIVE tree(id, type, inside) AS (
+            SELECT p.id, p.type, parent.type IN (${documentTypes}) OR parent.inDocument
+            FROM paths p JOIN paths parent ON parent.id = p.parentId
+            WHERE p.id = ${pathId} AND p.inDocument IS NOT (parent.type IN (${documentTypes}) OR parent.inDocument)
+            UNION ALL
+            SELECT child.id, child.type, tree.type IN (${documentTypes}) OR tree.inside
+            FROM paths child JOIN tree ON child.parentId = tree.id
+        )
+        UPDATE paths SET inDocument = tree.inside FROM tree WHERE paths.id = tree.id
+    `);
+}
 
 // Each of `pathIds` and every folder above it, up to the mount root. A query adds it as `id IN (…)`, so
 // one query reads whole chains, such as for a breadcrumb.

@@ -10,7 +10,7 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 14;
+const CURRENT_VERSION = 15;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
@@ -424,6 +424,22 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 // through this index instead of scanning the mount.
                 version: 14,
                 up: (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_paths_acl ON paths(id) WHERE acl IS NOT NULL;`),
+            },
+            {
+                // Search and the lists of one type leave out the parts of documents. Each row keeps whether it is one,
+                // so no read walks down from every document.
+                version: 15,
+                up: (db) =>
+                    db.exec(`
+                    ALTER TABLE paths ADD COLUMN inDocument INTEGER NOT NULL DEFAULT 0;
+                    WITH RECURSIVE parts(id) AS (
+                        SELECT part.id FROM paths part JOIN paths doc ON doc.id = part.parentId
+                        WHERE doc.type IN ('doc', 'stickies', 'slides', 'sheets', 'chat', 'vector')
+                        UNION
+                        SELECT part.id FROM paths part JOIN parts ON part.parentId = parts.id
+                    )
+                    UPDATE paths SET inDocument = 1 WHERE id IN (SELECT id FROM parts);
+                `),
             },
         ],
     };
