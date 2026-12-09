@@ -4,10 +4,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
-### Fixed
-
-- **Single sign-on** — trying **Sign in with SSO** again clears the message about the failed try, and a sign-in provider in Admin shows its DNS record step while it loads, or says it couldn't load it. Thanks to [Tobias Sattler](https://github.com/seitsu)
-
 ## [0.5.1] - 2026-12-09
 
 Mail gets a spam filter when you host your own mail: it files spam in Spam, learns from **Not spam** and **Report spam**, and empties Spam after 30 days. Members can sign in with your organization's login system, such as authentik or Keycloak, through single sign-on that the owner sets up in Admin. Selecting thousands of messages, contacts or files and archiving, moving or deleting them works in one go. This release fixes several security issues, so update soon. The update downloads about 0.4 GB more for the spam filter, also when you don't host mail.
