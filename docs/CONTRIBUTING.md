@@ -209,7 +209,7 @@ A new patch is a package change, so it needs the owner's yes first ([AGENTS.md](
 
 | Patch | Guard |
 |---|---|
-| `elysia@1.4.30` | `apps/api/src/test/collab/collab-ws-text-frames.test.ts`: every text frame reaches the handler as the string it is. So a `.ws` route with an object `body` schema fails it on every text frame, and parses the JSON in its own `parse` hook |
+| `elysia@1.4.32` | `apps/api/src/test/collab/collab-ws-text-frames.test.ts`: every text frame reaches the handler as the string it is. So a `.ws` route with an object `body` schema fails it on every text frame, and parses the JSON in its own `parse` hook |
 | `ical.js@2.2.1` | `apps/api/src/test/ical/ical-js-parameters.test.ts` and `ical-js-timezones.test.ts`: their CPU-time bounds |
 | `numfmt@4.1.5` | None fails without it, since the patch only saves the options copy and a cache move at every call ([SHEETS.md § Number display](SHEETS.md#number-display-strings-go-through-numberdisplay)). `packages/formula/src/test/format/number-display.test.ts` ("numfmt's options") checks that the patched merge still reads each call's options |
 

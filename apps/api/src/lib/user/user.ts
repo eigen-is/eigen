@@ -4,6 +4,7 @@
 import type { OrgRole } from '@workspace/lib/types/admin';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
+import { addressLocalPart } from '@workspace/lib/validation';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
 import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
@@ -18,7 +19,7 @@ export type User = typeof auth.$Infer.Session.user;
 
 // The name to show for whoever did something: their name, else the part of their address before the @.
 export function actorDisplayName(name?: string | null, email?: string | null): string | undefined {
-    return name ?? email?.split('@')[0];
+    return name ?? (email ? addressLocalPart(email) : undefined);
 }
 
 export async function getUserByEmail(email: string): Promise<User | null> {

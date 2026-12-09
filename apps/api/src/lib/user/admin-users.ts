@@ -6,7 +6,7 @@
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
-import { eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { eq, isNull, max, ne, or } from 'drizzle-orm';
 import { member, session, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
@@ -84,16 +84,15 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
               .where(eq(team.organizationId, orgId))
               .all()
         : [];
-    // MAX() over a timestamp-mode column comes back as raw epoch seconds.
     const lastSessions = db
-        .select({ userId: session.userId, last: sql<number>`max(${session.updatedAt})` })
+        .select({ userId: session.userId, last: max(session.updatedAt) })
         .from(session)
         .groupBy(session.userId)
         .all();
     const provenDomains = new Set(provenSsoDomains());
     const loginsByUser = Map.groupBy(getLogins(), (login) => login.userId);
     const roleByUser = new Map(members.map((m) => [m.userId, m.role]));
-    const sessionByUser = new Map(lastSessions.map((s) => [s.userId, new Date(s.last * 1000)]));
+    const sessionByUser = new Map(lastSessions.map((s) => [s.userId, s.last]));
     const teamsByUser = Map.groupBy(teamRows, (row) => row.userId);
     return users.map((u) => {
         const role = roleByUser.get(u.id) ?? null;

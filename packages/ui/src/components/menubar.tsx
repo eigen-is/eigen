@@ -5,7 +5,7 @@
 
 import { buttonVariants } from '@workspace/ui/components/button';
 import { MenuRows } from '@workspace/ui/components/dropdown-menu';
-import { OPEN_MENU } from '@workspace/ui/hooks/use-dialog-open';
+import { isMenuOpen } from '@workspace/ui/hooks/use-dialog-open';
 import { cn } from '@workspace/ui/lib/utils';
 import { Menubar as MenubarPrimitive } from 'radix-ui';
 import type * as React from 'react';
@@ -72,7 +72,7 @@ function focusLeftToEditor(): boolean {
 // so the press reaches what lies under it too, where an eraser or a text tool would act on it. A pointerdown handler
 // asks this before Radix closes the menu on the same press.
 function pressClosesMenu(): boolean {
-    return document.querySelector(OPEN_MENU) !== null;
+    return isMenuOpen();
 }
 
 export { focusLeftToEditor, Menubar, MenubarContent, MenubarMenu, MenubarTrigger, pressClosesMenu };

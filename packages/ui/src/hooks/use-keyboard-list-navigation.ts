@@ -1,13 +1,13 @@
 // The keyboard model of a virtual list or grid of rows, such as Drive's listing, mail's message list or a contact
 // list: the arrows move a cursor, Enter opens the row, Space quick-looks it, Delete removes it, the menu key opens its
 // menu, ⌘A selects every row and Esc clears a selection of two or more. The list spreads the returned handleKeyDown on
-// its focusable container, and the hook keeps the focus there while nothing else holds it and no dialog is open.
+// its focusable container, and the hook keeps the focus there while nothing else holds it and no dialog or menu is open.
 
 import type { KeyboardEvent, RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { isKeyboardContextMenu } from '../components/context-menu/use-context-menu';
 import { isTypingTarget } from './is-typing-target';
-import { isDialogOpen } from './use-dialog-open';
+import { isDialogOpen, isMenuOpen } from './use-dialog-open';
 import type { UseListSelectionReturn } from './use-list-selection';
 
 // A control inside a row with its own Enter and Space, such as the row's ⋮ button. A row's name link is not one: it
@@ -92,7 +92,7 @@ export function useKeyboardListNavigation<T>({
     useEffect(() => {
         if (!reclaimFocus) return;
         const focusList = () => {
-            if (!isDialogOpen()) containerRef.current?.focus({ preventScroll: true });
+            if (!isDialogOpen() && !isMenuOpen()) containerRef.current?.focus({ preventScroll: true });
         };
 
         // A field the user types in keeps it, such as a picker's name while its folder list opens.

@@ -119,14 +119,19 @@ describe('the closed plugin routes', () => {
         }
     });
 
-    // better-call reads a type that names both a form and JSON as a form, so the hook sees what the plugin will use.
-    test('a form body is held to the same rule', async () => {
+    // The plugin takes JSON only, so a form body never reaches it, also one whose type names JSON too.
+    test('a form body is refused before the plugin reads it', async () => {
         const providerId = crypto.randomUUID();
-        const type = 'application/x-www-form-urlencoded, application/json';
-        const form = (callbackURL: string) =>
-            start(type, new URLSearchParams({ providerId, callbackURL, errorCallbackURL: LOGIN_PAGE }).toString());
-        expect(await (await form('https://evil.example/space/login')).text()).toContain(refusal);
-        expect(await (await form(LOGIN_PAGE)).text()).toContain('No provider found');
+        for (const type of [
+            'application/x-www-form-urlencoded',
+            'application/x-www-form-urlencoded, application/json',
+        ]) {
+            for (const callbackURL of ['https://evil.example/space/login', LOGIN_PAGE]) {
+                const body = new URLSearchParams({ providerId, callbackURL, errorCallbackURL: LOGIN_PAGE }).toString();
+                const res = await start(type, body);
+                expect({ type, callbackURL, status: res.status }).toEqual({ type, callbackURL, status: 415 });
+            }
+        }
     });
 
     // A promotion ends the sessions of an account that has an SSO login, so unlinking it first would keep them.
