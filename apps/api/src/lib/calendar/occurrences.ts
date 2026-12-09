@@ -1,7 +1,7 @@
 // The occurrences a calendar shows in a time window: single events as stored, each series expanded in memory,
 // and the overrides in place of the occurrences they replace. Readers such as the range routes go through
-// getEventsInRange, for one calendar or for every calendar of the Home. An override answers from its own times (RFC 4791 § 9.9), so moving one
-// carries it out of the window it was expanded in.
+// getEventsInRange, for one calendar or for every calendar of the Home. An override answers from its own times
+// (RFC 4791 § 9.9), so moving one carries it out of the window it was expanded in.
 
 import { occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
