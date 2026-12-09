@@ -1,9 +1,9 @@
 // The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and the
 // invalidators that write hooks and the drive SSE handler call after a change. A write hook names its change, such
 // as a rename, and gets exactly the queries that change stales, each once for a whole batch. The SSE handler hears
-// bursts, so it refreshes a path's own detail per event and every listing of the owner once per burst.
+// bursts, so it refreshes a path's own detail per event and the listings its events name once per burst.
 
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SSEventDrive } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
@@ -16,8 +16,9 @@ export const driveKeys = {
     mounts: (ownerId: string) => [...driveKeys.owner(ownerId), 'mounts'] as const,
     root: (ownerId: string, mountId: string) => [...driveKeys.owner(ownerId), 'root', mountId] as const,
     folders: (ownerId: string) => [...driveKeys.owner(ownerId), 'folder'] as const,
+    mountFolders: (ownerId: string, mountId: string) => [...driveKeys.folders(ownerId), mountId] as const,
     folder: (ownerId: string, mountId: string, pathId: string) =>
-        [...driveKeys.folders(ownerId), mountId, pathId] as const,
+        [...driveKeys.mountFolders(ownerId, mountId), pathId] as const,
     mimeTypes: (ownerId: string) => [...driveKeys.owner(ownerId), 'mime'] as const,
     // The user's own and their teams' files of one type, so the key has no owner.
     mimeAllTypes: () => [...driveKeys.all, 'mimeAll'] as const,
@@ -96,12 +97,17 @@ export function invalidateItemCreated(
     invalidateHomeSize(queryClient, ownerId);
 }
 
-// Every folder and mime listing of the owner, for a caller that collapsed changes in several folders into one.
-export function invalidateListings(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.folders(ownerId) });
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
-    invalidateHomeSize(queryClient, ownerId);
+// The lists of a type in the owner's drives and in the viewer's lists across owners, those that show any of
+// mimeTypes, or all of them without it. A list's key ends in a MIME type prefix in its URL form, such as `image`
+// or `application-eigendoc`, which the server reads with its first dash as the slash.
+export function invalidateMimeLists(queryClient: QueryClient, ownerId: string, mimeTypes?: ReadonlySet<string>): void {
+    const predicate = ({ queryKey }: Query): boolean => {
+        const slug = queryKey.at(-1);
+        if (!mimeTypes) return true;
+        return typeof slug === 'string' && [...mimeTypes].some((type) => type.startsWith(slug.replace('-', '/')));
+    };
+    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId), predicate });
+    queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes(), predicate });
 }
 
 export function invalidateItemsDeleted(queryClient: QueryClient, paths: readonly DrivePath[], viewerId: string): void {
