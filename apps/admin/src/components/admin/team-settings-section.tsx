@@ -1,18 +1,25 @@
-// The settings section of a team's admin page: its name and avatar, whether it has a calendar, and the quota
-// overrides that raise its members' storage limits above the server's defaults. Edit opens them on a PageForm. The
-// avatar saves as it changes; the rest saves through one Save, which toasts once, and a refused save is toasted there
-// and keeps the form open with what was typed. Save with nothing changed goes back like Cancel.
+// The settings section of a team's admin page: its name and avatar, whether it has a calendar and a mail address, and
+// the quota overrides that raise its members' storage limits above the server's defaults. Edit opens them on a
+// PageForm. The avatar saves as it changes; the rest saves through one Save, which toasts once, and a refused save is
+// toasted there, or shown under the address when it is taken, and keeps the form open with what was typed. Save with
+// nothing changed goes back like Cancel.
 
 import { useCalendars } from '@workspace/lib/calendar';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
-import { useHomeDataLabel } from '@workspace/lib/public';
-import { useRemoveTeamAvatar, useSaveTeamSettings, useTeamSettings, useUploadTeamAvatar } from '@workspace/lib/team';
+import { useHomeDataLabel, usePublicConfig } from '@workspace/lib/public';
+import {
+    isTeamAddressTaken,
+    useRemoveTeamAvatar,
+    useSaveTeamSettings,
+    useTeamSettings,
+    useUploadTeamAvatar,
+} from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { FieldError } from '@workspace/ui/components/field';
@@ -26,6 +33,8 @@ import { Switch } from '@workspace/ui/components/switch';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
+import type { TeamAddressDraft } from './team-address-fields';
+import { TeamAddressFields, teamAddressChange, teamAddressProblem } from './team-address-fields';
 
 type TeamSettingsSectionProps = {
     team: OrgTeam;
@@ -40,7 +49,7 @@ type TeamSettingsDraft = {
     notifyMembers: boolean;
     homeDataMaxMB: string;
     mountMaxMB: string;
-};
+} & TeamAddressDraft;
 
 export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectionProps) {
     const ownerId = teamOwnerId(team.id);
@@ -51,6 +60,9 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const [avatarUrl, setAvatarUrl] = useState(freshAvatarUrl);
 
     const { data: settings } = useTeamSettings(team.id);
+    const { data: config } = usePublicConfig();
+    // A team address takes mail only while this server hosts mail.
+    const mailDomain = config?.mailEnabled ? config.mailDomain : undefined;
     const calendarEnabled = settings?.calendar?.enabled !== false;
     // A team with its calendar off has no calendar list to fetch: the route answers 404.
     const { data: calendars = [] } = useCalendars(ownerId, !!settings && calendarEnabled);
@@ -93,7 +105,11 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                         notifyMembers,
                         homeDataMaxMB: overrides?.homeDataMaxMB?.toString() ?? '',
                         mountMaxMB: overrides?.defaultMountMaxSizeMB?.toString() ?? '',
+                        addressEnabled: !!settings?.address,
+                        address: settings?.address ? addressLocalPart(settings.address) : '',
+                        internalOnly: settings?.internalOnly === true,
                     }}
+                    mailDomain={mailDomain}
                     defaultCalendar={defaultCal}
                     avatarUrl={avatarUrl}
                     onAvatarChange={() => setAvatarUrl(freshAvatarUrl())}
@@ -109,6 +125,16 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                                 : 'Disabled'}
                         </span>
                     </div>
+                    {mailDomain && (
+                        <div className="flex items-center justify-between">
+                            <span className="text-sm text-muted-foreground">Mail address</span>
+                            <span className="text-sm">
+                                {settings?.address
+                                    ? `${settings.address}${settings.internalOnly ? ' (Internal only)' : ''}`
+                                    : 'Disabled'}
+                            </span>
+                        </div>
+                    )}
                     <div className="flex items-center justify-between">
                         <span className="text-sm text-muted-foreground">Notify members</span>
                         <span className="text-sm">{notifyMembers ? 'Enabled' : 'Disabled'}</span>
@@ -129,6 +155,7 @@ type TeamSettingsFormProps = {
     team: OrgTeam;
     organizationId: string;
     saved: TeamSettingsDraft;
+    mailDomain: string | undefined;
     defaultCalendar: CalendarItem | undefined;
     avatarUrl: string;
     onAvatarChange: () => void;
@@ -140,6 +167,7 @@ function TeamSettingsForm({
     team,
     organizationId,
     saved,
+    mailDomain,
     defaultCalendar,
     avatarUrl,
     onAvatarChange,
@@ -148,6 +176,8 @@ function TeamSettingsForm({
     const ownerId = teamOwnerId(team.id);
     const [initial] = useState(saved);
     const [draft, setDraft] = useState(saved);
+    // The server's word that an address is taken, kept with the address it was about, so another address drops it.
+    const [taken, setTaken] = useState<{ address: string; message: string }>();
     const save = useSaveTeamSettings(team.id, organizationId);
     const uploadAvatar = useUploadTeamAvatar(team.id);
     const removeAvatar = useRemoveTeamAvatar(team.id);
@@ -166,7 +196,7 @@ function TeamSettingsForm({
             onDone();
             return;
         }
-        if (!name || homeDataTooSmall || mountTooSmall) return false;
+        if (!name || homeDataTooSmall || mountTooSmall || (mailDomain && teamAddressProblem(draft))) return false;
         const existingShares = (defaultCalendar?.shares ?? []).filter((s) => s.targetId !== ownerId);
         // Members read their team's calendar without a share row, so Can view drops the team's row.
         const shares =
@@ -175,18 +205,26 @@ function TeamSettingsForm({
                     ? existingShares
                     : null
                 : [...existingShares, { targetId: ownerId, permission: draft.calendarPermission }];
-        await save.mutateAsync({
-            name: name !== team.name ? name : undefined,
-            calendar: defaultCalendar && draft.calendarEnabled ? { id: defaultCalendar.id, shares } : undefined,
-            settings: {
-                calendar: { enabled: draft.calendarEnabled },
-                notifyMembers: draft.notifyMembers,
-                memberOverrides: {
-                    homeDataMaxMB: draft.homeDataMaxMB ? Number(draft.homeDataMaxMB) : undefined,
-                    defaultMountMaxSizeMB: draft.mountMaxMB ? Number(draft.mountMaxMB) : undefined,
+        try {
+            await save.mutateAsync({
+                address: mailDomain ? teamAddressChange(initial, draft, mailDomain) : undefined,
+                name: name !== team.name ? name : undefined,
+                calendar: defaultCalendar && draft.calendarEnabled ? { id: defaultCalendar.id, shares } : undefined,
+                settings: {
+                    calendar: { enabled: draft.calendarEnabled },
+                    notifyMembers: draft.notifyMembers,
+                    memberOverrides: {
+                        homeDataMaxMB: draft.homeDataMaxMB ? Number(draft.homeDataMaxMB) : undefined,
+                        defaultMountMaxSizeMB: draft.mountMaxMB ? Number(draft.mountMaxMB) : undefined,
+                    },
                 },
-            },
-        });
+            });
+        } catch (e) {
+            // The hook toasted every other failure.
+            if (!isTeamAddressTaken(e)) throw e;
+            setTaken({ address: draft.address, message: e.message });
+            return false;
+        }
         onDone();
     };
 
@@ -251,6 +289,18 @@ function TeamSettingsForm({
                 </div>
 
                 <Separator />
+
+                {mailDomain && (
+                    <>
+                        <TeamAddressFields
+                            draft={draft}
+                            onChange={update}
+                            mailDomain={mailDomain}
+                            taken={taken?.address === draft.address ? taken.message : undefined}
+                        />
+                        <Separator />
+                    </>
+                )}
 
                 <div className="flex items-center justify-between">
                     <Label htmlFor={`${id}-notify`}>Notify members</Label>
