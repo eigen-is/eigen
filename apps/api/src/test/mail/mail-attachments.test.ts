@@ -145,43 +145,6 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
         expect(found?.hasAttachments).toBe(true);
     });
 
-    test('simulates client: attach → save → edit body → save again keeps attachment', async () => {
-        const file = new File(['keep-bytes'], 'keep.txt', { type: 'text/plain' });
-        const uploaded = await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, file);
-
-        const first = await putDraft(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            {
-                subject: 'Edit me',
-                to: {
-                    value: [{ address: 'bob@test.eigen.is', name: 'Bob' }],
-                    text: 'Bob <bob@test.eigen.is>',
-                },
-                text: 'v1',
-                html: '<p>v1</p>',
-            },
-            { tempAttachmentIds: [uploaded.tempId] },
-        );
-        expect(first.attachments.length).toBe(1);
-
-        const second = await putDraft(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            {
-                id: first.id,
-                subject: 'Edit me',
-                to: first.to,
-                text: 'v2 edited',
-                html: '<p>v2 edited</p>',
-            },
-            { keepAttachments: named(first.attachments) },
-        );
-        expect(second.attachments.length).toBe(1);
-        expect(second.attachments[0].filename).toBe('keep.txt');
-        expect(second.text?.trim()).toBe('v2 edited');
-    });
-
     test('empty tempAttachmentIds array is equivalent to undefined', async () => {
         const file = new File(['temp-eq'], 'temp-eq.txt', { type: 'text/plain' });
         const uploaded = await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, file);

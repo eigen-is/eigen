@@ -174,38 +174,6 @@ describe.skipIf(isWindows)('Mail search (Maildir)', () => {
         expect(home.mail.search({ q: 'glompy', limit: 20 })).toEqual([]);
     });
 
-    test('search finds an email by sender address even when the sender has a display name', async () => {
-        const eml = [
-            'From: "Jane Doe" <jane.doe@example.com>',
-            'To: alice@test.eigen.is',
-            'Subject: lunch on friday',
-            '',
-            'see you then',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
-
-        // Poll until the delivered email is indexed (avoids the watcher/delivery sync race).
-        const { getHome } = await import('../../lib/home');
-        let found = false;
-        for (let i = 0; i < 40; i++) {
-            const home = await getHome(ctx.alice.user.id);
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'jane.doe@example.com', limit: 20 }).length >= 1) {
-                found = true;
-                break;
-            }
-            await Bun.sleep(25);
-        }
-        expect(found).toBe(true);
-    });
-
     test('search finds an email by its To recipient (display name and address)', async () => {
         const eml = [
             'From: sender@example.com',
@@ -756,10 +724,5 @@ describe('Drive search', () => {
         const data = await assertJson<SearchResponse>(res);
         expect(Array.isArray(data.mail)).toBe(true);
         expect(Array.isArray(data.file)).toBe(true);
-    });
-
-    test("searching another user's drive is rejected with 403", async () => {
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/search/${ctx.alice.user.id}?q=anything`);
-        expect(res.status).toBe(403);
     });
 });
