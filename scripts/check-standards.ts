@@ -1,4 +1,4 @@
-// Counts the mechanical code standards that Biome can't express, over apps and packages, for `bun run check`. A hard
+// Counts the mechanical code standards that Biome can't express, over the workspaces, for `bun run check`. A hard
 // zero fails on any hit. A ratcheted count fails when it rises above its allowance in the baseline file: one total,
 // or one allowance per file, as for casts, `!` and a test's clock reads, so a new one can't hide behind a removal
 // elsewhere. Every run lowers an allowance to a count that fell, so a cleanup needs no second step. `--verbose`
@@ -412,7 +412,7 @@ const breakdown = new Map<string, Map<string, number>>(METRICS.map((metric) => [
 
 for (const file of sources) {
     const { path } = file;
-    if (!/^(?:apps|packages)\/.*\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue;
+    if (!/^(?:apps|packages|docker\/soak)\/.*\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue;
     for (const metric of METRICS) {
         if (isTest(path) !== (metric.tests ?? false)) continue;
         const hits = metric.count(file);

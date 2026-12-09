@@ -1,41 +1,8 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "moduleDetection": "force",
-    "types": ["bun"],
-    "paths": {
-      "@apps/api": ["../../apps/api/src/index.ts"],
-      "@workspace/lib/types/*": ["../../packages/lib/src/types/*.ts"],
-      "@workspace/lib/collab/yjs-utils": ["../../packages/lib/src/core/collab/yjs-utils.ts"],
-      "@workspace/lib/docs/eigendoc": ["../../packages/lib/src/docs/eigendoc/index.ts"],
-      "@workspace/lib/sheets/*": ["../../packages/lib/src/sheets/*.ts"],
-      "@workspace/lib/vector/*": ["../../packages/lib/src/vector/*.ts"],
-      "@workspace/formula/*": ["../../packages/formula/src/*.ts"],
-      "@elysiajs/eden": [
-        "../../packages/lib/node_modules/@elysiajs/eden/dist/index.d.ts",
-        "../../packages/lib/node_modules/@elysiajs/eden/dist/index.mjs"
-      ],
-      "@tiptap/core": [
-        "../../packages/lib/node_modules/@tiptap/core/dist/index.d.ts",
-        "../../packages/lib/node_modules/@tiptap/core/dist/index.js"
-      ],
-      "@tiptap/y-tiptap": [
-        "../../apps/api/node_modules/@tiptap/y-tiptap/dist/src/y-tiptap.d.ts",
-        "../../apps/api/node_modules/@tiptap/y-tiptap/dist/y-tiptap.js"
-      ],
-      "yjs": [
-        "../../packages/lib/node_modules/yjs/dist/src/index.d.ts",
-        "../../packages/lib/node_modules/yjs/dist/yjs.mjs"
-      ],
-      "lib0/encoding": [
-        "../../packages/lib/node_modules/lib0/encoding.d.ts",
-        "../../packages/lib/node_modules/lib0/encoding.js"
-      ],
-      "lib0/decoding": [
-        "../../packages/lib/node_modules/lib0/decoding.d.ts",
-        "../../packages/lib/node_modules/lib0/decoding.js"
-      ]
-    }
+    "types": ["bun"]
   },
-  "include": ["**/*.ts", "../../assets.d.ts"]
+  "include": ["src", "../../assets.d.ts"],
+  "exclude": ["node_modules"]
 }

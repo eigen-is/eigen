@@ -1,7 +1,7 @@
 // The verdict of a soak run and its report. verdict() turns a run's logs into PASS or FAIL with the reasons, counting
 // what chaos may cause and reporting the /health gap without failing on it; report() reads a run folder, writes
 // summary.txt with the verdict on its first line, and prints it. run.ts calls report() at the end of a run, and
-// `bun docker/soak/summary.ts <run dir>` writes it again from the logs.
+// `bun docker/soak/src/summary.ts <run dir>` writes it again from the logs.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -218,6 +218,6 @@ export function report(dir: string): Verdict {
 
 if (import.meta.main) {
     const dir = process.argv[2];
-    if (!dir) throw new Error('usage: bun docker/soak/summary.ts <run dir>');
+    if (!dir) throw new Error('usage: bun docker/soak/src/summary.ts <run dir>');
     process.exit(report(dir).pass ? 0 : 1);
 }

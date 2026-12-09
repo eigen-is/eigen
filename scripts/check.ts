@@ -1,8 +1,8 @@
-// `bun run check`: every gate CI runs, every workspace's tests and the soak harness's, side by side on the machine's
-// cores, the API suite on several isolated workers, with CI's 30 s test timeout. Each step's output is printed whole
-// when the step ends, so steps that run together never interleave. Every step runs to its end, the summary names each
-// failed step, and the exit code is 1 when any failed. `bun run check` starts it with --no-env-file, so no step
-// inherits the root .env files' settings.
+// `bun run check`: every gate CI runs and every workspace's tests, side by side on the machine's cores, the API suite
+// on several isolated workers, with CI's 30 s test timeout. Each step's output is printed whole when the step ends, so
+// steps that run together never interleave. Every step runs to its end, the summary names each failed step, and the
+// exit code is 1 when any failed. `bun run check` starts it with --no-env-file, so no step inherits the root .env
+// files' settings.
 
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
@@ -21,7 +21,6 @@ const GATES: Step[] = [
     { name: 'lint', cmd: ['bun', 'run', 'lint'] },
     { name: 'typecheck', cmd: ['bun', 'run', 'typecheck'] },
     { name: 'typecheck scripts', cmd: ['bun', 'check', '--no-script', '-p', 'scripts/tsconfig.json'] },
-    { name: 'typecheck soak', cmd: ['bun', 'check', '--no-script', '-p', 'docker/soak/tsconfig.json'] },
     { name: 'home imports', cmd: ['bun', 'scripts/check-home-imports.ts'] },
     { name: 'test layout', cmd: ['bun', 'scripts/check-test-layout.ts'] },
     { name: 'docs links', cmd: ['bun', 'scripts/check-docs-links.ts'] },
@@ -32,7 +31,7 @@ const GATES: Step[] = [
 // Every workspace with a `test` script, as `bun --filter '*' test` finds them. The API suite takes the workers and
 // the per-file timings CI uses, which start its slowest files first.
 const suites: Step[] = [];
-for await (const manifest of new Glob('{apps,packages}/*/package.json').scan('.')) {
+for await (const manifest of new Glob('{apps,packages,docker}/*/package.json').scan('.')) {
     const workspace = manifest.replaceAll('\\', '/').replace('/package.json', '');
     const pkg = await Bun.file(manifest).json();
     if (!pkg.scripts?.test) continue;
@@ -41,7 +40,6 @@ for await (const manifest of new Glob('{apps,packages}/*/package.json').scan('.'
     if (api) cmd.push(`--parallel=${API_WORKERS}`, '--timings=src/test/timings.json');
     suites.push({ name: `test ${workspace}`, cmd, cwd: workspace, cores: api ? API_WORKERS : 1 });
 }
-suites.push({ name: 'test docker/soak', cmd: ['bun', 'test', '--timeout=30000'], cwd: 'docker/soak' });
 // The longest suites start first, so the shorter ones fill the cores around them. The sheet suite runs its files one
 // after another, so a late start would set the whole check's time.
 const LONGEST = ['apps/api', 'packages/sheet', 'packages/formula'];

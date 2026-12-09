@@ -7,7 +7,7 @@
 
 import { Glob } from 'bun';
 
-const WORKSPACE_GLOBS = ['apps/*', 'packages/*'];
+const WORKSPACE_GLOBS = ['apps/*', 'packages/*', 'docker/*'];
 
 const workspaces: string[] = [];
 for (const pattern of WORKSPACE_GLOBS) {

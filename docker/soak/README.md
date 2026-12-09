@@ -50,4 +50,4 @@ Each run writes `$SOAK_LOGS/<date>-<time>/`, outside the checkout:
 
 ## Files
 
-`soak.sh` installs and removes; `run.ts` runs; `lib.ts` holds the clients, classes and windows; `drive.ts`, `mail.ts`, `calendar.ts`, `documents.ts` and `chat.ts` the domains, `collab.ts` the collab tab Documents writes through; `drive-check.ts` runs inside eigen-api; `chaos.ts`, `health.ts` and `sweep.ts` the chaos, the probe and the outsider; `summary.ts` the verdict. Tests in `test/` run with `bun test` here and in `bun run check`.
+`soak.sh` installs and removes; `run.ts` runs; `lib.ts` holds the clients, classes and windows; `drive.ts`, `mail.ts`, `calendar.ts`, `documents.ts` and `chat.ts` the domains, `collab.ts` the collab tab Documents writes through; `drive-check.ts` runs inside eigen-api; `chaos.ts`, `health.ts` and `sweep.ts` the chaos, the probe and the outsider; `summary.ts` the verdict. They live in `src/` and their tests in `src/test/`: the soak is a workspace (`@workspace/soak`), so `bun run check` and CI typecheck it against the API's route types and run its tests.

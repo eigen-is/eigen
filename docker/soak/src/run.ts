@@ -2,7 +2,7 @@
 // rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each domain's seed,
 // a worker loop per user beside the chaos and the health probe until the deadline, then the final restart, each
 // domain's final check, the outsider sweep and the summary. `final` repeats only the final part on a kept stack.
-// Usage: bun docker/soak/run.ts <run dir> [final]
+// Usage: bun docker/soak/src/run.ts <run dir> [final]
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -205,7 +205,7 @@ async function dumpLogs(run: Run): Promise<void> {
 if (import.meta.main) {
     const [dir, mode] = process.argv.slice(2);
     if (!dir || !existsSync(join(dir, 'stack.env')) || (mode !== undefined && mode !== 'final')) {
-        throw new Error('usage: bun docker/soak/run.ts <run dir with stack.env> [final]');
+        throw new Error('usage: bun docker/soak/src/run.ts <run dir with stack.env> [final]');
     }
     process.on('SIGINT', () => {
         writeFileSync(join(dir, 'interrupted'), new Date().toISOString());

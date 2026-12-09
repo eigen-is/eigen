@@ -18,7 +18,7 @@ CHECKOUT=$(cd "$HERE/../.." && pwd -P)
 run_ts() {
     local code=0
     echo "soak: run.ts is running; follow it with: tail -f $1/run.log"
-    (cd "$CHECKOUT" && bun docker/soak/run.ts "$@") >>"$1/run.log" 2>&1 || code=$?
+    (cd "$CHECKOUT" && bun docker/soak/src/run.ts "$@") >>"$1/run.log" 2>&1 || code=$?
     if [ -f "$1/summary.txt" ]; then cat "$1/summary.txt"; fi
     return "$code"
 }
