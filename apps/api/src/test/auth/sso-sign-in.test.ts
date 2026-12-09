@@ -11,7 +11,7 @@ import {
     user as userSchema,
 } from '../../../auth-schema';
 import { app } from '../../app';
-import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { APP_PASSWORD_FRESH_MS, auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
@@ -358,15 +358,14 @@ describe('signing in through a login system', () => {
         expect(await signsIn(email, 'new-password-1')).toBe(true);
     });
 
-    // Older than better-auth's fresh-session age, as a session left open in a browser for days is.
-    async function age(token: string): Promise<void> {
-        const { freshAge } = (await auth.$context).sessionConfig;
+    // Signed in this long ago: by default a minute past the app password's limit, as a session left open for days is.
+    async function age(token: string, ms = APP_PASSWORD_FRESH_MS + 60_000): Promise<void> {
         const signedIn = await auth.api.getSession({
             headers: new Headers({ cookie: `better-auth.session_token=${token}` }),
         });
         getAuthDrizzleDb()
             .update(session)
-            .set({ createdAt: new Date(Date.now() - (freshAge + 60) * 1000) })
+            .set({ createdAt: new Date(Date.now() - ms) })
             .where(eq(session.id, signedIn?.session.id ?? ''))
             .run();
     }
@@ -389,6 +388,16 @@ describe('signing in through a login system', () => {
         const refused = await createAppPassword(token);
         expect(refused.status).toBe(403);
         expect(((await refused.json()) as { code: string }).code).toBe('SESSION_NOT_FRESH');
+    });
+
+    // Pins the limit where better-auth's freshAge had it, a day.
+    test('a session a minute inside the day still makes one', async () => {
+        const email = `ria-${crypto.randomUUID()}@${domain}`;
+        const token = extractSessionToken(
+            (await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Ria' })).headers,
+        );
+        await age(token, APP_PASSWORD_FRESH_MS - 60_000);
+        expect((await createAppPassword(token)).status).toBe(200);
     });
 
     test('a confirm asks the login system to sign the person in again', async () => {

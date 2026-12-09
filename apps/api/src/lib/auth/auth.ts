@@ -5,6 +5,7 @@
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
+import { BASE_ERROR_CODES } from '@better-auth/core/error';
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
@@ -14,13 +15,7 @@ import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart 
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import {
-    APIError,
-    createAuthEndpoint,
-    createAuthMiddleware,
-    freshSessionMiddleware,
-    getSessionFromCtx,
-} from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq, like } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
@@ -54,6 +49,9 @@ const authDrizzleDb = drizzle(authDatabase, { schema: authSchema });
 // Every app password is this many ASCII letters, from the plugin's generator with no prefix. So protocol auth can
 // tell one from an account password without a key lookup.
 export const APP_PASSWORD_LENGTH = 64;
+
+// How recently an account without a password must have signed in to make an app password, which never expires.
+export const APP_PASSWORD_FRESH_MS = 24 * 60 * 60 * 1000;
 
 // The prefix of the TXT record that proves a provider's domain.
 export const DNS_RECORD_PREFIX = 'eigen';
@@ -241,10 +239,12 @@ export const auth = betterAuth({
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
             if (ctx.path !== '/api-key/create') return;
-            // An app password never expires, so an account without a password needs a session that signed in lately.
             // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
             const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
-            if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
+            if (!signedIn || hasPassword(getLogins(signedIn.user.id))) return;
+            if (Date.now() - signedIn.session.createdAt.getTime() >= APP_PASSWORD_FRESH_MS) {
+                throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
+            }
         }),
         // Dovecot checks a password only at login, so these end the IMAP sessions a retired password opened: the old
         // one, an app password, or the account password once 2FA is on. A verify-totp also passes with 2FA already on.
@@ -263,6 +263,11 @@ export const auth = betterAuth({
         validateUserInfo: validateSsoLogin,
         // Only the guest marker: an Eigen write sets 'guest', and no request can set it.
         additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
+    },
+    session: {
+        // Space lists the signed-in devices from a session of any age; the app password's own check asks for a recent
+        // sign-in. With no cookie cache set, every request reads the session row, so a revoked session is out at once.
+        freshAge: 0,
     },
     emailAndPassword: {
         enabled: true,
