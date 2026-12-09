@@ -1,6 +1,6 @@
 // Who owns an address: a team, an account, a role mailbox, a name reserved on the mail domain, or nobody. The checks
-// that hand an address out or read who holds it ask here, such as the hook that creates an account, a per-home restore
-// and the stamp an event gives an address; delivery and the share and guest checks are to follow.
+// that hand an address out or read who holds it ask here, such as the hook that creates an account, a per-home
+// restore, a team's address, a share, an event's guest and the stamp an event gives an address.
 
 import { addressLocalPart, reservedLocalPart } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
@@ -14,14 +14,14 @@ export type AddressOwner =
     | { kind: 'user'; user: User }
     | { kind: 'team'; teamId: string; internalOnly: boolean }
     | { kind: 'role' }
-    | { kind: 'reserved'; teamMayTake: boolean }
+    | { kind: 'reserved' }
     | { kind: 'free' };
 
 // A team gets only an address no account holds, so an account beside a live team row was made later, past that check,
 // and the team keeps it. A row whose team is gone misses the join, so a missed cleanup never routes mail to nobody.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const lower = address.toLowerCase();
-    const row = await getAuthDrizzleDb()
+    const row = getAuthDrizzleDb()
         .select({ teamId: team.id, internalOnly: mailAddress.internalOnly })
         .from(mailAddress)
         .innerJoin(team, eq(team.id, mailAddress.teamId))
@@ -32,6 +32,5 @@ export async function addressOwner(address: string): Promise<AddressOwner> {
     if (user) return { kind: 'user', user };
     if (!isInternalAddress(lower)) return { kind: 'free' };
     if (isRoleAddress(lower)) return { kind: 'role' };
-    const reserved = reservedLocalPart(addressLocalPart(lower));
-    return reserved ? { kind: 'reserved', teamMayTake: reserved === 'users' } : { kind: 'free' };
+    return reservedLocalPart(addressLocalPart(lower)) ? { kind: 'reserved' } : { kind: 'free' };
 }

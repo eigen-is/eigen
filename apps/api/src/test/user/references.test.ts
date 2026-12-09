@@ -67,6 +67,14 @@ describe('references', () => {
             expect(error.message).toBe("This address is reserved for mail and can't be shared with.");
         });
 
+        test("refuses a team's address with a sentence of its own", async () => {
+            const address = `ref-team-${crypto.randomUUID()}@test.eigen.is`;
+            getAuthDrizzleDb().insert(mailAddress).values({ address, teamId: getServerConfig()?.defaultTeamId }).run();
+            const error = await rejectionOf(acceptReference(address.toUpperCase(), ['person', 'team', 'email']));
+            expect(error instanceof ApiError && error.status).toBe(400);
+            expect(error.message).toBe("This is a team's address. Pick the team or its members instead.");
+        });
+
         test('gives an outside address in lower case', async () => {
             expect<string>(await acceptReference(' Jan@Other.ORG ', ['email'])).toBe('jan@other.org');
         });
