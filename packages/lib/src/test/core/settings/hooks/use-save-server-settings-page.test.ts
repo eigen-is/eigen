@@ -24,7 +24,7 @@ mock.module('../../../../core/api', () => ({
     ...realApiModule,
     settingsApi: {
         organization: { put: async ({ name }: { name: string }) => reply(`name ${name}`, { name }) },
-        s3config: { put: async () => reply('s3', { ok: true }) },
+        s3config: { put: async () => reply('s3', undefined) },
         server: { put: async () => reply('settings', { notice: 'Keep these keys elsewhere' }) },
     },
 }));
@@ -37,7 +37,7 @@ const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { homeKeys } = await import('../../../../core/home/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
 const { publicKeys } = await import('../../../../core/public/hooks/keys');
-const { s3ConfigKeys, settingsKeys } = await import('../../../../core/settings/hooks/keys');
+const { settingsKeys } = await import('../../../../core/settings/hooks/keys');
 const { useSaveServerSettingsPage } = await import('../../../../core/settings/hooks/use-save-server-settings-page');
 
 beforeEach(() => {
@@ -62,9 +62,21 @@ test('every changed part is written in order, refreshed, and the page says it sa
     expect(writes).toEqual(['name Acme Labs', 's3', 'settings']);
     expect(toasts).toEqual(['success: Settings saved']);
     expect(saved).toEqual({ notice: 'Keep these keys elsewhere' });
-    for (const key of [publicKeys.config, adminKeys.teams('org-1'), s3ConfigKeys.all, settingsKeys.server()]) {
+    for (const key of [publicKeys.config, adminKeys.teams('org-1'), settingsKeys.server()]) {
         expect(hasKey(invalidated, key)).toBe(true);
     }
+});
+
+test('an S3 config saved alone refreshes the server settings, which show it', async () => {
+    const { queryClient, invalidated } = trackingClient();
+    const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
+    await act(async () => {
+        await latest.mutateAsync({ s3Config: S3 });
+    });
+    await unmount();
+
+    expect(writes).toEqual(['s3']);
+    expect(hasKey(invalidated, settingsKeys.server())).toBe(true);
 });
 
 test('a part left out is not written', async () => {

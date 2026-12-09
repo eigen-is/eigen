@@ -12,6 +12,7 @@ import type { S3Config } from '@workspace/lib/types/mount';
 import { MAX_EMAIL_LENGTH, NO_CONTROL_PATTERN } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { t } from 'elysia';
+import { fillSavedSecret } from '../lib/storage/s3-storage';
 
 // An explicit tuple: t.Union(arr.map(t.Literal)) loses the tuple and breaks Elysia's EigenDocType param narrowing.
 export const eigenDocTypeSchema = t.Union([
@@ -87,12 +88,13 @@ export const s3PrefixSchema = t.String({
     error: 'The prefix cannot hold a control character',
 });
 
+// The secret may be blank: a browser never has a saved one, and toS3Config takes it from the saved config.
 export const s3ConfigBody = t.Object({
     endpoint: t.String({ minLength: 1 }),
     bucket: t.String({ minLength: 1 }),
     prefix: t.Optional(s3PrefixSchema),
     accessKeyId: t.String({ minLength: 1 }),
-    secretAccessKey: t.String({ minLength: 1 }),
+    secretAccessKey: t.String(),
     region: t.Optional(t.String()),
 });
 
@@ -111,8 +113,9 @@ export const s3HardenBody = t.Object({
     noncurrentDays: t.Integer({ minimum: 1, maximum: S3_NONCURRENT_DAYS_MAX }),
 });
 
-export function toS3Config(body: Static<typeof s3ConfigBody>): S3Config {
-    return {
+// `saved` is the config the body edits, whose secret a blank one keeps; none for a new one.
+export function toS3Config(body: Static<typeof s3ConfigBody>, saved: S3Config | undefined): S3Config {
+    const config = {
         endpoint: body.endpoint,
         bucket: body.bucket,
         prefix: body.prefix ?? '',
@@ -120,6 +123,7 @@ export function toS3Config(body: Static<typeof s3ConfigBody>): S3Config {
         secretAccessKey: body.secretAccessKey,
         region: body.region,
     };
+    return fillSavedSecret(config, saved);
 }
 
 // The system sender, where empty means the org name and noreply@ the mail domain; handlers check the address.

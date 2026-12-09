@@ -273,6 +273,16 @@ describe('the /setup routes before setup', () => {
         expect(s3Requests).toBeGreaterThan(before);
     });
 
+    // Bun's S3Client would sign with the secret in the server's environment instead.
+    test('a blank secret is refused on both checks before reaching S3', async () => {
+        const setupToken = await freshToken();
+        const before = s3Requests;
+        const blank = { ...s3Body, secretAccessKey: '', setupToken };
+        expect((await post('s3check', blank)).status).toBe(400);
+        expect((await post('s3harden', { ...blank, noncurrentDays: 30 })).status).toBe(400);
+        expect(s3Requests).toBe(before);
+    });
+
     test('a newer link replaces the older one, survives a failed attempt, and works once, keeping the S3 prefix', async () => {
         secretBeforeSetup = storedSecret();
         const older = await freshToken();

@@ -4,12 +4,12 @@
 
 import * as path from 'node:path';
 import type { S3Config } from '@workspace/lib/types/mount';
-import { isS3ConfigValid, keepsSavedSecret } from '@workspace/lib/types/mount';
+import { isS3ConfigValid } from '@workspace/lib/types/mount';
 import type { S3CheckResult, ServerSettings } from '@workspace/lib/types/settings';
 import { getDomain } from '../config/server-config';
 import { getS3Config, getServerSettings } from '../config/server-settings';
 import { ApiError } from '../core';
-import { abortsIncompleteUploads, checkS3Connection, S3Storage } from '../storage/s3-storage';
+import { abortsIncompleteUploads, checkS3Connection, fillSavedSecret, S3Storage } from '../storage/s3-storage';
 import { listHomeMounts } from './enumerate-homes';
 import { BUCKET_PARTIAL_SUFFIX } from './paths';
 import { pruneBucketArchives } from './retention';
@@ -81,16 +81,11 @@ export async function checkBackupDestination(config: S3Config): Promise<S3CheckR
     return aborts ? result : { ...result, warning: NO_ABORT_RULE };
 }
 
-// A destination as the owner sends it lies over the saved one, the browser never having had the secret: a field left
-// out keeps its saved value, a blank secret the saved one where keepsSavedSecret allows it.
+// A destination as the owner sends it lies over the saved one: a field left out keeps its saved value. A secret left
+// out counts as blank, so it too keeps the saved one only for the same key, endpoint and bucket.
 export function withSavedSecret(s3: Partial<S3Config>): S3Config {
     const saved = getServerSettings().backups.upload.s3;
-    const next = { ...saved, ...s3 };
-    if (s3.secretAccessKey) return next;
-    if (!keepsSavedSecret(next, saved)) {
-        throw new ApiError(400, 'Enter the secret key that goes with this bucket and access key');
-    }
-    return { ...next, secretAccessKey: saved.secretAccessKey };
+    return fillSavedSecret({ ...saved, ...s3, secretAccessKey: s3.secretAccessKey ?? '' }, saved);
 }
 
 // The upload settings a save would store, checked when they are on. `notice` is what the owner must hear once,

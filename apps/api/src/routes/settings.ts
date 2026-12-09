@@ -17,8 +17,8 @@ import type {
     HomeSizeResponse,
     S3CheckResult,
     S3HardenResult,
-    ServerSettings,
     ServerSettingsSaved,
+    ServerSettingsView,
 } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
@@ -51,6 +51,8 @@ import {
 } from './shared-schemas';
 
 const roleSchema = enumOf(['admin', 'member']);
+
+const savedDefaultBody = t.Optional(t.Literal('default'));
 
 // t.Integer is a union with a numeric string, whose default 422 dumps both branches; `error` replaces it.
 const backupKeepSchema = t.Integer({
@@ -88,7 +90,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
 
     .get(
         '/settings/server',
-        async ({ user }): Promise<ServerSettings> => {
+        async ({ user }): Promise<ServerSettingsView> => {
             await requireAdmin(user.id);
             return serverSettingsView((await getOrgRole(user.id)) === 'owner');
         },
@@ -213,24 +215,14 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         },
     )
 
-    .get(
-        '/settings/s3config',
-        async ({ user }): Promise<S3Config | null> => {
-            await requireOwner(user.id);
-            return getS3Config() ?? null;
-        },
-        { auth: true },
-    )
-
     .put(
         '/settings/s3config',
-        async ({ body, user }): Promise<S3Config | null> => {
+        async ({ body, user }): Promise<void> => {
             await requireOwner(user.id);
-            const s3Config = toS3Config(body);
+            const s3Config = toS3Config(body, getS3Config());
             const s3Result = await checkS3Connection(s3Config);
             if (!s3Result.ok) throw new ApiError(400, `S3 connection failed: ${s3Result.message}`);
             await updateServerSettings({ defaults: { mount: { s3Config } } });
-            return getS3Config() ?? null;
         },
         { body: s3ConfigBody, auth: true },
     )
@@ -404,16 +396,25 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/s3check',
         async ({ body, user }): Promise<S3CheckResult> => {
             await requireAdmin(user.id);
-            return checkS3Connection(toS3Config(body));
+            return checkS3Connection(toS3Config(body, await savedDefault(body.saved, user.id)));
         },
-        { body: s3ConfigBody, auth: true },
+        { body: t.Object({ ...s3ConfigBody.properties, saved: savedDefaultBody }), auth: true },
     )
 
     .post(
         '/settings/s3harden',
         async ({ body, user }): Promise<S3HardenResult> => {
             await requireAdmin(user.id);
-            return hardenS3Bucket(toS3Config(body), body.noncurrentDays);
+            const s3Config = toS3Config(body, await savedDefault(body.saved, user.id));
+            return hardenS3Bucket(s3Config, body.noncurrentDays);
         },
-        { body: s3HardenBody, auth: true },
+        { body: t.Object({ ...s3HardenBody.properties, saved: savedDefaultBody }), auth: true },
     );
+
+// The default storage's config, whose secret a test or harden of it takes: the owner's alone. A team mount's has
+// routes of its own.
+async function savedDefault(saved: 'default' | undefined, userId: string): Promise<S3Config | undefined> {
+    if (!saved) return undefined;
+    await requireOwner(userId);
+    return getS3Config();
+}

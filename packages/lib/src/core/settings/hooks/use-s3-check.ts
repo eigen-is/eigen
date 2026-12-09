@@ -1,3 +1,7 @@
+// The test of an S3 connection and the harden of its bucket, which the Admin app runs on a config as its form holds
+// it, such as the default storage or a new team mount. A test of the saved default sends `saved`, so the server fills
+// in the secret the browser never had. A refused request comes back as a failed result for the panel to show.
+
 import { useMutation } from '@tanstack/react-query';
 import { settingsApi } from '@workspace/lib/api';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -6,7 +10,7 @@ import { AppError, onMutationError } from '../../api-error';
 
 export function useCheckS3Connection() {
     return useMutation({
-        mutationFn: async (input: S3Config): Promise<S3CheckResult> => {
+        mutationFn: async (input: S3Config & { saved?: 'default' }): Promise<S3CheckResult> => {
             const res = await settingsApi.s3check.post(input);
             if (res.error) return { ok: false, message: new AppError(res).message };
             return res.data;
@@ -22,7 +26,9 @@ export function hardenFailure(message: string): S3HardenResult {
 
 export function useHardenS3Bucket() {
     return useMutation({
-        mutationFn: async (input: S3Config & { noncurrentDays: number }): Promise<S3HardenResult> => {
+        mutationFn: async (
+            input: S3Config & { noncurrentDays: number; saved?: 'default' },
+        ): Promise<S3HardenResult> => {
             const res = await settingsApi.s3harden.post(input);
             if (res.error) return hardenFailure(new AppError(res).message);
             return res.data;

@@ -5,7 +5,7 @@
 
 import type { CalendarItem, CalendarViewMode } from './calendar';
 import type { DriveViewPreferences } from './drive-view';
-import type { MountStorageType, S3Config } from './mount';
+import type { MountStorageType, S3Config, S3ConfigView } from './mount';
 import type { Reference } from './owner';
 
 export type MountSettings = {
@@ -15,6 +15,8 @@ export type MountSettings = {
     name?: string;
     s3Config?: S3Config;
 };
+
+export type MountSettingsView = Omit<MountSettings, 's3Config'> & { s3Config?: S3ConfigView };
 
 export type EmailSignature = {
     id: string;
@@ -198,9 +200,18 @@ export type ServerSettings = {
     };
 };
 
+// What a browser reads of the server settings, each S3 config as its view.
+export type ServerSettingsView = Omit<ServerSettings, 'defaults' | 'backups'> & {
+    defaults: { mount: { storageType: ServerStorageType; s3Config?: S3ConfigView } };
+    backups: {
+        schedule: ServerSettings['backups']['schedule'];
+        upload: { enabled: boolean; s3: S3ConfigView; keep: number };
+    };
+};
+
 // What a save answers: the settings, a notice the owner must read once about what they just saved, and
 // what the backup bucket's check warned of.
-export type ServerSettingsSaved = ServerSettings & { notice?: string; warning?: string };
+export type ServerSettingsSaved = ServerSettingsView & { notice?: string; warning?: string };
 
 export type HomeSizeResponse = {
     // The Home's one data budget: mail, contacts and calendar bytes against the ceiling they share.

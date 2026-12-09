@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2605 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2611 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (346)
+## Hooks (347)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -655,7 +655,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRemoveSsoProvider` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `useSaveServerSettingsPage` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-save-server-settings-page.ts |
 | `useSendTestMail` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-test-mail.ts |
-| `useServerS3Config` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-config.ts |
 | `useServerSettings` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-server-settings.ts |
 | `useServerStatus` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-server-status.ts |
 | `useSsoDnsStep` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
@@ -669,6 +668,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRestartNotice` | `@workspace/lib/sse` | packages/lib/src/core/sse/hooks/use-restart-notice.ts |
 | `useSSE` | `@workspace/lib/sse` | packages/lib/src/core/sse/hooks/use-sse.ts |
 | `useAddTeamMount` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
+| `useCheckTeamMountS3` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
+| `useHardenTeamMountS3` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
 | `useRemoveTeamAvatar` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-avatar.ts |
 | `useSaveTeamSettings` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `useTeamMembers` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-members.ts |
@@ -748,7 +749,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (507)
+## Types (510)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -966,6 +967,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MountConfig` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountInfo` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `MountSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MountStorageType` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MyTeam` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MyTeamMember` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -997,6 +999,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `RsvpStatus` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `S3CheckResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3Config` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `S3ConfigView` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `S3HardenResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3LifecycleState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3VersioningState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1006,6 +1009,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SentMailResult` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `ServerSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerSettingsSaved` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `ServerSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerStorageType` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `SetupResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `SetupStatus` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1260,7 +1264,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1381)
+## Utilities & constants (1383)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2147,6 +2151,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `referenceKind` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `referenceOf` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `RESTART_REASONS` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
+| `s3ConfigView` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `SEARCH_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SERVER_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `sharedChainHead` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -2157,6 +2162,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `themeOf` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `THEMES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `toFileEventType` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
+| `toS3Draft` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `UNRESOLVED_TEAM_LABEL` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `unresolvedLabel` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `USER_THEMES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |

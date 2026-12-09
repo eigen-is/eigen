@@ -2,10 +2,11 @@
 // name alone sends the name and nothing else, and an emptied one says so only once Save was pressed. Send test mail is a button of its own, so Enter in a field saves rather than
 // sending, and a click sends without saving. Each landing link's remove button is named after the link: its title,
 // its URL when the title is empty, or "empty link" for a row with neither, so a screen reader hears which one goes. A
-// save refused for an incomplete bucket says which field under it and focuses that field. Each switch is named by its
-// label and described by its sentence.
+// save refused for an incomplete bucket says which field under it and focuses that field. The default storage's saved
+// secret is never shown: the page saves and tests the bucket with it blank. Each switch is named by its label and
+// described by its sentence.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import type { ServerSettings } from '@workspace/lib/types/settings';
+import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -13,7 +14,7 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const SETTINGS: ServerSettings = {
+const SETTINGS: ServerSettingsView = {
     quotas: { homeDataMaxMB: 100, defaultMountMaxSizeMB: 500, maxUploadSizeMB: 35, trashRetentionDays: 30 },
     defaults: { mount: { storageType: 'local-fullnames' } },
     onboarding: {
@@ -45,7 +46,7 @@ const SETTINGS: ServerSettings = {
         schedule: { enabled: false, hourUtc: 2, withS3: false, keep: 7 },
         upload: {
             enabled: false,
-            s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '' },
+            s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretSaved: false },
             keep: 30,
         },
     },
@@ -53,11 +54,13 @@ const SETTINGS: ServerSettings = {
 };
 let settings = SETTINGS;
 const mutation = { mutate: () => {}, mutateAsync: async () => {}, isPending: false };
+const check = mock(async (_input: object) => ({ ok: true, message: 'Connected' }));
 const save = mock(async (_parts: object) => null);
 const sendTestMail = mock(() => {});
 afterEach(() => {
     settings = SETTINGS;
     save.mockClear();
+    check.mockClear();
     sendTestMail.mockClear();
 });
 
@@ -68,10 +71,9 @@ const realSettings = { ...(await import('@workspace/lib/settings')) };
 mock.module('@workspace/lib/settings', () => ({
     ...realSettings,
     useServerSettings: () => ({ data: settings, isLoading: false }),
-    useServerS3Config: () => ({ data: undefined }),
     useServerStatus: () => ({ data: undefined }),
     useSaveServerSettingsPage: () => ({ ...mutation, mutateAsync: save }),
-    useCheckS3Connection: () => mutation,
+    useCheckS3Connection: () => ({ ...mutation, mutateAsync: check }),
     useHardenS3Bucket: () => mutation,
     useSendTestMail: () => ({ ...mutation, mutate: sendTestMail }),
 }));
@@ -194,6 +196,24 @@ test('a save refused for an incomplete bucket says so under the field and focuse
     expect(document.getElementById(field('Endpoint').getAttribute('aria-describedby') ?? '')?.textContent).toBe(
         'Add an endpoint',
     );
+});
+
+test('the default storage shows its secret as saved, and saves and tests the bucket with it blank', async () => {
+    const shown = { endpoint: 'https://s3.example.com', bucket: 'eigen', prefix: '', accessKeyId: 'AKIA1' };
+    settings = { ...SETTINGS, defaults: { mount: { storageType: 's3', s3Config: { ...shown, secretSaved: true } } } };
+    await openPage();
+    const secret = field('Secret access key');
+    if (!(secret instanceof HTMLInputElement)) throw new Error('no secret field');
+    expect(secret.value).toBe('');
+    expect(secret.placeholder).toBe('Saved. Leave empty to keep it');
+
+    await type('Prefix', 'drives');
+    const blank = { ...shown, prefix: 'drives', secretAccessKey: '' };
+    await act(async () => button('Test connection')?.click());
+    expect(check.mock.calls).toEqual([[{ ...blank, saved: 'default' }]]);
+    await act(async () => button('Save')?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(save.mock.calls).toEqual([[{ orgName: undefined, s3Config: blank, settings: undefined }]]);
 });
 
 test('each notification switch is named by its label and described by its sentence', async () => {

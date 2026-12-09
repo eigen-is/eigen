@@ -1,9 +1,11 @@
 // The S3 backend of a mount, and the signed requests Bun's S3Client lacks: a copy inside the bucket, the
 // connection check, and the versioning and lifecycle rule that keep an overwritten object recoverable. A mount
-// reads, writes and copies its objects through S3Storage, and callers such as the settings routes run the checks.
+// reads, writes and copies its objects through S3Storage, and callers such as the settings routes run the checks,
+// on a config whose blank secret fillSavedSecret has taken from the saved one.
 
 import { S3_ABORT_INCOMPLETE_UPLOAD_DAYS, S3_LIFECYCLE_RULE_ID } from '@workspace/lib/constants/s3';
 import type { S3Config } from '@workspace/lib/types/mount';
+import { keepsSavedSecret } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult, S3LifecycleState, S3VersioningState } from '@workspace/lib/types/settings';
 import { escapeXml, stripNonXmlChars } from '@workspace/lib/xml';
 import type { S3File } from 'bun';
@@ -21,6 +23,16 @@ import {
 } from '../core';
 import { errnoOf, storageRequest, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
 import type { StorageBackend } from './types';
+
+// A config as a browser sends it, whose blank secret takes the saved one where keepsSavedSecret allows it. With none
+// saved it is refused too, or Bun's S3Client would sign with the secret in the server's environment.
+export function fillSavedSecret(config: S3Config, saved: S3Config | undefined): S3Config {
+    if (config.secretAccessKey) return config;
+    if (!saved || !keepsSavedSecret(config, saved)) {
+        throw new ApiError(400, 'Enter the secret key that goes with this bucket and access key');
+    }
+    return { ...config, secretAccessKey: saved.secretAccessKey };
+}
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
 export async function checkS3Connection(

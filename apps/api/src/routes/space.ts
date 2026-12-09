@@ -13,7 +13,14 @@ import { betterAuth } from './auth';
 import { optionalEnum } from './shared-schemas';
 
 // The settings a browser reads, named one by one: the file also holds the mounts, which no browser needs.
-function ownView({ theme, email, driveView, celebrations, docsView, calendarView }: UserSettings): UserSettings {
+function ownView({
+    theme,
+    email,
+    driveView,
+    celebrations,
+    docsView,
+    calendarView,
+}: UserSettings): Omit<UserSettings, 'mounts'> {
     return { theme, email, driveView, celebrations, docsView, calendarView };
 }
 
@@ -22,7 +29,7 @@ export const spaceRouter = new Elysia({ name: 'space' })
 
     .get(
         '/space/:ownerId/settings',
-        async ({ params, user }): Promise<UserSettings> => {
+        async ({ params, user }): Promise<Omit<UserSettings, 'mounts'>> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             const home = await getUserHome(user.id);
@@ -33,7 +40,7 @@ export const spaceRouter = new Elysia({ name: 'space' })
 
     .put(
         '/space/:ownerId/settings',
-        async ({ params, body, user }): Promise<UserSettings> => {
+        async ({ params, body, user }): Promise<Omit<UserSettings, 'mounts'>> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             const home = await getUserHome(user.id);

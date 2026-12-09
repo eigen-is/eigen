@@ -12,7 +12,7 @@ import { toast } from 'sonner';
 import { invalidateTeamLists } from '../../admin';
 import { AppError, onMutationError } from '../../api-error';
 import { invalidatePublicConfig } from '../../public/hooks/keys';
-import { invalidateServerS3Config, invalidateServerSettings } from './keys';
+import { invalidateServerSettings } from './keys';
 
 type ServerSettingsPageSave = {
     orgName?: string;
@@ -36,7 +36,7 @@ export function useSaveServerSettingsPage(organizationId: string) {
             if (s3Config) {
                 const res = await settingsApi.s3config.put(s3Config);
                 if (res.error) throw new AppError(res);
-                invalidateServerS3Config(queryClient);
+                invalidateServerSettings(queryClient);
             }
             if (!settings) return null;
             const res = await settingsApi.server.put(settings);

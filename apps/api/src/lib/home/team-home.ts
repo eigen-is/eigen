@@ -63,6 +63,12 @@ export class TeamHome extends Home {
         return members.map((member) => member.user).filter((member) => referenceOfUser(member) !== actor);
     }
 
+    public savedMount(mountId: string): MountSettings {
+        const mount = this.settings.get().mounts?.[mountId];
+        if (!mount) throw new ApiError(404, 'Mount not found');
+        return mount;
+    }
+
     public async addMount(input: {
         name: string;
         storageType?: MountSettings['storageType'];
@@ -92,8 +98,7 @@ export class TeamHome extends Home {
         mountId: string,
         update: Partial<Pick<MountSettings, 'enabled' | 'maxSizeMB' | 'name' | 's3Config'>>,
     ): Promise<MountSettings> {
-        const existing = this.settings.get().mounts?.[mountId];
-        if (!existing) throw new ApiError(404, 'Mount not found');
+        const existing = this.savedMount(mountId);
 
         // A mistyped s3Config would replace the working storage with a dead one, and every write would then pile up
         // in the upload queue.

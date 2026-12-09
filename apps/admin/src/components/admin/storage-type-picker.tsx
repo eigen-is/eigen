@@ -18,6 +18,7 @@ type StorageTypePickerProps = {
     checkS3: (config: S3Config) => Promise<S3CheckResult>;
     hardenS3: (config: S3Config, noncurrentDays: number) => Promise<S3HardenResult>;
     onS3Verified?: (verified: boolean) => void;
+    secretSaved?: boolean;
 };
 
 export function StorageTypePicker({
@@ -28,6 +29,7 @@ export function StorageTypePicker({
     checkS3,
     hardenS3,
     onS3Verified,
+    secretSaved,
 }: StorageTypePickerProps) {
     const [s3CheckResult, setS3CheckResult] = useState<S3CheckResult | null>(null);
 
@@ -71,6 +73,7 @@ export function StorageTypePicker({
                     onCheck={checkS3}
                     onHarden={hardenS3}
                     onCheckResult={setS3CheckResult}
+                    secretSaved={secretSaved}
                 />
             )}
         </div>

@@ -1,3 +1,7 @@
+// The routes of the first setup, which the Admin app's setup wizard calls before any account exists: whether setup is
+// pending, a test and harden of the bucket the wizard picks, and the setup itself. Every one but the status needs the
+// setup token that the setup link carries.
+
 import type { S3CheckResult, S3HardenResult, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
@@ -22,7 +26,7 @@ export const setupRouter = new Elysia({ name: 'setup' })
         '/setup/s3check',
         async ({ body }): Promise<S3CheckResult> => {
             requireSetupToken(body.setupToken);
-            return checkS3Connection(toS3Config(body));
+            return checkS3Connection(toS3Config(body, undefined));
         },
         { body: t.Object({ ...s3ConfigBody.properties, setupToken: t.Optional(t.String()) }) },
     )
@@ -30,7 +34,7 @@ export const setupRouter = new Elysia({ name: 'setup' })
         '/setup/s3harden',
         async ({ body }): Promise<S3HardenResult> => {
             requireSetupToken(body.setupToken);
-            return hardenS3Bucket(toS3Config(body), body.noncurrentDays);
+            return hardenS3Bucket(toS3Config(body, undefined), body.noncurrentDays);
         },
         { body: t.Object({ ...s3HardenBody.properties, setupToken: t.Optional(t.String()) }) },
     )
