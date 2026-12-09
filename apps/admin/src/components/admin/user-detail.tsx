@@ -1,5 +1,5 @@
-// The detail of one account, shown beside the list on the Admin app's users and guests pages: its role, SSO state
-// and activity, then its teams, storage and backups as sections, and a danger zone that deletes it. A role change
+// The detail of one account, shown beside the list on the Admin app's users and guests pages: its role, SSO and 2FA
+// state and activity, then its teams, storage and backups as sections, and a danger zone that deletes it. A role change
 // waits for its own Save, and leaving with one unsaved asks first. The toolbar resets a password and removes someone
 // else's 2FA, since Space asks for a password before one's own. The owner's backups and password are the owner's
 // alone, Admin never removes the owner's 2FA, and the owner's account has no delete.
@@ -54,7 +54,7 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                     <ResetPasswordDialog open={showResetPassword} onOpenChange={setShowResetPassword} user={user} />
                 </>
             )}
-            {user.twoFactor === 'on' && user.role !== 'owner' && user.id !== me?.id && (
+            {canRemoveTwoFactor(user, me?.id) && (
                 <TooltipButton icon={ShieldOff} tooltipText="Remove 2FA" onClick={() => setShowRemoveTwoFactor(true)} />
             )}
             {/* Not tied to twoFactor, which someone else's removal changes while the dialog stays open. */}
@@ -143,6 +143,12 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                             <SsoState user={user} />
                         </div>
                     )}
+                    {!guest && (
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm text-muted-foreground">Two-factor</span>
+                            <span className="text-sm">{TWO_FACTOR_STATE[user.twoFactor]}</span>
+                        </div>
+                    )}
                     <div className="flex items-center justify-between gap-3">
                         <span className="text-sm text-muted-foreground">Last active</span>
                         <span className="text-sm">{user.lastActiveAt ? formatTimeAgo(user.lastActiveAt) : '—'}</span>
@@ -219,6 +225,8 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
     );
 }
 
+const TWO_FACTOR_STATE: Record<AdminUserRow['twoFactor'], string> = { on: 'On', off: 'Off', sso: 'Through SSO' };
+
 function SsoState({ user }: { user: AdminUserRow }) {
     const [showAllowSso, setShowAllowSso] = useState(false);
     if (user.sso === 'linked') return <span className="text-sm">Signs in with SSO</span>;
@@ -235,4 +243,8 @@ function SsoState({ user }: { user: AdminUserRow }) {
 
 function canManagePasswordAndBackups(user: AdminUserRow, myId: string | undefined): boolean {
     return user.role !== 'owner' || user.id === myId;
+}
+
+function canRemoveTwoFactor(user: AdminUserRow, myId: string | undefined): boolean {
+    return user.twoFactor === 'on' && user.role !== 'owner' && user.id !== myId;
 }

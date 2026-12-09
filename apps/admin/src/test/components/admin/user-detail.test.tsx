@@ -5,9 +5,10 @@
 // a leave with it unsaved asks first. Cancel puts the saved role back. A member on a proven SSO domain shows
 // whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member
 // an admin asks for a password first when their row says a promotion needs one, whatever their SSO state, and
-// otherwise sends the one role write at once. Remove 2FA shows for someone else's account with 2FA on, never the
-// owner's, and asks first, saying what the person signs in with, that their apps take the password again, and the mail.
-// Its question stays in sight when 2FA goes off behind it, so it can't come back by itself when 2FA is on again.
+// otherwise sends the one role write at once. A member's Two-factor row says whether 2FA is on, off or through SSO.
+// Remove 2FA shows for someone else's account with 2FA on, never the owner's, and asks first in red, saying what the
+// person signs in with, that their apps take the password, and the mail. Its question stays in sight when 2FA goes off
+// behind it, so it can't come back by itself when 2FA is on again.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -78,12 +79,12 @@ const account = (id: string, role: AdminUserRow['role']): AdminUserRow => ({
 });
 
 // In a memory router, since the role's leave guard asks the router.
-async function renderDetail(user: AdminUserRow) {
+async function renderDetail(user: AdminUserRow, guest?: boolean) {
     const root = router.createRootRoute({ component: router.Outlet });
     const page = router.createRoute({
         getParentRoute: () => root,
         path: '/',
-        component: () => createElement(UserDetail, { user }),
+        component: () => createElement(UserDetail, { user, guest }),
     });
     const memory = router.createRouter({
         routeTree: root.addChildren([page]),
@@ -175,6 +176,29 @@ test('Single sign-on says whether the member signs in with SSO or is allowed to'
     expect(ssoRow(await renderDetail({ ...account(USER, 'member'), sso: 'linked' }))).toBe('Signs in with SSO');
     await unmount();
     expect(ssoRow(await renderDetail({ ...account(USER, 'member'), sso: 'allowed' }))).toBe('Allowed');
+});
+
+// The value beside "Two-factor", or null when the row is not there.
+const twoFactorRow = (detail: HTMLElement) => {
+    const label = [...detail.querySelectorAll('span')].find((span) => span.textContent === 'Two-factor');
+    return label ? (label.nextElementSibling?.textContent ?? '') : null;
+};
+
+test('Two-factor says whether 2FA is on, off or through SSO', async () => {
+    me = { id: 'admin-1' };
+    for (const [twoFactor, text] of [
+        ['on', 'On'],
+        ['off', 'Off'],
+        ['sso', 'Through SSO'],
+    ] as const) {
+        expect(twoFactorRow(await renderDetail({ ...account(USER, 'member'), twoFactor }))).toBe(text);
+        await unmount();
+    }
+});
+
+test('a guest has no Two-factor row', async () => {
+    me = { id: 'admin-1' };
+    expect(twoFactorRow(await renderDetail({ ...account(USER, null), twoFactor: 'sso' }, true))).toBeNull();
 });
 
 test('Allow SSO asks first, naming the member, then allows this one member', async () => {
@@ -320,16 +344,18 @@ test("Remove 2FA shows for someone else's account with 2FA on, never the owner's
     expect(removeButton(await renderToolbar({ ...account(OWNER, 'owner'), twoFactor: 'on' }))).toBeNull();
 });
 
-test('Remove 2FA asks first, saying how they sign in, that their apps take the password, and the mail', async () => {
+test('Remove 2FA asks first in red, saying how they sign in, that their apps take the password, and the mail', async () => {
     me = { id: 'admin-1' };
     removeTwoFactor.mockClear();
     const toolbar = await renderToolbar({ ...account(USER, 'member'), twoFactor: 'on' });
     await act(async () => removeButton(toolbar)?.click());
     expect(removeTwoFactor).not.toHaveBeenCalled();
     expect(prompt()?.querySelector('h2')?.textContent).toBe('Remove 2FA for Ada');
+    expect(prompt()?.querySelector('strong')?.textContent).toBe('Ada');
     expect(prompt()?.textContent).toContain(
-        'Ada then signs in with their password alone and can set up 2FA again. Until they do, their mail, calendar and file apps accept their account password too. An email lets them know that their 2FA was removed.',
+        'Ada signs in with their password alone until they set up 2FA again, and their mail, calendar and file apps accept that password too. We email them that it was removed.',
     );
+    expect(promptButton('Remove 2FA')?.getAttribute('data-variant')).toBe('destructive');
     await act(async () => promptButton('Remove 2FA')?.click());
     expect(removeTwoFactor.mock.calls).toEqual([[USER]]);
     expect(prompt()).toBeNull();

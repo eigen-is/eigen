@@ -50,7 +50,7 @@ Only the owner can reset the owner's password here. Whoever runs the server can 
 
 When a member has lost both their authenticator app and their recovery codes, you can turn off their two-factor authentication (2FA) so they can sign in again.
 
-The **2FA** column on the [**Users**](/admin/users) page shows a check for everyone who has 2FA on, and a dash for everyone who hasn't. It is about signing in with a password: someone who signs in with [SSO](#allow-single-sign-on) uses your login system's own 2FA, and a member who has no password in Eigen shows **SSO** there. Click **2FA** to sort everyone without it to the top.
+The **2FA** column on the [**Users**](/admin/users) page shows a check for everyone who has 2FA on, and a dash for everyone who hasn't. It is about signing in with a password: someone who signs in with [SSO](#allow-single-sign-on) uses your login system's own 2FA, and a member who has no password in Eigen shows **SSO** there. Click **2FA** to sort everyone without it to the top. A member's detail panel says the same in its **Two-factor** row: **On**, **Off** or **Through SSO**.
 
 1. Click the member's name to open their detail panel.
 2. Click the shield icon in the toolbar to open **Remove 2FA for [name]**. It shows only for someone else with 2FA on, and never for the owner.

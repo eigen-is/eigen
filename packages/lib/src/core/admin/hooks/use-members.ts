@@ -23,7 +23,7 @@ export function useMembers() {
         queryFn:
             organizationId && !isGuest
                 ? async (): Promise<OrgMember[]> => {
-                      // better-auth serves at most 100 members per call, so page until total is reached
+                      // better-auth serves at most 100 members per call, so page until total is reached.
                       const members: OrgMember[] = [];
                       for (let offset = 0; ; offset += MEMBERS_PAGE_SIZE) {
                           const { data, error } = await authClient.organization.listMembers({
@@ -111,9 +111,6 @@ export function useRemoveTwoFactor() {
             const response = await settingsApi.user({ userId })['two-factor'].delete();
             if (response.error) throw new AppError(response);
             return response.data;
-        },
-        onSuccess: () => {
-            toast.success('2FA has been removed');
         },
         onSettled: () => invalidateAdminUsers(queryClient),
         onError: onMutationError,

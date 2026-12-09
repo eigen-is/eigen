@@ -25,11 +25,11 @@ export type SortHeaderProps = {
     active: boolean;
     dir: SortDir;
     onClick: () => void;
-    // Right-aligned headers (numeric/date columns) flush their label to the end.
+    // A number or date column aligns its header to the right, over its values.
     align?: 'left' | 'right';
-    // Display + spacing utilities the caller controls (container-query visibility, padding).
+    // The caller's classes, such as when a container query shows the header and its padding.
     className?: string;
-    // What a short label leaves out, shown on hover.
+    // What a short label leaves out, shown on hover or keyboard focus.
     tooltip?: string;
 };
 

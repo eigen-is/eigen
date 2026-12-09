@@ -19,11 +19,17 @@ export function RemoveTwoFactorDialog({ open, onOpenChange, user }: RemoveTwoFac
             open={open}
             onOpenChange={onOpenChange}
             title={`Remove 2FA for ${user.name}`}
-            description={`${user.name} then signs in with their password alone and can set up 2FA again. Until they do, their mail, calendar and file apps accept their account password too. An email lets them know that their 2FA was removed.`}
+            description={
+                <>
+                    <strong>{user.name}</strong> signs in with their password alone until they set up 2FA again, and
+                    their mail, calendar and file apps accept that password too. We email them that it was removed.
+                </>
+            }
             onConfirm={async () => {
                 await removeTwoFactor.mutateAsync(user.id);
             }}
             confirmText="Remove 2FA"
+            destructive
         />
     );
 }
