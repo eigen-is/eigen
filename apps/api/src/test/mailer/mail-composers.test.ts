@@ -132,7 +132,8 @@ describe('composeOtpEmail', () => {
     test('a guest code, with the domain-bound trailer that pins iOS AutoFill to this site', () => {
         const mail = composeOtpEmail('guest@example.com', '654321', 'Acme', 'acme.example.com');
         expect(mail.subject).toBe('Your guest access code');
-        expect(mail.to).toEqual([{ name: 'guest@example.com', address: 'guest@example.com' }]);
+        expect(mail.to).toEqual([{ name: '', address: 'guest@example.com' }]);
+        expect(mail.text).toStartWith('Use the code below to access your shared documents: 654321\n');
         expect(mail.text).toContain('shared documents');
         expect(mail.text).toContain('only the newest works');
         expect(mail.html).toContain('only the newest works');

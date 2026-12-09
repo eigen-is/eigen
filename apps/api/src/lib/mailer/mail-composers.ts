@@ -162,12 +162,12 @@ export function composeOtpEmail(
             `<p style="font-size:13px;color:${EMAIL_MUTED}">${expiry}</p>`,
         footerLine: orgName,
     });
-    const lines = [`${intro.replace(/:$/, '')}: ${code}`, '', expiry];
+    const lines = [`${intro} ${code}`, '', expiry];
     if (domain !== 'localhost') {
         lines.push('', `@${domain} #${code}`);
     }
     return {
-        to: [{ name: email, address: email }],
+        to: [{ name: '', address: email }],
         subject,
         text: lines.join('\n'),
         html,
@@ -175,15 +175,15 @@ export function composeOtpEmail(
 }
 
 // No link, so a phishing mail dressed as this one stands out: the admin is named by address, since their name could
-// hold one. No admin means the server's command line removed it.
+// hold one.
 export function composeTwoFactorRemovedEmail(
     recipient: { name: string; email: string },
     admin: { email: string } | null,
-    at: Date,
     orgName: string,
 ): OutboundMail {
     const subject = '2FA was removed from your account';
     const who = admin?.email ?? 'Whoever runs this server, from its command line,';
+    const at = new Date();
     const when = `${formatDayMonth(at, { year: true, timeZone: 'UTC' })} at ${formatTime(at, 'UTC')} UTC`;
     const paragraphs = [
         `${who} removed two-factor authentication (2FA) from your ${orgName} account on ${when}.`,

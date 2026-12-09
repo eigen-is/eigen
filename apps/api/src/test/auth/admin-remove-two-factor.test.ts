@@ -155,7 +155,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         setOrgRole(ben.id, 'admin');
         turnOnTwoFactor(ben.id);
         const res = await removeAs(ben.sessionToken, ben.id);
-        expect(res.status).toBe(403);
+        expect(res.status).toBe(400);
         expect(await res.text()).toContain('Turn off your own 2FA in Space, which asks for your password');
         expect(twoFactorState(ben.id)).toEqual({ enabled: true, secrets: 1 });
         expect(sent).not.toHaveBeenCalled();
@@ -167,11 +167,11 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         turnOnTwoFactor(owner.id);
         try {
             const byAdmin = await removeAs(admin.sessionToken, owner.id);
-            expect(byAdmin.status).toBe(403);
+            expect(byAdmin.status).toBe(400);
             expect(await byAdmin.text()).toContain(
                 "The owner's 2FA comes off only in Space with the owner's password, or on the server with ./eigen reset-2fa",
             );
-            expect((await removeAs(owner.sessionToken, owner.id)).status).toBe(403);
+            expect((await removeAs(owner.sessionToken, owner.id)).status).toBe(400);
             expect(twoFactorState(owner.id)).toEqual({ enabled: true, secrets: 1 });
             expect(sent).not.toHaveBeenCalled();
         } finally {

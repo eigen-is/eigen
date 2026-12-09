@@ -24,9 +24,8 @@ export function removeTwoFactor(target: User, removedBy: User | null): boolean {
         return turnedOff !== undefined;
     });
     if (removed) {
-        sendMail(composeTwoFactorRemovedEmail(target, removedBy, new Date(), getOrgName())).catch((error) =>
-            console.error('[two-factor] Failed to send the removal notice:', error),
-        );
+        // The mailer logs a failed send, and the removal stands.
+        void sendMail(composeTwoFactorRemovedEmail(target, removedBy, getOrgName()));
     }
     return removed;
 }

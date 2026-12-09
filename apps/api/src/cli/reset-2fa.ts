@@ -8,10 +8,10 @@ import { createUi } from './ui';
 
 export const RESET_TWO_FACTOR_USAGE = `Usage: ./eigen reset-2fa <email>
 
-Turns off two-factor authentication (2FA) for the account with this address and forgets
-the devices it trusted, for someone who lost their authenticator and recovery codes.
-They sign in with their password alone until they set 2FA up again, and get an email
-about it. Their sessions and app passwords keep working.`;
+Turns off two-factor authentication (2FA) for the account with this address, for someone
+who lost their authenticator and recovery codes. They sign in with their password alone
+until they set 2FA up again, and get an email about it. Their sessions and app passwords
+keep working. Devices they trusted ask for the code again once 2FA is set up again.`;
 
 export async function resetTwoFactor(email: string | undefined): Promise<void> {
     const ui = await createUi(true);

@@ -377,11 +377,11 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             const target = await getUserById(params.userId);
             if (!target) throw new ApiError(404, 'User not found');
             if (target.id === user.id) {
-                throw new ApiError(403, 'Turn off your own 2FA in Space, which asks for your password');
+                throw new ApiError(400, 'Turn off your own 2FA in Space, which asks for your password');
             }
             if ((await getOrgRole(target.id)) === 'owner') {
                 throw new ApiError(
-                    403,
+                    400,
                     "The owner's 2FA comes off only in Space with the owner's password, or on the server with ./eigen reset-2fa",
                 );
             }
