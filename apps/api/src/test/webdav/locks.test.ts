@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { parseXml, xmlChild } from '../../lib/core/xml';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
@@ -420,6 +420,26 @@ describe('WebDAV LOCK/UNLOCK', () => {
             });
             expect(put.status).toBe(204);
             expect((await webdavRequest(ctx.alice.user.email, 'GET', other)).status).toBe(405);
+        });
+
+        test("a DELETE of a folder is a 423 over another user's lock taken inside it while the check reads", async () => {
+            const inner = `${folderHref}/locked-during-check`;
+            expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', inner)).status).toBe(201);
+            await webdavRequest(ctx.alice.user.email, 'PUT', `${inner}/a.docx`, { body: 'alice' });
+            const drive = (await getHome(ctx.alice.user.id)).drive;
+            const file = await drive.resolvePath(mountId, '/lock-shared-with-bob/locked-during-check/a.docx');
+            if (!file) throw new Error('expected the file');
+            const ancestorIds = drive.ancestorIds.bind(drive);
+            const spy = spyOn(drive, 'ancestorIds').mockImplementationOnce(async (...args) => {
+                lockTokenOf(await lockRequest(`${inner}/a.docx`, { email: ctx.bob.user.email }));
+                return ancestorIds(...args);
+            });
+            try {
+                expect((await webdavRequest(ctx.alice.user.email, 'DELETE', inner)).status).toBe(423);
+            } finally {
+                spy.mockRestore();
+            }
+            expect(drive.lockManager.listForPath(file.id)).toHaveLength(1);
         });
 
         test('a DELETE of a folder passes the locks inside it with the token of each', async () => {

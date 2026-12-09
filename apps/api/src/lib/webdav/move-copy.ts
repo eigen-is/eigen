@@ -69,9 +69,7 @@ async function resolveMoveCopy(args: MoveCopyArgs, verb: 'MOVE' | 'COPY'): Promi
 
     // A MOVE takes the source and everything under it out of its folder, so their locks count. A COPY leaves the
     // source as it is.
-    const withMembers = async (path: DrivePath) =>
-        assertWritable(drive, mountId, path.id, ifHeader, user.id, await drive.lockedIdsUnder(mountId, path.id));
-    if (verb === 'MOVE') await withMembers(src);
+    if (verb === 'MOVE') await assertWritable(drive, mountId, src.id, ifHeader, user.id, 'infinity');
 
     const { parentStr: destParentStr, name: newName } = splitParentAndName(dest.pathStr);
     if (!newName) throw new ApiError(400, 'Destination name missing');
@@ -91,7 +89,7 @@ async function resolveMoveCopy(args: MoveCopyArgs, verb: 'MOVE' | 'COPY'): Promi
     if (!destParent) throw new ApiError(409, 'Destination parent not found');
 
     // An overwrite replaces destExisting with its members, which is a child of destParent.
-    if (destExisting) await withMembers(destExisting);
+    if (destExisting) await assertWritable(drive, mountId, destExisting.id, ifHeader, user.id, 'infinity');
     await assertWritable(drive, mountId, destParent.id, ifHeader, user.id);
 
     return { drive, src, destParent, destExisting, newName };

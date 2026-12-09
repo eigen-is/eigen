@@ -180,7 +180,7 @@ export async function handleDelete(args: {
     const path = await drive.resolvePath(mountId, pathStr);
     if (!path) throw new ApiError(404, 'Not found');
 
-    await assertWritable(drive, mountId, path.id, ifHeader, user.id, await drive.lockedIdsUnder(mountId, path.id));
+    await assertWritable(drive, mountId, path.id, ifHeader, user.id, 'infinity');
     await drive.deletePath(mountId, path.id, user);
     return new Response(null, { status: 204 });
 }

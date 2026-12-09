@@ -106,16 +106,18 @@ export async function handleUnlock(args: {
 }
 
 // RFC 4918 §9.6.1 and §9.9.2: a folder can't go while a member of it is locked, so a write that removes or moves
-// a whole path passes the locked paths under it, and their locks count too.
+// a whole path asks at depth infinity, and the locks under it count too. They are read last, right before the check,
+// so a LOCK that lands meanwhile is counted.
 export async function assertWritable(
     drive: DriveLike,
     mountId: string,
     pathId: string,
     ifHeader: string | null,
     userId: string,
-    descendantPathIds: readonly string[] = [],
+    depth: 0 | 'infinity' = 0,
 ): Promise<void> {
     const ancestorPathIds = await drive.ancestorIds(mountId, pathId);
+    const descendantPathIds = depth === 0 ? [] : await drive.lockedIdsUnder(mountId, pathId);
     if (!drive.lockManager.isWriteAllowed(pathId, ifHeader, userId, ancestorPathIds, descendantPathIds)) {
         throw new ApiError(423, 'Locked');
     }
