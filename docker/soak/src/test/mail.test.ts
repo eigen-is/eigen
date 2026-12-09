@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { isTolerated } from '../lib';
 import type { Found, Mailbox } from '../mail';
-import { compareMail, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from '../mail';
+import { compareMail, flagged, mailMarkerOf, moved, newMailbox, racedMarks, sent, unsureMarks } from '../mail';
 
 function boxes(): Mailbox[] {
     return [newMailbox(0), newMailbox(1), newMailbox(2)];
@@ -87,4 +88,34 @@ test('only an uncertain send or delete for good may leave a marker nowhere', () 
     unsureMarks(b[1], ['b'], true);
     const problems = compareMail(b[1], []);
     expect(problems.map((p) => p.what)).toEqual(['uncertain', 'mail markers', 'uncertain']);
+});
+
+test('a message an IMAP move raced with a flag change may sit in either folder, and in two only by name', () => {
+    const b = boxes();
+    for (const m of ['a', 'b', 'c']) sent(b, null, [1], m);
+    racedMarks(b[1], ['a', 'b']);
+    const problems = compareMail(b[1], [
+        found('a', 'Archive', false, true),
+        found('b', 'INBOX'),
+        found('b', 'Archive'),
+        found('c', 'INBOX'),
+        found('c', 'Archive'),
+    ]);
+    expect(problems.map((p) => [p.what, p.detail])).toEqual([
+        ['uncertain', 'u1 mail a'],
+        ['DOVECOT_TWO_FOLDERS', 'u1 b in two folders: INBOX, Archive'],
+        ['uncertain', 'u1 mail b'],
+        ['mail markers', 'u1 c in two folders: INBOX, Archive'],
+    ]);
+    expect(problems.filter(isTolerated).map((p) => p.what)).toEqual(['uncertain', 'DOVECOT_TWO_FOLDERS', 'uncertain']);
+});
+
+test('a raced message still has to be somewhere', () => {
+    const b = boxes();
+    sent(b, null, [1], 'a');
+    racedMarks(b[1], ['a']);
+    expect(compareMail(b[1], []).map((p) => p.detail)).toEqual([
+        'u1 mail a',
+        'u1 a uncertain but not gone for good, missing',
+    ]);
 });

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { OpRow } from '../lib';
-import type { RunLogs } from '../summary';
-import { verdict } from '../summary';
+import type { HealthRow, RunLogs } from '../summary';
+import { trend, verdict } from '../summary';
 
 const op = (cls: OpRow['cls'], status = 200): OpRow => ({
     t: 1000,
@@ -31,6 +31,8 @@ function clean(): RunLogs {
         preflight: { burst429: true, userStatus: 200 },
         final: { problems: [] },
         interrupted: false,
+        health: [{ t: 0, stats: '' }],
+        warmupShare: 0.2,
     };
 }
 
@@ -41,13 +43,22 @@ test('clean logs pass', () => {
 });
 
 test('each failure class of an op fails the run, named and counted', () => {
-    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET'] as const) {
+    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const) {
         const logs = clean();
         logs.ops.push(op(cls, 500), op(cls, 500));
         const v = verdict(logs);
         expect(v.pass).toBe(false);
         expect(v.reasons).toEqual([`2 ${cls}`]);
     }
+});
+
+test('a backup that failed or did not verify fails the run; one a restart cut short is chaos', () => {
+    const logs = clean();
+    const backup = (cls: OpRow['cls']): OpRow => ({ ...op(cls), domain: 'heavy', op: 'verify', ms: 90_000 });
+    logs.ops.push(backup('ok'), backup('chaos'));
+    expect(verdict(logs).tolerated).toEqual({ chaos: 1 });
+    logs.ops.push(backup('FAIL_BACKUP'));
+    expect(verdict(logs).reasons).toEqual(['1 FAIL_BACKUP']);
 });
 
 test('a drain that timed out and a chaos act that failed fail the run', () => {
@@ -101,6 +112,12 @@ test('a 429 to a user, a missing final check, a missing preflight 429 and an int
     expect(verdict(logs).reasons).toContain('preflight: a user got 429 after the burst');
 });
 
+test('a run without a health sample fails, as when the probe could not sign in', () => {
+    const logs = clean();
+    logs.health = [];
+    expect(verdict(logs).reasons).toEqual(['health: no samples, so the probe never ran']);
+});
+
 test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     const logs = clean();
     logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502));
@@ -109,11 +126,12 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
             { what: 'uncertain', detail: 'u0 file' },
             { what: 'uncertain', detail: 'u1 file' },
             { what: 'RELAY_LOST', detail: 'u2 copy of evt-u0-1 missing' },
+            { what: 'DOVECOT_TWO_FOLDERS', detail: 'u1 soak-u1-9 in two folders: INBOX, Archive' },
         ],
     };
     const v = verdict(logs);
     expect(v.pass).toBe(true);
-    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2, RELAY_LOST: 1 });
+    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2, RELAY_LOST: 1, DOVECOT_TWO_FOLDERS: 1 });
 });
 
 test('the largest /health gap is reported outside restart and kill windows, never a FAIL', () => {
@@ -142,4 +160,68 @@ test('eigen-api starts once per restart, kill and final restart; another start f
     expect(verdict(logs).pass).toBe(true);
     logs.chaos.push({ t: 60, event: 'final-restart' }, { t: 70, event: 'api-starts', n: 7 });
     expect(verdict(logs).reasons).toEqual(['1 eigen-api starts no restart, kill or final restart explains']);
+});
+
+const MB = 2 ** 20;
+
+// One health row every 30 s, as the probe writes them; with a warm-up share of 0.2, ten rows leave eight after it.
+const healthRows = (values: readonly Omit<HealthRow, 't' | 'stats'>[]): HealthRow[] =>
+    values.map((row, i) => ({ t: i * 30_000, stats: '', ...row }));
+
+test('a trend takes start, end and peak from every sample and the medians from the thirds after the warm-up', () => {
+    const series = [100, 50, 10, 12, 11, 13, 20, 22, 21, 30, 31, 36].map((v, i) => ({ t: i, v }));
+    expect(trend(series, 3)).toEqual({
+        start: 100,
+        end: 36,
+        peak: 100,
+        middle: 21,
+        last: 31,
+        lastLow: 30,
+        rising: true,
+    });
+    const levelled = [10, 11, 12, 20, 21, 22, 30, 31, 31, 30].map((v, i) => ({ t: i, v }));
+    expect(trend(levelled, 0)?.rising).toBe(false);
+    expect(trend(series.slice(0, 2), 0)).toBeNull();
+});
+
+test('a flat memory passes, and its trend is reported', () => {
+    const logs = clean();
+    logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: (400 + (i % 3)) * MB, fds: 80 })));
+    const v = verdict(logs);
+    expect(v.reasons).toEqual([]);
+    expect(v.health.find((s) => s.name === 'API RSS')?.trend.middle).toBe(401 * MB);
+});
+
+test('memory or fds whose last third is over 1.5 times the middle and still rising fail the run', () => {
+    const logs = clean();
+    const climb = (i: number) => (i < 20 ? 400 : 400 + (i - 19) * 40);
+    logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: climb(i) * MB, fds: climb(i) })));
+    expect(verdict(logs).reasons).toEqual([
+        'API RSS grew 1.65 times from the middle third to the last and still rises',
+        'API open fds grew 1.65 times from the middle third to the last and still rises',
+    ]);
+    const levelled = (i: number) => (i < 20 ? 400 : 800);
+    logs.health = healthRows(Array.from({ length: 30 }, (_, i) => ({ rss: levelled(i) * MB })));
+    expect(verdict(logs).reasons).toEqual([]);
+});
+
+test('a WAL over the bar after the warm-up fails, one that shrinks once passes', () => {
+    const logs = clean();
+    const wal = 'home/u0/mounts/m/metadata.db-wal';
+    logs.health = healthRows(Array.from({ length: 10 }, () => ({ files: { [wal]: 100 * MB } })));
+    expect(verdict(logs).reasons).toEqual([`WAL ${wal} stayed over 64 MB after the warm-up`]);
+    const shrunk = (i: number): Record<string, number> => (i === 7 ? {} : { [wal]: 100 * MB });
+    logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ files: shrunk(i) })));
+    expect(verdict(logs).reasons).toEqual([]);
+});
+
+test('a queue holding rows in every last-third sample fails, one empty once passes', () => {
+    const logs = clean();
+    logs.health = healthRows(Array.from({ length: 10 }, () => ({ mailQueue: 3, pending: 2 })));
+    expect(verdict(logs).reasons).toEqual([
+        'mail queue held rows in every sample of the last third',
+        'pending uploads held rows in every sample of the last third',
+    ]);
+    logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ mailQueue: i === 8 ? 0 : 3 })));
+    expect(verdict(logs).reasons).toEqual([]);
 });

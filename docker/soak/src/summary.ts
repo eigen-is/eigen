@@ -1,11 +1,12 @@
 // The verdict of a soak run and its report. verdict() turns a run's logs into PASS or FAIL with the reasons, counting
-// what chaos may cause and reporting the /health gap without failing on it; report() reads a run folder, writes its
-// summary with the verdict on the first line into it and prints it, at the end of a run or again from its logs.
+// what chaos may cause, reporting the /health gap without failing on it, and failing a health series, such as the
+// API's memory, only on a gross ratio; report() reads a run folder, writes its summary with the verdict on the first
+// line into it and prints it, at the end of a run or again from its logs.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated } from './lib';
+import { FAIL_CLASSES, isTolerated, knob } from './lib';
 
 // One line of chaos.jsonl. A `window` line is written when a window closes; an `api-starts` line counts how often
 // eigen-api has started, at the start of the work and after each final restart.
@@ -22,7 +23,22 @@ export type ChaosRow = {
 
 export type LagRow = { t: number; ms: number; err?: string };
 
-export type HealthRow = { t: number; rssKb: number | null; stats: string };
+// One line of health.jsonl, every 30 s, in bytes or a count, its probes all from outside eigen-api's process: the
+// database files and pending uploads come every second row, the data root's size every tenth, and a probe that
+// failed, such as during a restart, leaves its field out.
+export type HealthRow = {
+    t: number;
+    stats: string;
+    rss?: number;
+    hwm?: number;
+    threads?: number;
+    fds?: number;
+    diskFree?: number;
+    mailQueue?: number;
+    pending?: number;
+    files?: Record<string, number>;
+    dataRoot?: number;
+};
 
 export type Preflight = { burst429: boolean; userStatus: number };
 
@@ -35,11 +51,113 @@ export type RunLogs = {
     preflight?: Preflight;
     final?: { problems: Problem[] };
     interrupted: boolean;
+    health: HealthRow[];
+    // The share of the run, by its health rows, that warms up before the trends start.
+    warmupShare: number;
 };
 
 export type Gap = { samples: number; max: number; p50: number; p99: number; errors: number };
 
-export type Verdict = { pass: boolean; reasons: string[]; tolerated: Record<string, number>; gap: Gap | null };
+export type Trend = {
+    start: number;
+    end: number;
+    peak: number;
+    middle: number;
+    last: number;
+    // The last third's smallest sample.
+    lastLow: number;
+    rising: boolean;
+};
+
+export type SeriesTrend = { name: string; bytes: boolean; trend: Trend };
+
+export type Verdict = {
+    pass: boolean;
+    reasons: string[];
+    tolerated: Record<string, number>;
+    gap: Gap | null;
+    health: SeriesTrend[];
+};
+
+// Provisional bars, which the 2-hour, 20-user baseline run sets.
+export const GROWTH_BAR = 1.5;
+export const WAL_BAR_BYTES = 64 * 2 ** 20;
+
+const sizeOf = (row: HealthRow, suffix: string): number | undefined =>
+    row.files &&
+    Object.entries(row.files)
+        .filter(([file]) => file.endsWith(suffix))
+        .reduce((sum, [, bytes]) => sum + bytes, 0);
+
+// Memory and fds fail on growth, a queue on rows it never lets go of; the rest is reported only.
+const SERIES: { name: string; of: (row: HealthRow) => number | undefined; bytes?: true; rule?: 'grows' | 'queue' }[] = [
+    { name: 'API RSS', of: (row) => row.rss, bytes: true, rule: 'grows' },
+    { name: 'API open fds', of: (row) => row.fds, rule: 'grows' },
+    { name: 'API peak RSS', of: (row) => row.hwm, bytes: true },
+    { name: 'API threads', of: (row) => row.threads },
+    { name: 'SQLite .db', of: (row) => sizeOf(row, '.db'), bytes: true },
+    { name: 'SQLite WAL', of: (row) => sizeOf(row, '.db-wal'), bytes: true },
+    { name: 'data root', of: (row) => row.dataRoot, bytes: true },
+    { name: 'free disk', of: (row) => row.diskFree, bytes: true },
+    { name: 'mail queue', of: (row) => row.mailQueue, rule: 'queue' },
+    { name: 'pending uploads', of: (row) => row.pending, rule: 'queue' },
+];
+
+// The samples after the warm-up fall in thirds by count; the last third still rises when its second half's median
+// is over its first half's.
+export function trend(series: readonly { t: number; v: number }[], warmEnd: number): Trend | null {
+    const after = series.filter((point) => point.t >= warmEnd).map((point) => point.v);
+    if (after.length < 3) return null;
+    const lastThird = after.slice(Math.floor((2 * after.length) / 3));
+    const half = Math.floor(lastThird.length / 2);
+    const all = series.map((point) => point.v);
+    return {
+        start: all[0],
+        end: all[all.length - 1],
+        peak: Math.max(...all),
+        middle: median(after.slice(Math.floor(after.length / 3), Math.floor((2 * after.length) / 3))),
+        last: median(lastThird),
+        lastLow: Math.min(...lastThird),
+        rising: half > 0 && median(lastThird.slice(-half)) > median(lastThird.slice(0, half)),
+    };
+}
+
+function median(values: readonly number[]): number {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
+    const rows = logs.health;
+    if (rows.length === 0) {
+        reasons.push('health: no samples, so the probe never ran');
+        return [];
+    }
+    const warmEnd = rows[0].t + logs.warmupShare * (rows[rows.length - 1].t - rows[0].t);
+    const out: SeriesTrend[] = [];
+    for (const { name, of, bytes, rule } of SERIES) {
+        const series = rows.flatMap((row) => {
+            const v = of(row);
+            return v === undefined ? [] : [{ t: row.t, v }];
+        });
+        const t = trend(series, warmEnd);
+        if (!t) continue;
+        out.push({ name, bytes: bytes ?? false, trend: t });
+        if (rule === 'grows' && t.last > GROWTH_BAR * t.middle && t.rising)
+            reasons.push(
+                `${name} grew ${(t.last / t.middle).toFixed(2)} times from the middle third to the last and still rises`,
+            );
+        if (rule === 'queue' && t.lastLow > 0) reasons.push(`${name} held rows in every sample of the last third`);
+    }
+    const sampled = rows.flatMap((row) => (row.t >= warmEnd && row.files ? [row.files] : []));
+    const wals = new Set(sampled.flatMap((files) => Object.keys(files).filter((file) => file.endsWith('.db-wal'))));
+    for (const wal of wals) {
+        if (sampled.every((files) => (files[wal] ?? 0) > WAL_BAR_BYTES))
+            reasons.push(`WAL ${wal} stayed over ${WAL_BAR_BYTES / 2 ** 20} MB after the warm-up`);
+    }
+    return out;
+}
 
 export function verdict(logs: RunLogs): Verdict {
     const reasons: string[] = [];
@@ -69,7 +187,8 @@ export function verdict(logs: RunLogs): Verdict {
         else failing.set(problem.what, (failing.get(problem.what) ?? 0) + 1);
     }
     for (const [what, n] of failing) reasons.push(`final check: ${n} ${what}`);
-    return { pass: reasons.length === 0, reasons, tolerated, gap: gapOf(logs) };
+    const health = healthOf(logs, reasons);
+    return { pass: reasons.length === 0, reasons, tolerated, gap: gapOf(logs), health };
 }
 
 // Each restart, kill and final restart starts eigen-api once; any other start is a crash.
@@ -135,6 +254,8 @@ export function report(dir: string): Verdict {
         preflight: json(join(dir, 'preflight.json')),
         final: json(join(dir, 'final-check.json')),
         interrupted: existsSync(join(dir, 'interrupted')),
+        health: lines(join(dir, 'health.jsonl')),
+        warmupShare: knob('WARMUP_SHARE', 0.2),
     };
     const v = verdict(logs);
     const out: string[] = [v.pass ? 'PASS' : `FAIL: ${v.reasons.join('; ')}`, ''];
@@ -170,6 +291,10 @@ export function report(dir: string): Verdict {
         }
     }
 
+    const heavy = ops.filter((row) => row.domain === 'heavy');
+    if (heavy.length > 0) add('\nHEAVY seed and backup times');
+    for (const row of heavy) add(`  u${row.user} ${row.op}: ${row.n} in ${Math.round(row.ms / 1000)} s, ${row.cls}`);
+
     add('\nCHAOS');
     const count = (event: string) => chaos.filter((row) => row.event === event).length;
     const drains = chaos.filter((row) => row.event === 'drained').map((row) => row.ms ?? 0);
@@ -193,14 +318,28 @@ export function report(dir: string): Verdict {
             `  /health outside restart and kill windows: ${v.gap.samples} samples, max ${v.gap.max} ms, p50 ${v.gap.p50} ms, p99 ${v.gap.p99} ms, ${v.gap.errors} errors`,
         );
     }
-    const health: HealthRow[] = lines(join(dir, 'health.jsonl'));
-    const rss = health.flatMap((row) => (row.rssKb === null ? [] : [row.rssKb]));
-    if (rss.length > 0) {
+    if (v.health.length > 0) {
         add(
-            `  API RSS start ${Math.round(rss[0] / 1024)} MB, end ${Math.round(rss[rss.length - 1] / 1024)} MB, peak ${Math.round(Math.max(...rss) / 1024)} MB (${rss.length} samples)`,
+            `  after a ${Math.round(logs.warmupShare * 100)}% warm-up: start → end (peak); middle-third → last-third median, their ratio`,
         );
-        add(`  docker stats first: ${health[0].stats}`);
-        add(`  docker stats last:  ${health[health.length - 1].stats}`);
+    }
+    for (const { name, bytes, trend: t } of v.health) {
+        const show = (n: number) => (bytes ? `${Math.round(n / 2 ** 20)} MB` : String(n));
+        const ratio = t.middle > 0 ? `${(t.last / t.middle).toFixed(2)}×` : '-';
+        add(
+            `  ${name.padEnd(16)} ${show(t.start)} → ${show(t.end)} (peak ${show(t.peak)}); ${show(t.middle)} → ${show(t.last)}, ${ratio}${t.rising ? ', still rising' : ''}`,
+        );
+    }
+    let largest = { wal: '', bytes: 0 };
+    for (const row of logs.health) {
+        for (const [file, bytes] of Object.entries(row.files ?? {})) {
+            if (file.endsWith('.db-wal') && bytes > largest.bytes) largest = { wal: file, bytes };
+        }
+    }
+    if (largest.bytes > 0) add(`  largest WAL: ${largest.wal} ${Math.round(largest.bytes / 2 ** 20)} MB`);
+    if (logs.health.length > 0) {
+        add(`  docker stats first: ${logs.health[0].stats}`);
+        add(`  docker stats last:  ${logs.health[logs.health.length - 1].stats}`);
     }
     if (existsSync(join(dir, 'api.log'))) {
         const apiLines = readFileSync(join(dir, 'api.log'), 'utf8').split('\n');

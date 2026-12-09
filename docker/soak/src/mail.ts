@@ -1,13 +1,18 @@
 // The soak's Mail domain. Every message carries a unique marker in its subject and body; users send to each other
 // through Postfix, move between INBOX, Archive and Trash, flag, mark read and delete for good, and the beliefs keep
-// each marker's folder and flags per user. The final check pages every mailbox, checks the pages against the totals,
-// and compares the markers found with the beliefs.
+// each marker's folder and flags per user. A heavy run also appends marked messages over IMAP, as a mail client
+// would, and moves some over IMAP while Eigen flags them. The final check pages every mailbox, checks the pages
+// against the totals, and compares the markers found with the beliefs.
 
 import type { BulkResult } from '@workspace/lib/types/bulk';
+import { HEAVY_MAIL_USER } from './heavy';
+import type { Imap } from './imap';
+import { imapLogin } from './imap';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
+    DOVECOT_TWO_FOLDERS,
     isTolerated,
     judge,
     neighbours,
@@ -21,12 +26,21 @@ import {
 
 type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'gone';
 // An uncertain send or delete for good may have left the message nowhere; any other uncertain op leaves it somewhere.
-type MailMark = { folder: Folder; read: boolean; flagged: boolean; uncertain?: boolean; mayBeGone?: boolean };
-export type Mailbox = { user: number; marks: Record<string, MailMark> };
+// A raced one was moved over IMAP while Eigen flagged it.
+type MailMark = {
+    folder: Folder;
+    read: boolean;
+    flagged: boolean;
+    uncertain?: boolean;
+    mayBeGone?: boolean;
+    raced?: boolean;
+};
+// `uids` holds the INBOX UID Dovecot gave a message appended over IMAP, until a move over IMAP names it.
+export type Mailbox = { user: number; marks: Record<string, MailMark>; uids: Record<string, number> };
 export type Found = { marker: string; folder: string; read: boolean; flagged: boolean };
 
 export function newMailbox(user: number): Mailbox {
-    return { user, marks: {} };
+    return { user, marks: {}, uids: {} };
 }
 
 export function mailMarkerOf(subject: string): string | undefined {
@@ -55,12 +69,23 @@ export function unsureMarks(box: Mailbox, markers: readonly string[], mayBeGone 
     }
 }
 
+// A move over IMAP racing a flag change in Eigen may leave the message in either folder, or in both.
+export function racedMarks(box: Mailbox, markers: readonly string[]): void {
+    unsureMarks(box, markers);
+    for (const marker of markers) box.marks[marker].raced = true;
+}
+
+// A heavy mailbox holds a hundred thousand markers, so the found ones are looked up, not searched.
 export function compareMail(box: Mailbox, found: readonly Found[]): Problem[] {
     const problems: Problem[] = [];
     const problem = (detail: string) => problems.push({ what: 'mail markers', detail: `u${box.user} ${detail}` });
+    const byMarker = Map.groupBy(found, (f) => f.marker);
     for (const [marker, mark] of Object.entries(box.marks)) {
-        const here = found.filter((f) => f.marker === marker);
-        if (here.length > 1) problem(`${marker} in two folders: ${here.map((f) => f.folder).join(', ')}`);
+        const here = byMarker.get(marker) ?? [];
+        if (here.length > 1) {
+            const detail = `u${box.user} ${marker} in two folders: ${here.map((f) => f.folder).join(', ')}`;
+            problems.push({ what: mark.raced ? DOVECOT_TWO_FOLDERS : 'mail markers', detail });
+        }
         if (mark.uncertain) {
             problems.push({ what: UNCERTAIN, detail: `u${box.user} mail ${marker}` });
             if (here.length === 0 && !mark.mayBeGone) problem(`${marker} uncertain but not gone for good, missing`);
@@ -82,8 +107,24 @@ export function compareMail(box: Mailbox, found: readonly Found[]): Problem[] {
     return problems;
 }
 
+const appended = (user: User, marker: string): string =>
+    [
+        'From: Soak <soak@eigen.test>',
+        `To: ${user.email}`,
+        `Subject: [soak] ${marker}`,
+        `Date: ${new Date().toUTCString()}`,
+        `Message-ID: <${marker}@soak.invalid>`,
+        '',
+        `Soak mail ${marker}, appended over IMAP.`,
+        '',
+    ].join('\r\n');
+
 const WORK_FOLDERS = ['INBOX', 'Archive', 'Trash'] as const;
 const SEED_MAILS = 2;
+const APPEND_BATCH = 200;
+const APPEND_SESSIONS = 4;
+// What each IMAP move appends, so later moves find messages with known UIDs.
+const APPEND_SUPPLY = 5;
 
 type WorkFolder = (typeof WORK_FOLDERS)[number];
 type MailState = { counter: number; boxes: Mailbox[]; canaries: CanaryToken[] };
@@ -195,6 +236,80 @@ export function makeMail(run: Run): Domain {
         );
     }
 
+    // Marked messages into the user's INBOX over IMAP, believed unread there, each with the UID Dovecot answered. A
+    // batch whose answer never came may or may not have landed.
+    async function appendMarked(imap: Imap, user: User, n: number): Promise<void> {
+        const box = state.boxes[user.i];
+        for (let done = 0; done < n; done += APPEND_BATCH) {
+            const markers = Array.from(
+                { length: Math.min(APPEND_BATCH, n - done) },
+                () => `soak-u${user.i}-${++state.counter}`,
+            );
+            for (const marker of markers) sent(state.boxes, null, [user.i], marker);
+            try {
+                const uids = await Promise.all(markers.map((marker) => imap.append('INBOX', appended(user, marker))));
+                for (const [k, uid] of uids.entries()) if (uid !== undefined) box.uids[markers[k]] = uid;
+            } catch (error) {
+                unsureMarks(box, markers, true);
+                throw error;
+            }
+        }
+    }
+
+    // Moves some INBOX messages to Archive over IMAP while Eigen flags about half of them, the race that can leave
+    // a message in two folders, then appends a few more.
+    async function imapMove(user: User): Promise<void> {
+        const box = state.boxes[user.i];
+        const op = spec('imap-move');
+        const list = (await listed(user, 'INBOX')).filter((m) => box.uids[m.marker] !== undefined);
+        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
+        const raced = chosen.filter(() => user.tools.rand() < 0.5);
+        const calm = chosen.filter((c) => !raced.includes(c)).map((c) => c.marker);
+        const ids = raced.map((c) => c.id);
+        const racedMarkers = raced.map((c) => c.marker);
+        racedMarks(box, racedMarkers);
+        try {
+            const imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
+            if (chosen.length > 0) {
+                await imap.select('INBOX');
+                const uids = chosen.map((c) => box.uids[c.marker]);
+                const [took, flags] = await Promise.all([
+                    imap.uidMove(uids, 'Archive'),
+                    ids.length > 0 ? mail(user).message.flags.put({ ids, flagged: true }) : undefined,
+                ]);
+                const moves = calm.filter((marker) => took.includes(box.uids[marker]));
+                moved(box, moves, 'Archive');
+                for (const c of chosen) delete box.uids[c.marker];
+                // The raced messages are uncertain already, so a refusal the race causes is no finding.
+                if (flags) await judge(run, user, spec('imap-move flag', ids.length), flags);
+            }
+            await appendMarked(imap, user, APPEND_SUPPLY);
+            await imap.logout();
+        } catch (error) {
+            unsureMarks(box, calm);
+            await judge(run, user, op, { status: 0, error });
+            return;
+        }
+        await judge(run, user, op, { status: 200, error: null });
+    }
+
+    // The heavy mail user's INBOX, filled over a few IMAP sessions at once.
+    async function seedHeavy(): Promise<void> {
+        const user = run.users[HEAVY_MAIL_USER];
+        const from = Date.now();
+        const n = run.knobs.heavyMails;
+        const per = Math.ceil(n / APPEND_SESSIONS);
+        await Promise.all(
+            Array.from({ length: APPEND_SESSIONS }, async (_, s) => {
+                const imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
+                await appendMarked(imap, user, Math.max(0, Math.min(per, n - s * per)));
+                await imap.logout();
+            }),
+        );
+        record(run, user, { domain: 'heavy', op: 'seed mail', from, n }, { status: 200, cls: 'ok' });
+        say(`heavy mail seeded: ${n} messages to u${user.i} over IMAP in ${Math.round((Date.now() - from) / 1000)} s`);
+    }
+
     // Every message of every mailbox, page by page, with what doesn't add up between the pages and the counts.
     async function readAll(
         user: User,
@@ -279,8 +394,9 @@ export function makeMail(run: Run): Domain {
             if (!canary || !message) throw new Error(`u${user.i} has no canary mail`);
             canary.paths = [`/mail/${user.id}/message/${message.id}`, `/mail/${user.id}/mailbox/INBOX`];
         }
-        save();
         say(`mail seeded: ${state.counter} sends, ${state.canaries.length} canaries`);
+        if (run.knobs.heavy) await seedHeavy();
+        save();
     }
 
     async function final(): Promise<Problem[]> {
@@ -304,6 +420,7 @@ export function makeMail(run: Run): Domain {
             { name: 'flag', weight: 15, run: (user) => setFlags(user, 'flag', { flagged: user.tools.rand() < 0.5 }) },
             { name: 'read', weight: 15, run: (user) => setFlags(user, 'read', { read: user.tools.rand() < 0.6 }) },
             { name: 'deleteForever', weight: 10, run: deleteForever },
+            { name: 'imap-move', weight: run.knobs.heavy ? 10 : 0, run: imapMove },
         ],
         canaryTokens: () => state.canaries,
         final,

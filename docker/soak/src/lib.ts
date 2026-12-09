@@ -29,6 +29,8 @@ export type Stack = {
     minio: string;
     postfix: string;
     dovecot: string;
+    // Dovecot's IMAPS port on 127.0.0.1.
+    imapsPort: number;
     adminEmail: string;
     adminPassword: string;
     s3: S3Config;
@@ -53,6 +55,7 @@ export function readStack(file: string): Stack {
         minio: env.MINIO_CONTAINER,
         postfix: env.POSTFIX_CONTAINER,
         dovecot: env.DOVECOT_CONTAINER,
+        imapsPort: Number(env.PORT_IMAPS),
         adminEmail: env.ADMIN_EMAIL,
         adminPassword: env.ADMIN_PASSWORD,
         s3: {
@@ -92,6 +95,12 @@ export function readKnobs() {
         mailSettleS: knob('MAIL_SETTLE_S', 180),
         finalDrainS: knob('FINAL_DRAIN_S', 300),
         searchSettleS: knob('SEARCH_SETTLE_S', 180),
+        heavy: knob('HEAVY', 0) > 0,
+        heavyFiles: knob('HEAVY_FILES', 30_000),
+        heavyDepth: knob('HEAVY_DEPTH', 8),
+        heavyBig: knob('HEAVY_BIG', 3),
+        heavyBigMB: knob('HEAVY_BIG_MB', 500),
+        heavyMails: knob('HEAVY_MAILS', 100_000),
     };
 }
 
@@ -116,7 +125,8 @@ export type Caller = {
     socket: (path: string) => Promise<WebSocket>;
 };
 
-export type Client = Caller & { id: string; email: string };
+// The password signs in over IMAP too.
+export type Client = Caller & { id: string; email: string; password: string };
 
 export type User = Client & { i: number; tools: Tools };
 
@@ -206,7 +216,7 @@ export async function signIn(spec: ClientSpec, email: string, password: string):
         .getSetCookie()
         .map((line) => line.split(';')[0])
         .join('; ');
-    return { ...makeClient(spec, cookie), id: body.user.id, email };
+    return { ...makeClient(spec, cookie), id: body.user.id, email, password };
 }
 
 // What a refusal said, short enough for a log line; a raw answer's body stays readable.
@@ -222,7 +232,7 @@ export async function said(answer: Response | { status: number; error: unknown }
 export type WindowKind = 'minio' | 'restart' | 'kill';
 export type Window = { kind: WindowKind; start: number; back: number; end: number };
 
-export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET'] as const;
+export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const;
 // `chaos` is an answer a chaos window allows; the op's targets may then be in either state.
 export type OpClass = 'ok' | 'chaos' | (typeof FAIL_CLASSES)[number];
 
@@ -361,14 +371,17 @@ export type OpRow = {
     detail?: string;
 };
 
-// A finding of a final check or the sweep. An uncertain item and a relay push an outage lost are counted, never a
-// FAIL; every other finding fails.
+// A finding of a final check or the sweep. An uncertain item, a relay push an outage lost and a message the known
+// Dovecot race left in two folders are counted, never a FAIL; every other finding fails.
 export type Problem = { what: string; detail: string };
 
 export const UNCERTAIN = 'uncertain';
 export const RELAY_LOST = 'RELAY_LOST';
+export const DOVECOT_TWO_FOLDERS = 'DOVECOT_TWO_FOLDERS';
 
-export const isTolerated = (problem: Problem): boolean => problem.what === UNCERTAIN || problem.what === RELAY_LOST;
+const TOLERATED = new Set([UNCERTAIN, RELAY_LOST, DOVECOT_TWO_FOLDERS]);
+
+export const isTolerated = (problem: Problem): boolean => TOLERATED.has(problem.what);
 
 // A canary carries a token no other item has; the sweep checks its owner finds the token, by search when searchable,
 // else on its first path, and that others are refused on each path and find no token: the outsider, and the owner's
