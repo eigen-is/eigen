@@ -46,8 +46,8 @@ import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
 import { parseMail, splitMime } from './mail-parser';
-import type { MailSearchOptions } from './mail-store';
-import type { MaildirStore, RenamedMessage } from './maildir-store';
+import type { MailSearchOptions, RenamedMessage } from './mail-store';
+import type { MaildirStore } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
 import { createEmlContent } from './mailfile';
 import { createUniqueMessageId } from './mailutils';
@@ -88,9 +88,10 @@ export class Mail {
 
     public async init(): Promise<void> {
         const isNew = await this.store.init({
-            received: (email, isNewMessage) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
-                if (isNewMessage && email.fromShort && email.mailbox !== MAILBOX_JUNK) {
+            received: (emails, isNewMessage) => {
+                for (const email of emails) {
+                    this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
+                    if (!isNewMessage || !email.fromShort || email.mailbox === MAILBOX_JUNK) continue;
                     this.home.notifications.persist({
                         type: 'mail',
                         title: `New mail from ${email.fromShort}`,
@@ -105,17 +106,17 @@ export class Mail {
                 }
             },
             // Only the inbox's own rows change its unread count.
-            flagsChanged: (email) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
-                if (email.mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            flagsChanged: (emails) => {
+                for (const email of emails) this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
+                if (emails.some((email) => email.mailbox === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
-            moved: (email, fromMailbox) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
-                if (fromMailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            moved: (moved) => {
+                for (const { email } of moved) this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
+                if (moved.some(({ from }) => from === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
-            deleted: (messageId, mailbox) => {
-                this.home.broadcast(buildMailDeletedEvent(messageId));
-                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            deleted: (messages) => {
+                for (const { id } of messages) this.home.broadcast(buildMailDeletedEvent(id));
+                if (messages.some(({ mailbox }) => mailbox === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
         });
         // The folder watchers start only when somebody has the home open in a tab.
@@ -145,7 +146,7 @@ export class Mail {
     }
 
     private readNotificationOnceInboxRead(): void {
-        if (this.store.unreadCount(MAILBOX_INBOX) === 0) this.home.notifications.markReadByTag(NEW_MAIL_TAG);
+        if (!this.store.hasUnread(MAILBOX_INBOX)) this.home.notifications.markReadByTag(NEW_MAIL_TAG);
     }
 
     public async size(): Promise<number> {

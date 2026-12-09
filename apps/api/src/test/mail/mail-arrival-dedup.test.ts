@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAILBOX_INBOX, STANDARD_MAILBOXES } from '@workspace/lib/constants/mailboxes';
@@ -6,13 +6,16 @@ import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { evictHome } from '../../lib/home/get-home';
+import { NotificationCenter } from '../../lib/notification-center/notification-center';
 import {
     boxDir,
     deleteMessages,
     fileNameOf,
     fileUntilIndexed,
     mailboxRows,
+    makeEml,
     moveMessages,
+    seedMaildirFile,
     setMessageFlags,
     WATCHER_TEST_TIMEOUT_MS,
 } from '../mail-test-helpers';
@@ -111,6 +114,41 @@ describe('Mail-arrival notification read state', () => {
 
             expect((await remove(mail!.id)).status).toBe(200);
             expect(await mailNewIsRead()).toBe(true);
+        }
+    });
+});
+
+describe('Mail read in bulk by another mail app', () => {
+    test('reads the notification once, not once per message of the sync', async () => {
+        const user = await createTestUser(`mail-bulk-read-${Date.now()}@test.eigen.is`, 'testpassword123', 'Bulk');
+        await deliverEmail(user.email, 'bulk@external.com', 'Bulk', 'bulk');
+        // More than one chunk of the sync, and few enough for one list page.
+        const count = 400;
+        for (let i = 0; i < count; i++) {
+            seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.bulk${i}`, makeEml(`Bulk ${i}`), { flags: '' });
+        }
+        // Each list syncs the inbox, which nothing watches, in the background.
+        const inbox = async (): Promise<EmailSummary[]> =>
+            mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox?limit=500`));
+        await eventually(async () => ((await inbox()).length > count ? true : undefined), 'the files indexed');
+
+        const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
+        for (const name of readdirSync(cur)) {
+            if (!name.endsWith(':2,S')) renameSync(join(cur, name), join(cur, `${name.split(':2,')[0]}:2,S`));
+        }
+        const marks = spyOn(NotificationCenter.prototype, 'markReadByTag');
+        try {
+            await eventually(
+                async () => ((await inbox()).every((m) => m.isRead) ? true : undefined),
+                'the reads indexed',
+            );
+            const rows = await assertJson<Notification[]>(
+                await authedRequest(user.sessionToken, `/notifications/${user.id}`),
+            );
+            expect(rows.find((n) => n.tag === 'mail:new')?.read).toBe(true);
+            expect(marks).toHaveBeenCalledTimes(1);
+        } finally {
+            marks.mockRestore();
         }
     });
 });
