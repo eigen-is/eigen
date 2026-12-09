@@ -5,6 +5,7 @@
 
 import { occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import type { SQL } from 'drizzle-orm';
 import { and, between, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import type { Calendar } from './calendar';
 import { expandRecurrence } from './recurrence';
@@ -42,22 +43,15 @@ export async function getEventsInRange(
             .all()
             .map((row) => calendar.toEvent(row));
 
-        // A series starting after the window has no occurrence inside it; rrule never steps back before DTSTART.
-        const isMasterInWindow = and(
-            inCalendar,
-            isNotNull(schema.events.rrule),
-            isNull(schema.events.parentEventId),
-            lte(schema.events.startTime, to),
-        );
+        const isMasterInWindow = seriesInWindow(id, to);
         const recurring = calendar
             .joinedEvents()
             .where(isMasterInWindow)
             .all()
             .map((row) => calendar.toEvent(row));
 
-        // An override is read twice: by its key as the occurrence it replaces, and where it was moved to when its own
-        // times overlap. A key is the start's date in the series' zone, within a day of its UTC date. The parents ride
-        // as a subquery, since one bound variable per master would pass SQLite's cap on a large home.
+        // An override is read by its key, the start's date in the series' zone, and where it moved to. The parents
+        // ride as a subquery, since a bound variable per master would pass SQLite's cap on a large home.
         const longest = recurring.reduce(
             (most, event) => Math.max(most, event.endTime.getTime() - event.startTime.getTime()),
             0,
@@ -115,4 +109,14 @@ export async function getEventsInRange(
 
     results.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
     return results;
+}
+
+// The series of a calendar that can reach a window ending at `to`: rrule never steps back before DTSTART.
+export function seriesInWindow(calendarId: string, to: Date): SQL | undefined {
+    return and(
+        eq(schema.events.calendarId, calendarId),
+        isNotNull(schema.events.rrule),
+        isNull(schema.events.parentEventId),
+        lte(schema.events.startTime, to),
+    );
 }
