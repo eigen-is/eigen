@@ -9,6 +9,7 @@ import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { ManagedDatabase, openLocalDatabase } from '../../lib/core';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
 import { Mount } from '../../lib/mount/mount';
+import { MAX_FOLDER_DEPTH } from '../../lib/mount/names';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
@@ -213,6 +214,29 @@ describe('the paths inside a document', () => {
         // Its data.db and the part, three bytes each.
         expect(mount.totalSize).toBe(before - 6);
         expect(existsSync(join(mount.dataDir, trashKey))).toBe(false);
+    });
+
+    test('a part whose folder is too deep to take it back answers why, not "Restore the document first"', async () => {
+        const root = (await mount.getRootFolder()).id;
+        const deck = await mount.createFolder(root, 'zorblax deck.eigendoc', 'doc');
+        const part = await seedFile(
+            mount,
+            await mount.createFolder(deck, CONTAINER_MEDIA_FOLDER),
+            'deep.png',
+            PDF,
+            3,
+            Buffer.from('abc'),
+        );
+        await mount.trashPath(part);
+        // The deck's media folder then sits at the deepest level, so the part would go one deeper.
+        let parent = root;
+        for (let level = 2; level < MAX_FOLDER_DEPTH; level++) parent = await mount.createFolder(parent, 'd');
+        await mount.updatePath(deck, { parentId: parent });
+
+        await expect(mount.restorePath(part)).rejects.toMatchObject({
+            status: 400,
+            message: `Folders can be nested at most ${MAX_FOLDER_DEPTH} levels deep`,
+        });
     });
 });
 
