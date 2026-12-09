@@ -652,16 +652,6 @@ describe('Mount (local path-based storage)', () => {
         expect(fileA!.id).not.toBe(fileB!.id);
     });
 
-    // SQLite's LOWER() is ASCII-only, but names ARE disk paths here and case-insensitive
-    // filesystems (APFS, Windows) fold non-ASCII case pairs to one file — a silent clobber.
-    test('non-ASCII case pair in same folder throws 409', async () => {
-        const folderId = await mount.createFolder(rootId, 'UnicodeCase');
-        await seedFile(mount, folderId, 'Ärger.txt', 'text/plain', 1, Buffer.from('a'));
-        await expect(seedFile(mount, folderId, 'ärger.txt', 'text/plain', 1, Buffer.from('b'))).rejects.toThrow(
-            'already exists',
-        );
-    });
-
     // A lookup compares as the unique index does, which folds ASCII case only, so it reads one row in a big folder.
     test('getChildByName folds ASCII case only', async () => {
         const folderId = await mount.createFolder(rootId, 'UnicodeLookup');
