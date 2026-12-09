@@ -7,7 +7,15 @@ import { DRIVE_TYPE_DOC, DRIVE_TYPE_SHEETS, DRIVE_TYPE_SLIDES } from '@workspace
 import { writeFrameInDoc } from '@workspace/lib/vector/write-vector';
 import * as Y from 'yjs';
 import type { DocBelief } from '../documents';
-import { compare, DOCUMENT_TYPES, markersIn, readDocument, sheetsBatch, uncertainOf, writeMarker } from '../documents';
+import {
+    compareDocument,
+    DOCUMENT_TYPES,
+    markersIn,
+    readDocument,
+    sheetsBatch,
+    uncertainOf,
+    writeMarker,
+} from '../documents';
 import { isTolerated } from '../lib';
 
 function belief(type: DocBelief['type']): DocBelief {
@@ -109,12 +117,14 @@ test('a folded snapshot is read without the log', () => {
 test('an acknowledged marker missing is a LOST_EDIT, an uncertain one is tolerated either way', () => {
     const b = belief(DRIVE_TYPE_SHEETS);
     b.markers = { dm0x1: { by: 0, acked: true }, dm1x2: { by: 1, acked: false } };
-    expect(compare(b, new Set(['dm0x1']), 'fresh tab')).toEqual([]);
-    expect(compare(b, new Set(['dm0x1', 'dm1x2']), 'fresh tab')).toEqual([]);
-    expect(compare(b, new Set(), 'stored state')).toEqual([
+    expect(compareDocument(b, new Set(['dm0x1']), 'fresh tab')).toEqual([]);
+    expect(compareDocument(b, new Set(['dm0x1', 'dm1x2']), 'fresh tab')).toEqual([]);
+    expect(compareDocument(b, new Set(), 'stored state')).toEqual([
         { what: 'LOST_EDIT', detail: 'team sheets stored state: dm0x1 by u0 acknowledged, missing' },
     ]);
-    expect(compare(b, new Set(['dm0x1', 'dm5x9']), 'fresh tab').map((p) => p.what)).toEqual(['document markers']);
+    expect(compareDocument(b, new Set(['dm0x1', 'dm5x9']), 'fresh tab').map((p) => p.what)).toEqual([
+        'document markers',
+    ]);
     const uncertain = uncertainOf(b);
     expect(uncertain).toEqual([{ what: 'uncertain', detail: 'team sheets dm1x2' }]);
     expect(uncertain.every(isTolerated)).toBe(true);

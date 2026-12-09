@@ -1,25 +1,36 @@
 // The soak's Mail domain. Every message carries a unique marker in its subject and body; users send to each other
 // through Postfix, move between INBOX, Archive and Trash, flag, mark read and delete for good, and the beliefs keep
 // each marker's folder and flags per user. The final check pages every mailbox, checks the pages against the totals,
-// and compares the markers found with the beliefs. run.ts makes it with makeMail and runs its ops in each user's loop.
+// and compares the markers found with the beliefs.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { canaryToken, isTolerated, judge, neighbours, record, said, say, settleBulk } from './lib';
+import {
+    CANARY_TOKEN,
+    canaryToken,
+    isTolerated,
+    judge,
+    neighbours,
+    persisted,
+    record,
+    said,
+    say,
+    settleBulk,
+    UNCERTAIN,
+} from './lib';
 
 type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'gone';
-type Mark = { folder: Folder; read: boolean; flagged: boolean; uncertain?: boolean };
-export type Mailbox = { user: number; marks: Record<string, Mark> };
+// An uncertain send or delete for good may have left the message nowhere; any other uncertain op leaves it somewhere.
+type MailMark = { folder: Folder; read: boolean; flagged: boolean; uncertain?: boolean; mayBeGone?: boolean };
+export type Mailbox = { user: number; marks: Record<string, MailMark> };
 export type Found = { marker: string; folder: string; read: boolean; flagged: boolean };
 
 export function newMailbox(user: number): Mailbox {
     return { user, marks: {} };
 }
 
-export function markerOf(subject: string): string | undefined {
-    return subject.match(/\b(soak-u\d+-\d+|cnry[0-9a-f]+)\b/)?.[1];
+export function mailMarkerOf(subject: string): string | undefined {
+    return (subject.match(/\bsoak-u\d+-\d+\b/) ?? subject.match(CANARY_TOKEN))?.[0];
 }
 
 // A send from no mailbox the soak keeps, such as the admin's canary, has no Sent copy to believe.
@@ -37,18 +48,22 @@ export function flagged(box: Mailbox, markers: readonly string[], flags: { read?
     for (const marker of markers) Object.assign(box.marks[marker], flags);
 }
 
-export function unsureMarks(box: Mailbox, markers: readonly string[]): void {
-    for (const marker of markers) box.marks[marker].uncertain = true;
+export function unsureMarks(box: Mailbox, markers: readonly string[], mayBeGone = false): void {
+    for (const marker of markers) {
+        box.marks[marker].uncertain = true;
+        if (mayBeGone) box.marks[marker].mayBeGone = true;
+    }
 }
 
-export function compare(box: Mailbox, found: readonly Found[]): Problem[] {
+export function compareMail(box: Mailbox, found: readonly Found[]): Problem[] {
     const problems: Problem[] = [];
     const problem = (detail: string) => problems.push({ what: 'mail markers', detail: `u${box.user} ${detail}` });
     for (const [marker, mark] of Object.entries(box.marks)) {
         const here = found.filter((f) => f.marker === marker);
         if (here.length > 1) problem(`${marker} in two folders: ${here.map((f) => f.folder).join(', ')}`);
         if (mark.uncertain) {
-            problems.push({ what: 'uncertain', detail: `u${box.user} mail ${marker}` });
+            problems.push({ what: UNCERTAIN, detail: `u${box.user} mail ${marker}` });
+            if (here.length === 0 && !mark.mayBeGone) problem(`${marker} uncertain but not gone for good, missing`);
             continue;
         }
         if (here.length > 1) continue;
@@ -74,10 +89,11 @@ type WorkFolder = (typeof WORK_FOLDERS)[number];
 type MailState = { counter: number; boxes: Mailbox[]; canaries: CanaryToken[] };
 
 export function makeMail(run: Run): Domain {
-    const file = join(run.dir, 'mail.json');
-    const state: MailState = existsSync(file)
-        ? JSON.parse(readFileSync(file, 'utf8'))
-        : { counter: 0, boxes: run.users.map((user) => newMailbox(user.i)), canaries: [] };
+    const { state, save } = persisted<MailState>(run, 'mail', () => ({
+        counter: 0,
+        boxes: run.users.map((user) => newMailbox(user.i)),
+        canaries: [],
+    }));
     const canaryMarkers = () => new Set(state.canaries.map((c) => c.token));
     const mail = (user: User) => user.api.mail({ ownerId: user.id });
     const spec = (op: string, n = 1): OpSpec => ({ domain: 'mail', op, from: Date.now(), n });
@@ -97,14 +113,14 @@ export function makeMail(run: Run): Domain {
         const recipients = to.map((u) => u.i);
         sent(state.boxes, user.i, recipients, marker);
         if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) {
-            for (const i of [user.i, ...recipients]) unsureMarks(state.boxes[i], [marker]);
+            for (const i of [user.i, ...recipients]) unsureMarks(state.boxes[i], [marker], true);
             return;
         }
         const refused = answer.data.failedRecipients ?? [];
         if (refused.length > 0) {
             const detail = `failed recipients ${refused.join(', ')}`;
             record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
-            for (const u of to) if (refused.includes(u.email)) unsureMarks(state.boxes[u.i], [marker]);
+            for (const u of to) if (refused.includes(u.email)) unsureMarks(state.boxes[u.i], [marker], true);
         }
     }
 
@@ -117,7 +133,7 @@ export function makeMail(run: Run): Domain {
         const box = state.boxes[user.i];
         const canaries = canaryMarkers();
         return answer.data.emails.flatMap((email) => {
-            const marker = markerOf(email.subject);
+            const marker = mailMarkerOf(email.subject);
             const mark = marker === undefined ? undefined : box.marks[marker];
             if (marker === undefined || !mark || mark.uncertain || mark.folder !== folder || canaries.has(marker))
                 return [];
@@ -133,6 +149,7 @@ export function makeMail(run: Run): Domain {
         folder: WorkFolder,
         call: (ids: string[]) => Promise<{ status: number; data: BulkResult | null; error: unknown }>,
         apply: (box: Mailbox, markers: readonly string[]) => void,
+        mayBeGone = false,
     ): Promise<void> {
         const list = await listed(user, folder);
         const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
@@ -140,7 +157,7 @@ export function makeMail(run: Run): Domain {
         const box = state.boxes[user.i];
         const markersOf = (ids: readonly string[]) => chosen.filter((c) => ids.includes(c.id)).map((c) => c.marker);
         const ids = chosen.map((c) => c.id);
-        const unsure = (some: readonly string[]) => unsureMarks(box, markersOf(some));
+        const unsure = (some: readonly string[]) => unsureMarks(box, markersOf(some), mayBeGone);
         const refused = await settleBulk(run, user, spec(name, ids.length), await call(ids), ids, unsure, () => true);
         if (refused) apply(box, markersOf(ids.filter((id) => !refused.includes(id))));
     }
@@ -174,6 +191,7 @@ export function makeMail(run: Run): Domain {
             'Trash',
             (ids) => mail(user).message.delete.post({ ids }),
             (box, markers) => moved(box, markers, 'gone'),
+            true,
         );
     }
 
@@ -212,7 +230,7 @@ export function makeMail(run: Run): Domain {
             const unread = emails.filter((e) => !e.isRead).length;
             if (unread !== box.unread) problem(`${box.path}: ${unread} unread paged, count says ${box.unread}`);
             for (const email of emails) {
-                const marker = markerOf(email.subject);
+                const marker = mailMarkerOf(email.subject);
                 if (marker === undefined) continue;
                 found.push({ marker, folder: box.path, read: email.isRead, flagged: email.isFlagged });
                 if (box.path === 'INBOX') inbox.push({ id: email.id, marker });
@@ -226,7 +244,7 @@ export function makeMail(run: Run): Domain {
         const deadline = Date.now() + run.knobs.mailSettleS * 1000;
         for (;;) {
             const read = await readAll(user);
-            const all = [...read.problems, ...compare(state.boxes[user.i], read.found)];
+            const all = [...read.problems, ...compareMail(state.boxes[user.i], read.found)];
             if (all.every(isTolerated) || Date.now() > deadline) return { ...read, all };
             await Bun.sleep(5000);
         }
@@ -250,7 +268,7 @@ export function makeMail(run: Run): Domain {
             if (answer.data === null)
                 throw new Error(`canary mail to u${user.i}: ${answer.status} ${await said(answer)}`);
             sent(state.boxes, null, [user.i], token);
-            state.canaries.push({ token, owner: user.i, searchable: true, paths: [] });
+            state.canaries.push({ token, owner: user.i, searchable: true, team: false, paths: [] });
         }
         for (const user of run.users) {
             const { inbox, all } = await settled(user);
@@ -263,10 +281,6 @@ export function makeMail(run: Run): Domain {
         }
         save();
         say(`mail seeded: ${state.counter} sends, ${state.canaries.length} canaries`);
-    }
-
-    function save(): void {
-        writeFileSync(file, JSON.stringify(state));
     }
 
     async function final(): Promise<Problem[]> {

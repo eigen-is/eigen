@@ -1,9 +1,8 @@
-// One simulated editor tab on a collab document: a WebSocket on the document's route that speaks y-websocket's sync
-// messages, written here with lib0 so only one Yjs loads. A tab syncs the server's state into its Y.Doc and sends each
-// local change as one update. The server never answers an update, so a change counts as acknowledged only once a sync
-// step 2 holds it: a step 1 with the tab's own clock rolled back to before the change asks the server for exactly what
-// it applied of it, and the server stores an update as it applies it. The Documents domain opens a tab per edit and
-// per final read.
+// One simulated editor tab on a collab document, such as the Documents domain opens per edit: a WebSocket speaking
+// y-websocket's sync messages through lib0, so only one Yjs loads. It sends each local change as one update, which the
+// server never answers, so a change counts as acknowledged only once a sync step 2 holds it: a step 1 with the tab's
+// clock rolled back to before the change asks for exactly what the server applied of it, and the server stores an
+// update as it applies it.
 
 import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import * as decoding from 'lib0/decoding';
@@ -14,7 +13,7 @@ import {
     messageYjsUpdate as UPDATE,
 } from 'y-protocols/sync';
 import * as Y from 'yjs';
-import type { Client } from './lib';
+import type { Caller } from './lib';
 
 // A cold open on the S3 drive downloads the document first.
 const SYNC_TIMEOUT_MS = 60_000;
@@ -67,7 +66,7 @@ export type Tab = {
 };
 
 // A synced tab, or why the socket closed or never synced.
-export async function openTab(client: Client, at: DocAt): Promise<Tab | { failed: string }> {
+export async function openTab(client: Caller, at: DocAt): Promise<Tab | { failed: string }> {
     const doc = new Y.Doc();
     const ws = await client.socket(`/ws/collab/${at.ownerId}/${at.mountId}/${at.pathId}`);
     ws.binaryType = 'arraybuffer';

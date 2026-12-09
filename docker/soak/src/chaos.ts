@@ -1,30 +1,28 @@
 // The soak's chaos while users work: MinIO paused now and then, after which the upload queues must drain, and
 // eigen-api restarted gracefully or killed and started again, after which /health must answer. Each act opens a
-// window the classes of lib.ts read, open until CHAOS_GRACE_S after the service is back, and leaves lines in
-// chaos.jsonl. run.ts runs it beside the worker loops until the deadline and waits for it before the final check.
+// window the op classes read, open until CHAOS_GRACE_S after the service is back, and leaves lines in the run's
+// chaos log, which a later final check reads its windows back from.
 
 import { join } from 'node:path';
 import type { PendingReport } from './drive-check';
 import type { Run, Stack, Window, WindowKind } from './lib';
-import { inContainer, jsonl, say, sh } from './lib';
+import { DATA_ROOT, inContainer, jsonl, say, sh } from './lib';
 import type { ChaosRow } from './summary';
+import { lines, windowsOf } from './summary';
 
 const HEALTH_MAX_MS = 10 * 60_000;
-
-async function healthy(stack: Stack): Promise<boolean> {
-    try {
-        const response = await fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) });
-        return response.status === 200;
-    } catch {
-        return false;
-    }
-}
+// What the API's server logs once it listens.
+const API_LISTENING = 'Elysia is running at';
 
 // Polls /health until it answers; false after 10 minutes.
 export async function waitHealthy(stack: Stack): Promise<boolean> {
     const deadline = Date.now() + HEALTH_MAX_MS;
     while (Date.now() < deadline) {
-        if (await healthy(stack)) return true;
+        const status = await fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) }).then(
+            (response) => response.status,
+            () => 0,
+        );
+        if (status === 200) return true;
         await Bun.sleep(1000);
     }
     return false;
@@ -35,26 +33,41 @@ export async function pendingUploads(stack: Stack, since: number): Promise<Pendi
     const out = await inContainer(
         stack,
         join(import.meta.dir, 'drive-check.ts'),
-        JSON.stringify({ mode: 'pending', root: '/app/data', since }),
+        JSON.stringify({ mode: 'pending', root: DATA_ROOT, since }),
     );
     return JSON.parse(out);
 }
 
+export function chaosEvent(run: Pick<Run, 'dir'>, row: Omit<ChaosRow, 't'>): void {
+    jsonl(join(run.dir, 'chaos.jsonl'), { t: Date.now(), ...row });
+}
+
+export function readWindows(run: Pick<Run, 'dir'>): Window[] {
+    return windowsOf(lines(join(run.dir, 'chaos.jsonl')));
+}
+
+// How often eigen-api has started, by the line it logs once it listens.
+export async function apiStarts(stack: Stack): Promise<number> {
+    const logs = await sh(['sh', '-c', `docker logs ${stack.api} 2>&1`]);
+    if (logs.code !== 0) throw new Error(`docker logs ${stack.api}: ${logs.out}`);
+    return logs.out.split('\n').filter((line) => line.includes(API_LISTENING)).length;
+}
+
 export async function chaos(run: Run, until: number): Promise<void> {
     const { stack, knobs } = run;
-    const file = join(run.dir, 'chaos.jsonl');
-    const event = (row: Omit<ChaosRow, 't'>) => jsonl(file, { t: Date.now(), ...row });
+    const event = (row: Omit<ChaosRow, 't'>) => chaosEvent(run, row);
     // The loops only sleep up to the end of the run, so they stop on their own once it comes.
     const rest = (ms: number) => Bun.sleep(Math.max(0, Math.min(ms, until - Date.now())));
 
     const open = (kind: WindowKind): Window => {
-        const window = { kind, start: Date.now(), end: Number.POSITIVE_INFINITY };
+        const window = { kind, start: Date.now(), back: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY };
         run.windows.push(window);
         return window;
     };
     const close = (window: Window, at: number) => {
+        window.back = at;
         window.end = at + knobs.chaosGraceS * 1000;
-        event({ event: 'window', kind: window.kind, start: window.start, end: window.end });
+        event({ event: 'window', kind: window.kind, window });
     };
     async function drain(since: number): Promise<void> {
         const deadline = since + knobs.drainMaxS * 1000;

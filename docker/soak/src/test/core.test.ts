@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 import type { Window } from '../lib';
 import { classify, ipOf, neighbours, rng, tools } from '../lib';
 
-const minio: Window = { kind: 'minio', start: 1000, end: 2000 };
-const restart: Window = { kind: 'restart', start: 5000, end: 6000 };
-const kill: Window = { kind: 'kill', start: 8000, end: Number.POSITIVE_INFINITY };
+const minio: Window = { kind: 'minio', start: 1000, back: 1500, end: 2000 };
+const restart: Window = { kind: 'restart', start: 5000, back: 5500, end: 6000 };
+const kill: Window = { kind: 'kill', start: 8000, back: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY };
 const windows = [minio, restart, kill];
 const span = (from: number, to: number, s3 = false) => ({ from, to, s3 });
 
@@ -39,6 +39,12 @@ test('a restart or kill window tolerates a 502, 503 or no answer on any op', () 
         expect(classify(500, span(at, at + 10), windows)).toBe('FAIL_5XX');
         expect(classify(404, span(at, at + 10), windows)).toBe('FAIL_STATUS');
     }
+});
+
+test('after the API is back, the grace forgives a 503 but no longer a 502 or no answer', () => {
+    expect(classify(503, span(5800, 5900), windows)).toBe('chaos');
+    expect(classify(502, span(5800, 5900), windows)).toBe('FAIL_5XX');
+    expect(classify(0, span(5800, 5900), windows)).toBe('FAIL_NET');
 });
 
 test('an op that overlaps a window at either end is in it', () => {

@@ -1,13 +1,10 @@
 // The soak's Chat domain: one room on the team's S3 drive, where every user posts messages that each carry a unique
 // marker and now and then reads the newest page. A message is acknowledged when its post answers 200, which comes
 // after the server stored it; a post without an answer leaves its marker uncertain. The final check pages the whole
-// room and finds every acknowledged marker; one missing is a LOST_EDIT. run.ts makes it with makeChat and runs its ops
-// in each user's loop.
+// room and finds every acknowledged marker; one missing is a LOST_EDIT.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { canaryToken, judge, said, say, teamDrive } from './lib';
+import { canaryToken, judge, persisted, said, say, teamDrive, UNCERTAIN } from './lib';
 
 export type Post = { by: number; acked: boolean };
 export type Room = { ownerId: string; mountId: string; chatId: string; posts: Record<string, Post> };
@@ -15,15 +12,15 @@ export type Room = { ownerId: string; mountId: string; chatId: string; posts: Re
 const MARKER = /\bcm\d+x\d+\b/;
 const PAGE = 200;
 
-export function markerOf(content: string): string | undefined {
+export function chatMarkerOf(content: string): string | undefined {
     return content.match(MARKER)?.[0];
 }
 
-export function compare(room: Pick<Room, 'posts'>, listed: readonly string[]): Problem[] {
+export function compareChat(room: Pick<Room, 'posts'>, listed: readonly string[]): Problem[] {
     const problems: Problem[] = [];
-    const found = new Set(listed.flatMap((content) => markerOf(content) ?? []));
+    const found = new Set(listed.flatMap((content) => chatMarkerOf(content) ?? []));
     for (const [marker, post] of Object.entries(room.posts)) {
-        if (!post.acked) problems.push({ what: 'uncertain', detail: `chat ${marker}` });
+        if (!post.acked) problems.push({ what: UNCERTAIN, detail: `chat ${marker}` });
         else if (!found.has(marker))
             problems.push({ what: 'LOST_EDIT', detail: `chat ${marker} by u${post.by} acknowledged, missing` });
     }
@@ -36,10 +33,7 @@ export function compare(room: Pick<Room, 'posts'>, listed: readonly string[]): P
 type ChatState = { counter: number; room: Room | null; canaries: CanaryToken[] };
 
 export function makeChat(run: Run): Domain {
-    const file = join(run.dir, 'chat.json');
-    const state: ChatState = existsSync(file)
-        ? JSON.parse(readFileSync(file, 'utf8'))
-        : { counter: 0, room: null, canaries: [] };
+    const { state, save } = persisted<ChatState>(run, 'chat', () => ({ counter: 0, room: null, canaries: [] }));
     const spec = (op: string): OpSpec => ({ domain: 'chat', op, from: Date.now(), s3: true });
     const roomOf = (): Room => {
         if (state.room === null) throw new Error('the chat room was never seeded');
@@ -78,13 +72,9 @@ export function makeChat(run: Run): Domain {
         if (after.data === null) throw new Error(`the chat room's first post: ${after.status} ${await said(after)}`);
         const base = `/chat/${room.ownerId}/${room.mountId}/${room.chatId}/messages`;
         const paths = [`${base}?limit=1&before=${after.data.id}`, base];
-        state.canaries.push({ token, owner: 0, searchable: false, paths });
+        state.canaries.push({ token, owner: 0, searchable: false, team: true, paths });
         save();
         say(`chat seeded: room ${room.chatId}`);
-    }
-
-    function save(): void {
-        writeFileSync(file, JSON.stringify(state));
     }
 
     // Every message of the room, newest page first, each page in reading order.
@@ -104,7 +94,7 @@ export function makeChat(run: Run): Domain {
             before = page.data[0].id;
         }
         save();
-        return compare(room, listed);
+        return compareChat(room, listed);
     }
 
     return {

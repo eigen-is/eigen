@@ -1,13 +1,9 @@
-// The soak's Documents domain. Its seed makes one document of each collab type on the team's S3 drive, which every
-// user edits, one in each user's own drive shared with a ring neighbour, and a canary document per user. An edit opens
-// a collab tab, writes one marker at a time through lib's own writer for the type, such as a Sheets batch or a Docs
-// paragraph, and believes a marker acknowledged once the server's state holds it; a tab it drops before the answer
-// leaves the marker uncertain. The final check reads every document through a fresh tab, its stored state and the
-// owner's search, and a workbook's snapshot once the server folded its log; an acknowledged marker missing is a
-// LOST_EDIT. run.ts makes it with makeDocuments and runs its op in each user's loop.
+// The soak's Documents domain: one document of each collab type on the team's S3 drive, one per user shared with a
+// ring neighbour, and a canary per user. An edit writes markers through a collab tab with lib's own writer for the
+// type, such as a Sheets batch, and a marker the server acknowledged is believed; a dropped tab leaves it uncertain.
+// The final check reads each document through a fresh tab, its stored state, its reader's search and a workbook's
+// folded snapshot; an acknowledged marker missing is a LOST_EDIT.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import { getSchema } from '@tiptap/core';
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
@@ -17,6 +13,7 @@ import { decodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { batchLog, readBatches, readSheetsSnapshotJson } from '@workspace/lib/sheets/yjs-state';
+import { commentMapName } from '@workspace/lib/types/comments';
 import type { DriveCollabType } from '@workspace/lib/types/drive';
 import {
     DRIVE_TYPE_DOC,
@@ -25,15 +22,29 @@ import {
     DRIVE_TYPE_STICKIES,
     DRIVE_TYPE_VECTOR,
 } from '@workspace/lib/types/drive';
+import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { generateKeyBetween } from '@workspace/lib/vector/fractional-index';
 import { SLIDES_STYLE_DEFAULTS, VECTOR_STYLE_DEFAULTS } from '@workspace/lib/vector/kinds/kind';
 import { readVectorFromDoc } from '@workspace/lib/vector/read-vector';
 import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector/write-vector';
+import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import type { DocAt, Outcome } from './collab';
 import { openTab } from './collab';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { canaryToken, judge, said, say, teamDrive } from './lib';
+import {
+    CANARY_TOKEN,
+    canaryToken,
+    judge,
+    ownRoot,
+    persisted,
+    said,
+    say,
+    searchFor,
+    share,
+    teamDrive,
+    UNCERTAIN,
+} from './lib';
 
 export const DOCUMENT_TYPES: readonly DriveCollabType[] = [
     DRIVE_TYPE_SHEETS,
@@ -43,7 +54,7 @@ export const DOCUMENT_TYPES: readonly DriveCollabType[] = [
     DRIVE_TYPE_STICKIES,
 ];
 
-export type Mark = { by: number; acked: boolean };
+export type DocMark = { by: number; acked: boolean };
 
 export type DocBelief = {
     key: string;
@@ -55,12 +66,12 @@ export type DocBelief = {
     reader: number;
     // The frame a Vector or Slides marker sits in.
     frameId: string;
-    markers: Record<string, Mark>;
+    markers: Record<string, DocMark>;
 };
 
-const MARKER = /\b(?:dm\d+x\d+|cnry[0-9a-f]{16})\b/g;
-// A workbook with no snapshot yet is the blank book: generation 0 and this one sheet.
-const BLANK_BOOK = { g: 0, sheets: [{ id: 'sheet-1' }] };
+const MARKER = new RegExp(`\\bdm\\d+x\\d+\\b|${CANARY_TOKEN.source}`, 'g');
+// A workbook with no snapshot yet is the blank book: generation 0 and its one sheet.
+const BLANK_BOOK = { g: 0, sheets: [{ id: BLANK_SHEET_ID }] };
 // The day line a Sheets clock counts from, where 25,569 is 1970-01-01.
 const EPOCH_SERIAL = 25_569;
 const DROP_SHARE = 0.1;
@@ -102,7 +113,12 @@ export function writeMarker(b: Pick<DocBelief, 'type' | 'frameId'>, doc: Y.Doc, 
             return;
         }
         case DRIVE_TYPE_STICKIES:
-            writeCardToDoc(doc, 'tasks', { id: `task-${marker}`, title: marker, description: '', chatName: '' });
+            writeCardToDoc(doc, commentMapName(b.type), {
+                id: `task-${marker}`,
+                title: marker,
+                description: '',
+                chatName: '',
+            });
     }
 }
 
@@ -139,13 +155,13 @@ export function readDocument(type: DriveCollabType, doc: Y.Doc, snapshotOnly = f
         case DRIVE_TYPE_DOC:
             return JSON.stringify(yXmlFragmentToProsemirrorJSON(doc.getXmlFragment('default')));
         case DRIVE_TYPE_STICKIES:
-            return JSON.stringify(getItemMapRoot(doc, 'tasks').toJSON());
+            return JSON.stringify(getItemMapRoot(doc, commentMapName(type)).toJSON());
     }
 }
 
 // An acknowledged marker missing is a LOST_EDIT; a marker nobody wrote is named too. Uncertain markers count once, in
 // uncertainOf.
-export function compare(b: DocBelief, found: ReadonlySet<string>, where: string): Problem[] {
+export function compareDocument(b: DocBelief, found: ReadonlySet<string>, where: string): Problem[] {
     const problems: Problem[] = [];
     for (const [marker, mark] of Object.entries(b.markers)) {
         if (mark.acked && !found.has(marker))
@@ -164,16 +180,13 @@ export function compare(b: DocBelief, found: ReadonlySet<string>, where: string)
 export function uncertainOf(b: DocBelief): Problem[] {
     return Object.entries(b.markers)
         .filter(([, mark]) => !mark.acked)
-        .map(([marker]) => ({ what: 'uncertain', detail: `${b.key} ${marker}` }));
+        .map(([marker]) => ({ what: UNCERTAIN, detail: `${b.key} ${marker}` }));
 }
 
 type DocumentsState = { counter: number; docs: DocBelief[]; canaries: CanaryToken[] };
 
 export function makeDocuments(run: Run): Domain {
-    const file = join(run.dir, 'documents.json');
-    const state: DocumentsState = existsSync(file)
-        ? JSON.parse(readFileSync(file, 'utf8'))
-        : { counter: 0, docs: [], canaries: [] };
+    const { state, save } = persisted<DocumentsState>(run, 'documents', () => ({ counter: 0, docs: [], canaries: [] }));
     const spec = (b: DocBelief, op: string, n = 1): OpSpec => ({
         domain: 'documents',
         op: `${b.type} ${op}`,
@@ -247,20 +260,14 @@ export function makeDocuments(run: Run): Domain {
             state.docs.push(await create(run.users[0], onTeam, type, `team ${type}`, { writers: everyone, reader: 0 }));
         }
         for (const user of run.users) {
-            const root = await user.api.drive({ ownerId: user.id })({ mountId: 'default' }).root.get();
-            if (root.data === null) throw new Error(`u${user.i}'s root: ${root.status} ${await said(root)}`);
-            const own = { ownerId: user.id, mountId: 'default', parent: root.data.id, s3: false };
+            const own = { ownerId: user.id, mountId: DEFAULT_MOUNT_ID, parent: await ownRoot(user), s3: false };
             const j = (user.i + 1) % run.users.length;
             const type = DOCUMENT_TYPES[user.i % DOCUMENT_TYPES.length];
             const shared = await create(user, own, type, `u${user.i} ${type} shared`, {
                 writers: [user.i, j],
                 reader: user.i,
             });
-            const acl = await user.api
-                .drive({ ownerId: user.id })({ mountId: 'default' })
-                .path({ pathId: shared.at.pathId })
-                .acl.put({ add: [{ id: run.users[j].id, read: true, write: true }] });
-            if (acl.data === null) throw new Error(`share ${shared.key} to u${j}: ${acl.status} ${await said(acl)}`);
+            await share(user, shared.at.pathId, run.users[j]);
             state.docs.push(shared);
 
             const token = canaryToken(user);
@@ -275,17 +282,13 @@ export function makeDocuments(run: Run): Domain {
             const { pathId } = canary.at;
             const paths = [
                 statePath(canary.at),
-                `/drive/${user.id}/default/path/${pathId}`,
-                `/drive/${user.id}/default/file/${pathId}`,
+                `/drive/${user.id}/${DEFAULT_MOUNT_ID}/path/${pathId}`,
+                `/drive/${user.id}/${DEFAULT_MOUNT_ID}/file/${pathId}`,
             ];
-            state.canaries.push({ token, owner: user.i, searchable: true, paths });
+            state.canaries.push({ token, owner: user.i, searchable: true, team: false, paths });
         }
         save();
         say(`documents seeded: ${state.docs.length} documents, ${state.canaries.length} canaries`);
-    }
-
-    function save(): void {
-        writeFileSync(file, JSON.stringify(state));
     }
 
     // The stored state as a fresh Y.Doc; a full transform queue answers 503 until it has room.
@@ -308,11 +311,12 @@ export function makeDocuments(run: Run): Domain {
         const tab = await openTab(run.users[b.reader], b.at);
         if ('failed' in tab) problems.push({ what: 'documents read', detail: `${b.key} tab ${tab.failed}` });
         else {
-            problems.push(...compare(b, markersIn(readDocument(b.type, tab.doc)), 'fresh tab'));
+            problems.push(...compareDocument(b, markersIn(readDocument(b.type, tab.doc)), 'fresh tab'));
             tab.close();
         }
         const doc = await stored(b, Date.now() + FOLD_WAIT_MS);
-        if (doc instanceof Y.Doc) problems.push(...compare(b, markersIn(readDocument(b.type, doc)), 'stored state'));
+        if (doc instanceof Y.Doc)
+            problems.push(...compareDocument(b, markersIn(readDocument(b.type, doc)), 'stored state'));
         else problems.push(doc);
         return problems;
     }
@@ -324,7 +328,7 @@ export function makeDocuments(run: Run): Domain {
             const doc = await stored(b, deadline);
             if (!(doc instanceof Y.Doc)) return [doc];
             const left = batchLog(doc).length;
-            if (left === 0) return compare(b, markersIn(readDocument(b.type, doc, true)), 'folded snapshot');
+            if (left === 0) return compareDocument(b, markersIn(readDocument(b.type, doc, true)), 'folded snapshot');
             if (Date.now() > deadline)
                 return [{ what: 'sheets fold', detail: `${b.key}: ${left} batches still in the log` }];
             await Bun.sleep(STATE_RETRY_MS * 2);
@@ -340,9 +344,7 @@ export function makeDocuments(run: Run): Domain {
         const problems: Problem[] = [];
         for (const marker of sample) {
             for (;;) {
-                const answer = await reader.api
-                    .search({ ownerId: reader.id })
-                    .get({ query: { q: marker, teams: '1', limit: 50 } });
+                const answer = await searchFor(reader, marker);
                 if (answer.data?.file.some((path) => path.id === b.at.pathId)) break;
                 if (Date.now() > deadline) {
                     const detail = `${b.key}: u${b.reader}'s search for ${marker} → ${answer.status} ${await said(answer)}`;

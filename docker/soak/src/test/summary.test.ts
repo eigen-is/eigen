@@ -20,7 +20,7 @@ function clean(): RunLogs {
         chaos: [
             { t: 100, event: 'pause', kind: 'minio' },
             { t: 200, event: 'drained', ms: 50 },
-            { t: 300, event: 'window', kind: 'restart', start: 300, end: 400 },
+            { t: 300, event: 'window', kind: 'restart', window: { kind: 'restart', start: 300, back: 350, end: 400 } },
         ],
         lag: [
             { t: 10, ms: 2 },
@@ -119,8 +119,27 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
 test('the largest /health gap is reported outside restart and kill windows, never a FAIL', () => {
     const logs = clean();
     logs.lag.push({ t: 700, ms: 2500 }, { t: 800, ms: 0, err: 'refused' });
-    logs.chaos.push({ t: 750, event: 'window', kind: 'kill', start: 750, end: 850 });
+    logs.chaos.push({
+        t: 750,
+        event: 'window',
+        kind: 'kill',
+        window: { kind: 'kill', start: 750, back: 800, end: 850 },
+    });
     const v = verdict(logs);
     expect(v.pass).toBe(true);
     expect(v.gap).toEqual({ samples: 3, max: 2500, p50: 4, p99: 2500, errors: 0 });
+});
+
+test('eigen-api starts once per restart, kill and final restart; another start fails', () => {
+    const logs = clean();
+    logs.chaos.push(
+        { t: 10, event: 'api-starts', n: 2 },
+        { t: 20, event: 'restart', kind: 'restart' },
+        { t: 30, event: 'kill', kind: 'kill' },
+        { t: 40, event: 'final-restart' },
+        { t: 50, event: 'api-starts', n: 5 },
+    );
+    expect(verdict(logs).pass).toBe(true);
+    logs.chaos.push({ t: 60, event: 'final-restart' }, { t: 70, event: 'api-starts', n: 7 });
+    expect(verdict(logs).reasons).toEqual(['1 eigen-api starts no restart, kill or final restart explains']);
 });

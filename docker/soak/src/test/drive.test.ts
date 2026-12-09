@@ -3,7 +3,7 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Area } from '../drive';
+import type { Area } from '../drive-beliefs';
 import {
     addItem,
     certainLive,
@@ -16,7 +16,7 @@ import {
     restore,
     trash,
     unsure,
-} from '../drive';
+} from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
 import { sha256 } from '../lib';
 
@@ -264,6 +264,17 @@ test('an unanswered op makes its targets, their subtrees and their trash roots u
     for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].uncertain).toBe(true);
     expect(a.items.f2.uncertain).toBeUndefined();
     expect(certainLive(a).map((item) => item.id)).toEqual(['f2']);
+});
+
+test('only an unanswered delete for good, or one after an uncertain op, leaves an item maybe gone', () => {
+    const a = area();
+    unsure(a, ['f2']);
+    expect(a.items.f2.mayBeGone).toBeUndefined();
+    trash(a, ['A'], []);
+    unsure(a, ['A'], true);
+    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
+    purge(a, [], []);
+    expect(a.items.f2.mayBeGone).toBe(true);
 });
 
 test('a restore whose folder is uncertain makes the item uncertain', () => {

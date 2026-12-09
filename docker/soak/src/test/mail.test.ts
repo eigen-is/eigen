@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Found, Mailbox } from '../mail';
-import { compare, flagged, markerOf, moved, newMailbox, sent, unsureMarks } from '../mail';
+import { compareMail, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from '../mail';
 
 function boxes(): Mailbox[] {
     return [newMailbox(0), newMailbox(1), newMailbox(2)];
@@ -13,10 +13,10 @@ const found = (marker: string, folder: string, read = false, flag = false): Foun
 });
 
 test('a marker sits in the subject', () => {
-    expect(markerOf('[soak] soak-u3-57')).toBe('soak-u3-57');
-    expect(markerOf('Re: [soak] soak-u12-1')).toBe('soak-u12-1');
-    expect(markerOf('[canary] cnry0a1b2c3d4e5f6a7b')).toBe('cnry0a1b2c3d4e5f6a7b');
-    expect(markerOf('Welcome to Eigen')).toBeUndefined();
+    expect(mailMarkerOf('[soak] soak-u3-57')).toBe('soak-u3-57');
+    expect(mailMarkerOf('Re: [soak] soak-u12-1')).toBe('soak-u12-1');
+    expect(mailMarkerOf('[canary] cnry0a1b2c3d4e5f6a7b')).toBe('cnry0a1b2c3d4e5f6a7b');
+    expect(mailMarkerOf('Welcome to Eigen')).toBeUndefined();
 });
 
 test('a send puts the marker in the sender Sent and in each recipient INBOX, unread', () => {
@@ -25,8 +25,8 @@ test('a send puts the marker in the sender Sent and in each recipient INBOX, unr
     expect(b[0].marks['soak-u0-1']).toEqual({ folder: 'Sent', read: true, flagged: false });
     expect(b[1].marks['soak-u0-1']).toEqual({ folder: 'INBOX', read: false, flagged: false });
     expect(b[2].marks['soak-u0-1'].folder).toBe('INBOX');
-    expect(compare(b[1], [found('soak-u0-1', 'INBOX')])).toEqual([]);
-    expect(compare(b[0], [found('soak-u0-1', 'Sent')])).toEqual([]);
+    expect(compareMail(b[1], [found('soak-u0-1', 'INBOX')])).toEqual([]);
+    expect(compareMail(b[0], [found('soak-u0-1', 'Sent')])).toEqual([]);
 });
 
 test('moves, flags and deletes change what they name', () => {
@@ -36,17 +36,17 @@ test('moves, flags and deletes change what they name', () => {
     moved(b[1], ['m1'], 'Archive');
     flagged(b[1], ['m1'], { flagged: true });
     flagged(b[1], ['m2'], { read: true });
-    expect(compare(b[1], [found('m1', 'Archive', false, true), found('m2', 'INBOX', true, false)])).toEqual([]);
+    expect(compareMail(b[1], [found('m1', 'Archive', false, true), found('m2', 'INBOX', true, false)])).toEqual([]);
     moved(b[1], ['m1'], 'Trash');
     moved(b[1], ['m1'], 'gone');
-    expect(compare(b[1], [found('m2', 'INBOX', true)])).toEqual([]);
+    expect(compareMail(b[1], [found('m2', 'INBOX', true)])).toEqual([]);
 });
 
 test('compare names a missing marker, one in the wrong folder, in two folders, of wrong flags, unknown or not gone', () => {
     const b = boxes();
     for (const m of ['a', 'b', 'c', 'd', 'e']) sent(b, 0, [1], m);
     moved(b[1], ['e'], 'gone');
-    const problems = compare(b[1], [
+    const problems = compareMail(b[1], [
         found('b', 'Trash'),
         found('c', 'INBOX'),
         found('c', 'Archive'),
@@ -67,14 +67,24 @@ test('compare names a missing marker, one in the wrong folder, in two folders, o
 test('Sent is compared by presence alone', () => {
     const b = boxes();
     sent(b, 0, [1], 'a');
-    expect(compare(b[0], [found('a', 'Sent', false, true)])).toEqual([]);
+    expect(compareMail(b[0], [found('a', 'Sent', false, true)])).toEqual([]);
 });
 
-test('an uncertain marker may be anywhere or gone, but never in two folders', () => {
+test('an uncertain marker may be in any one folder, but never in two', () => {
     const b = boxes();
     sent(b, 0, [1], 'a');
     sent(b, 0, [1], 'b');
     unsureMarks(b[1], ['a', 'b']);
-    const problems = compare(b[1], [found('a', 'Drafts'), found('b', 'INBOX'), found('b', 'Trash')]);
+    const problems = compareMail(b[1], [found('a', 'Drafts'), found('b', 'INBOX'), found('b', 'Trash')]);
+    expect(problems.map((p) => p.what)).toEqual(['uncertain', 'mail markers', 'uncertain']);
+});
+
+test('only an uncertain send or delete for good may leave a marker nowhere', () => {
+    const b = boxes();
+    sent(b, 0, [1], 'a');
+    sent(b, 0, [1], 'b');
+    unsureMarks(b[1], ['a']);
+    unsureMarks(b[1], ['b'], true);
+    const problems = compareMail(b[1], []);
     expect(problems.map((p) => p.what)).toEqual(['uncertain', 'mail markers', 'uncertain']);
 });

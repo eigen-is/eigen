@@ -1,14 +1,15 @@
 // What every part of the soak shares. A client stands for one simulated person: an Eden treaty over the API's own
 // route types, sent with that person's session and address, which logs each request and turns a dropped one into a
 // status 0. An answer is classed against the chaos windows, and each op's class is logged. The seam each domain, such
-// as Drive or Mail, plugs into lives here too. run.ts builds the clients and the run; the domains, chaos and the sweep
-// call the rest.
+// as Drive or Mail, plugs into, and the seed helpers several share, such as the team's drive, live here too.
 
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
 import type { BulkResult } from '@workspace/lib/types/bulk';
+import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 
 export type S3Config = {
     endpoint: string;
@@ -106,15 +107,16 @@ export function ipOf(who: 'admin' | 'outsider' | 'burst' | number): string {
     return `198.18.0.${10 + who}`;
 }
 
-export type Client = {
-    id: string;
-    email: string;
+// A client without a session, such as the one that signs in or the preflight's burst.
+export type Caller = {
     api: ReturnType<typeof treaty<app>>;
     // A raw request on the API's base, for uploads, downloads, better-auth and the sweep.
     fetch: (path: string, init?: RequestInit) => Promise<Response>;
     // A WebSocket on the API's base, such as a collab document's, opened after the same gate with the same headers.
     socket: (path: string) => Promise<WebSocket>;
 };
+
+export type Client = Caller & { id: string; email: string };
 
 export type User = Client & { i: number; tools: Tools };
 
@@ -127,11 +129,10 @@ type ClientSpec = {
     name: string;
     ip: string;
     ratePerMin: number;
-    session?: { cookie: string; id: string; email: string };
 };
 
-export function makeClient(spec: ClientSpec): Client {
-    const { stack, ip, session } = spec;
+export function makeClient(spec: ClientSpec, cookie?: string): Caller {
+    const { stack, ip } = spec;
     const log = join(spec.dir, `req-${spec.name}.jsonl`);
     const stamps: number[] = [];
 
@@ -148,7 +149,7 @@ export function makeClient(spec: ClientSpec): Client {
         }
     }
 
-    const headers = { 'X-Real-IP': ip, Origin: stack.origin, ...(session && { Cookie: session.cookie }) };
+    const headers = { 'X-Real-IP': ip, Origin: stack.origin, ...(cookie && { Cookie: cookie }) };
 
     // The whole body is read here, so a connection that drops mid-body counts as no answer too, and the time
     // includes it. No answer is Response.error(), status 0, which Eden hands on as an error like any other.
@@ -169,8 +170,6 @@ export function makeClient(spec: ClientSpec): Client {
     }
 
     return {
-        id: session?.id ?? '',
-        email: session?.email ?? '',
         api: treaty<app>(stack.base, {
             fetcher: Object.assign(send, { preconnect: fetch.preconnect }),
             parseDate: false,
@@ -189,7 +188,7 @@ export function makeClient(spec: ClientSpec): Client {
 }
 
 // better-auth's routes, which the Eden types don't cover: a JSON POST that must answer 200.
-export async function authPost(client: Client, path: string, body: object): Promise<Response> {
+export async function authPost(client: Caller, path: string, body: object): Promise<Response> {
     const response = await client.fetch(`/auth/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -207,7 +206,7 @@ export async function signIn(spec: ClientSpec, email: string, password: string):
         .getSetCookie()
         .map((line) => line.split(';')[0])
         .join('; ');
-    return makeClient({ ...spec, session: { cookie, id: body.user.id, email } });
+    return { ...makeClient(spec, cookie), id: body.user.id, email };
 }
 
 // What a refusal said, short enough for a log line; a raw answer's body stays readable.
@@ -218,32 +217,40 @@ export async function said(answer: Response | { status: number; error: unknown }
     return ((error instanceof Error ? error.message : JSON.stringify(error)) ?? '').slice(0, 300);
 }
 
-// A chaos window runs from the chaos act until CHAOS_GRACE_S after /health answers again; end is Infinity until then.
+// A chaos window runs from the chaos act until the service is back, the raw outage, and on for CHAOS_GRACE_S after;
+// back and end are Infinity until then.
 export type WindowKind = 'minio' | 'restart' | 'kill';
-export type Window = { kind: WindowKind; start: number; end: number };
+export type Window = { kind: WindowKind; start: number; back: number; end: number };
 
 export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET'] as const;
 // `chaos` is an answer a chaos window allows; the op's targets may then be in either state.
 export type OpClass = 'ok' | 'chaos' | (typeof FAIL_CLASSES)[number];
 
-type Span = { from: number; to: number; s3: boolean; allow?: readonly number[] };
+type OpSpan = { from: number; to: number; s3: boolean; allow?: readonly number[] };
 
-export function classify(status: number, span: Span, windows: readonly Window[]): OpClass {
+// No answer or a 502 from Caddy means eigen-api was down, so only the raw outage forgives it; a 503 may come from a
+// store still warming up, so the grace does too.
+export function classify(status: number, span: OpSpan, windows: readonly Window[]): OpClass {
     if (status === 429) return 'FAIL_STATUS';
     if ((status >= 200 && status < 300) || span.allow?.includes(status)) return 'ok';
-    if ((status === 0 || status === 502 || status === 503) && overlaps(span, windows, ['restart', 'kill']))
-        return 'chaos';
+    if ((status === 0 || status === 502) && inOutage(span, windows)) return 'chaos';
+    if (status === 503 && overlaps(span, windows, ['restart', 'kill'])) return 'chaos';
     if ((status === 0 || status === 503) && span.s3 && overlaps(span, windows, ['minio'])) return 'chaos';
     if (status === 0) return 'FAIL_NET';
     return status >= 500 ? 'FAIL_5XX' : 'FAIL_STATUS';
 }
 
 // Whether an op ran inside a window that may have left its targets half changed, such as a bulk's refused items.
-export function inChaos(span: Span, windows: readonly Window[]): boolean {
+export function inChaos(span: OpSpan, windows: readonly Window[]): boolean {
     return overlaps(span, windows, ['restart', 'kill']) || (span.s3 && overlaps(span, windows, ['minio']));
 }
 
-function overlaps(span: Span, windows: readonly Window[], kinds: readonly WindowKind[]): boolean {
+// Whether a span touches a restart's or a kill's raw outage, from the act until the API was back.
+export function inOutage(span: Pick<OpSpan, 'from' | 'to'>, windows: readonly Window[]): boolean {
+    return windows.some((w) => w.kind !== 'minio' && span.from <= w.back && span.to >= w.start);
+}
+
+function overlaps(span: OpSpan, windows: readonly Window[], kinds: readonly WindowKind[]): boolean {
     return windows.some((w) => kinds.includes(w.kind) && span.from <= w.end && span.to >= w.start);
 }
 
@@ -354,30 +361,78 @@ export type OpRow = {
     detail?: string;
 };
 
-// A finding of a final check or the sweep. An uncertain item and a relay push a restart or kill lost are counted, never
-// a FAIL; every other finding fails.
+// A finding of a final check or the sweep. An uncertain item and a relay push an outage lost are counted, never a
+// FAIL; every other finding fails.
 export type Problem = { what: string; detail: string };
 
-export const isTolerated = (problem: Problem): boolean => problem.what === 'uncertain' || problem.what === 'RELAY_LOST';
+export const UNCERTAIN = 'uncertain';
+export const RELAY_LOST = 'RELAY_LOST';
 
-// A canary carries a token no other item has; the sweep checks the outsider is refused on each path and finds no
-// token, and that its owner finds the token: by search when searchable, else on its first path.
-export type CanaryToken = { token: string; owner: number; searchable: boolean; paths: readonly string[] };
+export const isTolerated = (problem: Problem): boolean => problem.what === UNCERTAIN || problem.what === RELAY_LOST;
+
+// A canary carries a token no other item has; the sweep checks its owner finds the token, by search when searchable,
+// else on its first path, and that others are refused on each path and find no token: the outsider, and the owner's
+// ring neighbours unless the canary is on the team's drive, which every user may read.
+export type CanaryToken = {
+    token: string;
+    owner: number;
+    searchable: boolean;
+    team: boolean;
+    paths: readonly string[];
+};
+
+export const CANARY_TOKEN = /\bcnry[0-9a-f]{16}\b/;
 
 export function canaryToken(user: User): string {
     return `cnry${hex(user.tools.bytes(8))}`;
 }
 
-// The name of the team's S3 drive the Drive seed adds, which other domains find among the user's teams.
+// A domain's seed and beliefs in <name>.json, read back when it exists, such as by a later `soak.sh final`.
+export function persisted<T>(run: Pick<Run, 'dir'>, name: string, initial: () => T): { state: T; save: () => void } {
+    const file = join(run.dir, `${name}.json`);
+    const state: T = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : initial();
+    return { state, save: () => writeFileSync(file, JSON.stringify(state)) };
+}
+
+// Where eigen-api keeps a mount's database and bytes inside its container.
+export const DATA_ROOT = '/app/data';
+
+export function mountDir(home: 'home' | 'team', id: string, mountId: string): string {
+    return `${DATA_ROOT}/${home}/${id}/mounts/${mountId}`;
+}
+
+export function searchFor(client: Client, q: string) {
+    return client.api.search({ ownerId: client.id }).get({ query: { q, teams: '1', limit: 50 } });
+}
+
+export async function ownRoot(user: Client): Promise<string> {
+    const root = await user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).root.get();
+    if (root.data === null) throw new Error(`${user.email}'s drive root: ${root.status} ${await said(root)}`);
+    return root.data.id;
+}
+
+// Shares one of the owner's own items with another user, who may read and write it.
+export async function share(owner: Client, pathId: string, to: Client): Promise<void> {
+    const answer = await owner.api
+        .drive({ ownerId: owner.id })({ mountId: DEFAULT_MOUNT_ID })
+        .path({ pathId })
+        .acl.put({ add: [{ id: to.id, read: true, write: true }] });
+    if (answer.data === null) throw new Error(`share ${pathId} to ${to.email}: ${answer.status} ${await said(answer)}`);
+}
+
+// The name of the team's S3 drive the Drive seed adds, which every domain finds among the user's teams.
 export const TEAM_MOUNT = 'Soak S3';
 
-export async function teamDrive(user: User): Promise<{ ownerId: string; mountId: string; rootId: string }> {
+export type TeamDrive = { teamId: string; ownerId: string; mountId: string; rootId: string };
+
+export async function teamDrive(user: Client): Promise<TeamDrive> {
     const teams = await user.api.home({ ownerId: user.id })['my-teams'].get();
     for (const team of teams.data ?? []) {
         const mount = team.mounts.find((m) => m.name === TEAM_MOUNT);
-        if (mount) return { ownerId: `team_${team.id}`, mountId: mount.id, rootId: mount.rootPathId };
+        if (mount)
+            return { teamId: team.id, ownerId: teamOwnerId(team.id), mountId: mount.id, rootId: mount.rootPathId };
     }
-    throw new Error(`u${user.i} finds no ${TEAM_MOUNT} drive: ${teams.status} ${await said(teams)}`);
+    throw new Error(`${user.email} finds no ${TEAM_MOUNT} drive: ${teams.status} ${await said(teams)}`);
 }
 
 export type Domain = {
@@ -388,7 +443,6 @@ export type Domain = {
     ops: readonly { name: string; weight: number; run: (user: User) => Promise<void> }[];
     canaryTokens: () => readonly CanaryToken[];
     final: () => Promise<Problem[]>;
-    // Writes the domain's seed and beliefs to <name>.json, which a later `soak.sh final` reads back.
     save: () => void;
 };
 
@@ -433,9 +487,8 @@ export function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, '
         say(`${row.cls} u${user.i} ${row.domain} ${row.op} ${row.status} ${row.detail}`);
 }
 
-// A bulk's answer. With no clear answer every target becomes uncertain and it answers null; else it answers the
-// refused ids, logged on a row of their own. A refusal `fails` names is a FAIL_OUTCOME and its items become uncertain,
-// as do any refused inside a chaos window, which may have half changed them.
+// Null with every target uncertain when the answer isn't clear; else the refused ids, uncertain when `fails` names one
+// (a FAIL_OUTCOME) or chaos may have half changed them.
 export async function settleBulk(
     run: Run,
     user: User,

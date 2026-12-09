@@ -1,8 +1,8 @@
 // The soak's look at the drives from inside eigen-api, where it runs as a script with its input on stdin. It reads a
-// copy of each mount's metadata.db and -wal, never the live file, and checks rows against bytes, folder sizes, orphans,
-// staged copies and pending uploads, and that each file the users believe in has its row and hash; or it counts the
-// pending uploads, which the chaos drain watch polls. At run time it imports only Bun's own modules, as the container
-// has no node_modules for the soak.
+// copy of each mount's database and its write-ahead log, never the live file, and checks rows against bytes, folder
+// sizes, orphans, staged copies and pending uploads, and each believed file's row and hash; or it counts the pending
+// uploads the chaos drain watch polls. At run time it imports only Bun's own modules, as the container has none of
+// the soak's.
 
 import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
@@ -19,6 +19,8 @@ export type CheckInput = { mode: 'rows'; mounts: CheckMount[] } | { mode: 'pendi
 export type Finding = { id: string; name?: string; key?: string; row?: string | number; found?: string | number };
 export type MountReport = { label: string; problems: { kind: string; n: number; examples: Finding[] }[] };
 export type PendingReport = { label: string; pending: number; older: number };
+
+const PENDING_SELECT = 'SELECT storageKey, attempt, enqueuedAt FROM pending_uploads';
 
 type Row = {
     id: string;
@@ -59,7 +61,7 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
     }
     const { rows, pending } = withCopy(mount.dir, (db) => ({
         rows: db.query<Row, []>('SELECT id, file, name, type, parentId, size, hash, trashedFrom FROM paths').all(),
-        pending: db.query<Pending, []>('SELECT storageKey, attempt, enqueuedAt FROM pending_uploads').all(),
+        pending: db.query<Pending, []>(PENDING_SELECT).all(),
     }));
     const found = new Map<string, Finding[]>();
     const add = (kind: string, finding: Finding) => found.set(kind, [...(found.get(kind) ?? []), finding]);
@@ -147,9 +149,7 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
 }
 
 function countPending(root: string, label: string, since: number): PendingReport {
-    const rows = withCopy(join(root, label), (db) =>
-        db.query<Pending, []>('SELECT storageKey, attempt, enqueuedAt FROM pending_uploads').all(),
-    );
+    const rows = withCopy(join(root, label), (db) => db.query<Pending, []>(PENDING_SELECT).all());
     return { label, pending: rows.length, older: rows.filter((row) => row.enqueuedAt <= since).length };
 }
 

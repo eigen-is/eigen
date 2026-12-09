@@ -1,15 +1,14 @@
-// The soak's one process, started by soak.sh on a stack it installed: the preflight that each address has its own
+// The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address has its own
 // rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each domain's seed,
 // a worker loop per user beside the chaos and the health probe until the deadline, then the final restart, each
-// domain's final check, the outsider sweep and the summary. `final` repeats only the final part on a kept stack.
-// Usage: bun docker/soak/src/run.ts <run dir> [final]
+// domain's final check, the sweep and the summary. `final` repeats only the final part on a kept stack.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { chaos, pendingUploads, waitHealthy } from './chaos';
+import { apiStarts, chaos, chaosEvent, pendingUploads, readWindows, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
@@ -78,7 +77,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
         accounts.outsider.email,
         accounts.outsider.password,
     );
-    const run: Run = { dir, stack, knobs, admin, outsider, users, windows: [] };
+    const run: Run = { dir, stack, knobs, admin, outsider, users, windows: finalOnly ? readWindows({ dir }) : [] };
     const domains = DOMAINS.map((make) => make(run));
 
     if (!finalOnly) {
@@ -86,6 +85,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
             say(`seeding ${domain.name}`);
             await domain.seed();
         }
+        chaosEvent(run, { event: 'api-starts', n: await apiStarts(stack) });
         await work(run, domains);
     }
     return await finalCheck(run, domains);
@@ -166,10 +166,12 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
 async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
+    chaosEvent(run, { event: 'final-restart' });
     const restarted = await sh(['docker', 'restart', '-t', '90', run.stack.api]);
     if (restarted.code !== 0) problems.push({ what: 'final restart', detail: restarted.out });
     if (!(await waitHealthy(run.stack)))
         problems.push({ what: 'final restart', detail: 'no /health 200 in 10 minutes' });
+    chaosEvent(run, { event: 'api-starts', n: await apiStarts(run.stack) });
     const drainDeadline = Date.now() + run.knobs.finalDrainS * 1000;
     for (;;) {
         const pending = await pendingUploads(run.stack, Date.now());
@@ -220,7 +222,7 @@ async function dumpLogs(run: Run): Promise<void> {
 if (import.meta.main) {
     const [dir, mode] = process.argv.slice(2);
     if (!dir || !existsSync(join(dir, 'stack.env')) || (mode !== undefined && mode !== 'final')) {
-        throw new Error('usage: bun docker/soak/src/run.ts <run dir with stack.env> [final]');
+        throw new Error('give a run folder that holds stack.env, and `final` to repeat only the final check');
     }
     process.on('SIGINT', () => {
         writeFileSync(join(dir, 'interrupted'), new Date().toISOString());

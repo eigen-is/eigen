@@ -1,7 +1,6 @@
 // The soak's health probe, a worker thread with an event loop of its own, so a busy worker loop never delays a
-// sample. Every 50 ms it times /health into lag.jsonl; every 30 s it reads the API's largest Bun RSS and `docker stats`
-// of the run's containers into health.jsonl. run.ts starts it with the run's folder and stack and terminates it at the
-// end.
+// sample. Every 50 ms it times /health into the run's lag log; every 30 s it logs the API's largest Bun RSS and
+// `docker stats` of the run's containers. The run starts it beside the users and ends it with them.
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';

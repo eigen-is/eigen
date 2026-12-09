@@ -1,17 +1,15 @@
 // The soak's Calendar domain. Each user creates single and daily events in their default calendar, renames them with
 // the etag they last got, deletes them and invites one or two other users, who get a linked copy pushed into their own
 // default calendar. The beliefs keep each event's title, etag and guests, and when its last message to each guest left.
-// The final check lists each user's events and copies and compares them with the beliefs. run.ts makes it with
-// makeCalendar and runs its ops in each user's loop.
+// The final check lists each user's events and copies and compares them with the beliefs.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { CanaryToken, Domain, OpSpec, Problem, Run, User, Window } from './lib';
-import { canaryToken, inChaos, isTolerated, judge, said, say } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User, Window } from './lib';
+import { canaryToken, inOutage, isTolerated, judge, persisted, RELAY_LOST, said, say, UNCERTAIN } from './lib';
 
-type Span = { from: number; to: number };
+// When a write ran and whether its own answer was chaos, which alone may have lost its push to a guest.
+export type CalendarWrite = { from: number; to: number; chaos: boolean };
 // What the last message to one guest should have left: a copy, or none after a removal or a delete.
-type Copy = Span & { live: boolean };
+type Copy = CalendarWrite & { live: boolean };
 
 export type Belief = {
     owner: number;
@@ -24,8 +22,10 @@ export type Belief = {
     live: boolean;
     guests: number[];
     copies: Record<number, Copy>;
-    // An op on it got no clear answer, so the final check accepts the event and its copies either way.
+    // An op on it got no clear answer, so the final check accepts any title and its copies either way.
     uncertain?: boolean;
+    // That op was a create or a delete, so the event may be missing too.
+    mayBeGone?: boolean;
 };
 
 // One occurrence as a range read lists it; a copy names its organizer's event.
@@ -34,11 +34,9 @@ export type Listed = { id: string; title: string; etag: string; organizerEventId
 const OCCURRENCES = 3;
 const RANGE = { from: Date.UTC(2030, 0, 1) / 1000, to: Date.UTC(2030, 2, 1) / 1000 };
 const DAY_MS = 86_400_000;
-// A push leaves just after the write's answer, so a window that starts this soon after it may still lose it.
-const RELAY_SLACK_MS = 5000;
 const COPY_SETTLE_MS = 60_000;
 
-export function markerOf(title: string): string | undefined {
+export function calendarMarkerOf(title: string): string | undefined {
     return title.match(/\bevt-u\d+-\d+\b/)?.[0];
 }
 
@@ -50,7 +48,7 @@ export function newEvent(owner: number, marker: string, calendarId: string, recu
 // Every guest the write reached, before or after it, now expects what this write sent them.
 export function wrote(
     belief: Belief,
-    span: Span,
+    span: CalendarWrite,
     change: Partial<Pick<Belief, 'id' | 'title' | 'etag' | 'live' | 'guests'>>,
 ): void {
     const before = belief.guests;
@@ -60,7 +58,7 @@ export function wrote(
     }
 }
 
-export function compare(
+export function compareCalendar(
     user: number,
     beliefs: readonly Belief[],
     listed: readonly Listed[],
@@ -69,15 +67,28 @@ export function compare(
     const problems: Problem[] = [];
     const add = (what: string, detail: string) => problems.push({ what, detail: `u${user} ${detail}` });
     const found = (marker: string, copies: boolean) =>
-        listed.filter((l) => markerOf(l.title) === marker && (l.organizerEventId !== null) === copies);
+        listed.filter((l) => calendarMarkerOf(l.title) === marker && (l.organizerEventId !== null) === copies);
     for (const b of beliefs) {
-        const wrong = b.owner === user && !b.uncertain && ownWrong(b, found(b.marker, false));
-        if (b.owner === user && b.uncertain) add('uncertain', `event ${b.marker}`);
-        else if (wrong) add('calendar events', `${b.marker} ${wrong}`);
+        if (b.owner === user) {
+            const here = found(b.marker, false);
+            const ids = new Set(here.map((l) => l.id)).size;
+            const want = b.recurring ? OCCURRENCES : 1;
+            const [at] = here;
+            let wrong: string | null = null;
+            if (b.uncertain) {
+                add(UNCERTAIN, `event ${b.marker}`);
+                if (ids > 1 || (ids === 0 && !b.mayBeGone)) wrong = `listed as ${ids} events`;
+            } else if (!b.live) wrong = here.length > 0 ? 'listed, believed deleted' : null;
+            else if (ids !== 1) wrong = `listed as ${ids} events`;
+            else if (here.length !== want) wrong = `has ${here.length} occurrences, believed ${want}`;
+            else if (at.id !== b.id || at.title !== b.title || at.etag !== b.etag)
+                wrong = `listed as "${at.title}" ${at.etag}, believed "${b.title}" ${b.etag}`;
+            if (wrong) add('calendar events', `${b.marker} ${wrong}`);
+        }
         const copy = b.copies[user];
         if (!copy) continue;
         if (b.uncertain) {
-            add('uncertain', `copy of ${b.marker}`);
+            add(UNCERTAIN, `copy of ${b.marker}`);
             continue;
         }
         const here = found(b.marker, true);
@@ -88,14 +99,14 @@ export function compare(
         else if (here[0].title !== b.title || here[0].organizerEventId !== b.id)
             off = `copy of ${b.marker} is "${here[0].title}", believed "${b.title}"`;
         if (!off) continue;
-        const lost = ids <= 1 && inChaos({ from: copy.from, to: copy.to + RELAY_SLACK_MS, s3: false }, windows);
-        add(lost ? 'RELAY_LOST' : 'calendar copies', off);
+        const lost = ids <= 1 && copy.chaos && inOutage(copy, windows);
+        add(lost ? RELAY_LOST : 'calendar copies', off);
     }
     const known = (l: Listed, marker: string) =>
         beliefs.some((b) => b.marker === marker && (l.organizerEventId === null ? b.owner === user : user in b.copies));
     const strays = new Set<string>();
     for (const l of listed) {
-        const marker = markerOf(l.title);
+        const marker = calendarMarkerOf(l.title);
         if (marker !== undefined && !known(l, marker) && !strays.has(l.id)) {
             strays.add(l.id);
             add('calendar events', `"${l.title}" listed, never believed`);
@@ -104,27 +115,22 @@ export function compare(
     return problems;
 }
 
-function ownWrong(b: Belief, here: readonly Listed[]): string | null {
-    if (!b.live) return here.length > 0 ? 'listed, believed deleted' : null;
-    const ids = new Set(here.map((l) => l.id)).size;
-    if (ids !== 1) return `listed as ${ids} events`;
-    const want = b.recurring ? OCCURRENCES : 1;
-    if (here.length !== want) return `has ${here.length} occurrences, believed ${want}`;
-    const [at] = here;
-    if (at.id === b.id && at.title === b.title && at.etag === b.etag) return null;
-    return `listed as "${at.title}" ${at.etag}, believed "${b.title}" ${b.etag}`;
-}
-
 type CalendarState = { counter: number; calendars: string[]; events: Record<string, Belief>; canaries: CanaryToken[] };
 
 export function makeCalendar(run: Run): Domain {
-    const file = join(run.dir, 'calendar.json');
-    const state: CalendarState = existsSync(file)
-        ? JSON.parse(readFileSync(file, 'utf8'))
-        : { counter: 0, calendars: [], events: {}, canaries: [] };
+    const { state, save } = persisted<CalendarState>(run, 'calendar', () => ({
+        counter: 0,
+        calendars: [],
+        events: {},
+        canaries: [],
+    }));
     const calendar = (user: User) => user.api.calendar({ ownerId: user.id });
     const spec = (op: string, n = 1): OpSpec => ({ domain: 'calendar', op, from: Date.now(), n });
-    const spanOf = (op: OpSpec): Span => ({ from: op.from, to: Date.now() });
+    const spanOf = (op: OpSpec, cls: OpClass): CalendarWrite => ({
+        from: op.from,
+        to: Date.now(),
+        chaos: cls === 'chaos',
+    });
     const attendees = (guests: readonly number[]) =>
         guests.map((i) => ({ email: run.users[i].email, status: 'pending' as const, role: 'required' as const }));
     const others = (user: User) => run.users.filter((u) => u.i !== user.i).map((u) => u.i);
@@ -152,8 +158,9 @@ export function makeCalendar(run: Run): Domain {
                 data: guests.length > 0 ? { attendees: attendees(guests) } : null,
             });
         const cls = await judge(run, user, op, answer);
-        wrote(belief, spanOf(op), { id: answer.data?.id ?? null, etag: answer.data?.etag ?? '', guests });
+        wrote(belief, spanOf(op, cls), { id: answer.data?.id ?? null, etag: answer.data?.etag ?? '', guests });
         belief.uncertain = cls !== 'ok' || answer.data === null;
+        belief.mayBeGone = belief.uncertain;
     }
 
     // A rename or a new guest list, sent with the etag the last answer gave, which nobody else can have moved. A save
@@ -168,10 +175,11 @@ export function makeCalendar(run: Run): Domain {
             .calendars({ calId: b.calendarId })
             .events({ id: b.id })
             .put({ title: next.title, data: { attendees: attendees(next.guests) }, etag: b.etag });
-        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) {
-            wrote(b, spanOf(op), next);
+        const cls = await judge(run, user, op, answer);
+        if (cls !== 'ok' || answer.data === null) {
+            wrote(b, spanOf(op, cls), next);
             b.uncertain = true;
-        } else if (answer.data.etag !== b.etag) wrote(b, spanOf(op), { ...next, etag: answer.data.etag });
+        } else if (answer.data.etag !== b.etag) wrote(b, spanOf(op, cls), { ...next, etag: answer.data.etag });
     }
 
     async function remove(user: User): Promise<void> {
@@ -184,8 +192,9 @@ export function makeCalendar(run: Run): Domain {
             .events({ id: b.id })
             .delete({}, { query: { etag: b.etag } });
         const cls = await judge(run, user, op, answer);
-        wrote(b, spanOf(op), { live: false });
+        wrote(b, spanOf(op, cls), { live: false });
         b.uncertain = cls !== 'ok';
+        b.mayBeGone = b.uncertain;
     }
 
     async function listed(user: User): Promise<Listed[] | Problem> {
@@ -208,7 +217,7 @@ export function makeCalendar(run: Run): Domain {
         for (;;) {
             const found = await listed(user);
             const all = Array.isArray(found)
-                ? compare(user.i, Object.values(state.events), found, run.windows)
+                ? compareCalendar(user.i, Object.values(state.events), found, run.windows)
                 : [found];
             if (all.every(isTolerated) || Date.now() > deadline) return all;
             await Bun.sleep(5000);
@@ -243,14 +252,10 @@ export function makeCalendar(run: Run): Domain {
                 `/calendar/${user.id}/${range}`,
                 `/calendar/${user.id}/calendars`,
             ];
-            state.canaries.push({ token, owner: user.i, searchable: false, paths });
+            state.canaries.push({ token, owner: user.i, searchable: false, team: false, paths });
         }
         save();
         say(`calendar seeded: ${state.canaries.length} canary calendars`);
-    }
-
-    function save(): void {
-        writeFileSync(file, JSON.stringify(state));
     }
 
     async function final(): Promise<Problem[]> {

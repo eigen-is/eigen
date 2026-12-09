@@ -7,6 +7,7 @@ The soak installs one git ref as a stranger would, lets simulated users work on 
 USERS=4 DURATION_MIN=8 CHAOS_EVERY_S=120 API_CHAOS_EVERY_S=180 KEEP=1 ./docker/soak/soak.sh   # the smoke run
 ./docker/soak/soak.sh final /tmp/eigen-soak/<run>       # the final check again, on a kept stack
 ./docker/soak/soak.sh down /tmp/eigen-soak/<run>        # removes a kept stack
+bun docker/soak/src/summary.ts /tmp/eigen-soak/<run>    # writes summary.txt again from the run's logs
 ```
 
 It exits 0 only when `summary.txt` opens with `PASS`.
@@ -17,16 +18,16 @@ It exits 0 only when `summary.txt` opens with `PASS`.
 
 ## Every user keeps beliefs, and the final check compares them with the server
 
-Each user runs one loop: it picks a domain by its `W_<NAME>` weight, then an operation, and records what it believes the server now holds. Drive believes each item's parent, name, hash and state (live, trashed, gone); Mail believes each marker's folder and flags; Calendar believes each event's title, etag and guests, and what each guest's linked copy should show. Documents believes each marker it wrote into a document of every collab type, on the team's S3 drive and in shares, acknowledged once a sync step 2 from the server holds it; Chat believes each marker message it posted to the team's room, acknowledged once the post answered 200. An answer it can't trust, such as one during chaos, marks its targets uncertain: they may be either way at the end, and the summary counts them as tolerated. So does `RELAY_LOST`: an invitation, or its removal, sent inside a restart or kill window that never reached its guest, since the home relay keeps no queue.
+Each user runs one loop: it picks a domain by its `W_<NAME>` weight, then an operation, and records what it believes the server now holds. Drive believes each item's parent, name, hash and state (live, trashed, gone); Mail believes each marker's folder and flags; Calendar believes each event's title, etag and guests, and what each guest's linked copy should show. Documents believes each marker it wrote into a document of every collab type, on the team's S3 drive and in shares, acknowledged once a sync step 2 from the server holds it; Chat believes each marker message it posted to the team's room, acknowledged once the post answered 200. An answer it can't trust, such as one during chaos, marks its targets uncertain, and the summary counts them as tolerated. An uncertain item may be in any state, but it must still exist: a Drive item still answers by id, live or in the trash; a mail marker sits in exactly one folder; a calendar event is still listed. Only an uncertain delete for good, upload, send or create may leave it missing. A copied folder's items become beliefs of their own, matched by name in a listing of the copy. `RELAY_LOST` is tolerated too: an invitation, or its removal, whose own write was answered as chaos inside a restart's or kill's outage (from the act until `/health` answers, not the grace after) and never reached its guest, since the home relay keeps no queue.
 
-At the end the soak restarts eigen-api gracefully, so every read comes from disk, waits for the upload queues, mail and the search index, and runs each domain's final check. Drive's runs `drive-check.ts` inside the container on a copy of each `metadata.db`, so nothing outside eigen-api opens a live SQLite file. Documents reads each document through a fresh collab tab, its stored state, the owner's search and, for a workbook, its snapshot once the server folded its log; Chat pages the whole room. An acknowledged marker missing from any of them is a `LOST_EDIT`. Then the outsider, a member who shares nothing, tries every canary: a file, folder, mail, calendar, document or chat message holding a token no other item has. Any answer with content is a LEAK.
+At the end the soak restarts eigen-api gracefully, so every read comes from disk, waits for the upload queues, mail and the search index, and runs each domain's final check. Drive's runs `drive-check.ts` inside the container on a copy of each `metadata.db`, so nothing outside eigen-api opens a live SQLite file. Documents reads each document through a fresh collab tab, its stored state, the owner's search and, for a workbook, its snapshot once the server folded its log; Chat pages the whole room. An acknowledged marker missing from any of them is a `LOST_EDIT`. Then the outsider, a member who shares nothing, tries every canary: a file, folder, mail, calendar, document or chat message holding a token no other item has. So does each ring neighbour of the canary's owner, who shares other items with it, unless the canary is on the team's drive. Any answer with content is a LEAK. Last, eigen-api must have started once for each restart, kill and final restart, and no more: another start is a crash, and fails.
 
 ## Chaos opens windows, and only some failures are forgiven inside them
 
 | Chaos | Every | Forgiven inside its window (until `CHAOS_GRACE_S` after recovery) |
 |---|---|---|
 | MinIO paused for `CHAOS_PAUSE_S` | `CHAOS_EVERY_S` | a 0 or 503 on an S3 operation; the upload queues must drain within `DRAIN_MAX_S` after |
-| eigen-api `docker restart -t 90`, then `kill -s KILL` and `start`, alternating | `API_CHAOS_EVERY_S` (0 off) | a 0, 502 or 503 on any operation; `/health` must answer within 10 minutes |
+| eigen-api `docker restart -t 90`, then `kill -s KILL` and `start`, alternating | `API_CHAOS_EVERY_S` (0 off) | a 503 on any operation, and a 0 or 502 only until `/health` answers again; `/health` must answer within 10 minutes |
 
 Outside a window, or of another status, an answer is a FAIL: `FAIL_STATUS` for a status no operation should get, `FAIL_OUTCOME` for a success that did the wrong thing, `FAIL_DRAIN` and `FAIL_CHAOS` for a queue or service that didn't come back.
 
@@ -43,11 +44,11 @@ Each run writes `$SOAK_LOGS/<date>-<time>/`, outside the checkout:
 | `summary.txt` | the verdict, the reasons, the tolerated counts, each operation's count and timings, and the `/health` gap outside restarts |
 | `soak.log`, `run.log`, `setup.log` | the shell's, run.ts's and the install's output |
 | `ops-w<i>.jsonl`, `req-<name>.jsonl` | every operation with its class, every request with its status and time |
-| `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | each chaos act and window, `/health` every 50 ms, memory every 30 s |
+| `chaos.jsonl`, `lag.jsonl`, `health.jsonl` | each chaos act and window, which `final` reads again, and eigen-api's start counts; `/health` every 50 ms; memory every 30 s |
 | `preflight.json`, `final-check.json` | the preflight and every problem the final check found |
 | `drive.json`, `mail.json`, `calendar.json`, `documents.json`, `chat.json`, `users.json` | the beliefs and the accounts, which `final` reads again |
 | `api.log`, `postfix.log`, `dovecot.log`, `build-info.txt` | the containers' logs and the ref that ran |
 
 ## Files
 
-`soak.sh` installs and removes; `run.ts` runs; `lib.ts` holds the clients, classes and windows; `drive.ts`, `mail.ts`, `calendar.ts`, `documents.ts` and `chat.ts` the domains, `collab.ts` the collab tab Documents writes through; `drive-check.ts` runs inside eigen-api; `chaos.ts`, `health.ts` and `sweep.ts` the chaos, the probe and the outsider; `summary.ts` the verdict. They live in `src/` and their tests in `src/test/`: the soak is a workspace (`@workspace/soak`), so `bun run check` and CI typecheck it against the API's route types and run its tests.
+`soak.sh` installs and removes; `run.ts <run dir> [final]` runs; `lib.ts` holds the clients, classes and windows; `drive.ts` and its beliefs in `drive-beliefs.ts`, `mail.ts`, `calendar.ts`, `documents.ts` and `chat.ts` the domains, `collab.ts` the collab tab Documents writes through; `drive-check.ts` runs inside eigen-api; `chaos.ts`, `health.ts` and `sweep.ts` the chaos, the probe and the outsider; `summary.ts` the verdict. They live in `src/` and their tests in `src/test/`: the soak is a workspace (`@workspace/soak`), so `bun run check` and CI typecheck it against the API's route types and run its tests.

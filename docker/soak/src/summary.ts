@@ -1,20 +1,20 @@
 // The verdict of a soak run and its report. verdict() turns a run's logs into PASS or FAIL with the reasons, counting
-// what chaos may cause and reporting the /health gap without failing on it; report() reads a run folder, writes
-// summary.txt with the verdict on its first line, and prints it. run.ts calls report() at the end of a run, and
-// `bun docker/soak/src/summary.ts <run dir>` writes it again from the logs.
+// what chaos may cause and reporting the /health gap without failing on it; report() reads a run folder, writes its
+// summary with the verdict on the first line into it and prints it, at the end of a run or again from its logs.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { OpRow, Problem, WindowKind } from './lib';
+import type { OpRow, Problem, Window, WindowKind } from './lib';
 import { FAIL_CLASSES, isTolerated } from './lib';
 
-// One line of chaos.jsonl. A `window` line is written when a window closes.
+// One line of chaos.jsonl. A `window` line is written when a window closes; an `api-starts` line counts how often
+// eigen-api has started, at the start of the work and after each final restart.
 export type ChaosRow = {
     t: number;
     event: string;
     kind?: WindowKind;
-    start?: number;
-    end?: number;
+    window?: Window;
+    n?: number;
     ms?: number;
     cls?: 'FAIL_DRAIN' | 'FAIL_CHAOS';
     detail?: string;
@@ -57,6 +57,8 @@ export function verdict(logs: RunLogs): Verdict {
         const n = logs.chaos.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
     }
+    const extra = extraStarts(logs.chaos);
+    if (extra > 0) reasons.push(`${extra} eigen-api starts no restart, kill or final restart explains`);
     if (!logs.final) reasons.push('no final check');
     const tolerated: Record<string, number> = {};
     const chaosAnswers = logs.ops.filter((row) => row.cls === 'chaos').length;
@@ -70,12 +72,18 @@ export function verdict(logs: RunLogs): Verdict {
     return { pass: reasons.length === 0, reasons, tolerated, gap: gapOf(logs) };
 }
 
+// Each restart, kill and final restart starts eigen-api once; any other start is a crash.
+function extraStarts(chaos: readonly ChaosRow[]): number {
+    const counts = chaos.flatMap((row) => (row.event === 'api-starts' && row.n !== undefined ? [row.n] : []));
+    if (counts.length < 2) return 0;
+    const acts = chaos.filter((row) => ['restart', 'kill', 'final-restart'].includes(row.event)).length;
+    return counts[counts.length - 1] - counts[0] - acts;
+}
+
 // A restart or kill stops /health on purpose, so only the samples outside those windows count.
 function gapOf(logs: RunLogs): Gap | null {
-    const stops = logs.chaos.filter((row) => row.event === 'window' && row.kind !== 'minio');
-    const outside = logs.lag.filter(
-        (sample) => !stops.some((w) => sample.t >= (w.start ?? 0) && sample.t <= (w.end ?? Number.POSITIVE_INFINITY)),
-    );
+    const stops = windowsOf(logs.chaos).filter((w) => w.kind !== 'minio');
+    const outside = logs.lag.filter((sample) => !stops.some((w) => sample.t >= w.start && sample.t <= w.end));
     if (outside.length === 0) return null;
     const ms = outside.map((sample) => sample.ms).sort((a, b) => a - b);
     return {
@@ -91,7 +99,11 @@ function percentile(sorted: readonly number[], p: number): number {
     return sorted[Math.min(sorted.length - 1, Math.round((p / 100) * (sorted.length - 1)))];
 }
 
-function lines(file: string) {
+export function windowsOf(chaos: readonly ChaosRow[]): Window[] {
+    return chaos.flatMap((row) => row.window ?? []);
+}
+
+export function lines(file: string) {
     if (!existsSync(file)) return [];
     return readFileSync(file, 'utf8')
         .split('\n')
@@ -218,6 +230,6 @@ export function report(dir: string): Verdict {
 
 if (import.meta.main) {
     const dir = process.argv[2];
-    if (!dir) throw new Error('usage: bun docker/soak/src/summary.ts <run dir>');
+    if (!dir) throw new Error('give the run folder to report on');
     process.exit(report(dir).pass ? 0 : 1);
 }

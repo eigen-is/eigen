@@ -2,12 +2,28 @@
 // MinIO, a share with each ring neighbour and a canary; its ops upload, list, read back, rename, copy, move, trash,
 // restore and delete for good, single or bulk, and keep beliefs of where each item is and what its bytes hash to. The
 // final check compares the beliefs with what the API answers, then the rows with the bytes through the drive check
-// inside eigen-api. run.ts makes it with makeDrive and runs its ops in each user's loop.
+// inside eigen-api.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import { teamOwnerId } from '@workspace/lib/types/owner';
+import type { Area } from './drive-beliefs';
+import {
+    addItem,
+    below,
+    certainLive,
+    move,
+    nameFits,
+    newArea,
+    purge,
+    rename,
+    restorable,
+    restore,
+    trash,
+    unsure,
+} from './drive-beliefs';
 import type { CheckInput, MountReport } from './drive-check';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
 import {
@@ -15,165 +31,28 @@ import {
     canaryToken,
     inContainer,
     judge,
+    mountDir,
     neighbours,
+    ownRoot,
+    persisted,
     record,
     said,
     say,
     settleBulk,
     sha256,
+    share,
     TEAM_MOUNT,
+    teamDrive,
+    UNCERTAIN,
 } from './lib';
-
-type ItemState = 'live' | 'trashed' | 'gone';
-
-export type Item = {
-    id: string;
-    type: 'file' | 'folder';
-    name: string;
-    parent: string;
-    sha?: string;
-    state: ItemState;
-    // On a trash root, the folder it left.
-    trashedFrom?: string;
-    // A restore may take a free name beside the old one.
-    free?: boolean;
-    // An op on it got no clear answer, so the final check accepts either state.
-    uncertain?: boolean;
-};
-
-export type Area = {
-    kind: 'own' | 'team' | 'share';
-    user: number;
-    owner: string;
-    mount: string;
-    mountRoot: string;
-    root: string;
-    s3: boolean;
-    items: Record<string, Item>;
-};
-
-type NewItem = Pick<Item, 'id' | 'type' | 'name' | 'parent' | 'sha'>;
-
-export function newArea(spec: Omit<Area, 'items'>): Area {
-    return { ...spec, items: {} };
-}
-
-export function addItem(area: Area, item: NewItem): void {
-    area.items[item.id] = { ...item, state: 'live' };
-}
-
-export function rename(area: Area, id: string, name: string): void {
-    area.items[id].name = name;
-    area.items[id].free = false;
-}
-
-export function move(area: Area, ids: readonly string[], target: string, failed: readonly string[]): void {
-    for (const id of ids) if (!failed.includes(id)) area.items[id].parent = target;
-}
-
-// The item and everything under it by parent; a trash root hangs under the mount root, so it is no part of it.
-function below(area: Area, id: string): string[] {
-    const found = [id];
-    for (let i = 0; i < found.length; i++) {
-        for (const item of Object.values(area.items)) if (item.parent === found[i]) found.push(item.id);
-    }
-    return found;
-}
-
-// below() and the trash roots that left a folder in it, which a delete for good takes along.
-function takenAlong(area: Area, id: string): string[] {
-    const found = below(area, id);
-    for (let i = 0; i < found.length; i++) {
-        for (const item of Object.values(area.items)) {
-            if (item.trashedFrom === found[i] && !found.includes(item.id)) found.push(...below(area, item.id));
-        }
-    }
-    return found;
-}
-
-export function trash(area: Area, ids: readonly string[], failed: readonly string[]): void {
-    for (const id of ids) {
-        const item = area.items[id];
-        if (failed.includes(id) || item.state !== 'live') continue;
-        for (const under of below(area, id).slice(1)) {
-            if (area.items[under].state === 'live') area.items[under].state = 'trashed';
-        }
-        Object.assign(item, { state: 'trashed', trashedFrom: item.parent, parent: area.mountRoot });
-    }
-}
-
-// The folder a restore goes back to, as the mount picks it: the one it left while live, else the mount root.
-function landing(area: Area, from: string): string | 'uncertain' {
-    if (from === area.root || from === area.mountRoot) return from;
-    const folder = area.items[from];
-    if (folder.uncertain) return 'uncertain';
-    return folder.state === 'live' ? from : area.mountRoot;
-}
-
-// The ids come through restorable(), so no item lands in a folder another of them brings back, and order can't matter.
-export function restore(area: Area, ids: readonly string[], failed: readonly string[]): void {
-    for (const id of ids) {
-        const item = area.items[id];
-        if (failed.includes(id) || item.trashedFrom === undefined) continue;
-        const to = landing(area, item.trashedFrom);
-        if (to === 'uncertain') {
-            unsure(area, [id]);
-            continue;
-        }
-        Object.assign(item, { state: 'live', parent: to, free: true, trashedFrom: undefined });
-        for (const under of below(area, id).slice(1)) {
-            const child = area.items[under];
-            if (child.state === 'trashed' && child.trashedFrom === undefined) child.state = 'live';
-        }
-    }
-}
-
-export function purge(area: Area, ids: readonly string[], failed: readonly string[]): void {
-    for (const id of ids) {
-        if (failed.includes(id) || area.items[id].state !== 'trashed') continue;
-        for (const gone of takenAlong(area, id)) area.items[gone].state = 'gone';
-    }
-}
-
-export function unsure(area: Area, ids: readonly string[]): void {
-    for (const id of ids) for (const under of takenAlong(area, id)) area.items[under].uncertain = true;
-}
-
-// Trash roots to restore at once whose landing no other chosen root holds, so the order of the restore can't matter.
-export function restorable(area: Area, ids: readonly string[]): string[] {
-    return ids.filter((id) => {
-        const from = area.items[id].trashedFrom;
-        return !ids.some((other) => other !== id && from !== undefined && below(area, other).includes(from));
-    });
-}
-
-export function certainLive(area: Area): Item[] {
-    return Object.values(area.items).filter((item) => item.state === 'live' && !item.uncertain);
-}
-
-// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`.
-export function nameFits(name: string, actual: string, free: boolean): boolean {
-    if (actual === name) return true;
-    if (!free) return false;
-    const dot = name.lastIndexOf('.');
-    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-    return (
-        actual.startsWith(`${base} (`) &&
-        actual.endsWith(`)${ext}`) &&
-        /^ \(\d+\)$/.test(actual.slice(base.length, actual.length - ext.length))
-    );
-}
 
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
 
-type DriveState = { teamId: string; teamMount: string; counter: number; areas: Area[]; canaries: CanaryToken[] };
+type DriveState = { counter: number; areas: Area[]; canaries: CanaryToken[] };
 type Upload = { name: string; bytes: Uint8Array<ArrayBuffer>; sha: string };
 
 export function makeDrive(run: Run): Domain {
-    const file = join(run.dir, 'drive.json');
-    let state: DriveState = existsSync(file)
-        ? JSON.parse(readFileSync(file, 'utf8'))
-        : { teamId: '', teamMount: '', counter: 0, areas: [], canaries: [] };
+    const { state, save } = persisted<DriveState>(run, 'drive', () => ({ counter: 0, areas: [], canaries: [] }));
     const next = () => ++state.counter;
     const userOf = (area: Area): User => run.users[area.user];
     const tree = (area: Area) => userOf(area).api.drive({ ownerId: area.owner })({ mountId: area.mount });
@@ -220,12 +99,14 @@ export function makeDrive(run: Run): Domain {
         });
 
     // Another user may have touched a shared folder, so a plain refusal is no FAIL; the server's own crash is.
+    // A delete for good that may have gone through leaves its items possibly gone.
     const settle = (
         area: Area,
         op: OpSpec,
         user: User,
         answer: Parameters<typeof settleBulk>[3],
         ids: readonly string[],
+        mayBeGone = false,
     ) =>
         settleBulk(
             run,
@@ -233,7 +114,7 @@ export function makeDrive(run: Run): Domain {
             op,
             answer,
             ids,
-            (unsureIds) => unsure(area, unsureIds),
+            (unsureIds) => unsure(area, unsureIds, mayBeGone),
             (f) => f.message === BULK_CHANGE_FAILED,
         );
 
@@ -348,6 +229,29 @@ export function makeDrive(run: Run): Domain {
                 continue;
             }
             addItem(area, { id: made.id, type: source.type, name: made.name, parent: target, sha: source.sha });
+            if (made.type === 'folder') await adoptCopy(user, area, op, source.id, made.id);
+        }
+    }
+
+    // A copied folder holds a copy of each item believed under its source, by the same name, which become beliefs
+    // of their own; a listing without a clear answer leaves the copy uncertain.
+    async function adoptCopy(user: User, area: Area, op: OpSpec, sourceId: string, copyId: string): Promise<void> {
+        const sources = childrenOf(area, sourceId);
+        if (sources.length === 0) return;
+        const listing = await tree(area).folder({ pathId: copyId }).get();
+        if (listing.data === null) {
+            unsure(area, [copyId]);
+            return;
+        }
+        for (const source of sources) {
+            const made = listing.data.find((path) => path.type === source.type && path.name === source.name);
+            if (!made) {
+                const detail = `the copy ${copyId} of ${sourceId} lacks ${source.type} ${source.name}`;
+                record(run, user, op, { status: 200, cls: 'FAIL_OUTCOME', detail });
+                continue;
+            }
+            addItem(area, { id: made.id, type: source.type, name: made.name, parent: copyId, sha: source.sha });
+            if (source.type === 'folder') await adoptCopy(user, area, op, source.id, made.id);
         }
     }
 
@@ -397,7 +301,7 @@ export function makeDrive(run: Run): Domain {
         if (roots.length === 0) return trashSome(user, area);
         const ids = user.tools.sample(roots, user.tools.subsetSize(roots.length, run.knobs.maxBulk));
         const op = spec(area, 'delete for good', ids.length);
-        const failed = await settle(area, op, user, await tree(area).trash.delete.post({ ids }), ids);
+        const failed = await settle(area, op, user, await tree(area).trash.delete.post({ ids }), ids, true);
         if (failed) purge(area, ids, failed);
     }
 
@@ -421,18 +325,13 @@ export function makeDrive(run: Run): Domain {
         for (const user of run.users) {
             await authPost(admin, 'organization/add-team-member', { teamId: team.id, userId: user.id, organizationId });
         }
-        const teamOwner = `team_${team.id}`;
-        const mount = await must(
+        await must(
             'add the S3 team mount',
             admin.api
-                .team({ ownerId: teamOwner })
+                .team({ ownerId: teamOwnerId(team.id) })
                 .mount.post({ name: TEAM_MOUNT, storageType: 's3', maxSizeMB: 100_000, s3Config: run.stack.s3 }),
         );
-        state = { ...state, teamId: team.id, teamMount: mount.id };
-        const teamRoot = await must(
-            'team root',
-            run.users[0].api.drive({ ownerId: teamOwner })({ mountId: mount.id }).root.get(),
-        );
+        const onTeam = await teamDrive(run.users[0]);
 
         const makeFolder = async (user: User, at: Pick<Area, 'owner' | 'mount'>, parent: string, name: string) => {
             const folder = user.api.drive({ ownerId: at.owner })({ mountId: at.mount }).folder({ pathId: parent });
@@ -458,33 +357,31 @@ export function makeDrive(run: Run): Domain {
                 token,
                 owner: user.i,
                 searchable: true,
+                team: at.owner !== user.id,
                 paths: [`${base}/path/${row.id}`, `${base}/file/${row.id}/download`, `${base}/folder/${folder}`],
             });
         };
 
+        const teamAt = { owner: onTeam.ownerId, mount: onTeam.mountId };
         await Promise.all(
             run.users.map(async (user) => {
-                const home = await must(
-                    'own root',
-                    user.api.drive({ ownerId: user.id })({ mountId: 'default' }).root.get(),
-                );
-                const own = { owner: user.id, mount: 'default' };
-                const team = { owner: teamOwner, mount: mount.id };
+                const home = await ownRoot(user);
+                const own = { owner: user.id, mount: DEFAULT_MOUNT_ID };
                 const areas = [
                     newArea({
                         kind: 'own',
                         user: user.i,
                         ...own,
-                        mountRoot: home.id,
-                        root: await makeFolder(user, own, home.id, 'mix'),
+                        mountRoot: home,
+                        root: await makeFolder(user, own, home, 'mix'),
                         s3: false,
                     }),
                     newArea({
                         kind: 'team',
                         user: user.i,
-                        ...team,
-                        mountRoot: teamRoot.id,
-                        root: await makeFolder(user, team, teamRoot.id, `u${user.i}`),
+                        ...teamAt,
+                        mountRoot: onTeam.rootId,
+                        root: await makeFolder(user, teamAt, onTeam.rootId, `u${user.i}`),
                         s3: true,
                     }),
                 ];
@@ -496,39 +393,22 @@ export function makeDrive(run: Run): Domain {
                     await fill(user, area, area.root, area.s3 ? 5 : 10);
                     state.areas.push(area);
                 }
-                await canary(user, own, home.id, `u${user.i}`);
+                await canary(user, own, home, `u${user.i}`);
                 for (const j of neighbours(user.i, run.users.length)) {
-                    const folder = await makeFolder(user, own, home.id, `share-to-u${j}`);
-                    await must(
-                        `share to u${j}`,
-                        user.api
-                            .drive({ ownerId: user.id })({ mountId: 'default' })
-                            .path({ pathId: folder })
-                            .acl.put({ add: [{ id: run.users[j].id, read: true, write: true }] }),
-                    );
-                    const area = newArea({
-                        kind: 'share',
-                        user: j,
-                        ...own,
-                        mountRoot: home.id,
-                        root: folder,
-                        s3: false,
-                    });
+                    const folder = await makeFolder(user, own, home, `share-to-u${j}`);
+                    await share(user, folder, run.users[j]);
+                    const area = newArea({ kind: 'share', user: j, ...own, mountRoot: home, root: folder, s3: false });
                     await fill(user, area, folder, 2);
                     state.areas.push(area);
                 }
             }),
         );
-        await canary(run.users[0], { owner: teamOwner, mount: mount.id }, teamRoot.id, 'team');
+        await canary(run.users[0], teamAt, onTeam.rootId, 'team');
         for (const area of state.areas.filter((a) => a.kind === 'share')) {
             await must(`u${area.user} lists its share`, tree(area).folder({ pathId: area.root }).get());
         }
         save();
-        say(`drive seeded: team ${team.id}, S3 mount ${mount.id}, ${state.areas.length} areas`);
-    }
-
-    function save(): void {
-        writeFileSync(file, JSON.stringify(state));
+        say(`drive seeded: team ${onTeam.teamId}, S3 mount ${onTeam.mountId}, ${state.areas.length} areas`);
     }
 
     async function finalArea(area: Area): Promise<Problem[]> {
@@ -536,8 +416,13 @@ export function makeDrive(run: Run): Domain {
         const where = `u${area.user} ${area.kind}`;
         const problem = (detail: string) => problems.push({ what: 'drive beliefs', detail: `${where}: ${detail}` });
         const items = Object.values(area.items);
+        // An uncertain item may be anywhere, live or trashed, but only a delete for good may have taken it.
         for (const item of items.filter((i) => i.uncertain)) {
-            problems.push({ what: 'uncertain', detail: `${where} ${item.type} ${item.id}` });
+            problems.push({ what: UNCERTAIN, detail: `${where} ${item.type} ${item.id}` });
+            if (item.mayBeGone || item.state === 'gone') continue;
+            const answer = await tree(area).path({ pathId: item.id }).get();
+            if (!answer.data?.id)
+                problem(`uncertain ${item.type} ${item.id} ${item.name} answers ${answer.status}, gone`);
         }
         const certain = items.filter((i) => !i.uncertain);
         const parents = new Set(certain.filter((i) => i.state === 'live').map((i) => i.parent));
@@ -586,23 +471,24 @@ export function makeDrive(run: Run): Domain {
                 .filter((area) => area.owner === owner)
                 .flatMap((area) => Object.values(area.items))
                 .flatMap((item) =>
-                    item.state !== 'gone' && !item.uncertain && item.sha !== undefined
+                    item.state !== 'gone' && !item.mayBeGone && item.sha !== undefined
                         ? [{ id: item.id, sha: item.sha }]
                         : [],
                 );
+        const onTeam = await teamDrive(run.users[0]);
         const input: CheckInput = {
             mode: 'rows',
             mounts: [
                 ...run.users.map((user) => ({
                     label: `u${user.i}`,
-                    dir: `/app/data/home/${user.id}/mounts/default`,
+                    dir: mountDir('home', user.id, DEFAULT_MOUNT_ID),
                     believed: believedOn(user.id),
                 })),
                 {
                     label: 'team',
-                    dir: `/app/data/team/${state.teamId}/mounts/${state.teamMount}`,
+                    dir: mountDir('team', onTeam.teamId, onTeam.mountId),
                     s3: run.stack.s3,
-                    believed: believedOn(`team_${state.teamId}`),
+                    believed: believedOn(onTeam.ownerId),
                 },
             ],
         };
