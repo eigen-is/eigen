@@ -385,13 +385,14 @@ export function getAuthDrizzleDb(): typeof authDrizzleDb {
     return authDrizzleDb;
 }
 
-// The auth rows better-auth leaves behind, such as memberships, 2FA and app passwords.
+// The auth rows a deleted user leaves behind, such as memberships, 2FA, app passwords and mail addresses.
 export function authDeleteUserReferences(userId: string): void {
     const db = getAuthDrizzleDb();
     db.delete(authSchema.member).where(eq(authSchema.member.userId, userId)).run();
     db.delete(authSchema.teamMember).where(eq(authSchema.teamMember.userId, userId)).run();
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+    db.delete(authSchema.mailAddress).where(eq(authSchema.mailAddress.userId, userId)).run();
 }
 
 // The server backup's copy, through the handle the server writes with.
