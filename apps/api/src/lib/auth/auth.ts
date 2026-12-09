@@ -33,7 +33,6 @@ import {
     getServedOrigin,
     getServerConfig,
     isMemberDomainAddress,
-    isRoleAddress,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
 import { kickImap } from '../mail/dovecot';
@@ -159,7 +158,16 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
-                    if (isRoleAddress(user.email)) {
+                    // A taken address is better-auth's to refuse, with its own words.
+                    const { addressOwner } = await import('../user/address-owner');
+                    const owner = await addressOwner(user.email);
+                    if (owner.kind === 'team') {
+                        throw new APIError('CONFLICT', {
+                            message: 'A team uses this address',
+                            code: SSO_REFUSALS.addressReserved,
+                        });
+                    }
+                    if (owner.kind === 'role' || owner.kind === 'reserved') {
                         throw new APIError('BAD_REQUEST', {
                             message: 'This address is reserved',
                             code: SSO_REFUSALS.addressReserved,

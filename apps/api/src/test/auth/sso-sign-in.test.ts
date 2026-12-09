@@ -3,6 +3,7 @@ import * as dns from 'node:dns/promises';
 import { and, eq } from 'drizzle-orm';
 import {
     account,
+    mailAddress,
     member as memberSchema,
     session,
     ssoProvider,
@@ -18,6 +19,7 @@ import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
+    createTeam,
     createTestUser,
     extractSessionToken,
     firstMountId,
@@ -462,6 +464,23 @@ describe('signing in through a login system', () => {
         try {
             const email = `postmaster@${getMailDomain()}`;
             const res = await signInAs(mailProviderId, { sub: crypto.randomUUID(), email, name: 'Post Master' });
+            expect(res.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
+            expect(refusal(res)).toBe('address_reserved');
+            expect(await getUserByEmail(email)).toBeNull();
+        } finally {
+            getAuthDrizzleDb().delete(ssoProvider).where(eq(ssoProvider.providerId, mailProviderId)).run();
+        }
+    });
+
+    test("a first sign-in with a team's address lands on the login page as reserved", async () => {
+        const mailProviderId = crypto.randomUUID();
+        await register(mailProviderId, getMailDomain());
+        await prove(mailProviderId, getMailDomain());
+        try {
+            const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'SSO Sales');
+            const email = `sales-${crypto.randomUUID()}@${getMailDomain()}`;
+            getAuthDrizzleDb().insert(mailAddress).values({ address: email, teamId }).run();
+            const res = await signInAs(mailProviderId, { sub: crypto.randomUUID(), email, name: 'Sales Person' });
             expect(res.headers.get('location')?.split('?')[0]).toBe(LOGIN_PAGE);
             expect(refusal(res)).toBe('address_reserved');
             expect(await getUserByEmail(email)).toBeNull();
