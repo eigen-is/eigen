@@ -46,8 +46,9 @@ export function makeChat(run: Run): Domain {
         const room = roomOf();
         const marker = `cm${user.i}x${++state.counter}`;
         room.posts[marker] = { by: user.i, acked: false };
+        const op = spec('post');
         const answer = await messages(user, room).post({ content: `${marker} from u${user.i}` });
-        room.posts[marker].acked = (await judge(run, user, spec('post'), answer)) === 'ok';
+        room.posts[marker].acked = (await judge(run, user, op, answer)) === 'ok';
     }
 
     async function read(user: User): Promise<void> {
