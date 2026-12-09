@@ -10,7 +10,7 @@ import { inContainer, jsonl, say, sh } from './lib';
 
 const HEALTH_MAX_MS = 10 * 60_000;
 
-export async function healthy(stack: Stack): Promise<boolean> {
+async function healthy(stack: Stack): Promise<boolean> {
     try {
         const response = await fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) });
         return response.status === 200;
