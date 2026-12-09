@@ -317,6 +317,43 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         expect(await readItems(m2.mount, docConfig, dataDbId)).toHaveLength(2);
     });
 
+    // The repair stages the kept bytes only when no newer copy waits: a pending row holds newer bytes, and it lands
+    // after the orphan anyway.
+    test('an orphan that settles while newer bytes are pending leaves those bytes to land last', async () => {
+        const m1 = await createS3Mount('orphan-under-pending');
+        await m1.mount.init();
+        const { dataDbId } = await provisionDoc(m1.mount);
+        const managed = await m1.mount.createDatabase(docConfig, dataDbId);
+        await m1.mount.uploadQueue?.drain({ flushNow: true });
+
+        // {1} parks past the ceiling: an orphan.
+        m1.fault.parkWrites = true;
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
+        await passPutDeadline(
+            () => managed.flush(),
+            () => m1.fault.parkedCount === 1,
+        );
+        await m1.mount.uploadQueue?.drain();
+
+        // {1,2} acks over it, so the queue keeps those bytes for the repair.
+        m1.fault.parkWrites = false;
+        managed.db.insert(docSchema.items).values({ id: 2, data: 'b' }).run();
+        await managed.flush();
+        await m1.mount.uploadQueue?.drain({ flushNow: true });
+        expect(pendingUploadCount(m1.mount)).toBe(0);
+
+        // {1,2,3} stages and its PUT fails, so it waits as a pending row.
+        m1.fault.failNextWrites = 1;
+        managed.db.insert(docSchema.items).values({ id: 3, data: 'c' }).run();
+        await managed.flush();
+        await m1.mount.uploadQueue?.drain();
+        expect(pendingUploadCount(m1.mount)).toBe(1);
+
+        await m1.fault.releaseOldestParked();
+        await m1.mount.uploadQueue?.drain({ flushNow: true });
+        expect(await countBackingRows(m1.mount, dataDbId, TEST_DIR)).toBe(3);
+    });
+
     // A restore stages plain files too (lib/backup/restore.ts), and the repair above re-stages the
     // bytes it retained. If that re-stage forgot what kind of copy they were, the SQLite header check
     // would drop a perfectly good PNG or text file and the object would stay at the orphan's bytes.
