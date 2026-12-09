@@ -12,6 +12,7 @@ import {
     countVEvents,
     decodeUtf8Strict,
     ICS_IMPORT_MAX_EVENTS,
+    inChunks,
     insufficientStorage,
     NOT_A_CALENDAR_FILE,
     NOT_UTF8_FILE,
@@ -26,6 +27,8 @@ import * as schema from './schema';
 
 // A VTIMEZONE is copied into every series that names it, so an upload well inside its own ceiling can ask for many times its size in stored bytes.
 const ICS_IMPORT_MAX_WRITTEN_BYTES = 8 * ICS_MAX_BYTES;
+
+const SERIES_PER_CHUNK = 25;
 
 // One resource per series, so a crash mid-import is retryable: the series already written are skipped by UID.
 export async function importEvents(
@@ -92,46 +95,48 @@ export async function importEvents(
     let written = 0;
     // The store announces nothing, so the file is one event, sent even when a refusal stops it partway.
     try {
-        for (const [uid, group] of series) {
-            // Overrides with no master have nothing to attach to, and the file goes on without their series.
-            if (!group.master) {
-                result.failed++;
-                continue;
-            }
-            // Before it costs a serialize and a parse, so a retry of a file that landed partway finishes it.
-            if (held.has(uid)) {
-                result.skipped++;
-                continue;
-            }
-            const organizer = dropScheduling(group.master);
-            for (const override of group.overrides) dropScheduling(override);
-            // Looked up once, at the import, as an address a write adds is.
-            const ref = organizer ? ((await stampForAddress(organizer)) ?? undefined) : undefined;
+        for await (const chunk of inChunks([...series], SERIES_PER_CHUNK)) {
+            for (const [uid, group] of chunk) {
+                // Overrides with no master have nothing to attach to, and the file goes on without their series.
+                if (!group.master) {
+                    result.failed++;
+                    continue;
+                }
+                // Before it costs a serialize and a parse, so a retry of a file that landed partway finishes it.
+                if (held.has(uid)) {
+                    result.skipped++;
+                    continue;
+                }
+                const organizer = dropScheduling(group.master);
+                for (const override of group.overrides) dropScheduling(override);
+                // Looked up once, at the import, as an address a write adds is.
+                const ref = organizer ? ((await stampForAddress(organizer)) ?? undefined) : undefined;
 
-            const resource = newVCalendar();
-            for (const vtimezone of group.zones.values()) resource.addSubcomponent(vtimezone);
-            resource.addSubcomponent(group.master);
-            for (const override of group.overrides) resource.addSubcomponent(override);
+                const resource = newVCalendar();
+                for (const vtimezone of group.zones.values()) resource.addSubcomponent(vtimezone);
+                resource.addSubcomponent(group.master);
+                for (const override of group.overrides) resource.addSubcomponent(override);
 
-            // A fresh name every time: a UID is not a safe uri, and If-None-Match: * turns a UID the Home already holds into a skippable conflict.
-            const body = serializeResource(resource);
-            // Counted before the put, since a series the store refuses has cost its parse all the same.
-            written += Buffer.byteLength(body);
-            if (written > ICS_IMPORT_MAX_WRITTEN_BYTES) throw payloadTooLarge();
-            const put = await davStore.putResource(calendar, calendarId, `${crypto.randomUUID()}.ics`, body, {
-                ifMatch: null,
-                ifNoneMatch: '*',
-                actor,
-                import: { organizer: organizer ? { address: organizer, ref } : null },
-            });
-            if (put.ok) {
-                result.imported++;
-            } else if (put.error === 'uid-conflict') {
-                result.skipped++;
-            } else if (put.error === 'quota') {
-                throw insufficientStorage();
-            } else {
-                result.failed++;
+                // A fresh name every time: a UID is not a safe uri, and If-None-Match: * turns a UID the Home already holds into a skippable conflict.
+                const body = serializeResource(resource);
+                // Counted before the put, since a series the store refuses has cost its parse all the same.
+                written += Buffer.byteLength(body);
+                if (written > ICS_IMPORT_MAX_WRITTEN_BYTES) throw payloadTooLarge();
+                const put = await davStore.putResource(calendar, calendarId, `${crypto.randomUUID()}.ics`, body, {
+                    ifMatch: null,
+                    ifNoneMatch: '*',
+                    actor,
+                    import: { organizer: organizer ? { address: organizer, ref } : null },
+                });
+                if (put.ok) {
+                    result.imported++;
+                } else if (put.error === 'uid-conflict') {
+                    result.skipped++;
+                } else if (put.error === 'quota') {
+                    throw insufficientStorage();
+                } else {
+                    result.failed++;
+                }
             }
         }
     } finally {
