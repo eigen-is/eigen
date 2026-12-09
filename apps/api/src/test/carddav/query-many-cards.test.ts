@@ -67,7 +67,10 @@ describe('An addressbook-query over a large book', () => {
 
     test('reads no chunk past one that filled the limit', async () => {
         const firstChunk = (await contacts.listCards()).slice(0, CARDS_PER_CHUNK);
-        const inFirstChunk = firstChunk.filter((card) => Number(/\d+/.exec(card.uri)?.[0]) % 3 === 0).length;
+        // The book also holds the owner's own card, named by a uuid, so only a `card-<i>` uri counts.
+        const inFirstChunk = firstChunk.filter(
+            (card) => Number(/^card-(\d+)\.vcf$/.exec(card.uri)?.[1]) % 3 === 0,
+        ).length;
         const reads = spyOn(contacts, 'getCards');
 
         const xml = await (await handleCardReport(contacts, owner.id, queryBody('match', inFirstChunk))).text();
