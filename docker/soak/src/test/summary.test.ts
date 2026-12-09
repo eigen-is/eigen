@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { OpRow } from '../lib';
 import type { HealthRow, RunLogs } from '../summary';
-import { MIN_ACKED_OPS, trend, verdict } from '../summary';
+import { MIN_ACKED_OPS, report, trend, verdict } from '../summary';
 
 const op = (cls: OpRow['cls'], status = 200): OpRow => ({
     t: 1000,
@@ -244,4 +247,19 @@ test('each enabled domain needs enough acknowledged ops, and chaos may excuse on
     expect(verdict(logs).reasons).toEqual([`chat: ${MIN_ACKED_OPS - 1} acknowledged ops, under ${MIN_ACKED_OPS}`]);
     logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', 30), ...of('chat', 'chaos', 31)];
     expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops answered as chaos, over 50%']);
+});
+
+test('the summary names the seed the run logged, near the top', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soak-summary-'));
+    try {
+        writeFileSync(
+            join(dir, 'chaos.jsonl'),
+            `${JSON.stringify({ t: 1, event: 'work', domains: [], seed: 123456789 })}\n`,
+        );
+        report(dir);
+        const head = readFileSync(join(dir, 'summary.txt'), 'utf8').split('\n').slice(0, 5);
+        expect(head).toContain('seed 123456789 — replay with SEED=123456789');
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
 });

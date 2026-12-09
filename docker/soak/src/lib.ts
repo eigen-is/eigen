@@ -26,14 +26,15 @@ export function readKnobs() {
     return {
         durationMin: knob('DURATION_MIN', 120),
         users: knob('USERS', 20),
-        seed: knob('SEED', 1),
+        // Unset, a fresh 31-bit seed, so each run makes other choices; the run logs it for a replay.
+        seed: knob('SEED', 1 + Math.floor(Math.random() * (2 ** 31 - 1))),
         thinkMs: knob('THINK_MS', 400),
         userRate: knob('USER_RATE', 600),
         maxBulk: knob('MAX_BULK', 50),
         chaosEveryS: knob('CHAOS_EVERY_S', 600),
         chaosPauseS: knob('CHAOS_PAUSE_S', 60),
         chaosGraceS: knob('CHAOS_GRACE_S', 180),
-        apiChaosEveryS: knob('API_CHAOS_EVERY_S', 1800),
+        apiChaosEveryS: knob('API_CHAOS_EVERY_S', 900),
         drainMaxS: knob('DRAIN_MAX_S', 300),
         mailSettleS: knob('MAIL_SETTLE_S', 180),
         finalDrainS: knob('FINAL_DRAIN_S', 300),

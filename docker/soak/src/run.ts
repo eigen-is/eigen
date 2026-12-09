@@ -126,14 +126,14 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     }));
     if (weighted.every((w) => w.weight === 0)) throw new Error('every W_<NAME> is 0, so no user has work');
     const picked = weighted.filter((w) => w.weight > 0 && w.domain.ops.length > 0).map((w) => w.domain.name);
-    chaosEvent(run, { event: 'work', domains: picked });
+    chaosEvent(run, { event: 'work', domains: picked, seed: run.knobs.seed });
     const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: { dir: run.dir, stack: run.stack } });
     const chaosDone = chaos(run, deadline);
     const backupsDone = run.knobs.heavy ? backups(run) : undefined;
     const saver = setInterval(() => {
         for (const domain of domains) domain.save();
     }, SAVE_EVERY_MS);
-    say(`running ${run.users.length} users until ${new Date(deadline).toISOString()}`);
+    say(`running ${run.users.length} users until ${new Date(deadline).toISOString()} with SEED=${run.knobs.seed}`);
     await Promise.all(
         run.users.map(async (user) => {
             while (Date.now() < deadline) {

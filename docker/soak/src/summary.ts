@@ -16,8 +16,9 @@ export type ChaosRow = {
     kind?: WindowKind;
     window?: Window;
     n?: number;
-    // On the `work` line: the domains the users' loops pick.
+    // On the `work` line: the domains the users' loops pick and the run's seed.
     domains?: string[];
+    seed?: number;
     ms?: number;
     cls?: 'FAIL_DRAIN' | 'FAIL_CHAOS';
     detail?: string;
@@ -261,6 +262,8 @@ export function report(dir: string): Verdict {
     if (existsSync(join(dir, 'build-info.txt')))
         add(`build ${readFileSync(join(dir, 'build-info.txt'), 'utf8').trim()}`);
     add(`run ${dir}`);
+    const seed = chaos.find((row) => row.event === 'work')?.seed;
+    if (seed !== undefined) add(`seed ${seed} — replay with SEED=${seed}`);
 
     add('\nOPS');
     const groups = Map.groupBy(ops, (row) => `${row.domain} ${row.op}`);
