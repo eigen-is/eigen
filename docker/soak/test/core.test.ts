@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Window } from '../lib';
-import { classify, ipOf, rng, routeKey, tools } from '../lib';
+import { classify, ipOf, neighbours, rng, tools } from '../lib';
 
 const minio: Window = { kind: 'minio', start: 1000, end: 2000 };
 const restart: Window = { kind: 'restart', start: 5000, end: 6000 };
@@ -70,13 +70,9 @@ test('ipOf gives each client its own RFC 2544 address', () => {
     expect(all.size).toBe(248);
 });
 
-test('routeKey hides owners and ids, keeps the route', () => {
-    const owners = new Set(['team_abc']);
-    expect(routeKey('GET', '/drive/0b6f7a1c2d3e4f508a9b0c1d/default/folder/7f3c9a1011112222?x=1', owners)).toBe(
-        'GET /drive/:id/default/folder/:id',
-    );
-    expect(routeKey('POST', '/drive/team_abc/m1/path/delete', owners)).toBe('POST /drive/:owner/m1/path/delete');
-    expect(routeKey('GET', '/mail/u1/mailbox/INBOX', owners)).toBe('GET /mail/u1/mailbox/INBOX');
+test('neighbours are the users either side in the ring, each once', () => {
+    expect(neighbours(0, 5)).toEqual([1, 4]);
+    expect(neighbours(1, 2)).toEqual([0]);
 });
 
 test('rng replays a sequence from its seed', () => {
@@ -99,8 +95,13 @@ test('tools stay in range and replay', () => {
     expect(new Set(t.sample([1, 2, 3, 4, 5], 3)).size).toBe(3);
     expect(t.sample([1, 2], 5)).toHaveLength(2);
     const seen = new Map<string, number>();
+    const items = [
+        { key: 'a', weight: 1 },
+        { key: 'b', weight: 3 },
+        { key: 'c', weight: 0 },
+    ];
     for (let i = 0; i < 2000; i++) {
-        const key = t.weighted({ a: 1, b: 3, c: 0 });
+        const { key } = t.weighted(items);
         seen.set(key, (seen.get(key) ?? 0) + 1);
     }
     expect(seen.has('c')).toBe(false);

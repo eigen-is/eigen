@@ -1,13 +1,14 @@
-// The soak's shared ground: the stack and the knobs, a client per simulated person (an Eden treaty over the API's own
-// route types, sent with that person's session cookie and X-Real-IP, and a raw fetch beside it), the request and op
-// logs, the chaos windows and how an answer inside one is classed, the seeded random tools, docker calls and a script
-// run inside the API container, and the seam each domain, such as Drive or Mail, plugs into. It starts nothing on
-// import.
+// What every part of the soak shares. A client stands for one simulated person: an Eden treaty over the API's own
+// route types, sent with that person's session and address, which logs each request and turns a dropped one into a
+// status 0. An answer is classed against the chaos windows, and each op's class is logged. The seam each domain, such
+// as Drive or Mail, plugs into lives here too. run.ts builds the clients and the run; the domains, chaos and the sweep
+// call the rest.
 
 import { appendFileSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { app } from '@apps/api';
 import { treaty } from '@elysiajs/eden';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 
 export type S3Config = {
     endpoint: string;
@@ -18,7 +19,6 @@ export type S3Config = {
     region: string;
 };
 
-// What soak.sh wrote to stack.env about the install it started.
 export type Stack = {
     run: string;
     project: string;
@@ -33,55 +33,37 @@ export type Stack = {
     s3: S3Config;
 };
 
+// stack.env as soak.sh wrote it.
 export function readStack(file: string): Stack {
-    const env = new Map<string, string>();
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-        const match = line.match(/^([A-Z0-9_]+)='(.*)'$/);
-        if (match) env.set(match[1], match[2]);
-    }
-    const get = (key: string): string => {
-        const value = env.get(key);
-        if (value === undefined) throw new Error(`${file} has no ${key}`);
-        return value;
-    };
+    const env: Record<string, string> = Object.fromEntries(
+        readFileSync(file, 'utf8')
+            .split('\n')
+            .flatMap((line) => {
+                const match = line.match(/^([A-Z0-9_]+)='(.*)'$/);
+                return match ? [[match[1], match[2]]] : [];
+            }),
+    );
     return {
-        run: get('RUN'),
-        project: get('PROJECT'),
-        base: get('BASE'),
-        origin: get('ORIGIN'),
-        api: get('API_CONTAINER'),
-        minio: get('MINIO_CONTAINER'),
-        postfix: get('POSTFIX_CONTAINER'),
-        dovecot: get('DOVECOT_CONTAINER'),
-        adminEmail: get('ADMIN_EMAIL'),
-        adminPassword: get('ADMIN_PASSWORD'),
+        run: env.RUN,
+        project: env.PROJECT,
+        base: env.BASE,
+        origin: env.ORIGIN,
+        api: env.API_CONTAINER,
+        minio: env.MINIO_CONTAINER,
+        postfix: env.POSTFIX_CONTAINER,
+        dovecot: env.DOVECOT_CONTAINER,
+        adminEmail: env.ADMIN_EMAIL,
+        adminPassword: env.ADMIN_PASSWORD,
         s3: {
-            endpoint: get('S3_ENDPOINT'),
-            bucket: get('S3_BUCKET'),
-            prefix: get('S3_PREFIX'),
-            accessKeyId: get('S3_KEY'),
-            secretAccessKey: get('S3_SECRET'),
-            region: get('S3_REGION'),
+            endpoint: env.S3_ENDPOINT,
+            bucket: env.S3_BUCKET,
+            prefix: env.S3_PREFIX,
+            accessKeyId: env.S3_KEY,
+            secretAccessKey: env.S3_SECRET,
+            region: env.S3_REGION,
         },
     };
 }
-
-export type Knobs = {
-    durationMin: number;
-    users: number;
-    seed: number;
-    thinkMs: number;
-    userRate: number;
-    maxBulk: number;
-    chaosEveryS: number;
-    chaosPauseS: number;
-    chaosGraceS: number;
-    apiChaosEveryS: number;
-    drainMaxS: number;
-    mailSettleS: number;
-    finalDrainS: number;
-    searchSettleS: number;
-};
 
 // A knob is a number from the environment, which a person wrote.
 export function knob(name: string, fallback: number): number {
@@ -91,7 +73,9 @@ export function knob(name: string, fallback: number): number {
     return value;
 }
 
-export function readKnobs(): Knobs {
+export type Knobs = ReturnType<typeof readKnobs>;
+
+export function readKnobs() {
     return {
         durationMin: knob('DURATION_MIN', 120),
         users: knob('USERS', 20),
@@ -116,39 +100,18 @@ export function ipOf(who: 'admin' | 'outsider' | 'burst' | number): string {
     if (who === 'admin') return '198.18.0.1';
     if (who === 'outsider') return '198.18.1.1';
     if (who === 'burst') return '198.18.2.1';
-    if (who > 245) throw new Error(`no address for user ${who}: at most 246 users`);
     return `198.18.0.${10 + who}`;
 }
 
-// A route as the request log counts it: owners and long ids become placeholders.
-export function routeKey(method: string, path: string, owners: ReadonlySet<string>): string {
-    const parts = path
-        .split('?')[0]
-        .split('/')
-        .map((part) => {
-            if (owners.has(part)) return ':owner';
-            return part.length >= 16 && /\d/.test(part) && /^[\w.-]+$/.test(part) ? ':id' : part;
-        });
-    return `${method} ${parts.join('/')}`;
-}
-
-export type Api = ReturnType<typeof treaty<app>>;
-
 export type Client = {
-    name: string;
     id: string;
     email: string;
-    ip: string;
-    cookie: string;
-    api: Api;
+    api: ReturnType<typeof treaty<app>>;
     // A raw request on the API's base, for uploads, downloads, better-auth and the sweep.
     fetch: (path: string, init?: RequestInit) => Promise<Response>;
 };
 
 export type User = Client & { i: number; tools: Tools };
-
-// A request that got no answer: the connection dropped or the 5-minute timeout ran out.
-export class NetError extends Error {}
 
 const TIMEOUT_MS = 5 * 60_000;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
@@ -156,7 +119,6 @@ const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 type ClientSpec = {
     dir: string;
     stack: Stack;
-    owners: ReadonlySet<string>;
     name: string;
     ip: string;
     ratePerMin: number;
@@ -164,10 +126,8 @@ type ClientSpec = {
 };
 
 export function makeClient(spec: ClientSpec): Client {
-    const { stack, name, ip } = spec;
-    const cookie = spec.session?.cookie ?? '';
-    const log = join(spec.dir, `req-${name}.jsonl`);
-    const prefix = new URL(stack.base).pathname;
+    const { stack, ip, session } = spec;
+    const log = join(spec.dir, `req-${spec.name}.jsonl`);
     const stamps: number[] = [];
 
     // Stays under the API's 1,000 a minute per address with room for a burst, so a 429 to a user is a finding.
@@ -183,33 +143,29 @@ export function makeClient(spec: ClientSpec): Client {
         }
     }
 
-    // The whole body is read here, so a connection that drops mid-body is a NetError too, and the time includes it.
+    // The whole body is read here, so a connection that drops mid-body counts as no answer too, and the time
+    // includes it. No answer is Response.error(), status 0, which Eden hands on as an error like any other.
     async function send(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
         await gate();
         const request = new Request(input, init);
         request.headers.set('X-Real-IP', ip);
         request.headers.set('Origin', stack.origin);
-        if (cookie) request.headers.set('Cookie', cookie);
-        const url = new URL(request.url);
-        const key = routeKey(request.method, url.pathname.slice(prefix.length), spec.owners);
-        const t = Date.now();
+        if (session) request.headers.set('Cookie', session.cookie);
+        const row = { t: Date.now(), method: request.method, path: new URL(request.url).pathname };
         try {
             const response = await fetch(request, { signal: AbortSignal.timeout(TIMEOUT_MS) });
             const body = await response.arrayBuffer();
-            appendFileSync(log, `${JSON.stringify({ t, k: key, s: response.status, ms: Date.now() - t })}\n`);
+            jsonl(log, { ...row, s: response.status, ms: Date.now() - row.t });
             return new Response(NULL_BODY_STATUSES.has(response.status) ? null : body, response);
         } catch (error) {
-            appendFileSync(log, `${JSON.stringify({ t, k: key, s: 0, ms: Date.now() - t })}\n`);
-            throw new NetError(`${key}: ${error instanceof Error ? error.message : String(error)}`);
+            jsonl(log, { ...row, s: 0, ms: Date.now() - row.t, err: String(error).slice(0, 200) });
+            return Response.error();
         }
     }
 
     return {
-        name,
-        id: spec.session?.id ?? '',
-        email: spec.session?.email ?? '',
-        ip,
-        cookie,
+        id: session?.id ?? '',
+        email: session?.email ?? '',
         api: treaty<app>(stack.base, {
             fetcher: Object.assign(send, { preconnect: fetch.preconnect }),
             parseDate: false,
@@ -218,16 +174,21 @@ export function makeClient(spec: ClientSpec): Client {
     };
 }
 
-// Signs in through better-auth from the client's own address and answers the same client with its session.
-export async function signIn(spec: ClientSpec, email: string, password: string): Promise<Client> {
-    const anonymous = makeClient({ ...spec, session: undefined });
-    const response = await anonymous.fetch('/auth/sign-in/email', {
+// better-auth's routes, which the Eden types don't cover: a JSON POST that must answer 200.
+export async function authPost(client: Client, path: string, body: object): Promise<Response> {
+    const response = await client.fetch(`/auth/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify(body),
     });
-    const body = await response.json();
-    if (response.status !== 200) throw new Error(`sign-in of ${email}: ${response.status} ${JSON.stringify(body)}`);
+    if (response.status !== 200) throw new Error(`/auth/${path}: ${response.status} ${await said(response)}`);
+    return response;
+}
+
+// Signs in from the client's own address and answers the same client with its session.
+export async function signIn(spec: ClientSpec, email: string, password: string): Promise<Client> {
+    const response = await authPost(makeClient(spec), 'sign-in/email', { email, password });
+    const body: { user: { id: string } } = await response.json();
     const cookie = response.headers
         .getSetCookie()
         .map((line) => line.split(';')[0])
@@ -235,39 +196,21 @@ export async function signIn(spec: ClientSpec, email: string, password: string):
     return makeClient({ ...spec, session: { cookie, id: body.user.id, email } });
 }
 
-// Eden's answer, or a stand-in when the request got none, so an op can class it like any other status.
-export type Dropped = { data: null; error: NetError; status: 0 };
-
-export async function reach<T>(call: Promise<T>): Promise<T | Dropped> {
-    try {
-        return await call;
-    } catch (error) {
-        if (error instanceof NetError) return { data: null, error, status: 0 };
-        throw error;
-    }
-}
-
-// What a refusal or a dropped request said, short enough for a log line.
-export function said(answer: { error: unknown }): string {
+// What a refusal said, short enough for a log line; a raw answer's body stays readable.
+export async function said(answer: Response | { status: number; error: unknown }): Promise<string> {
+    if (answer.status === 0) return 'no answer';
+    if (answer instanceof Response) return (await answer.clone().text()).slice(0, 300);
     const { error } = answer;
-    const text = error instanceof Error ? error.message : JSON.stringify(error);
-    return (text ?? '').slice(0, 300);
-}
-
-// The same for a raw request; its body stays readable.
-export async function saidRaw(answer: Response | Dropped): Promise<string> {
-    return answer instanceof Response
-        ? (await answer.clone().text()).slice(0, 300)
-        : answer.error.message.slice(0, 300);
+    return ((error instanceof Error ? error.message : JSON.stringify(error)) ?? '').slice(0, 300);
 }
 
 // A chaos window runs from the chaos act until CHAOS_GRACE_S after /health answers again; end is Infinity until then.
 export type WindowKind = 'minio' | 'restart' | 'kill';
 export type Window = { kind: WindowKind; start: number; end: number };
 
-export type FailClass = 'FAIL_5XX' | 'FAIL_STATUS' | 'FAIL_OUTCOME' | 'FAIL_NET';
+export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET'] as const;
 // `chaos` is an answer a chaos window allows; the op's targets may then be in either state.
-export type OpClass = 'ok' | 'chaos' | FailClass;
+export type OpClass = 'ok' | 'chaos' | (typeof FAIL_CLASSES)[number];
 
 type Span = { from: number; to: number; s3: boolean; allow?: readonly number[] };
 
@@ -315,14 +258,14 @@ export function tools(rand: () => number) {
         }
         return copy.slice(0, n);
     }
-    function weighted<K extends string>(weights: Readonly<Record<K, number>>): K {
-        const entries = Object.entries<number>(weights).filter(([, weight]) => weight > 0);
-        let left = rand() * entries.reduce((sum, [, weight]) => sum + weight, 0);
-        for (const [key, weight] of entries) {
-            left -= weight;
-            if (left < 0) return keyOf(weights, key);
+    function weighted<T extends { weight: number }>(items: readonly T[]): T {
+        const live = items.filter((item) => item.weight > 0);
+        let left = rand() * live.reduce((sum, item) => sum + item.weight, 0);
+        for (const item of live) {
+            left -= item.weight;
+            if (left < 0) return item;
         }
-        return keyOf(weights, entries[0][0]);
+        return live[0];
     }
     // One item most of the time, else a bulk of 2 up to max, skewed small.
     const subsetSize = (available: number, max: number): number =>
@@ -335,10 +278,13 @@ export function tools(rand: () => number) {
     return { rand, int, pick, sample, weighted, subsetSize, bytes };
 }
 
-function keyOf<K extends string>(record: Readonly<Record<K, number>>, key: string): K {
-    const found = Object.keys(record).find((candidate): candidate is K => candidate === key);
-    if (found === undefined) throw new Error(`no key ${key}`);
-    return found;
+// The users either side of user i in a ring of n, each once.
+export function neighbours(i: number, n: number): number[] {
+    return [...new Set([(i + 1) % n, (i + n - 1) % n])].filter((j) => j !== i);
+}
+
+export function hex(bytes: Uint8Array): string {
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function sha256(bytes: Uint8Array | ArrayBuffer): string {
@@ -353,7 +299,6 @@ export function jsonl(file: string, row: object): void {
     appendFileSync(file, `${JSON.stringify(row)}\n`);
 }
 
-// A command such as `docker pause`, without blocking the workers' event loop.
 export async function sh(cmd: readonly string[], stdin?: string | Uint8Array): Promise<{ code: number; out: string }> {
     const child = Bun.spawn([...cmd], {
         stdin: stdin === undefined ? 'ignore' : 'pipe',
@@ -395,19 +340,25 @@ export type OpRow = {
     detail?: string;
 };
 
-export type Op = { weight: number; run: (user: User) => Promise<void> };
+// A finding of a final check or the sweep. An uncertain item is counted, never a FAIL; every other finding fails.
+export type Problem = { what: string; detail: string };
 
-// A finding of a final check or the sweep. A tolerated one, such as an uncertain item, is counted, never a FAIL.
-export type Problem = { what: string; detail: string; tolerated: boolean };
+export const isTolerated = (problem: Problem): boolean => problem.what === 'uncertain';
 
 // A canary carries a token no other item has; the sweep checks the outsider is refused on each path and finds no
 // token, and that its owner's search finds the token when searchable.
 export type CanaryToken = { token: string; owner: number; searchable: boolean; paths: readonly string[] };
 
+export function canaryToken(user: User): string {
+    return `cnry${hex(user.tools.bytes(8))}`;
+}
+
 export type Domain = {
     name: string;
+    // The default of its W_<NAME> knob: how often a user's loop picks this domain.
+    weight: number;
     seed: () => Promise<void>;
-    ops: Record<string, Op>;
+    ops: readonly { name: string; weight: number; run: (user: User) => Promise<void> }[];
     canaryTokens: () => readonly CanaryToken[];
     final: () => Promise<Problem[]>;
     // Writes the domain's seed and beliefs to <name>.json, which a later `soak.sh final` reads back.
@@ -421,18 +372,21 @@ export type Run = {
     admin: Client;
     outsider: Client;
     users: readonly User[];
-    // Owner ids the request log hides, such as the team's, which the seed adds.
-    owners: Set<string>;
     windows: Window[];
 };
 
 export type OpSpec = { domain: string; op: string; from: number; n?: number; s3?: boolean; allow?: readonly number[] };
 
-// Classes one answer of a worker op and logs it.
-export function judge(run: Run, user: User, spec: OpSpec, status: number, detail = ''): OpClass {
-    const to = Date.now();
-    const cls = classify(status, { from: spec.from, to, s3: spec.s3 ?? false, allow: spec.allow }, run.windows);
-    record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : detail });
+export async function judge(
+    run: Run,
+    user: User,
+    spec: OpSpec,
+    answer: Response | { status: number; error: unknown },
+): Promise<OpClass> {
+    const { status } = answer;
+    const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false, allow: spec.allow };
+    const cls = classify(status, span, run.windows);
+    record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : await said(answer) });
     return cls;
 }
 
@@ -450,4 +404,31 @@ export function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, '
     jsonl(join(run.dir, `ops-w${user.i}.jsonl`), row);
     if (row.cls !== 'ok' && row.cls !== 'chaos')
         say(`${row.cls} u${user.i} ${row.domain} ${row.op} ${row.status} ${row.detail}`);
+}
+
+// A bulk's answer. With no clear answer every target becomes uncertain and it answers null; else it answers the
+// refused ids, logged on a row of their own. A refusal `fails` names is a FAIL_OUTCOME and its items become uncertain,
+// as do any refused inside a chaos window, which may have half changed them.
+export async function settleBulk(
+    run: Run,
+    user: User,
+    op: OpSpec,
+    answer: { status: number; data: BulkResult | null; error: unknown },
+    targets: readonly string[],
+    unsure: (ids: readonly string[]) => void,
+    fails: (refusal: BulkResult['failed'][number]) => boolean,
+): Promise<string[] | null> {
+    if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) {
+        unsure(targets);
+        return null;
+    }
+    const { failed } = answer.data;
+    if (failed.length === 0) return [];
+    const failing = failed.some(fails);
+    const refusals = { ...op, op: `${op.op}-refused`, n: failed.length };
+    const detail = JSON.stringify(failed.slice(0, 3));
+    record(run, user, refusals, { status: answer.status, cls: failing ? 'FAIL_OUTCOME' : 'ok', detail });
+    const refused = failed.map((f) => f.id);
+    if (failing || inChaos({ from: op.from, to: Date.now(), s3: op.s3 ?? false }, run.windows)) unsure(refused);
+    return refused;
 }

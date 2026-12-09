@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, WindowKind } from './lib';
+import { FAIL_CLASSES, isTolerated } from './lib';
 
 // One line of chaos.jsonl. A `window` line is written when a window closes.
 export type ChaosRow = {
@@ -40,8 +41,6 @@ export type Gap = { samples: number; max: number; p50: number; p99: number; erro
 
 export type Verdict = { pass: boolean; reasons: string[]; tolerated: Record<string, number>; gap: Gap | null };
 
-const OP_FAILS = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET'] as const;
-
 export function verdict(logs: RunLogs): Verdict {
     const reasons: string[] = [];
     if (logs.interrupted) reasons.push('interrupted');
@@ -49,7 +48,7 @@ export function verdict(logs: RunLogs): Verdict {
     else if (!logs.preflight.burst429)
         reasons.push('preflight: no 429 to the burst, the per-IP limit does not see X-Real-IP');
     else if (logs.preflight.userStatus === 429) reasons.push('preflight: a user got 429 after the burst');
-    for (const cls of OP_FAILS) {
+    for (const cls of FAIL_CLASSES) {
         const n = logs.ops.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
     }
@@ -64,7 +63,7 @@ export function verdict(logs: RunLogs): Verdict {
     if (chaosAnswers > 0) tolerated.chaos = chaosAnswers;
     const failing = new Map<string, number>();
     for (const problem of logs.final?.problems ?? []) {
-        if (problem.tolerated) tolerated[problem.what] = (tolerated[problem.what] ?? 0) + 1;
+        if (isTolerated(problem)) tolerated[problem.what] = (tolerated[problem.what] ?? 0) + 1;
         else failing.set(problem.what, (failing.get(problem.what) ?? 0) + 1);
     }
     for (const [what, n] of failing) reasons.push(`final check: ${n} ${what}`);
@@ -109,7 +108,7 @@ export function report(dir: string): Verdict {
     const ops: OpRow[] = files.filter((f) => /^ops-.*\.jsonl$/.test(f)).flatMap((f) => lines(join(dir, f)));
     const requests = files
         .filter((f) => /^req-.*\.jsonl$/.test(f))
-        .map((f): { client: string; rows: { k: string; s: number }[] } => ({
+        .map((f): { client: string; rows: { s: number }[] } => ({
             client: f.slice(4, -6),
             rows: lines(join(dir, f)),
         }));
@@ -148,7 +147,7 @@ export function report(dir: string): Verdict {
             `  ${name.padEnd(28)} ${String(rows.length).padStart(6)} ${String(ids).padStart(7)} ${String(percentile(ms, 50)).padStart(6)} ${String(percentile(ms, 95)).padStart(6)} ${String(ms[ms.length - 1]).padStart(7)}  ${[...classes].map(([cls, n]) => `${cls} ${n}`).join(', ')}`,
         );
     }
-    for (const cls of OP_FAILS) {
+    for (const cls of FAIL_CLASSES) {
         const rows = ops.filter((row) => row.cls === cls);
         if (rows.length === 0) continue;
         add(`\n${cls}: ${rows.length}`);
@@ -208,7 +207,7 @@ export function report(dir: string): Verdict {
                 .join(', ')}`,
         );
     }
-    for (const problem of (logs.final?.problems ?? []).filter((p) => !p.tolerated).slice(0, 30)) {
+    for (const problem of (logs.final?.problems ?? []).filter((p) => !isTolerated(p)).slice(0, 30)) {
         add(`  ${problem.what}: ${problem.detail.slice(0, 400)}`);
     }
     const text = `${out.join('\n')}\n`;

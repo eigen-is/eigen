@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Found, Mailbox } from '../mail';
-import { compare, deleted, flagged, markerOf, moved, newMailbox, sent, unsureMarks } from '../mail';
+import { compare, flagged, markerOf, moved, newMailbox, sent, unsureMarks } from '../mail';
 
 function boxes(): Mailbox[] {
     return [newMailbox(0), newMailbox(1), newMailbox(2)];
@@ -29,24 +29,23 @@ test('a send puts the marker in the sender Sent and in each recipient INBOX, unr
     expect(compare(b[0], [found('soak-u0-1', 'Sent')])).toEqual([]);
 });
 
-test('moves, flags and deletes change only what did not fail', () => {
+test('moves, flags and deletes change what they name', () => {
     const b = boxes();
     sent(b, 0, [1], 'm1');
     sent(b, 0, [1], 'm2');
-    moved(b[1], ['m1', 'm2'], 'Archive', ['m2']);
-    flagged(b[1], ['m1'], { flagged: true }, []);
-    flagged(b[1], ['m2'], { read: true }, []);
+    moved(b[1], ['m1'], 'Archive');
+    flagged(b[1], ['m1'], { flagged: true });
+    flagged(b[1], ['m2'], { read: true });
     expect(compare(b[1], [found('m1', 'Archive', false, true), found('m2', 'INBOX', true, false)])).toEqual([]);
-    moved(b[1], ['m1'], 'Trash', []);
-    deleted(b[1], ['m1'], []);
+    moved(b[1], ['m1'], 'Trash');
+    moved(b[1], ['m1'], 'gone');
     expect(compare(b[1], [found('m2', 'INBOX', true)])).toEqual([]);
 });
 
 test('compare names a missing marker, one in the wrong folder, in two folders, of wrong flags, unknown or not gone', () => {
     const b = boxes();
     for (const m of ['a', 'b', 'c', 'd', 'e']) sent(b, 0, [1], m);
-    moved(b[1], ['e'], 'Trash', []);
-    deleted(b[1], ['e'], []);
+    moved(b[1], ['e'], 'gone');
     const problems = compare(b[1], [
         found('b', 'Trash'),
         found('c', 'INBOX'),
@@ -77,9 +76,5 @@ test('an uncertain marker may be anywhere or gone, but never in two folders', ()
     sent(b, 0, [1], 'b');
     unsureMarks(b[1], ['a', 'b']);
     const problems = compare(b[1], [found('a', 'Drafts'), found('b', 'INBOX'), found('b', 'Trash')]);
-    expect(problems.map((p) => [p.what, p.tolerated])).toEqual([
-        ['uncertain', true],
-        ['mail markers', false],
-        ['uncertain', true],
-    ]);
+    expect(problems.map((p) => p.what)).toEqual(['uncertain', 'mail markers', 'uncertain']);
 });

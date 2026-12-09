@@ -5,8 +5,9 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { judge, reach, record, said, say } from './lib';
+import { canaryToken, isTolerated, judge, neighbours, record, said, say, settleBulk } from './lib';
 
 type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'gone';
 type Mark = { folder: Folder; read: boolean; flagged: boolean; uncertain?: boolean };
@@ -27,21 +28,13 @@ export function sent(boxes: readonly Mailbox[], from: number | null, to: readonl
     for (const i of to) boxes[i].marks[marker] = { folder: 'INBOX', read: false, flagged: false };
 }
 
-export function moved(box: Mailbox, markers: readonly string[], folder: Folder, failed: readonly string[]): void {
-    for (const marker of markers) if (!failed.includes(marker)) box.marks[marker].folder = folder;
+// `gone` is a delete for good.
+export function moved(box: Mailbox, markers: readonly string[], folder: Folder): void {
+    for (const marker of markers) box.marks[marker].folder = folder;
 }
 
-export function flagged(
-    box: Mailbox,
-    markers: readonly string[],
-    flags: { read?: boolean; flagged?: boolean },
-    failed: readonly string[],
-): void {
-    for (const marker of markers) if (!failed.includes(marker)) Object.assign(box.marks[marker], flags);
-}
-
-export function deleted(box: Mailbox, markers: readonly string[], failed: readonly string[]): void {
-    moved(box, markers, 'gone', failed);
+export function flagged(box: Mailbox, markers: readonly string[], flags: { read?: boolean; flagged?: boolean }): void {
+    for (const marker of markers) Object.assign(box.marks[marker], flags);
 }
 
 export function unsureMarks(box: Mailbox, markers: readonly string[]): void {
@@ -50,13 +43,12 @@ export function unsureMarks(box: Mailbox, markers: readonly string[]): void {
 
 export function compare(box: Mailbox, found: readonly Found[]): Problem[] {
     const problems: Problem[] = [];
-    const problem = (detail: string) =>
-        problems.push({ what: 'mail markers', detail: `u${box.user} ${detail}`, tolerated: false });
+    const problem = (detail: string) => problems.push({ what: 'mail markers', detail: `u${box.user} ${detail}` });
     for (const [marker, mark] of Object.entries(box.marks)) {
         const here = found.filter((f) => f.marker === marker);
         if (here.length > 1) problem(`${marker} in two folders: ${here.map((f) => f.folder).join(', ')}`);
         if (mark.uncertain) {
-            problems.push({ what: 'uncertain', detail: `u${box.user} mail ${marker}`, tolerated: true });
+            problems.push({ what: 'uncertain', detail: `u${box.user} mail ${marker}` });
             continue;
         }
         if (here.length > 1) continue;
@@ -78,6 +70,7 @@ export function compare(box: Mailbox, found: readonly Found[]): Problem[] {
 const WORK_FOLDERS = ['INBOX', 'Archive', 'Trash'] as const;
 const SEED_MAILS = 2;
 
+type WorkFolder = (typeof WORK_FOLDERS)[number];
 type MailState = { counter: number; boxes: Mailbox[]; canaries: CanaryToken[] };
 
 export function makeMail(run: Run): Domain {
@@ -93,41 +86,34 @@ export function makeMail(run: Run): Domain {
         const marker = `soak-u${user.i}-${++state.counter}`;
         const op = spec('send', to.length);
         const addresses = to.map((u) => u.email);
-        const answer = await reach(
-            mail(user).message.send.post({
-                mail: {
-                    subject: `[soak] ${marker}`,
-                    to: { value: addresses.map((address) => ({ address, name: '' })), text: addresses.join(', ') },
-                    text: `Soak mail ${marker} from u${user.i}.`,
-                    html: `<p>Soak mail ${marker} from u${user.i}.</p>`,
-                },
-            }),
-        );
+        const answer = await mail(user).message.send.post({
+            mail: {
+                subject: `[soak] ${marker}`,
+                to: { value: addresses.map((address) => ({ address, name: '' })), text: addresses.join(', ') },
+                text: `Soak mail ${marker} from u${user.i}.`,
+                html: `<p>Soak mail ${marker} from u${user.i}.</p>`,
+            },
+        });
         const recipients = to.map((u) => u.i);
         sent(state.boxes, user.i, recipients, marker);
-        if (judge(run, user, op, answer.status, said(answer)) !== 'ok' || answer.data === null) {
+        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) {
             for (const i of [user.i, ...recipients]) unsureMarks(state.boxes[i], [marker]);
             return;
         }
         const refused = answer.data.failedRecipients ?? [];
         if (refused.length > 0) {
-            record(run, user, op, {
-                status: answer.status,
-                cls: 'FAIL_OUTCOME',
-                detail: `failed recipients ${refused.join(', ')}`,
-            });
+            const detail = `failed recipients ${refused.join(', ')}`;
+            record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
             for (const u of to) if (refused.includes(u.email)) unsureMarks(state.boxes[u.i], [marker]);
         }
     }
 
     // The user's own messages in one folder as the list shows them, whose markers it believes there for sure.
-    async function listed(user: User, folder: (typeof WORK_FOLDERS)[number]) {
-        const answer = await reach(
-            mail(user)
-                .mailbox({ mailboxPath: folder })
-                .get({ query: { limit: 100 } }),
-        );
-        if (judge(run, user, spec('list'), answer.status, said(answer)) !== 'ok' || answer.data === null) return [];
+    async function listed(user: User, folder: WorkFolder) {
+        const answer = await mail(user)
+            .mailbox({ mailboxPath: folder })
+            .get({ query: { limit: 100 } });
+        if ((await judge(run, user, spec('list'), answer)) !== 'ok' || answer.data === null) return [];
         const box = state.boxes[user.i];
         const canaries = canaryMarkers();
         return answer.data.emails.flatMap((email) => {
@@ -139,83 +125,56 @@ export function makeMail(run: Run): Domain {
         });
     }
 
-    // A bulk on the user's own mailbox: nobody else touches it, so any refused message is a FAIL.
-    function settle(
+    // Some of the user's messages in one folder through one bulk call; the beliefs change for those it took. Nobody
+    // else touches the mailbox, so any refusal is a FAIL.
+    async function bulk(
         user: User,
-        op: OpSpec,
-        answer: { status: number; data: { failed: { id: string }[] } | null; error: unknown },
-        chosen: { id: string; marker: string }[],
-    ): string[] | null {
-        const box = state.boxes[user.i];
-        if (judge(run, user, op, answer.status, said(answer)) !== 'ok' || answer.data === null) {
-            unsureMarks(
-                box,
-                chosen.map((c) => c.marker),
-            );
-            return null;
-        }
-        const { failed } = answer.data;
-        if (failed.length === 0) return [];
-        record(
-            run,
-            user,
-            { ...op, op: `${op.op}-refused`, n: failed.length },
-            { status: answer.status, cls: 'FAIL_OUTCOME', detail: JSON.stringify(failed.slice(0, 3)) },
-        );
-        const markers = chosen.filter((c) => failed.some((f) => f.id === c.id)).map((c) => c.marker);
-        unsureMarks(box, markers);
-        return markers;
-    }
-
-    async function choose(user: User, folder: (typeof WORK_FOLDERS)[number]) {
+        name: string,
+        folder: WorkFolder,
+        call: (ids: string[]) => Promise<{ status: number; data: BulkResult | null; error: unknown }>,
+        apply: (box: Mailbox, markers: readonly string[]) => void,
+    ): Promise<void> {
         const list = await listed(user, folder);
-        return user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
+        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
+        if (chosen.length === 0) return;
+        const box = state.boxes[user.i];
+        const markersOf = (ids: readonly string[]) => chosen.filter((c) => ids.includes(c.id)).map((c) => c.marker);
+        const ids = chosen.map((c) => c.id);
+        const unsure = (some: readonly string[]) => unsureMarks(box, markersOf(some));
+        const refused = await settleBulk(run, user, spec(name, ids.length), await call(ids), ids, unsure, () => true);
+        if (refused) apply(box, markersOf(ids.filter((id) => !refused.includes(id))));
     }
 
-    async function move(user: User): Promise<void> {
+    function move(user: User): Promise<void> {
         const from = user.tools.pick(WORK_FOLDERS);
-        const chosen = await choose(user, from);
-        if (chosen.length === 0) return;
         const to = user.tools.pick(WORK_FOLDERS.filter((f) => f !== from));
-        const op = spec('move', chosen.length);
-        const ids = chosen.map((c) => c.id);
-        const failed = settle(user, op, await reach(mail(user).message.move.put({ ids, mailbox: to })), chosen);
-        if (failed)
-            moved(
-                state.boxes[user.i],
-                chosen.map((c) => c.marker),
-                to,
-                failed,
-            );
+        return bulk(
+            user,
+            'move',
+            from,
+            (ids) => mail(user).message.move.put({ ids, mailbox: to }),
+            (box, markers) => moved(box, markers, to),
+        );
     }
 
-    async function setFlags(user: User, flags: { read?: boolean; flagged?: boolean }, name: string): Promise<void> {
-        const chosen = await choose(user, user.tools.pick(WORK_FOLDERS));
-        if (chosen.length === 0) return;
-        const op = spec(name, chosen.length);
-        const ids = chosen.map((c) => c.id);
-        const failed = settle(user, op, await reach(mail(user).message.flags.put({ ids, ...flags })), chosen);
-        if (failed)
-            flagged(
-                state.boxes[user.i],
-                chosen.map((c) => c.marker),
-                flags,
-                failed,
-            );
+    function setFlags(user: User, name: string, flags: { read?: boolean; flagged?: boolean }): Promise<void> {
+        return bulk(
+            user,
+            name,
+            user.tools.pick(WORK_FOLDERS),
+            (ids) => mail(user).message.flags.put({ ids, ...flags }),
+            (box, markers) => flagged(box, markers, flags),
+        );
     }
 
-    async function deleteForever(user: User): Promise<void> {
-        const chosen = await choose(user, 'Trash');
-        if (chosen.length === 0) return move(user);
-        const op = spec('delete for good', chosen.length);
-        const ids = chosen.map((c) => c.id);
-        const failed = settle(user, op, await reach(mail(user).message.delete.post({ ids })), chosen);
-        if (failed)
-            deleted(
-                state.boxes[user.i],
-                chosen.map((c) => c.marker),
-                failed,
-            );
+    function deleteForever(user: User): Promise<void> {
+        return bulk(
+            user,
+            'delete for good',
+            'Trash',
+            (ids) => mail(user).message.delete.post({ ids }),
+            (box, markers) => moved(box, markers, 'gone'),
+        );
     }
 
     // Every message of every mailbox, page by page, with what doesn't add up between the pages and the counts.
@@ -223,11 +182,10 @@ export function makeMail(run: Run): Domain {
         user: User,
     ): Promise<{ found: Found[]; inbox: { id: string; marker: string }[]; problems: Problem[] }> {
         const problems: Problem[] = [];
-        const problem = (detail: string) =>
-            problems.push({ what: 'mail pages', detail: `u${user.i} ${detail}`, tolerated: false });
-        const boxes = await reach(mail(user).mailboxes.get());
+        const problem = (detail: string) => problems.push({ what: 'mail pages', detail: `u${user.i} ${detail}` });
+        const boxes = await mail(user).mailboxes.get();
         if (boxes.data === null) {
-            problem(`mailboxes → ${boxes.status} ${said(boxes)}`);
+            problem(`mailboxes → ${boxes.status} ${await said(boxes)}`);
             return { found: [], inbox: [], problems };
         }
         const found: Found[] = [];
@@ -240,9 +198,9 @@ export function makeMail(run: Run): Domain {
                     limit: 500,
                     ...cursor,
                 };
-                const page = await reach(mail(user).mailbox({ mailboxPath: box.path }).get({ query }));
+                const page = await mail(user).mailbox({ mailboxPath: box.path }).get({ query });
                 if (page.data === null) {
-                    problem(`${box.path} page → ${page.status} ${said(page)}`);
+                    problem(`${box.path} page → ${page.status} ${await said(page)}`);
                     break;
                 }
                 emails.push(...page.data.emails);
@@ -269,38 +227,34 @@ export function makeMail(run: Run): Domain {
         for (;;) {
             const read = await readAll(user);
             const all = [...read.problems, ...compare(state.boxes[user.i], read.found)];
-            if (all.every((p) => p.tolerated) || Date.now() > deadline) return { ...read, all };
+            if (all.every(isTolerated) || Date.now() > deadline) return { ...read, all };
             await Bun.sleep(5000);
         }
     }
 
     async function seed(): Promise<void> {
         for (const user of run.users) {
-            const neighbours = new Set([
-                (user.i + 1) % run.users.length,
-                (user.i + run.users.length - 1) % run.users.length,
-            ]);
-            neighbours.delete(user.i);
-            for (const j of neighbours) for (let k = 0; k < SEED_MAILS; k++) await send(user, [run.users[j]]);
+            for (const j of neighbours(user.i, run.users.length)) {
+                for (let k = 0; k < SEED_MAILS; k++) await send(user, [run.users[j]]);
+            }
         }
         for (const user of run.users) {
-            const token = `cnry${Array.from(user.tools.bytes(8), (b) => b.toString(16).padStart(2, '0')).join('')}`;
-            const answer = await reach(
-                run.admin.api.mail({ ownerId: run.admin.id }).message.send.post({
-                    mail: {
-                        subject: `[canary] ${token}`,
-                        to: { value: [{ address: user.email, name: '' }], text: user.email },
-                        text: `The soak's canary ${token} for u${user.i}. No one but its owner may read it.`,
-                    },
-                }),
-            );
-            if (answer.data === null) throw new Error(`canary mail to u${user.i}: ${answer.status} ${said(answer)}`);
+            const token = canaryToken(user);
+            const answer = await run.admin.api.mail({ ownerId: run.admin.id }).message.send.post({
+                mail: {
+                    subject: `[canary] ${token}`,
+                    to: { value: [{ address: user.email, name: '' }], text: user.email },
+                    text: `The soak's canary ${token} for u${user.i}. No one but its owner may read it.`,
+                },
+            });
+            if (answer.data === null)
+                throw new Error(`canary mail to u${user.i}: ${answer.status} ${await said(answer)}`);
             sent(state.boxes, null, [user.i], token);
             state.canaries.push({ token, owner: user.i, searchable: true, paths: [] });
         }
         for (const user of run.users) {
             const { inbox, all } = await settled(user);
-            if (all.some((p) => !p.tolerated))
+            if (!all.every(isTolerated))
                 throw new Error(`u${user.i}'s seed mail did not settle: ${JSON.stringify(all.slice(0, 3))}`);
             const canary = state.canaries.find((c) => c.owner === user.i);
             const message = inbox.find((m) => m.marker === canary?.token);
@@ -321,26 +275,22 @@ export function makeMail(run: Run): Domain {
         return problems;
     }
 
+    const others = (user: User) => run.users.filter((u) => u.i !== user.i);
     return {
         name: 'mail',
+        weight: 25,
         seed,
-        ops: {
-            send: {
+        ops: [
+            {
+                name: 'send',
                 weight: 30,
-                run: (user) =>
-                    send(
-                        user,
-                        user.tools.sample(
-                            run.users.filter((u) => u.i !== user.i),
-                            user.tools.rand() < 0.7 ? 1 : 2,
-                        ),
-                    ),
+                run: (user) => send(user, user.tools.sample(others(user), user.tools.rand() < 0.7 ? 1 : 2)),
             },
-            move: { weight: 20, run: move },
-            flag: { weight: 15, run: (user) => setFlags(user, { flagged: user.tools.rand() < 0.5 }, 'flag') },
-            read: { weight: 15, run: (user) => setFlags(user, { read: user.tools.rand() < 0.6 }, 'read') },
-            deleteForever: { weight: 10, run: deleteForever },
-        },
+            { name: 'move', weight: 20, run: move },
+            { name: 'flag', weight: 15, run: (user) => setFlags(user, 'flag', { flagged: user.tools.rand() < 0.5 }) },
+            { name: 'read', weight: 15, run: (user) => setFlags(user, 'read', { read: user.tools.rand() < 0.6 }) },
+            { name: 'deleteForever', weight: 10, run: deleteForever },
+        ],
         canaryTokens: () => state.canaries,
         final,
         save,

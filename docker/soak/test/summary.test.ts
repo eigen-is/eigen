@@ -61,9 +61,9 @@ test('a final-check problem and a leak fail the run by name', () => {
     const logs = clean();
     logs.final = {
         problems: [
-            { what: 'drive rows vs bytes', detail: 'u0', tolerated: false },
-            { what: 'drive rows vs bytes', detail: 'u1', tolerated: false },
-            { what: 'LEAK', detail: 'outsider read a canary', tolerated: false },
+            { what: 'drive rows vs bytes', detail: 'u0' },
+            { what: 'drive rows vs bytes', detail: 'u1' },
+            { what: 'LEAK', detail: 'outsider read a canary' },
         ],
     };
     expect(verdict(logs).reasons).toEqual(['final check: 2 drive rows vs bytes', 'final check: 1 LEAK']);
@@ -92,14 +92,13 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502));
     logs.final = {
         problems: [
-            { what: 'uncertain', detail: 'u0 file', tolerated: true },
-            { what: 'uncertain', detail: 'u1 file', tolerated: true },
-            { what: 'RELAY_LOST', detail: 'an invitation', tolerated: true },
+            { what: 'uncertain', detail: 'u0 file' },
+            { what: 'uncertain', detail: 'u1 file' },
         ],
     };
     const v = verdict(logs);
     expect(v.pass).toBe(true);
-    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2, RELAY_LOST: 1 });
+    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2 });
 });
 
 test('the largest /health gap is reported outside restart and kill windows, never a FAIL', () => {

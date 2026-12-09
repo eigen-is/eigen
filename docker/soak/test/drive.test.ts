@@ -222,7 +222,6 @@ test('a trash takes the subtree along, a restore brings it back where it came fr
     expect(state(a, 'A')).toBe('trashed M from R');
     expect(state(a, 'f1')).toBe('trashed A');
     expect(state(a, 'f3')).toBe('trashed B');
-    expect(a.items.A.seq).toBeGreaterThan(0);
     restore(a, ['A'], []);
     expect(state(a, 'A')).toBe('live R');
     expect(a.items.A.free).toBe(true);

@@ -9,15 +9,14 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { chaos, pendingUploads, waitHealthy } from './chaos';
 import { makeDrive } from './drive';
-import type { Client, Domain, Problem, Run, User } from './lib';
-import { ipOf, knob, makeClient, readKnobs, readStack, record, rng, say, sh, signIn, tools } from './lib';
+import type { Client, Domain, Problem, Run, Stack, User } from './lib';
+import { hex, ipOf, knob, makeClient, readKnobs, readStack, record, rng, say, sh, signIn, tools } from './lib';
 import { makeMail } from './mail';
 import type { Preflight } from './summary';
 import { report } from './summary';
 import { sweep } from './sweep';
 
 const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail];
-const DOMAIN_WEIGHTS: Record<string, number> = { drive: 45, mail: 25, calendar: 10, documents: 15, chat: 5 };
 const BURST = 1001;
 const SAVE_EVERY_MS = 30_000;
 
@@ -28,12 +27,11 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     const stack = readStack(join(dir, 'stack.env'));
     const knobs = readKnobs();
     if (knobs.users < 2 || knobs.users > 246) throw new Error(`USERS=${knobs.users}: between 2 and 246`);
-    const owners = new Set<string>();
-    const spec = (name: string, ip: string) => ({ dir, stack, owners, name, ip, ratePerMin: knobs.userRate });
+    const spec = (name: string, ip: string) => ({ dir, stack, name, ip, ratePerMin: knobs.userRate });
     const admin = await signIn(spec('admin', ipOf('admin')), stack.adminEmail, stack.adminPassword);
 
     if (!finalOnly) {
-        const preflight = await preflightBurst(dir, stack, owners, admin);
+        const preflight = await preflightBurst(dir, stack, admin);
         writeFileSync(join(dir, 'preflight.json'), JSON.stringify(preflight));
         if (!preflight.burst429 || preflight.userStatus !== 200) {
             say('preflight failed: the per-IP limit does not see X-Real-IP; is this a static install?');
@@ -62,8 +60,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
         accounts.outsider.email,
         accounts.outsider.password,
     );
-    for (const client of [admin, outsider, ...users]) owners.add(client.id);
-    const run: Run = { dir, stack, knobs, admin, outsider, users, owners, windows: [] };
+    const run: Run = { dir, stack, knobs, admin, outsider, users, windows: [] };
     const domains = DOMAINS.map((make) => make(run));
 
     if (!finalOnly) {
@@ -77,13 +74,8 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
 }
 
 // 1,001 cheap requests from one address must draw a 429, and a user's next request from its own address must not.
-async function preflightBurst(
-    dir: string,
-    stack: Run['stack'],
-    owners: ReadonlySet<string>,
-    admin: Client,
-): Promise<Preflight> {
-    const burst = makeClient({ dir, stack, owners, name: 'burst', ip: ipOf('burst'), ratePerMin: 10 * BURST });
+async function preflightBurst(dir: string, stack: Stack, admin: Client): Promise<Preflight> {
+    const burst = makeClient({ dir, stack, name: 'burst', ip: ipOf('burst'), ratePerMin: 10 * BURST });
     let burst429 = false;
     for (let sent = 0; sent < BURST; sent += 50) {
         const answers = await Promise.all(
@@ -101,9 +93,7 @@ function readAccounts(dir: string): Accounts {
 }
 
 async function createAccounts(dir: string, runName: string, n: number, admin: Client): Promise<Accounts> {
-    const secret = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join(
-        '',
-    );
+    const secret = hex(crypto.getRandomValues(new Uint8Array(12)));
     const make = async (name: string, email: string): Promise<Account> => {
         const password = `soak-${runName}-${name}-${secret}`;
         const answer = await admin.api.settings.users.post({ name: `Soak ${name}`, email, password, role: 'member' });
@@ -121,12 +111,11 @@ async function createAccounts(dir: string, runName: string, n: number, admin: Cl
 // Each user's loop picks a domain by its W_<NAME> weight, then one of its ops by the op's weight, until the deadline.
 async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     const deadline = Date.now() + run.knobs.durationMin * 60_000;
-    const weights = Object.fromEntries(
-        domains.map((domain) => [
-            domain.name,
-            knob(`W_${domain.name.toUpperCase()}`, DOMAIN_WEIGHTS[domain.name] ?? 10),
-        ]),
-    );
+    const weighted = domains.map((domain) => ({
+        domain,
+        weight: knob(`W_${domain.name.toUpperCase()}`, domain.weight),
+    }));
+    if (weighted.every((w) => w.weight === 0)) throw new Error('every W_<NAME> is 0, so no user has work');
     const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: { dir: run.dir, stack: run.stack } });
     const chaosDone = chaos(run, deadline);
     const saver = setInterval(() => {
@@ -136,16 +125,13 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     await Promise.all(
         run.users.map(async (user) => {
             while (Date.now() < deadline) {
-                const domain = domains.find((d) => d.name === user.tools.weighted(weights));
-                if (!domain) throw new Error('no domain has a weight above zero');
-                const name = user.tools.weighted(
-                    Object.fromEntries(Object.entries(domain.ops).map(([op, o]) => [op, o.weight])),
-                );
+                const { domain } = user.tools.weighted(weighted);
+                const op = user.tools.weighted(domain.ops);
                 try {
-                    await domain.ops[name].run(user);
+                    await op.run(user);
                 } catch (error) {
                     const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
-                    const crash = { domain: domain.name, op: `${name} crash`, from: Date.now() };
+                    const crash = { domain: domain.name, op: `${op.name} crash`, from: Date.now() };
                     record(run, user, crash, { status: 0, cls: 'FAIL_OUTCOME', detail: detail.slice(0, 500) });
                 }
                 await Bun.sleep(Math.floor(user.tools.rand() * run.knobs.thinkMs * 2));
@@ -163,16 +149,16 @@ async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
     const restarted = await sh(['docker', 'restart', '-t', '90', run.stack.api]);
-    if (restarted.code !== 0) problems.push({ what: 'final restart', detail: restarted.out, tolerated: false });
+    if (restarted.code !== 0) problems.push({ what: 'final restart', detail: restarted.out });
     if (!(await waitHealthy(run.stack)))
-        problems.push({ what: 'final restart', detail: 'no /health 200 in 10 minutes', tolerated: false });
+        problems.push({ what: 'final restart', detail: 'no /health 200 in 10 minutes' });
     const drainDeadline = Date.now() + run.knobs.finalDrainS * 1000;
     for (;;) {
         const pending = await pendingUploads(run.stack, Date.now());
         if (pending.every((mount) => mount.pending === 0)) break;
         if (Date.now() > drainDeadline) {
             const left = pending.filter((mount) => mount.pending > 0).map((mount) => `${mount.label} ${mount.pending}`);
-            problems.push({ what: 'pending uploads left', detail: left.join(', '), tolerated: false });
+            problems.push({ what: 'pending uploads left', detail: left.join(', ') });
             break;
         }
         await Bun.sleep(5000);
@@ -185,7 +171,6 @@ async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean
             problems.push({
                 what: `${domain.name} final crash`,
                 detail: String(error).slice(0, 500),
-                tolerated: false,
             });
         }
     }
@@ -230,9 +215,7 @@ if (import.meta.main) {
     } catch (error) {
         say('the soak crashed:', error);
         if (!existsSync(join(dir, 'final-check.json'))) {
-            const problems: Problem[] = [
-                { what: 'harness crash', detail: String(error).slice(0, 500), tolerated: false },
-            ];
+            const problems: Problem[] = [{ what: 'harness crash', detail: String(error).slice(0, 500) }];
             writeFileSync(join(dir, 'final-check.json'), JSON.stringify({ problems }, null, 1));
         }
         report(dir);
