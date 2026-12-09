@@ -61,7 +61,7 @@ export type DocAt = { ownerId: string; mountId: string; pathId: string };
 // `sent` is a change sent without waiting; `closed` and `timeout` leave it uncertain.
 export type Outcome = 'acked' | 'sent' | 'closed' | 'timeout';
 
-export type Tab = {
+type Tab = {
     doc: Y.Doc;
     write: (change: (doc: Y.Doc) => void, wait: boolean) => Promise<Outcome>;
     close: () => void;

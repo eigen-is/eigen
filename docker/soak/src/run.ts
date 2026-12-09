@@ -1,8 +1,8 @@
-// The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address has its own
-// rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each domain's seed,
-// a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the deadline, then
-// the final restart, each domain's final check, the sweep and the summary. `final` repeats only the final part on a
-// kept stack.
+// The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address
+// has its own rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each
+// domain's seed, a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the
+// deadline, then the final restart, each domain's final check, the sweep and the summary. `final` repeats only the
+// final part on a kept stack.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

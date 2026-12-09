@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated, knob, lines } from './lib';
+import { FAIL_CLASSES, isTolerated, lines, readKnobs } from './lib';
 
 // One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
 // Docker's restart policy made since the last manual start or restart.
@@ -57,9 +57,9 @@ export type RunLogs = {
     warmupShare: number;
 };
 
-export type Gap = { samples: number; max: number; p50: number; p99: number; errors: number };
+type Gap = { samples: number; max: number; p50: number; p99: number; errors: number };
 
-export type Trend = {
+type Trend = {
     start: number;
     end: number;
     peak: number;
@@ -70,9 +70,9 @@ export type Trend = {
     rising: boolean;
 };
 
-export type SeriesTrend = { name: string; bytes: boolean; trend: Trend };
+type SeriesTrend = { name: string; bytes: boolean; trend: Trend };
 
-export type Verdict = {
+type Verdict = {
     pass: boolean;
     reasons: string[];
     tolerated: Record<string, number>;
@@ -81,11 +81,11 @@ export type Verdict = {
 };
 
 // The bars the 2-hour, 20-user baseline run checks.
-export const GROWTH_BAR = 1.5;
-export const WAL_BAR_BYTES = 64 * 2 ** 20;
+const GROWTH_BAR = 1.5;
+const WAL_BAR_BYTES = 64 * 2 ** 20;
 // The work each domain the users pick must show: ops answered ok, and at most this share answered as chaos.
 export const MIN_ACKED_OPS = 20;
-export const MAX_TOLERATED_SHARE = 0.5;
+const MAX_TOLERATED_SHARE = 0.5;
 
 const sizeOf = (row: HealthRow, suffix: string): number | undefined =>
     row.files &&
@@ -253,7 +253,7 @@ export function report(dir: string): Verdict {
         final: json<{ problems: Problem[] }>(join(dir, 'final-check.json')),
         interrupted: existsSync(join(dir, 'interrupted')),
         health: lines<HealthRow>(join(dir, 'health.jsonl')),
-        warmupShare: knob('WARMUP_SHARE', 0.2),
+        warmupShare: readKnobs().warmupShare,
     };
     const v = verdict(logs);
     const out: string[] = [v.pass ? 'PASS' : `FAIL: ${v.reasons.join('; ')}`, ''];

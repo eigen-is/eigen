@@ -13,7 +13,7 @@ import { uploadFiles } from './drive';
 import type { Domain, OpSpec, Problem, Run, User } from './lib';
 import { inChaos, ownRoot, persisted, poll, record, say, sha256 } from './lib';
 
-export const HEAVY_FILES_USER = 0;
+const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;
 
 // A level stops branching once it holds this many folders, so the depth knob alone never makes the tree explode.
@@ -23,7 +23,7 @@ const PARALLEL_UPLOADS = 4;
 const POLL_MS = 5000;
 
 // `parent` indexes the plan, and a parent always comes before its children; -1 is the user's drive root.
-export type PlannedFolder = { name: string; parent: number; files: number };
+type PlannedFolder = { name: string; parent: number; files: number };
 
 // A tree `depth` levels below its root folder, two children to a folder until a level is wide enough, with the
 // files spread evenly over every folder.

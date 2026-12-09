@@ -296,9 +296,9 @@ export function makeMail(run: Run): Domain {
             const { inbox, all } = await settled(user);
             if (!all.every(isTolerated))
                 throw new Error(`u${user.i}'s seed mail did not settle: ${JSON.stringify(all.slice(0, 3))}`);
-            const canary = state.canaries.find((c) => c.owner === user.i);
-            const message = inbox.find((m) => m.marker === canary?.token);
-            if (!canary || !message) throw new Error(`u${user.i} has no canary mail`);
+            const canary = state.canaries[user.i];
+            const message = inbox.find((m) => m.marker === canary.token);
+            if (!message) throw new Error(`u${user.i} has no canary mail`);
             canary.paths = [`/mail/${user.id}/message/${message.id}`];
         }
         say(`mail seeded: ${state.counter} sends, ${state.canaries.length} canaries`);

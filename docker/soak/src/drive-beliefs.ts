@@ -4,7 +4,7 @@
 
 type ItemState = 'live' | 'trashed' | 'gone';
 
-export type Item = {
+type Item = {
     id: string;
     type: 'file' | 'folder';
     name: string;
@@ -76,7 +76,7 @@ function takenAlong(area: Area, id: string): string[] {
 export function trash(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
         const item = area.items[id];
-        if (failed.includes(id) || item.state !== 'live') continue;
+        if (failed.includes(id)) continue;
         for (const under of below(area, id).slice(1)) {
             if (area.items[under].state === 'live') area.items[under].state = 'trashed';
         }
@@ -107,7 +107,7 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
 
 export function purge(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
-        if (failed.includes(id) || area.items[id].state !== 'trashed') continue;
+        if (failed.includes(id)) continue;
         for (const gone of takenAlong(area, id)) area.items[gone].state = 'gone';
     }
     for (const item of Object.values(area.items)) if (item.mayHaveMoved) item.mayBeGone = true;

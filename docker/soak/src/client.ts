@@ -92,7 +92,7 @@ export type Client = Caller & { id: string; email: string; password: string };
 const TIMEOUT_MS = 5 * 60_000;
 const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
 
-export type ClientSpec = {
+type ClientSpec = {
     dir: string;
     stack: Stack;
     name: string;

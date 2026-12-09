@@ -12,14 +12,14 @@ import type { BunFile, S3File } from 'bun';
 import type { S3Config } from './client';
 
 // A mount with `s3` keeps its bytes on S3, one without on the local disk.
-export type CheckMount = { label: string; dir: string; s3?: S3Config; believed: { id: string; sha: string }[] };
+type CheckMount = { label: string; dir: string; s3?: S3Config; believed: { id: string; sha: string }[] };
 
 // `mounts` is a glob of every mount's folder under `root`.
 export type CheckInput =
     | { mode: 'rows'; mounts: CheckMount[] }
     | { mode: 'pending'; root: string; mounts: string; since: number };
 
-export type Finding = { id: string; name?: string; key?: string; row?: string | number; found?: string | number };
+type Finding = { id: string; name?: string; key?: string; row?: string | number; found?: string | number };
 export type MountReport = { label: string; problems: { kind: string; n: number; examples: Finding[] }[] };
 export type PendingReport = { label: string; pending: number; older: number };
 

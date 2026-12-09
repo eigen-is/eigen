@@ -55,7 +55,7 @@ export const DOCUMENT_TYPES: readonly DriveCollabType[] = [
     DRIVE_TYPE_STICKIES,
 ];
 
-export type DocMark = { by: number; acked: boolean };
+type DocMark = { by: number; acked: boolean };
 
 export type DocBelief = {
     key: string;
@@ -81,7 +81,7 @@ const STATE_RETRY_MS = 5000;
 const FOLD_WAIT_MS = 5 * 60_000;
 const SEARCH_SAMPLE = 3;
 
-let docSchema: ReturnType<typeof getSchema> | undefined;
+const DOC_SCHEMA = getSchema(getDocExtensions());
 
 export function markersIn(text: string): Set<string> {
     return new Set(text.match(MARKER));
@@ -104,13 +104,11 @@ export function writeMarker(b: Pick<DocBelief, 'type' | 'frameId'>, doc: Y.Doc, 
             return;
         }
         case DRIVE_TYPE_DOC: {
-            docSchema ??= getSchema(getDocExtensions());
-            const schema = docSchema;
             const fragment = doc.getXmlFragment('default');
             const body: JSONContent = yXmlFragmentToProsemirrorJSON(fragment);
             const paragraph = { type: 'paragraph', content: [{ type: 'text', text: marker }] };
             const json = { ...body, content: [...(body.content ?? []), paragraph] };
-            doc.transact(() => prosemirrorJSONToYXmlFragment(schema, json, fragment));
+            doc.transact(() => prosemirrorJSONToYXmlFragment(DOC_SCHEMA, json, fragment));
             return;
         }
         case DRIVE_TYPE_STICKIES:

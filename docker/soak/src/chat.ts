@@ -7,8 +7,8 @@ import { must, said } from './client';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
 import { canaryToken, judge, persisted, say, teamDrive, UNCERTAIN } from './lib';
 
-export type Post = { by: number; acked: boolean };
-export type Room = { ownerId: string; mountId: string; chatId: string; posts: Record<string, Post> };
+type Post = { by: number; acked: boolean };
+type Room = { ownerId: string; mountId: string; chatId: string; posts: Record<string, Post> };
 
 const MARKER = /\bcm\d+x\d+\b/;
 const PAGE = 200;

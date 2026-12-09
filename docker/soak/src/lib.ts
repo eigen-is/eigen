@@ -18,7 +18,7 @@ export function knob(name: string, fallback: number): number {
     return value;
 }
 
-export type Knobs = ReturnType<typeof readKnobs>;
+type Knobs = ReturnType<typeof readKnobs>;
 
 export type User = Client & { i: number; tools: Tools };
 
@@ -44,6 +44,7 @@ export function readKnobs() {
         heavyBig: knob('HEAVY_BIG', 3),
         heavyBigMB: knob('HEAVY_BIG_MB', 500),
         heavyMails: knob('HEAVY_MAILS', 100_000),
+        warmupShare: knob('WARMUP_SHARE', 0.2),
     };
 }
 
@@ -54,7 +55,7 @@ export type Window = { kind: WindowKind; start: number; back: number; end: numbe
 
 export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const;
 // `chaos` is an answer a chaos window allows; the op's targets may then be in either state.
-export type OpClass = 'ok' | 'chaos' | (typeof FAIL_CLASSES)[number];
+type OpClass = 'ok' | 'chaos' | (typeof FAIL_CLASSES)[number];
 
 type OpSpan = { from: number; to: number; s3: boolean };
 
@@ -89,7 +90,7 @@ export function rng(seed: number): () => number {
     };
 }
 
-export type Tools = ReturnType<typeof tools>;
+type Tools = ReturnType<typeof tools>;
 
 export function tools(rand: () => number) {
     const int = (lo: number, hi: number): number => lo + Math.floor(rand() * (hi - lo + 1));
@@ -222,7 +223,6 @@ const TOLERATED = new Set([UNCERTAIN, RELAY_LOST, DOVECOT_TWO_FOLDERS]);
 
 export const isTolerated = (problem: Problem): boolean => TOLERATED.has(problem.what);
 
-// Every path must answer its owner with the token.
 export type CanaryToken = {
     token: string;
     owner: number;
@@ -262,7 +262,7 @@ export async function share(owner: Client, pathId: string, to: Client): Promise<
 // The name of the team's S3 drive the Drive seed adds, which every domain finds among the user's teams.
 export const TEAM_MOUNT = 'Soak S3';
 
-export type TeamDrive = { teamId: string; ownerId: string; mountId: string; rootId: string };
+type TeamDrive = { teamId: string; ownerId: string; mountId: string; rootId: string };
 
 export async function teamDrive(user: Client): Promise<TeamDrive> {
     const teams = await user.api.home({ ownerId: user.id })['my-teams'].get();
