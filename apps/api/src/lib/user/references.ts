@@ -10,7 +10,7 @@ import type { Person } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
-import { getTeam, getTeamExists, getTeamMembers } from '../team/team';
+import { getTeam, getTeamExists, getTeamMembers, getTeamMembershipsOf } from '../team/team';
 import { isGuest } from './guest';
 import type { User } from './user';
 import {
@@ -54,6 +54,30 @@ export async function resolveReferences(refs: readonly Reference[]): Promise<Map
         }),
     );
     return new Map(resolved);
+}
+
+// Which of the given accounts stand behind any of the references now, as resolveReferences counts them. It reads the
+// teams of the given accounts, never a team's members, so a team as big as the org costs what the given accounts cost.
+export async function accountsAmong(refs: readonly Reference[], accountIds: readonly string[]): Promise<Set<string>> {
+    const among = new Set(accountIds);
+    const wanted = new Set<string>(refs);
+    const teamIds = new Set<string>();
+    const people: Reference[] = [];
+    for (const ref of new Set(refs)) {
+        const kind = referenceKind(ref);
+        if (kind === 'team') teamIds.add(parseOwnerId(ref).id);
+        else if (kind === 'email' || (kind === 'person' && among.has(ref))) people.push(ref);
+    }
+    const [accounts, memberships] = await Promise.all([
+        people.length > 0 ? getUsersByIdOrEmail(people) : [],
+        teamIds.size > 0 ? getTeamMembershipsOf(accountIds) : [],
+    ]);
+    const found = new Set(memberships.filter((row) => teamIds.has(row.teamId)).map((row) => row.userId));
+    for (const account of accounts) {
+        const named = isGuest(account) ? wanted.has(account.email) : wanted.has(account.id);
+        if (named && among.has(account.id)) found.add(account.id);
+    }
+    return found;
 }
 
 // Where mail to a stored reference goes, given the accounts behind it: a member at today's address and an outside

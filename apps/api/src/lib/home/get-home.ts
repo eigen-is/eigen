@@ -1,7 +1,8 @@
 // getHome is the way in to every owner's data. It builds the owner's Home on first use, keeps it in a cache, and hands
 // every later caller that same Home until it closes. Every request passes through here, so this is where a Home hears
 // of its requests. It keeps a home shut while a restore replaces its folder or a deletion removes it, and every home
-// while the shutdown runs. It also walks the loaded homes, to hand them a server-wide event such as a restart notice.
+// while the shutdown runs. It also walks the loaded homes, such as to hand them a restart notice or to tell which of an
+// event's readers have a home that can hear it.
 
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
@@ -34,6 +35,11 @@ let shuttingDown = false;
 // Whether the cache holds a home for the owner, built or still being built. Never opens one.
 export function atHome(ownerId: string): boolean {
     return homeFactories.has(ownerId);
+}
+
+// Every owner the cache holds a home for, built or still being built. Only these can have an open tab to tell.
+export function loadedOwnerIds(): string[] {
+    return [...homeFactories.keys()];
 }
 
 // The home if it is loaded and not closing. Never opens one.

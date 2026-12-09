@@ -92,8 +92,14 @@ import { listRecent, touchRecent } from './recent';
 import type { SharedDb } from './shared';
 import { getSharedDatabase } from './shared';
 import { listSharedOwnerIds, listSharedWithMe, receiveSharedPathChange } from './shared-with-me';
-import { checkAccessForEmails, emailCollaborators, inviteToChat, membersFromCrumbs } from './sharing';
-import { broadcastFileHistoryUpdated, broadcastToOwnerAndMembers, buildDriveEvent } from './sse-events';
+import {
+    checkAccessForEmails,
+    emailCollaborators,
+    inviteToChat,
+    membersFromCrumbs,
+    readersFromCrumbs,
+} from './sharing';
+import { broadcastFileHistoryUpdated, broadcastToOwnerAndMembers, buildDriveEvent, loadedReaders } from './sse-events';
 import { streamFilesToTemp } from './streaming';
 import { sweepCopy, sweepDocument } from './sweep';
 import { deleteFailedCopy, deleteForGood, deletePath, permanentlyDelete, restorePath } from './trash';
@@ -992,21 +998,23 @@ export class Drive {
         return membersFromCrumbs(this.owner, crumbs);
     }
 
-    public async membersToTell(mountId: string, pathId: string): Promise<EffectiveMember[]> {
+    public async membersToTell(mountId: string, pathId: string): Promise<string[]> {
         const mount = this.getMount(mountId);
         return this.membersToTellOf(mount, await mount.getBreadcrumb(pathId));
     }
 
-    // A folder's change also reaches the sharees of the paths shared below it, as their Shared with me shows those
-    // where they live. An unshared path in a user's home has only its owner, so it costs no account lookup.
-    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
+    // The ids of the members besides the owner whose open tabs hear of a change to the last crumb, read once per change
+    // for its drive event and its history event. A folder's change also reaches the sharees of the paths shared below
+    // it, as their Shared with me shows those where they live. An unshared path in a user's home has only its owner, so
+    // it costs no account lookup.
+    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<string[]> {
         const path = crumbs.at(-1);
         const sharedBelow = path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         const reached = [...crumbs, ...sharedBelow.filter((below) => !below.trashedAt)];
         const shared =
             parseOwnerId(this.owner.id).type === 'team' ||
             (!isTrashedChain(crumbs) && reached.some((crumb) => crumb.acl?.length));
-        return shared ? membersFromCrumbs(this.owner, reached) : [];
+        return shared ? loadedReaders(this.owner.id, readersFromCrumbs(this.owner, reached)) : [];
     }
 
     public async checkAccessForEmails(
@@ -1230,7 +1238,7 @@ export class Drive {
             notified?: ReadonlySet<Reference>;
             dedupeWindowMs?: number;
             burst?: boolean;
-            members?: Promise<EffectiveMember[]>;
+            members?: Promise<readonly string[]>;
         },
     ): Promise<void> {
         const mount = this.getMount(mountId);
@@ -1264,7 +1272,7 @@ export class Drive {
     private broadcastHistoryUpdated(
         mountId: string,
         path: DrivePath,
-        members = this.membersToTell(mountId, path.id),
+        members: Promise<readonly string[]> = this.membersToTell(mountId, path.id),
     ): void {
         broadcastFileHistoryUpdated(this.owner.id, path, members).catch(() => {});
     }
@@ -1358,7 +1366,7 @@ export class Drive {
     public emit(
         type: SSEventDrive['type'],
         path: DrivePath,
-        options: { oldParentId?: string | null; members?: EffectiveMember[] | Promise<EffectiveMember[]> } = {},
+        options: { oldParentId?: string | null; members?: readonly string[] | Promise<readonly string[]> } = {},
     ): void {
         broadcastToOwnerAndMembers(
             this.owner.id,

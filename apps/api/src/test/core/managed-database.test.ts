@@ -1,4 +1,4 @@
-import { Database as BunDatabase } from 'bun:sqlite';
+import { Database as BunDatabase, Statement } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { CONTACTS_DB_CONFIG } from '../../lib/contacts/db-config';
 import type { DatabaseConfig } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
+import { STATEMENTS_PER_CONNECTION } from '../../lib/core/managed-database';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
 import { mountDbConfig } from '../../lib/mount/db-config';
@@ -385,8 +386,8 @@ describe('ManagedDatabase close teardown', () => {
     });
 });
 
-describe('ManagedDatabase statement finalization', () => {
-    test('drizzle statements are finalized as they run, so the close is strict', async () => {
+describe('ManagedDatabase statement cache', () => {
+    test('every drizzle execution path leaves the close strict', async () => {
         // Every execution path drizzle has (run/all/get/values, transactions, savepoints, relational
         // queries) must leave nothing behind, or the close falls back to a lazy one and warns.
         const managed = new ManagedDatabase(makeConfig(1000), nextDbPath());
@@ -407,6 +408,58 @@ describe('ManagedDatabase statement finalization', () => {
         await managed.close({ skipFinalSnapshot: true });
         expect(warn).not.toHaveBeenCalled();
         warn.mockRestore();
+    });
+
+    test('prepares a SQL once, and finalizes the least recent past the bound and the rest at close', async () => {
+        const managed = new ManagedDatabase(makeConfig(1000), nextDbPath());
+        await managed.open(0);
+        const db = managed.db;
+        const prepare = spyOn(BunDatabase.prototype, 'prepare');
+        const finalize = spyOn(Statement.prototype, 'finalize');
+        try {
+            const select = (n: number) => db.all(sql.raw(`SELECT ${n} AS n`));
+            expect(select(0)).toEqual([{ n: 0 }]);
+            expect(select(0)).toEqual([{ n: 0 }]);
+            expect(prepare).toHaveBeenCalledTimes(1);
+            expect(finalize).not.toHaveBeenCalled();
+
+            for (let n = 1; n <= STATEMENTS_PER_CONNECTION; n++) select(n);
+            expect(finalize).toHaveBeenCalledTimes(1);
+            expect(select(0)).toEqual([{ n: 0 }]);
+            expect(prepare).toHaveBeenCalledTimes(STATEMENTS_PER_CONNECTION + 2);
+
+            await managed.close({ skipFinalSnapshot: true });
+            expect(finalize).toHaveBeenCalledTimes(2 + STATEMENTS_PER_CONNECTION);
+        } finally {
+            prepare.mockRestore();
+            finalize.mockRestore();
+        }
+    });
+
+    test('a cached statement survives a failed run, an ALTER TABLE and a VACUUM INTO', async () => {
+        const managed = new ManagedDatabase(makeConfig(1000), nextDbPath());
+        await managed.open(0);
+        const db = managed.db;
+        db.insert(items).values({ id: 1, v: 'a' }).run();
+        expect(() => db.insert(items).values({ id: 1, v: 'again' }).run()).toThrow();
+        db.insert(items).values({ id: 2, v: 'b' }).run();
+        expect(db.all(sql`SELECT * FROM items ORDER BY id`)).toEqual([
+            { id: 1, v: 'a' },
+            { id: 2, v: 'b' },
+        ]);
+
+        db.run(sql`ALTER TABLE items ADD COLUMN w TEXT`);
+        expect(db.all(sql`SELECT * FROM items ORDER BY id`)).toEqual([
+            { id: 1, v: 'a', w: null },
+            { id: 2, v: 'b', w: null },
+        ]);
+
+        const copyPath = `${nextDbPath()}.copy`;
+        managed.stageCopy(copyPath);
+        const copy = new BunDatabase(copyPath, { readonly: true });
+        expect(copy.query('SELECT count(*) AS n FROM items').get()).toEqual({ n: 2 });
+        copy.close();
+        await managed.close({ skipFinalSnapshot: true });
     });
 });
 

@@ -1,7 +1,6 @@
 // A move, copy, trash, restore or delete forever acts on every path it names in one request. An id already gone is
 // skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
 // through. A select-all used to send a request per path, and the rate limit refused the rest.
-import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +9,7 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { sql } from 'drizzle-orm';
+import { SQLiteBunSession } from 'drizzle-orm/bun-sqlite';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { Mount } from '../../lib/mount';
@@ -217,12 +217,13 @@ describe('A name check in a big folder on a path-based mount', () => {
                 .run();
     });
 
-    // Every statement SQLite prepares while fn runs. A mount's database wraps its client, so the spy sits on the class.
+    // Every statement Drizzle runs while fn runs. The connection keeps its statements prepared, so the spy sits on the
+    // session, which builds the query of every run.
     async function statementsOf(fn: () => unknown): Promise<string[]> {
-        const spy = spyOn(Database.prototype, 'prepare');
+        const spy = spyOn(SQLiteBunSession.prototype, 'prepareQuery');
         try {
             await fn();
-            return spy.mock.calls.map(([query]) => query);
+            return spy.mock.calls.map(([query]) => query.sql);
         } finally {
             spy.mockRestore();
         }

@@ -115,7 +115,7 @@ GET /drive/:ownerId/:mountId/path/:pathId/effective-members
 Used by:
 
 - `useChatRoom`: resolves room members for embedded chats (where the chat has no direct ACL)
-- `broadcastToOwnerAndMembers` (`apps/api/src/lib/drive/sse-events.ts`): a `ChatRoom` hands it the effective members to send its SSE events to
+- `loadedReaders` and `broadcastToOwnerAndMembers` (`apps/api/src/lib/drive/sse-events.ts`): a `ChatRoom` hands the first its effective members who may read, and the second sends its SSE events to those whose Home is loaded
 
 ## Share Propagation
 
