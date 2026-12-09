@@ -2,8 +2,7 @@
 // servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an
 // internal route. The password is an app password or, for an account without 2FA, the account password. A
 // guest's address is refused like an unknown one, and failed attempts are rate limited per email and per IP. A
-// client signs in on every request or login, so a credential that passed is remembered, and a repeat only re-reads
-// the row that proves it still holds.
+// client signs in on every request or login, so a credential that passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
@@ -22,7 +21,6 @@ const APP_PASSWORD_SHAPE = new RegExp(`^[A-Za-z]{${APP_PASSWORD_LENGTH}}$`);
 const REMEMBERED_LIMIT = 10_000;
 // Space shows Last used as a day, so a remembered app password writes its row at most this often.
 const LAST_USED_STEP_MS = 60 * 60 * 1000;
-// Accepted: a memory dump of the API holds a fast hash of every remembered password, under this key.
 const REMEMBER_KEY = randomBytes(32);
 
 // What a full check proved, by user and password: the app password's id, or the account's password hash.
@@ -85,8 +83,6 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
     throw new ApiError(401, 'Unauthorized');
 }
 
-// better-auth writes the key's row twice on every check, so it checks a new credential only. A remembered one reads
-// the row, and Last used is stamped here.
 async function checkAppPassword(user: User, password: string): Promise<boolean> {
     const keyId = await remembered(
         appPasswords,

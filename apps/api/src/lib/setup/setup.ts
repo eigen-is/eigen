@@ -2,7 +2,8 @@
 // and ends the setup state, once. Because a failed attempt can leave half a setup behind, it starts by clearing the
 // auth database, after a copy when it holds accounts. The setup route calls it after it has checked the setup link.
 
-import { chmodSync } from 'node:fs';
+import { chmodSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import * as path from 'node:path';
 import type { S3Config } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { validateUsername } from '@workspace/lib/validation';
@@ -248,10 +249,17 @@ function resetAuthDatabase(): void {
     const [{ n: existingUsers }] = db.query<{ n: number }, []>('SELECT count(*) AS n FROM "user"').all();
     if (existingUsers > 0) {
         const backupPath = getServerDataPath(buildSetupCopyName(new Date()));
-        // VACUUM INTO writes a rollback-mode file, which opens alone, unlike a WAL connection's serialize. Its password
-        // hashes and sessions are for the API's user alone, as in users3.db.
-        db.run('VACUUM INTO ?', [backupPath]);
-        chmodSync(backupPath, 0o600);
+        // VACUUM INTO writes a rollback-mode file, which opens alone, unlike a WAL connection's serialize. It creates the
+        // file with the umask's mode and refuses one that exists, so it writes in a folder only the API's user can enter.
+        const staging = mkdtempSync(`${backupPath}-`);
+        try {
+            const staged = path.join(staging, 'users3.db');
+            db.run('VACUUM INTO ?', [staged]);
+            chmodSync(staged, 0o600);
+            renameSync(staged, backupPath);
+        } finally {
+            rmSync(staging, { recursive: true, force: true });
+        }
         console.warn(
             `[setup] users3.db already held ${existingUsers} user(s); backed up to ${backupPath} before clearing`,
         );
