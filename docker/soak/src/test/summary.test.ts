@@ -148,18 +148,22 @@ test('the largest /health gap is reported outside restart and kill windows, neve
     expect(v.gap).toEqual({ samples: 3, max: 2500, p50: 4, p99: 2500, errors: 0 });
 });
 
-test('eigen-api starts once per restart, kill and final restart; another start fails', () => {
+test("a restart Docker's policy made after a crash fails, summed over the counts a manual start resets", () => {
     const logs = clean();
     logs.chaos.push(
-        { t: 10, event: 'api-starts', n: 2 },
+        { t: 10, event: 'crashes', n: 0 },
         { t: 20, event: 'restart', kind: 'restart' },
-        { t: 30, event: 'kill', kind: 'kill' },
-        { t: 40, event: 'final-restart' },
-        { t: 50, event: 'api-starts', n: 5 },
+        { t: 30, event: 'crashes', n: 0 },
+        { t: 40, event: 'kill', kind: 'kill' },
+        { t: 50, event: 'crashes', n: 0 },
     );
     expect(verdict(logs).pass).toBe(true);
-    logs.chaos.push({ t: 60, event: 'final-restart' }, { t: 70, event: 'api-starts', n: 7 });
-    expect(verdict(logs).reasons).toEqual(['1 eigen-api starts no restart, kill or final restart explains']);
+    logs.chaos.push(
+        { t: 60, event: 'crashes', n: 1 },
+        { t: 70, event: 'final-restart' },
+        { t: 80, event: 'crashes', n: 2 },
+    );
+    expect(verdict(logs).reasons).toEqual(['3 eigen-api crashes, restarted by Docker']);
 });
 
 const MB = 2 ** 20;

@@ -8,8 +8,8 @@ import { join } from 'node:path';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
 import { FAIL_CLASSES, isTolerated, knob } from './lib';
 
-// One line of chaos.jsonl. A `window` line is written when a window closes; an `api-starts` line counts how often
-// eigen-api has started, at the start of the work and after each final restart.
+// One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
+// Docker's restart policy made since the last manual start or restart.
 export type ChaosRow = {
     t: number;
     event: string;
@@ -175,8 +175,8 @@ export function verdict(logs: RunLogs): Verdict {
         const n = logs.chaos.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
     }
-    const extra = extraStarts(logs.chaos);
-    if (extra > 0) reasons.push(`${extra} eigen-api starts no restart, kill or final restart explains`);
+    const crashes = logs.chaos.reduce((sum, row) => sum + (row.event === 'crashes' ? (row.n ?? 0) : 0), 0);
+    if (crashes > 0) reasons.push(`${crashes} eigen-api crashes, restarted by Docker`);
     if (!logs.final) reasons.push('no final check');
     const tolerated: Record<string, number> = {};
     const chaosAnswers = logs.ops.filter((row) => row.cls === 'chaos').length;
@@ -189,14 +189,6 @@ export function verdict(logs: RunLogs): Verdict {
     for (const [what, n] of failing) reasons.push(`final check: ${n} ${what}`);
     const health = healthOf(logs, reasons);
     return { pass: reasons.length === 0, reasons, tolerated, gap: gapOf(logs), health };
-}
-
-// Each restart, kill and final restart starts eigen-api once; any other start is a crash.
-function extraStarts(chaos: readonly ChaosRow[]): number {
-    const counts = chaos.flatMap((row) => (row.event === 'api-starts' && row.n !== undefined ? [row.n] : []));
-    if (counts.length < 2) return 0;
-    const acts = chaos.filter((row) => ['restart', 'kill', 'final-restart'].includes(row.event)).length;
-    return counts[counts.length - 1] - counts[0] - acts;
 }
 
 // A restart or kill stops /health on purpose, so only the samples outside those windows count.

@@ -11,8 +11,6 @@ import type { ChaosRow } from './summary';
 import { lines, windowsOf } from './summary';
 
 const HEALTH_MAX_MS = 10 * 60_000;
-// What the API's server logs once it listens.
-const API_LISTENING = 'Elysia is running at';
 
 // Polls /health until it answers; false after 10 minutes.
 export async function waitHealthy(stack: Stack): Promise<boolean> {
@@ -46,11 +44,12 @@ export function readWindows(run: Pick<Run, 'dir'>): Window[] {
     return windowsOf(lines(join(run.dir, 'chaos.jsonl')));
 }
 
-// How often eigen-api has started, by the line it logs once it listens.
-export async function apiStarts(stack: Stack): Promise<number> {
-    const logs = await sh(['sh', '-c', `docker logs ${stack.api} 2>&1`]);
-    if (logs.code !== 0) throw new Error(`docker logs ${stack.api}: ${logs.out}`);
-    return logs.out.split('\n').filter((line) => line.includes(API_LISTENING)).length;
+// Docker counts only the restarts its restart policy makes, which follow a crash, and a manual start or restart sets
+// the count back to 0, so it is read before each of those and at the end.
+export async function countCrashes(run: Pick<Run, 'dir' | 'stack'>): Promise<void> {
+    const inspected = await sh(['docker', 'inspect', '-f', '{{.RestartCount}}', run.stack.api]);
+    if (inspected.code === 0) chaosEvent(run, { event: 'crashes', n: Number(inspected.out.trim()) });
+    else chaosEvent(run, { event: 'crashes-unread', cls: 'FAIL_CHAOS', detail: inspected.out });
 }
 
 export async function chaos(run: Run, until: number): Promise<void> {
@@ -124,6 +123,7 @@ export async function chaos(run: Run, until: number): Promise<void> {
             const window = open(kind);
             const started = Date.now();
             say(`chaos: eigen-api ${kind}`);
+            await countCrashes(run);
             const acts = kill
                 ? [
                       ['docker', 'kill', '-s', 'KILL', stack.api],

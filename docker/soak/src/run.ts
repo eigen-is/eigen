@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { apiStarts, chaos, chaosEvent, pendingUploads, readWindows, waitHealthy } from './chaos';
+import { chaos, chaosEvent, countCrashes, pendingUploads, readWindows, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
@@ -88,7 +88,6 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
             say(`seeding ${domain.name}`);
             await domain.seed();
         }
-        chaosEvent(run, { event: 'api-starts', n: await apiStarts(stack) });
         await work(run, domains);
     }
     return await finalCheck(run, domains);
@@ -171,12 +170,12 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
 async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
+    await countCrashes(run);
     chaosEvent(run, { event: 'final-restart' });
     const restarted = await sh(['docker', 'restart', '-t', '90', run.stack.api]);
     if (restarted.code !== 0) problems.push({ what: 'final restart', detail: restarted.out });
     if (!(await waitHealthy(run.stack)))
         problems.push({ what: 'final restart', detail: 'no /health 200 in 10 minutes' });
-    chaosEvent(run, { event: 'api-starts', n: await apiStarts(run.stack) });
     const drainDeadline = Date.now() + run.knobs.finalDrainS * 1000;
     for (;;) {
         const pending = await pendingUploads(run.stack, Date.now());
@@ -206,6 +205,7 @@ async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean
             domains.flatMap((domain) => domain.canaryTokens()),
         )),
     );
+    await countCrashes(run);
     writeFileSync(join(run.dir, 'final-check.json'), JSON.stringify({ problems }, null, 1));
     await dumpLogs(run);
     return report(run.dir).pass;
