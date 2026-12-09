@@ -2,7 +2,7 @@
 // MinIO, a share with each ring neighbour and a canary; its ops upload, list, read back, rename, copy, move, trash,
 // restore and delete for good, single or bulk, and keep beliefs of where each item is and what its bytes hash to. The
 // final check compares the beliefs with what the API answers, then the rows with the bytes through the drive check
-// inside eigen-api.
+// inside eigen-api, which also counts the pending uploads the drains wait for.
 
 import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';

@@ -1,7 +1,8 @@
 // The soak's chaos while users work: MinIO paused now and then, after which the upload queues must drain, and
 // eigen-api restarted gracefully or killed and started again, after which /health must answer. Each act opens a
 // window the op classes read, open until CHAOS_GRACE_S after the service is back, and leaves lines in the run's
-// chaos log, which a later final check reads its windows back from.
+// chaos log, such as its time and the crashes Docker counted before it, which the summary and a later final check
+// read back.
 
 import { join } from 'node:path';
 import type { Stack } from './client';
