@@ -6,7 +6,7 @@ import type { SQL } from 'drizzle-orm';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../../lib/core';
-import { ApiError, eventLoopTurn, isEnoent, storageGone } from '../../lib/core';
+import { ApiError, eventLoopTurn, isEnoent, storageGone, storageUnavailable } from '../../lib/core';
 import { captureCollabSource } from '../../lib/document/transform/collab-source';
 import { BUSY_MESSAGE } from '../../lib/document/transform/runner';
 import { getUniqueFileName } from '../../lib/drive/naming';
@@ -3021,6 +3021,29 @@ describe('content reindex failure handling', () => {
         }
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(txt);
         expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
+    });
+
+    test('an extract that fails on storage logs the error with its cause', async () => {
+        const txt = await mount.touchFile(rootId, 'reindex-outage.txt', 'text/plain');
+        const failure = storageUnavailable(new Error('disk unplugged'));
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'outage-test',
+            extract: async () => {
+                throw failure;
+            },
+        });
+        const errors = spyOn(console, 'error');
+        const warnings = spyOn(console, 'warn');
+        try {
+            await queue.drain();
+            await queue.close();
+            expect(warnings.mock.calls).toEqual([]);
+            expect(errors.mock.calls).toEqual([[`[content-reindex] extract failed for ${txt}:`, failure]]);
+        } finally {
+            errors.mockRestore();
+            warnings.mockRestore();
+        }
     });
 
     // A gone data.db answers 410 on every open, so retrying it every cap window never ends. It indexes as
