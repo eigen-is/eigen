@@ -15,6 +15,7 @@ import * as encoding from 'lib0/encoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import { timeSync } from '../../utils/timing';
 import { COMMENT_INDEX_DB_CONFIG } from '../chat/comment-db-config';
 import { ApiError } from '../core/errors';
 import { compactSheets, sheetsNeedCompaction } from '../document/sheets-compaction';
@@ -218,10 +219,10 @@ export class CollabDocument {
             const syncType = decoding.readVarUint(decoder);
             if (syncType === syncProtocol.messageYjsSyncStep1) {
                 if (message.byteLength > MAX_SYNC_STEP_1_BYTES) return;
-                sendFrame(
-                    conn,
+                const answer = timeSync('collab sync step 1', () =>
                     encodeFrame(MESSAGE_SYNC, (encoder) => syncProtocol.readSyncStep1(decoder, encoder, this.doc)),
                 );
+                sendFrame(conn, answer);
             } else if (syncType === syncProtocol.messageYjsSyncStep2 || syncType === syncProtocol.messageYjsUpdate) {
                 if (canWrite) syncProtocol.readUpdate(decoder, this.doc, conn);
             } else {

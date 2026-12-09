@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
+import { timeSync } from '../../utils/timing';
 import { PATHS } from '../config/paths';
 import { ApiError } from '../core/errors';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
@@ -250,7 +251,10 @@ function readToJudge(filePath: string, read: (db: Database) => string): string {
 }
 
 function readQuickCheck(db: Database): string {
-    return db.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check ?? 'no answer';
+    const row = timeSync(`quick_check ${db.filename}`, () =>
+        db.query<{ quick_check: string }, []>('PRAGMA quick_check').get(),
+    );
+    return row?.quick_check ?? 'no answer';
 }
 
 // A database with no stamp reads as 0, which ManagedDatabase takes as "never migrated".

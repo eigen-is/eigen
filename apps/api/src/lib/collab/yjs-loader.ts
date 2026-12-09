@@ -8,6 +8,7 @@ import { asc, desc, gt } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import * as Y from 'yjs';
+import { timeSync } from '../../utils/timing';
 import { ApiError, isOutOfMemory } from '../core/errors';
 import type { ManagedDatabase } from '../core/managed-database';
 import { decompressBlob } from './blob-codec';
@@ -26,14 +27,8 @@ function copyBlob(stored: Uint8Array): ArrayBuffer {
     return new Uint8Array(stored).buffer;
 }
 
-// Reads the newest snapshot and every update after it, or every update when there is no snapshot. The
-// transaction only selects and copies buffers. The decompression and Y.applyUpdate run later in
-// materializeYjsState, outside the write path and maybe on another thread.
-//
-// DbProvider.createSnapshot inserts the snapshot and deletes every update it covers in one transaction.
-// So the updates after the newest snapshot are all the updates there are. When the snapshot turns out
-// to be corrupt, replaying the captured updates therefore replays every update. The corrupt-snapshot
-// test pins it.
+// The transaction only selects and copies buffers, so the decompression and Y.applyUpdate can run later,
+// outside the write path and maybe on another thread.
 function readPayload(db: DocDb): YjsStatePayload {
     return db.transaction((tx) => {
         const snapshot = tx.select().from(schema.docSnapshots).orderBy(desc(schema.docSnapshots.id)).limit(1).get();
@@ -84,10 +79,8 @@ export function readYjsStateVersion(managedDb: ManagedDatabase<typeof schema>): 
     });
 }
 
-// Decompresses and applies a captured payload into `doc`. Returns counters used
-// by DbProvider's snapshot threshold (count + bytes) and the number of corrupt
-// blobs skipped. Skipping keeps a live doc best-effort openable; whether a skip
-// is tolerable is the caller's decision.
+// A corrupt blob is skipped and counted, so a live document still opens; whether a skip is tolerable is the
+// caller's decision.
 export function materializeYjsState(
     payload: YjsStatePayload,
     doc?: Y.Doc,
@@ -127,7 +120,8 @@ export function loadYjsState(
     doc?: Y.Doc,
     label?: string,
 ): { doc: Y.Doc; updatesApplied: number; bytesApplied: number } {
-    return materializeYjsState(readYjsStatePayload(managedDb), doc, label);
+    const payload = readYjsStatePayload(managedDb);
+    return timeSync(`materializeYjsState ${label ?? ''}`, () => materializeYjsState(payload, doc, label));
 }
 
 // Reads a data.db that nobody serves, such as a saved version or a document's data.db in a backup
@@ -145,7 +139,10 @@ export function readYjsStateFromFile(localPath: string, options?: { label?: stri
     const rawDb = options?.readonly ? new BunDatabase(localPath, { readonly: true }) : new BunDatabase(localPath);
     try {
         const doc = new Y.Doc();
-        const { blobsSkipped } = materializeYjsState(readPayload(drizzle(rawDb, { schema })), doc, options?.label);
+        const payload = readPayload(drizzle(rawDb, { schema }));
+        const { blobsSkipped } = timeSync(`materializeYjsState ${localPath}`, () =>
+            materializeYjsState(payload, doc, options?.label),
+        );
         if (blobsSkipped > 0) {
             throw new ApiError(422, `Snapshot is corrupted (${blobsSkipped} unreadable Yjs blobs); restore aborted`);
         }

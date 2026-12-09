@@ -14,6 +14,7 @@ import type { ParsedMail } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import type { EmlPreview } from '@workspace/lib/types/preview';
 import DOMPurify from 'isomorphic-dompurify';
+import { timeSync } from '../../utils/timing';
 import { ApiError } from '../core/errors';
 import { READER_SANITIZE_CONFIG } from '../mail/mail-parse';
 import { parseMail } from '../mail/mail-parser';
@@ -67,7 +68,7 @@ function sanitizeEmlHtml(html: string): string {
         if (data.tagName === 'style') node.textContent = restrictSheet(sheetText(node));
     });
     try {
-        return DOMPurify.sanitize(html, { ...READER_SANITIZE_CONFIG, FORBID_TAGS });
+        return timeSync('sanitize mail', () => DOMPurify.sanitize(html, { ...READER_SANITIZE_CONFIG, FORBID_TAGS }));
     } finally {
         DOMPurify.removeHook('afterSanitizeAttributes');
         DOMPurify.removeHook('uponSanitizeElement');
@@ -78,7 +79,7 @@ function sanitizeEmlHtml(html: string): string {
 export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
     let parsed: ParsedMail;
     try {
-        parsed = parseMail(Buffer.from(data));
+        parsed = timeSync('parseMail', () => parseMail(Buffer.from(data)));
     } catch {
         throw new ApiError(422, 'Could not read this file');
     }

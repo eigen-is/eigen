@@ -6,6 +6,7 @@ import type { Email, ParsedMail } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import type { BunFile } from 'bun';
 import DOMPurify from 'isomorphic-dompurify';
+import { timeSync } from '../../utils/timing';
 import { parseMail } from './mail-parser';
 import { buildRecipientSummary } from './mailutils';
 import { cutDraftReferences } from './reference-links';
@@ -27,7 +28,8 @@ export async function parseEml(messageId: string, mailbox: string, file: BunFile
 
 // Lets a draft save skip the disk read-back of the bytes it just wrote.
 export function parseEmlBytes(messageId: string, mailbox: string, bytes: Buffer): IndexedEmail {
-    return { ...toEmail(messageId, mailbox, parseMail(bytes), bytes.length), html: null };
+    const parsedMail = timeSync('parseMail', () => parseMail(bytes));
+    return { ...toEmail(messageId, mailbox, parsedMail, bytes.length), html: null };
 }
 
 // The one entry that hands out a body, sanitized: every surface that renders a message reads its result. A draft's
@@ -38,11 +40,15 @@ export async function parseEmlForReader(
     file: BunFile,
     isDraft: boolean,
 ): Promise<ParsedEmail> {
-    const parsedMail = parseMail(Buffer.from(await file.arrayBuffer()));
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const parsedMail = timeSync('parseMail', () => parseMail(bytes));
     const draft = isDraft ? cutDraftReferences(parsedMail.html ?? '') : undefined;
     if (draft) parsedMail.html = draft.html;
     if (parsedMail.html) {
-        parsedMail.html = DOMPurify.sanitize(parsedMail.html, READER_SANITIZE_CONFIG).replace(/\s+/g, ' ').trim();
+        const html = parsedMail.html;
+        parsedMail.html = timeSync('sanitize mail', () => DOMPurify.sanitize(html, READER_SANITIZE_CONFIG))
+            .replace(/\s+/g, ' ')
+            .trim();
     }
     return { ...toEmail(messageId, mailbox, parsedMail, file.size), driveReferences: draft?.driveReferences };
 }

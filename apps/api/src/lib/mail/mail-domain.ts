@@ -29,6 +29,7 @@ import type {
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { addressDomain } from '@workspace/lib/validation';
+import { timeSync } from '../../utils/timing';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { isDemo, isSpamFilterEnabled } from '../config/env';
@@ -169,7 +170,7 @@ export class Mail {
         if (!this.hasMailbox) throw new ApiError(404, 'This account has no mailbox here');
         let parsed: ParsedMail | undefined;
         try {
-            parsed = parseMail(message);
+            parsed = timeSync('parseMail', () => parseMail(message));
         } catch (error) {
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
@@ -312,7 +313,7 @@ export class Mail {
             }
             if (rescue) {
                 try {
-                    const parsed = parseMail(Buffer.from(bytes));
+                    const parsed = timeSync('parseMail', () => parseMail(Buffer.from(bytes)));
                     if (parsed.spam) await this.actOnInvitation(parsed);
                 } catch (error) {
                     console.error('iMIP processing failed:', error);

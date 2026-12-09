@@ -1,6 +1,6 @@
 // The API server, which the entry point loads once this process holds its data folder. It runs the recoveries a
-// restart needs and the update pass of Eigen 0.5.0, then starts the HTTP server, the control socket and the scheduled
-// jobs. On SIGTERM or SIGINT it stops them in order, the homes last, and only then gives up the data folder's lock.
+// restart needs and the update pass of Eigen 0.5.0, then starts the HTTP server and what runs beside it, such as the
+// control socket, the scheduled jobs and the event-loop lag sampler. On SIGTERM or SIGINT it stops them in order, the homes last, and only then gives up the data folder's lock.
 
 import { MAX_REQUEST_BODY_BYTES } from '@workspace/lib/constants/mount';
 import { app } from './app';
@@ -18,6 +18,7 @@ import { registerScheduledJobs } from './lib/scheduler/jobs';
 import { stopAllSchedules } from './lib/scheduler/scheduler';
 import { createSetupLink } from './lib/setup/setup-token';
 import { startControlSocket } from './routes/control';
+import { startLoopLagSampler } from './utils/loop-lag';
 import { settlesWithin } from './utils/timing';
 
 // How long a shutdown may spend uploading pending S3 writes. With the waits before it, it stays below docker-compose's
@@ -63,6 +64,8 @@ const controlSocket = startControlSocket();
 if (!isProduction() && isSetupRequired()) console.log(`Finish the setup at ${createSetupLink().setupUrl}`);
 
 registerScheduledJobs();
+
+startLoopLagSampler();
 
 async function gracefulShutdown(signal: string) {
     console.log(`\n${signal} received, shutting down gracefully...`);

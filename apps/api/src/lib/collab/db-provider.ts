@@ -6,6 +6,7 @@
 import { desc, lt, lte } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import * as Y from 'yjs';
+import { timeSync } from '../../utils/timing';
 import type { ManagedDatabase } from '../core';
 import { compressBlob } from './blob-codec';
 import * as schema from './schema';
@@ -34,7 +35,7 @@ export class DbProvider {
             this.bytesSinceSnapshot += update.byteLength;
 
             if (this.updatesSinceSnapshot >= SNAPSHOT_INTERVAL || this.bytesSinceSnapshot >= SNAPSHOT_BYTES) {
-                this.createSnapshot();
+                timeSync(`createSnapshot ${this.label}`, () => this.createSnapshot());
             }
         } catch (error) {
             // Never rethrow. An 'update' handler runs inside the cleanup of a Yjs transaction, and a throw
@@ -58,7 +59,7 @@ export class DbProvider {
 
     public destroy(): void {
         this.doc.off('update', this.storeUpdate);
-        this.createSnapshot();
+        timeSync(`createSnapshot ${this.label}`, () => this.createSnapshot());
     }
 
     private createSnapshot(): void {

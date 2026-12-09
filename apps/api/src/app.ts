@@ -42,6 +42,7 @@ import { ssoProvidersRouter } from './routes/sso-providers';
 import { teamRouter } from './routes/team';
 import { usersRouter } from './routes/users';
 import { waitlistRouter } from './routes/waitlist';
+import { setLoopLabel } from './utils/loop-lag';
 
 const SLOW_REQUEST_MS = 200;
 // Per request: Elysia's store is shared, so concurrent requests would overwrite one start time.
@@ -61,18 +62,12 @@ const WEBDAV_CAPABILITY_HEADERS = {
 };
 
 export const app = new Elysia({
-    // WebSocket server options MUST live on the root instance: Elysia builds
-    // Bun.serve's `websocket` handler from `app.config.websocket` (+ listen
-    // options) only — `websocket` config set on a `.use()`d plugin (e.g.
-    // collabRouter) is silently ignored. perMessageDeflate only negotiates the
-    // extension; Bun deflates just the frames sent with compress=true
-    // (CollabDocument's sendFrame). `true` is the shared compressor, as a
-    // dedicated one holds ~282 KB of zlib state per socket; no frame may end
-    // the deflate stream (BFINAL), as Safari then drops the connection.
+    // Elysia builds Bun's WebSocket handler from the root app's options only, and ignores them on a plugin such as
+    // collabRouter. `true` is Bun's one compressor shared by every socket; a dedicated one costs zlib state per socket.
     websocket: {
         perMessageDeflate: true,
-        // Bun's 16MB default is measured on the decoded frame — below the ~48MB
-        // worst-case sheets snapshot sync, which would close the socket with code 1009.
+        // Bun's 16 MB default counts the decoded frame, below the ~48 MB worst-case sheets snapshot sync, which would
+        // close the socket with code 1009.
         maxPayloadLength: 128 * 1024 * 1024,
     },
 })
@@ -118,17 +113,16 @@ export const app = new Elysia({
             },
         }),
     )
-    .onBeforeHandle(({ request }) => {
+    .onBeforeHandle(({ request, path }) => {
         requestStarts.set(request, Bun.nanoseconds());
+        setLoopLabel(`${request.method} ${path}`);
     })
-    .onAfterResponse(({ request, set }) => {
+    .onAfterResponse(({ request, path, set }) => {
         const start = requestStarts.get(request);
         if (start === undefined) return;
         const ms = (Bun.nanoseconds() - start) / 1_000_000;
         if (ms > SLOW_REQUEST_MS) {
-            console.warn(
-                `[slow] ${request.method} ${new URL(request.url).pathname} ${ms.toFixed(1)}ms → ${set.status}`,
-            );
+            console.warn(`[slow] ${request.method} ${path} ${ms.toFixed(1)}ms → ${set.status}`);
         }
     })
     .use(betterAuth)

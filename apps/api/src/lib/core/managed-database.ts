@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { Semaphore } from '../../utils/semaphore';
-import { time } from '../../utils/timing';
+import { time, timeSync } from '../../utils/timing';
 import type { RetentionPolicy } from '../versioning/retention';
 import { ApiError } from './errors';
 
@@ -268,8 +268,9 @@ export class ManagedDatabase<S extends SchemaType> {
 
     // VACUUM INTO captures committed WAL frames, so the copy is complete with no checkpoint.
     public stageCopy(destPath: string): void {
-        if (!this.rawDb) throw new Error('Database not open');
-        this.rawDb.run('VACUUM INTO ?', [destPath]);
+        const rawDb = this.rawDb;
+        if (!rawDb) throw new Error('Database not open');
+        timeSync(`stageCopy ${this.config.name}`, () => rawDb.run('VACUUM INTO ?', [destPath]));
     }
 }
 

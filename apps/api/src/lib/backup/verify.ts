@@ -10,6 +10,7 @@ import * as path from 'node:path';
 import type { BackupEntry, BackupProgress, BackupVerifyRecord } from '@workspace/lib/types/backup';
 import { isCollabType } from '@workspace/lib/types/drive';
 import * as Y from 'yjs';
+import { timeSync } from '../../utils/timing';
 import { readYjsStateFromFile } from '../collab/yjs-loader';
 import { PATHS, SERVER_DATABASES } from '../config/paths';
 import { ApiError } from '../core/errors';
@@ -93,7 +94,9 @@ export async function verifyFolder(dir: string, onProgress?: BackupProgress): Pr
             try {
                 const db = new Database(abs, { readonly: true });
                 try {
-                    const row = db.query<{ quick_check: string }, []>('PRAGMA quick_check').get();
+                    const row = timeSync(`quick_check ${database.path}`, () =>
+                        db.query<{ quick_check: string }, []>('PRAGMA quick_check').get(),
+                    );
                     if (row?.quick_check !== 'ok') {
                         fail(`${database.path}: quick_check says ${row?.quick_check ?? 'nothing'}`);
                     }
