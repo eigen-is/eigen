@@ -1,6 +1,7 @@
-// The S3 backend of a mount, and the signed requests Bun's S3Client lacks: a copy inside the bucket, the
-// connection check, and the versioning and lifecycle rule that keep an overwritten object recoverable. A mount
-// reads, writes and copies its objects through S3Storage, and callers such as the settings routes run the checks.
+// The S3 backend of a mount, and the signed requests Bun's S3Client lacks, such as a copy inside the bucket, a delete
+// of many keys at once, the connection check, and the versioning and lifecycle rule that keep an overwritten object
+// recoverable. A mount reads, writes, copies and deletes its objects through S3Storage, and callers such as the
+// settings routes run the checks.
 
 import { S3_ABORT_INCOMPLETE_UPLOAD_DAYS, S3_LIFECYCLE_RULE_ID } from '@workspace/lib/constants/s3';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -148,6 +149,9 @@ function s3Endpoint(config: S3Config): string {
     const rawEndpoint = config.endpoint.replace(/\/$/, '');
     return /^https?:\/\//.test(rawEndpoint) ? rawEndpoint : `https://${rawEndpoint}`;
 }
+
+// The most keys one DeleteObjects takes.
+const S3_DELETE_BATCH = 1000;
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
@@ -433,6 +437,51 @@ export class S3Storage implements StorageBackend {
             console.error(`Failed to delete S3 file ${key}:`, error);
             return false;
         }
+    }
+
+    // DeleteObjects, a thousand keys a request. AWS and MinIO refuse one without the Content-MD5 that signedS3Request
+    // sends with every body. A missing bucket is everything gone, as for delete().
+    public async deleteMany(keys: readonly string[]): Promise<string[]> {
+        const kept: string[] = [];
+        for (let start = 0; start < keys.length; start += S3_DELETE_BATCH) {
+            kept.push(...(await this.deleteBatch(keys.slice(start, start + S3_DELETE_BATCH))));
+        }
+        return kept;
+    }
+
+    // A 200 still names each key it could not delete in an Error. Quiet leaves the deleted ones out.
+    private async deleteBatch(keys: readonly string[]): Promise<string[]> {
+        const byObjectKey = new Map(keys.map((key) => [this.getKey(key), key]));
+        const objects = [...byObjectKey.keys()].map((key) => `<Object><Key>${escapeXml(key)}</Key></Object>`);
+        const body = `<Delete><Quiet>true</Quiet>${objects.join('')}</Delete>`;
+        let res: Response;
+        let answer: XmlElement | null;
+        try {
+            ({ res, answer } = await withStorageDeadline(async (signal) => {
+                const res = await signedS3Request(this.config, { method: 'POST', query: 'delete', body, signal });
+                return { res, answer: await s3Answer(res) };
+            }));
+        } catch (error) {
+            console.error(`Failed to delete ${keys.length} S3 files:`, error);
+            return [...keys];
+        }
+        if (!res.ok || answer?.local !== 'DeleteResult') {
+            if (s3ErrorCode(answer) === 'NoSuchBucket') return [];
+            console.error(`Failed to delete ${keys.length} S3 files: ${res.status} ${s3ErrorCode(answer)}`);
+            return [...keys];
+        }
+        const errors = xmlChildren(answer, answer.ns, 'Error');
+        if (errors.length > 0) {
+            console.error(
+                `S3 kept ${errors.length} of ${keys.length} files, the first with ${s3Text(errors[0], 'Code')}`,
+            );
+        }
+        // Untrimmed, as the key was sent.
+        return errors.flatMap((error) => {
+            const objectKey = xmlChild(error, error.ns, 'Key');
+            const key = objectKey && byObjectKey.get(xmlText(objectKey));
+            return key === undefined ? [] : [key];
+        });
     }
 
     public async exists(key: string): Promise<boolean> {

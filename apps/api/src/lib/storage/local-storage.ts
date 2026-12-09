@@ -12,6 +12,9 @@ import type { WriteData } from '../core';
 import { ApiError, isEnoent, LocalFilesystem, resolveWithinBase } from '../core';
 import type { StorageBackend } from './types';
 
+// Enough to keep the disk busy without queueing a whole folder's unlinks at once.
+const DELETES_IN_FLIGHT = 64;
+
 export class LocalStorage implements StorageBackend {
     private readonly mountDir: LocalFilesystem;
     private readonly dataDir: string;
@@ -41,6 +44,16 @@ export class LocalStorage implements StorageBackend {
             console.error(`Failed to delete file ${key}:`, error);
             return false;
         }
+    }
+
+    public async deleteMany(keys: readonly string[]): Promise<string[]> {
+        const kept: string[] = [];
+        for (let start = 0; start < keys.length; start += DELETES_IN_FLIGHT) {
+            const chunk = keys.slice(start, start + DELETES_IN_FLIGHT);
+            const deleted = await Promise.all(chunk.map((key) => this.delete(key)));
+            kept.push(...chunk.filter((_, i) => !deleted[i]));
+        }
+        return kept;
     }
 
     public async exists(key: string): Promise<boolean> {

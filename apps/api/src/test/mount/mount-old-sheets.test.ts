@@ -209,9 +209,9 @@ describe('the sheets from before 0.5.0', () => {
         await first.close();
         ageMountToV9(metadataPath(baseDir, config));
         const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
-        const deletes = spyOn(storage, 'delete').mockImplementation(async () => {
+        const deletes = spyOn(storage, 'deleteMany').mockImplementation(async (keys) => {
             await answered;
-            return false;
+            return [...keys];
         });
         const warned = spyOn(console, 'warn').mockImplementation(() => {});
         const logged = spyOn(console, 'log').mockImplementation(() => {});
@@ -222,11 +222,11 @@ describe('the sheets from before 0.5.0', () => {
             const second = await opening;
 
             expect((await pathIds(second.mount)).sort()).toEqual([...seeded.kept].sort());
-            expect(deletes.mock.calls.length).toBeLessThan(seeded.goneKeys.length);
+            expect(await settlesWithin([second.mount.backgroundDone()], 50)).toBe(false);
 
             answer();
             await second.mount.backgroundDone();
-            expect(deletes.mock.calls.map((call) => call[0]).sort()).toEqual([...seeded.goneKeys].sort());
+            expect(deletes.mock.calls.flatMap(([keys]) => keys).sort()).toEqual([...seeded.goneKeys].sort());
             await second.close();
         } finally {
             answer();

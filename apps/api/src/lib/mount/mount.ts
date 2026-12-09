@@ -51,9 +51,13 @@ import * as searchIndex from './search-index';
 import * as sizes from './sizes';
 import * as tempFiles from './temp-files';
 import * as trash from './trash';
+import { getUploadSemaphore } from './upload-limits';
 import { UploadQueue } from './upload-queue';
 
 type Tx = DatabaseTx<typeof schema>;
+
+// What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
+type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
 
 export class Mount {
     public readonly id: string;
@@ -279,11 +283,7 @@ export class Mount {
                 await this.withTreeExclusive(() => this.removeFolders(files, folders));
                 return;
             }
-            for (const { id, file } of files) {
-                // A mount close aborts its downloads and then waits for this loop, so the loop stops here.
-                if (this.downloads.signal.aborted) return;
-                await this.removeObject(id, file);
-            }
+            await this.removeObjects(files);
         });
     }
 
@@ -581,7 +581,7 @@ export class Mount {
             } catch (e) {
                 // Off `local` the key is this create's own, so no other row can need the object.
                 if (!this.isPathBased) {
-                    await this.removeObject(fileId, storageKey).catch((err) =>
+                    await this.removeObjects([{ id: fileId, file: storageKey, thumbnail: null }]).catch((err) =>
                         console.error(`[Mount] Could not remove the object of failed create ${fileId}:`, err),
                     );
                 }
@@ -727,10 +727,10 @@ export class Mount {
                 if (storageKey === null) return;
                 const deleted = this.db.transaction((tx) =>
                     sizes.shiftSizesAround(tx, pathId, () =>
-                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ id: paths.id }).get(),
+                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ thumbnail: paths.thumbnail }).get(),
                     ),
                 );
-                if (deleted) await this.removeObject(pathId, storageKey);
+                if (deleted) await this.removeObjects([{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }]);
             });
         } else if (this.isPathBased && this.storage.deleteDir) {
             await this.withTreeExclusive(async () => {
@@ -743,7 +743,7 @@ export class Mount {
             // An id key does not depend on its folder, so every object goes after all the rows, as
             // for a single file.
             const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
-            for (const { id, file } of files) await this.removeObject(id, file);
+            await this.removeObjects(files);
         }
     }
 
@@ -813,9 +813,9 @@ export class Mount {
 
     // The parentId foreign key cascades the delete to everything under the folder. The files are read first, since a
     // RETURNING lists only the folder, so their thumbnails and objects can go after the rows.
-    private deleteSubtreeInTx(tx: Tx, folderId: string): { id: string; file: string }[] {
+    private deleteSubtreeInTx(tx: Tx, folderId: string): RemovedFile[] {
         const files = tx
-            .select({ id: paths.id, file: paths.file })
+            .select({ id: paths.id, file: paths.file, thumbnail: paths.thumbnail })
             .from(paths)
             .where(and(eq(paths.type, 'file'), sql`${paths.id} IN (${descendantIds(folderId)})`))
             .all();
@@ -825,8 +825,8 @@ export class Mount {
 
     // On `local` the bytes of a deleted subtree are its folder and each file's thumbnail. The caller holds the tree
     // lock, because a create of a deleted name writes under the same folder.
-    private async removeFolders(files: readonly { id: string }[], keys: readonly string[]): Promise<void> {
-        for (const { id } of files) await deleteThumbnail(this.thumbsDir, id);
+    private async removeFolders(files: readonly RemovedFile[], keys: readonly string[]): Promise<void> {
+        await this.removeThumbnails(files);
         for (const key of keys) {
             if (!(await this.storage.deleteDir?.(key))) {
                 console.warn(`[Mount] ${this.ownerId}: deleted a folder, but its bytes at ${key} stay behind`);
@@ -834,14 +834,24 @@ export class Mount {
         }
     }
 
-    // Every delete of one object ends here, such as a file's delete or a failed create. The queued upload
-    // and its staged copy are canceled first, so a PUT in flight can't bring back the object this deletes.
-    private async removeObject(pathId: string, storageKey: string): Promise<void> {
-        await deleteThumbnail(this.thumbsDir, pathId);
-        await this.uploadQueue?.cancel(storageKey);
-        if (!(await this.storage.delete(storageKey))) {
-            console.warn(`[Mount] deleted ${pathId}, but its object ${storageKey} stays behind`);
-        }
+    // Every delete of objects ends here, such as a folder's delete or a failed create. The queued uploads and their
+    // staged copies are canceled first, so a PUT in flight can't bring back an object this deletes. An s3 mount's
+    // delete waits its turn beside the uploads to the same bucket.
+    private async removeObjects(files: readonly RemovedFile[]): Promise<void> {
+        if (files.length === 0) return;
+        await this.removeThumbnails(files);
+        const keys = files.map((file) => file.file);
+        await this.uploadQueue?.cancel(keys);
+        const destination = buildUploadDestinationKey(this.config);
+        const deleteAll = () => this.storage.deleteMany(keys);
+        const kept = destination ? await getUploadSemaphore(destination).run(deleteAll) : await deleteAll();
+        const idOf = new Map(files.map((file) => [file.file, file.id]));
+        for (const key of kept) console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
+    }
+
+    private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
+        const named = files.filter((file) => file.thumbnail !== null);
+        await Promise.all(named.map((file) => deleteThumbnail(this.thumbsDir, file.id)));
     }
 
     // ---- Trash ----
@@ -983,7 +993,7 @@ export class Mount {
                 // Off `local` no lock keeps a delete out of the write, and the bytes it leaves at this row's own
                 // key go here.
                 if (!committed) {
-                    await this.removeObject(pathId, storageKey);
+                    await this.removeObjects([{ id: pathId, file: storageKey, thumbnail: null }]);
                     throw new ApiError(404, 'File not found');
                 }
                 if (searchable) this.reindexQueue?.kick();

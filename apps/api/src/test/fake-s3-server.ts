@@ -1,6 +1,7 @@
 import * as net from 'node:net';
 import type { S3Config } from '@workspace/lib/types';
 import { escapeXml } from '@workspace/lib/xml';
+import { parseXml, xmlChild, xmlElements, xmlText } from '../lib/core';
 import type { StorageBackend } from '../lib/storage';
 import { DUMMY_S3 } from './fault-storage-helpers';
 
@@ -14,7 +15,7 @@ import { DUMMY_S3 } from './fault-storage-helpers';
 // half a second late; hold-put: each part of a multipart upload held unanswered until heal(); short-head: a HEAD
 // one byte short; deny: a 403 AccessDenied; no-bucket: a 404 NoSuchBucket. HEAD and DELETE honor only stall, fail,
 // deny, no-bucket and short-head; PUT only fail-put, slow-put and hold-put; a copy only copy-fail, copy-error and
-// deny.
+// deny; a DeleteObjects answers fail and deny as an Error entry for the key, and no-bucket as a 404 for the request.
 export type S3Fault =
     | 'stall'
     | 'stall-body'
@@ -41,6 +42,8 @@ export class FakeS3Server {
     public readonly deletes = new Map<string, number>();
     // Every copy that reached the server, as [source key, target key].
     public readonly copies: [string, string][] = [];
+    // The keys of every DeleteObjects request that reached the server, one array per request.
+    public readonly batchDeletes: string[][] = [];
     // How many of a key's next HEADs, GETs and copies out of it answer 503 SlowDown, as Hetzner sheds load.
     public readonly slowDowns = new Map<string, number>();
     // Held requests whose client closed the connection itself.
@@ -143,6 +146,10 @@ export class FakeS3Server {
                 reply(socket, method, '200 OK');
             } else if (this.lifecycle === null) reply(socket, method, '404 Not Found', 'NoSuchLifecycleConfiguration');
             else replyXml(socket, this.lifecycle);
+            return;
+        }
+        if (method === 'POST' && url.searchParams.has('delete')) {
+            await this.deleteObjects(socket, head, body);
             return;
         }
         if (method === 'PUT' && fault === 'slow-put') await Bun.sleep(SLOW_PUT_MS);
@@ -328,6 +335,40 @@ export class FakeS3Server {
         await this.store.write(to, new Uint8Array(await this.store.read(from).arrayBuffer()));
         this.listed.add(to);
         replyXml(socket, '<CopyObjectResult><ETag>"e"</ETag></CopyObjectResult>');
+    }
+
+    // Refuses a body without its Content-MD5, as AWS and MinIO do.
+    private async deleteObjects(socket: net.Socket, head: string, body: Buffer): Promise<void> {
+        const md5 = /^content-md5:\s*(\S+)/im.exec(head)?.[1];
+        if (md5 !== Bun.CryptoHasher.hash('md5', body, 'base64')) {
+            reply(socket, 'POST', '400 Bad Request', 'InvalidDigest');
+            return;
+        }
+        const request = parseXml(new Uint8Array(body));
+        const keys = (request ? xmlElements(request) : []).flatMap((object) => {
+            const key = xmlChild(object, object.ns, 'Key');
+            return key ? [xmlText(key)] : [];
+        });
+        this.batchDeletes.push(keys);
+        if (keys.some((key) => this.faults.get(key) === 'no-bucket')) {
+            reply(socket, 'POST', '404 Not Found', 'NoSuchBucket');
+            return;
+        }
+        const errors: string[] = [];
+        for (const key of keys) {
+            const fault = this.faults.get(key);
+            if (fault === 'fail' || fault === 'deny') {
+                const code = fault === 'deny' ? 'AccessDenied' : 'InternalError';
+                errors.push(`<Error><Key>${escapeXml(key)}</Key><Code>${code}</Code></Error>`);
+                continue;
+            }
+            await this.store.delete(key);
+            this.listed.delete(key);
+        }
+        replyXml(
+            socket,
+            `<DeleteResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${errors.join('')}</DeleteResult>`,
+        );
     }
 
     // One page, whatever the count: nothing here lists a thousand keys.
