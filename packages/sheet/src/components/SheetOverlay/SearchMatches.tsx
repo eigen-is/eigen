@@ -1,0 +1,70 @@
+// The find bar's matches on the current sheet, drawn over the grid in one pane: the active match always, and the other
+// matches only in the lines the pane shows, as a find can match a million cells. A scroll renders the matches again only
+// when it brings other lines into view, so a scroll tick costs nothing in between.
+
+import { cn } from '@workspace/ui/lib/utils';
+import { isEqual } from 'es-toolkit';
+import { useContext, useLayoutEffect, useState } from 'react';
+import { WorkbookContext } from '../../context';
+import type { OverlayRegionSpec, SearchHighlight } from '../../state';
+import { colLocation, rangeBox, rowLocation } from '../../state';
+
+type Props = Omit<OverlayRegionSpec, 'pane' | 'clip'>;
+
+type Lines = { top: number; bottom: number; left: number; right: number };
+
+// Lines can be sized down to a pixel, so a pane can show more cells than a render that follows a scroll can draw.
+const MOST_DRAWN = 1000;
+
+export function SearchMatches({ left, top, width, height, fixedLeft, fixedTop }: Props) {
+    const { context, refs } = useContext(WorkbookContext);
+    const { visibledatarow, visibledatacolumn, currentSheetId, searchActive } = context;
+    const [lines, setLines] = useState<Lines>();
+
+    useLayoutEffect(() => {
+        const follow = () => {
+            const x = left + (fixedLeft ?? refs.globalCache.scrollLeft);
+            const y = top + (fixedTop ?? refs.globalCache.scrollTop);
+            const shown = {
+                top: rowLocation(y, visibledatarow)[2],
+                bottom: rowLocation(y + height, visibledatarow)[2],
+                left: colLocation(x, visibledatacolumn)[2],
+                right: colLocation(x + width, visibledatacolumn)[2],
+            };
+            setLines((was) => (isEqual(was, shown) ? was : shown));
+        };
+        follow();
+        refs.globalCache.scrollListeners.add(follow);
+        return () => {
+            refs.globalCache.scrollListeners.delete(follow);
+        };
+    }, [refs.globalCache, left, top, width, height, fixedLeft, fixedTop, visibledatarow, visibledatacolumn]);
+
+    const active = searchActive?.sheetId === currentSheetId ? searchActive : undefined;
+    const drawn: SearchHighlight[] = active ? [active] : [];
+    for (const match of context.searchHighlights ?? []) {
+        if (!lines || drawn.length >= MOST_DRAWN) break;
+        const inView =
+            match.sheetId === currentSheetId &&
+            match.r >= lines.top &&
+            match.r <= lines.bottom &&
+            match.c >= lines.left &&
+            match.c <= lines.right;
+        if (inView && !(match.r === active?.r && match.c === active.c)) drawn.push(match);
+    }
+
+    return drawn.map((match) => {
+        const rect = rangeBox(context, match.r, match.r, match.c, match.c);
+        if (!rect) return null;
+        return (
+            <div
+                key={`${match.r}_${match.c}`}
+                className={cn(
+                    'sheet-search-highlight eigen-search-match',
+                    match === active && 'eigen-search-match-active',
+                )}
+                style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
+            />
+        );
+    });
+}

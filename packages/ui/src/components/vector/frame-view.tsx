@@ -79,10 +79,8 @@ type FrameThumbnailProps = {
     onSelect: (frameId: string) => void;
 };
 
-// The memo of a tile in the rail. It compares the frame's stored fields and its own elements, which the host hands
-// over as a slice, so a long deck doesn't filter the whole scene for every tile. A pan, a hover, a selection or an edit
-// on another slide then renders no tile again. A Yjs update builds new element objects, so a new object means this
-// slide may have changed. ElementLayer then compares the fields of each element and skips the ones that didn't.
+// The memo of a tile in the rail, over the frame's fields and its own slice of the elements. A pan, a hover or a
+// selection renders no tile again, but every Yjs update reads each element anew, so it renders every tile with one.
 export function sameThumbnail(prev: FrameThumbnailProps, next: FrameThumbnailProps): boolean {
     if (prev.index !== next.index || prev.active !== next.active || prev.matched !== next.matched) return false;
     if (prev.onSelect !== next.onSelect) return false;
