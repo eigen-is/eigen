@@ -1,9 +1,12 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
+import { getUserHomePath } from '../../lib/config/paths';
+import { getHome } from '../../lib/home';
 import { kickImap } from '../../lib/mail/dovecot';
 import { getUserById } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
@@ -223,6 +226,21 @@ describe('ending access kicks IMAP after the change', () => {
 
         await setUpTotp(signedInBrowser(gina));
         expect(kicks.map((kick) => kick.seen)).toEqual([false]);
+    });
+
+    // better-auth runs the delete hook before it drops the sessions and the password, so the home's deletion mark
+    // is what refuses a mail app that reconnects.
+    test('deleting a user, before the home goes', async () => {
+        const jo = await member('kick-delete');
+        await getHome(jo.id);
+        const homePath = getUserHomePath(jo.id);
+        atKick = async () => existsSync(homePath);
+
+        const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${jo.id}`, { method: 'DELETE' });
+        expect(res.status).toBe(200);
+        expect(kicks.map((kick) => kick.seen)).toEqual([true]);
+        expect(kicks[0]?.body).toEqual([['kick', { mask: jo.email }, 'kick']]);
+        expect(existsSync(homePath)).toBe(false);
     });
 
     test('what leaves IMAP as it was kicks nothing', async () => {
