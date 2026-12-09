@@ -227,11 +227,8 @@ test('a WAL over the bar after the warm-up fails, one that shrinks once passes',
 
 test('a queue holding rows in every last-third sample fails, one empty once passes', () => {
     const logs = clean();
-    logs.health = healthRows(Array.from({ length: 10 }, () => ({ mailQueue: 3, pending: 2 })));
-    expect(verdict(logs).reasons).toEqual([
-        'mail queue held rows in every sample of the last third',
-        'pending uploads held rows in every sample of the last third',
-    ]);
+    logs.health = healthRows(Array.from({ length: 10 }, () => ({ mailQueue: 3 })));
+    expect(verdict(logs).reasons).toEqual(['mail queue held rows in every sample of the last third']);
     logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ mailQueue: i === 8 ? 0 : 3 })));
     expect(verdict(logs).reasons).toEqual([]);
 });

@@ -25,9 +25,9 @@ export type ChaosRow = {
 
 export type LagRow = { t: number; ms: number; err?: string };
 
-// One line of health.jsonl, every 30 s, in bytes or a count, its probes all from outside eigen-api's process: the
-// database files and pending uploads come every second row, the data root's size every tenth, and a probe that
-// failed, such as during a restart, leaves its field out.
+// One line of health.jsonl, in bytes or a count, its probes all from outside eigen-api's process. The database files
+// and the data root's size come only in some rows, and a probe that failed, such as during a restart, leaves its
+// field out.
 export type HealthRow = {
     t: number;
     stats: string;
@@ -37,7 +37,6 @@ export type HealthRow = {
     fds?: number;
     diskFree?: number;
     mailQueue?: number;
-    pending?: number;
     files?: Record<string, number>;
     dataRoot?: number;
 };
@@ -105,7 +104,6 @@ const SERIES: { name: string; of: (row: HealthRow) => number | undefined; bytes?
     { name: 'data root', of: (row) => row.dataRoot, bytes: true },
     { name: 'free disk', of: (row) => row.diskFree, bytes: true },
     { name: 'mail queue', of: (row) => row.mailQueue, rule: 'queue' },
-    { name: 'pending uploads', of: (row) => row.pending, rule: 'queue' },
 ];
 
 // The samples after the warm-up fall in thirds by count; the last third still rises when its second half's median

@@ -1,12 +1,11 @@
 // The soak's health probe, a worker thread with an event loop of its own, so a busy worker loop never delays a
 // sample. Every 50 ms it times /health into the run's lag log. Every 30 s it logs, all from outside eigen-api's
 // process, its Bun's memory, threads and open fds, `docker stats` of the run's containers, the free disk and Postfix's
-// queue, and less often the database files' sizes, the pending uploads and the data root's size. The run starts it
-// beside the users and ends it with them.
+// queue, and less often the database files' sizes and the data root's size. The run starts it beside the users and
+// ends it with them.
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
-import { pendingUploads } from './chaos';
 import type { Run } from './lib';
 import { DATA_ROOT, ipOf, jsonl, sh, signIn } from './lib';
 import type { HealthRow, LagRow } from './summary';
@@ -58,18 +57,12 @@ async function sample({ dir, stack }: Probe): Promise<void> {
             '--filter',
             `label=com.docker.compose.project=${stack.project}`,
         ]);
-        const [procs, stats, status, queue, files, pending, du] = await Promise.all([
+        const [procs, stats, status, queue, files, du] = await Promise.all([
             inApi(PROC),
             lines(['docker', 'stats', '--no-stream', '--format', format, ...(ids ?? []), stack.minio]),
             admin.api.settings.status.get(),
             lines(['docker', 'exec', stack.postfix, 'postqueue', '-j']),
             i % FILES_EVERY === 0 ? inApi(FILES) : undefined,
-            i % FILES_EVERY === 0
-                ? pendingUploads(stack, t).then(
-                      (mounts) => mounts.reduce((sum, mount) => sum + mount.pending, 0),
-                      () => undefined,
-                  )
-                : undefined,
             i % DATA_ROOT_EVERY === 0 ? inApi(`du -sk ${DATA_ROOT}`) : undefined,
         ]);
         const api = procs
@@ -82,7 +75,6 @@ async function sample({ dir, stack }: Probe): Promise<void> {
             ...(api && { rss: api[0] * 1024, hwm: api[1] * 1024, threads: api[2], fds: api[3] }),
             diskFree: status.data?.diskFree,
             mailQueue: queue?.length,
-            pending,
             files:
                 files &&
                 Object.fromEntries(
@@ -97,6 +89,7 @@ async function sample({ dir, stack }: Probe): Promise<void> {
 
 if (!isMainThread) {
     const probe: Probe = workerData;
-    void probeLag(probe);
-    void sample(probe);
+    const stopped = (error: unknown) => console.error('the health probe stopped:', error);
+    probeLag(probe).catch(stopped);
+    sample(probe).catch(stopped);
 }
