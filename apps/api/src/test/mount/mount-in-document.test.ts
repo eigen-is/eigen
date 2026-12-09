@@ -180,41 +180,26 @@ describe('the paths inside a document', () => {
         expect(plans[0]).toContain('idx_paths_mimeType (mimeType>? AND mimeType<?)');
     });
 
-    test('a part that leaves its document, with what is below it, is no longer inside one', async () => {
-        const root = (await mount.getRootFolder()).id;
-        await mount.updatePath(id('thread'), { parentId: id('docs') });
-        let flagged = flags(mount);
-        expect(flagged.get(id('thread'))).toBe(false);
-        expect(flagged.get(id('threadMedia'))).toBe(true);
-        expect(flagged.get(id('threadPdf'))).toBe(true);
-
-        await mount.updatePath(id('planMedia'), { parentId: root });
-        flagged = flags(mount);
-        expect(flagged.get(id('planMedia'))).toBe(false);
-        expect(flagged.get(id('planScan'))).toBe(false);
-
-        await mount.updatePath(id('planMedia'), { parentId: id('plan') });
-        flagged = flags(mount);
-        expect(flagged.get(id('planMedia'))).toBe(true);
-        expect(flagged.get(id('planScan'))).toBe(true);
-    });
-
-    test('a part trashed on its own is back inside its document once restored there', async () => {
+    test('a part trashed on its own stays inside its document, and goes back into it', async () => {
         await mount.trashPath(id('planImage'));
-        expect(flags(mount).get(id('planImage'))).toBe(false);
+        expect(flags(mount).get(id('planImage'))).toBe(true);
         await mount.restorePath(id('planImage'));
         expect((await mount.getActivePath(id('planImage'))).parentId).toBe(id('planMedia'));
         expect(flags(mount).get(id('planImage'))).toBe(true);
     });
 
-    test('a part trashed on its own and restored once its document is in the trash lands in the root as a path of its own', async () => {
+    test('a part whose document is in the trash is restored only after its document', async () => {
         await mount.trashPath(id('version'));
         await mount.trashPath(id('plan'));
+        const refused = mount.restorePath(id('version'));
+        await expect(refused).rejects.toMatchObject({ status: 409, message: 'Restore the document first' });
+        expect((await mount.getPath(id('version')))?.trashedAt).not.toBeNull();
+
+        await mount.restorePath(id('plan'));
         await mount.restorePath(id('version'));
-        const restored = await mount.getActivePath(id('version'));
-        expect(restored.parentId).toBe((await mount.getRootFolder()).id);
-        expect(flags(mount).get(id('version'))).toBe(false);
-        expect((await mount.getPathsByMimeType(SQLITE)).map((path) => path.id)).toContain(id('version'));
+        expect((await mount.getActivePath(id('version'))).parentId).toBe(id('versions'));
+        expect(flags(mount).get(id('version'))).toBe(true);
+        expect((await mount.getPathsByMimeType(SQLITE)).map((path) => path.id)).not.toContain(id('version'));
     });
 });
 
@@ -223,26 +208,30 @@ describe('a drive at v14', () => {
         const filePath = join(DIR, 'v14', 'metadata.db');
         writeDatabaseAt(MOUNT_DB_CONFIG, 14, filePath, (db) => {
             const add = db.prepare(
-                `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, trashedAt) VALUES (?, ?, ?, ?, 'o', ?, ?)`,
+                `INSERT INTO paths (id, name, type, parentId, ownerId, mimeType, trashedAt, trashedFrom) VALUES (?, ?, ?, ?, 'o', ?, ?, ?)`,
             );
-            const rows: [string, string, string | null, string, number | null][] = [
-                ['root', 'folder', null, 'folder', null],
-                ['docs', 'folder', 'root', 'folder', null],
-                ['report', 'file', 'docs', PDF, null],
-                ['doc', 'doc', 'docs', 'application/eigendoc', null],
-                ['data', 'file', 'doc', SQLITE, null],
-                ['media', 'folder', 'doc', 'folder', null],
-                ['scan', 'file', 'media', PDF, null],
-                ['chat', 'folder', 'doc', 'folder', null],
-                ['thread', 'chat', 'chat', DRIVE_MIME_CHAT, null],
-                ['threadMedia', 'folder', 'thread', 'folder', null],
-                ['attachment', 'file', 'threadMedia', PDF, null],
-                ['sheet', 'sheets', 'root', 'application/eigensheets', 1],
-                ['sheetData', 'file', 'sheet', SQLITE, 1],
-                ['lonePart', 'file', 'root', SQLITE, 1],
+            const rows: [string, string, string | null, string, number | null, string | null][] = [
+                ['root', 'folder', null, 'folder', null, null],
+                ['docs', 'folder', 'root', 'folder', null, null],
+                ['report', 'file', 'docs', PDF, null, null],
+                ['doc', 'doc', 'docs', 'application/eigendoc', null, null],
+                ['data', 'file', 'doc', SQLITE, null, null],
+                ['media', 'folder', 'doc', 'folder', null, null],
+                ['scan', 'file', 'media', PDF, null, null],
+                ['chat', 'folder', 'doc', 'folder', null, null],
+                ['thread', 'chat', 'chat', DRIVE_MIME_CHAT, null, null],
+                ['threadMedia', 'folder', 'thread', 'folder', null, null],
+                ['attachment', 'file', 'threadMedia', PDF, null, null],
+                ['sheet', 'sheets', 'root', 'application/eigensheets', 1, 'root'],
+                ['sheetData', 'file', 'sheet', SQLITE, 1, null],
+                ['lonePart', 'file', 'root', SQLITE, 1, 'doc'],
+                ['loneFolder', 'folder', 'root', 'folder', 1, 'threadMedia'],
+                ['loneChild', 'file', 'loneFolder', PDF, 1, null],
+                ['strayFolder', 'folder', 'root', 'folder', 1, 'docs'],
+                ['strayChild', 'file', 'strayFolder', PDF, 1, null],
             ];
-            for (const [id, type, parentId, mimeType, trashedAt] of rows) {
-                add.run(id, id, type, parentId, mimeType, trashedAt);
+            for (const [id, type, parentId, mimeType, trashedAt, trashedFrom] of rows) {
+                add.run(id, id, type, parentId, mimeType, trashedAt, trashedFrom);
             }
             add.finalize();
         });
@@ -252,8 +241,20 @@ describe('a drive at v14', () => {
         expect(schemaVersionAt(filePath)).toBe(15);
         const inside = readRows<{ id: string }>(filePath, `SELECT id FROM paths WHERE inDocument = 1 ORDER BY id`);
         expect(inside.map((row) => row.id)).toEqual(
-            sorted(['data', 'media', 'scan', 'chat', 'thread', 'threadMedia', 'attachment', 'sheetData']),
+            sorted([
+                'data',
+                'media',
+                'scan',
+                'chat',
+                'thread',
+                'threadMedia',
+                'attachment',
+                'sheetData',
+                'lonePart',
+                'loneFolder',
+                'loneChild',
+            ]),
         );
-        expect(readRows(filePath, `SELECT COUNT(*) AS n FROM paths`)).toEqual([{ n: 14 }]);
+        expect(readRows(filePath, `SELECT COUNT(*) AS n FROM paths`)).toEqual([{ n: 18 }]);
     });
 });

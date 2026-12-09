@@ -427,16 +427,18 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
             },
             {
                 // Search and the lists of one type leave out the parts of documents. Each row keeps whether it is one,
-                // so no read walks down from every document.
+                // so no read walks down from every document. A path trashed on its own belongs where it came from.
                 version: 15,
                 up: (db) =>
                     db.exec(`
                     ALTER TABLE paths ADD COLUMN inDocument INTEGER NOT NULL DEFAULT 0;
                     WITH RECURSIVE parts(id) AS (
-                        SELECT part.id FROM paths part JOIN paths doc ON doc.id = part.parentId
+                        SELECT part.id FROM paths part JOIN paths doc ON doc.id IN (part.parentId, part.trashedFrom)
                         WHERE doc.type IN ('doc', 'stickies', 'slides', 'sheets', 'chat', 'vector')
                         UNION
                         SELECT part.id FROM paths part JOIN parts ON part.parentId = parts.id
+                        UNION
+                        SELECT part.id FROM paths part JOIN parts ON part.trashedFrom = parts.id
                     )
                     UPDATE paths SET inDocument = 1 WHERE id IN (SELECT id FROM parts);
                 `),

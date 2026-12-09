@@ -9,11 +9,17 @@ import * as path from 'node:path';
 import { isSearchableTextFile } from '@workspace/lib/constants';
 import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import type { DriveContainerType, DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER, EIGEN_DOC_TYPE_INFO, isContainerType } from '@workspace/lib/types/drive';
+import {
+    DRIVE_MIME_FOLDER,
+    DRIVE_TYPE_FOLDER,
+    EIGEN_DOC_TYPE_INFO,
+    EIGEN_DOC_TYPES,
+    isContainerType,
+} from '@workspace/lib/types/drive';
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
-import { and, eq, gte, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
@@ -40,7 +46,6 @@ import {
     nameTakenError,
     renameThenWriteRow,
     rethrowPathWriteError,
-    setInDocumentInTx,
 } from './helpers';
 import type { FolderLocks } from './locks';
 import { folderLocks } from './locks';
@@ -477,8 +482,8 @@ export class Mount {
         return this.db.select().from(paths).where(isNull(paths.parentId)).get();
     }
 
-    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds further,
-    // such as `Ä` onto `ä`, passes here, and the disk check of the write refuses it.
+    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds
+    // further, such as `Ä` onto `ä`, passes here, and the disk check of the write refuses it.
     private findLiveChild(parentId: string, name: string): typeof paths.$inferSelect | null {
         const row = this.db
             .select()
@@ -632,13 +637,21 @@ export class Mount {
 
     // Off `local` no lock keeps a trash or delete of the folder away from a create, so the insert checks it again.
     // A twin that also passed assertUniqueName meets the unique index, which becomes a 409.
-    private async insertPathRow(values: typeof paths.$inferInsert): Promise<void> {
+    private async insertPathRow(values: typeof paths.$inferInsert & { parentId: string }): Promise<void> {
+        const inDocument = sql`(
+            SELECT ${inArray(paths.type, EIGEN_DOC_TYPES)} OR ${paths.inDocument}
+            FROM ${paths} WHERE ${paths.id} = ${values.parentId}
+        )`;
         try {
             this.db.transaction((tx) => {
-                const error = this.targetFolderErrorInTx(tx, values.id, values.parentId ?? null);
+                const error = this.targetFolderErrorInTx(tx, values.id, values.parentId);
                 if (error) throw error;
-                sizes.shiftSizesAround(tx, values.id, () => tx.insert(paths).values(values).run());
-                setInDocumentInTx(tx, values.id);
+                sizes.shiftSizesAround(tx, values.id, () =>
+                    tx
+                        .insert(paths)
+                        .values({ ...values, inDocument })
+                        .run(),
+                );
             });
             if (values.type === 'file') this.fileBytes += values.size ?? 0;
         } catch (e) {
@@ -774,7 +787,6 @@ export class Mount {
             this.db.transaction((tx) => {
                 this.assertMovableInTx(tx, pathId, set.parentId);
                 sizes.shiftSizesAround(tx, pathId, () => tx.update(paths).set(set).where(eq(paths.id, pathId)).run());
-                if (set.parentId !== undefined) setInDocumentInTx(tx, pathId);
             });
         } catch (e) {
             rethrowPathWriteError(e, name);
