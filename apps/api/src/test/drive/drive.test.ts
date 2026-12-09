@@ -12,6 +12,7 @@ import type { DriveCopyResult } from '@workspace/lib/types/drive';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { comments } from '../../lib/chat/comment-schema';
 import { getServerConfig } from '../../lib/config/server-config';
+import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/server-settings';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
@@ -766,6 +767,51 @@ describe('Drive', () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.bob.user.id}/shared/with-me`);
             const data = await assertJson<DrivePath[]>(res);
             expect(data.find((item) => item.id === sharedFolderId)).toBeUndefined();
+        });
+
+        test('Bob cannot import into a document while its folder is read-only', async () => {
+            const sharedFolderId = await sharedFolder('read');
+            const doc = await drivePost<DrivePath>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `folder/${sharedFolderId}/create/doc`,
+                { fileName: 'import-target' },
+            );
+            const read = () =>
+                driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${doc.id}`);
+            const before = await read();
+
+            const res = await authedRequest(
+                ctx.bob.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${doc.id}/import?mode=replace`,
+                { method: 'POST', body: 'imported over a read-only document' },
+            );
+
+            expect([res.status, await res.text()]).toEqual([403, 'No write permission']);
+            expect(await read()).toEqual(before);
+        });
+
+        test('a guest with write cannot change sharing', async () => {
+            const guest = await createTestGuest('Gus');
+            const folderId = await ownFolder();
+            await aliceSetsAcl(folderId, { add: [{ id: guest.email, read: true, write: true }] });
+            const read = () =>
+                driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${folderId}`);
+            const before = await read();
+
+            const res = await authedRequest(
+                guest.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${folderId}/acl`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ add: [{ id: ctx.charlie.user.email, read: true, write: false }] }),
+                },
+            );
+
+            expect([res.status, await res.text()]).toEqual([403, 'Guests cannot access this resource']);
+            expect((await read()).acl).toEqual(before.acl);
         });
     });
 
@@ -2296,6 +2342,11 @@ describe('Drive', () => {
             );
             expect(await assertJson<DrivePath[]>(res)).toEqual([]);
         });
+
+        test("a sharee cannot list the owner's files of a type", async () => {
+            const res = await authedRequest(ctx.bob.user.sessionToken, `/drive/${ctx.alice.user.id}/mime/text-plain`);
+            expect([res.status, await res.text()]).toEqual([403, 'No read permission']);
+        });
     });
 
     describe('Multiple File Upload', () => {
@@ -3749,6 +3800,42 @@ describe('Drive', () => {
                 add: [{ id: BOB_EMAIL, read: true, write: false }],
             });
             expect(await open()).toEqual([]);
+        });
+
+        // A reader through a link is not live, so the raw databases are closed to them, but the server still answers
+        // them from the document's comments.
+        test("a reader through a link opens a document's comments", async () => {
+            const linksBefore = arePublicLinksEnabled();
+            await updateServerSettings({ sharing: { publicLinks: true } });
+            try {
+                const folderId = await ownFolder();
+                await aliceSetsAcl(folderId, { visibility: 'link' });
+                const doc = await drivePost(
+                    ctx.alice.user.sessionToken,
+                    ctx.alice.user.id,
+                    aliceMountId,
+                    `folder/${folderId}/create/doc`,
+                    { fileName: 'Linked comments' },
+                );
+                const aliceHome = await getHome(ctx.alice.user.id);
+                const commentsDb = present(
+                    await aliceHome.drive.getChildByName(aliceMountId, doc.id, 'comments.db'),
+                    'the comments database',
+                );
+                const charlie = present(await getUserById(ctx.charlie.user.id), 'Charlie');
+                const charlieShared = await getSharedDrive(ctx.alice.user.id, charlie);
+
+                const rows = await charlieShared.withDatabase(
+                    aliceMountId,
+                    COMMENT_INDEX_DB_CONFIG,
+                    commentsDb.id,
+                    async (managed) => managed.db.select().from(comments).all(),
+                );
+
+                expect(rows).toEqual([]);
+            } finally {
+                await updateServerSettings({ sharing: { publicLinks: linksBefore } });
+            }
         });
     });
 

@@ -11,7 +11,9 @@ import * as Y from 'yjs';
 import type { CollabDocument } from '../../lib/collab/collab-document';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home';
+import * as homeRelay from '../../lib/home/home-relay';
 import { getUserById } from '../../lib/user';
+import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -294,6 +296,33 @@ describe('File watch + fan-out', () => {
         const watches = await assertJson<DrivePath[]>(await authedRequest(bobToken, `/drive/${aliceOwnerId}/watches`));
         expect(watches.some((w) => w.id === file.id)).toBe(false);
         expect(watches.some((w) => w.id === folder.id)).toBe(true);
+    });
+
+    test('a delete forever has handed the watchers their notification by the time it returns', async () => {
+        const folder = await createFolder('WatchDeleteAnswer');
+        await shareWith(folder.id, ctx.bob.user.email);
+        await watch(bobToken, folder.id);
+        const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'answered.txt'));
+        await driveTrash(aliceToken, aliceOwnerId, mountId, [file.id]);
+        // The name lookup takes a turn of the event loop, so a delete that did not wait for the watchers returns first.
+        const lookUp = references.lookUpReferences;
+        const slowLookUp = spyOn(references, 'lookUpReferences').mockImplementation(async (refs) => {
+            await new Promise((resolve) => setImmediate(resolve));
+            return lookUp(refs);
+        });
+        const pushed = spyOn(homeRelay, 'pushToHomes');
+        try {
+            const home = await getHome(aliceOwnerId);
+            await home.drive.permanentlyDelete(mountId, file.id, present(await getUserById(aliceOwnerId), 'Alice'));
+            const deliveries = pushed.mock.calls.map(([homeIds, delivery]) => [
+                homeIds,
+                delivery.type === 'notification' ? delivery.notification.body : delivery.type,
+            ]);
+            expect(deliveries).toEqual([[[ctx.bob.user.id], 'answered.txt']]);
+        } finally {
+            slowLookUp.mockRestore();
+            pushed.mockRestore();
+        }
     });
 
     test('a folder delete tells the tabs and the watchers of an item trashed on its own from inside it', async () => {

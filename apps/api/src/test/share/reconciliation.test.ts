@@ -12,6 +12,7 @@ import { reconcileShares } from '../../lib/share';
 import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
+import * as userRows from '../../lib/user/user';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -256,6 +257,25 @@ describe('share reconciliation', () => {
         expect(received.sort()).toEqual(files.map((file) => file.id).sort());
         const logged = errors.mock.calls.map((call) => String(call[0]));
         expect(logged.some((line) => line.includes(`drive:acl-change to ${user.id}`))).toBe(true);
+    });
+
+    // An owner whose account was deleted leaves registry entries behind, and their home can still list the paths.
+    test('a pull from an owner whose user row is gone pushes the newcomer nothing', async () => {
+        const { user } = await newcomer('gone');
+        const { folder } = await aliceFolderAndRoot();
+        await aliceShares(folder.id, user.email);
+        await addRegistryEntry(ctx.alice.user.id, testRef(user.email));
+        const receive = spyOn((await getHome(user.id)).drive, 'receiveSharedPathChange');
+        receive.mockClear();
+        const lookUp = userRows.getUserById;
+        const gone = spyOn(userRows, 'getUserById').mockImplementation(async (id) =>
+            id === ctx.alice.user.id ? null : lookUp(id),
+        );
+        spies.push(receive, gone);
+
+        await reconcileShares(user);
+
+        expect(receive.mock.calls).toEqual([]);
     });
 
     test('a shared path arrives from the user who shared it, or from a team by its name', async () => {
