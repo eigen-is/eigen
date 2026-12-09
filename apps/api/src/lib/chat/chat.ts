@@ -20,7 +20,7 @@ import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
 import type { Drive } from '../drive';
-import { broadcastToOwnerAndMembers } from '../drive/sse-events';
+import { broadcastToOwnerAndMembers, loadedReaders } from '../drive/sse-events';
 import type { Home } from '../home';
 import { pushToHomes } from '../home/home-relay';
 import type { Mount } from '../mount';
@@ -395,7 +395,11 @@ export class ChatRoom {
             ownerId: this.path.ownerId,
             mountId: this.path.mountId,
         });
-        broadcastToOwnerAndMembers(this.path.ownerId, members, event).catch((error: unknown) => {
+        const readers = loadedReaders(
+            this.path.ownerId,
+            members.filter((member) => member.read).map((member) => member.ref),
+        );
+        broadcastToOwnerAndMembers(this.path.ownerId, readers, event).catch((error: unknown) => {
             console.error('Failed to broadcast a chat event:', error);
         });
     }

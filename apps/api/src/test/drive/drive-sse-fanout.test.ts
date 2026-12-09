@@ -1,11 +1,14 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SSEvent, SSEventChat, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getServerConfig } from '../../lib/config/server-config';
 import { broadcastToOwnerAndMembers, buildDriveEvent } from '../../lib/drive/sse-events';
+import { atHome, evictHome } from '../../lib/home/get-home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import * as teams from '../../lib/team/team';
+import * as references from '../../lib/user/references';
 import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -132,6 +135,50 @@ describe('a drive change on a team drive', () => {
             parentId: teamRoot.id,
             mimeType: file.mimeType,
         });
+    });
+    // Only a loaded home has a tab to tell, so the members are looked up among the loaded homes, once for the drive
+    // event and the history event together, and the whole team is never read.
+    test('reads the members among the loaded homes, once per change', async () => {
+        const bobSSE = await collectSSE(ctx.bob.user.id);
+        const wholeTeam = spyOn(teams, 'getTeamMembers');
+        const amongLoaded = spyOn(references, 'accountsAmong');
+        try {
+            const folder = await createFolder(
+                ctx.alice.user.sessionToken,
+                teamOwner,
+                teamMountId,
+                teamRoot.id,
+                'sse-team-once',
+            );
+            await bobSSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id));
+            await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, folder.id));
+            await settle();
+            expect(wholeTeam).not.toHaveBeenCalled();
+            expect(amongLoaded).toHaveBeenCalledTimes(1);
+        } finally {
+            wholeTeam.mockRestore();
+            amongLoaded.mockRestore();
+            bobSSE.stop();
+        }
+    });
+
+    test('opens no home of a member that is not loaded, and reaches it once it is', async () => {
+        const away = await createTestUser('sse-fanout-away@test.eigen.is', 'testpassword123', 'Away Member');
+        await addMember(ctx, teamId, away.id);
+        await drainHomeDeliveries();
+        await evictHome(away.id);
+        const bobSSE = await collectSSE(ctx.bob.user.id);
+        const token = ctx.alice.user.sessionToken;
+        const unheard = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-away');
+        await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, unheard.id));
+        await settle();
+        bobSSE.stop();
+        expect(atHome(away.id)).toBe(false);
+
+        const awaySSE = await collectSSE(away.id);
+        const heard = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-back');
+        await awaySSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, heard.id));
+        awaySSE.stop();
     });
 });
 

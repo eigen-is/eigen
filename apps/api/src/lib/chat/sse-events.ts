@@ -6,7 +6,7 @@ import type { EffectiveMember } from '@workspace/lib/types/drive-access';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { DriveLike } from '../drive/get-drive';
-import { broadcastToOwnerAndMembers } from '../drive/sse-events';
+import { broadcastToOwnerAndMembers, loadedReaders } from '../drive/sse-events';
 
 export function buildChatEvent(type: SSEventChat['type'], chat: SSEventChat['chat']): SSEventChat {
     return { type, chat };
@@ -25,9 +25,12 @@ export async function broadcastCommentIndexUpdated(
     containerId: string,
     members?: readonly EffectiveMember[],
 ): Promise<void> {
-    await broadcastToOwnerAndMembers(
-        ownerId,
-        members ?? drive.getEffectiveMembers(mountId, containerId),
-        buildCommentIndexUpdatedEvent(ownerId, mountId, containerId),
-    );
+    const readers = async () => {
+        const all = members ?? (await drive.getEffectiveMembers(mountId, containerId));
+        return loadedReaders(
+            ownerId,
+            all.filter((member) => member.read).map((member) => member.ref),
+        );
+    };
+    await broadcastToOwnerAndMembers(ownerId, readers(), buildCommentIndexUpdatedEvent(ownerId, mountId, containerId));
 }
