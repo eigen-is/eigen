@@ -13,11 +13,7 @@ import {
 import { getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core/errors';
 import * as homeRelay from '../../lib/home/home-relay';
-import { collectSSE, getTestContext } from '../setup';
-
-// A poke resolves the admin list before it sends, so one that was just emitted reaches broadcastToHomes
-// a query later rather than in the same tick.
-const POKE_SETTLE_MS = 50;
+import { collectSSE, eventually, getTestContext } from '../setup';
 
 type Poke = { jobId: string; ownerId: string };
 
@@ -35,24 +31,34 @@ function pokesOf(calls: Parameters<typeof homeRelay.broadcastToHomes>[], recipie
 describe('Backup job pokes', () => {
     test('pokes when a job starts and when it ends, never on progress, which the panes poll for', async () => {
         const ctx = await getTestContext();
-        const ownerId = `poke-owner-${Date.now()}`;
+        const ownerId = `poke-owner-${crypto.randomUUID()}`;
         const spy = spyOn(homeRelay, 'broadcastToHomes').mockImplementation(() => {});
+        const pokes = () => pokesOf(spy.mock.calls, ctx.alice.user.id);
 
         let jobId = '';
         try {
+            const between = Promise.withResolvers<void>();
             const job = startBackupJob('backup', ownerId, ctx.alice.user.id, async (started, onProgress) => {
                 jobId = started.id;
                 for (let i = 0; i < 200; i++) onProgress('mount files', i, 200);
-                await Bun.sleep(600);
+                await between.promise;
                 for (let i = 0; i < 200; i++) onProgress('pack', i, 200);
                 return 'artifact.tar.zst';
             });
             expect(job.state).toBe('running');
+            await eventually(async () => (pokes().length > 0 ? true : undefined), 'the start poke');
+            between.resolve();
             await drainBackupJobs();
-            await Bun.sleep(POKE_SETTLE_MS);
+            // Pokes land in the order they were sent: once a later job's two have, every poke of this one has too.
+            const later = `poke-later-${crypto.randomUUID()}`;
+            startBackupJob('backup', later, undefined, async () => 'later.tar.zst');
+            await drainBackupJobs();
+            await eventually(
+                async () => (pokes().filter((poke) => poke.ownerId === later).length === 2 ? true : undefined),
+                "the later job's two pokes",
+            );
 
-            const pokes = pokesOf(spy.mock.calls, ctx.alice.user.id);
-            expect(pokes).toEqual([
+            expect(pokes().filter((poke) => poke.ownerId === ownerId)).toEqual([
                 { jobId, ownerId },
                 { jobId, ownerId },
             ]);
@@ -87,11 +93,19 @@ describe('Backup job pokes', () => {
             const job = startBackupJob('backup', ownerId, ctx.alice.user.id, async () => 'artifact.tar.zst');
             await drainBackupJobs();
 
-            const pokes = () => sse.events.filter((event) => event.type === SSEventType.BACKUP_JOB_UPDATED);
             // The poke looks the admin list up before it sends, so it lands after the job settles.
-            for (let attempt = 0; attempt < 100 && pokes().length === 0; attempt++) await Bun.sleep(10);
-            expect(pokes().map((poke) => poke.jobId)).toContain(job.id);
-            expect(pokes().every((poke) => poke.ownerId === ownerId)).toBe(true);
+            const pokes = await eventually(async () => {
+                const heard = sse.events.flatMap((event) =>
+                    event.type === SSEventType.BACKUP_JOB_UPDATED
+                        ? [{ jobId: event.jobId, ownerId: event.ownerId }]
+                        : [],
+                );
+                return heard.length === 2 ? heard : undefined;
+            }, 'the start and end pokes');
+            expect(pokes).toEqual([
+                { jobId: job.id, ownerId },
+                { jobId: job.id, ownerId },
+            ]);
         } finally {
             sse.stop();
             await db.update(memberSchema).set({ role: 'member' }).where(membership);

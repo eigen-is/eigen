@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -24,6 +24,7 @@ import {
     driveUpload,
     getTestContext,
     openMountMetadata,
+    present,
     rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
@@ -50,7 +51,8 @@ function pendingUploadsOf(metadataPath: string): PendingRow[] {
 function keyOf(metadataPath: string, pathId: string): string {
     const db = openMountMetadata(metadataPath);
     try {
-        return db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId)!.file;
+        const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
+        return present(row, `the paths row of ${pathId}`).file;
     } finally {
         db.close();
     }
@@ -95,7 +97,7 @@ describe('Backup restore of an s3 mount', () => {
     beforeAll(async () => {
         await getTestContext();
         ({ id: userId, sessionToken: token } = await createTestUser(
-            'restore-s3@test.eigen.is',
+            `restore-s3-${crypto.randomUUID()}@test.eigen.is`,
             'testpassword123',
             'Restore S3',
         ));
@@ -157,10 +159,10 @@ describe('Backup restore of an s3 mount', () => {
         await settleContainer(mount, doc.id);
         await mount.uploadQueue?.drain({ flushNow: true });
 
-        dataDbId = (await mount.getChildByName(doc.id, 'data.db'))!.id;
+        dataDbId = present(await mount.getChildByName(doc.id, 'data.db'), 'the data.db of Bucket Doc').id;
         pngId = png.id;
         textId = text.id;
-        expect(await bytesInBucket(mount, await mount.getStorageKey(png.id))).not.toBeNull();
+        expect(await bytesInBucket(mount, await mount.getStorageKey(png.id))).toEqual(TEST_PNG_BYTES);
 
         const staging = mkdtempSync(join(TEST_DATA_DIR, 'restore-s3-backup-'));
         const manifest = await snapshotHome(home, staging);
@@ -216,6 +218,14 @@ describe('Backup restore of an s3 mount', () => {
         const home = await getHome(userId);
         // A fresh Mount over the restored metadata.db and the same bucket: init reconciles the
         // pending rows and the queue drains them, exactly as it does after a server restart.
+        // The bytes the restore staged from the archive, which the drain must put in the bucket as they are.
+        const stagingDir = join(TEST_DATA_DIR, 'home', userId, 'mounts', MOUNT_ID, 'staging');
+        const staged = new Map(
+            pendingUploadsOf(metadataPath).map((row) => [
+                row.storageKey,
+                new Uint8Array(readFileSync(join(stagingDir, row.stagingPath))),
+            ]),
+        );
         const { mount: restored } = await createHomeFaultMount(home, MOUNT_ID, BACKING);
         await restored.init();
         try {
@@ -224,10 +234,12 @@ describe('Backup restore of an s3 mount', () => {
             expect(await bytesInBucket(restored, pngKey)).toEqual(TEST_PNG_BYTES);
             expect(await bytesInBucket(restored, textKey)).toEqual(TEXT_BYTES);
             expect(await bytesInBucket(restored, trashedKey)).toEqual(TEXT_BYTES);
-            expect(await bytesInBucket(restored, versionKey)).not.toBeNull();
-            const dataDb = await bytesInBucket(restored, dataDbKey);
-            expect(dataDb).not.toBeNull();
-            expect(new TextDecoder().decode(dataDb!.subarray(0, 15))).toBe('SQLite format 3');
+            expect(await bytesInBucket(restored, versionKey)).toEqual(
+                present(staged.get(versionKey), 'the staged version'),
+            );
+            const dataDb = present(await bytesInBucket(restored, dataDbKey), 'the data.db in the bucket');
+            expect(dataDb).toEqual(present(staged.get(dataDbKey), 'the staged data.db'));
+            expect(new TextDecoder().decode(dataDb.subarray(0, 15))).toBe('SQLite format 3');
             expect(pendingUploadsOf(metadataPath)).toEqual([]);
         } finally {
             await restored.closeAllDatabases();

@@ -70,7 +70,7 @@ describe('Backup staging modes', () => {
         } finally {
             await wipeBackupStagingDir(jobId);
         }
-    }, 60_000);
+    });
 
     // The launcher gives backups/ the operator's group with the setgid bit, so a folder made in it takes that group,
     // and on Linux the bit too. Folders staged under it go into data/, which must get neither.

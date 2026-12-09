@@ -15,7 +15,8 @@ import { dropRestoringMarker, recoverRestoresAfterRestart } from '../../lib/back
 import { restoreHome } from '../../lib/backup/restore';
 import { archiveEnd, DIRECTORY_TYPEFLAG, FILE_TYPEFLAG, headerChunks, padding } from '../../lib/backup/tar';
 import { clearHomeRestoring, openHome } from '../../lib/home/get-home';
-import { ensureServer, TEST_DATA_DIR } from '../setup';
+import { restoreEnvAfterEach } from '../env-test-helpers';
+import { ensureServer, rejectionOf, TEST_DATA_DIR } from '../setup';
 
 // What the server does before it serves its first request: clear the staging folder a killed job
 // left behind, and put back the home folder of a restore that died between the move-aside and the
@@ -61,34 +62,23 @@ describe('Backup boot', () => {
         for (const dir of made) rmSync(dir, { recursive: true, force: true });
     });
 
+    restoreEnvAfterEach(['EIGEN_BACKUPS_DIR']);
+
     test('the staging wipe creates nothing when the backups folder is absent', () => {
         const absent = join(TEST_DATA_DIR, 'backups-absent');
-        const previous = process.env['EIGEN_BACKUPS_DIR'];
         process.env['EIGEN_BACKUPS_DIR'] = absent;
-        try {
-            expect(() => wipeBackupStaging()).not.toThrow();
-            expect(existsSync(absent)).toBe(false);
-        } finally {
-            if (previous === undefined) delete process.env['EIGEN_BACKUPS_DIR'];
-            else process.env['EIGEN_BACKUPS_DIR'] = previous;
-        }
+        expect(() => wipeBackupStaging()).not.toThrow();
+        expect(existsSync(absent)).toBe(false);
     });
 
     test('the staging wipe clears a folder a killed job left behind', () => {
         const dir = join(TEST_DATA_DIR, 'backups-wipe');
-        const staging = join(dir, '.staging', 'job-1');
-        mkdirSync(staging, { recursive: true });
-        const previous = process.env['EIGEN_BACKUPS_DIR'];
+        made.push(dir);
+        mkdirSync(join(dir, '.staging', 'job-1'), { recursive: true });
         process.env['EIGEN_BACKUPS_DIR'] = dir;
-        try {
-            wipeBackupStaging();
-            expect(existsSync(join(dir, '.staging'))).toBe(false);
-            expect(existsSync(dir)).toBe(true);
-        } finally {
-            if (previous === undefined) delete process.env['EIGEN_BACKUPS_DIR'];
-            else process.env['EIGEN_BACKUPS_DIR'] = previous;
-            rmSync(dir, { recursive: true, force: true });
-        }
+        wipeBackupStaging();
+        expect(existsSync(join(dir, '.staging'))).toBe(false);
+        expect(existsSync(dir)).toBe(true);
     });
 
     // A backups/ whose mount is down, or a .staging that cannot be emptied, must not keep the API from starting.
@@ -208,7 +198,7 @@ describe('Backup boot', () => {
         expect(existsSync(join(notes, 'restoring.json'))).toBe(true);
         expect(readFileSync(join(homeRoot, aside, 'marker'), 'utf8')).toBe('the home as it was');
         expect(readFileSync(join(homeRoot, other, 'marker'), 'utf8')).toBe('the other home');
-        await expect(openHome(id)).rejects.toThrow('Restore in progress');
+        expect((await rejectionOf(openHome(id))).message).toContain('Restore in progress');
         // The next boot, whose rename works, puts the home back. It starts with no home marked.
         clearHomeRestoring(id);
         recoverRestoresAfterRestart();
@@ -289,9 +279,8 @@ describe('Backup boot', () => {
         const staged = seedRestoringMarker('boot-job-t', id, null);
         const refused = spyOn(nodeFsPromises, 'rm').mockRejectedValue(new Error('EBUSY'));
         try {
-            await expect(recoveryModule.wipeRestoreStagingDir(join(homeRoot, id), 'boot-job-t')).rejects.toThrow(
-                'EBUSY',
-            );
+            const error = await rejectionOf(recoveryModule.wipeRestoreStagingDir(join(homeRoot, id), 'boot-job-t'));
+            expect(error.message).toBe('EBUSY');
         } finally {
             refused.mockRestore();
         }
@@ -375,7 +364,7 @@ describe('Backup boot', () => {
         });
         const kept = spyOn(recoveryModule, 'wipeRestoreStagingDir').mockImplementation(async () => {});
         try {
-            await expect(restoreHome(artifact, archived, jobId)).rejects.toThrow('killed');
+            expect((await rejectionOf(restoreHome(artifact, archived, jobId))).message).toBe('killed');
         } finally {
             killed.mockRestore();
             kept.mockRestore();

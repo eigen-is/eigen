@@ -26,7 +26,15 @@ import {
     unregisterFaultMount,
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import { createTestUser, findOrFail, getTestContext, rejectionOf, TEST_DATA_DIR, TEST_PNG_BYTES } from '../setup';
+import {
+    createTestUser,
+    findOrFail,
+    getTestContext,
+    present,
+    rejectionOf,
+    TEST_DATA_DIR,
+    TEST_PNG_BYTES,
+} from '../setup';
 import { MARKER_DB_CONFIG, MARKER_SCHEMA, readMarkers, snapshotInto } from './backup-test-helpers';
 
 const STALE_MOUNT_ID = 'backup-s3-stale';
@@ -105,7 +113,7 @@ async function withFakeS3Mount(id: string, run: (mount: Mount, fake: FakeS3Serve
 // A settled document whose working copy in tmp/ holds one more commit, uncheckpointed, than its stored object.
 async function expectWalTailArchived(mount: Mount): Promise<void> {
     const { containerId, dataDbId } = await provisionDoc(mount);
-    const containerName = (await mount.getPath(containerId))!.name;
+    const containerName = present(await mount.getPath(containerId), 'the container').name;
     const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
     managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
     await settleContainer(mount, containerId);
@@ -127,7 +135,11 @@ beforeAll(async () => {
     // A home of its own: every snapshot below walks the whole home, and alice's has by now
     // collected what every earlier test file left in it — seconds per walk on CI, times the eight
     // snapshots the storage-failure test takes.
-    const user = await createTestUser('backup-freshest@test.eigen.is', 'testpassword123', 'Backup Freshest');
+    const user = await createTestUser(
+        `backup-freshest-${crypto.randomUUID()}@test.eigen.is`,
+        'testpassword123',
+        'Backup Freshest',
+    );
     home = await getHome(user.id);
     backingRoot = mkdtempSync(join(TEST_DATA_DIR, 'backup-s3-backing-'));
 
@@ -148,7 +160,7 @@ beforeAll(async () => {
     await seedFile(fullMount, nestedId, 'nested.txt', 'text/plain', nestedFileBytes.byteLength, nestedFileBytes);
 
     const { containerId, dataDbId } = await provisionDoc(fullMount);
-    docFolderName = (await fullMount.getPath(containerId))!.name;
+    docFolderName = present(await fullMount.getPath(containerId), 'the container').name;
     const managed = await fullMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
     managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
     await settleContainer(fullMount, containerId);
@@ -184,7 +196,7 @@ afterAll(async () => {
 describe('Backup freshest-first on an s3 mount', () => {
     test('a container database whose upload is parked is archived from the staged copy', async () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
-        const containerName = (await staleMount.getPath(containerId))!.name;
+        const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
         managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'stored' }).run();
         await managed.flush();
@@ -221,7 +233,7 @@ describe('Backup freshest-first on an s3 mount', () => {
 
     test('an open container database beats both the staged copy and the stored object', async () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
-        const containerName = (await staleMount.getPath(containerId))!.name;
+        const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
         managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'acked' }).run();
         await managed.flush();
@@ -261,7 +273,7 @@ describe('Backup freshest-first on an s3 mount', () => {
         // A plain file with newer bytes in staging/ and a pending_uploads row, the stored object
         // still holding the old ones — what an outage leaves behind, and what restoring an s3 mount
         // stages for every file before the queue drains it.
-        const queue = staleMount.uploadQueue!;
+        const queue = present(staleMount.uploadQueue, 'the upload queue');
         staleFault.parkWrites = true;
         const stagingPath = queue.newStagingPath();
         const stagedBytes = await writeMarkerDb(stagingPath, 'staged');
@@ -358,7 +370,7 @@ describe('Backup freshest-first on an s3 mount', () => {
                 new Uint8Array(4),
             );
             const storageKey = await staleMount.getStorageKey(fileId);
-            const queue = staleMount.uploadQueue!;
+            const queue = present(staleMount.uploadQueue, 'the upload queue');
             staleFault.parkWrites = true;
             const stagingPath = queue.newStagingPath();
             await Bun.write(stagingPath, new Uint8Array(4).fill(1));
@@ -433,10 +445,12 @@ describe('Backup freshest-first on an s3 mount', () => {
             await mount.closeDatabase(dataDbId);
             const fileKey = await mount.getStorageKey(await create('staged.png'));
             fake.faults.set(fileKey, 'fail-put');
-            const stagingPath = mount.uploadQueue!.newStagingPath();
+            const queue = present(mount.uploadQueue, 'the upload queue');
+            const stagingPath = queue.newStagingPath();
             await Bun.write(stagingPath, TEST_PNG_BYTES);
-            mount.uploadQueue!.enqueueStaged(fileKey, stagingPath, false);
-            for (const key of [docKey, fileKey]) expect(mount.pendingStagedCopy(key)).not.toBeNull();
+            queue.enqueueStaged(fileKey, stagingPath, false);
+            expect(mount.pendingStagedCopy(fileKey)).toBe(stagingPath);
+            expect(mount.pendingStagedCopy(docKey)).toStartWith(mount.stagingDir);
             const error = await rejectionOf(snapshotInto(home));
             expect(error.message).toContain(`mount ${NO_BUCKET_STAGED_MOUNT_ID}: storage unreachable`);
         });
@@ -537,7 +551,7 @@ describe('Backup freshest-first on an s3 mount', () => {
 
     test('a document whose last edits survive only in its crash temp is archived with them', async () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
-        const containerName = (await staleMount.getPath(containerId))!.name;
+        const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
         managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
         await settleContainer(staleMount, containerId);
@@ -559,7 +573,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     // What a failed final sync leaves: a WAL-mode main file with no -wal or -shm, which a readonly open cannot read.
     test('a crash temp with no WAL sidecars is archived with its last edits', async () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
-        const containerName = (await staleMount.getPath(containerId))!.name;
+        const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
         managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
         await settleContainer(staleMount, containerId);
@@ -581,7 +595,7 @@ describe('Backup freshest-first on an s3 mount', () => {
     // What a SIGKILL during create leaves; the next open discards it, so the backup does too.
     test('a 0-byte crash temp is skipped and the stored object archived', async () => {
         const { containerId, dataDbId } = await provisionDoc(staleMount);
-        const containerName = (await staleMount.getPath(containerId))!.name;
+        const containerName = present(await staleMount.getPath(containerId), 'the container').name;
         const managed = await staleMount.createDatabase(MARKER_DB_CONFIG, dataDbId);
         managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'settled' }).run();
         await settleContainer(staleMount, containerId);
@@ -619,7 +633,9 @@ describe('Backup freshest-first on an s3 mount', () => {
         const summary = findOrFail(manifest.mounts, (m) => m.id === FULL_MOUNT_ID);
         expect(summary.storageType).toBe('s3');
         expect(summary.files).toBe(archived.length);
-        expect(summary.bytes).toBeGreaterThan(0);
+        expect(summary.bytes).toBe(
+            manifest.entries.filter((e) => e.path.startsWith(prefix)).reduce((sum, e) => sum + e.bytes, 0),
+        );
     });
 });
 
@@ -630,7 +646,9 @@ describe('Backup freshest-first on a local mount', () => {
         const settings = await home.settings.set({
             mounts: { [LOCAL_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Local' } },
         });
-        await home.drive.addMount(createMountConfig(LOCAL_MOUNT_ID, settings.mounts![LOCAL_MOUNT_ID]));
+        await home.drive.addMount(
+            createMountConfig(LOCAL_MOUNT_ID, present(settings.mounts?.[LOCAL_MOUNT_ID], 'the local mount')),
+        );
         localMount = findOrFail(home.drive.getMounts(), (m) => m.id === LOCAL_MOUNT_ID);
     });
 
@@ -674,5 +692,5 @@ describe('Backup job on an s3 mount whose bucket stalls', () => {
                 }
             }
         });
-    }, 20_000);
+    });
 });

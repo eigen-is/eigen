@@ -314,7 +314,7 @@ describe('Backup of a home whose drive lost files', () => {
         await restoreHome(artifact.name, user.id, `restore-lost-${Date.now()}`);
         const restored = findOrFail((await getHome(user.id)).drive.getMounts(), (m) => m.id === mountId);
         for (const id of lost.values()) {
-            expect(await restored.getPath(id)).not.toBeNull();
+            expect((await restored.getPath(id))?.id).toBe(id);
             expect(await restored.readKey(await restored.getStorageKey(id))).toBeNull();
         }
     });
@@ -366,7 +366,7 @@ describe('Backup of a drive that holds no object at all', () => {
             const { dataDbId } = await provisionDoc(mount);
             const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
             managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'open' }).run();
-            expect(mount.documentDbs.get(dataDbId)?.db).toBeDefined();
+            expect(mount.documentDbs.get(dataDbId)?.db).toBe(managed);
         }
         for (const id of [mountId, BY_NAME_MOUNT_ID]) {
             const dataDir = join(home.homeDir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.DATA_DIR);

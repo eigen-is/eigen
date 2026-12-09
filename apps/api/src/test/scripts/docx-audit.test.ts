@@ -748,7 +748,7 @@ describe('runs', () => {
         const comparison = compareRuns(stubOut, readerOut);
         expect(comparison).toContain('| Bold (words) | 1 | 1 | 0.0% | 100.0% | +100.0 | 0 | 0 |');
         expect(comparison).toContain('nested/throw.docx');
-    }, 60_000);
+    });
 
     test('a worker that dies and an importer that then fails to load are crashes, and the run goes on to its summary', async () => {
         const dir = await corpus('dying', {
@@ -778,7 +778,7 @@ describe('runs', () => {
             1,
         ]);
         expect(fs.existsSync(path.join(out, 'summary.md'))).toBe(true);
-    }, 30_000);
+    });
 
     test('a reply that is no eigendoc is a crash', async () => {
         const dir = await corpus('malformed', { 'a.docx': await buildDocxWithBody(paragraph('first')) });
@@ -791,7 +791,7 @@ describe('runs', () => {
         const meta = await runAudit({ corpus: dir, out, importer: stub, name: 'malformed', timeoutMs: 5000 });
         const result = JSON.parse(fs.readFileSync(path.join(out, 'files/a.docx.json'), 'utf8'));
         expect([meta.crashes, result.error]).toEqual([1, 'malformed reply']);
-    }, 30_000);
+    });
 
     test('a corpus reached through a symlink is read, and an empty one is refused', async () => {
         const real = await corpus('real', { 'linked.docx': await buildDocxWithBody(paragraph('linked')) });
@@ -804,10 +804,10 @@ describe('runs', () => {
 
         const empty = await corpus('empty', {});
         fs.mkdirSync(empty, { recursive: true });
-        expect(runAudit({ corpus: empty, out: path.join(scratch, 'out-empty'), name: 'reader' })).rejects.toThrow(
+        await expect(runAudit({ corpus: empty, out: path.join(scratch, 'out-empty'), name: 'reader' })).rejects.toThrow(
             'No .docx files',
         );
-    }, 60_000);
+    });
 
     test('a run is named after its importer module, the reader by default', async () => {
         const dir = await corpus('named', { 'a.docx': await buildDocxWithBody(paragraph('named')) });
@@ -823,7 +823,7 @@ describe('runs', () => {
             }),
         );
         expect(names).toEqual(['from-docx', 'foreign']);
-    }, 60_000);
+    });
 });
 
 describe('round trip', () => {
@@ -908,7 +908,7 @@ describe('round trip', () => {
             { differences: 0, files: 0 },
             { differences: 0, files: 0 },
         ]);
-    }, 60_000);
+    });
 
     // Readers collapse the space above a paragraph with the one above it leaves below, so the figure's paragraph keeps
     // none of a space the paragraph above already gives.
@@ -923,7 +923,7 @@ describe('round trip', () => {
             timeoutMs: 30_000,
         });
         expect([meta.outcomes.ok, meta.unlisted]).toEqual([1, { differences: 0, files: 0 }]);
-    }, 60_000);
+    });
 
     test('a writer that changes a run, moves a heading a level and drops a picture fails the gate, each by kind', async () => {
         const dir = await corpus('mutated', { 'doc.docx': await docx() });
@@ -952,7 +952,7 @@ describe('round trip', () => {
         ])
             expect(summary).toContain(row);
         expect(summary).toContain('| mutated/doc.docx | text | **unlisted** | 1 | body.1.0: "Plain, " → "Changed, " |');
-    }, 60_000);
+    });
 
     test('a writer that throws is a crash, at its stage', async () => {
         const dir = await corpus('throws', { 'doc.docx': await docx() });
@@ -966,7 +966,7 @@ describe('round trip', () => {
             'export',
             'Error: writer broke',
         ]);
-    }, 60_000);
+    });
 
     test('a chart compares as one spec, its series ids by place; one that comes back as anything else is unlisted', () => {
         const imported = (...content: JSONContent[]) => ({

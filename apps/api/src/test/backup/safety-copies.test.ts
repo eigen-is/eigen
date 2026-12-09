@@ -9,6 +9,7 @@ import {
     readFileSync,
     renameSync,
     rmSync,
+    statSync,
     writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -24,6 +25,7 @@ import { restoreHome, restoreSafetyCopy } from '../../lib/backup/restore';
 import { deleteSafetyCopy, listSafetyCopies } from '../../lib/backup/safety-copy';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { updateServerSettings } from '../../lib/config/server-settings';
+import { ApiError } from '../../lib/core';
 import { getDataEpoch } from '../../lib/home/data-epoch';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import * as mountHelpers from '../../lib/mount/helpers';
@@ -54,6 +56,7 @@ import {
     getTestContext,
     openMountMetadata,
     present,
+    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -66,6 +69,8 @@ const BACKING = join(TEST_DATA_DIR, 'safety-s3-backing');
 const EDITED_BYTES = new TextEncoder().encode('edited in the bucket after the backup ran');
 // Smaller than any real home folder, so a listing of this size can only be a fresh measurement.
 const MARKER_BYTES = 512;
+// Each run of the file signs up its own people, so a rerun in one process finds none of the last run's addresses.
+const RUN = crypto.randomUUID().slice(0, 8);
 
 function fileKeysOf(metadataPath: string): string[] {
     const db = openMountMetadata(metadataPath);
@@ -89,6 +94,13 @@ function keyOf(metadataPath: string, pathId: string): string {
     } finally {
         db.close();
     }
+}
+
+// The sum of the sizes of every file under `dir`, which is what a listed safety copy weighs.
+function folderBytes(dir: string): number {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .reduce((bytes, entry) => bytes + statSync(join(entry.parentPath, entry.name)).size, 0);
 }
 
 async function bytesInBucket(mount: Mount, storageKey: string): Promise<Uint8Array | null> {
@@ -116,6 +128,7 @@ describe('Backup safety copies of an s3 home', () => {
     let ghostId: string;
     let ghostKey: string;
     let dataDbKey: string;
+    let dataDbBytes: Uint8Array | null;
     let keysBefore: string[];
     let keysAfter: string[];
     // The restored keys with an object behind them: the byte-less row was rekeyed but nothing was
@@ -124,7 +137,7 @@ describe('Backup safety copies of an s3 home', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        const email = 'safety-s3@test.eigen.is';
+        const email = `safety-s3-${RUN}@test.eigen.is`;
         const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Safety S3' } });
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
         userId = signUp.user.id;
@@ -169,6 +182,7 @@ describe('Backup safety copies of an s3 home', () => {
         ghostKey = await mount.getStorageKey(ghostId);
         dataDbKey = await mount.getStorageKey(present(await mount.getChildByName(doc.id, 'data.db'), 'data.db').id);
         keysBefore = fileKeysOf(metadataPath);
+        dataDbBytes = await bytesInBucket(mount, dataDbKey);
 
         const staging = mkdtempSync(join(TEST_DATA_DIR, 'safety-s3-backup-'));
         await snapshotHome(home, staging);
@@ -194,19 +208,19 @@ describe('Backup safety copies of an s3 home', () => {
     });
 
     test('a restore rekeys every row and leaves the objects the safety copy points at alone', async () => {
-        expect(keysAfter.length).toBeGreaterThan(0);
+        for (const key of [dataDbKey, ghostKey, pngKey, versionKey]) expect(keysBefore).toContain(key);
         expect(keysAfter.length).toBe(keysBefore.length);
         expect(keysAfter.filter((key) => keysBefore.includes(key))).toEqual([]);
         // The row id still leads the key, so an object is traceable to its file without the table.
         expect(keyOf(metadataPath, pngId).startsWith(`${pngId}-r`)).toBe(true);
         // A version snapshot is a file row like any other, and so is a container's data.db.
-        expect(keyOf(metadataPath, versionId)).not.toBe(versionKey);
+        expect(keyOf(metadataPath, versionId).startsWith(`${versionId}-r`)).toBe(true);
         // The row the archive carries no bytes for is rekeyed too: keeping its old key would leave
         // the live home and the safety copy naming one object, for a late upload to land on.
-        expect(keyOf(metadataPath, ghostId)).not.toBe(ghostKey);
+        expect(keyOf(metadataPath, ghostId).startsWith(`${ghostId}-r`)).toBe(true);
 
         expect(await bytesInBucket(mount, pngKey)).toEqual(EDITED_BYTES);
-        expect(await bytesInBucket(mount, dataDbKey)).not.toBeNull();
+        expect(await bytesInBucket(mount, dataDbKey)).toEqual(present(dataDbBytes, 'the data.db in the bucket'));
     });
 
     test('the archive bytes drain to the fresh keys, beside the untouched old ones', async () => {
@@ -216,7 +230,7 @@ describe('Backup safety copies of an s3 home', () => {
         try {
             await restored.uploadQueue?.drain({ flushNow: true });
             const freshKey = await restored.getStorageKey(pngId);
-            expect(freshKey).not.toBe(pngKey);
+            expect(keysAfter).toContain(freshKey);
             expect(await bytesInBucket(restored, freshKey)).toEqual(TEST_PNG_BYTES);
             expect(await bytesInBucket(restored, pngKey)).toEqual(EDITED_BYTES);
             // Nothing was staged for the byte-less row, so its fresh key names no object at all.
@@ -227,12 +241,13 @@ describe('Backup safety copies of an s3 home', () => {
     });
 
     test('restoring the safety copy serves the bytes the bucket held before the restore', async () => {
-        const [copy] = safetyCopies(userId);
-        expect(copy).toBeTruthy();
+        const copies = safetyCopies(userId);
+        expect(copies).toHaveLength(1);
+        const [copy] = copies;
         // Measured (and memoized) while the folder is still a safety copy, so the assertion at the
         // end of this test says something about the memo and not about the walk.
         const measured = (await listSafetyCopies(userId)).find((entry) => entry.name === copy);
-        expect(measured?.bytes).toBeGreaterThan(MARKER_BYTES);
+        expect(measured?.bytes).toBe(folderBytes(join(TEST_DATA_DIR, 'home', copy)));
 
         await restoreSafetyCopy(userId, copy, `safety-s3-undo-${Date.now()}`);
 
@@ -248,8 +263,9 @@ describe('Backup safety copies of an s3 home', () => {
         }
 
         // The home as the first restore left it is a safety copy of its own now, fresh keys and all.
-        const [replaced] = safetyCopies(userId);
-        expect(replaced).toBeTruthy();
+        const replacedCopies = safetyCopies(userId);
+        expect(replacedCopies).toHaveLength(1);
+        const [replaced] = replacedCopies;
         expect(fileKeysOf(join(TEST_DATA_DIR, 'home', replaced, 'mounts', MOUNT_ID, 'metadata.db'))).toEqual(keysAfter);
 
         // The measurement was renamed away with the folder. A later copy can land on that name (one
@@ -283,9 +299,11 @@ describe('Backup safety copies of an s3 home', () => {
             delete: async () => false,
         });
         try {
-            await expect(deleteSafetyCopy(copyDir, homeDir)).rejects.toThrow('the safety copy was kept');
+            expect((await rejectionOf(deleteSafetyCopy(copyDir, homeDir))).message).toBe(
+                'An object could not be deleted; the safety copy was kept',
+            );
             expect(existsSync(copyDir)).toBe(true);
-            for (const key of objectKeysAfter) expect(await bytesInBucket(mount, key)).not.toBeNull();
+            for (const key of objectKeysAfter) expect(await mount.storage.exists(key)).toBe(true);
         } finally {
             spy.mockRestore();
         }
@@ -330,7 +348,7 @@ describe('Backup safety copies of an s3 home', () => {
             cpSync(copyDir, sibling, { recursive: true });
             await deleteSafetyCopy(sibling, homeDir);
             expect(existsSync(sibling)).toBe(false);
-            for (const key of objectKeysAfter) expect(await bytesInBucket(mount, key)).not.toBeNull();
+            for (const key of objectKeysAfter) expect(await mount.storage.exists(key)).toBe(true);
 
             // With no live home to compare against, nothing in the bucket is provably unreferenced.
             const orphaned = join(TEST_DATA_DIR, 'home', `${userId}${PRE_RESTORE_SUFFIX}20200202-000000`);
@@ -340,7 +358,7 @@ describe('Backup safety copies of an s3 home', () => {
             await deleteSafetyCopy(orphaned, homeDir);
             renameSync(homeAway, homeDir);
             expect(existsSync(orphaned)).toBe(false);
-            for (const key of objectKeysAfter) expect(await bytesInBucket(mount, key)).not.toBeNull();
+            for (const key of objectKeysAfter) expect(await mount.storage.exists(key)).toBe(true);
 
             // Now the last folder that stood for that state goes, and its objects with it.
             await deleteSafetyCopy(copyDir, homeDir);
@@ -349,7 +367,7 @@ describe('Backup safety copies of an s3 home', () => {
             // Everything the live home points at survives every one of those deletes.
             for (const key of keysBefore) {
                 if (key === ghostKey) continue; // never had an object of its own
-                expect(await bytesInBucket(mount, key)).not.toBeNull();
+                expect(await mount.storage.exists(key)).toBe(true);
             }
         } finally {
             spy.mockRestore();
@@ -367,7 +385,7 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
 
     beforeAll(async () => {
         await getTestContext();
-        const email = 'safety-rollback@test.eigen.is';
+        const email = `safety-rollback-${RUN}@test.eigen.is`;
         const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name: 'Safety Rollback' } });
         const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
         userId = signUp.user.id;
@@ -426,18 +444,22 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
         const listed = await assertJson<DrivePath[]>(
             await authedRequest(token, `/drive/${userId}/${mountId}/folder/${rootId}`),
         );
-        expect(listed.map((item) => item.name)).not.toContain('after.png');
+        expect(listed.map((item) => item.name).sort()).toEqual(['before.png', 'chats']);
     });
 
     test('a failed restore puts the copy back under the name it came from', async () => {
-        const [copy] = safetyCopies(userId);
-        expect(copy).toBeTruthy();
+        const copies = safetyCopies(userId);
+        expect(copies).toHaveLength(1);
+        const [copy] = copies;
         const copyDir = join(TEST_DATA_DIR, 'home', copy);
         // A database the in-place check cannot open: the install throws after both folders have
         // moved, which is the one moment the rollback has to get right.
         writeFileSync(join(copyDir, 'eigen.calendar', 'calendar.db'), 'not a database at all');
 
-        await expect(restoreSafetyCopy(userId, copy, `safety-rollback-fail-${Date.now()}`)).rejects.toThrow();
+        const failed = await rejectionOf(restoreSafetyCopy(userId, copy, `safety-rollback-fail-${Date.now()}`));
+        expect(failed.message).toBe(
+            `${join(copyDir, 'eigen.calendar', 'calendar.db')} did not survive the restore: file is not a database`,
+        );
 
         // The copy keeps its own name — a `.failed-restore-` one would leave a pristine home the
         // admin can only delete — and the home serves again from the folder it was in.
@@ -466,9 +488,9 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
             expect(existsSync(copyDir)).toBe(false);
 
             renameSync(aside, copyDir);
-            await expect(restoreSafetyCopy(userId, copy, `safety-rollback-gone-${Date.now()}`)).rejects.toThrow(
-                'no longer exists',
-            );
+            const refused = await rejectionOf(restoreSafetyCopy(userId, copy, `safety-rollback-gone-${Date.now()}`));
+            expect(refused instanceof ApiError && refused.status).toBe(404);
+            expect(refused.message).toBe(`${userId} no longer exists`);
             expect(existsSync(copyDir)).toBe(true);
         } finally {
             rmSync(aside, { recursive: true, force: true });
@@ -486,7 +508,7 @@ describe('Backup restore of a safety copy that fails mid-swap', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('safety-midswap@test.eigen.is', PASSWORD, 'Safety Midswap');
+        user = await createTestUser(`safety-midswap-${RUN}@test.eigen.is`, PASSWORD, 'Safety Midswap');
         homeDir = join(TEST_DATA_DIR, 'home', user.id);
         mountId = await firstMountId(user.sessionToken, user.id);
         rootId = (
@@ -522,7 +544,7 @@ describe('Backup restore of a safety copy that fails mid-swap', () => {
             rename(from, to);
         });
         try {
-            await expect(restoreSafetyCopy(user.id, copy, `safety-midswap-${Date.now()}`)).rejects.toBe(FAILED);
+            expect(await rejectionOf(restoreSafetyCopy(user.id, copy, `safety-midswap-${Date.now()}`))).toBe(FAILED);
         } finally {
             renameSpy.mockRestore();
         }

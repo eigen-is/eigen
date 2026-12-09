@@ -24,6 +24,9 @@ import { authedRequest, createTestUser, getTestContext, rejectionOf, TEST_DATA_D
 
 const PASSWORD = 'testpassword123';
 const PLANTED_ID = 'plantedattackerrowAAAAAAAAAAAAAA';
+// Each run of the file signs up its own people, so a rerun in one process finds none of the last run's addresses.
+const RUN = crypto.randomUUID().slice(0, 8);
+const emailOf = (name: string) => `backup-authrows-${name}-${RUN}@test.eigen.is`;
 
 // One artifact of the home as it stands, with `auth.json` doctored the way an uploaded archive can
 // be. Its manifest entry is restated so the transport stage passes and the rows themselves are what
@@ -72,7 +75,7 @@ describe('Backup restore of the identity an archive carries', () => {
         const ctx = await getTestContext();
         admin = ctx.alice.user.sessionToken;
         orgId = getPublicConfig().orgId;
-        owner = await createTestUser('backup-authrows@test.eigen.is', PASSWORD, 'Backup Auth Rows');
+        owner = await createTestUser(emailOf('owner'), PASSWORD, 'Backup Auth Rows');
         await authedRequest(owner.sessionToken, `/drive/${owner.id}/mounts`);
         apiKeyId = (
             await auth.api.createApiKey({
@@ -160,7 +163,7 @@ describe('Backup restore of the identity an archive carries', () => {
 
     // An older build's admin plugin wrote these columns, which this schema no longer has.
     test("an older archive's ban fields are dropped, and the person comes back and signs in", async () => {
-        const person = await createTestUser('backup-authrows-banned@test.eigen.is', PASSWORD, 'Auth Rows Banned');
+        const person = await createTestUser(emailOf('banned'), PASSWORD, 'Auth Rows Banned');
         await authedRequest(person.sessionToken, `/drive/${person.id}/mounts`);
         const artifact = await backupWithAuthRows(person.id, new Date(), (rows) => {
             Object.assign(rows['user'][0], {
@@ -181,7 +184,7 @@ describe('Backup restore of the identity an archive carries', () => {
     });
 
     test('an archive whose user row is not this owner is refused and inserts nothing', async () => {
-        const stranger = await createTestUser('backup-authrows-stranger@test.eigen.is', PASSWORD, 'Auth Rows Stranger');
+        const stranger = await createTestUser(emailOf('stranger'), PASSWORD, 'Auth Rows Stranger');
         await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);
         const artifact = await backupWithAuthRows(stranger.id, new Date(), (rows) => {
             rows['user'] = [{ ...rows['user'][0], id: PLANTED_ID, email: 'planted-only@test.eigen.is' }];
@@ -189,7 +192,9 @@ describe('Backup restore of the identity an archive carries', () => {
 
         const res = await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' });
         expect(res.status).toBe(200);
-        await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-stranger-${Date.now()}`));
+        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-stranger-${Date.now()}`));
+        expect(failed instanceof ApiError && failed.status).toBe(400);
+        expect(failed.message).toBe(`auth.json does not hold exactly one ${stranger.id} row for ${stranger.email}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         const db = getAuthDrizzleDb();
@@ -200,7 +205,7 @@ describe('Backup restore of the identity an archive carries', () => {
     // The UNIQUE email insert comes after the swap, so a clash found there leaves a home nobody can sign in to, and
     // every retry parks another full-size copy of it.
     test('an email another account now holds is refused before the home is taken, and a retry can finish', async () => {
-        const email = 'backup-authrows-taken@test.eigen.is';
+        const email = emailOf('taken');
         const deleted = await createTestUser(email, PASSWORD, 'Auth Rows Taken');
         await authedRequest(deleted.sessionToken, `/drive/${deleted.id}/mounts`);
         const artifact = await backupWithAuthRows(deleted.id, new Date());
@@ -223,7 +228,7 @@ describe('Backup restore of the identity an archive carries', () => {
         await refused('guest');
 
         db.update(userScheme)
-            .set({ email: 'backup-authrows-moved@test.eigen.is' })
+            .set({ email: emailOf('moved') })
             .where(eq(userScheme.id, holder.id))
             .run();
         await restoreHome(artifact, deleted.id, `auth-rows-taken-retry-${Date.now()}`);
@@ -232,26 +237,27 @@ describe('Backup restore of the identity an archive carries', () => {
     });
 
     test('an archive whose address is outside the member domains is refused before the home is taken', async () => {
-        const stranger = await createTestUser('backup-authrows-outside@test.eigen.is', PASSWORD, 'Auth Rows Outside');
+        const stranger = await createTestUser(emailOf('outside'), PASSWORD, 'Auth Rows Outside');
         await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);
-        const outside = 'backup-authrows-outside@other.org';
+        const outside = `backup-authrows-outside-${RUN}@other.org`;
         const artifact = await backupWithAuthRows(stranger.id, new Date(), (rows, manifest) => {
             rows['user'][0]['email'] = outside;
             manifest.email = outside;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await restoreHome(artifact, stranger.id, `auth-rows-outside-${Date.now()}`).catch(
-            (error: unknown) => error,
-        );
+        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-outside-${Date.now()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(failed instanceof ApiError && failed.status).toBe(400);
+        expect(failed.message).toBe(
+            `${outside}, the email in this backup of ${stranger.id}, is not on this server's domain`,
+        );
         expect(getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, stranger.id)).all()).toEqual([]);
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
     });
 
     test('an identity row with no email is refused before the home is taken', async () => {
-        const stranger = await createTestUser('backup-authrows-noemail@test.eigen.is', PASSWORD, 'Auth Rows No Email');
+        const stranger = await createTestUser(emailOf('noemail'), PASSWORD, 'Auth Rows No Email');
         await authedRequest(stranger.sessionToken, `/drive/${stranger.id}/mounts`);
         // With no email in the manifest either, so only the row itself can say.
         const artifact = await backupWithAuthRows(stranger.id, new Date(), (rows, manifest) => {
@@ -259,12 +265,11 @@ describe('Backup restore of the identity an archive carries', () => {
             delete manifest.email;
         });
         expect((await authedRequest(admin, `/settings/user/${stranger.id}`, { method: 'DELETE' })).status).toBe(200);
-        const failed = await restoreHome(artifact, stranger.id, `auth-rows-noemail-${Date.now()}`).catch(
-            (error: unknown) => error,
-        );
+        const failed = await rejectionOf(restoreHome(artifact, stranger.id, `auth-rows-noemail-${Date.now()}`));
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(failed instanceof ApiError && failed.status).toBe(400);
+        expect(failed.message).toBe(`auth.json does not hold exactly one ${stranger.id} row for this home`);
         expect(readdirSync(join(TEST_DATA_DIR, 'home')).filter((name) => name.startsWith(stranger.id))).toEqual([]);
     });
 });

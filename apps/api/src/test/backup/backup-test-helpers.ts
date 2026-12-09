@@ -1,3 +1,7 @@
+// What the backup tests share: waiting for a job, writing a server archive's record by hand, holding every capture
+// open, a lock held by another process, and a home shaped like a real install's with the checks of its restore.
+// The tests in this folder call them against the suite's own server.
+
 import { Database } from 'bun:sqlite';
 import { expect, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,16 +31,21 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
+    eventually,
     TEST_DATA_DIR,
 } from '../setup';
 
-export async function waitForJob(id: string): Promise<BackupJob> {
-    for (let attempt = 0; attempt < 2400; attempt++) {
-        const job = getBackupJob(id);
-        if (job && job.state !== 'running') return job;
-        await Bun.sleep(50);
-    }
-    throw new Error(`job ${id} did not finish`);
+// Under CI's 30 s test timeout, so a job that hangs fails here, naming its last progress.
+export function waitForJob(id: string): Promise<BackupJob> {
+    return eventually(
+        async () => {
+            const job = getBackupJob(id);
+            return job && job.state !== 'running' ? job : undefined;
+        },
+        `job ${id} to finish`,
+        25_000,
+        () => JSON.stringify(getBackupJob(id)?.progress),
+    );
 }
 
 // The server archives and records in the backups folder, which the whole run shares.

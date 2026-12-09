@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupArtifact, BackupJob, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -7,29 +7,21 @@ import type { MountInfo } from '@workspace/lib/types/mount';
 import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { buildRestoreStagingDir } from '../../lib/backup/paths';
 import type { Admin, ApiProcess } from '../api-process-helpers';
-import {
-    apiFetch,
-    completeSetup,
-    json,
-    killSpawnedApis,
-    POLL_MS,
-    PROCESS_TEST_TIMEOUT_MS,
-    signIn,
-    startApi,
-    stopApi,
-} from '../api-process-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { apiFetch, completeSetup, json, killSpawnedApis, signIn, startApi, stopApi } from '../api-process-helpers';
+import { eventually, TEST_DATA_DIR } from '../setup';
 
-const RUN_DIR = join(TEST_DATA_DIR, 'process-lifecycle');
 // The restore has to still be running when the SIGTERM lands. 48 MB of incompressible bytes puts
 // seconds of extract, hash and copy between the job's start and its end, so the poll below sees it
 // working with room to spare — the test asserts the drain happened, never how long it took.
 const SEED_FILES = 12;
 const SEED_FILE_BYTES = 4 * 1024 * 1024;
-// The job budget is generous because it covers a whole backup of the seeded home on a loaded machine.
-const JOB_TIMEOUT_MS = 180_000;
-
-mkdirSync(RUN_DIR, { recursive: true });
+// Under CI's 30 s test ceiling, so a stuck job fails with the child's log.
+const JOB_TIMEOUT_MS = 25_000;
+// eventually reads every 20 ms and the API takes 1000 requests a minute, so the job is asked on every eighth read.
+const ASK_EVERY = 8;
+// A 48 MB backup and restore in a spawned API, two restarts and a kill: about 5 s here and several times that on a CI
+// runner, so it runs on CI and on request.
+const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 
 // Incompressible bytes, so the archive is as big as the home and the restore has real work to do.
 // crypto.getRandomValues fills at most 64 KiB per call.
@@ -73,21 +65,28 @@ async function startJob(api: ApiProcess, admin: Admin, path: string, body?: Reco
     return (await json<{ jobId: string }>(res)).jobId;
 }
 
-async function waitForJob(
+function waitForJob(
     api: ApiProcess,
     admin: Admin,
     jobId: string,
     until: (job: BackupJob) => boolean,
     what: string,
 ): Promise<BackupJob> {
-    const deadline = Date.now() + JOB_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-        const job = await json<BackupJob>(await apiFetch(api, `/admin/backup/jobs/${jobId}`, admin.token));
-        if (until(job)) return job;
-        if (job.state !== 'running') throw new Error(`job ${jobId} ended ${job.state} before it ${what}: ${job.error}`);
-        await Bun.sleep(POLL_MS);
-    }
-    throw new Error(`job ${jobId} never ${what} within ${JOB_TIMEOUT_MS}ms`);
+    let reads = 0;
+    return eventually(
+        async () => {
+            if (reads++ % ASK_EVERY) return undefined;
+            const job = await json<BackupJob>(await apiFetch(api, `/admin/backup/jobs/${jobId}`, admin.token));
+            if (until(job)) return job;
+            if (job.state !== 'running') {
+                throw new Error(`job ${jobId} ended ${job.state} before it ${what}: ${job.error}`);
+            }
+            return undefined;
+        },
+        `job ${jobId} to have ${what}`,
+        JOB_TIMEOUT_MS,
+        api.log,
+    );
 }
 
 // Past 'starting' the job is inside the work, not merely registered — which is what makes the signal
@@ -97,9 +96,10 @@ const settled = (job: BackupJob) => job.state !== 'running';
 
 afterAll(killSpawnedApis);
 
-describe('Backup across signals', () => {
-    const dataRoot = join(RUN_DIR, 'signals-data');
-    const backupsDir = join(RUN_DIR, 'signals-backups');
+describe.skipIf(!runSlow)('Backup across signals', () => {
+    const runDir = mkdtempSync(join(TEST_DATA_DIR, 'process-signals-'));
+    const dataRoot = join(runDir, 'data');
+    const backupsDir = join(runDir, 'backups');
     let admin: Admin;
     let mountId: string;
     let rootId: string;
@@ -108,100 +108,92 @@ describe('Backup across signals', () => {
     // home carries both, the way routes.test.ts carries one artifact through its tests.
     let live: ApiProcess;
 
-    test(
-        'a SIGTERM during a restore is drained, not interrupted',
-        async () => {
-            const first = await startApi(dataRoot, backupsDir, 'restore-drain');
-            await completeSetup(first);
-            admin = await signIn(first);
+    test('a SIGTERM during a restore is drained, not interrupted', async () => {
+        const first = await startApi(dataRoot, backupsDir, 'restore-drain');
+        await completeSetup(first);
+        admin = await signIn(first);
 
-            const mounts = await json<MountInfo[]>(await apiFetch(first, `/drive/${admin.id}/mounts`, admin.token));
-            mountId = mounts[0].id;
-            rootId = (await json<DrivePath>(await apiFetch(first, `/drive/${admin.id}/${mountId}/root`, admin.token)))
-                .id;
-            for (let index = 0; index < SEED_FILES; index++) {
-                await upload(first, admin, mountId, rootId, `seed-${index}.bin`, incompressibleBytes(SEED_FILE_BYTES));
-            }
+        const mounts = await json<MountInfo[]>(await apiFetch(first, `/drive/${admin.id}/mounts`, admin.token));
+        mountId = mounts[0].id;
+        rootId = (await json<DrivePath>(await apiFetch(first, `/drive/${admin.id}/${mountId}/root`, admin.token))).id;
+        for (let index = 0; index < SEED_FILES; index++) {
+            await upload(first, admin, mountId, rootId, `seed-${index}.bin`, incompressibleBytes(SEED_FILE_BYTES));
+        }
 
-            const backup = await waitForJob(
-                first,
-                admin,
-                await startJob(first, admin, `/admin/backup/home/${admin.id}`),
-                settled,
-                'finished',
-            );
-            expect(backup.state).toBe('done');
-            artifact = backup.artifact ?? '';
-            expect(artifact).toEndWith('.tar.zst');
+        const backup = await waitForJob(
+            first,
+            admin,
+            await startJob(first, admin, `/admin/backup/home/${admin.id}`),
+            settled,
+            'finished',
+        );
+        expect(backup.state).toBe('done');
+        artifact = backup.artifact ?? '';
+        expect(artifact).toEndWith('.tar.zst');
 
-            // What the restore has to undo, and the proof it ran to the end: a file the archive
-            // knows nothing about.
-            await upload(first, admin, mountId, rootId, 'after-backup.bin', incompressibleBytes(1024));
-            expect(await rootNames(first, admin, mountId, rootId)).toContain('after-backup.bin');
+        // What the restore has to undo, and the proof it ran to the end: a file the archive
+        // knows nothing about.
+        await upload(first, admin, mountId, rootId, 'after-backup.bin', incompressibleBytes(1024));
+        expect(await rootNames(first, admin, mountId, rootId)).toContain('after-backup.bin');
 
-            const restore = await startJob(first, admin, `/admin/backup/artifacts/${artifact}/restore`, {
-                ownerId: admin.id,
-            });
-            await waitForJob(first, admin, restore, working, 'started working');
-            await stopApi(first, 'SIGTERM');
+        const restore = await startJob(first, admin, `/admin/backup/artifacts/${artifact}/restore`, {
+            ownerId: admin.id,
+        });
+        await waitForJob(first, admin, restore, working, 'started working');
+        await stopApi(first, 'SIGTERM');
 
-            // The shutdown waited the restore out: exit 0, the drain line for the job that was in
-            // flight, and the last line of gracefulShutdown.
-            expect(first.proc.exitCode).toBe(0);
-            expect(first.log()).toContain('[backup] waiting for 1 running job(s) before shutdown');
-            expect(first.log()).toContain('All homes shut down, exiting.');
+        // The shutdown waited the restore out: exit 0, the drain line for the job that was in
+        // flight, and the last line of gracefulShutdown.
+        expect(first.proc.exitCode).toBe(0);
+        expect(first.log()).toContain('[backup] waiting for 1 running job(s) before shutdown');
+        expect(first.log()).toContain('All homes shut down, exiting.');
 
-            live = await startApi(dataRoot, backupsDir, 'restore-drain-restart');
-            // Nothing for the boot recovery to do — the restore was complete before the process left.
-            expect(live.log()).not.toContain('did not finish');
-            const homes = readdirSync(join(dataRoot, 'home'));
-            expect(homes.filter((name) => name.startsWith(`${admin.id}${PRE_RESTORE_SUFFIX}`)).length).toBe(1);
-            expect(homes.filter((name) => name.startsWith(`${admin.id}${FAILED_RESTORE_SUFFIX}`))).toEqual([]);
-            expect(existsSync(join(backupsDir, '.staging'))).toBe(false);
+        live = await startApi(dataRoot, backupsDir, 'restore-drain-restart');
+        // Nothing for the boot recovery to do — the restore was complete before the process left.
+        expect(live.log()).not.toContain('did not finish');
+        const homes = readdirSync(join(dataRoot, 'home'));
+        expect(homes.filter((name) => name.startsWith(`${admin.id}${PRE_RESTORE_SUFFIX}`)).length).toBe(1);
+        expect(homes.filter((name) => name.startsWith(`${admin.id}${FAILED_RESTORE_SUFFIX}`))).toEqual([]);
+        expect(existsSync(join(backupsDir, '.staging'))).toBe(false);
 
-            const names = await rootNames(live, await signIn(live), mountId, rootId);
-            expect(names).toContain('seed-0.bin');
-            expect(names).not.toContain('after-backup.bin');
-        },
-        PROCESS_TEST_TIMEOUT_MS + 2 * JOB_TIMEOUT_MS,
-    );
+        const names = await rootNames(live, await signIn(live), mountId, rootId);
+        expect(names).toContain('seed-0.bin');
+        expect(names).not.toContain('after-backup.bin');
+    });
 
-    test(
-        'a SIGKILL during a backup leaves no half-written artifact behind',
-        async () => {
-            const killed = await signIn(live);
-            const job = await startJob(live, killed, `/admin/backup/home/${killed.id}`);
-            await waitForJob(live, killed, job, working, 'started working');
-            await stopApi(live, 'SIGKILL');
-            expect(live.proc.signalCode).toBe('SIGKILL');
+    test('a SIGKILL during a backup leaves no half-written artifact behind', async () => {
+        const killed = await signIn(live);
+        const job = await startJob(live, killed, `/admin/backup/home/${killed.id}`);
+        await waitForJob(live, killed, job, working, 'started working');
+        await stopApi(live, 'SIGKILL');
+        expect(live.proc.signalCode).toBe('SIGKILL');
 
-            const next = await startApi(dataRoot, backupsDir, 'backup-kill-restart');
-            // The half-written archive was in the staging folder (packFolder renames it into place
-            // as its last act), and the boot wipe took it with it.
-            expect(existsSync(join(backupsDir, '.staging'))).toBe(false);
-            for (const name of readdirSync(backupsDir)) {
-                expect(name.endsWith('.tar.zst') || name.endsWith('.tar.zst.manifest.json')).toBe(true);
-            }
+        const next = await startApi(dataRoot, backupsDir, 'backup-kill-restart');
+        // The half-written archive was in the staging folder (packFolder renames it into place
+        // as its last act), and the boot wipe took it with it.
+        expect(existsSync(join(backupsDir, '.staging'))).toBe(false);
+        for (const name of readdirSync(backupsDir)) {
+            expect(name.endsWith('.tar.zst') || name.endsWith('.tar.zst.manifest.json')).toBe(true);
+        }
 
-            const owner = await signIn(next);
-            const list = await json<{ artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] }>(
-                await apiFetch(next, `/admin/backup/artifacts?ownerId=${owner.id}`, owner.token),
-            );
-            // Only the artifact the finished backup wrote, and it still has its sidecar.
-            expect(list.artifacts.map((entry) => entry.name)).toEqual([artifact]);
-            expect(list.artifacts[0].manifest).not.toBeNull();
-            expect(list.artifacts[0].verify.status).toBe('verified');
-        },
-        PROCESS_TEST_TIMEOUT_MS + JOB_TIMEOUT_MS,
-    );
+        const owner = await signIn(next);
+        const list = await json<{ artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] }>(
+            await apiFetch(next, `/admin/backup/artifacts?ownerId=${owner.id}`, owner.token),
+        );
+        // Only the artifact the finished backup wrote, and it still has its sidecar.
+        expect(list.artifacts.map((entry) => entry.name)).toEqual([artifact]);
+        expect(list.artifacts[0].manifest?.ownerId).toBe(owner.id);
+        expect(list.artifacts[0].verify.status).toBe('verified');
+    });
 });
 
 // Both shapes a dead restore leaves behind, judged by the boot of a real process rather than by
 // calling recoverRestoresAfterRestart: the API is answering requests only after the recovery and the
 // staging wipe have run, so what the tests below read is what a user's first request would meet.
 describe('Boot recovery in a real boot', () => {
-    const dataRoot = join(RUN_DIR, 'recovery-data');
-    const backupsDir = join(RUN_DIR, 'recovery-backups');
+    const runDir = mkdtempSync(join(TEST_DATA_DIR, 'process-recovery-'));
+    const dataRoot = join(runDir, 'data');
+    const backupsDir = join(runDir, 'backups');
     const homeRoot = join(dataRoot, 'home');
     // Owner ids of 32 characters, as real ones are: the boot acts only on the notes of a user's or a team's home.
     const interrupted = 'proclifecycleAAAAAAAAAAAAAAAAAAA';
@@ -244,7 +236,7 @@ describe('Boot recovery in a real boot', () => {
         seedMarker('job-deleted', deleted, null);
         mkdirSync(join(unpacking, `home-${finished}`, 'home'), { recursive: true });
         api = await startApi(dataRoot, backupsDir, 'boot-recovery');
-    }, PROCESS_TEST_TIMEOUT_MS);
+    });
 
     test('the API answers only once the recovery and the staging wipe have run', async () => {
         expect(await (await fetch(`${api.base}/health`)).text()).toBe('OK');

@@ -92,7 +92,7 @@ describe('round trip', () => {
         expect(fs.readFileSync(path.join(out, 'summary.md'), 'utf8')).toContain(
             '**Round trip pass: 2 files, 1 imported and written back, 1 skipped, 0 crashes, 0 cut; 0 unlisted differences in 0 files, 0 listed in 0.**',
         );
-    }, 60_000);
+    });
 
     test('--dump keeps the bytes our writer wrote, under the file key, and refuses a dir another run filled', async () => {
         const dir = await corpus('dumped', { 'deck.pptx': deck(), 'bad.pptx': 'no zip' });
@@ -105,7 +105,7 @@ describe('round trip', () => {
         await expect(runRoundtrip({ corpora: [dir], out: path.join(scratch, 'out-dumped'), dump })).rejects.toThrow(
             `${dump} is not empty`,
         );
-    }, 60_000);
+    });
 
     test('a writer that moves a box, changes a run and drops a picture fails the gate', async () => {
         const dir = await corpus('mutated', { 'deck.pptx': deck() });
@@ -137,7 +137,7 @@ describe('round trip', () => {
             '| mutated/deck.pptx | rectangle x | **unlisted** | 1 | slide 1 #0: 635000 → 641350 |',
         );
         expect(summary).toContain('| elements | **unlisted** | 1 | 1 |');
-    }, 60_000);
+    });
 
     test('a writer that throws is a crash, at its stage', async () => {
         const dir = await corpus('throws', { 'deck.pptx': deck() });
@@ -151,7 +151,7 @@ describe('round trip', () => {
             'export',
             'Error: writer broke',
         ]);
-    }, 60_000);
+    });
 
     test("a box that comes back within its EMU is the same box; a text box's or a shape's text as the canvas lays it out is the same text", () => {
         const scene = (

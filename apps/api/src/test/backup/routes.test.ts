@@ -1,10 +1,18 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import type { BackupArtifact, BackupJob, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { Notification } from '@workspace/lib/types/notification';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BACKUP_ARTIFACT_EXTENSION, FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
@@ -27,8 +35,11 @@ import {
     createTeam,
     driveGetList,
     driveUpload,
+    eventually,
     extractSessionToken,
+    findOrFail,
     getTestContext,
+    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -39,8 +50,9 @@ type ArtifactList = { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCop
 const PASSWORD = 'testpassword123';
 // The home every job in this file works on: its own user, because a restore replaces the folder
 // wholesale and the shared context users are still in use by the rest of the suite.
-const TARGET_EMAIL = 'backup-routes-target@test.eigen.is';
-const GUEST_EMAIL = 'backup-routes-guest@test.eigen.is';
+const TARGET_EMAIL = `backup-routes-target-${crypto.randomUUID()}@test.eigen.is`;
+const GUEST_EMAIL = `backup-routes-guest-${crypto.randomUUID()}@test.eigen.is`;
+const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 
 let ctx: TestContext;
 let target: TestUser;
@@ -68,13 +80,15 @@ function adminJson(path: string, body: Record<string, unknown>): Promise<Respons
     });
 }
 
-async function waitForJob(jobId: string): Promise<BackupJob> {
-    for (let attempt = 0; attempt < 1200; attempt++) {
-        const job = await assertJson<BackupJob>(await adminRequest(`/admin/backup/jobs/${jobId}`));
-        if (job.state !== 'running') return job;
-        await Bun.sleep(50);
-    }
-    throw new Error(`job ${jobId} never finished`);
+function waitForJob(jobId: string): Promise<BackupJob> {
+    return eventually(
+        async () => {
+            const job = await assertJson<BackupJob>(await adminRequest(`/admin/backup/jobs/${jobId}`));
+            return job.state === 'running' ? undefined : job;
+        },
+        `job ${jobId} to finish`,
+        25_000,
+    );
 }
 
 async function startAndFinish(path: string, body?: Record<string, unknown>): Promise<BackupJob> {
@@ -189,28 +203,35 @@ describe('Backup routes', () => {
     test('a backup job runs to done, pokes the admin over SSE and lists a verified artifact', async () => {
         const sse = await collectSSE(ctx.alice.user.id); // opens the admin's home, which the pokes wait for
         const job = await startAndFinish(`/admin/backup/home/${target.id}`);
-        sse.stop();
 
         expect(job.state).toBe('done');
         expect(job.kind).toBe('backup');
         expect(job.ownerId).toBe(target.id);
         expect(job.startedBy).toBe(ctx.alice.user.id);
         if (!job.artifact) throw new Error('the backup job produced no artifact');
-        expect(job.finishedAt).toBeTruthy();
-        const pokes = sse.events.filter((event) => event.type === SSEventType.BACKUP_JOB_UPDATED);
-        expect(pokes.length).toBeGreaterThan(0);
-        expect(pokes.every((poke) => poke.jobId === job.id && poke.ownerId === target.id)).toBe(true);
+        expect(job.finishedAt).toBeInstanceOf(Date);
+        // The end poke is sent once the job has settled, a moment after it reads done.
+        const pokes = await eventually(async () => {
+            const heard = sse.events.flatMap((event) =>
+                event.type === SSEventType.BACKUP_JOB_UPDATED ? [{ jobId: event.jobId, ownerId: event.ownerId }] : [],
+            );
+            return heard.length === 2 ? heard : undefined;
+        }, 'the start and end pokes');
+        sse.stop();
+        expect(pokes).toEqual([
+            { jobId: job.id, ownerId: target.id },
+            { jobId: job.id, ownerId: target.id },
+        ]);
 
         artifactName = job.artifact;
         finishedJobId = job.id;
         const { artifacts } = await listArtifacts(target.id);
-        const artifact = artifacts.find((entry) => entry.name === artifactName);
-        expect(artifact).toBeDefined();
-        expect(artifact?.verify.status).toBe('verified');
-        expect(artifact?.verify.failures).toEqual([]);
-        expect(artifact?.manifest?.ownerId).toBe(target.id);
-        expect(artifact?.manifest?.email).toBe(TARGET_EMAIL);
-        expect(artifact?.bytes).toBeGreaterThan(0);
+        const artifact = findOrFail(artifacts, (entry) => entry.name === artifactName, 'the artifact');
+        expect(artifact.verify.status).toBe('verified');
+        expect(artifact.verify.failures).toEqual([]);
+        expect(artifact.manifest?.ownerId).toBe(target.id);
+        expect(artifact.manifest?.email).toBe(TARGET_EMAIL);
+        expect(artifact.bytes).toBe(statSync(join(getBackupsDir(), artifactName)).size);
 
         const jobs = await assertJson<BackupJob[]>(await adminRequest(`/admin/backup/jobs?ownerId=${target.id}`));
         expect(jobs.map((entry) => entry.id)).toContain(job.id);
@@ -327,9 +348,8 @@ describe('Backup routes', () => {
         });
         try {
             // One byte more than the body: refused once the body is in, before anything lands.
-            await expect(landUpload(new Blob([bytes]).stream(), name, bytes.byteLength + 1)).rejects.toThrow(
-                'Upload does not match its Content-Length',
-            );
+            const refused = await rejectionOf(landUpload(new Blob([bytes]).stream(), name, bytes.byteLength + 1));
+            expect(refused.message).toBe('Upload does not match its Content-Length');
         } finally {
             spy.mockRestore();
         }
@@ -396,11 +416,10 @@ describe('Backup routes', () => {
         expect(existsSync(buildRestoreStagingDir(join(TEST_DATA_DIR, 'home', target.id), job.id))).toBe(false);
 
         const { safetyCopies } = await listArtifacts(target.id);
-        const copy = safetyCopies.find((entry) => entry.kind === 'pre-restore');
-        expect(copy).toBeDefined();
-        expect(copy?.name.startsWith(`${target.id}${PRE_RESTORE_SUFFIX}`)).toBe(true);
-        expect(copy?.bytes).toBeGreaterThan(0);
-        expect(copy?.createdAt.getTime()).toBeGreaterThan(0);
+        const copy = findOrFail(safetyCopies, (entry) => entry.kind === 'pre-restore', 'the pre-restore copy');
+        expect(copy.name.startsWith(`${target.id}${PRE_RESTORE_SUFFIX}`)).toBe(true);
+        expect(copy.bytes).toBeGreaterThan(0);
+        expect(copy.createdAt.getTime()).toBeGreaterThan(0);
 
         expect(
             (
@@ -413,9 +432,9 @@ describe('Backup routes', () => {
             (await adminRequest(`/admin/backup/safety/${target.id}/${target.id}`, { method: 'DELETE' })).status,
         ).toBe(400);
 
-        const del = await adminRequest(`/admin/backup/safety/${target.id}/${copy?.name}`, { method: 'DELETE' });
+        const del = await adminRequest(`/admin/backup/safety/${target.id}/${copy.name}`, { method: 'DELETE' });
         expect(del.status).toBe(200);
-        expect((await listArtifacts(target.id)).safetyCopies.some((entry) => entry.name === copy?.name)).toBe(false);
+        expect((await listArtifacts(target.id)).safetyCopies.some((entry) => entry.name === copy.name)).toBe(false);
     });
 
     test('restores a pre-restore safety copy, and refuses one while another job runs', async () => {
@@ -430,8 +449,11 @@ describe('Backup routes', () => {
             (await startAndFinish(`/admin/backup/artifacts/${artifactName}/restore`, { ownerId: target.id })).state,
         ).toBe('done');
         expect(await rootNames()).not.toContain('undo-me.png');
-        const copy = (await listArtifacts(target.id)).safetyCopies.find((entry) => entry.kind === 'pre-restore');
-        expect(copy).toBeDefined();
+        const copy = findOrFail(
+            (await listArtifacts(target.id)).safetyCopies,
+            (entry) => entry.kind === 'pre-restore',
+            'the pre-restore copy',
+        );
 
         // A `.failed-restore-` folder is the half-written home of a restore that did not finish, not
         // a home to put back — judged before the folder is even looked for.
@@ -448,7 +470,7 @@ describe('Backup routes', () => {
         const { jobId } = await assertJson<{ jobId: string }>(
             await adminRequest(`/admin/backup/home/${target.id}`, { method: 'POST' }),
         );
-        const busy = await adminRequest(`/admin/backup/safety/${target.id}/${copy?.name}/restore`, { method: 'POST' });
+        const busy = await adminRequest(`/admin/backup/safety/${target.id}/${copy.name}/restore`, { method: 'POST' });
         expect(busy.status).toBe(409);
         const running = await waitForJob(jobId);
         expect(running.state).toBe('done');
@@ -456,17 +478,17 @@ describe('Backup routes', () => {
             200,
         );
 
-        const job = await startAndFinish(`/admin/backup/safety/${target.id}/${copy?.name}/restore`);
+        const job = await startAndFinish(`/admin/backup/safety/${target.id}/${copy.name}/restore`);
         expect(job.state).toBe('done');
         expect(job.kind).toBe('restore');
-        expect(job.artifact).toBe(copy?.name);
+        expect(job.artifact).toBe(copy.name);
         // Same as the artifact restore: the route warms the home it just replaced.
         expect(atHome(target.id)).toBe(true);
         expect(await rootNames()).toContain('undo-me.png');
 
         // The copy took the home's place, and the home as the artifact restore left it took its own.
         const copies = (await listArtifacts(target.id)).safetyCopies;
-        expect(copies.map((entry) => entry.name)).not.toContain(copy?.name);
+        expect(copies.map((entry) => entry.name)).not.toContain(copy.name);
         expect(copies.filter((entry) => entry.kind === 'pre-restore').length).toBe(1);
     });
 
@@ -521,14 +543,18 @@ describe('Backup routes', () => {
         const name = freeArtifactName(target.id, new Date('2020-05-05T04:04:05Z'));
         const packed = readFileSync(await packTargetHome(name));
         const half = Math.floor(packed.byteLength / 2);
-        let release = (): void => {};
-        const gate = new Promise<void>((resolve) => {
-            release = resolve;
-        });
+        const gate = Promise.withResolvers<void>();
+        // The route asks for the second half only once its pre-flight check is behind it.
+        const secondHalf = Promise.withResolvers<void>();
+        let pulls = 0;
         const body = new ReadableStream<Uint8Array>({
-            async start(controller) {
-                controller.enqueue(Uint8Array.from(packed.subarray(0, half)));
-                await gate;
+            async pull(controller) {
+                if (pulls++ === 0) {
+                    controller.enqueue(Uint8Array.from(packed.subarray(0, half)));
+                    return;
+                }
+                secondHalf.resolve();
+                await gate.promise;
                 controller.enqueue(Uint8Array.from(packed.subarray(half)));
                 controller.close();
             },
@@ -539,9 +565,9 @@ describe('Backup routes', () => {
             headers: { 'Content-Length': String(packed.byteLength) },
             body,
         });
-        await Bun.sleep(50);
+        await secondHalf.promise;
         writeFileSync(join(getBackupsDir(), name), 'someone else was here');
-        release();
+        gate.resolve();
 
         expect((await upload).status).toBe(409);
         expect(readFileSync(join(getBackupsDir(), name), 'utf8')).toBe('someone else was here');
@@ -650,16 +676,18 @@ describe('Backup routes', () => {
     // The walk gives up after a cap so a huge home is not re-walked on every poke, and what it reports is then a floor.
     // Saying so is the difference between "52.79 MB" and "at least 52.79 MB" for a 284 MB copy: the first is a number an
     // admin would act on.
-    test('a folder too big to walk reports its size as a floor', async () => {
+    // Fifty thousand entries take longer than a test's 5 s to write and remove, and the cap is not exported to lower.
+    // Symbolic links are the cheapest entry the walk counts; it sizes none of them.
+    test.skipIf(!runSlow)('a folder too big to walk reports its size as a floor', async () => {
         const copyName = `${target.id}${PRE_RESTORE_SUFFIX}20200808-030405`;
         const copyDir = join(TEST_DATA_DIR, 'home', copyName);
         mkdirSync(copyDir, { recursive: true });
-        for (let index = 0; index <= 50_000; index++) writeFileSync(join(copyDir, `${index}.bin`), 'x');
+        for (let index = 0; index <= 50_000; index++) symlinkSync('nowhere', join(copyDir, `${index}.bin`));
         const listed = (await listArtifacts(target.id)).safetyCopies.find((entry) => entry.name === copyName);
         expect(listed?.truncated).toBe(true);
-        expect(listed?.bytes).toBeLessThan(50_001);
+        expect(listed?.bytes).toBe(0);
         rmSync(copyDir, { recursive: true, force: true });
-    }, 120_000);
+    });
 
     test('a failed verify fails the backup job, keeps the artifact and tells the admin', async () => {
         const spy = spyOn(verifyModule, 'verifyFolder').mockResolvedValue({
@@ -678,13 +706,12 @@ describe('Backup routes', () => {
 
             // The notification is fire-and-forget, so it lands just after the job ends.
             const home = await getHome(ctx.alice.user.id);
-            let alert: Notification | undefined;
-            for (let attempt = 0; attempt < 40 && !alert; attempt++) {
-                alert = home.notifications.list().find((entry) => entry.type === 'admin-alert');
-                if (!alert) await Bun.sleep(25);
-            }
-            expect(alert?.title).toContain('did not verify');
-            expect(alert?.body).toContain('seeded:');
+            const alert = await eventually(
+                async () => home.notifications.list().find((entry) => entry.type === 'admin-alert'),
+                'the admin alert',
+            );
+            expect(alert.title).toContain('did not verify');
+            expect(alert.body).toContain('seeded:');
 
             if (failed) {
                 expect(
@@ -734,7 +761,7 @@ describe('Backup routes', () => {
         }
 
         beforeAll(async () => {
-            admin = await createUser('backup-routes-admin@test.eigen.is', 'Backup Admin');
+            admin = await createUser(`backup-routes-admin-${crypto.randomUUID()}@test.eigen.is`, 'Backup Admin');
             await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership(admin.id));
             await getHome(ctx.alice.user.id);
         });
