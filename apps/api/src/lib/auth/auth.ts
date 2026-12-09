@@ -5,6 +5,7 @@
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
+import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -35,6 +36,7 @@ import {
     isRoleAddress,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
+import { kickImap } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -225,6 +227,20 @@ export const auth = betterAuth({
             // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
             const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
             if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
+        }),
+        // Dovecot checks a password only at login, so these end the IMAP sessions the old password or app password
+        // opened. 2FA turned on retires the account password for IMAP.
+        after: createAuthMiddleware(async (ctx) => {
+            const signedIn = ctx.context.session?.user;
+            if (!signedIn || isAPIError(ctx.context.returned)) return;
+            const turningOnTwoFactor =
+                (ctx.path === '/two-factor/enable' || ctx.path === '/two-factor/verify-totp') &&
+                signedIn['twoFactorEnabled'] !== true;
+            const endsAppPassword =
+                ctx.path === '/api-key/delete' || (ctx.path === '/api-key/update' && ctx.body?.enabled === false);
+            if (!turningOnTwoFactor && !endsAppPassword && ctx.path !== '/change-password') return;
+            const user = await getUserById(signedIn.id);
+            if (user && (!turningOnTwoFactor || user.twoFactorEnabled)) await kickImap(user);
         }),
     },
     user: {
