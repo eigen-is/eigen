@@ -1,9 +1,10 @@
 // The user's own security settings, through better-auth's client: whether the account has a password at all, changing
-// it, and whether two-factor authentication is on, turning it on, checking its codes and turning it off. Space's
-// security pages and its two-factor sign-in step call them. A refusal carries better-auth's status and words. A wrong
-// code is the form's to show under its field, so no toast; a sign-in step that expired is a toast that says so.
+// it, and whether two-factor authentication is on, turning it on, checking its codes and turning it off. Screens such
+// as Space's security pages and its two-factor sign-in step call them. A refusal carries better-auth's status and
+// words. A wrong code is the form's to show under its field, so no toast; a sign-in step that expired is a toast that
+// says so.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { toast } from 'sonner';
@@ -31,16 +32,16 @@ function onCodeError(error: unknown): void {
 // to them.
 export function useHasPassword() {
     const { user } = useAuth();
-    const userId = user?.id ?? '';
     return useQuery({
-        queryKey: loginKeys.list(userId),
-        queryFn: async () => {
-            const result = await authClient.listAccounts();
-            if (result.error) throw authFailure(result.error, 'Failed to load your sign-in methods');
-            return result.data;
-        },
+        queryKey: loginKeys.list(user?.id ?? ''),
+        queryFn: user
+            ? async () => {
+                  const result = await authClient.listAccounts();
+                  if (result.error) throw authFailure(result.error, 'Failed to load your sign-in methods');
+                  return result.data;
+              }
+            : skipToken,
         select: (logins) => logins.some((login) => login.providerId === CREDENTIAL_PROVIDER_ID),
-        enabled: !!userId,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
@@ -48,15 +49,15 @@ export function useHasPassword() {
 // Read again on every visit, since turning it on or off changes the session.
 export function useTwoFactorEnabled() {
     const { user } = useAuth();
-    const userId = user?.id ?? '';
     return useQuery({
-        queryKey: twoFactorKeys.enabled(userId),
-        queryFn: async () => {
-            const result = await authClient.getSession();
-            if (result.error) throw authFailure(result.error, 'Failed to load two-factor authentication');
-            return result.data?.user.twoFactorEnabled ?? false;
-        },
-        enabled: !!userId,
+        queryKey: twoFactorKeys.enabled(user?.id ?? ''),
+        queryFn: user
+            ? async () => {
+                  const result = await authClient.getSession();
+                  if (result.error) throw authFailure(result.error, 'Failed to load two-factor authentication');
+                  return result.data?.user.twoFactorEnabled ?? false;
+              }
+            : skipToken,
         refetchOnMount: 'always',
     });
 }

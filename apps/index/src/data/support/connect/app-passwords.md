@@ -7,7 +7,7 @@ tags: [app passwords, integrations, two-factor, imap, caldav, webdav, security]
 related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso]
 crossSections: [account]
 order: 20
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 An app password is a separate credential you give to an external client, such as Thunderbird, Apple Mail, or Finder, instead of your main Eigen password. When two-factor authentication is on, external clients cannot use your main password at all, so an app password is required. You can create as many as you need and revoke any of them at any time without affecting the others.
@@ -19,7 +19,7 @@ An app password is a separate credential you give to an external client, such as
 3. In the **Name** field, type a label that helps you remember what the password is for (for example, `Thunderbird` or `My laptop`).
 4. Click **Generate**.
 5. A box appears showing the new password. Copy it now. **You will not be able to see it again.**
-6. Paste the password into your external client when prompted, then click **Done**.
+6. Paste the password into your external client when prompted.
 
 ### If you sign in with SSO
 
@@ -47,4 +47,4 @@ The password stops working immediately. Any client that was using it will be ask
 
 ## What to do if you missed copying the password
 
-App passwords are shown only once. If you did not copy it before clicking **Done**, revoke it and generate a new one. Give the new one the same name if it helps you keep track.
+App passwords are shown only once. If you did not copy it before you left the page, revoke it and generate a new one. Give the new one the same name if it helps you keep track.
