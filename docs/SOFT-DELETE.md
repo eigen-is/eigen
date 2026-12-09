@@ -16,7 +16,7 @@ The item is re-parented to the mount root, so its row no longer names the folder
 
 Listings, name lookups, shared views and mime queries add `trashedAt IS NULL`, and the unique name index covers untrashed rows only. So a trashed item disappears everywhere and its name is free again. Content access (download, embed, copy, watch, a collab socket) goes through `Mount.getActivePath`, which answers 404 "File is in trash". An overwrite checks it under its locks before any byte lands, so on `local` a trashed file keeps the bytes it was trashed with. Off `local` a trash of a folder above takes no lock the overwrite holds, so a save already on its way lands in the trashed file and succeeds ([STORAGE.md](STORAGE.md#on-local-a-key-is-a-name-path-so-renames-lock-the-whole-tree)).
 
-`getPath` still returns a trashed row, because restore and breadcrumbs need it. `getFileTotals` counts it, so trash counts toward the quota. The walks below a path include trashed children: the check before a failed copy's cleanup walks `listFolderAll`, and the trash's close reads `collectDescendantIds`, one recursive query.
+`getPath` still returns a trashed row, because restore and breadcrumbs need it. `getFileTotals` counts it, so trash counts toward the quota. The walks below a path include trashed children: the check before a failed copy's cleanup walks `listFolderAll`, and the trash's close keeps the open documents whose walk up meets the item (`Mount.idsAtOrUnder`), so it costs what is open, never the size of the folder.
 
 ## Only `local` moves bytes into `.trash/`
 

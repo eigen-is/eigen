@@ -623,8 +623,10 @@ export class Drive {
         if (path.parentId === null) throw new ApiError(400, 'Cannot move or rename root folder');
         const oldParentId = path.parentId;
         const newParentId = to.parentId;
+        // A move or a rename changes nothing below the path, so the old and the new members share one read of it.
+        const sharedBelow = path.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         // Whoever could see the path through its old folders, or watches one, hears that it left.
-        const oldMembers = newParentId ? await this.membersToTellOf(mount, oldChain) : [];
+        const oldMembers = newParentId ? await this.membersToTellOf(mount, oldChain, sharedBelow) : [];
         // A file's type follows its name: a new extension with a known type gives the file that type. Bun answers
         // octet-stream for a name it doesn't know, and then the type stays.
         const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? Bun.file(to.name).type : UNKNOWN_TYPE;
@@ -640,7 +642,7 @@ export class Drive {
         }
         // Read after the write, as a move of a folder above it may have changed the chain meanwhile.
         const newChain = mount.getBreadcrumb(path.id);
-        const members = newChain.then((crumbs) => this.membersToTellOf(mount, crumbs));
+        const members = newChain.then((crumbs) => this.membersToTellOf(mount, crumbs, sharedBelow));
         if (newParentId) {
             this.emit(SSEventType.DRIVE_PATH_MOVED, updated, {
                 oldParentId,
@@ -848,7 +850,7 @@ export class Drive {
     // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
     // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
     private releaseLocksUnder(mount: Mount, pathId: string): void {
-        this.lockManager.releaseAllForPaths([pathId, ...mount.collectDescendantIds(pathId)]);
+        this.lockManager.releaseAllForPaths(mount.idsAtOrUnder(pathId, this.lockManager.lockedPathIds()));
     }
 
     public async restorePath(mountId: string, pathId: string, user: User): Promise<void> {
@@ -895,9 +897,11 @@ export class Drive {
         return crumbs.slice(0, -1).map((crumb) => crumb.id);
     }
 
-    // A WebDAV LOCK on a folder, and a write that takes one along, reaches the locks on everything under it.
-    public async descendantIds(mountId: string, pathId: string): Promise<string[]> {
-        return this.getMount(mountId).collectDescendantIds(pathId);
+    // The locked paths below the path, not the path itself. A WebDAV LOCK on a folder, and a write that takes one
+    // along, reaches their locks.
+    public async lockedIdsUnder(mountId: string, pathId: string): Promise<string[]> {
+        const locked = this.lockManager.lockedPathIds().filter((id) => id !== pathId);
+        return this.getMount(mountId).idsAtOrUnder(pathId, locked);
     }
 
     // ---- Access and sharing ----
@@ -995,9 +999,13 @@ export class Drive {
 
     // A folder's change also reaches the sharees of the paths shared below it, as their Shared with me shows those
     // where they live. An unshared path in a user's home has only its owner, so it costs no account lookup.
-    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
+    public async membersToTellOf(
+        mount: Mount,
+        crumbs: readonly DrivePath[],
+        sharedBelow?: readonly DrivePath[],
+    ): Promise<EffectiveMember[]> {
         const path = crumbs.at(-1);
-        const sharedBelow = path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
+        sharedBelow ??= path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         const reached = [...crumbs, ...sharedBelow.filter((below) => !below.trashedAt)];
         const shared =
             parseOwnerId(this.owner.id).type === 'team' ||
@@ -1161,6 +1169,10 @@ export class Drive {
 
     public hasCollabDocument(mountId: string, pathId: string): boolean {
         return this.documents.has(mountId, pathId);
+    }
+
+    public openCollabPathIds(mountId: string): string[] {
+        return this.documents.openPathIds(mountId);
     }
 
     public async closeCollabDocument(

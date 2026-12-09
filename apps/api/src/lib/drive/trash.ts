@@ -120,12 +120,13 @@ async function holdsOnlyCopy(mount: Mount, item: DrivePath, createdIds: Readonly
 // Closes every collab document open at or below the path, then every database still open there, such as a
 // chat's data.db. The trash or the delete goes on either way, so a close that fails is only logged.
 async function closeOpenDocumentsUnder(drive: Drive, mount: Mount, pathId: string): Promise<void> {
-    const ids = [pathId, ...mount.collectDescendantIds(pathId)];
     const logFailure = (id: string) => (error: unknown) => console.error(`Failed to close ${id}:`, error);
-    for (const id of ids) {
+    for (const id of mount.idsAtOrUnder(pathId, drive.openCollabPathIds(mount.id))) {
         await drive.closeCollabDocument(mount.id, id, { skipFinalSnapshot: true }).catch(logFailure(id));
     }
-    for (const id of ids) await mount.closeDatabase(id, { skipFinalSnapshot: true }).catch(logFailure(id));
+    for (const id of mount.idsAtOrUnder(pathId, [...mount.documentDbs.keys()])) {
+        await mount.closeDatabase(id, { skipFinalSnapshot: true }).catch(logFailure(id));
+    }
 }
 
 // A deleted path gets no history row, because deleting the path deletes its rows too. The watchers only

@@ -11,6 +11,7 @@ import { captureCollabSource } from '../../lib/document/transform/collab-source'
 import { getUniqueFileName } from '../../lib/drive/naming';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
 import { CONTENT_REINDEX_CAP_SECONDS, ContentReindexQueue } from '../../lib/mount/content-reindex-queue';
+import { descendantIds } from '../../lib/mount/helpers';
 import { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
 import { paths } from '../../lib/mount/schema';
@@ -949,6 +950,96 @@ describe('Trash query filtering', () => {
 
         expect(ids.sort()).toEqual([childId, deepId, trashedId].sort());
         expect((await mount.getPathsWithACL()).map((path) => path.id)).toContain(outsideId);
+    });
+
+    test('getPathsWithACL under a folder leaves out a shared path trashed on its own from inside it', async () => {
+        const acl = [{ id: testRef('reader@other.example'), read: true, write: false }];
+        const folderId = await mount.createFolder(rootId, 'SharedThenTrashed');
+        const data = Buffer.from('shared');
+        const keptId = await seedFile(mount, folderId, 'kept.txt', 'text/plain', data.length, data);
+        const trashedId = await seedFile(mount, folderId, 'trashed.txt', 'text/plain', data.length, data);
+        for (const id of [keptId, trashedId]) await mount.updatePath(id, { acl });
+        await mount.trashPath(trashedId);
+
+        expect((await mount.getPathsWithACL(folderId)).map((path) => path.id)).toEqual([keptId]);
+        expect((await mount.getPathsWithACL()).map((path) => path.id)).toContain(trashedId);
+    });
+
+    describe('idsAtOrUnder', () => {
+        let folderId: string;
+        let deepestId: string;
+        let fileId: string;
+        let ownTrashId: string;
+        let otherMountId: string;
+
+        beforeAll(async () => {
+            folderId = await mount.createFolder(rootId, 'AtOrUnder');
+            deepestId = folderId;
+            for (let depth = 1; depth <= 40; depth++) deepestId = await mount.createFolder(deepestId, `D${depth}`);
+            const data = Buffer.from('under');
+            fileId = await seedFile(mount, deepestId, 'deep.txt', 'text/plain', data.length, data);
+            ownTrashId = await mount.createFolder(folderId, 'TrashedOnItsOwn');
+            await seedFile(mount, ownTrashId, 'inside.txt', 'text/plain', data.length, data);
+            await mount.trashPath(ownTrashId);
+            const other = await Mount.open(
+                OWNER_ID,
+                TEST_DIR,
+                createTestMountConfig('test-at-or-under-other', 'local-key'),
+                createGetLocalDatabase(TEST_DIR),
+            );
+            await other.init();
+            otherMountId = await other.createFolder((await other.getRootFolder()).id, 'Elsewhere');
+        });
+
+        // The walk up must keep exactly what a walk down from the folder finds, the folder itself added.
+        function expectedUnder(id: string, candidates: readonly string[]): string[] {
+            const below = new Set([id, ...mount.db.all<{ id: string }>(descendantIds(id)).map((row) => row.id)]);
+            return candidates.filter((candidate) => below.has(candidate)).sort();
+        }
+
+        function everyId(): string[] {
+            return mount.db
+                .select({ id: paths.id })
+                .from(paths)
+                .all()
+                .map((row) => row.id);
+        }
+
+        test('keeps the folder itself and the ids at any depth below it, and nothing beside it', () => {
+            const candidates = [...everyId(), otherMountId, crypto.randomUUID()];
+            const kept = mount.idsAtOrUnder(folderId, candidates);
+            expect(kept).toContain(folderId);
+            expect(kept).toContain(deepestId);
+            expect(kept).toContain(fileId);
+            expect(kept).not.toContain(rootId);
+            expect(kept.toSorted()).toEqual(expectedUnder(folderId, candidates));
+        });
+
+        test('leaves out an id of another mount, an id with no row and a path trashed on its own from inside', () => {
+            const candidates = [otherMountId, crypto.randomUUID(), ownTrashId, fileId];
+            expect(mount.idsAtOrUnder(folderId, candidates)).toEqual([fileId]);
+        });
+
+        test('keeps the paths a folder took to the trash with it', async () => {
+            const trashedId = await mount.createFolder(rootId, 'TrashedWhole');
+            const data = Buffer.from('inside');
+            const insideId = await seedFile(mount, trashedId, 'inside.txt', 'text/plain', data.length, data);
+            await mount.trashPath(trashedId);
+            expect(mount.idsAtOrUnder(trashedId, [trashedId, insideId]).toSorted()).toEqual(
+                [trashedId, insideId].toSorted(),
+            );
+            expect(mount.idsAtOrUnder(folderId, [insideId])).toEqual([]);
+        });
+
+        test('under the root keeps every path of this mount', () => {
+            const candidates = [...everyId(), otherMountId];
+            expect(mount.idsAtOrUnder(rootId, candidates).toSorted()).toEqual(expectedUnder(rootId, candidates));
+            expect(mount.idsAtOrUnder(rootId, candidates)).not.toContain(otherMountId);
+        });
+
+        test('of no ids is none', () => {
+            expect(mount.idsAtOrUnder(folderId, [])).toEqual([]);
+        });
     });
 
     test('assertUniqueName allows creating file with same name as trashed file', async () => {

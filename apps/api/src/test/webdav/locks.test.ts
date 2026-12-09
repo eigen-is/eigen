@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { parseXml, xmlChild } from '../../lib/core/xml';
 import { getHome } from '../../lib/home';
 import type { TestContext } from '../setup';
-import { driveMove, drivePut, getTestContext } from '../setup';
+import { driveMove, drivePut, driveTrash, getTestContext } from '../setup';
 import { getDefaultMountId, webdavRequest, whenAllFindMissing } from './setup';
 
 describe('WebDAV LOCK/UNLOCK', () => {
@@ -414,6 +414,35 @@ describe('WebDAV LOCK/UNLOCK', () => {
                 webdavRequest(ctx.alice.user.email, 'DELETE', inner, { headers: { If: ifHeader } });
             expect((await remove(`(<${tokens[0]}>)`)).status).toBe(423);
             expect((await remove(`(<${tokens[0]}>) (<${tokens[1]}>)`)).status).toBe(204);
+        });
+
+        test('a trash or a move of a folder releases the locks at and under it, and none beside it', async () => {
+            const drive = (await getHome(ctx.alice.user.id)).drive;
+            const lockedIn = async (folder: string): Promise<string[]> => {
+                const href = `${folderHref}/${folder}`;
+                expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', href)).status).toBe(201);
+                expect((await webdavRequest(ctx.alice.user.email, 'MKCOL', `${href}/deep`)).status).toBe(201);
+                await webdavRequest(ctx.alice.user.email, 'PUT', `${href}/deep/a.docx`, { body: 'alice' });
+                lockTokenOf(await lockRequest(`${href}/deep/a.docx`));
+                lockTokenOf(await lockRequest(href, { headers: { Depth: '0' } }));
+                const resolve = (sub: string) => drive.resolvePath(mountId, `/lock-shared-with-bob/${folder}${sub}`);
+                return [(await resolve(''))?.id ?? '', (await resolve('/deep/a.docx'))?.id ?? ''];
+            };
+            const [trashedId, trashedFileId] = await lockedIn('trashed-with-locks');
+            const [movedId, movedFileId] = await lockedIn('moved-with-locks');
+            const [besideId, besideFileId] = await lockedIn('beside-with-locks');
+            const root = await drive.getRootFolder(mountId);
+            if (!root) throw new Error('expected the root');
+
+            expect(
+                (await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [trashedId])).status,
+            ).toBe(200);
+            await driveMove(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, [movedId], root.id);
+
+            for (const id of [trashedId, trashedFileId, movedId, movedFileId]) {
+                expect(drive.lockManager.listForPath(id)).toHaveLength(0);
+            }
+            for (const id of [besideId, besideFileId]) expect(drive.lockManager.listForPath(id)).toHaveLength(1);
         });
 
         test('a move or a rename in the Drive app releases the lock on the file', async () => {

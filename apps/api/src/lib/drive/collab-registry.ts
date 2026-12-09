@@ -22,6 +22,13 @@ export class CollabRegistry {
         return this.documents.has(this.key(mountId, pathId));
     }
 
+    public openPathIds(mountId: string): string[] {
+        const prefix = this.key(mountId, '');
+        return [...this.documents.keys()]
+            .filter((key) => key.startsWith(prefix))
+            .map((key) => key.slice(prefix.length));
+    }
+
     public async get(drive: Drive, mount: Mount, pathId: string): Promise<CollabDocument> {
         if (this.destructed) throw new ApiError(503, 'Drive is shutting down');
         const key = this.key(mount.id, pathId);

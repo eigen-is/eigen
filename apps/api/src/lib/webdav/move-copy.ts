@@ -70,7 +70,7 @@ async function resolveMoveCopy(args: MoveCopyArgs, verb: 'MOVE' | 'COPY'): Promi
     // A MOVE takes the source and everything under it out of its folder, so their locks count. A COPY leaves the
     // source as it is.
     const withMembers = async (path: DrivePath) =>
-        assertWritable(drive, mountId, path.id, ifHeader, user.id, await drive.descendantIds(mountId, path.id));
+        assertWritable(drive, mountId, path.id, ifHeader, user.id, await drive.lockedIdsUnder(mountId, path.id));
     if (verb === 'MOVE') await withMembers(src);
 
     const { parentStr: destParentStr, name: newName } = splitParentAndName(dest.pathStr);

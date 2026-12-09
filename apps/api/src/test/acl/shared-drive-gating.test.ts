@@ -283,10 +283,10 @@ describe('SharedDrive gating enumeration', () => {
             reason: 'read-gated on the path: it gives the ids of every folder above it',
             call: (sd) => sd.ancestorIds(mountId, fileId),
         },
-        descendantIds: {
+        lockedIdsUnder: {
             gate: 'denies',
-            reason: 'read-gated: it names every path under a folder',
-            call: (sd) => sd.descendantIds(mountId, folderId),
+            reason: 'read-gated: it names the locked paths under a folder',
+            call: (sd) => sd.lockedIdsUnder(mountId, folderId),
         },
         renamePath: {
             gate: 'denies',

@@ -11,6 +11,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import { copySize } from '../../lib/mount/copy';
+import { descendantIds } from '../../lib/mount/helpers';
 import { getThumbnail } from '../../lib/shared/thumbnails';
 import { getUserById } from '../../lib/user';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
@@ -431,7 +432,10 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     }
 
                     const { mount } = await drive.resolveFile(to.mountId, copied.id);
-                    const written = new Set([copied.id, ...mount.collectDescendantIds(copied.id)]);
+                    const written = new Set([
+                        copied.id,
+                        ...mount.db.all<{ id: string }>(descendantIds(copied.id)).map((row) => row.id),
+                    ]);
                     const shown = sse.events
                         .filter((event) => 'path' in event && written.has(event.path.id))
                         .filter((event) => event.type !== SSEventType.DRIVE_FILE_HISTORY_UPDATED)

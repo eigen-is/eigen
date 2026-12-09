@@ -336,10 +336,8 @@ export async function closeInSlot(
 
 // Syncs and closes every open document database at or below rootId, before a delete takes their rows away.
 export async function closeCachedDbsUnder(mount: Mount, rootId: string): Promise<void> {
-    for (const id of [rootId, ...mount.collectDescendantIds(rootId)]) {
-        if (mount.documentDbs.has(id)) {
-            await closeDatabase(mount, id, { skipFinalSnapshot: true });
-        }
+    for (const id of mount.idsAtOrUnder(rootId, [...mount.documentDbs.keys()])) {
+        await closeDatabase(mount, id, { skipFinalSnapshot: true });
     }
 }
 
