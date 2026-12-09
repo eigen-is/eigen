@@ -25,10 +25,12 @@ At the end the soak restarts eigen-api gracefully, so every read comes from disk
 
 ## Chaos opens windows, and only some failures are forgiven inside them
 
-| Chaos | Every | Forgiven inside its window (until `CHAOS_GRACE_S` after recovery) |
+| Chaos | After a gap of 0.5 to 1.5 times | Forgiven inside its window (until `CHAOS_GRACE_S` after recovery) |
 |---|---|---|
 | MinIO paused for `CHAOS_PAUSE_S` | `CHAOS_EVERY_S` | a 0 or 503 on an S3 operation; the upload queues must drain within `DRAIN_MAX_S` after |
 | eigen-api `docker restart -t 90`, then `kill -s KILL` and `start`, alternating | `API_CHAOS_EVERY_S` (0 off) | a 503 on any operation, and a 0 or 502 only until `/health` answers again; `/health` must answer within 10 minutes |
+
+Each gap runs from one act's start to the next, the first from the start of the work, and is drawn uniformly from half to one and a half times its interval by a stream of its own seeded from the run's seed, so the same `SEED` brings the same schedule. A MinIO pause always lasts `CHAOS_PAUSE_S`, and the API acts alternate a graceful restart and a kill, so both kinds happen.
 
 Outside a window, or of another status, an answer is a FAIL: `FAIL_5XX` for a 5xx, `FAIL_NET` for no answer at all, `FAIL_STATUS` for an unexpected 4xx, and for a 429 to a user anywhere, `FAIL_OUTCOME` for a success that did the wrong thing, `FAIL_DRAIN` and `FAIL_CHAOS` for a queue or service that didn't come back, or a graceful restart, the final one too, that took its whole 90 s, so Docker killed its hung shutdown. Each domain the users pick must also show work: at least `MIN_ACKED_OPS` (20) ops answered ok, and no more than `MAX_TOLERATED_SHARE` (half) of its ops answered as chaos, or the run fails, so a domain that did nothing can't pass.
 

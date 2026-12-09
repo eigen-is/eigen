@@ -1,19 +1,24 @@
 // The soak's chaos while users work: MinIO paused now and then, after which the upload queues must drain, and
-// eigen-api restarted gracefully or killed and started again, after which /health must answer. Each act opens a
-// window the op classes read, open until CHAOS_GRACE_S after the service is back, and leaves lines in the run's
-// chaos log, such as its time and the crashes Docker counted before it, which the summary and a later final check
-// read back.
+// eigen-api restarted gracefully or killed and started again, after which /health must answer, each after a gap drawn
+// from the run's seed. Each act opens a window the op classes read, open until CHAOS_GRACE_S after the service is
+// back, and leaves lines in the run's chaos log, such as its time and the crashes Docker counted before it, which the
+// summary and a later final check read back.
 
 import { join } from 'node:path';
 import type { Stack } from './client';
 import { pendingUploads } from './drive';
 import type { Run, Window, WindowKind } from './lib';
-import { jsonl, poll, say, sh } from './lib';
+import { jsonl, poll, rng, say, sh } from './lib';
 import type { ChaosRow } from './summary';
 
 export const HEALTH_MAX_MS = 10 * 60_000;
 // What a graceful restart gives eigen-api to stop before Docker kills it.
 const STOP_GRACE_S = 90;
+
+// The wait from one chaos act's start to the next, uniform from half to one and a half times its interval.
+export function gapMs(rand: () => number, everyS: number): number {
+    return (0.5 + rand()) * everyS * 1000;
+}
 
 // Polls /health until it answers; false after HEALTH_MAX_MS.
 export async function waitHealthy(stack: Stack): Promise<boolean> {
@@ -89,6 +94,10 @@ export async function chaos(run: Run, until: number): Promise<void> {
     const event = (row: Omit<ChaosRow, 't'>) => chaosEvent(run, row);
     // The loops only sleep up to the end of the run, so they stop on their own once it comes.
     const rest = (ms: number) => Bun.sleep(Math.max(0, Math.min(ms, until - Date.now())));
+    // A stream per loop, apart from the workers' seed * 1000 + 1 and up, so the schedule doesn't hang on which loop
+    // draws first.
+    const minioRand = rng(knobs.seed * 1000 + 998);
+    const apiRand = rng(knobs.seed * 1000 + 999);
 
     const open = (kind: WindowKind): Window => {
         const window = { kind, start: Date.now(), back: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY };
@@ -107,7 +116,7 @@ export async function chaos(run: Run, until: number): Promise<void> {
     }
 
     async function minioLoop(): Promise<void> {
-        await rest((knobs.chaosEveryS * 1000) / 2);
+        await rest(gapMs(minioRand, knobs.chaosEveryS));
         while (Date.now() + knobs.chaosPauseS * 1000 < until) {
             const window = open('minio');
             const paused = await sh(['docker', 'pause', stack.minio]);
@@ -125,14 +134,14 @@ export async function chaos(run: Run, until: number): Promise<void> {
                 else event({ event: 'unpause', kind: 'minio' });
                 await drain(at);
             }
-            await rest(knobs.chaosEveryS * 1000 - (Date.now() - window.start));
+            await rest(gapMs(minioRand, knobs.chaosEveryS) - (Date.now() - window.start));
         }
     }
 
     async function apiLoop(): Promise<void> {
         if (knobs.apiChaosEveryS === 0) return;
         let kill = false;
-        await rest((knobs.apiChaosEveryS * 1000) / 2);
+        await rest(gapMs(apiRand, knobs.apiChaosEveryS));
         while (Date.now() < until) {
             const kind = kill ? 'kill' : 'restart';
             const window = open(kind);
@@ -144,7 +153,7 @@ export async function chaos(run: Run, until: number): Promise<void> {
                 event({ event: 'unhealthy', cls: 'FAIL_CHAOS', detail: `no /health 200 in ${HEALTH_MAX_MS / 1000} s` });
             close(window, Date.now());
             kill = !kill;
-            await rest(knobs.apiChaosEveryS * 1000 - (Date.now() - started));
+            await rest(gapMs(apiRand, knobs.apiChaosEveryS) - (Date.now() - started));
         }
     }
 

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { gapMs } from '../chaos';
 import { ipOf } from '../client';
 import type { Window } from '../lib';
 import { classify, neighbours, readKnobs, rng, tools } from '../lib';
@@ -132,4 +133,22 @@ test('without SEED each run draws a fresh seed, and SEED=n replays n', () => {
         if (before === undefined) delete Bun.env.SEED;
         else Bun.env.SEED = before;
     }
+});
+
+test('a chaos gap is drawn uniformly from half to one and a half times its interval, the same for the same seed', () => {
+    expect(gapMs(() => 0, 600)).toBe(300_000);
+    expect(gapMs(() => 0.5, 600)).toBe(600_000);
+    const schedule = (seed: number) => {
+        const rand = rng(seed);
+        return Array.from({ length: 200 }, () => gapMs(rand, 900));
+    };
+    const gaps = schedule(7);
+    for (const gap of gaps) {
+        expect(gap).toBeGreaterThanOrEqual(450_000);
+        expect(gap).toBeLessThan(1_350_000);
+    }
+    expect(Math.min(...gaps)).toBeLessThan(550_000);
+    expect(Math.max(...gaps)).toBeGreaterThan(1_250_000);
+    expect(schedule(7)).toEqual(gaps);
+    expect(schedule(8)).not.toEqual(gaps);
 });
