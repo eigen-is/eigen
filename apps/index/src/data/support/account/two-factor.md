@@ -3,7 +3,7 @@ title: "Set up two-factor authentication"
 description: "Protect your Eigen account by requiring a code from your authenticator app alongside your password when you sign in."
 type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
-related: [account/change-password]
+related: [account/change-password, account/signed-in-devices]
 order: 30
 updated: 2026-12-11
 ---
@@ -29,6 +29,8 @@ Documents you have open in this browser reload once, within 15 seconds, when you
 
 If the code is correct, two-factor authentication is now on and Eigen shows your recovery codes.
 
+Browsers that are already signed in stay signed in. To end them, sign out your other devices on [Signed-in devices](/support/account/signed-in-devices).
+
 ## Save your recovery codes
 
 Recovery codes let you sign in if you ever lose access to your authenticator app. Eigen shows them once, immediately after setup.
@@ -47,7 +49,7 @@ Recovery codes can each be used only once. If you use one to sign in, treat it a
 
 When you sign in to Eigen and 2FA is on, you are taken to a second screen after entering your password. Enter the six-digit code shown in your authenticator app and click **Verify**.
 
-You can tick **Trust this device** to skip the code check on that device for 30 days, or until your password is reset or you set 2FA up again.
+You can tick **Trust this device** to skip the code check on that device for 30 days, or until your password is reset, an admin signs you out everywhere, or you set 2FA up again.
 
 ## Use a recovery code to sign in
 
@@ -66,6 +68,8 @@ If you are an admin or the owner, no admin can do this for you. Ask whoever runs
 3. Enter your password in the **Confirm your password** field and click **Disable**.
 
 Two-factor authentication is removed from your account straight away. When you set 2FA up again, every device you ticked **Trust this device** on asks for the code at its next sign-in.
+
+Browsers that are already signed in stay signed in, here too. To end them, sign out your other devices on [Signed-in devices](/support/account/signed-in-devices).
 
 ## App passwords for external clients
 
