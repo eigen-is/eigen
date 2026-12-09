@@ -9,7 +9,7 @@ import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressLocalPart, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -31,6 +31,7 @@ import {
     getAuthSecret,
     getServedOrigin,
     getServerConfig,
+    isInternalAddress,
     isMemberDomainAddress,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
@@ -153,6 +154,14 @@ export const auth = betterAuth({
                     if (!isMemberDomainAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', {
                             message: "A member's address must be on this server's domain",
+                            code: SSO_REFUSALS.addressNotAllowed,
+                        });
+                    }
+                    // A mail server reads a quoted, tagged or routed local part as another mailbox, a look-alike.
+                    if (isInternalAddress(user.email) && !isSsoAddress(user.email)) {
+                        throw new APIError('BAD_REQUEST', {
+                            message:
+                                "An address on this server's domain can only use letters, digits, dots, hyphens and underscores",
                             code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
