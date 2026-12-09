@@ -303,18 +303,29 @@ export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): 
 // A cross-home fan-out (an invitation, a share) lands a moment after the call that triggered it answers: the receiving
 // Home writes its own file. So does background work, such as a preview regeneration served stale. Poll for what it
 // promises rather than reading once or sleeping a guess; work that spawns a child (a document transform) gets a longer
-// budget.
+// budget, and `diagnostics`, such as the child's log, goes into the error.
 export async function eventually<T>(
     read: () => Promise<T | undefined>,
     what = 'the expected state',
     timeoutMs = 2_000,
+    diagnostics?: () => string,
 ): Promise<T> {
-    for (let attempt = 0; attempt < timeoutMs / 20; attempt++) {
-        const found = await read();
-        if (found !== undefined) return found;
-        await new Promise((resolve) => setTimeout(resolve, 20));
+    // A timer, not a clock read: a test may hold Date still with setSystemTime while it waits.
+    let expired = false;
+    const deadline = setTimeout(() => {
+        expired = true;
+    }, timeoutMs);
+    try {
+        for (;;) {
+            const found = await read();
+            if (found !== undefined) return found;
+            if (expired) break;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+    } finally {
+        clearTimeout(deadline);
     }
-    throw new Error(`Timed out waiting for ${what}`);
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for ${what}${diagnostics ? `:\n${diagnostics()}` : ''}`);
 }
 
 // The error a promise rejects with, for one that settles after an event-loop turn, such as a backup or a restore.
