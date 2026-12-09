@@ -358,7 +358,7 @@ test.each([
     [SSEventType.DRIVE_PATH_MOVED, false],
 ] as const)("%s refreshes the owner's trash lists: %p", (type, refreshes) => {
     const invalidated = invalidatedBy((queryClient) => handleDriveSSEvent(driveEvent(type), queryClient, VIEWER));
-    expect(hasKey(invalidated, driveKeys.trash(OWNER))).toBe(refreshes);
+    expect(hasKey(invalidated, driveKeys.trashList(OWNER, MOUNT))).toBe(refreshes);
 });
 
 // Shared by me, Shared with me, Recent and Watched list items of several owners by name, and they are the viewer's.
@@ -471,6 +471,38 @@ describe('a drive event refetches only the listings it names', () => {
         const other = driveKeys.breadcrumb(OWNER, MOUNT, 'doc-elsewhere');
         const rename = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType });
         expect(staleAfter([rename], [own, other])).toEqual([...expected]);
+    });
+
+    // A rename keeps every size, so its own folder goes; an upload resizes its drive, so the drive's folders go.
+    test('a burst invalidates each listing it names once', () => {
+        const { queryClient, invalidated } = trackingClient();
+        jest.useFakeTimers();
+        try {
+            for (let i = 0; i < 10; i++) {
+                const parentId = i % 2 ? 'folder-a' : 'folder-b';
+                handleDriveSSEvent(
+                    eventAt(SSEventType.DRIVE_PATH_RENAMED, { id: `r-${i}`, parentId }),
+                    queryClient,
+                    VIEWER,
+                );
+                const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, { id: `u-${i}`, mountId: 'mount-2', parentId });
+                handleDriveSSEvent(upload, queryClient, VIEWER);
+            }
+            jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
+        } finally {
+            jest.useRealTimers();
+        }
+        const times = (key: readonly unknown[]) =>
+            invalidated.filter((seen) => JSON.stringify(seen) === JSON.stringify(key)).length;
+        expect(
+            [
+                folderA,
+                folderB,
+                driveKeys.mountFolders(OWNER, MOUNT),
+                driveKeys.mountFolders(OWNER, 'mount-2'),
+                driveKeys.folder(OWNER, 'mount-2', 'folder-a'),
+            ].map(times),
+        ).toEqual([1, 1, 0, 1, 0]);
     });
 
     test('an upload refetches no breadcrumb', () => {

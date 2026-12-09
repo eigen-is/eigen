@@ -22,7 +22,7 @@ export function sortDrivePaths(
         path,
         shownName: stripEigenExtension(path.name),
         folder: path.type === 'folder',
-        field: sortKey === 'modified' ? getModified(path).getTime() : path.size,
+        field: sortKey === 'modified' ? getModified(path).getTime() : sortKey === 'size' ? path.size : 0,
     }));
     rows.sort((a, b) => {
         // Only a name sort groups folders first, so a date or size column reads strictly in order.

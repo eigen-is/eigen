@@ -168,13 +168,17 @@ export function getEigenDocInfoByType(type: DrivePathType): EigenDocTypeInfo | u
     return isDocumentType(type) ? EIGEN_DOC_TYPE_INFO[type] : undefined;
 }
 
-// Accepts both real mime (`application/eigendoc`) and route-safe url-slug
-// (`application-eigendoc`), since both forms travel through the app.
+// Takes a MIME type or its URL form, such as `application-eigendoc`, since both travel through the app.
 export function getEigenDocInfoByMime(mimeOrSlug: string): EigenDocTypeInfo | undefined {
     for (const info of Object.values(EIGEN_DOC_TYPE_INFO)) {
         if (info.mime === mimeOrSlug || info.urlSlug === mimeOrSlug) return info;
     }
     return undefined;
+}
+
+// The MIME type, or the prefix of one such as `image`, that a URL carries with a dash for its first slash.
+export function mimeTypeOfSlug(slug: string): string {
+    return slug.replace('-', '/');
 }
 
 // The stored name of an Eigen document. Every place that creates one, such as Drive.create or a create hook in the

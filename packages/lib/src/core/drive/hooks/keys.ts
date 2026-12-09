@@ -5,7 +5,9 @@
 
 import type { Query, QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { SSEventDrive } from '@workspace/lib/types/sse';
+import { DRIVE_MIME_FOLDER, mimeTypeOfSlug } from '@workspace/lib/types/drive';
+import type { SSEventDrive, SSEventTypeName } from '@workspace/lib/types/sse';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
 import { invalidateCollabDocument, invalidateCollabMount } from '../../collab/hooks/keys';
 import { invalidateHomeSize } from '../../home';
@@ -101,11 +103,12 @@ export function invalidateItemCreated(
 // mimeTypes, or all of them without it. A list's key ends in a MIME type prefix in its URL form, such as `image`
 // or `application-eigendoc`, which the server reads with its first dash as the slash.
 export function invalidateMimeLists(queryClient: QueryClient, ownerId: string, mimeTypes?: ReadonlySet<string>): void {
-    const predicate = ({ queryKey }: Query): boolean => {
-        const slug = queryKey.at(-1);
-        if (!mimeTypes) return true;
-        return typeof slug === 'string' && [...mimeTypes].some((type) => type.startsWith(slug.replace('-', '/')));
-    };
+    const predicate =
+        mimeTypes &&
+        (({ queryKey }: Query): boolean => {
+            const slug = queryKey.at(-1);
+            return typeof slug === 'string' && [...mimeTypes].some((type) => type.startsWith(mimeTypeOfSlug(slug)));
+        });
     queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId), predicate });
     queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes(), predicate });
 }
@@ -163,9 +166,72 @@ export function invalidateEffectiveMembers(queryClient: QueryClient, ownerId: st
     queryClient.invalidateQueries({ queryKey: driveKeys.effectiveMembersForOwner(ownerId) });
 }
 
+// A rename and a new folder change no size, so only their own folder lists them anew.
+const SIZE_KEEPING_EVENTS = new Set<SSEventTypeName>([
+    SSEventType.DRIVE_PATH_RENAMED,
+    SSEventType.DRIVE_FOLDER_CREATED,
+]);
+
+// The items below a folder send no events of their own, so these change the lists of every type.
+const FOLDER_CONTENT_EVENTS = new Set<SSEventTypeName>([
+    SSEventType.DRIVE_PATH_MOVED,
+    SSEventType.DRIVE_PATH_TRASHED,
+    SSEventType.DRIVE_PATH_RESTORED,
+    SSEventType.DRIVE_FOLDER_DELETED,
+]);
+
+// The listings one owner's burst of stream events names, each once. A folder row shows the size of all below it,
+// and an event names only its own folder, so a change of size refetches every folder listing of its drive.
+export function invalidateListingsNamed(
+    queryClient: QueryClient,
+    ownerId: string,
+    events: readonly SSEventDrive[],
+): void {
+    const resized = new Set(
+        events.filter((event) => !SIZE_KEEPING_EVENTS.has(event.type)).map((event) => event.path.mountId),
+    );
+    for (const mountId of resized) {
+        queryClient.invalidateQueries({ queryKey: driveKeys.mountFolders(ownerId, mountId) });
+    }
+    invalidateFolders(
+        queryClient,
+        events.map(({ path }) => path).filter((path) => !resized.has(path.mountId)),
+    );
+    if (resized.size > 0) invalidateHomeSize(queryClient, ownerId);
+
+    const isFolder = (event: SSEventDrive) => event.path.mimeType === DRIVE_MIME_FOLDER;
+    const folderContent = events.some((event) => isFolder(event) && FOLDER_CONTENT_EVENTS.has(event.type));
+    invalidateMimeLists(
+        queryClient,
+        ownerId,
+        folderContent ? undefined : new Set(events.flatMap((event) => event.path.mimeType ?? [])),
+    );
+
+    // A breadcrumb holds every folder above its path and the path itself.
+    const placed = events.filter(
+        (event) => event.type === SSEventType.DRIVE_PATH_RENAMED || event.type === SSEventType.DRIVE_PATH_MOVED,
+    );
+    if (placed.some(isFolder)) {
+        invalidateBreadcrumbs(queryClient, ownerId);
+    } else {
+        for (const { path } of placed) {
+            queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumb(ownerId, path.mountId, path.id) });
+        }
+    }
+}
+
 // The listings that show the items: each one's folder, and the lists of a type when one has a type. Each goes
 // once however many of the items it shows, because every invalidation of an open listing starts its fetch.
 function invalidateListingsOf(queryClient: QueryClient, items: readonly Listed[]): void {
+    invalidateFolders(queryClient, items);
+    const typed = items.filter((item) => item.mimeType);
+    for (const ownerId of new Set(typed.map((item) => item.ownerId))) {
+        queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
+    }
+    if (typed.length > 0) queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
+}
+
+function invalidateFolders(queryClient: QueryClient, items: readonly Listed[]): void {
     for (const { ownerId, mountId, parentId } of uniqBy(
         items,
         (item) => `${item.ownerId}/${item.mountId}/${item.parentId}`,
@@ -173,9 +239,4 @@ function invalidateListingsOf(queryClient: QueryClient, items: readonly Listed[]
         // A root has no folder.
         if (parentId) queryClient.invalidateQueries({ queryKey: driveKeys.folder(ownerId, mountId, parentId) });
     }
-    const typed = items.filter((item) => item.mimeType);
-    for (const ownerId of new Set(typed.map((item) => item.ownerId))) {
-        queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
-    }
-    if (typed.length > 0) queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
 }

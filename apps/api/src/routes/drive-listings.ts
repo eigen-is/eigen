@@ -4,6 +4,7 @@
 // or gathers it from other homes such as the user's team drives, calls requireSelf first.
 
 import type { DrivePath, RecentPath } from '@workspace/lib/types/drive';
+import { mimeTypeOfSlug } from '@workspace/lib/types/drive';
 import type { MountInfo } from '@workspace/lib/types/mount';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
@@ -45,7 +46,7 @@ export const driveListingsRouter = new Elysia({ name: 'drive-listings' })
     .get(
         '/drive/:ownerId/mime/:mimeType',
         async ({ params, query, user }): Promise<DrivePath[]> => {
-            const mimeType = params.mimeType.replace('-', '/');
+            const mimeType = mimeTypeOfSlug(params.mimeType);
 
             if (!query.teams) {
                 const drive = await getSharedDrive(params.ownerId, user);
@@ -62,7 +63,7 @@ export const driveListingsRouter = new Elysia({ name: 'drive-listings' })
         '/drive/:ownerId/:mountId/mime/:mimeType',
         async ({ params, user }): Promise<DrivePath[]> => {
             const drive = await getSharedDrive(params.ownerId, user);
-            return await drive.getMountMimeTypeContents(params.mountId, params.mimeType.replace('-', '/'));
+            return await drive.getMountMimeTypeContents(params.mountId, mimeTypeOfSlug(params.mimeType));
         },
         { auth: true },
     )
