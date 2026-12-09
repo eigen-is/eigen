@@ -8,6 +8,7 @@ import {
     app,
     assertJson,
     authedRequest,
+    createTestGuest,
     driveGet,
     drivePost,
     drivePut,
@@ -237,6 +238,12 @@ describe('Search endpoint', () => {
 
     test("searching another user's ownerId is rejected with 403", async () => {
         const res = await authedRequest(ctx.bob.user.sessionToken, `/search/${ctx.alice.user.id}?q=anything`);
+        expect(res.status).toBe(403);
+    });
+
+    test('a guest is refused on its own search with 403', async () => {
+        const guest = await createTestGuest('Search Guest');
+        const res = await authedRequest(guest.sessionToken, `/search/${guest.id}?q=anything`);
         expect(res.status).toBe(403);
     });
 
