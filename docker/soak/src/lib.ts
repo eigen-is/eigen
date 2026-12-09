@@ -34,7 +34,7 @@ export function readKnobs() {
         chaosEveryS: knob('CHAOS_EVERY_S', 600),
         chaosPauseS: knob('CHAOS_PAUSE_S', 60),
         chaosGraceS: knob('CHAOS_GRACE_S', 180),
-        apiChaosEveryS: knob('API_CHAOS_EVERY_S', 1800),
+        apiChaosEveryS: knob('API_CHAOS_EVERY_S', 900),
         drainMaxS: knob('DRAIN_MAX_S', 300),
         mailSettleS: knob('MAIL_SETTLE_S', 180),
         finalDrainS: knob('FINAL_DRAIN_S', 300),
