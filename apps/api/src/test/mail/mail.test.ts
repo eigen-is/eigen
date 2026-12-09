@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
-import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_INBOX, STANDARD_MAILBOXES } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { Email, EmailDraft, EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -20,9 +20,7 @@ import {
 import type { TestContext } from '../setup';
 import { app, assertJson, authedRequest, collectSSE, findOrFail, getTestContext } from '../setup';
 
-const isWindows = process.platform === 'win32';
-
-describe.skipIf(isWindows)('Mail', () => {
+describe('Mail', () => {
     let ctx: TestContext;
     let draftMessageId: string;
 
@@ -82,15 +80,14 @@ describe.skipIf(isWindows)('Mail', () => {
         });
 
         const data = await assertJson<EmailSummary>(res);
-        expect(data.id).toBeDefined();
-        expect(data.mailbox).toBe('Drafts');
+        expect(data).toMatchObject({ subject: 'Integration draft', mailbox: 'Drafts', isDraft: true });
         draftMessageId = data.id;
     });
 
     test('draft appears in drafts mailbox listing', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Drafts`);
         const data = await mailboxRows(res);
-        findOrFail(data, (mail) => mail.id === draftMessageId);
+        expect(findOrFail(data, (mail) => mail.id === draftMessageId).subject).toBe('Integration draft');
     });
 
     test('public deliver endpoint returns 404 for unknown recipient', async () => {
@@ -145,18 +142,31 @@ describe.skipIf(isWindows)('Mail', () => {
             expect(res.status).toBe(404);
         });
 
-        test('mark message as read', async () => {
-            const res = await setMessageFlags(ctx.alice.user.sessionToken, ctx.alice.user.id, [operationDraftId], {
-                read: true,
-            });
-            expect(res.status).toBe(200);
-        });
+        const isRead = async () =>
+            (
+                await assertJson<Email>(
+                    await authedRequest(
+                        ctx.alice.user.sessionToken,
+                        `/mail/${ctx.alice.user.id}/message/${operationDraftId}`,
+                    ),
+                )
+            ).isRead;
 
+        // Unread first: a draft is saved read, so only the change back to read shows the read flag landing.
         test('mark message as unread', async () => {
             const res = await setMessageFlags(ctx.alice.user.sessionToken, ctx.alice.user.id, [operationDraftId], {
                 read: false,
             });
-            expect(res.status).toBe(200);
+            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+            expect(await isRead()).toBe(false);
+        });
+
+        test('mark message as read', async () => {
+            const res = await setMessageFlags(ctx.alice.user.sessionToken, ctx.alice.user.id, [operationDraftId], {
+                read: true,
+            });
+            expect(await assertJson<BulkResult>(res)).toEqual({ failed: [] });
+            expect(await isRead()).toBe(true);
         });
 
         test('move message to different mailbox', async () => {
@@ -306,7 +316,8 @@ describe.skipIf(isWindows)('Mail', () => {
     describe('Cross-user isolation', () => {
         test('Bob has his own mailboxes', async () => {
             const res = await authedRequest(ctx.bob.user.sessionToken, `/mail/${ctx.bob.user.id}/mailboxes`);
-            await assertJson<MaildirMailbox[]>(res);
+            const paths = (await assertJson<MaildirMailbox[]>(res)).map((box) => box.path);
+            expect(paths.slice(0, STANDARD_MAILBOXES.length)).toEqual([...STANDARD_MAILBOXES]);
         });
 
         test('ownerId spoofing is rejected with 403', async () => {

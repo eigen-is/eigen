@@ -24,8 +24,6 @@ import {
     getTestContext,
 } from '../setup';
 
-const isWindows = process.platform === 'win32';
-
 let ctx: TestContext;
 let aliceMountId: string;
 let aliceRootId: string;
@@ -155,7 +153,7 @@ async function sendWithGrant(opts: {
     return { draftId: draft.id, res, subject };
 }
 
-describe.skipIf(isWindows)('Mail — grant access to references at send', () => {
+describe('Mail — grant access to references at send', () => {
     // 1. External To + Cc both gain a read ACL; only send copies go out (no share email leaks).
     test('grants read to external To and Cc recipients; no share emails; registry for unknown', async () => {
         startCapture();
@@ -170,8 +168,7 @@ describe.skipIf(isWindows)('Mail — grant access to references at send', () => 
         expect(acl).toContainEqual({ id: toEmail, read: true, write: false });
         expect(acl).toContainEqual({ id: ccEmail, read: true, write: false });
 
-        expect(sent.length).toBeGreaterThan(0);
-        expect(sent.every((m) => m.subject === subject)).toBe(true);
+        expect(sent.map((m) => m.subject)).toEqual([subject, subject]);
 
         expect(await getEntriesForTarget(toEmail)).toContain(ctx.alice.user.id);
     });

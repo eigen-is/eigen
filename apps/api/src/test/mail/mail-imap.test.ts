@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import {
     buildMaildirFilename,
@@ -18,12 +18,11 @@ import {
     maildirOf,
     makeEml,
     moveMessages,
+    seedMaildirFile,
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
-
-const isWindows = process.platform === 'win32';
 
 const curDir = (userId: string, mailbox: string) => join(boxDir(userId, mailbox), 'cur');
 const newDir = (userId: string, mailbox: string) => join(boxDir(userId, mailbox), 'new');
@@ -118,7 +117,7 @@ describe('Maildir Utility Functions', () => {
     });
 });
 
-describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
+describe('IMAP/Dovecot Maildir Compatibility', () => {
     let ctx: TestContext;
     let charlieId: string;
 
@@ -273,7 +272,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
     test('sync detects new message placed in cur/ by Dovecot', async () => {
         const eml = testEml('Dovecot Delivered', 'dovecot@example.com');
-        const uniqueId = `9999999.M0P1Q0.dovecot-test`;
+        const uniqueId = `9999999.M0P1Q0.dovecot-test-${Date.now()}`;
         const size = Buffer.byteLength(eml, 'utf-8');
         const filename = `${uniqueId},S=${size}:2,S`;
 
@@ -291,7 +290,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
     test('sync detects new message placed in new/ (standalone mode)', async () => {
         const eml = testEml('Standalone New');
-        const uniqueId = `9999998.M0P1Q1.standalone-test`;
+        const uniqueId = `9999998.M0P1Q1.standalone-test-${Date.now()}`;
         const size = Buffer.byteLength(eml, 'utf-8');
         const filename = `${uniqueId},S=${size}`;
 
@@ -368,7 +367,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
     test('sync detects message moved between mailboxes by Dovecot', async () => {
         // Deliver a message to inbox
         const eml = testEml('Dovecot Move Test');
-        const uniqueId = `9999997.M0P1Q2.move-test`;
+        const uniqueId = `9999997.M0P1Q2.move-test-${Date.now()}`;
         const size = Buffer.byteLength(eml, 'utf-8');
         const filename = `${uniqueId},S=${size}:2,S`;
 
@@ -396,7 +395,7 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
     test('sync preserves Dovecot custom keyword flags (lowercase)', async () => {
         const eml = testEml('Keyword Flags Test');
-        const uniqueId = `9999996.M0P1Q3.keyword-test`;
+        const uniqueId = `9999996.M0P1Q3.keyword-test-${Date.now()}`;
         const size = Buffer.byteLength(eml, 'utf-8');
         // Dovecot adds lowercase keyword flags 'ab' alongside standard flags
         const filename = `${uniqueId},S=${size}:2,Sab`;
@@ -423,13 +422,23 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
 
     test('mailboxGet normalizes lowercase mailbox names', async () => {
         // API receives "sent" from frontend URL but should map to "Sent"
-        const res = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/sent`);
-        expect(res.status).toBe(200);
+        const id = `${Date.now()}.lowercase`;
+        seedMaildirFile(charlieId, MAILBOX_SENT, id, testEml('Filed in Sent'));
+        const row = await eventually(async () => {
+            const rows = await mailboxRows(
+                await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/sent`),
+            );
+            return rows.find((message) => message.id === id);
+        }, 'the lowercase Sent to list the filed message');
+        expect(row.mailbox).toBe(MAILBOX_SENT);
     });
 
     test('mailboxGet normalizes inbox variants', async () => {
-        const res = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/INBOX`);
-        expect(res.status).toBe(200);
+        const rows = await mailboxRows(
+            await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/INBOX`),
+        );
+        expect(rows.length).toBeGreaterThan(0);
+        expect(new Set(rows.map((message) => message.mailbox))).toEqual(new Set([MAILBOX_INBOX]));
     });
 
     // -- Move preserves flags --

@@ -7,13 +7,11 @@ import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { mailboxRows, mailRootOf } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
-
-const isWindows = process.platform === 'win32';
+import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
 
 const named = (parts: EmailDraft['attachments']) => parts.map((a) => ({ filename: a.filename ?? '', size: a.size }));
 
-describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
+describe('Mail — Draft Attachments', () => {
     let ctx: TestContext;
 
     beforeAll(async () => {
@@ -140,9 +138,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
 
         const sentList = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Sent`);
         const sent = await mailboxRows(sentList);
-        const found = sent.find((m) => m.id === draft.id);
-        expect(found).toBeTruthy();
-        expect(found?.hasAttachments).toBe(true);
+        expect(findOrFail(sent, (m) => m.id === draft.id).hasAttachments).toBe(true);
     });
 
     test('empty tempAttachmentIds array is equivalent to undefined', async () => {
@@ -514,9 +510,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
 
         const sentList = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Sent`);
         const sent = await mailboxRows(sentList);
-        const found = sent.find((m) => m.id === first.id);
-        expect(found).toBeTruthy();
-        expect(found?.hasAttachments).toBe(true);
+        expect(findOrFail(sent, (m) => m.id === first.id).hasAttachments).toBe(true);
     });
 
     test('the keep list drops attachments the user removed', async () => {

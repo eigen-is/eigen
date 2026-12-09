@@ -18,7 +18,6 @@ import {
     uploadDraftAttachment,
 } from '../setup';
 
-const isWindows = process.platform === 'win32';
 const SUBJECT = 'Attachment route fixture';
 const RANGED_BODY = '0123456789';
 const ODD_NAME = 'räp"ort.txt';
@@ -41,7 +40,7 @@ const VCARD_BODY = [
     'END:VCARD',
 ].join('\r\n');
 
-describe.skipIf(isWindows)('Mail attachment routes', () => {
+describe('Mail attachment routes', () => {
     let ctx: TestContext;
     let messageId: string;
     let guestToken: string;

@@ -10,6 +10,7 @@ import {
 } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import {
     boxDir,
@@ -20,11 +21,18 @@ import {
     moveMessages,
     seedMaildirFile,
     seedMaildirFolder,
-    WATCHER_TEST_TIMEOUT_MS,
+    setMessageFlags,
 } from '../mail-test-helpers';
-import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
-
-const isWindows = process.platform === 'win32';
+import {
+    app,
+    assertJson,
+    authedRequest,
+    collectSSE,
+    createTestUser,
+    ensureServer,
+    eventually,
+    findOrFail,
+} from '../setup';
 
 // createTestUser hits the auth DB directly, so the setup wizard must have run first.
 beforeAll(async () => {
@@ -37,18 +45,30 @@ function listMailboxes(token: string, userId: string): Promise<MaildirMailbox[]>
 
 // A listing never indexes, so a folder reports its counts only once the background reconcile it
 // kicks has landed.
-async function mailboxWhenCounting(
-    token: string,
-    userId: string,
-    path: string,
-    total: number,
-): Promise<MaildirMailbox> {
-    for (let attempt = 0; attempt < 100; attempt++) {
+function mailboxWhenCounting(token: string, userId: string, path: string, total: number): Promise<MaildirMailbox> {
+    return eventually(async () => {
         const box = findOrFail(await listMailboxes(token, userId), (mailbox) => mailbox.path === path);
-        if (box.total >= total) return box;
-        await Bun.sleep(20);
-    }
-    throw new Error(`Mailbox '${path}' never reached ${total} messages`);
+        return box.total >= total ? box : undefined;
+    }, `mailbox '${path}' to count ${total} messages`);
+}
+
+// The rows of a folder once they hold the message with this id: opening a folder that has rows answers from the
+// index and reconciles in the background.
+function rowsOnceListing(token: string, userId: string, mailbox: string, id: string): Promise<EmailSummary[]> {
+    return eventually(async () => {
+        const rows = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/${mailbox}`));
+        return rows.some((row) => row.id === id) ? rows : undefined;
+    }, `${mailbox} to list ${id}`);
+}
+
+function deliver(email: string, raw: string): Promise<Response> {
+    return app.handle(
+        new Request(`http://localhost/mail/deliver/${email}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'message/rfc822' },
+            body: raw,
+        }),
+    );
 }
 
 async function mailNotificationCount(token: string, userId: string): Promise<number> {
@@ -56,7 +76,7 @@ async function mailNotificationCount(token: string, userId: string): Promise<num
     return rows.filter((row) => row.tag === 'mail:new').length;
 }
 
-describe.skipIf(isWindows)('Mailboxes outside the standard six', () => {
+describe('Mailboxes outside the standard six', () => {
     let userId: string;
     let token: string;
     let projectsId: string;
@@ -134,17 +154,7 @@ describe.skipIf(isWindows)('Mailboxes outside the standard six', () => {
 
     test('a nested folder addressed with / is the one dotted folder everywhere', async () => {
         const raw = makeEml('Filed under a slash', { to: email });
-        expect(
-            (
-                await app.handle(
-                    new Request(`http://localhost/mail/deliver/${email}`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'message/rfc822' },
-                        body: new TextEncoder().encode(raw).buffer as ArrayBuffer,
-                    }),
-                )
-            ).status,
-        ).toBe(200);
+        expect((await deliver(email, raw)).status).toBe(200);
 
         const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         const moved = findOrFail(inbox, (message) => message.subject === 'Filed under a slash');
@@ -178,7 +188,7 @@ describe.skipIf(isWindows)('Mailboxes outside the standard six', () => {
 });
 
 // Eigen nests no folders itself, but Dovecot does: `.Clients` beside `.Clients.Acme` makes Clients a parent.
-describe.skipIf(isWindows)('A folder with a folder nested under it', () => {
+describe('A folder with a folder nested under it', () => {
     let userId: string;
     let token: string;
 
@@ -208,7 +218,7 @@ describe.skipIf(isWindows)('A folder with a folder nested under it', () => {
 
 // Dovecot writes a name holding `&` or anything outside printable ASCII in modified UTF-7, and leaves the
 // rest of printable ASCII alone: all of these are folder names Eigen must list, open and move into.
-describe.skipIf(isWindows)('A folder name outside the ASCII letters and digits', () => {
+describe('A folder name outside the ASCII letters and digits', () => {
     const NAMES = ['&AMQ-rger', 'R&-D', "O'Brien", 'C++'];
     let userId: string;
     let token: string;
@@ -249,17 +259,7 @@ describe.skipIf(isWindows)('A folder name outside the ASCII letters and digits',
 
     test('a message moves into such a folder and is listed there', async () => {
         const raw = makeEml('Moved by hand', { to: email });
-        expect(
-            (
-                await app.handle(
-                    new Request(`http://localhost/mail/deliver/${email}`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'message/rfc822' },
-                        body: new TextEncoder().encode(raw).buffer as ArrayBuffer,
-                    }),
-                )
-            ).status,
-        ).toBe(200);
+        expect((await deliver(email, raw)).status).toBe(200);
 
         const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         const moved = findOrFail(inbox, (message) => message.subject === 'Moved by hand');
@@ -272,7 +272,7 @@ describe.skipIf(isWindows)('A folder name outside the ASCII letters and digits',
 
 // Anything that would break a path or the Maildir++ hierarchy, refused at every entry that builds a
 // directory from a name — never mapped onto a safe one, which would make two names one folder.
-describe.skipIf(isWindows)('A folder name that cannot address a directory', () => {
+describe('A folder name that cannot address a directory', () => {
     const REFUSED = ['..', '.hidden', 'a/../b', 'ctrl\u0001name', 'bad..name', ' leading', 'trailing '];
     let userId: string;
     let token: string;
@@ -286,13 +286,7 @@ describe.skipIf(isWindows)('A folder name that cannot address a directory', () =
         expect((await authedRequest(token, `/home/${userId}/size`)).status).toBe(200);
 
         const raw = makeEml('Stays where it is', { to: email });
-        await app.handle(
-            new Request(`http://localhost/mail/deliver/${email}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(raw).buffer as ArrayBuffer,
-            }),
-        );
+        await deliver(email, raw);
         const inbox = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
         messageId = findOrFail(inbox, (message) => message.subject === 'Stays where it is').id;
     });
@@ -319,7 +313,7 @@ describe.skipIf(isWindows)('A folder name that cannot address a directory', () =
     });
 });
 
-describe.skipIf(isWindows)('A .INBOX folder is the Maildir root, not a mailbox of its own', () => {
+describe('A .INBOX folder is the Maildir root, not a mailbox of its own', () => {
     let userId: string;
     let token: string;
     let email: string;
@@ -332,13 +326,7 @@ describe.skipIf(isWindows)('A .INBOX folder is the Maildir root, not a mailbox o
         expect((await authedRequest(token, `/home/${userId}/size`)).status).toBe(200);
 
         const eml = makeEml('Delivered to the real inbox', { to: email });
-        const delivered = await app.handle(
-            new Request(`http://localhost/mail/deliver/${email}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
-            }),
-        );
+        const delivered = await deliver(email, eml);
         expect(delivered.status).toBe(200);
 
         // Dovecot never makes this folder, but a restore or a stray client can leave one behind.
@@ -357,10 +345,11 @@ describe.skipIf(isWindows)('A .INBOX folder is the Maildir root, not a mailbox o
     });
 });
 
-describe.skipIf(isWindows)('A folder outside the standard six stays fresh without a watcher', () => {
+describe('A folder outside the standard six stays fresh without a watcher', () => {
     let userId: string;
     let token: string;
     let email: string;
+    const firstId = `${Date.now()}.first`;
     const filedId = `${Date.now()}.filed`;
 
     beforeAll(async () => {
@@ -372,38 +361,32 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
         await listMailboxes(token, userId);
 
         seedMaildirFolder(userId, 'Filed');
-        seedMaildirFile(
-            userId,
-            'Filed',
-            `${Date.now()}.first`,
-            makeEml('Filed before the first listing', { to: email }),
-            { dir: 'new' },
-        );
+        seedMaildirFile(userId, 'Filed', firstId, makeEml('Filed before the first listing', { to: email }), {
+            dir: 'new',
+        });
     });
 
     test('listings inside the interval kick no second reconcile', async () => {
+        const filedTotal = async () =>
+            findOrFail(await listMailboxes(token, userId), (box) => box.path === 'Filed').total;
+        // A listing counts the message only once the reconcile it kicked has read the folder, so the file below
+        // lands after that read.
         expect((await mailboxWhenCounting(token, userId, 'Filed', 1)).total).toBe(1);
-        // The reconcile that listing kicked reads the directory before the message below is written.
-        await Bun.sleep(100);
 
         seedMaildirFile(userId, 'Filed', filedId, makeEml('Filed by an IMAP client', { to: email }), { dir: 'new' });
 
-        // No watcher on this folder, and its reconcile is due again only after a minute: every listing
-        // reports the index as it stands, and none of them rescans the folder.
-        for (let attempt = 0; attempt < 5; attempt++) {
-            expect(findOrFail(await listMailboxes(token, userId), (box) => box.path === 'Filed').total).toBe(1);
-            await Bun.sleep(50);
-        }
+        // No watcher on this folder, and its reconcile is due again only after a minute: the listing reports the
+        // index as it stands and rescans nothing. A flag change queues behind any reconcile a listing kicked, so the
+        // count read after it is the one that reconcile would have left.
+        expect(await filedTotal()).toBe(1);
+        expect((await setMessageFlags(token, userId, [firstId], { read: true })).status).toBe(200);
+        expect(await filedTotal()).toBe(1);
     });
 
     test('opening the folder reconciles it regardless, and a file an IMAP client filed announces no new mail', async () => {
-        let messages: EmailSummary[] = [];
-        for (let attempt = 0; attempt < 100; attempt++) {
-            messages = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/Filed`));
-            if (messages.some((message) => message.id === filedId)) break;
-            await Bun.sleep(20);
-        }
-        expect(messages.map((message) => message.id)).toContain(filedId);
+        expect((await rowsOnceListing(token, userId, 'Filed', filedId)).map((message) => message.id)).toContain(
+            filedId,
+        );
         expect(await mailNotificationCount(token, userId)).toBe(0);
     });
 
@@ -413,18 +396,13 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
             dir: 'new',
         });
 
-        let messages: EmailSummary[] = [];
-        for (let attempt = 0; attempt < 100; attempt++) {
-            messages = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/Filed`));
-            if (messages.some((message) => message.id === openedId)) break;
-            await Bun.sleep(20);
-        }
-        expect(messages.map((message) => message.id)).toContain(filedId);
-        expect(messages.map((message) => message.id)).toContain(openedId);
+        const ids = (await rowsOnceListing(token, userId, 'Filed', openedId)).map((message) => message.id);
+        expect(ids).toContain(filedId);
+        expect(ids).toContain(openedId);
     });
 });
 
-describe.skipIf(isWindows)('A standard folder an IMAP client removes gets its watcher back', () => {
+describe('A standard folder an IMAP client removes gets its watcher back', () => {
     let userId: string;
     let token: string;
 
@@ -434,89 +412,80 @@ describe.skipIf(isWindows)('A standard folder an IMAP client removes gets its wa
         token = user.sessionToken;
         // The first listing attaches the standard folders' watchers.
         await listMailboxes(token, userId);
-    }, WATCHER_TEST_TIMEOUT_MS);
+    });
 
     async function counted(mailbox: string): Promise<boolean> {
         return findOrFail(await listMailboxes(token, userId), (box) => box.path === mailbox).total > 0;
     }
 
-    test(
-        'a folder deleted and recreated is watched again once listed',
-        async () => {
-            // Opened while every folder still has its watcher, so opening it attaches none.
-            const sse = await collectSSE(userId);
-            try {
-                rmSync(boxDir(userId, MAILBOX_JUNK), { recursive: true });
-                // An IMAP client's DELETE and the CREATE that follows are separate round trips.
-                await Bun.sleep(100);
-                seedMaildirFolder(userId, MAILBOX_JUNK);
-                await listMailboxes(token, userId);
-
-                await fileUntilIndexed(sse, userId, MAILBOX_JUNK);
-                expect(await counted(MAILBOX_JUNK)).toBe(true);
-            } finally {
-                sse.stop();
-            }
-        },
-        WATCHER_TEST_TIMEOUT_MS,
-    );
-
-    test(
-        'a folder recreated before the watcher notices is watched again without a listing',
-        async () => {
-            const sse = await collectSSE(userId);
-            rmSync(boxDir(userId, MAILBOX_TRASH), { recursive: true });
-            seedMaildirFolder(userId, MAILBOX_TRASH);
-            try {
-                // Opening waits out the syncs the removal itself kicked, so only a live watcher can index what follows.
-                expect((await authedRequest(token, `/mail/${userId}/mailbox/${MAILBOX_TRASH}`)).status).toBe(200);
-                await fileUntilIndexed(sse, userId, MAILBOX_TRASH);
-            } finally {
-                sse.stop();
-            }
-        },
-        WATCHER_TEST_TIMEOUT_MS,
-    );
-
-    test(
-        'a folder missing when the home loads is watched once it exists and is listed',
-        async () => {
-            await evictHome(userId);
-            rmSync(boxDir(userId, MAILBOX_ARCHIVE), { recursive: true });
-            expect((await authedRequest(token, `/home/${userId}/size`)).status).toBe(200);
-
-            seedMaildirFolder(userId, MAILBOX_ARCHIVE);
+    test('a folder deleted and recreated is watched again once listed', async () => {
+        // Opened while every folder still has its watcher, so opening it attaches none.
+        const sse = await collectSSE(userId);
+        try {
+            rmSync(boxDir(userId, MAILBOX_JUNK), { recursive: true });
+            // An IMAP client's DELETE and the CREATE that follows are separate round trips.
+            await Bun.sleep(100);
+            seedMaildirFolder(userId, MAILBOX_JUNK);
             await listMailboxes(token, userId);
-            // Opened after the listing, so only the listing can have given the folder its watcher.
-            const sse = await collectSSE(userId);
-            try {
-                await fileUntilIndexed(sse, userId, MAILBOX_ARCHIVE);
-                expect(await counted(MAILBOX_ARCHIVE)).toBe(true);
-            } finally {
-                sse.stop();
-            }
-        },
-        WATCHER_TEST_TIMEOUT_MS,
-    );
 
-    test(
-        "a folder's new/ missing when the watchers start is watched once it exists",
-        async () => {
-            await evictHome(userId);
-            const home = await getHome(userId);
-            rmSync(join(boxDir(userId, MAILBOX_INBOX), 'new'), { recursive: true });
-            await home.mail.watchFolders();
-            mkdirSync(join(boxDir(userId, MAILBOX_INBOX), 'new'));
-            await home.mail.watchFolders();
+            await fileUntilIndexed(sse, userId, MAILBOX_JUNK);
+            expect(await counted(MAILBOX_JUNK)).toBe(true);
+        } finally {
+            sse.stop();
+        }
+    });
 
-            // Only a watcher on new/, or the sync its attach runs, can index what lands there.
-            const sse = await collectSSE(userId);
-            try {
-                await fileUntilIndexed(sse, userId, MAILBOX_INBOX);
-            } finally {
-                sse.stop();
-            }
-        },
-        WATCHER_TEST_TIMEOUT_MS,
-    );
+    test('a folder recreated before the watcher notices is watched again without a listing', async () => {
+        const sse = await collectSSE(userId);
+        rmSync(boxDir(userId, MAILBOX_TRASH), { recursive: true });
+        seedMaildirFolder(userId, MAILBOX_TRASH);
+        try {
+            // Opening waits out the syncs the removal itself kicked, so only a live watcher can index what follows.
+            expect((await authedRequest(token, `/mail/${userId}/mailbox/${MAILBOX_TRASH}`)).status).toBe(200);
+            await fileUntilIndexed(sse, userId, MAILBOX_TRASH);
+        } finally {
+            sse.stop();
+        }
+    });
+
+    test('a folder missing when the home loads is watched once it exists and is listed', async () => {
+        await evictHome(userId);
+        rmSync(boxDir(userId, MAILBOX_ARCHIVE), { recursive: true });
+        expect((await authedRequest(token, `/home/${userId}/size`)).status).toBe(200);
+
+        seedMaildirFolder(userId, MAILBOX_ARCHIVE);
+        await listMailboxes(token, userId);
+        // Opened after the listing, so only the listing can have given the folder its watcher.
+        const sse = await collectSSE(userId);
+        try {
+            await fileUntilIndexed(sse, userId, MAILBOX_ARCHIVE);
+            expect(await counted(MAILBOX_ARCHIVE)).toBe(true);
+        } finally {
+            sse.stop();
+        }
+    });
+
+    test("a folder's new/ missing when the watchers start is watched once it exists", async () => {
+        await evictHome(userId);
+        const home = await getHome(userId);
+        rmSync(join(boxDir(userId, MAILBOX_INBOX), 'new'), { recursive: true });
+        await home.mail.watchFolders();
+        mkdirSync(join(boxDir(userId, MAILBOX_INBOX), 'new'));
+        await home.mail.watchFolders();
+
+        // Only a watcher on new/, or the sync its attach runs, can index what lands there.
+        const sse = await collectSSE(userId);
+        try {
+            await fileUntilIndexed(sse, userId, MAILBOX_INBOX);
+            const heard = sse.events.flatMap((event) =>
+                event.type === SSEventType.MAIL_RECEIVED && event.email.mailbox === MAILBOX_INBOX
+                    ? [event.email.id]
+                    : [],
+            );
+            const listed = await mailboxRows(await authedRequest(token, `/mail/${userId}/mailbox/inbox`));
+            expect(listed.map((message) => message.id)).toEqual(expect.arrayContaining(heard));
+        } finally {
+            sse.stop();
+        }
+    });
 });

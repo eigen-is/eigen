@@ -4,9 +4,7 @@ import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext } from '../setup';
-
-const isWindows = process.platform === 'win32';
+import { assertJson, authedRequest, findOrFail, getTestContext } from '../setup';
 
 // Seed a dedicated custom mailbox (unique name, isolated from every other test file) with a
 // known set of messages: 201 total (> the default page size of 200), three of which share a
@@ -25,7 +23,7 @@ type Seed = { id: string; subject: string };
 
 const receivedMs = (row: EmailSummary) => new Date(row.receivedAt).getTime();
 
-describe.skipIf(isWindows)('Mail pagination', () => {
+describe('Mail pagination', () => {
     let ctx: TestContext;
     let box: string;
     let token: string;
@@ -144,17 +142,14 @@ describe.skipIf(isWindows)('Mail pagination', () => {
         const { emails: full } = await assertJson<MailboxPage>(
             await authedRequest(token, `/mail/${ownerId}/mailbox/${box}?limit=500`),
         );
-        const longRow = full.find((r) => r.id === longId);
-        expect(longRow).toBeDefined();
-        expect(longRow!.textShort.length).toBeLessThanOrEqual(200);
-        expect(longRow!.textShort.includes(NEEDLE)).toBe(false);
+        const longRow = findOrFail(full, (r) => r.id === longId);
+        expect(longRow.textShort.length).toBeLessThanOrEqual(200);
+        expect(longRow.textShort.includes(NEEDLE)).toBe(false);
 
         const search = await assertJson<SearchResponse>(
             await authedRequest(token, `/search/${ownerId}?q=${NEEDLE}&sources=mail`),
         );
-        const ranked = search.mail.find((h) => h.id === longId);
-        expect(ranked).toBeDefined();
-        expect(ranked!.textShort.length).toBeLessThanOrEqual(200);
+        expect(findOrFail(search.mail, (h) => h.id === longId).textShort.length).toBeLessThanOrEqual(200);
 
         const filtered = await assertJson<SearchResponse>(
             await authedRequest(token, `/search/${ownerId}?q=&from=${LONG_SENDER}&mailbox=${box}&sources=mail`),

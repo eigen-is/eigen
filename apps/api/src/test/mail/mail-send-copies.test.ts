@@ -10,9 +10,7 @@ import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { fileNameOf, makeEml } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, getTestContext } from '../setup';
-
-const isWindows = process.platform === 'win32';
+import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
 let ctx: TestContext;
 let sent: mailer.OutboundMail[] = [];
@@ -113,7 +111,7 @@ async function sendDraftWithRef(
 
 const addresses = (list?: { address: string }[]) => (list ?? []).map((a) => a.address).sort();
 
-describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
+describe('Mail — per-recipient send copies', () => {
     restoreEnvAfterEach(['MAIL_ENABLED']);
 
     test('mixed recipients produce one internal copy plus one personalised copy per external', async () => {
@@ -131,25 +129,25 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
             expect(m.from?.address).toBe(ctx.alice.user.email);
         }
 
-        const internal = sent.find((m) => m.envelope?.to.includes('bob@test.eigen.is'));
-        const ext1 = sent.find((m) => m.envelope?.to.includes('ext1@x.com'));
-        const ext2 = sent.find((m) => m.envelope?.to.includes('ext2@y.com'));
+        const internal = findOrFail(sent, (m) => m.envelope?.to.includes('bob@test.eigen.is') === true);
+        const ext1 = findOrFail(sent, (m) => m.envelope?.to.includes('ext1@x.com') === true);
+        const ext2 = findOrFail(sent, (m) => m.envelope?.to.includes('ext2@y.com') === true);
 
-        expect(internal!.envelope!.to).toEqual(['bob@test.eigen.is']);
-        expect(internal!.html).not.toContain('email=');
-        expect(internal!.text).not.toContain('email=');
+        expect(internal.envelope?.to).toEqual(['bob@test.eigen.is']);
+        expect(internal.html).not.toContain('email=');
+        expect(internal.text).not.toContain('email=');
 
-        expect(ext1!.envelope!.to).toEqual(['ext1@x.com']);
-        expect(ext1!.html).toContain('email=ext1%40x.com');
-        expect(ext1!.text).toContain('email=ext1%40x.com');
-        expect(ext1!.html).not.toContain('ext2%40y.com');
+        expect(ext1.envelope?.to).toEqual(['ext1@x.com']);
+        expect(ext1.html).toContain('email=ext1%40x.com');
+        expect(ext1.text).toContain('email=ext1%40x.com');
+        expect(ext1.html).not.toContain('ext2%40y.com');
 
-        expect(ext2!.envelope!.to).toEqual(['ext2@y.com']);
-        expect(ext2!.html).toContain('email=ext2%40y.com');
-        expect(ext2!.text).toContain('email=ext2%40y.com');
+        expect(ext2.envelope?.to).toEqual(['ext2@y.com']);
+        expect(ext2.html).toContain('email=ext2%40y.com');
+        expect(ext2.text).toContain('email=ext2%40y.com');
 
         // The envelope + pinned Message-ID must land on the final nodemailer options; hosting mail, Alice sends as herself.
-        const options = mailer.buildMailOptions(ext1!);
+        const options = mailer.buildMailOptions(ext1);
         expect(options.envelope).toEqual({ from: ctx.alice.user.email, to: ['ext1@x.com'] });
         expect(options.messageId).toBe(expectedId);
     });
@@ -215,13 +213,12 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
         const { res } = await sendDraftWithRef('ext1@x.com, ext2@y.com', { tempAttachmentIds: [tempId] });
         expect(res.status).toBe(200);
 
-        expect(sent.length).toBe(2);
-        for (const m of sent) {
-            expect(m.envelope).toBeDefined();
-            expect(m.attachments?.length).toBe(1);
-        }
-        expect(sent.find((m) => m.envelope!.to[0] === 'ext1@x.com')!.html).toContain('email=ext1%40x.com');
-        expect(sent.find((m) => m.envelope!.to[0] === 'ext2@y.com')!.html).toContain('email=ext2%40y.com');
+        expect(sent.map((m) => [m.envelope?.to, m.attachments?.length]).sort()).toEqual([
+            [['ext1@x.com'], 1],
+            [['ext2@y.com'], 1],
+        ]);
+        expect(findOrFail(sent, (m) => m.envelope?.to[0] === 'ext1@x.com').html).toContain('email=ext1%40x.com');
+        expect(findOrFail(sent, (m) => m.envelope?.to[0] === 'ext2@y.com').html).toContain('email=ext2%40y.com');
     });
 
     test('past the personalisation byte budget every recipient gets one bare-link copy', async () => {
@@ -246,15 +243,14 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
         expect(res.status).toBe(200);
         expect(sent.length).toBe(2);
 
-        const bccCopy = sent.find((m) => m.envelope?.to.includes('bcc-ext@z.com'));
-        expect(bccCopy).toBeDefined();
-        expect(bccCopy!.envelope!.to).toEqual(['bcc-ext@z.com']);
-        expect(bccCopy!.html).toContain('email=bcc-ext%40z.com');
-        expect(bccCopy!.bcc).toBeUndefined();
-        expect(addresses(bccCopy!.to)).not.toContain('bcc-ext@z.com');
-        expect(addresses(bccCopy!.cc)).not.toContain('bcc-ext@z.com');
+        const bccCopy = findOrFail(sent, (m) => m.envelope?.to.includes('bcc-ext@z.com') === true);
+        expect(bccCopy.envelope?.to).toEqual(['bcc-ext@z.com']);
+        expect(bccCopy.html).toContain('email=bcc-ext%40z.com');
+        expect(bccCopy.bcc).toBeUndefined();
+        expect(addresses(bccCopy.to)).not.toContain('bcc-ext@z.com');
+        expect(addresses(bccCopy.cc)).not.toContain('bcc-ext@z.com');
 
-        const options = mailer.buildMailOptions(bccCopy!);
+        const options = mailer.buildMailOptions(bccCopy);
         expect('bcc' in options).toBe(false);
     });
 
