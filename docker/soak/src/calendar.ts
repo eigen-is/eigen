@@ -4,7 +4,7 @@
 // The final check lists each user's events and copies and compares them with the beliefs.
 
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User, Window } from './lib';
-import { canaryToken, isTolerated, judge, persisted, RELAY_LOST, said, say, UNCERTAIN } from './lib';
+import { canaryToken, isTolerated, judge, must, persisted, poll, RELAY_LOST, said, say, UNCERTAIN } from './lib';
 
 // What the last write to one guest should have left, a copy or none after a removal or a delete, and when its answer
 // came, after which the home relay pushes it.
@@ -214,41 +214,40 @@ export function makeCalendar(run: Run): Domain {
 
     // Copies arrive over the home relay after the organizer's answer, so a check waits for them with a bound.
     async function settled(user: User): Promise<Problem[]> {
-        const deadline = Date.now() + COPY_SETTLE_MS;
-        for (;;) {
+        const compared = async () => {
             const found = await listed(user);
-            const all = Array.isArray(found)
+            return Array.isArray(found)
                 ? compareCalendar(user.i, Object.values(state.events), found, run.windows)
                 : [found];
-            if (all.every(isTolerated) || Date.now() > deadline) return all;
-            await Bun.sleep(5000);
-        }
+        };
+        return poll(Date.now() + COPY_SETTLE_MS, 5000, compared, (all) => all.every(isTolerated));
     }
 
     async function seed(): Promise<void> {
         for (const user of run.users) {
-            const calendars = await calendar(user).calendars.get();
-            const own = calendars.data?.find((c) => c.isDefault);
-            if (!own)
-                throw new Error(`u${user.i} has no default calendar: ${calendars.status} ${await said(calendars)}`);
+            const calendars = await must(`u${user.i}'s calendars`, calendar(user).calendars.get());
+            const own = calendars.find((c) => c.isDefault);
+            if (!own) throw new Error(`u${user.i} has no default calendar`);
             state.calendars[user.i] = own.id;
             const token = canaryToken(user);
-            const canary = await calendar(user).calendars.post({ name: 'Canary' });
-            if (canary.data === null) throw new Error(`u${user.i}'s canary calendar: ${await said(canary)}`);
-            const calId = canary.data.id;
+            const calId = (
+                await must(`u${user.i}'s canary calendar`, calendar(user).calendars.post({ name: 'Canary' }))
+            ).id;
             const start = RANGE.from * 1000;
-            const event = await calendar(user)
-                .calendars({ calId })
-                .events.post({
-                    title: `[canary] ${token}`,
-                    startTime: new Date(start),
-                    endTime: new Date(start + DAY_MS),
-                    allDay: true,
-                });
-            if (event.data === null) throw new Error(`u${user.i}'s canary event: ${await said(event)}`);
+            const event = await must(
+                `u${user.i}'s canary event`,
+                calendar(user)
+                    .calendars({ calId })
+                    .events.post({
+                        title: `[canary] ${token}`,
+                        startTime: new Date(start),
+                        endTime: new Date(start + DAY_MS),
+                        allDay: true,
+                    }),
+            );
             const range = `event-range/${RANGE.from}/${RANGE.to}`;
             const paths = [
-                `/calendar/${user.id}/calendars/${calId}/events/${event.data.id}`,
+                `/calendar/${user.id}/calendars/${calId}/events/${event.id}`,
                 `/calendar/${user.id}/calendars/${calId}/${range}`,
                 `/calendar/${user.id}/${range}`,
             ];

@@ -7,8 +7,8 @@
 import type { BackupJob } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
-import type { Domain, OpSpec, Problem, Run, User } from './lib';
-import { inChaos, ownRoot, persisted, record, said, say, sha256 } from './lib';
+import type { Answer, Domain, OpSpec, Problem, Run, User } from './lib';
+import { inChaos, must, ownRoot, persisted, poll, record, said, say, sha256 } from './lib';
 
 export const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;
@@ -86,9 +86,11 @@ export function makeHeavy(run: Run): Domain {
         const ids: string[] = [];
         for (const folder of plan) {
             const parent = folder.parent < 0 ? await ownRoot(user) : ids[folder.parent];
-            const made = await drive.folder({ pathId: parent }).post({ folderName: folder.name });
-            if (made.data === null) throw new Error(`heavy mkdir ${folder.name}: ${made.status} ${await said(made)}`);
-            ids.push(made.data.id);
+            const made = await must(
+                `heavy mkdir ${folder.name}`,
+                drive.folder({ pathId: parent }).post({ folderName: folder.name }),
+            );
+            ids.push(made.id);
         }
         timed('seed tree', from, plan.length);
         from = Date.now();
@@ -155,19 +157,21 @@ async function backup(
     run: Run,
     user: User,
     name: string,
-    start: () => Promise<{ data: { jobId: string } | null; status: number; error: unknown }>,
+    start: () => Promise<Answer<{ jobId: string }>>,
 ): Promise<string | undefined> {
     const op: OpSpec = { domain: 'heavy', op: name, from: Date.now() };
     const started = await start();
-    let answer: { status: number; error: unknown } = started;
-    let job: BackupJob | null = null;
-    while (started.data !== null) {
-        await Bun.sleep(POLL_MS);
-        const polled = await run.admin.api.admin.backup.jobs({ id: started.data.jobId }).get();
-        answer = polled;
-        job = polled.data;
-        if (job?.state !== 'running') break;
+    let answer: Answer<BackupJob> = { ...started, data: null };
+    if (started.data !== null) {
+        const jobs = run.admin.api.admin.backup.jobs({ id: started.data.jobId });
+        answer = await poll(
+            Number.POSITIVE_INFINITY,
+            POLL_MS,
+            () => jobs.get(),
+            (a) => a.data?.state !== 'running',
+        );
     }
+    const job = answer.data;
     if (job?.state === 'done') {
         const warnings = [...(job.warnings ?? []), ...(await archiveWarnings(run, job))];
         const detail = warnings.join('; ').slice(0, 300);

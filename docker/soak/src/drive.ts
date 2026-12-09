@@ -32,6 +32,7 @@ import {
     inContainer,
     judge,
     mountDir,
+    must,
     neighbours,
     ownRoot,
     persisted,
@@ -70,15 +71,6 @@ export function makeDrive(run: Run): Domain {
             .map((i) => i.id),
     ];
     const childrenOf = (area: Area, folder: string) => certainLive(area).filter((item) => item.parent === folder);
-
-    async function must<T>(
-        what: string,
-        call: Promise<{ data: T | null; status: number; error: unknown }>,
-    ): Promise<T> {
-        const answer = await call;
-        if (answer.data === null) throw new Error(`${what}: ${answer.status} ${await said(answer)}`);
-        return answer.data;
-    }
 
     function uploadFiles(
         user: User,

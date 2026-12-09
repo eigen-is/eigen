@@ -6,26 +6,21 @@
 import { join } from 'node:path';
 import type { PendingReport } from './drive-check';
 import type { Run, Stack, Window, WindowKind } from './lib';
-import { DATA_ROOT, inContainer, jsonl, say, sh } from './lib';
+import { DATA_ROOT, inContainer, jsonl, poll, say, sh } from './lib';
 import type { ChaosRow } from './summary';
-import { lines, windowsOf } from './summary';
 
 export const HEALTH_MAX_MS = 10 * 60_000;
 // What a graceful restart gives eigen-api to stop before Docker kills it.
 const STOP_GRACE_S = 90;
 
-// Polls /health until it answers; false after 10 minutes.
+// Polls /health until it answers; false after HEALTH_MAX_MS.
 export async function waitHealthy(stack: Stack): Promise<boolean> {
-    const deadline = Date.now() + HEALTH_MAX_MS;
-    while (Date.now() < deadline) {
-        const status = await fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) }).then(
+    const health = () =>
+        fetch(`${stack.base}/health`, { signal: AbortSignal.timeout(10_000) }).then(
             (response) => response.status,
             () => 0,
         );
-        if (status === 200) return true;
-        await Bun.sleep(1000);
-    }
-    return false;
+    return (await poll(Date.now() + HEALTH_MAX_MS, 1000, health, (status) => status === 200)) === 200;
 }
 
 // The pending uploads of every mount, and how many were enqueued at or before `since`.
@@ -41,26 +36,20 @@ export async function pendingUploads(stack: Stack, since: number): Promise<Pendi
 // Null once every upload enqueued by `since` has left its queue, else what is left when `until` passes. A database
 // copied as the API wrote it may not read, so a failed count is tried again.
 export async function drained(stack: Stack, since: number, until: number): Promise<string | null> {
-    for (;;) {
-        let left: string;
+    const left = async (): Promise<string | null> => {
         try {
             const mounts = await pendingUploads(stack, since);
-            left = mounts.flatMap((mount) => (mount.older > 0 ? [`${mount.label} ${mount.older}`] : [])).join(', ');
-            if (left === '') return null;
+            const older = mounts.flatMap((mount) => (mount.older > 0 ? [`${mount.label} ${mount.older}`] : []));
+            return older.length === 0 ? null : older.join(', ');
         } catch (error) {
-            left = String(error).slice(0, 300);
+            return String(error).slice(0, 300);
         }
-        if (Date.now() > until) return left;
-        await Bun.sleep(5000);
-    }
+    };
+    return poll(until, 5000, left, (value) => value === null);
 }
 
 export function chaosEvent(run: Pick<Run, 'dir'>, row: Omit<ChaosRow, 't'>): void {
     jsonl(join(run.dir, 'chaos.jsonl'), { t: Date.now(), ...row });
-}
-
-export function readWindows(run: Pick<Run, 'dir'>): Window[] {
-    return windowsOf(lines(join(run.dir, 'chaos.jsonl')));
 }
 
 // Docker counts only the restarts its restart policy makes, which follow a crash, and a manual start or restart sets

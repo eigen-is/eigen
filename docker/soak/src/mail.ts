@@ -15,8 +15,10 @@ import {
     DOVECOT_TWO_FOLDERS,
     isTolerated,
     judge,
+    must,
     neighbours,
     persisted,
+    poll,
     record,
     said,
     say,
@@ -356,13 +358,11 @@ export function makeMail(run: Run): Domain {
 
     // Delivery goes through Postfix, so a check waits up to MAIL_SETTLE_S for the markers to match.
     async function settled(user: User) {
-        const deadline = Date.now() + run.knobs.mailSettleS * 1000;
-        for (;;) {
+        const compared = async () => {
             const read = await readAll(user);
-            const all = [...read.problems, ...compareMail(state.boxes[user.i], read.found)];
-            if (all.every(isTolerated) || Date.now() > deadline) return { ...read, all };
-            await Bun.sleep(5000);
-        }
+            return { ...read, all: [...read.problems, ...compareMail(state.boxes[user.i], read.found)] };
+        };
+        return poll(Date.now() + run.knobs.mailSettleS * 1000, 5000, compared, ({ all }) => all.every(isTolerated));
     }
 
     async function seed(): Promise<void> {
@@ -373,15 +373,15 @@ export function makeMail(run: Run): Domain {
         }
         for (const user of run.users) {
             const token = canaryToken(user);
-            const answer = await run.admin.api.mail({ ownerId: run.admin.id }).message.send.post({
-                mail: {
-                    subject: `[canary] ${token}`,
-                    to: { value: [{ address: user.email, name: '' }], text: user.email },
-                    text: `The soak's canary ${token} for u${user.i}. No one but its owner may read it.`,
-                },
-            });
-            if (answer.data === null)
-                throw new Error(`canary mail to u${user.i}: ${answer.status} ${await said(answer)}`);
+            const mail = {
+                subject: `[canary] ${token}`,
+                to: { value: [{ address: user.email, name: '' }], text: user.email },
+                text: `The soak's canary ${token} for u${user.i}. No one but its owner may read it.`,
+            };
+            await must(
+                `canary mail to u${user.i}`,
+                run.admin.api.mail({ ownerId: run.admin.id }).message.send.post({ mail }),
+            );
             sent(state.boxes, null, [user.i], token);
             state.canaries.push({ token, owner: user.i, searchable: true, team: false, paths: [] });
         }

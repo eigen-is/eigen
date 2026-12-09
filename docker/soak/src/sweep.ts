@@ -5,7 +5,7 @@
 // refused and find no token, and the outsider has nothing shared with it. Any hit is a LEAK.
 
 import type { CanaryToken, Client, Domain, Problem, Run } from './lib';
-import { neighbours, said, searchFor } from './lib';
+import { neighbours, poll, said, searchFor } from './lib';
 
 const REFUSED = new Set([401, 403, 404]);
 
@@ -28,17 +28,13 @@ export async function sweep(run: Run, domains: readonly Domain[]): Promise<Probl
         }
     }
     const deadline = Date.now() + run.knobs.searchSettleS * 1000;
+    const finds = (answer: Awaited<ReturnType<typeof searchFor>>) =>
+        answer.data !== null && answer.data.mail.length + answer.data.file.length > 0;
     for (const canary of canaries.filter((c) => c.searchable)) {
-        const owner = run.users[canary.owner];
-        for (;;) {
-            const answer = await searchFor(owner, canary.token);
-            if (answer.data && answer.data.mail.length + answer.data.file.length > 0) break;
-            if (Date.now() > deadline) {
-                const detail = `u${canary.owner}'s search for ${canary.token} → ${answer.status} ${await said(answer)}, nothing`;
-                problems.push({ what: 'canary not indexed', detail });
-                break;
-            }
-            await Bun.sleep(5000);
+        const answer = await poll(deadline, 5000, () => searchFor(run.users[canary.owner], canary.token), finds);
+        if (!finds(answer)) {
+            const detail = `u${canary.owner}'s search for ${canary.token} → ${answer.status} ${await said(answer)}, nothing`;
+            problems.push({ what: 'canary not indexed', detail });
         }
     }
 
@@ -56,9 +52,8 @@ export async function sweep(run: Run, domains: readonly Domain[]): Promise<Probl
         }
         const found = await searchFor(client, canary.token);
         if (found.data === null) odd(`${who}'s search for ${canary.token} → ${found.status} ${await said(found)}`);
-        else if (found.data.mail.length + found.data.file.length > 0) {
+        else if (finds(found))
             leak(`${who}'s search finds ${canary.token}: ${JSON.stringify(found.data).slice(0, 300)}`);
-        }
     }
 
     const { outsider } = run;

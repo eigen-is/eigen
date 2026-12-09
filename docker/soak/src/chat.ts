@@ -4,7 +4,7 @@
 // room and finds every acknowledged marker; one missing is a LOST_EDIT.
 
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { canaryToken, judge, persisted, said, say, teamDrive, UNCERTAIN } from './lib';
+import { canaryToken, judge, must, persisted, said, say, teamDrive, UNCERTAIN } from './lib';
 
 export type Post = { by: number; acked: boolean };
 export type Room = { ownerId: string; mountId: string; chatId: string; posts: Record<string, Post> };
@@ -59,20 +59,19 @@ export function makeChat(run: Run): Domain {
     async function seed(): Promise<void> {
         const user = run.users[0];
         const team = await teamDrive(user);
-        const created = await user.api
-            .chat({ ownerId: team.ownerId })({ mountId: team.mountId })
-            .rooms.post({ fileName: 'Soak room' });
-        if (created.data === null) throw new Error(`the chat room: ${created.status} ${await said(created)}`);
-        const room: Room = { ownerId: team.ownerId, mountId: team.mountId, chatId: created.data.id, posts: {} };
+        const rooms = user.api.chat({ ownerId: team.ownerId })({ mountId: team.mountId }).rooms;
+        const created = await must('the chat room', rooms.post({ fileName: 'Soak room' }));
+        const room: Room = { ownerId: team.ownerId, mountId: team.mountId, chatId: created.id, posts: {} };
         state.room = room;
         const token = canaryToken(user);
-        const canary = await messages(user, room).post({ content: `[canary] ${token}` });
-        if (canary.data === null) throw new Error(`the chat canary: ${canary.status} ${await said(canary)}`);
+        await must('the chat canary', messages(user, room).post({ content: `[canary] ${token}` }));
         // The canary's path pages back from the message after it, so its owner reads it however long the room grows.
-        const after = await messages(user, room).post({ content: 'The soak starts here.' });
-        if (after.data === null) throw new Error(`the chat room's first post: ${after.status} ${await said(after)}`);
+        const after = await must(
+            "the chat room's first post",
+            messages(user, room).post({ content: 'The soak starts here.' }),
+        );
         const base = `/chat/${room.ownerId}/${room.mountId}/${room.chatId}/messages`;
-        const paths = [`${base}?limit=1&before=${after.data.id}`];
+        const paths = [`${base}?limit=1&before=${after.id}`];
         state.canaries.push({ token, owner: 0, searchable: false, team: true, paths });
         save();
         say(`chat seeded: room ${room.chatId}`);

@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated, knob } from './lib';
+import { FAIL_CLASSES, isTolerated, knob, lines } from './lib';
 
 // One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
 // Docker's restart policy made since the last manual start or restart.
@@ -230,39 +230,31 @@ export function windowsOf(chaos: readonly ChaosRow[]): Window[] {
     return chaos.flatMap((row) => row.window ?? []);
 }
 
-export function lines(file: string) {
-    if (!existsSync(file)) return [];
-    return readFileSync(file, 'utf8')
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-        .map((line) => JSON.parse(line));
-}
-
-function json(file: string) {
+function json<T>(file: string): T | undefined {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
 }
 
 export function report(dir: string): Verdict {
     const files = readdirSync(dir);
-    const ops: OpRow[] = files.filter((f) => /^ops-.*\.jsonl$/.test(f)).flatMap((f) => lines(join(dir, f)));
+    const ops = files.filter((f) => /^ops-.*\.jsonl$/.test(f)).flatMap((f) => lines<OpRow>(join(dir, f)));
     const requests = files
         .filter((f) => /^req-.*\.jsonl$/.test(f))
         .map((f): { client: string; rows: { s: number }[] } => ({
             client: f.slice(4, -6),
-            rows: lines(join(dir, f)),
+            rows: lines<{ s: number }>(join(dir, f)),
         }));
-    const chaos: ChaosRow[] = lines(join(dir, 'chaos.jsonl'));
+    const chaos = lines<ChaosRow>(join(dir, 'chaos.jsonl'));
     const logs: RunLogs = {
         ops,
         chaos,
-        lag: lines(join(dir, 'lag.jsonl')),
+        lag: lines<LagRow>(join(dir, 'lag.jsonl')),
         requests429: requests
             .filter(({ client }) => client !== 'burst')
             .reduce((sum, { rows }) => sum + rows.filter((row) => row.s === 429).length, 0),
-        preflight: json(join(dir, 'preflight.json')),
-        final: json(join(dir, 'final-check.json')),
+        preflight: json<Preflight>(join(dir, 'preflight.json')),
+        final: json<{ problems: Problem[] }>(join(dir, 'final-check.json')),
         interrupted: existsSync(join(dir, 'interrupted')),
-        health: lines(join(dir, 'health.jsonl')),
+        health: lines<HealthRow>(join(dir, 'health.jsonl')),
         warmupShare: knob('WARMUP_SHARE', 0.2),
     };
     const v = verdict(logs);

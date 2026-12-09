@@ -219,8 +219,11 @@ export async function signIn(spec: ClientSpec, email: string, password: string):
     return { ...makeClient(spec, cookie), id: body.user.id, email, password };
 }
 
+// An answer as Eden hands it on: data on a 2xx, else an error.
+export type Answer<T = unknown> = { status: number; data: T | null; error: unknown };
+
 // What a refusal said, short enough for a log line; a raw answer's body stays readable.
-export async function said(answer: Response | { status: number; error: unknown }): Promise<string> {
+export async function said(answer: Response | Pick<Answer, 'status' | 'error'>): Promise<string> {
     if (answer.status === 0) return 'no answer';
     if (answer instanceof Response) return (await answer.clone().text()).slice(0, 300);
     const { error } = answer;
@@ -236,14 +239,15 @@ export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NE
 // `chaos` is an answer a chaos window allows; the op's targets may then be in either state.
 export type OpClass = 'ok' | 'chaos' | (typeof FAIL_CLASSES)[number];
 
-type OpSpan = { from: number; to: number; s3: boolean; allow?: readonly number[] };
+type OpSpan = { from: number; to: number; s3: boolean };
 
 // No answer or a 502 from Caddy means eigen-api was down, so only the raw outage forgives it; a 503 may come from a
 // store still warming up, so the grace does too.
 export function classify(status: number, span: OpSpan, windows: readonly Window[]): OpClass {
     if (status === 429) return 'FAIL_STATUS';
-    if ((status >= 200 && status < 300) || span.allow?.includes(status)) return 'ok';
-    if ((status === 0 || status === 502) && inOutage(span, windows)) return 'chaos';
+    if (status >= 200 && status < 300) return 'ok';
+    const inOutage = windows.some((w) => w.kind !== 'minio' && span.from <= w.back && span.to >= w.start);
+    if ((status === 0 || status === 502) && inOutage) return 'chaos';
     if (status === 503 && overlaps(span, windows, ['restart', 'kill'])) return 'chaos';
     if ((status === 0 || status === 503) && span.s3 && overlaps(span, windows, ['minio'])) return 'chaos';
     if (status === 0) return 'FAIL_NET';
@@ -253,11 +257,6 @@ export function classify(status: number, span: OpSpan, windows: readonly Window[
 // Whether an op ran inside a window that may have left its targets half changed, such as a bulk's refused items.
 export function inChaos(span: OpSpan, windows: readonly Window[]): boolean {
     return overlaps(span, windows, ['restart', 'kill']) || (span.s3 && overlaps(span, windows, ['minio']));
-}
-
-// Whether a span touches a restart's or a kill's raw outage, from the act until the API was back.
-export function inOutage(span: Pick<OpSpan, 'from' | 'to'>, windows: readonly Window[]): boolean {
-    return windows.some((w) => w.kind !== 'minio' && span.from <= w.back && span.to >= w.start);
 }
 
 function overlaps(span: OpSpan, windows: readonly Window[], kinds: readonly WindowKind[]): boolean {
@@ -328,6 +327,36 @@ export function say(...parts: unknown[]): void {
 
 export function jsonl(file: string, row: object): void {
     appendFileSync(file, `${JSON.stringify(row)}\n`);
+}
+
+// The rows of a .jsonl file the soak wrote; none when it doesn't exist yet.
+export function lines<T>(file: string): T[] {
+    if (!existsSync(file)) return [];
+    return readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+        .map((line) => JSON.parse(line));
+}
+
+// The data of an answer that must be there, such as a seed's; anything else stops the run.
+export async function must<T>(what: string, call: Promise<Answer<T>>): Promise<T> {
+    const answer = await call;
+    if (answer.data === null) throw new Error(`${what}: ${answer.status} ${await said(answer)}`);
+    return answer.data;
+}
+
+// Tries `attempt` every `everyMs` until `done` holds or `until` has passed, and answers its last try.
+export async function poll<T>(
+    until: number,
+    everyMs: number,
+    attempt: () => Promise<T>,
+    done: (value: T) => boolean,
+): Promise<T> {
+    for (;;) {
+        const value = await attempt();
+        if (done(value) || Date.now() > until) return value;
+        await Bun.sleep(everyMs);
+    }
 }
 
 export async function sh(cmd: readonly string[], stdin?: string | Uint8Array): Promise<{ code: number; out: string }> {
@@ -417,18 +446,14 @@ export function searchFor(client: Client, q: string) {
 }
 
 export async function ownRoot(user: Client): Promise<string> {
-    const root = await user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).root.get();
-    if (root.data === null) throw new Error(`${user.email}'s drive root: ${root.status} ${await said(root)}`);
-    return root.data.id;
+    const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).root.get();
+    return (await must(`${user.email}'s drive root`, root)).id;
 }
 
 // Shares one of the owner's own items with another user, who may read and write it.
 export async function share(owner: Client, pathId: string, to: Client): Promise<void> {
-    const answer = await owner.api
-        .drive({ ownerId: owner.id })({ mountId: DEFAULT_MOUNT_ID })
-        .path({ pathId })
-        .acl.put({ add: [{ id: to.id, read: true, write: true }] });
-    if (answer.data === null) throw new Error(`share ${pathId} to ${to.email}: ${answer.status} ${await said(answer)}`);
+    const acl = owner.api.drive({ ownerId: owner.id })({ mountId: DEFAULT_MOUNT_ID }).path({ pathId }).acl;
+    await must(`share ${pathId} to ${to.email}`, acl.put({ add: [{ id: to.id, read: true, write: true }] }));
 }
 
 // The name of the team's S3 drive the Drive seed adds, which every domain finds among the user's teams.
@@ -467,16 +492,16 @@ export type Run = {
     windows: Window[];
 };
 
-export type OpSpec = { domain: string; op: string; from: number; n?: number; s3?: boolean; allow?: readonly number[] };
+export type OpSpec = { domain: string; op: string; from: number; n?: number; s3?: boolean };
 
 export async function judge(
     run: Run,
     user: User,
     spec: OpSpec,
-    answer: Response | { status: number; error: unknown },
+    answer: Response | Pick<Answer, 'status' | 'error'>,
 ): Promise<OpClass> {
     const { status } = answer;
-    const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false, allow: spec.allow };
+    const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false };
     const cls = classify(status, span, run.windows);
     record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : await said(answer) });
     return cls;
@@ -504,7 +529,7 @@ export async function settleBulk(
     run: Run,
     user: User,
     op: OpSpec,
-    answer: { status: number; data: BulkResult | null; error: unknown },
+    answer: Answer<BulkResult>,
     targets: readonly string[],
     unsure: (ids: readonly string[]) => void,
     fails: (refusal: BulkResult['failed'][number]) => boolean,

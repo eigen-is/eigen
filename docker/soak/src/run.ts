@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, readWindows, waitHealthy } from './chaos';
+import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
@@ -19,8 +19,10 @@ import {
     hex,
     ipOf,
     knob,
+    lines,
     MAX_USERS,
     makeClient,
+    must,
     readKnobs,
     readStack,
     record,
@@ -31,8 +33,8 @@ import {
     tools,
 } from './lib';
 import { makeMail } from './mail';
-import type { Preflight } from './summary';
-import { report } from './summary';
+import type { ChaosRow, Preflight } from './summary';
+import { report, windowsOf } from './summary';
 import { sweep } from './sweep';
 
 const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail, makeCalendar, makeDocuments, makeChat];
@@ -57,17 +59,17 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
             say('preflight failed: the per-IP limit does not see X-Real-IP; is this a static install?');
             return false;
         }
-        const quotas = await admin.api.settings.server.put({
-            quotas: {
-                homeDataMaxMB: 200_000,
-                defaultMountMaxSizeMB: 100_000,
-                maxUploadSizeMB: MAX_UPLOAD_MB,
-                trashRetentionDays: 0,
-            },
-        });
-        if (quotas.error) throw new Error(`quotas: ${quotas.status} ${JSON.stringify(quotas.error)}`);
+        const quotas = {
+            homeDataMaxMB: 200_000,
+            defaultMountMaxSizeMB: 100_000,
+            maxUploadSizeMB: MAX_UPLOAD_MB,
+            trashRetentionDays: 0,
+        };
+        await must('quotas', admin.api.settings.server.put({ quotas }));
     }
-    const accounts = finalOnly ? readAccounts(dir) : await createAccounts(dir, stack.run, knobs.users, admin);
+    const accounts: Accounts = finalOnly
+        ? JSON.parse(readFileSync(join(dir, 'users.json'), 'utf8'))
+        : await createAccounts(dir, stack.run, knobs.users, admin);
     const users: User[] = await Promise.all(
         accounts.users.map(async (account, i) => ({
             ...(await signIn(spec(`u${i}`, ipOf(i)), account.email, account.password)),
@@ -80,7 +82,8 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
         accounts.outsider.email,
         accounts.outsider.password,
     );
-    const run: Run = { dir, stack, knobs, admin, outsider, users, windows: finalOnly ? readWindows({ dir }) : [] };
+    const windows = finalOnly ? windowsOf(lines<ChaosRow>(join(dir, 'chaos.jsonl'))) : [];
+    const run: Run = { dir, stack, knobs, admin, outsider, users, windows };
     const domains = [...DOMAINS, ...(knobs.heavy ? [makeHeavy] : [])].map((make) => make(run));
 
     if (!finalOnly) {
@@ -108,16 +111,14 @@ async function preflightBurst(dir: string, stack: Stack, admin: Client): Promise
     return { burst429, userStatus };
 }
 
-function readAccounts(dir: string): Accounts {
-    return JSON.parse(readFileSync(join(dir, 'users.json'), 'utf8'));
-}
-
 async function createAccounts(dir: string, runName: string, n: number, admin: Client): Promise<Accounts> {
     const secret = hex(crypto.getRandomValues(new Uint8Array(12)));
     const make = async (name: string, email: string): Promise<Account> => {
         const password = `soak-${runName}-${name}-${secret}`;
-        const answer = await admin.api.settings.users.post({ name: `Soak ${name}`, email, password, role: 'member' });
-        if (answer.error) throw new Error(`create ${email}: ${answer.status} ${JSON.stringify(answer.error)}`);
+        await must(
+            `create ${email}`,
+            admin.api.settings.users.post({ name: `Soak ${name}`, email, password, role: 'member' }),
+        );
         return { email, password };
     };
     const accounts: Accounts = {
