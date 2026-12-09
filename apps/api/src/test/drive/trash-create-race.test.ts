@@ -24,10 +24,18 @@ describe('a write into a folder that goes to the trash', () => {
 
         test(`an upload that streams while its folder is trashed is refused (${storage})`, async () => {
             const { home, mount, folder } = await setUp('Upload race');
+            // The stream asks for its second chunk once the upload has read the first, so it is past its folder check.
+            const reading = Promise.withResolvers<void>();
             const gate = Promise.withResolvers<void>();
+            let pulls = 0;
             const body = new ReadableStream<Uint8Array>({
-                async start(controller) {
-                    controller.enqueue(new TextEncoder().encode('hello '));
+                async pull(controller) {
+                    pulls += 1;
+                    if (pulls === 1) {
+                        controller.enqueue(new TextEncoder().encode('hello '));
+                        return;
+                    }
+                    reading.resolve();
                     await gate.promise;
                     controller.enqueue(new TextEncoder().encode('world'));
                     controller.close();
@@ -36,7 +44,7 @@ describe('a write into a folder that goes to the trash', () => {
             const upload = home.drive
                 .createFileFromData(mount.id, folder.id, 'late.txt', 'text/plain', body, home.user)
                 .catch((e: unknown) => e);
-            await Bun.sleep(20);
+            await reading.promise;
             await home.drive.deletePath(mount.id, folder.id, home.user);
             gate.resolve();
             const result = await upload;
