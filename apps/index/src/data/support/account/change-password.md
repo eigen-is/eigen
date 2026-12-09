@@ -5,7 +5,7 @@ type: how-to
 tags: [account, password, security]
 related: [account/update-profile, account/two-factor]
 order: 20
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 You can change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You will need to know your current password to complete the change.
@@ -22,6 +22,8 @@ If you sign in only with [SSO](/support/account/sign-in-with-sso), Space doesn't
 6. Click **Change password**.
 
 Eigen returns you to the home page once the change is saved. With **Log out of all other devices** ticked, documents you have open reload once, within 15 seconds.
+
+Mail apps that are connected are disconnected, ticked or not. One that used your old password asks for the new one, and one on an [app password](/support/connect/app-passwords) signs straight back in.
 
 ## If you use two-factor authentication
 

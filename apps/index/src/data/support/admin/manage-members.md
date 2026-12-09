@@ -42,7 +42,7 @@ You can set a new password for any non-owner member, for example if they are loc
 3. A new password is pre-filled. You can replace it with your own if you prefer, and the copy button next to it copies it. A password shorter than 8 characters says so under the field, and nothing changes until it is long enough.
 4. Click **Reset password**.
 
-The dialog generates a random password. The reset signs the person out on every device, and their [app passwords](/support/connect/app-passwords) stop working, so they add new ones in their mail, calendar, and file apps. Share the new password with them securely. They can change it themselves from [Security settings](/space/security/password) after signing in.
+The dialog generates a random password. The reset signs the person out on every device, their [app passwords](/support/connect/app-passwords) stop working, and mail apps that are connected are disconnected at once. So they add new app passwords in their mail, calendar, and file apps. Every browser where they ticked **Trust this device** asks for their 2FA code again. Share the new password with them securely. They can change it themselves from [Security settings](/space/security/password) after signing in.
 
 Only the owner can reset the owner's password here. Whoever runs the server can also reset it with `./eigen reset-password` and the owner's address: see [Reset a password from the server](/support/self-hosting/reset-a-password).
 

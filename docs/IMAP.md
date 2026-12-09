@@ -6,7 +6,7 @@ IMAP is the protocol a mail client such as Apple Mail, Thunderbird or a phone us
 
 Maildir is the format the two share on disk. Each message is one file, and its flags, such as read or starred, are letters at the end of its filename. A folder is a directory with three subdirectories: a message is written to `tmp/`, renamed into `new/` once it is complete, and moved to `cur/` once a mail program has picked it up. So nobody ever reads half a message, and a flag change is a rename. Maildir++ is the variant Dovecot uses: the inbox is the root, and every other folder is a dot directory inside it. A user's tree is `eigen.mail/Maildir/` in their home folder, with `mail.db` beside it in `eigen.mail/`.
 
-The sections go from the files up: how a message is written and named, how folders are laid out and named, how a read and a sync use the index and when a message counts as new, the watchers, and what belongs to Dovecot, down to the password check. That check is the one CalDAV, CardDAV and WebDAV share too. Four things in them surprise people:
+The sections go from the files up: how a message is written and named, how folders are laid out and named, how a read and a sync use the index and when a message counts as new, the watchers, and what belongs to Dovecot, down to the password check and the kick that ends open sessions once a password stops working. That check is the one CalDAV, CardDAV and WebDAV share too. Four things in them surprise people:
 
 - Eigen and Dovecot both move a message from `new/` to `cur/`, and whoever loses that race just skips the file ([§ Eigen and Dovecot both move new/ to cur/](#eigen-and-dovecot-both-move-new-to-cur)).
 - Only the API's own delivery is new mail: a file anything else puts in `new/`, such as an unread message an IMAP client moves, announces none ([§ Only a delivered message is new mail](#only-a-delivered-message-is-new-mail)).
@@ -169,7 +169,7 @@ A sync reads only `cur/` and `new/`, and skips names that start with `.`. A list
 
 `docker/dovecot/dovecot.conf` carries the compatibility in three settings. The login helper hands Dovecot the user's `eigen.mail/Maildir` as the mail location. The inbox namespace uses `separator = .`, so Dovecot's folder hierarchy is the on-disk `.Folder` layout. And one `mailbox` block per standard folder sets `auto = subscribe` and its `special_use` flag, so clients label the six the way Eigen does.
 
-IMAP workers run as `vmail`, uid 1000, which owns the Maildirs in the API container. The rest of the file is TLS-only login, the `checkpassword` passdb, and the auth listener Postfix uses for submission logins. The file's comments give each reason.
+IMAP workers run as `vmail`, uid 1000, which owns the Maildirs in the API container. The rest of the file is TLS-only login, the `checkpassword` passdb, the auth listener Postfix uses for submission logins, and doveadm's HTTP listener, which the API ends sessions through. The file's comments give each reason.
 
 How an operator turns mail on (DNS records, ports, certificates, fail2ban) is in the help center: [host your mail](../apps/index/src/data/support/self-hosting/host-your-mail.md) and [behind your web server](../apps/index/src/data/support/self-hosting/behind-your-web-server.md). Running the whole stack locally: [CONTRIBUTING.md § Eigen in Docker](CONTRIBUTING.md#eigen-in-docker).
 
@@ -186,6 +186,20 @@ Dovecot's passdb runs `docker/dovecot/eigen-checkpassword`, which posts to `/int
 **A home that is being restored or deleted gets no yes.** After a 200 Dovecot opens the user's Maildir, and creating the inbox creates every missing folder above it. In the middle of a restore's two renames that remakes the home folder, which then blocks the second rename, and after a deletion it brings the deleted user's folder back. So the route asks `refuseShutHome` (`apps/api/src/lib/home/get-home.ts`) once the password is right: a restore answers 503 and a deletion 404, which the script exits 111 on, and the client retries. A wrong password still gets its 401 first, so the client asks for it as it would at any other time.
 
 The script sends the client's address as `ip`, from `TCPREMOTEIP`. Dovecot's `IP` variable is the local address, so using it would key the limiter on the server. For a submission login the client is the SMTP client, which Postfix hands to Dovecot as `rip`. The variable is unset for internal sessions such as `doveadm`, and then the field is left out. Accepted: where Docker's port publishing hides the source behind the bridge gateway, every client of that port shares one IP count, and the count per email address still holds. Reopen if one client on a busy server locks the others out.
+
+## A sign-out ends the open IMAP sessions
+
+Dovecot checks a password only at login, so a mail client on IDLE would keep reading after its password stopped working. So the code that ends access calls `kickImap` (`apps/api/src/lib/mail/dovecot.ts`), which asks Dovecot to disconnect every IMAP session of that person: `signOutEverywhere` (`apps/api/src/lib/auth/sign-out.ts`), which a password reset runs, and better-auth's `hooks.after` in `apps/api/src/lib/auth/auth.ts` once a call succeeds that deletes or turns off an app password, changes the password or turns 2FA on, which retires the account password for IMAP. The kick comes after the database change, so a client that reconnects at once meets the new state: one on a retired password is refused, and one whose app password still holds signs straight back in. Removing 2FA kicks nothing, since IMAP never asked for the code.
+
+The kick is skipped only when mail is off (`isMailEnabled`). A missing key, a refusal or a Dovecot that is down costs one log line with the user's id, never the action, as the rspamd calls do ([MAIL.md § A move across the Junk boundary teaches rspamd](MAIL.md#a-move-across-the-junk-boundary-teaches-rspamd)). Most kicks find no session, which doveadm answers with exit code 68, so that counts as done. The kick lower-cases the address, since Dovecot names a session by the lower-cased login and a stored address may keep upper case, so a client that logged in as `Alice@…` is matched too.
+
+Accepted: Dovecot reads `*` and `?` in the address as wildcards, and an admin may make an account whose address holds one, which would also disconnect look-alike accounts. They reconnect on their own, so nothing is lost or leaked. Reopen if addresses with wildcards turn up.
+
+## Only doveadm's HTTP API is on the network, behind a key
+
+The kick goes to doveadm's HTTP API on port 8080, which `docker/dovecot/dovecot.conf` opens. No host port publishes it, but the Docker network is not private: other containers and the host reach it. So the key is the only lock, as for rspamd's controller ([MAIL.md § Only rspamd's controller is on the network, behind a password](MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)), and `doveadm_allowed_commands = kick` lets it run nothing else. `doveadm_password` stays unset, so HTTP Basic is refused.
+
+The key is `DOVEADM_API_KEY` in `.env.production`. `configure` makes it once and keeps it, so `./eigen setup` writes it, `./eigen update` adds it to a release install that lacks it, and a local build gets it from `./eigen setup`. Compose passes it to Dovecot, and `docker/dovecot/entrypoint.sh` writes it to a file at every start, since Dovecot clears its environment and its config reads only a file. The API reads it from `.env.production` and sends it in an `X-Dovecot-API` header. Without a key Dovecot still starts, with a random key nobody holds and a warning: IMAP and SMTP submission keep working, and every kick logs a 401 until setup writes the key.
 
 ## See also
 
