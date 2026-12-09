@@ -41,6 +41,7 @@ for await (const manifest of new Glob('{apps,packages}/*/package.json').scan('.'
     if (api) cmd.push(`--parallel=${API_WORKERS}`, '--timings=src/test/timings.json');
     suites.push({ name: `test ${workspace}`, cmd, cwd: workspace, cores: api ? API_WORKERS : 1 });
 }
+suites.push({ name: 'test docker/soak', cmd: ['bun', 'test', '--timeout=30000'], cwd: 'docker/soak' });
 // The longest suites start first, so the shorter ones fill the cores around them. The sheet suite runs its files one
 // after another, so a late start would set the whole check's time.
 const LONGEST = ['apps/api', 'packages/sheet', 'packages/formula'];
