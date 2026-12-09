@@ -273,9 +273,7 @@ export function report(dir: string): Verdict {
     add(`run ${dir}`);
 
     add('\nOPS');
-    const groups = new Map<string, OpRow[]>();
-    for (const row of ops)
-        groups.set(`${row.domain} ${row.op}`, [...(groups.get(`${row.domain} ${row.op}`) ?? []), row]);
+    const groups = Map.groupBy(ops, (row) => `${row.domain} ${row.op}`);
     add(
         `  ${'domain op'.padEnd(28)} ${'n'.padStart(6)} ${'ids'.padStart(7)} ${'p50'.padStart(6)} ${'p95'.padStart(6)} ${'max'.padStart(7)}  classes`,
     );

@@ -72,8 +72,9 @@ export function compareCalendar(
 ): Problem[] {
     const problems: Problem[] = [];
     const add = (what: string, detail: string) => problems.push({ what, detail: `u${user} ${detail}` });
+    const byMarker = Map.groupBy(listed, (l) => calendarMarkerOf(l.title));
     const found = (marker: string, copies: boolean) =>
-        listed.filter((l) => calendarMarkerOf(l.title) === marker && (l.organizerEventId !== null) === copies);
+        (byMarker.get(marker) ?? []).filter((l) => (l.organizerEventId !== null) === copies);
     for (const b of beliefs) {
         if (b.owner === user) {
             const here = found(b.marker, false);
@@ -104,14 +105,17 @@ export function compareCalendar(
         else if (ids <= 1 && b.uncertain) add(UNCERTAIN, `copy of ${b.marker}`);
         else if (off) add('calendar copies', off);
     }
-    const known = (l: Listed, marker: string) =>
-        beliefs.some((b) => b.marker === marker && (l.organizerEventId === null ? b.owner === user : user in b.copies));
+    const believed = new Map(beliefs.map((b) => [b.marker, b]));
     const strays = new Set<string>();
-    for (const l of listed) {
-        const marker = calendarMarkerOf(l.title);
-        if (marker !== undefined && !known(l, marker) && !strays.has(l.id)) {
-            strays.add(l.id);
-            add('calendar events', `"${l.title}" listed, never believed`);
+    for (const [marker, here] of byMarker) {
+        if (marker === undefined) continue;
+        const b = believed.get(marker);
+        for (const l of here) {
+            const known = b && (l.organizerEventId === null ? b.owner === user : user in b.copies);
+            if (!known && !strays.has(l.id)) {
+                strays.add(l.id);
+                add('calendar events', `"${l.title}" listed, never believed`);
+            }
         }
     }
     return problems;

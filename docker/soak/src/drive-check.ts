@@ -5,9 +5,10 @@
 // the soak's.
 
 import { Database } from 'bun:sqlite';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { BunFile, S3File } from 'bun';
 import type { S3Config } from './lib';
 
 // A mount with `s3` keeps its bytes on S3, one without on the local disk.
@@ -21,6 +22,8 @@ export type MountReport = { label: string; problems: { kind: string; n: number; 
 export type PendingReport = { label: string; pending: number; older: number };
 
 const PENDING_SELECT = 'SELECT storageKey, attempt, enqueuedAt FROM pending_uploads';
+// How a read says the bytes are not there: a local file or a folder in its place, or an S3 key.
+const MISSING = new Set(['ENOENT', 'EISDIR', 'NoSuchKey']);
 
 type Row = {
     id: string;
@@ -53,7 +56,21 @@ function withCopy<T>(dir: string, read: (db: Database) => T): T {
     }
 }
 
-const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+// Streamed, so a big file never sits in memory whole; null when the bytes are missing.
+async function hashOf(file: BunFile | S3File): Promise<{ hash: string; size: number } | null> {
+    const hasher = new Bun.CryptoHasher('sha256');
+    let size = 0;
+    try {
+        for await (const chunk of file.stream()) {
+            hasher.update(chunk);
+            size += chunk.length;
+        }
+    } catch (error) {
+        if (error instanceof Error && 'code' in error && MISSING.has(String(error.code))) return null;
+        throw error;
+    }
+    return { hash: hasher.digest('hex'), size };
+}
 
 async function checkRows(mount: CheckMount): Promise<MountReport> {
     if (!existsSync(join(mount.dir, 'metadata.db'))) {
@@ -64,7 +81,11 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
         pending: db.query<Pending, []>(PENDING_SELECT).all(),
     }));
     const found = new Map<string, Finding[]>();
-    const add = (kind: string, finding: Finding) => found.set(kind, [...(found.get(kind) ?? []), finding]);
+    const add = (kind: string, finding: Finding) => {
+        const list = found.get(kind);
+        if (list) list.push(finding);
+        else found.set(kind, [finding]);
+    };
     const byId = new Map(rows.map((row) => [row.id, row]));
     const pendingKeys = new Set(pending.map((p) => p.storageKey));
 
@@ -85,15 +106,8 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
         return false;
     };
     const s3 = mount.s3 && new Bun.S3Client(mount.s3);
-    const s3Key = (key: string) => (mount.s3?.prefix ? `${mount.s3.prefix}/${key}` : key);
-    const read = async (key: string): Promise<Uint8Array | null> => {
-        if (s3) {
-            const file = s3.file(s3Key(key));
-            return (await file.exists()) ? new Uint8Array(await file.arrayBuffer()) : null;
-        }
-        const full = join(mount.dir, 'data', key);
-        return existsSync(full) && statSync(full).isFile() ? new Uint8Array(readFileSync(full)) : null;
-    };
+    const fileOf = (key: string) =>
+        s3 ? s3.file(mount.s3?.prefix ? `${mount.s3.prefix}/${key}` : key) : Bun.file(join(mount.dir, 'data', key));
 
     // A copy S3 makes by itself has no hash in its row, so a belief is held against the bytes' own hash.
     const hashes = new Map<string, string>();
@@ -101,9 +115,9 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
         if (row.parentId && !byId.has(row.parentId)) add('orphan', { id: row.id, name: row.name });
         if (row.type !== 'file' || inDocument(row)) continue;
         const key = keyOf(row);
-        let bytes: Uint8Array | null;
+        let bytes: { hash: string; size: number } | null;
         try {
-            bytes = await read(key);
+            bytes = await hashOf(fileOf(key));
         } catch (error) {
             add('read error', { id: row.id, key, found: String(error).slice(0, 200) });
             continue;
@@ -112,20 +126,20 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
             add(pendingKeys.has(key) ? 'staged only' : 'bytes missing', { id: row.id, name: row.name, key });
             continue;
         }
-        const hash = sha256(bytes);
+        const { hash } = bytes;
         hashes.set(row.id, hash);
-        if (row.size !== null && bytes.length !== row.size) {
-            add('size', { id: row.id, name: row.name, key, row: row.size, found: bytes.length });
+        if (row.size !== null && bytes.size !== row.size) {
+            add('size', { id: row.id, name: row.name, key, row: row.size, found: bytes.size });
         } else if (row.hash && hash !== row.hash) {
             add('hash', { id: row.id, name: row.name, key, row: row.hash.slice(0, 12), found: hash.slice(0, 12) });
         }
     }
 
     // A trash root hangs under the mount root but counts in no folder; what was trashed with its folder still counts.
-    const children = new Map<string, Row[]>();
-    for (const row of rows) {
-        if (row.parentId && !row.trashedFrom) children.set(row.parentId, [...(children.get(row.parentId) ?? []), row]);
-    }
+    const children = Map.groupBy(
+        rows.filter((row) => row.parentId && !row.trashedFrom),
+        (row) => row.parentId,
+    );
     for (const row of rows) {
         if (row.type !== 'folder' || row.size === null) continue;
         const live = children.get(row.id) ?? [];

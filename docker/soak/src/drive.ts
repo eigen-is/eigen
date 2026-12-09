@@ -187,7 +187,8 @@ export function makeDrive(run: Run): Domain {
 
     // Some children of one folder, as a person selects them, and the folders they may go to: not into themselves.
     function selection(user: User, area: Area, folderShare: number) {
-        const from = user.tools.pick(folders(area).filter((f) => childrenOf(area, f).length > 0));
+        const parents = new Set(certainLive(area).map((item) => item.parent));
+        const from = user.tools.pick(folders(area).filter((f) => parents.has(f)));
         if (from === undefined) return null;
         const pool = childrenOf(area, from).filter((item) => item.type === 'file' || user.tools.rand() < folderShare);
         const chosen = user.tools.sample(pool, user.tools.subsetSize(pool.length, run.knobs.maxBulk));
