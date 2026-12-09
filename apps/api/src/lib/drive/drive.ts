@@ -841,9 +841,10 @@ export class Drive {
         return this.runInOrder(`acl:${mountId}:${pathId}`, async () => {
             const item = await mount.getActivePath(pathId);
             if (item.parentId === null) throw new ApiError(400, 'Cannot trash root folder');
+            // Read before, for a delete for good, whose rows are gone after; and after, for a lock taken meanwhile.
             const locked = this.lockedAtOrUnder(mount, item.id);
             await remove(mount, item);
-            this.lockManager.releaseAllForPaths(locked);
+            this.lockManager.releaseAllForPaths([...locked, ...this.lockedAtOrUnder(mount, item.id)]);
         });
     }
 

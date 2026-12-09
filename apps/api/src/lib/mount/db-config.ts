@@ -99,12 +99,6 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 `),
             },
             {
-                // A folder's every change asks which paths are shared below it. Few rows are, so the read goes
-                // through this index instead of scanning the mount.
-                version: 14,
-                up: (db) => db.exec(`CREATE INDEX IF NOT EXISTS idx_paths_acl ON paths(id) WHERE acl IS NOT NULL;`),
-            },
-            {
                 // Write-behind upload queue. Additive; never touches existing rows.
                 version: 4,
                 up: (db) =>
