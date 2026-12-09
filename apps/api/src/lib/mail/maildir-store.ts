@@ -312,8 +312,8 @@ export class MaildirStore {
             .attachments;
     }
 
-    // Files any message but a draft into cur/ with its row, as a draft save does. Bytes that don't parse stay for IMAP
-    // clients without one, as a sync leaves them. Only an arrival announces new mail; receivedAt backdates the file.
+    // Files any message but a draft into cur/ with its row, as a draft save does; bytes with no parse get no row and
+    // stay for IMAP clients, as a sync leaves them. Only an arrival announces new mail; receivedAt backdates the file.
     public async append(
         mailbox: string,
         message: Buffer,

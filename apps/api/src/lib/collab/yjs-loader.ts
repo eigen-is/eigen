@@ -79,13 +79,21 @@ export function readYjsStateVersion(managedDb: ManagedDatabase<typeof schema>): 
     });
 }
 
+type Materialized = {
+    doc: Y.Doc;
+    snapshotRawBytes: number;
+    updatesApplied: number;
+    bytesApplied: number;
+    blobsSkipped: number;
+};
+
 // A corrupt blob is skipped and counted, so a live document still opens; whether a skip is tolerable is the
 // caller's decision.
-export function materializeYjsState(
-    payload: YjsStatePayload,
-    doc: Y.Doc = new Y.Doc(),
-    label?: string,
-): { doc: Y.Doc; snapshotRawBytes: number; updatesApplied: number; bytesApplied: number; blobsSkipped: number } {
+export function materializeYjsState(payload: YjsStatePayload, doc: Y.Doc = new Y.Doc(), label?: string): Materialized {
+    return timeSync(`materializeYjsState ${label ?? ''}`, () => applyPayload(payload, doc, label));
+}
+
+function applyPayload(payload: YjsStatePayload, doc: Y.Doc, label?: string): Materialized {
     let snapshotRawBytes = 0;
     let bytesApplied = 0;
     let blobsSkipped = 0;
@@ -122,29 +130,19 @@ export function loadYjsState(
     doc?: Y.Doc,
     label?: string,
 ): { doc: Y.Doc; snapshotRawBytes: number; updatesApplied: number; bytesApplied: number } {
-    const payload = readYjsStatePayload(managedDb);
-    return timeSync(`materializeYjsState ${label ?? ''}`, () => materializeYjsState(payload, doc, label));
+    return materializeYjsState(readYjsStatePayload(managedDb), doc, label);
 }
 
-// Reads a data.db that nobody serves, such as a saved version or a document's data.db in a backup
-// archive, and returns its Yjs state as one update. It opens the SQLite file directly, so the open runs
-// no migrations on a copy that must not change. Unlike a live load, a corrupt blob here throws. Skipping
-// it would let a restore succeed into a half-empty document.
-//
-// Nothing writes to the handle, but it opens read-write by default. bun:sqlite sometimes fails to open
-// a freshly copied data.db read-only (SQLITE_CANTOPEN), and a version restore hands it just that.
-// `readonly` is for the backup verify, which must not touch the databases at all. An open alone can
-// leave a journal beside a file whose bytes the verify just hashed.
+// Reads a data.db nobody serves, such as a saved version, opened directly so no migration runs on a copy that must
+// not change. A corrupt blob throws here, so a restore can't succeed into a half-empty document.
 export function readYjsStateFromFile(localPath: string, options?: { label?: string; readonly?: boolean }): Uint8Array {
-    // `{ readonly: false }` is not the same as no options: bun:sqlite then builds flags with neither
-    // READONLY nor READWRITE and refuses the open.
+    // Read-write unless the backup verify asks, so no journal appears: bun:sqlite can refuse a fresh copy read-only
+    // (SQLITE_CANTOPEN), and `{ readonly: false }` builds flags it refuses too.
     const rawDb = options?.readonly ? new BunDatabase(localPath, { readonly: true }) : new BunDatabase(localPath);
     try {
         const doc = new Y.Doc();
         const payload = readPayload(drizzle(rawDb, { schema }));
-        const { blobsSkipped } = timeSync(`materializeYjsState ${localPath}`, () =>
-            materializeYjsState(payload, doc, options?.label),
-        );
+        const { blobsSkipped } = materializeYjsState(payload, doc, options?.label ?? localPath);
         if (blobsSkipped > 0) {
             throw new ApiError(422, `Snapshot is corrupted (${blobsSkipped} unreadable Yjs blobs); restore aborted`);
         }

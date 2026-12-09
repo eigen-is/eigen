@@ -79,7 +79,7 @@ function sanitizeEmlHtml(html: string): string {
 export function buildEmlPreviewPayload(data: ArrayBuffer): EmlPreview {
     let parsed: ParsedMail;
     try {
-        parsed = timeSync('parseMail', () => parseMail(Buffer.from(data)));
+        parsed = parseMail(Buffer.from(data));
     } catch {
         throw new ApiError(422, 'Could not read this file');
     }

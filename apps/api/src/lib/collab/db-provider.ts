@@ -13,9 +13,8 @@ import { compressBlob, compressBlobAsync } from './blob-codec';
 import * as schema from './schema';
 import { loadYjsState } from './yjs-loader';
 
-// A fold encodes and compresses the whole document, so it waits for update bytes worth a quarter of the last snapshot:
-// its cost per stored byte stays flat as a document grows, and a load replays at most a quarter more. A load also pays
-// per row, so FOLD_MAX_UPDATES bounds a run of keystrokes. FOLD_MIN_BYTES keeps a small document from folding often.
+// A fold waits for update bytes worth a quarter of the last snapshot, so its cost per stored byte stays flat. A load
+// pays per row too, so FOLD_MAX_UPDATES bounds a run of keystrokes.
 export const FOLD_MIN_BYTES = 1_000_000;
 export const FOLD_MAX_UPDATES = 5_000;
 const FOLD_SNAPSHOT_SHARE = 4;
