@@ -263,4 +263,23 @@ describe('a CalDAV time-range', () => {
         }
         expect(missed).toEqual([]);
     });
+
+    // A series matches from its start on, so one that ended before the window is reported too.
+    test('finds an occurrence moved past the end of its series', async () => {
+        const reported = await calendar.getResourcesInRange(
+            calendarIds[0],
+            new Date('2026-03-19T00:00:00Z'),
+            new Date('2026-03-21T00:00:00Z'),
+        );
+
+        expect(reported.map((resource) => resource.uri).sort()).toEqual([
+            'amsterdam.ics',
+            'auckland.ics',
+            'birthday.ics',
+            'ended.ics',
+            'lastweekday.ics',
+            'newyork.ics',
+            'retreat.ics',
+        ]);
+    });
 });

@@ -372,10 +372,8 @@ export class Calendar {
         return result;
     }
 
-    // Plus every resource the index cannot expand: a stripped rule or an RDATE still has occurrences to sync.
     public async getResourcesInRange(calendarId: string, from: Date, to: Date): Promise<ResourceRow[]> {
-        const matched = await occurrences.getResourceUrisInRange(this, calendarId, from, to);
-        return davStore.getResourcesInRange(this, calendarId, [...matched]);
+        return davStore.getResourcesInRange(this, calendarId, from, to);
     }
 
     // --- Events (reads) ---
@@ -422,8 +420,8 @@ export class Calendar {
     public announce(type: Parameters<typeof buildCalendarEvent>[0], calendarId: string): void {
         const sseEvent = buildCalendarEvent(type, this.home.user.id);
         this.home.broadcast(sseEvent);
-        const cal = this.calendarById(calendarId);
-        if (cal) notifySharedCalendarUsers(this.home, cal, sseEvent);
+        const calendar = this.calendarById(calendarId);
+        if (calendar) notifySharedCalendarUsers(this.home, calendar, sseEvent);
     }
 
     // --- Events (writes) ---

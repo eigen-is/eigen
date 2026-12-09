@@ -10,7 +10,7 @@ import type { Calendar } from './calendar';
 import { expandRecurrence } from './recurrence';
 import * as schema from './schema';
 
-// Bounds one series' expansion against a year-9999 span. Cut rather than refused, so a wide CalDAV sync gets data.
+// Bounds one series' expansion against a year-9999 span. Cut rather than refused, so a wide read gets data.
 const MAX_EXPANSION_MS = 5 * 366 * 24 * 60 * 60 * 1000;
 const DAY_MS = 86_400_000;
 // Past this a key would spell a five-digit year, which sorts before every real one.
@@ -115,15 +115,4 @@ export async function getEventsInRange(
 
     results.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
     return results;
-}
-
-// The resources a window touches: one matches when an occurrence of it does.
-export async function getResourceUrisInRange(
-    calendar: Calendar,
-    calendarId: string,
-    from: Date,
-    to: Date,
-): Promise<Set<string>> {
-    const occurrences = await getEventsInRange(calendar, from, to, calendarId);
-    return new Set(occurrences.map((occurrence) => occurrence.uri));
 }

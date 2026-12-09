@@ -5,7 +5,7 @@
 
 import type { Reference } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
-import { and, eq, gt, inArray, or } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
@@ -80,23 +80,42 @@ export async function getResourcesByUris(
         .all();
 }
 
-// A resource the index cannot expand (stripped rule, RDATE) may still have occurrences in range, so it joins every
-// match.
+// One statement, without expanding a rule: a single event or an override matches by its own times, a series by
+// everything from its start on, and a resource whose recurrence the index can't expand (a stripped rule, an RDATE) in
+// every window. Each branch names the calendar, so SQLite reads each through its own index.
 export async function getResourcesInRange(
     calendar: Calendar,
     calendarId: string,
-    matched: string[],
+    from: Date,
+    to: Date,
 ): Promise<ResourceRow[]> {
-    const unindexed = eq(schema.resources.hasUnindexedRecurrence, true);
+    const inCalendar = eq(schema.events.calendarId, calendarId);
+    const reaching = calendar.db
+        .select({ id: schema.events.resourceId })
+        .from(schema.events)
+        .where(
+            or(
+                and(
+                    inCalendar,
+                    isNull(schema.events.rrule),
+                    lte(schema.events.startTime, to),
+                    gte(schema.events.endTime, from),
+                ),
+                and(
+                    inCalendar,
+                    isNotNull(schema.events.rrule),
+                    isNull(schema.events.parentEventId),
+                    lte(schema.events.startTime, to),
+                ),
+            ),
+        );
     return calendar.db
         .select(RESOURCE_ROW)
         .from(schema.resources)
         .where(
             and(
                 eq(schema.resources.calendarId, calendarId),
-                matched.length
-                    ? or(inArray(schema.resources.uri, matched.map(normalizeResourceUri)), unindexed)
-                    : unindexed,
+                or(eq(schema.resources.hasUnindexedRecurrence, true), inArray(schema.resources.id, reaching)),
             ),
         )
         .all();
