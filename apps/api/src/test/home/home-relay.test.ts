@@ -639,6 +639,27 @@ describe('A get from many homes', () => {
         expect([...answers.keys()]).toEqual([ctx.alice.user.id]);
         expect([...(await waiting).keys()].sort()).toEqual(sortedIds(cold));
     });
+
+    test("a route's open of a home whose build waits for a slot builds it now", async () => {
+        const cold = members.slice(0, HOME_OPENS_AT_ONCE);
+        const queued = members[HOME_OPENS_AT_ONCE];
+        await closeHomes([...cold, queued]);
+        const held = holdMemberHomes(cold, 'build');
+        const waiting = watchesOf(cold);
+        let relayed: Promise<unknown>;
+        let routeFirst: boolean;
+        try {
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            relayed = getHomeModule.getHome(queued.id, { capped: true });
+            routeFirst = await answersFirst(getHomeModule.getHome(queued.id));
+        } finally {
+            held.release();
+        }
+
+        expect(routeFirst).toBe(true);
+        await relayed;
+        expect([...(await waiting).keys()].sort()).toEqual(sortedIds(cold));
+    });
 });
 
 describe('An answer that is slow to come', () => {

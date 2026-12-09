@@ -1,8 +1,9 @@
 // getHome is the way in to every owner's data. It builds the owner's Home on first use, keeps it in a cache, and hands
 // every later caller that same Home until it closes. Every request passes through here, so this is where a Home hears
 // of its requests. It keeps a home shut while a restore replaces its folder or a deletion removes it, and every home
-// while the shutdown runs. A capped open, such as one home relaying to another, builds under a server-wide cap. It also
-// walks the loaded homes, such as to hand them a restart notice.
+// while the shutdown runs. A capped open, such as one home relaying to another, builds under a server-wide cap, and a
+// route's open of the same home starts that build at once. It also walks the loaded homes, such as to hand them a
+// restart notice.
 
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
@@ -24,6 +25,9 @@ export const HOME_OPENS_AT_ONCE = 4;
 const builds = new Semaphore(HOME_OPENS_AT_ONCE);
 
 const homeFactories = new Map<string, AsyncSingleton<Home>>();
+
+// The capped builds still waiting for a slot. Aborting one starts it at once.
+const queuedBuilds = new Map<string, AbortController>();
 
 // Homes whose folder a restore is replacing. openHome refuses them until the restore is done, so
 // nothing opens the folder while it is being moved aside.
@@ -97,6 +101,8 @@ export async function openHome(ownerId: string, { capped = false }: OpenOptions 
         refuseShutHome(ownerId);
 
         const factory = homeFactories.get(ownerId) ?? installFactory(ownerId, capped);
+        // A route never waits in the relay's queue: it starts a build queued there for the same home.
+        if (!capped) queuedBuilds.get(ownerId)?.abort();
         let home: Home;
         try {
             home = await factory();
@@ -127,6 +133,8 @@ export function refuseShutHome(ownerId: string): void {
 
 function installFactory(ownerId: string, capped: boolean): AsyncSingleton<Home> {
     const build = async () => {
+        // A restore or a deletion may have started while this build waited for its slot.
+        refuseShutHome(ownerId);
         // Only drops the cache entry while it is still this home's: an old home that closes late
         // must not drop its successor.
         const onClosed = () => {
@@ -143,9 +151,27 @@ function installFactory(ownerId: string, capped: boolean): AsyncSingleton<Home> 
         }
         return home;
     };
-    const factory: AsyncSingleton<Home> = createAsyncSingleton(() => (capped ? builds.run(build) : build()));
+    const factory: AsyncSingleton<Home> = createAsyncSingleton(() => (capped ? buildInTurn(ownerId, build) : build()));
     homeFactories.set(ownerId, factory);
     return factory;
+}
+
+// Every caller of the home shares this one build, so a route that starts it early hands the home to the relay too.
+async function buildInTurn(ownerId: string, build: () => Promise<Home>): Promise<Home> {
+    const queued = new AbortController();
+    queuedBuilds.set(ownerId, queued);
+    let started = false;
+    const start = () => {
+        started = true;
+        queuedBuilds.delete(ownerId);
+        return build();
+    };
+    try {
+        return await builds.run(start, queued.signal);
+    } catch (err) {
+        if (started) throw err;
+        return start();
+    }
 }
 
 async function createHome(ownerId: string, onClosed: () => void): Promise<Home> {
