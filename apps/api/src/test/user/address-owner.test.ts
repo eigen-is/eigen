@@ -40,10 +40,10 @@ describe('addressOwner', () => {
         expect(await addressOwner(internal.toUpperCase())).toEqual({ kind: 'team', teamId, internalOnly: true });
     });
 
-    test('a role address is a role, admin@ is reserved for everyone and support@ for people only', async () => {
+    test('a role address is a role, and admin@ and support@ are reserved names', async () => {
         expect(await addressOwner('postmaster@test.eigen.is')).toEqual({ kind: 'role' });
-        expect(await addressOwner('Admin@test.eigen.is')).toEqual({ kind: 'reserved', teamMayTake: false });
-        expect(await addressOwner('support@test.eigen.is')).toEqual({ kind: 'reserved', teamMayTake: true });
+        expect(await addressOwner('Admin@test.eigen.is')).toEqual({ kind: 'reserved' });
+        expect(await addressOwner('support@test.eigen.is')).toEqual({ kind: 'reserved' });
         expect(await addressOwner(fresh('anna'))).toEqual({ kind: 'free' });
     });
 
