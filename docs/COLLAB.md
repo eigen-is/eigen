@@ -10,11 +10,12 @@ A live reader's browser opens one WebSocket per document, and the server keeps o
 
 Access is Drive's ([ACL.md](ACL.md)). Only a live reader opens the socket: someone signed in who reads the document by name, as its owner, a team member or through an ACL entry, or who may write it. The socket checks that and its session when it opens and every 15 s, and write on every update. Every other reader loads the stored state over HTTP: a visitor, someone with no login on a document a public link opens ([ACL.md § A public link opens a path to anyone without a login](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)), or someone signed in who reads only through a link or "Anyone signed in, can view". Nothing persists in the browser, so an edit the server has not acknowledged is lost on reload, and the tab warns before that happens.
 
-The sections follow the places where this picture needs care: big documents and slow links, hostile or stale peers, replacing a document under its editors, and the editor in the browser. Seven things in them surprise people:
+The sections follow the places where this picture needs care: big documents and slow links, hostile or stale peers, replacing a document under its editors, and the editor in the browser. Eight things in them surprise people:
 
 - The blobs in `data.db` are zstd on disk and raw on the wire, and the reader takes compressed and raw rows alike ([§ Yjs blobs](#yjs-blobs-are-zstd-on-disk-and-raw-on-the-wire)).
 - A read-only peer can still send awareness, so it is validated before it is applied ([§ Awareness frames](#awareness-frames-are-validated-before-apply)).
 - The route sends a heartbeat during a cold load, or the client would close the silent socket and retry forever ([§ The route speaks first](#the-route-speaks-first-during-a-cold-load)).
+- A socket that falls behind is closed on purpose, and its reconnect heals it, so no tab asks for a periodic resync ([§ A socket that falls behind](#a-socket-that-falls-behind-is-closed-and-its-reconnect-heals-it)).
 - The WebSocket uses Bun's shared deflate compressor, which is safe for Safari since Bun 1.4.4 and costs no per-socket zlib state ([§ Deflated frames](#a-deflated-frame-never-ends-the-deflate-stream)).
 - A backup restore rotates the home's data epoch, an id that changes only when the home's data is replaced or the server is updated, so a reconnecting tab reloads instead of syncing its old state over the restored copy ([§ Home replacement](#home-replacement-closes-every-socket)).
 - The editor waits on a latched `loaded`, never on `synced`, so a short outage keeps it mounted ([§ The client gates on `loaded`](#the-client-gates-on-loaded-never-synced)).
@@ -59,6 +60,14 @@ The same 30 s window bounds the whole-state sync reply, because a frame only cou
 ## The keepalive is a frame y-websocket counts
 
 Once the socket is open, the route's 15 s keepalive sends the same empty awareness frame, not a WebSocket ping. y-websocket's 30 s silence check counts only messages, and a proxy may drop a connection that carries none, so the frame keeps both from closing a quiet socket. Bun still pings an idle socket itself, by its default, so a dead connection is still found. The same tick runs the access check ([§ Live reading and the session](#live-reading-and-the-session-are-checked-at-open-and-every-15-s-write-on-every-edit)).
+
+## A socket that falls behind is closed, and its reconnect heals it
+
+Bun holds what a socket can't send yet, up to `backpressureLimit`. Past it, Bun's default drops each frame and keeps the socket open, so a slow client misses edits and never knows. `app.ts` sets `closeOnBackpressureLimit` instead: the socket closes (1006), y-websocket reconnects, and the sync handshake sends each side what the other lacks, both ways. The options are server-wide, and the collab route is the only WebSocket the server has. `collab-ws-payload.test.ts` pins the close and the limit.
+
+So no tab asks for a periodic resync (y-websocket's `resyncInterval`, off by default). A resync is a sync step 1, which the server answers by walking the whole document even when nothing changed: about 24 ms of the event loop and 168 KB for a 3.3 MB document, every few seconds for every open tab. And it heals one way only, pulling the server's state to the client and never the client's to the server.
+
+The limit is `maxPayloadLength`'s 128 MB, the largest whole-state update Eigen lets a client open ([EXPORT.md](EXPORT.md)). A large document's first sync is one frame that sits in the buffer while a slow client downloads it, and the next edit sent behind it must not close the socket. That holds until a live reader loads the stored state over HTTP before it opens the socket ([§ A sync step 1 over 1 MiB](#a-sync-step-1-over-1-mib-is-dropped-unread)), when the sync carries only the tail and the limit can fall. Accepted: a live reader whose socket stops reading holds up to that much of the server's memory until the close. Each is a known account with the document open. Reopen if slow clients show up in the server's memory.
 
 ## A deflated frame never ends the deflate stream
 
