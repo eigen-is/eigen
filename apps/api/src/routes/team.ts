@@ -1,6 +1,7 @@
 // The routes to manage one team: its members, its settings, the drives it mounts with the test and harden of a
-// mount's bucket, and its avatar. Members can read the members and settings. Only an admin or the owner of the server
-// can change them or read the mounts. The team data lives in the Home of the team.
+// mount's bucket, its avatar and its mail address. Members can read the members and settings. Only an admin or the
+// owner of the server can change them or read the mounts. The team data lives in the Home of the team, its address
+// in users3.db.
 
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import { MOUNT_STORAGE_TYPES, s3ConfigView } from '@workspace/lib/types/mount';
@@ -11,17 +12,20 @@ import type {
     MountSettingsView,
     S3CheckResult,
     S3HardenResult,
+    TeamAddress,
     TeamSettings,
     TeamSettingsView,
 } from '@workspace/lib/types/settings';
+import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
-import { requireTeamAccess, requireTeamAdmin } from '../lib/auth/access';
+import { requireMailEnabled, requireTeamAccess, requireTeamAdmin } from '../lib/auth/access';
 import { enforceMaxUploadSize } from '../lib/config/enforcement';
 import { ApiError } from '../lib/core/errors';
 import { getTeamHome } from '../lib/home';
 import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
+import { setTeamAddress } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -99,6 +103,24 @@ export const teamRouter = new Elysia({ name: 'team' })
                     }),
                 ),
                 notifyMembers: t.Optional(t.Boolean()),
+            }),
+            auth: true,
+        },
+    )
+
+    .put(
+        '/team/:ownerId/address',
+        async ({ params, body, user }): Promise<TeamAddress> => {
+            if (body.address !== null) requireMailEnabled();
+            const id = teamId(params.ownerId);
+            await requireTeamAdmin(user.id, id);
+            if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
+            return setTeamAddress(id, body);
+        },
+        {
+            body: t.Object({
+                address: t.Nullable(t.String({ maxLength: MAX_EMAIL_LENGTH })),
+                internalOnly: t.Boolean(),
             }),
             auth: true,
         },
