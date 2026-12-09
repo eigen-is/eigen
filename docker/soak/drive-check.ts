@@ -6,7 +6,7 @@
 import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 export type CheckMount = {
     label: string;
@@ -23,9 +23,8 @@ export type CheckMount = {
     believed: { id: string; sha: string }[];
 };
 
-export type CheckInput =
-    | { mode: 'rows'; mounts: CheckMount[] }
-    | { mode: 'pending'; mounts: CheckMount[]; since: number };
+// Pending counts every mount under the data root, since a queue anywhere, such as a document's, holds the drain up.
+export type CheckInput = { mode: 'rows'; mounts: CheckMount[] } | { mode: 'pending'; root: string; since: number };
 
 export type Finding = { id: string; name?: string; key?: string; row?: string | number; found?: string | number };
 export type MountReport = {
@@ -35,7 +34,7 @@ export type MountReport = {
     files: number;
     problems: { kind: string; n: number; examples: Finding[] }[];
 };
-export type PendingReport = { label: string; err?: string; pending: number; older: number; maxAttempt: number };
+export type PendingReport = { label: string; pending: number; older: number; maxAttempt: number };
 
 type Row = {
     id: string;
@@ -167,15 +166,12 @@ async function checkRows(mount: CheckMount): Promise<MountReport> {
     return report;
 }
 
-function countPending(mount: CheckMount, since: number): PendingReport {
-    if (!existsSync(join(mount.dir, 'metadata.db'))) {
-        return { label: mount.label, err: `no metadata.db in ${mount.dir}`, pending: 0, older: 0, maxAttempt: 0 };
-    }
-    const rows = withCopy(mount.dir, (db) =>
+function countPending(root: string, label: string, since: number): PendingReport {
+    const rows = withCopy(join(root, label), (db) =>
         db.query<Pending, []>('SELECT storageKey, attempt, enqueuedAt FROM pending_uploads').all(),
     );
     return {
-        label: mount.label,
+        label,
         pending: rows.length,
         older: rows.filter((row) => row.enqueuedAt <= since).length,
         maxAttempt: rows.reduce((max, row) => Math.max(max, row.attempt), 0),
@@ -186,7 +182,9 @@ if (import.meta.main) {
     const input: CheckInput = JSON.parse(await Bun.stdin.text());
     const out =
         input.mode === 'pending'
-            ? input.mounts.map((mount) => countPending(mount, input.since))
+            ? [...new Bun.Glob('{home,team}/*/mounts/*/metadata.db').scanSync(input.root)].map((db) =>
+                  countPending(input.root, dirname(db), input.since),
+              )
             : await Promise.all(input.mounts.map(checkRows));
     await Bun.write(Bun.stdout, JSON.stringify(out));
 }

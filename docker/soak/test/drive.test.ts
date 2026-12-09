@@ -3,6 +3,20 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Area } from '../drive';
+import {
+    addItem,
+    certainLive,
+    move,
+    nameFits,
+    newArea,
+    purge,
+    rename,
+    restorable,
+    restore,
+    trash,
+    unsure,
+} from '../drive';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
 import { sha256 } from '../lib';
 
@@ -22,7 +36,7 @@ type Row = {
 
 // A `local` mount as the API lays it out: metadata.db with the columns the check reads, data/ with the bytes.
 function fakeMount(name: string, rows: Row[], bytes: Record<string, string>, pending: string[] = []): string {
-    const dir = join(root, name);
+    const dir = join(root, 'data', 'home', name, 'mounts', 'default');
     mkdirSync(join(dir, 'data'), { recursive: true });
     for (const [key, text] of Object.entries(bytes)) {
         mkdirSync(join(dir, 'data', key, '..'), { recursive: true });
@@ -166,11 +180,118 @@ test('a mount without metadata.db answers an error, not a crash', async () => {
     expect(report.err).toContain('no metadata.db');
 });
 
-test('pending counts the rows enqueued at or before a time', async () => {
-    const dir = fakeMount('pending', consistentRows(), consistentBytes, ['k1', 'k2']);
-    const mounts = [{ label: 'u0', dir, storage: 'local' as const, believed: [] }];
-    const [early]: PendingReport[] = await check({ mode: 'pending', mounts, since: 1500 });
-    expect(early).toEqual({ label: 'u0', pending: 2, older: 1, maxAttempt: 2 });
-    const [late]: PendingReport[] = await check({ mode: 'pending', mounts, since: 0 });
-    expect(late.older).toBe(0);
+test('pending counts, in every mount under the data root, the rows enqueued at or before a time', async () => {
+    fakeMount('pending', consistentRows(), consistentBytes, ['k1', 'k2']);
+    const data = join(root, 'data');
+    const early: PendingReport[] = await check({ mode: 'pending', root: data, since: 1500 });
+    expect(early.find((m) => m.label === 'home/pending/mounts/default')).toEqual({
+        label: 'home/pending/mounts/default',
+        pending: 2,
+        older: 1,
+        maxAttempt: 2,
+    });
+    const late: PendingReport[] = await check({ mode: 'pending', root: data, since: 0 });
+    expect(late.every((m) => m.older === 0)).toBe(true);
+});
+
+// Beliefs: one area with M the mount root, R the area's root, folders A and B, files f1, f2, f3.
+function area() {
+    const a = newArea({ kind: 'own', user: 0, owner: 'u', mount: 'default', mountRoot: 'M', root: 'R', s3: false });
+    addItem(a, { id: 'A', type: 'folder', name: 'A', parent: 'R' });
+    addItem(a, { id: 'f1', type: 'file', name: 'f1.bin', parent: 'A', sha: 's1' });
+    addItem(a, { id: 'f2', type: 'file', name: 'f2.bin', parent: 'R', sha: 's2' });
+    addItem(a, { id: 'B', type: 'folder', name: 'B', parent: 'A' });
+    addItem(a, { id: 'f3', type: 'file', name: 'f3.bin', parent: 'B', sha: 's3' });
+    return a;
+}
+const state = (a: Area, id: string) => {
+    const item = a.items[id];
+    return `${item.state} ${item.parent}${item.trashedFrom ? ` from ${item.trashedFrom}` : ''}${item.uncertain ? ' ?' : ''}`;
+};
+
+test('an upload, a rename and a move change only what succeeded', () => {
+    const a = area();
+    expect(state(a, 'f1')).toBe('live A');
+    rename(a, 'f2', 'g.bin');
+    expect(a.items.f2.name).toBe('g.bin');
+    move(a, ['f2', 'f1'], 'B', ['f1']);
+    expect(state(a, 'f2')).toBe('live B');
+    expect(state(a, 'f1')).toBe('live A');
+});
+
+test('a trash takes the subtree along, a restore brings it back where it came from', () => {
+    const a = area();
+    trash(a, ['A'], []);
+    expect(state(a, 'A')).toBe('trashed M from R');
+    expect(state(a, 'f1')).toBe('trashed A');
+    expect(state(a, 'f3')).toBe('trashed B');
+    expect(a.items.A.seq).toBeGreaterThan(0);
+    restore(a, ['A'], []);
+    expect(state(a, 'A')).toBe('live R');
+    expect(a.items.A.free).toBe(true);
+    for (const id of ['f1', 'B', 'f3']) expect(a.items[id].state).toBe('live');
+});
+
+test('what was trashed on its own stays in the trash when its folder comes back', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    trash(a, ['B'], []);
+    restore(a, ['B'], []);
+    expect(state(a, 'B')).toBe('live A');
+    expect(state(a, 'f3')).toBe('trashed M from B');
+});
+
+test('a restore whose folder is in the trash or gone lands at the mount root', () => {
+    const a = area();
+    trash(a, ['f1'], []);
+    trash(a, ['A'], []);
+    restore(a, ['f1'], []);
+    expect(state(a, 'f1')).toBe('live M');
+    trash(a, ['f2'], []);
+    restore(a, ['f2'], ['f2']);
+    expect(state(a, 'f2')).toBe('trashed M from R');
+});
+
+test('a delete for good takes the subtree and the roots trashed from inside it', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    trash(a, ['A'], []);
+    purge(a, ['A'], []);
+    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].state).toBe('gone');
+    expect(state(a, 'f2')).toBe('live R');
+});
+
+test('an unanswered op makes its targets, their subtrees and their trash roots uncertain', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    unsure(a, ['A']);
+    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].uncertain).toBe(true);
+    expect(a.items.f2.uncertain).toBeUndefined();
+    expect(certainLive(a).map((item) => item.id)).toEqual(['f2']);
+});
+
+test('a restore whose folder is uncertain makes the item uncertain', () => {
+    const a = area();
+    trash(a, ['f1'], []);
+    unsure(a, ['B']);
+    a.items.A.uncertain = true;
+    restore(a, ['f1'], []);
+    expect(a.items.f1.uncertain).toBe(true);
+});
+
+test('restorable drops a root whose folder lies in another chosen root', () => {
+    const a = area();
+    trash(a, ['f3'], []);
+    trash(a, ['B'], []);
+    trash(a, ['f2'], []);
+    expect(restorable(a, ['f3', 'B', 'f2']).sort()).toEqual(['B', 'f2']);
+    expect(restorable(a, ['B', 'f3']).sort()).toEqual(['B']);
+});
+
+test('a copy or a restore may take a free name beside the one it asked for', () => {
+    expect(nameFits('a.bin', 'a.bin', false)).toBe(true);
+    expect(nameFits('a.bin', 'a (2).bin', false)).toBe(false);
+    expect(nameFits('a.bin', 'a (2).bin', true)).toBe(true);
+    expect(nameFits('a', 'a (13)', true)).toBe(true);
+    expect(nameFits('a.bin', 'b (2).bin', true)).toBe(false);
 });

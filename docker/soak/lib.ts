@@ -254,6 +254,13 @@ export function said(answer: { error: unknown }): string {
     return (text ?? '').slice(0, 300);
 }
 
+// The same for a raw request; its body stays readable.
+export async function saidRaw(answer: Response | Dropped): Promise<string> {
+    return answer instanceof Response
+        ? (await answer.clone().text()).slice(0, 300)
+        : answer.error.message.slice(0, 300);
+}
+
 // A chaos window runs from the chaos act until CHAOS_GRACE_S after /health answers again; end is Infinity until then.
 export type WindowKind = 'minio' | 'restart' | 'kill';
 export type Window = { kind: WindowKind; start: number; end: number };
@@ -267,12 +274,20 @@ type Span = { from: number; to: number; s3: boolean; allow?: readonly number[] }
 export function classify(status: number, span: Span, windows: readonly Window[]): OpClass {
     if (status === 429) return 'FAIL_STATUS';
     if ((status >= 200 && status < 300) || span.allow?.includes(status)) return 'ok';
-    const inside = (kinds: readonly WindowKind[]) =>
-        windows.some((w) => kinds.includes(w.kind) && span.from <= w.end && span.to >= w.start);
-    if ((status === 0 || status === 502 || status === 503) && inside(['restart', 'kill'])) return 'chaos';
-    if ((status === 0 || status === 503) && span.s3 && inside(['minio'])) return 'chaos';
+    if ((status === 0 || status === 502 || status === 503) && overlaps(span, windows, ['restart', 'kill']))
+        return 'chaos';
+    if ((status === 0 || status === 503) && span.s3 && overlaps(span, windows, ['minio'])) return 'chaos';
     if (status === 0) return 'FAIL_NET';
     return status >= 500 ? 'FAIL_5XX' : 'FAIL_STATUS';
+}
+
+// Whether an op ran inside a window that may have left its targets half changed, such as a bulk's refused items.
+export function inChaos(span: Span, windows: readonly Window[]): boolean {
+    return overlaps(span, windows, ['restart', 'kill']) || (span.s3 && overlaps(span, windows, ['minio']));
+}
+
+function overlaps(span: Span, windows: readonly Window[], kinds: readonly WindowKind[]): boolean {
+    return windows.some((w) => kinds.includes(w.kind) && span.from <= w.end && span.to >= w.start);
 }
 
 // The seeded random tools of one worker, so a run replays with the same SEED.
@@ -312,7 +327,7 @@ export function tools(rand: () => number) {
     // One item most of the time, else a bulk of 2 up to max, skewed small.
     const subsetSize = (available: number, max: number): number =>
         Math.max(1, Math.min(available, rand() < 0.4 ? 1 : 2 + Math.floor(rand() * rand() * max)));
-    function bytes(n: number): Uint8Array {
+    function bytes(n: number): Uint8Array<ArrayBuffer> {
         const out = new Uint8Array(n);
         for (let i = 0; i < n; i++) out[i] = Math.floor(rand() * 256);
         return out;
@@ -417,17 +432,21 @@ export type OpSpec = { domain: string; op: string; from: number; n?: number; s3?
 export function judge(run: Run, user: User, spec: OpSpec, status: number, detail = ''): OpClass {
     const to = Date.now();
     const cls = classify(status, { from: spec.from, to, s3: spec.s3 ?? false, allow: spec.allow }, run.windows);
-    record(run, user, spec, { status, ms: to - spec.from, cls, detail: cls === 'ok' ? undefined : detail });
+    record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : detail });
     return cls;
 }
 
-// A 2xx whose result is wrong, such as bytes that differ from the upload.
-export function wrong(run: Run, user: User, spec: OpSpec, detail: string): void {
-    record(run, user, spec, { status: 200, ms: Date.now() - spec.from, cls: 'FAIL_OUTCOME', detail });
-}
-
-function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, 'status' | 'ms' | 'cls' | 'detail'>): void {
-    const row: OpRow = { t: spec.from, user: user.i, domain: spec.domain, op: spec.op, n: spec.n ?? 1, ...result };
+// A row beside an op's own, such as a 2xx with a wrong result (FAIL_OUTCOME) or a bulk's refusals with a reason.
+export function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, 'status' | 'cls' | 'detail'>): void {
+    const row: OpRow = {
+        t: spec.from,
+        user: user.i,
+        domain: spec.domain,
+        op: spec.op,
+        n: spec.n ?? 1,
+        ms: Date.now() - spec.from,
+        ...result,
+    };
     jsonl(join(run.dir, `ops-w${user.i}.jsonl`), row);
     if (row.cls !== 'ok' && row.cls !== 'chaos')
         say(`${row.cls} u${user.i} ${row.domain} ${row.op} ${row.status} ${row.detail}`);

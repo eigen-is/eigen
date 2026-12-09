@@ -5,6 +5,7 @@
     "types": ["bun"],
     "paths": {
       "@apps/api": ["../../apps/api/src/index.ts"],
+      "@workspace/lib/types/*": ["../../packages/lib/src/types/*.ts"],
       "@elysiajs/eden": [
         "../../packages/lib/node_modules/@elysiajs/eden/dist/index.d.ts",
         "../../packages/lib/node_modules/@elysiajs/eden/dist/index.mjs"
