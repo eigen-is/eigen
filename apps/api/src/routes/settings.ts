@@ -23,14 +23,9 @@ import type {
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
-import { resolveBackupUpload, withoutBackupSecret } from '../lib/backup/upload';
+import { resolveBackupUpload } from '../lib/backup/upload';
 import { getOrgName } from '../lib/config/server-config';
-import {
-    getS3Config,
-    getServerSettings,
-    getServerSettingsForAdmin,
-    updateServerSettings,
-} from '../lib/config/server-settings';
+import { getS3Config, serverSettingsView, updateServerSettings } from '../lib/config/server-settings';
 import type { ControlStatus } from '../lib/config/server-status';
 import { getServerStatus } from '../lib/config/server-status';
 import { ApiError } from '../lib/core';
@@ -95,8 +90,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/server',
         async ({ user }): Promise<ServerSettings> => {
             await requireAdmin(user.id);
-            if ((await getOrgRole(user.id)) === 'owner') return withoutBackupSecret(getServerSettings());
-            return getServerSettingsForAdmin();
+            return serverSettingsView((await getOrgRole(user.id)) === 'owner');
         },
         { auth: true },
     )
@@ -116,7 +110,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             const backups = destination && { ...body.backups, upload: destination.upload };
             await updateServerSettings({ ...body, ...(mail && { mail }), ...(backups && { backups }) });
             return {
-                ...withoutBackupSecret(getServerSettings()),
+                ...serverSettingsView(true),
                 ...(destination?.notice && { notice: destination.notice }),
                 ...(destination?.warning && { warning: destination.warning }),
             };

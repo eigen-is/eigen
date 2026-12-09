@@ -12,6 +12,11 @@ import { getUserHome } from '../lib/home';
 import { betterAuth } from './auth';
 import { optionalEnum } from './shared-schemas';
 
+// The settings a browser reads, named one by one: the file also holds the mounts, which no browser needs.
+function ownView({ theme, email, driveView, celebrations, docsView, calendarView }: UserSettings): UserSettings {
+    return { theme, email, driveView, celebrations, docsView, calendarView };
+}
+
 export const spaceRouter = new Elysia({ name: 'space' })
     .use(betterAuth)
 
@@ -21,7 +26,7 @@ export const spaceRouter = new Elysia({ name: 'space' })
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             const home = await getUserHome(user.id);
-            return home.settings.get();
+            return ownView(home.settings.get());
         },
         { auth: true },
     )
@@ -32,7 +37,7 @@ export const spaceRouter = new Elysia({ name: 'space' })
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             const home = await getUserHome(user.id);
-            return await home.settings.set(body);
+            return ownView(await home.settings.set(body));
         },
         {
             body: t.Object({

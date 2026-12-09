@@ -959,7 +959,7 @@ describe('S3 Config Persistence', () => {
 
             const serverRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
             const server = await assertJson<ServerSettings>(serverRes);
-            expect(server.defaults.mount.s3Config).toEqual(config);
+            expect(server.defaults.mount.s3Config).toEqual({ ...config, secretAccessKey: '' });
         } finally {
             spy.mockRestore();
         }

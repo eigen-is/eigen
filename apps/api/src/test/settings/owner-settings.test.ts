@@ -67,18 +67,24 @@ describe('owner-only settings', () => {
             await updateServerSettings({ defaults: { mount: { s3Config: undefined } } });
         });
 
-        test('reaches an admin without its secret', async () => {
-            const settings = await assertJson<ServerSettings>(
-                await authedRequest(admin.sessionToken, '/settings/server'),
-            );
-            expect(settings.defaults.mount.s3Config).toEqual({ ...s3Config, secretAccessKey: '' });
+        test('reaches an admin and the owner without its secret', async () => {
+            for (const token of [admin.sessionToken, ctx.alice.user.sessionToken]) {
+                const settings = await assertJson<ServerSettings>(await authedRequest(token, '/settings/server'));
+                expect(settings.defaults.mount.s3Config).toEqual({ ...s3Config, secretAccessKey: '' });
+            }
         });
 
-        test('reaches the owner whole', async () => {
-            const settings = await assertJson<ServerSettings>(
+        test('a save that sends the settings back as read keeps the stored secret', async () => {
+            const read = await assertJson<ServerSettings>(
                 await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
             );
-            expect(settings.defaults.mount.s3Config).toEqual(s3Config);
+            const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ defaults: read.defaults }),
+            });
+            expect(res.status).toBe(200);
+            expect(getServerSettings().defaults.mount.s3Config?.secretAccessKey).toBe('owner-secret');
         });
     });
 
