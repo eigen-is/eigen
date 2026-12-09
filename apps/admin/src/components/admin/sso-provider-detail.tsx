@@ -10,7 +10,7 @@ import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { DangerZone } from '@workspace/ui/components/delete/danger-zone';
-import { DetailSection } from '@workspace/ui/components/layout/app';
+import { DetailSection, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
 import { KeyRound } from 'lucide-react';
@@ -97,11 +97,24 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
 }
 
 function DnsStepSection({ provider }: { provider: SsoProvider }) {
-    const { data: step } = useSsoDnsStep(provider);
+    const { data: step, isError } = useSsoDnsStep(provider);
     const check = useCheckSsoDnsRecord(provider.providerId);
     const [confirming, setConfirming] = useState(false);
 
-    if (!step) return null;
+    if (!step) {
+        return (
+            <>
+                <Separator />
+                <DetailSection label="Verify the domain">
+                    {isError ? (
+                        <ErrorState message={`Could not load the DNS record for ${provider.domain}.`} />
+                    ) : (
+                        <LoadingState />
+                    )}
+                </DetailSection>
+            </>
+        );
+    }
 
     const guests = step.guests;
 

@@ -1,6 +1,7 @@
 // A provider's detail shows its issuer and the redirect address to register. While its domain is unverified it shows the
 // TXT record and the guests on the domain. Check record checks at once with no guests; with guests it asks first, by
-// name, then checks. Once DNS passed with guests left it shows only those. A verified domain points to Users. Delete says what removing the provider does, then closes the detail.
+// name, then checks. Once DNS passed with guests left it shows only those, and while the step loads or fails it says
+// so. A verified domain points to Users. Delete says what removing the provider does, then closes the detail.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider } from '@workspace/lib/types/sso';
@@ -28,8 +29,10 @@ const guest = (id: string, name: string): AdminUserRow => ({
 });
 const RECORD = { name: '_eigen-sso-1.acme.com', value: 'tok3n' };
 
-// The step the page reads, which a test changes between renders, and the check's spy, which may fail.
+// The step the page reads, which a test changes between renders, whether its read failed, and the check's spy, which
+// may fail.
 let step: SsoDnsStep | undefined = { record: RECORD, guests: [] };
+let stepFailed = false;
 const check = mock(async () => {});
 const removeProvider = mock(async (_providerId: string) => {});
 const closeDetail = mock(() => {});
@@ -37,7 +40,7 @@ const closeDetail = mock(() => {});
 const realSettings = { ...(await import('@workspace/lib/settings')) };
 mock.module('@workspace/lib/settings', () => ({
     ...realSettings,
-    useSsoDnsStep: () => ({ data: step }),
+    useSsoDnsStep: () => ({ data: step, isError: stepFailed }),
     useCheckSsoDnsRecord: () => ({ mutate: check, mutateAsync: check, isPending: false }),
     useRemoveSsoProvider: () => ({ mutateAsync: removeProvider, isPending: false }),
 }));
@@ -52,6 +55,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     step = { record: RECORD, guests: [] };
+    stepFailed = false;
     check.mockClear();
     removeProvider.mockClear();
     closeDetail.mockClear();
@@ -103,6 +107,17 @@ test('with DNS passed and guests left, only the guests and Check record show', a
     await click(button(detail, 'Check record'));
     await click(button(confirmation() ?? document, 'Delete'));
     expect(check).toHaveBeenCalledTimes(1);
+});
+
+test('the domain step stays in sight while it loads and says so when its read fails', async () => {
+    step = undefined;
+    const loading = await renderDetail();
+    expect(loading.textContent).toContain('Verify the domain');
+    await unmount();
+    stepFailed = true;
+    const failed = await renderDetail();
+    expect(failed.textContent).toContain('Could not load the DNS record for acme.com.');
+    expect(button(failed, 'Check record')).toBeUndefined();
 });
 
 test('a verified domain says so and points to Users, with no record and no check', async () => {
