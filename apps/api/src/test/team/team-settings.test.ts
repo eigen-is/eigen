@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { TeamSettings } from '@workspace/lib/types/settings';
+import type { TeamAddress, TeamSettings, TeamSettingsView } from '@workspace/lib/types/settings';
+import { getTeamHomePath, PATHS } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getTeamHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
@@ -8,6 +11,7 @@ import { addMember, assertJson, authedRequest, createTeam, getTestContext } from
 
 describe('Team settings', () => {
     let ctx: TestContext;
+    let teamId: string;
     let ownerId: string;
 
     beforeAll(async () => {
@@ -18,7 +22,7 @@ describe('Team settings', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        const teamId = await createTeam(ctx, orgId, 'Settings Team');
+        teamId = await createTeam(ctx, orgId, 'Settings Team');
         ownerId = teamOwnerId(teamId);
         await addMember(ctx, teamId, ctx.bob.user.id);
     });
@@ -69,6 +73,41 @@ describe('Team settings', () => {
         const saved = await putSettings(ctx.alice.user.sessionToken, { notifyMembers: true });
         expect(await saved.text()).not.toContain('secret');
         await home.settings.set({ mounts: { leak: undefined } });
+    });
+
+    function putAddress(body: TeamAddress): Promise<Response> {
+        return authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/address`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+    }
+
+    test("a member reads the team's mail address and whether it is internal only", async () => {
+        const address = `desk-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
+        const read = () =>
+            authedRequest(ctx.bob.user.sessionToken, `/team/${ownerId}/settings`).then(
+                assertJson<TeamSettingsView & TeamAddress>,
+            );
+        expect(await read()).toMatchObject({ address: null, internalOnly: false });
+        await assertJson<TeamAddress>(await putAddress({ address, internalOnly: true }));
+        expect(await read()).toMatchObject({ address, internalOnly: true });
+        await assertJson<TeamAddress>(await putAddress({ address: null, internalOnly: false }));
+    });
+
+    test('saving the settings as read never writes the address to the file', async () => {
+        const address = `files-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
+        await assertJson<TeamAddress>(await putAddress({ address, internalOnly: true }));
+        const read = await assertJson<TeamSettingsView & TeamAddress>(
+            await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`),
+        );
+        const saved = await putSettings(ctx.alice.user.sessionToken, read);
+        expect(saved.status).toBe(200);
+        expect(await saved.json()).not.toHaveProperty('address');
+        const file = readFileSync(join(getTeamHomePath(teamId), PATHS.SETTINGS), 'utf8');
+        expect(file).not.toContain('address');
+        expect(file).not.toContain('internalOnly');
+        await assertJson<TeamAddress>(await putAddress({ address: null, internalOnly: false }));
     });
 
     test('a member who is not an org admin cannot change them', async () => {

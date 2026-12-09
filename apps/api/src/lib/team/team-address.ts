@@ -1,6 +1,7 @@
-// A team's own address on the mail domain, which an org admin sets or clears from the team's settings, and whether it
-// is internal only, refusing mail from outside the server. The row lives in users3.db, where addressOwner reads it, so
-// one address is never both a team's and an account's. The team route calls this once it has checked the caller.
+// A team's own address on the mail domain, and whether it is internal only, refusing mail from outside the server.
+// Members read it with the team's settings, and an org admin sets or clears it there. The row lives in users3.db, where
+// addressOwner reads it, so one address is never both a team's and an account's. The team routes call this once they
+// have checked the caller.
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { addressLocalPart, validateEmailAddress, validateTeamLocalPart } from '@workspace/lib/validation';
@@ -12,6 +13,15 @@ import { ApiError } from '../core/errors';
 import { addressOwner } from '../user/address-owner';
 
 const IN_USE = 'This address is already in use';
+
+export function getTeamAddress(teamId: string): TeamAddress {
+    const row = getAuthDrizzleDb()
+        .select({ address: mailAddress.address, internalOnly: mailAddress.internalOnly })
+        .from(mailAddress)
+        .where(eq(mailAddress.teamId, teamId))
+        .get();
+    return row ?? { address: null, internalOnly: false };
+}
 
 export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promise<TeamAddress> {
     const db = getAuthDrizzleDb();
