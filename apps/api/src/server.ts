@@ -1,6 +1,7 @@
 // The API server, which the entry point loads once this process holds its data folder. It runs the recoveries a
 // restart needs and the update pass of Eigen 0.5.0, then starts the HTTP server and what runs beside it, such as the
-// control socket, the scheduled jobs and the event-loop lag sampler. On SIGTERM or SIGINT it stops them in order, the homes last, and only then gives up the data folder's lock.
+// control socket, the scheduled jobs and the event-loop lag sampler. On SIGTERM or SIGINT it stops them in order, the
+// homes last, and only then gives up the data folder's lock.
 
 import { MAX_REQUEST_BODY_BYTES } from '@workspace/lib/constants/mount';
 import { app } from './app';
