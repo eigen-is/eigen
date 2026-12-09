@@ -1,9 +1,9 @@
+// A real API process for the promises only a process can keep, such as its boot order and its exit code. Each one is
+// `bun src/index.ts` on a data root, backups folder and port of its own, driven over HTTP.
+
 import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
-
-// A real API process for the promises only a process can keep, such as its boot order and its exit code. Each one is
-// `bun src/index.ts` on a data root, backups folder and port of its own, driven over HTTP.
 
 const API_DIR = join(import.meta.dir, '../..');
 export const ADMIN_EMAIL = 'alice@test.eigen.is';
@@ -45,9 +45,8 @@ export function spawnApi(
     const port = freePort();
     const proc = Bun.spawn(['bun', 'src/index.ts'], {
         cwd: API_DIR,
-        // Everything the child could share with this worker is overridden: its own data root, its
-        // own backups folder, its own port. `bun src/index.ts` loads no .env of its own — the dev
-        // script is the only thing that passes one.
+        // Everything the child could share with this worker is its own. `bun src/index.ts` loads no .env; only the
+        // dev script passes one.
         env: {
             ...process.env,
             EIGEN_DATA_ROOT: dataRoot,
@@ -145,8 +144,7 @@ export async function completeSetup(api: ApiProcess): Promise<void> {
     if (!res.ok) throw new Error(`setup failed (${res.status}): ${await res.text()}`);
 }
 
-// The sessions are rows in users3.db, which a restore never touches — but every process gets its own
-// sign-in here anyway, so no test depends on a token outliving the process that issued it.
+// A sign-in per process, so no test depends on a token outliving the process that issued it.
 export async function signIn(api: ApiProcess): Promise<Admin> {
     const res = await fetch(`${api.base}/auth/sign-in/email`, {
         method: 'POST',
