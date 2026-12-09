@@ -1,7 +1,6 @@
 // Raises a comment card: its thread in the document's chat folder first, then the card in the Y.Doc, and then its
 // assignee if the form picked one. The host's anchor lands in the card's transaction, so one undo takes both back. The
-// comment lifecycle hands it to every host, and a board's duplicate drag calls it too. writeCardToDoc is the plain
-// write, which a new board's first card also uses.
+// comment lifecycle hands it to every host, and a board's duplicate drag calls it too.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useMyReference } from '@workspace/lib/auth';
@@ -9,10 +8,10 @@ import { invalidateComments, useAssignComment } from '@workspace/lib/chat';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import { nanoid } from 'nanoid';
 import { useCallback, useRef } from 'react';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
 import type { CardAttachmentDraft, CommentCard, CommentMapName } from '../../../types/comments';
 import type { Reference } from '../../../types/owner';
-import { getItemMapRoot } from '../../collab/yjs-utils';
+import { writeCardToDoc } from '../../collab/yjs-utils';
 import { useResolveCardAttachments } from './use-resolve-card-attachments';
 
 export type CreateCommentCardInput = {
@@ -23,21 +22,6 @@ export type CreateCommentCardInput = {
     // null assigns nobody, as the form's own pick; undefined leaves the assignment alone.
     assignee?: Reference | null;
 };
-
-// The caller opens the transaction, so the card and its anchor land in one undo step.
-export function writeCardToDoc(doc: Y.Doc, mapName: CommentMapName, card: CommentCard): void {
-    const map = getItemMapRoot(doc, mapName);
-    const y = new Y.Map<unknown>();
-    y.set('id', card.id);
-    y.set('title', card.title);
-    y.set('description', card.description);
-    if (card.color) y.set('color', card.color);
-    y.set('chatName', card.chatName);
-    if (card.creator) y.set('creator', card.creator);
-    if (card.createdAt !== undefined) y.set('createdAt', card.createdAt);
-    if (card.attachments?.length) y.set('attachments', card.attachments);
-    map.set(card.id, y);
-}
 
 export function useCreateCommentCard(
     ownerId: string,

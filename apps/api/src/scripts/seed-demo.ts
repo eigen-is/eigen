@@ -12,7 +12,7 @@ import type { Schema } from '@tiptap/pm/model';
 import { DOMParser as PmDOMParser } from '@tiptap/pm/model';
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import { localToUtc, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
-import { getItemMapRoot } from '@workspace/lib/collab/yjs-utils';
+import { getItemMapRoot, writeCardToDoc } from '@workspace/lib/collab/yjs-utils';
 import { EIGEN_ACCENT_COLORS_SHUFFLED, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import { VCARD_CONTENT_TYPE } from '@workspace/lib/constants/contact';
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
@@ -223,21 +223,6 @@ function fixtureMedia(file: string): MediaFile {
 function htmlToDocJson(schema: Schema, html: string): JSONContent {
     const { document } = new JSDOM(`<!DOCTYPE html><html><body>${html}</body></html>`).window;
     return PmDOMParser.fromSchema(schema).parse(document.body).toJSON();
-}
-
-// The comments panel renders from the doc's `comments` Y.Map. Mirrors the FE's writeCardToDoc, which lives in a
-// React hooks module the API must not pull into its module graph.
-function writeCommentCard(doc: Y.Doc, card: CommentCard): void {
-    const entry = new Y.Map<unknown>();
-    entry.set('id', card.id);
-    entry.set('title', card.title);
-    entry.set('description', card.description);
-    if (card.color) entry.set('color', card.color);
-    entry.set('chatName', card.chatName);
-    if (card.creator) entry.set('creator', card.creator);
-    if (card.createdAt !== undefined) entry.set('createdAt', card.createdAt);
-    if (card.attachments) entry.set('attachments', card.attachments);
-    getItemMapRoot(doc, 'comments').set(card.id, entry);
 }
 
 async function main(): Promise<void> {
@@ -644,7 +629,7 @@ async function main(): Promise<void> {
         });
         marked.destroy();
         collab.doc.transact(() => {
-            for (const { card } of cards) writeCommentCard(collab.doc, card);
+            for (const { card } of cards) writeCardToDoc(collab.doc, 'comments', card);
         });
         for (const { spec, card } of cards) {
             if (!spec.assignTo) continue;
@@ -682,7 +667,7 @@ async function main(): Promise<void> {
         });
         collab.doc.transact(() => {
             for (const { element, card } of anchored) {
-                writeCommentCard(collab.doc, card);
+                writeCardToDoc(collab.doc, 'comments', card);
                 const held = element.get('commentCardIds');
                 const ids = parseIdList(typeof held === 'string' ? held : '');
                 element.set('commentCardIds', serializeIdList([...ids, card.id]));
