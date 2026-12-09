@@ -109,6 +109,8 @@ export type Client = {
     api: ReturnType<typeof treaty<app>>;
     // A raw request on the API's base, for uploads, downloads, better-auth and the sweep.
     fetch: (path: string, init?: RequestInit) => Promise<Response>;
+    // A WebSocket on the API's base, such as a collab document's, opened after the same gate with the same headers.
+    socket: (path: string) => Promise<WebSocket>;
 };
 
 export type User = Client & { i: number; tools: Tools };
@@ -143,14 +145,14 @@ export function makeClient(spec: ClientSpec): Client {
         }
     }
 
+    const headers = { 'X-Real-IP': ip, Origin: stack.origin, ...(session && { Cookie: session.cookie }) };
+
     // The whole body is read here, so a connection that drops mid-body counts as no answer too, and the time
     // includes it. No answer is Response.error(), status 0, which Eden hands on as an error like any other.
     async function send(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
         await gate();
         const request = new Request(input, init);
-        request.headers.set('X-Real-IP', ip);
-        request.headers.set('Origin', stack.origin);
-        if (session) request.headers.set('Cookie', session.cookie);
+        for (const [name, value] of Object.entries(headers)) request.headers.set(name, value);
         const row = { t: Date.now(), method: request.method, path: new URL(request.url).pathname };
         try {
             const response = await fetch(request, { signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -171,6 +173,15 @@ export function makeClient(spec: ClientSpec): Client {
             parseDate: false,
         }),
         fetch: (path, init) => send(`${stack.base}${path}`, init),
+        socket: async (path) => {
+            await gate();
+            // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+            const socket: WebSocket = Reflect.construct(WebSocket, [
+                `${stack.base.replace(/^http/, 'ws')}${path}`,
+                { headers },
+            ]);
+            return socket;
+        },
     };
 }
 
