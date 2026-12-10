@@ -35,7 +35,7 @@ import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
-import { importFromDriveSchema, optionalEnum } from './shared-schemas';
+import { importFromDriveSchema, integerParam, optionalEnum } from './shared-schemas';
 
 // Field bounds in front of the event ceiling. TEXT is for the ids and keys Eigen mints. Anything a CalDAV PUT
 // may store is capped at the ceiling itself, or an event a device wrote could not be edited here.
@@ -79,6 +79,8 @@ const AttendeeSchema = t.Object({
     role: t.Union([t.Literal('required'), t.Literal('optional')]),
 });
 
+const EventStatusSchema = t.Union([t.Literal('confirmed'), t.Literal('tentative'), t.Literal('cancelled')]);
+
 const EventDataSchema = t.Object({
     reminders: t.Optional(t.Array(ReminderSchema, LINES)),
     attendees: t.Optional(t.Array(AttendeeSchema, LINES)),
@@ -97,7 +99,7 @@ const CreateEventSchema = t.Object({
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
     parentEventId: t.Optional(t.Nullable(t.String(TEXT))),
     recurrenceDate: t.Optional(t.Nullable(t.String(TEXT))),
-    status: t.Optional(t.Union([t.Literal('confirmed'), t.Literal('tentative'), t.Literal('cancelled')])),
+    status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
     // Judged only for an override, which writes into its master's resource.
     etag: LoadedEtag,
@@ -112,7 +114,7 @@ const UpdateEventSchema = t.Object({
     location: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     rrule: t.Optional(t.Nullable(t.String(FREE_TEXT))),
     timezone: t.Optional(t.Nullable(t.String(TEXT))),
-    status: t.Optional(t.Union([t.Literal('confirmed'), t.Literal('tentative'), t.Literal('cancelled')])),
+    status: t.Optional(EventStatusSchema),
     data: t.Optional(t.Nullable(EventDataSchema)),
     etag: LoadedEtag,
 });
@@ -185,10 +187,10 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
         async ({ params, user }): Promise<CalendarEventOccurrence[]> => {
             requireNonGuest(user);
             const calendar = await resolveCalendar(user, params.ownerId);
-            return calendar.getEventsInRange(new Date(params.from * 1000), new Date(params.to * 1000));
+            return calendar.getEventsInRange(fromUnixSeconds(params.from), fromUnixSeconds(params.to));
         },
         {
-            params: t.Object({ ownerId: t.String(), from: t.Numeric(), to: t.Numeric() }),
+            params: t.Object({ ownerId: t.String(), from: integerParam, to: integerParam }),
             auth: true,
         },
     )
@@ -200,8 +202,8 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             requireNonGuest(user);
             const { calendar, permission } = await checkCalendarAccess(user, params.ownerId, params.calId);
             const events = await calendar.getEventsInRange(
-                new Date(params.from * 1000),
-                new Date(params.to * 1000),
+                fromUnixSeconds(params.from),
+                fromUnixSeconds(params.to),
                 params.calId,
             );
             if (permission === 'free-busy') {
@@ -215,7 +217,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             return events;
         },
         {
-            params: t.Object({ ownerId: t.String(), calId: t.String(), from: t.Numeric(), to: t.Numeric() }),
+            params: t.Object({ ownerId: t.String(), calId: t.String(), from: integerParam, to: integerParam }),
             auth: true,
         },
     )
@@ -426,3 +428,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             auth: true,
         },
     );
+
+function fromUnixSeconds(seconds: string): Date {
+    return new Date(Number(seconds) * 1000);
+}

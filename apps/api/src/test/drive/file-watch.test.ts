@@ -290,7 +290,7 @@ describe('File watch + fan-out', () => {
         expect(watches.some((w) => w.id === folder.id)).toBe(true);
     });
 
-    test('a folder delete tells the tabs and the watchers of an item trashed on its own from inside it', async () => {
+    test('a folder delete leaves an item trashed on its own from inside it in the trash, and tells nobody', async () => {
         const folder = await createFolder('WatchDeleteOrphan');
         await shareWith(folder.id, ctx.bob.user.email);
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'orphan.txt'));
@@ -309,14 +309,8 @@ describe('File watch + fan-out', () => {
             emit.mockRestore();
         }
         expect(res.status).toBe(200);
-        expect(await alice.drive.getPath(mountId, file.id)).toBeNull();
-        expect(emitted).toContain(`${SSEventType.DRIVE_FILE_DELETED} ${file.id}`);
-
-        const tag = fileEventTag(aliceOwnerId, mountId, file.id);
-        const deleted = (
-            await notificationsWhen(ctx.bob.user.id, (rows) => hasTitle(rows, tag, 'Alice Test deleted'), 'the delete')
-        ).find((n) => n.tag === tag);
-        expect(deleted?.body).toBe('orphan.txt');
+        expect((await alice.drive.getPath(mountId, file.id))?.trashedAt).toBeInstanceOf(Date);
+        expect(emitted).toEqual([`${SSEventType.DRIVE_FOLDER_DELETED} ${folder.id}`]);
     });
 
     test('events on items already in trash do not fan out', async () => {
@@ -633,7 +627,7 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const edit = new Y.Doc();
             edit.getMap('m').set('k', 'v');
-            collab.handleMessage(conn, syncUpdateMessage(edit), true);
+            await collab.handleMessage(conn, syncUpdateMessage(edit), async () => true);
 
             const edited = await waitForEdited(doc.id, 1);
             expect(edited).toHaveLength(1);
@@ -653,10 +647,10 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const editA = new Y.Doc();
             editA.getMap('m').set('a', '1');
-            collab.handleMessage(connA, syncUpdateMessage(editA), true);
+            await collab.handleMessage(connA, syncUpdateMessage(editA), async () => true);
             const editB = new Y.Doc();
             editB.getMap('m').set('b', '2');
-            collab.handleMessage(connB, syncUpdateMessage(editB), true);
+            await collab.handleMessage(connB, syncUpdateMessage(editB), async () => true);
 
             const edited = await waitForEdited(doc.id, 2);
             expect(edited.map((e) => e.actor).sort()).toEqual(
@@ -674,10 +668,10 @@ describe('File events: collab edits, client posts, comments', () => {
 
             const first = new Y.Doc();
             first.getMap('m').set('k1', 'v1');
-            collab.handleMessage(conn, syncUpdateMessage(first), true);
+            await collab.handleMessage(conn, syncUpdateMessage(first), async () => true);
             const second = new Y.Doc();
             second.getMap('m').set('k2', 'v2');
-            collab.handleMessage(conn, syncUpdateMessage(second), true);
+            await collab.handleMessage(conn, syncUpdateMessage(second), async () => true);
 
             await waitForEdited(doc.id, 1);
             // Let any stray second write land before asserting the negative

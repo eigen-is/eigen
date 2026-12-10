@@ -36,6 +36,7 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'race-doc',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 // writesPerSnapshot 1: any write makes the next tick/close snapshot due.

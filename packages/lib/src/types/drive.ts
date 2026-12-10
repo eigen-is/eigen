@@ -27,6 +27,10 @@ export const DRIVE_MIME_SHEETS = 'application/eigensheets' as const;
 export const DRIVE_MIME_CHAT = 'application/eigenchat' as const;
 export const DRIVE_MIME_VECTOR = 'application/eigenvector' as const;
 
+// What a Drive URL names the root of its owner and mount by, until the page has looked up the root's id. No API
+// route takes it.
+export const DRIVE_ROOT_ALIAS = 'root';
+
 type DriveTypeDoc = typeof DRIVE_TYPE_DOC;
 type DriveTypeStickies = typeof DRIVE_TYPE_STICKIES;
 type DriveTypeSlides = typeof DRIVE_TYPE_SLIDES;
@@ -168,13 +172,18 @@ export function getEigenDocInfoByType(type: DrivePathType): EigenDocTypeInfo | u
     return isDocumentType(type) ? EIGEN_DOC_TYPE_INFO[type] : undefined;
 }
 
-// Accepts both real mime (`application/eigendoc`) and route-safe url-slug
-// (`application-eigendoc`), since both forms travel through the app.
+// Takes a MIME type or its URL form, such as `application-eigendoc`, since both travel through the app.
 export function getEigenDocInfoByMime(mimeOrSlug: string): EigenDocTypeInfo | undefined {
     for (const info of Object.values(EIGEN_DOC_TYPE_INFO)) {
         if (info.mime === mimeOrSlug || info.urlSlug === mimeOrSlug) return info;
     }
     return undefined;
+}
+
+// The MIME type, or the prefix of one such as `image`, that a URL carries with a dash for its first slash. Lowercased,
+// as a type is stored so and its listing compares bytes.
+export function mimeTypeOfSlug(slug: string): string {
+    return slug.toLowerCase().replace('-', '/');
 }
 
 // The stored name of an Eigen document. Every place that creates one, such as Drive.create or a create hook in the

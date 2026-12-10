@@ -443,14 +443,14 @@ for SHELL_NAME in dash busybox host; do
         fail "$SHELL_NAME: no --in in the --help of:$failed"
     fi
     failed=''
-    for command in setup reset-password; do
+    for command in setup reset-password reset-2fa; do
         launch local "$command" --help
         cli=$command
         if [ "$command" = setup ]; then cli=configure; fi
         case $OUT in "stub run: "*" $cli --help") ;; *) failed="$failed $command" ;; esac
     done
     if [ -z "$failed" ] && [ "$CODE" = 0 ]; then
-        ok "$SHELL_NAME: setup and reset-password --help ask the CLI for its usage"
+        ok "$SHELL_NAME: setup, reset-password and reset-2fa --help ask the CLI for its usage"
     else
         fail "$SHELL_NAME: --help did not reach the CLI for:$failed"
     fi
@@ -474,7 +474,7 @@ for SHELL_NAME in dash busybox host; do
     fi
 
     failed=''
-    for command in status backup restart stop update rollback logs reset-password; do
+    for command in status backup restart stop update rollback logs reset-password reset-2fa; do
         launch bare "$command"
         if [ "$CODE" != 1 ] || ! printf '%s\n' "$ERR" | grep -q '■  Eigen is not set up in' ||
             ! printf '%s\n' "$ERR" | grep -q '└  Run ./eigen setup first.' || [ -n "$CALLS" ]; then

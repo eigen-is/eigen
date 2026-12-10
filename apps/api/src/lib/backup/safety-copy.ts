@@ -20,10 +20,6 @@ import { parseSafetyCopyName } from './paths';
 // The walk stops here so a huge home does not stall the list, and the size is then reported as a floor (`truncated`).
 const MAX_WALKED_FILES = 50_000;
 
-// Deleting an owner's objects: how many DELETEs one bucket gets at once, and how many refusals in a row give it up.
-const OBJECT_DELETES_IN_FLIGHT = 8;
-const MAX_REFUSED_DELETES_IN_A_ROW = 10;
-
 type FolderSize = { bytes: number; truncated: boolean };
 
 // A safety copy never changes after its restore, so it is measured once per process.
@@ -95,27 +91,12 @@ export function collectHomeObjects(homeDir: string): { folders: string[]; bucket
     return { folders, buckets: [...buckets.values()] };
 }
 
-// A failed DELETE is kept and the rest go on, since nothing retries them.
-// A bucket that refuses a run of them is down or revoked, so its remaining keys count as failed.
+// A key a bucket keeps is reported and the rest go on, since nothing retries them. Nothing aborts the delete: a
+// bucket that is down costs one failed request per thousand keys.
 export async function deleteBucketObjects(buckets: BucketObjects[]): Promise<string[]> {
-    const failed: string[] = [];
-    for (const { storage, keys } of buckets) {
-        const pending = [...keys];
-        let refusedInARow = 0;
-        for (let start = 0; start < pending.length; start += OBJECT_DELETES_IN_FLIGHT) {
-            const chunk = pending.slice(start, start + OBJECT_DELETES_IN_FLIGHT);
-            const results = await Promise.all(chunk.map((key) => storage.delete(key)));
-            for (const [i, deleted] of results.entries()) {
-                refusedInARow = deleted ? 0 : refusedInARow + 1;
-                if (!deleted) failed.push(chunk[i]);
-            }
-            if (refusedInARow >= MAX_REFUSED_DELETES_IN_A_ROW) {
-                failed.push(...pending.slice(start + chunk.length));
-                break;
-            }
-        }
-    }
-    return failed;
+    const signal = new AbortController().signal;
+    const kept = await Promise.all(buckets.map(({ storage, keys }) => storage.deleteMany([...keys], signal)));
+    return kept.flat();
 }
 
 // A later copy can land on the same name (stamps are per second) and would list the old folder's size.

@@ -16,7 +16,7 @@ import { contactKeys, invalidateContactList, invalidateContactsChanged } from '.
 
 const CONTACTS = { one: 'The contact', many: 'contacts' };
 
-export function useContacts() {
+export function useContacts(enabled = true) {
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const ownerId = user?.id ?? '';
@@ -29,7 +29,7 @@ export function useContacts() {
             return response.data;
         },
         staleTime: STALE_TIME.FIVE_MINUTES,
-        enabled: !!ownerId && !isGuest,
+        enabled: enabled && !!ownerId && !isGuest,
     });
 }
 

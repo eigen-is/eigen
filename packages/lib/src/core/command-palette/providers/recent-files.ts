@@ -1,6 +1,6 @@
-// The palette's recent files, from the same cached list as Drive's Recent page, read only while the palette is open.
-// The empty box lists the newest few; typed text keeps the first ones whose title matches, ranked above every search
-// hit, so a file opened lately is the Top hit before the search answers. The open document, as the selection, is left out.
+// The palette's recent files, from the same cached list as Drive's Recent page. The empty box lists the newest few;
+// typed text keeps the first ones whose title matches, ranked above every search hit, so a file opened lately is the
+// Top hit before the search answers. The open document, as the selection, is left out.
 
 import type { CommandContext, PaletteResult } from '@workspace/lib/types/command-palette';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
@@ -14,8 +14,8 @@ const RECENT_LIMIT = 5;
 // Leaves Files room for search hits, since a short query matches many recent titles.
 const RECENT_MATCH_LIMIT = 3;
 
-export function useRecentFileResults(ctx: CommandContext, input: string, open: boolean): PaletteResult[] {
-    const { data } = useRecentPaths(open);
+export function useRecentFileResults(ctx: CommandContext, input: string): PaletteResult[] {
+    const { data } = useRecentPaths();
     const { q } = parseQuery(input);
 
     return useMemo(() => {

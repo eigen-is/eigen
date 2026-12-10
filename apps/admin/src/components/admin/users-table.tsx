@@ -22,7 +22,7 @@ import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useSelectableContextMenu } from '@workspace/ui/hooks/use-selectable-context-menu';
 import { cn } from '@workspace/ui/lib/utils';
-import { Building2, Plus, UsersRound } from 'lucide-react';
+import { Building2, Check, Plus, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AddToTeamDialog } from './add-to-team-dialog';
 import { AllowSsoDialog } from './allow-sso-dialog';
@@ -81,7 +81,7 @@ export function AdminUsersToolbar({ searchQuery, onSearchChange, guests, users }
     );
 }
 
-type SortCol = 'name' | 'email' | 'role' | 'teams' | 'disk' | 'lastActive' | 'joined';
+type SortCol = 'name' | 'email' | 'role' | 'twoFactor' | 'teams' | 'disk' | 'lastActive' | 'joined';
 type SortState = { col: SortCol; dir: SortDir };
 
 // Sorting works as in Drive: the active column clicked again flips its direction, and a new column starts at
@@ -90,6 +90,7 @@ const DEFAULT_DIR: Record<SortCol, SortDir> = {
     name: 'asc',
     email: 'asc',
     role: 'asc',
+    twoFactor: 'asc',
     teams: 'asc',
     disk: 'desc',
     lastActive: 'desc',
@@ -97,15 +98,17 @@ const DEFAULT_DIR: Record<SortCol, SortDir> = {
 };
 
 // Whole class names, so Tailwind's JIT sees each one. A hidden cell takes no track, so the tracks at each width line
-// up with the cells visible there, and a wider container only adds columns on the right.
+// up with the cells visible there. The 2FA cell follows Role in the row but appears at 650px, after Email, so from then
+// on its track is the third.
 const gridCols = cn(
     'grid-cols-[minmax(0,1fr)]',
     '@[420px]:grid-cols-[minmax(0,1fr)_120px]',
     '@[550px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)]',
-    '@[650px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px]',
-    '@[750px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)]',
-    '@[850px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px]',
-    '@[950px]:grid-cols-[minmax(0,1.5fr)_120px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px_110px]',
+    '@[650px]:grid-cols-[minmax(0,1.5fr)_120px_60px_minmax(0,1.5fr)]',
+    '@[750px]:grid-cols-[minmax(0,1.5fr)_120px_60px_minmax(0,1.5fr)_110px]',
+    '@[850px]:grid-cols-[minmax(0,1.5fr)_120px_60px_minmax(0,1.5fr)_110px_minmax(0,1fr)]',
+    '@[950px]:grid-cols-[minmax(0,1.5fr)_120px_60px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px]',
+    '@[1050px]:grid-cols-[minmax(0,1.5fr)_120px_60px_minmax(0,1.5fr)_110px_minmax(0,1fr)_110px_110px]',
 );
 
 // Per-column visibility, shared by header and body cells so they collapse together. Name is
@@ -113,13 +116,14 @@ const gridCols = cn(
 const COL_VISIBILITY: Record<Exclude<SortCol, 'name'>, string> = {
     role: 'hidden @[420px]:flex',
     email: 'hidden @[550px]:flex',
-    disk: 'hidden @[650px]:flex',
-    teams: 'hidden @[750px]:flex',
-    lastActive: 'hidden @[850px]:flex',
-    joined: 'hidden @[950px]:flex',
+    twoFactor: 'hidden @[650px]:flex',
+    disk: 'hidden @[750px]:flex',
+    teams: 'hidden @[850px]:flex',
+    lastActive: 'hidden @[950px]:flex',
+    joined: 'hidden @[1050px]:flex',
 };
 
-// A guest has no role, no teams and no storage of its own, so the guests page keeps name, email and last active.
+// A guest has no role, 2FA, teams or storage of its own, so the guests page keeps name, email and last active.
 const guestGridCols = cn(
     'grid-cols-[minmax(0,1fr)]',
     '@[550px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)]',
@@ -128,13 +132,24 @@ const guestGridCols = cn(
 const GUEST_COL_VISIBILITY: typeof COL_VISIBILITY = {
     ...COL_VISIBILITY,
     role: 'hidden',
+    twoFactor: 'hidden',
     disk: 'hidden',
     teams: 'hidden',
+    lastActive: 'hidden @[850px]:flex',
     joined: 'hidden',
 };
 
 // The Teams column's text, which its sort compares too.
 const teamNames = (u: AdminUserRow) => u.teams.map((t) => t.name).join(', ');
+
+// Ascending puts everyone without 2FA together on top, the list to work through before requiring it.
+const TWO_FACTOR_ORDER: Record<AdminUserRow['twoFactor'], number> = { off: 0, sso: 1, on: 2 };
+
+const TWO_FACTOR_SPOKEN: Record<AdminUserRow['twoFactor'], string> = {
+    on: '2FA on',
+    off: '2FA off',
+    sso: '2FA through SSO',
+};
 
 type AdminUsersTableProps = {
     users: readonly AdminUserRow[];
@@ -171,6 +186,8 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                     return a.email.localeCompare(b.email);
                 case 'role':
                     return (a.role ?? '').localeCompare(b.role ?? '');
+                case 'twoFactor':
+                    return TWO_FACTOR_ORDER[a.twoFactor] - TWO_FACTOR_ORDER[b.twoFactor];
                 case 'teams':
                     return teamNames(a).localeCompare(teamNames(b));
                 case 'disk':
@@ -200,10 +217,9 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
 
     if (visible.length === 0) {
         const none = guests ? 'No guest users' : 'No users found';
-        return <EmptyState message={searchQuery ? 'No users match your search.' : none} />;
+        const noMatch = guests ? 'No guests match your search.' : 'No users match your search.';
+        return <EmptyState message={searchQuery ? noMatch : none} />;
     }
-
-    const dir = sort.dir;
 
     return (
         <div className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none">
@@ -211,49 +227,57 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                 <SortHeader
                     label="Name"
                     active={sort.col === 'name'}
-                    dir={dir}
+                    dir={sort.dir}
                     onClick={() => handleSort('name')}
                     className="flex pr-2"
                 />
                 <SortHeader
                     label="Role"
                     active={sort.col === 'role'}
-                    dir={dir}
+                    dir={sort.dir}
                     onClick={() => handleSort('role')}
                     className={cn('pr-2', visibility.role)}
                 />
                 <SortHeader
+                    label="2FA"
+                    tooltip="2FA for password sign-in"
+                    active={sort.col === 'twoFactor'}
+                    dir={sort.dir}
+                    onClick={() => handleSort('twoFactor')}
+                    className={cn('pr-2', visibility.twoFactor)}
+                />
+                <SortHeader
                     label="Email"
                     active={sort.col === 'email'}
-                    dir={dir}
+                    dir={sort.dir}
                     onClick={() => handleSort('email')}
                     className={cn('pr-2', visibility.email)}
                 />
                 <SortHeader
                     label="Disk"
                     active={sort.col === 'disk'}
-                    dir={dir}
+                    dir={sort.dir}
                     onClick={() => handleSort('disk')}
                     className={cn('pr-2', visibility.disk)}
                 />
                 <SortHeader
                     label="Teams"
                     active={sort.col === 'teams'}
-                    dir={dir}
+                    dir={sort.dir}
                     onClick={() => handleSort('teams')}
                     className={cn('pr-2', visibility.teams)}
                 />
                 <SortHeader
                     label="Last active"
                     active={sort.col === 'lastActive'}
-                    dir={dir}
+                    dir={sort.dir}
                     onClick={() => handleSort('lastActive')}
                     className={cn('pr-2', visibility.lastActive)}
                 />
                 <SortHeader
                     label="Joined"
                     active={sort.col === 'joined'}
-                    dir={dir}
+                    dir={sort.dir}
                     onClick={() => handleSort('joined')}
                     className={cn('pr-2', visibility.joined)}
                 />
@@ -307,6 +331,22 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                                 <Badge variant="secondary" className="text-xs">
                                     SSO
                                 </Badge>
+                            )}
+                        </div>
+
+                        {/* The row is one button, read as one name, so the cell says in words what its mark shows. */}
+                        <div className={cn('items-center pr-2', visibility.twoFactor)}>
+                            <span className="sr-only">{TWO_FACTOR_SPOKEN[u.twoFactor]}</span>
+                            {u.twoFactor === 'on' && <Check className="h-4 w-4" aria-hidden="true" />}
+                            {u.twoFactor === 'off' && (
+                                <span className="text-muted-foreground/50" aria-hidden="true">
+                                    —
+                                </span>
+                            )}
+                            {u.twoFactor === 'sso' && (
+                                <span className="text-xs text-muted-foreground" aria-hidden="true">
+                                    SSO
+                                </span>
                             )}
                         </div>
 

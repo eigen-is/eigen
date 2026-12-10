@@ -29,6 +29,8 @@ import {
     eventually,
     firstMountId,
     getTestContext,
+    listenOnPort,
+    stopListening,
 } from '../setup';
 
 // The state route: a document's state as one Yjs update, for a reader who gets no socket. A member's edits arrive over
@@ -52,7 +54,7 @@ beforeAll(async () => {
     aliceId = alice.id;
     mountId = await firstMountId(alice.sessionToken, aliceId);
     root = await driveGet(alice.sessionToken, aliceId, mountId, 'root');
-    port = ctx.app.listen(0).server?.port;
+    port = listenOnPort();
 });
 
 afterEach(() => {
@@ -60,8 +62,8 @@ afterEach(() => {
     sockets.clear();
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 async function putACL(pathId: string, body: object): Promise<void> {

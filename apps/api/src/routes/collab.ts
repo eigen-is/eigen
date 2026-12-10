@@ -1,8 +1,8 @@
 // The collab routes: a document's access info, stored state and comment index over HTTP, and the WebSocket a live
 // reader's editor opens to sync a document. The socket checks its session and that its user is a live reader when it
-// opens and on its keepalive, and write on every message, and it hands the frames to the CollabDocument the Drive keeps
-// open for that document. Any other reader, such as a visitor on a public link, gets the info and the stored state,
-// and no socket. A socket that opens, or a stored state a signed-in reader loads, counts on the user's Recent page.
+// opens and on its keepalive, and write on every edit it sends, and it hands the frames to the CollabDocument the Drive
+// keeps open for that document. Any other reader, such as a visitor on a public link, gets the info and the stored
+// state, and no socket. A socket that opens, or a stored state a signed-in reader loads, counts on Recent.
 
 import { collabStateVersion } from '@workspace/lib/collab/collab-state';
 import {
@@ -279,8 +279,9 @@ export const collabRouter = new Elysia({
 
             try {
                 const { mountId, pathId } = ws.data.params;
-                const canWrite = await access.drive.canWrite(mountId, pathId, access.user);
-                collabDocument.handleMessage(ws.raw, message, canWrite);
+                await collabDocument.handleMessage(ws.raw, message, () =>
+                    access.drive.canWrite(mountId, pathId, access.user),
+                );
             } catch (err) {
                 console.error('Error processing collab message:', err);
             }

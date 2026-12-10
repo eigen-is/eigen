@@ -11,7 +11,7 @@ docker compose up -d
 
 ## Configure Eigen
 
-In the admin settings (or via `PUT /settings/s3config`), use:
+In the admin settings (or via `PUT /settings/server` as `defaults.mount.s3Config`), use:
 
 | Field      | Value                                                         |
 |------------|---------------------------------------------------------------|

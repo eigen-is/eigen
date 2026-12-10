@@ -318,7 +318,7 @@ describe('WebDAV PUT', () => {
         expect((await webdavRequest(ctx.alice.user.email, 'PUT', url, { body: 'kept' })).status).toBe(201);
 
         const home = await getHome(ctx.alice.user.id);
-        const usedMB = (await home.drive.size(mountId)) / (1024 * 1024);
+        const usedMB = home.drive.size(mountId) / (1024 * 1024);
         // Room for 512 KB more, under the 35 MB per-file cap, so only the mount can refuse.
         const restore = await capUserDrive(ctx.alice.user.id, mountId, usedMB + 0.5);
         try {
@@ -341,7 +341,7 @@ describe('WebDAV PUT', () => {
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${folder.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
         });
-        const usedMB = (await home.drive.size(mountId)) / (1024 * 1024);
+        const usedMB = home.drive.size(mountId) / (1024 * 1024);
         const restore = await capUserDrive(ctx.alice.user.id, mountId, usedMB + 0.5);
         try {
             const body = 'x'.repeat(1024 * 1024);
@@ -360,7 +360,7 @@ describe('WebDAV PUT', () => {
         const filler = `/webdav/${ctx.alice.user.id}/${mountId}/put-empty-filler.txt`;
         expect((await webdavRequest(ctx.alice.user.email, 'PUT', filler, { body: 'filler' })).status).toBe(201);
         const home = await getHome(ctx.alice.user.id);
-        const usedMB = (await home.drive.size(mountId)) / (1024 * 1024);
+        const usedMB = home.drive.size(mountId) / (1024 * 1024);
         const restore = await capUserDrive(ctx.alice.user.id, mountId, usedMB / 2);
         try {
             const res = await webdavRequest(ctx.alice.user.email, 'PUT', url, {

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2608 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2629 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (345)
+## Hooks (347)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -427,6 +427,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRejectWaitlistEntry` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-waitlist.ts |
 | `useRemoveTeam` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-teams.ts |
 | `useRemoveTeamMember` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-teams.ts |
+| `useRemoveTwoFactor` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useResendWaitlistInvite` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-waitlist.ts |
 | `useResetUserPassword` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useRestoreBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-backup.ts |
@@ -654,7 +655,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRemoveSsoProvider` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `useSaveServerSettingsPage` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-save-server-settings-page.ts |
 | `useSendTestMail` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-test-mail.ts |
-| `useServerS3Config` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-config.ts |
 | `useServerSettings` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-server-settings.ts |
 | `useServerStatus` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-server-status.ts |
 | `useSsoDnsStep` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
@@ -668,6 +668,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRestartNotice` | `@workspace/lib/sse` | packages/lib/src/core/sse/hooks/use-restart-notice.ts |
 | `useSSE` | `@workspace/lib/sse` | packages/lib/src/core/sse/hooks/use-sse.ts |
 | `useAddTeamMount` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
+| `useCheckTeamMountS3` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
+| `useHardenTeamMountS3` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
 | `useRemoveTeamAvatar` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-avatar.ts |
 | `useSaveTeamSettings` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `useTeamMembers` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-members.ts |
@@ -747,7 +749,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (507)
+## Types (512)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -965,6 +967,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MountConfig` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountInfo` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MountSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `MountSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MountStorageType` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MyTeam` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `MyTeamMember` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -996,6 +999,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `RsvpStatus` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `S3CheckResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3Config` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `S3ConfigView` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `S3HardenResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3LifecycleState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `S3VersioningState` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1005,6 +1009,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SentMailResult` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `ServerSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerSettingsSaved` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `ServerSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerStorageType` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `SetupResult` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `SetupStatus` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1030,11 +1035,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SsoProviderInput` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `TeamQuotaOverrides` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `TeamSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `UpdateCalendarInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `UpdateContactInput` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `UpdateEventInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `UpdateSharedCalendarInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `UserSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `UserSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `UserTheme` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `WaitlistEntry` | `@workspace/lib/types` | packages/lib/src/types/waitlist.ts |
 | `WebdavDeadProp` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -1259,7 +1266,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1385)
+## Utilities & constants (1399)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1443,10 +1450,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getBackgroundStyle` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `cancelAndPatch` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `failedMessage` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `inTurns` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
-| `isBulkChanging` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
+| `patchCached` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `reportFailed` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `addDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `allocateLanes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
@@ -1544,6 +1552,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readChartLook` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `readChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `appendNewMessages` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `builtInEmote` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `commandNeedsSpace` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `COMMANDS_HELP` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
@@ -1553,6 +1562,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getLocalCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `handleChatSSEvent` | `@workspace/lib/chat` | packages/lib/src/core/chat/sse-handlers.ts |
 | `isUnknownCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
+| `MESSAGE_PAGE_SIZE` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `parseCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `peopleInChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `resolveEmoteKey` | `@workspace/lib/chat` | packages/lib/src/core/chat/emotes.ts |
@@ -1597,6 +1607,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `normalizeParentChildRefs` | `@workspace/lib/collab` | packages/lib/src/core/collab/normalize-refs.ts |
 | `restoreYjsDoc` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
 | `writeCardToDoc` | `@workspace/lib/collab` | packages/lib/src/core/collab/yjs-utils.ts |
+| `nameCollator` | `@workspace/lib/collator` | packages/lib/src/core/collator.ts |
 | `parseQuery` | `@workspace/lib/command-palette` | packages/lib/src/core/command-palette/parse-query.ts |
 | `COMMENT_STATUS_FILTERS` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
 | `COMMENT_STATUS_LABELS` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
@@ -1902,16 +1913,18 @@ rather than inlining `queryClient.invalidateQueries`.
 | `fetchPathPermissions` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `folderContentQueryConfig` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `forgetPath` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
-| `getDriveComparator` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-sort.ts |
 | `handleDriveSSEvent` | `@workspace/lib/drive` | packages/lib/src/core/drive/sse-handlers.ts |
 | `isNameTaken` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
 | `isPendingMediaName` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `isRefusedPerson` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `labelFor` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
+| `listsShowing` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
 | `mountMimeContentQueryConfig` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `movesAcrossDrives` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
+| `patchDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
 | `PENDING_PREFIX` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `sendByDrive` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
+| `sortDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-sort.ts |
 | `toastExportSummary` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/use-export-document.ts |
 | `validateDriveSearch` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-search-params.ts |
 | `EIGEN_DOC_ICONS` | `@workspace/lib/eigendoc-icons` | packages/lib/src/core/eigendoc-icons.ts |
@@ -1984,6 +1997,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseChatNotificationThread` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseNotificationPath` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parsePathTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
+| `patchNotifications` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/keys.ts |
 | `resolveNotificationLink` | `@workspace/lib/notification` | packages/lib/src/core/notification/resolve-link.ts |
 | `serverBackupFailedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `serverBackupNotUploadedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
@@ -1993,6 +2007,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `shownPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
+| `checkFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `isRefusedSsoAdd` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `batchLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
@@ -2084,6 +2099,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DRIVE_MIME_SLIDES` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_STICKIES` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_VECTOR` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
+| `DRIVE_ROOT_ALIAS` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_SORT_KEYS` | `@workspace/lib/types` | packages/lib/src/types/drive-view.ts |
 | `DRIVE_TYPE_CHAT` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_TYPE_DOC` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -2138,6 +2154,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `keepsSavedSecret` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `mailAttachmentName` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `mapStorageType` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `mimeTypeOfSlug` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `missingS3Fields` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MOUNT_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `mountStorageIdentity` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
@@ -2146,10 +2163,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseReference` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `peopleNamedIn` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `personLabel` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
+| `readerRefs` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `RECURRENCE_SCOPES` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `referenceKind` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `referenceOf` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `RESTART_REASONS` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
+| `s3ConfigView` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `SEARCH_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SERVER_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `sharedChainHead` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -2160,6 +2179,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `themeOf` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `THEMES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `toFileEventType` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
+| `toS3Draft` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `UNRESOLVED_TEAM_LABEL` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `unresolvedLabel` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `USER_THEMES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -2584,6 +2604,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `numberAtStep` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-number-input.tsx |
 | `numToStr` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-select.tsx |
 | `sealed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
+| `NO_AUTOFILL` | `@workspace/ui/components/required-text-field` | packages/ui/src/components/required-text-field.tsx |
 | `FIND_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `FIND_REPLACE_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `buildDocSearchQuery` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |

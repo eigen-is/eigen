@@ -4,7 +4,7 @@
 
 import { CALENDAR_VIEW_MODES } from '@workspace/lib/types/calendar';
 import { DRIVE_SORT_KEYS } from '@workspace/lib/types/drive-view';
-import type { UserSettings } from '@workspace/lib/types/settings';
+import type { UserSettings, UserSettingsView } from '@workspace/lib/types/settings';
 import { DOCS_TEXT_WIDTHS, USER_THEMES } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
@@ -12,27 +12,32 @@ import { getUserHome } from '../lib/home';
 import { betterAuth } from './auth';
 import { optionalEnum } from './shared-schemas';
 
+// The settings a browser reads, named one by one: the file also holds the mounts, which no browser needs.
+function ownView({ theme, email, driveView, celebrations, docsView, calendarView }: UserSettings): UserSettingsView {
+    return { theme, email, driveView, celebrations, docsView, calendarView };
+}
+
 export const spaceRouter = new Elysia({ name: 'space' })
     .use(betterAuth)
 
     .get(
         '/space/:ownerId/settings',
-        async ({ params, user }): Promise<UserSettings> => {
+        async ({ params, user }): Promise<UserSettingsView> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             const home = await getUserHome(user.id);
-            return home.settings.get();
+            return ownView(home.settings.get());
         },
         { auth: true },
     )
 
     .put(
         '/space/:ownerId/settings',
-        async ({ params, body, user }): Promise<UserSettings> => {
+        async ({ params, body, user }): Promise<UserSettingsView> => {
             requireNonGuest(user);
             requireSelf(params.ownerId, user.id);
             const home = await getUserHome(user.id);
-            return await home.settings.set(body);
+            return ownView(await home.settings.set(body));
         },
         {
             body: t.Object({

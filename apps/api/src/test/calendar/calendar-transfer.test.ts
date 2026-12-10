@@ -77,6 +77,27 @@ describe('calendar import', () => {
         expect(await calendar.listResources(calendarId)).toHaveLength(4);
     });
 
+    test('an import of many series lets a timer fire while it writes, and lands every series', async () => {
+        const { instance: calendar } = await makeCalendar();
+        const calendarId = (await calendar.getCalendars())[0].id;
+        const count = 250;
+        const file = vcal(...Array.from({ length: count }, (_, i) => series(`many-${i}@other`, `Many ${i}`)));
+        let landedWhenFired = -1;
+        setImmediate(() => {
+            landedWhenFired = storedEvents(calendar, calendarId).length;
+        });
+
+        expect(await calendar.importEvents(calendarId, new TextEncoder().encode(file))).toEqual({
+            imported: count,
+            skipped: 0,
+            failed: 0,
+        });
+
+        expect(landedWhenFired).toBeGreaterThan(0);
+        expect(landedWhenFired).toBeLessThan(count);
+        expect(storedEvents(calendar, calendarId)).toHaveLength(count);
+    });
+
     test("another request's event is announced while an import runs, and the import announces once at its end", async () => {
         const { instance: calendar, broadcasts, user } = await makeCalendar();
         const calendarId = (await calendar.getCalendars())[0].id;

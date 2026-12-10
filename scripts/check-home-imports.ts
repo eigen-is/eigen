@@ -58,7 +58,7 @@ for await (const path of new Glob('**/*.ts').scan('apps/api/src/lib')) {
     const content = await Bun.file(`apps/api/src/lib/${path}`).text();
 
     // Each of these hands out another owner's Home.
-    if (!mayNameHome && /\b(getHome|openHome|loadedHome|getTeamHome|getUserHome)\b/.test(content)) {
+    if (!mayNameHome && /\b(getHome|getHomeInTurn|openHome|loadedHome|getTeamHome|getUserHome)\b/.test(content)) {
         namesHome.push(`apps/api/src/lib/${normalized}`);
     }
     if (!SHARED_DRIVE_FILES.has(normalized) && /\bgetSharedDrive\b/.test(content)) {
@@ -96,7 +96,7 @@ function checkOwnerCalls(file: string, content: string): void {
 
 if (namesHome.length > 0) {
     console.error(
-        'ERROR: lib/ outside lib/home/ may not name getHome, openHome, loadedHome, getTeamHome or getUserHome (use home-relay or pass Home as a parameter)\n',
+        'ERROR: lib/ outside lib/home/ may not name getHome, getHomeInTurn, openHome, loadedHome, getTeamHome or getUserHome (use home-relay or pass Home as a parameter)\n',
     );
     for (const file of namesHome) console.error(`  ${file}`);
     console.error('\nSee docs/SCALABILITY.md for the home relay pattern.\n');

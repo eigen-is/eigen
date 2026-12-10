@@ -1,7 +1,6 @@
-// The request-body schemas and schema helpers that more than one route uses, such as an S3 config, a drive import or
-// a document type, and the schema of one domain that another domain's route takes, such as the backup bucket in a save
-// of the server settings. A schema one route uses lives beside that route. They stay in the API, not in the shared lib,
-// so only the backend depends on Elysia's type system.
+// The request schemas and schema helpers that more than one route uses, such as an S3 config and toS3Config, which
+// makes one whole, a drive import, a document type or a number in a URL path. A schema one route uses lives beside
+// that route. They stay in the API, not in the shared lib, so only the backend depends on Elysia's type system.
 
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { S3_NONCURRENT_DAYS_MAX } from '@workspace/lib/constants/s3';
@@ -9,9 +8,11 @@ import type { EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
 import type { DriveImportSource } from '@workspace/lib/types/drive-convert';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { S3Config } from '@workspace/lib/types/mount';
+import { keepsSavedSecret } from '@workspace/lib/types/mount';
 import { MAX_EMAIL_LENGTH, NO_CONTROL_PATTERN } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { t } from 'elysia';
+import { ApiError } from '../lib/core';
 
 // An explicit tuple: t.Union(arr.map(t.Literal)) loses the tuple and breaks Elysia's EigenDocType param narrowing.
 export const eigenDocTypeSchema = t.Union([
@@ -43,6 +44,10 @@ export function optionalEnum<const T extends readonly [string, ...string[]]>(val
 // An id in a body, such as of a path, a mount or an owner. Each names a file, a folder or a row whose name a file system
 // caps at 255 bytes.
 export const idSchema = t.String({ maxLength: 255 });
+
+// An integer in a URL path, such as an index or a time, which the handler converts. A time before 1970 is negative. It
+// stays a string, because Elysia's coercion of a path param throws over a real Bun server (elysiajs/elysia#2045).
+export const integerParam = t.String({ pattern: '^-?\\d+$' });
 
 // The ids a bulk route acts on, in its body: always a list, even of one.
 export const bulkIdsSchema = t.Array(idSchema, { minItems: 1, maxItems: MAX_BULK_IDS });
@@ -87,22 +92,13 @@ export const s3PrefixSchema = t.String({
     error: 'The prefix cannot hold a control character',
 });
 
+// The secret may be blank: a browser never has a saved one, and toS3Config takes it from the saved config.
 export const s3ConfigBody = t.Object({
     endpoint: t.String({ minLength: 1 }),
     bucket: t.String({ minLength: 1 }),
     prefix: t.Optional(s3PrefixSchema),
     accessKeyId: t.String({ minLength: 1 }),
-    secretAccessKey: t.String({ minLength: 1 }),
-    region: t.Optional(t.String()),
-});
-
-// The backup bucket as the owner edits it: a field left out keeps the saved one; a blank secret, see keepsSavedSecret.
-export const s3DestinationBody = t.Object({
-    endpoint: t.Optional(t.String()),
-    bucket: t.Optional(t.String()),
-    prefix: t.Optional(s3PrefixSchema),
-    accessKeyId: t.Optional(t.String()),
-    secretAccessKey: t.Optional(t.String()),
+    secretAccessKey: t.String(),
     region: t.Optional(t.String()),
 });
 
@@ -111,8 +107,11 @@ export const s3HardenBody = t.Object({
     noncurrentDays: t.Integer({ minimum: 1, maximum: S3_NONCURRENT_DAYS_MAX }),
 });
 
-export function toS3Config(body: Static<typeof s3ConfigBody>): S3Config {
-    return {
+// The one way an S3 config from a browser becomes whole. `saved` is the config the body edits: a blank secret takes its
+// secret where keepsSavedSecret allows it. Any other blank is refused, a saved blank included, or Bun's S3Client would
+// sign with the secret in the server's environment.
+export function toS3Config(body: Static<typeof s3ConfigBody>, saved: S3Config | undefined): S3Config {
+    const config = {
         endpoint: body.endpoint,
         bucket: body.bucket,
         prefix: body.prefix ?? '',
@@ -120,6 +119,11 @@ export function toS3Config(body: Static<typeof s3ConfigBody>): S3Config {
         secretAccessKey: body.secretAccessKey,
         region: body.region,
     };
+    if (config.secretAccessKey) return config;
+    if (!saved?.secretAccessKey || !keepsSavedSecret(config, saved)) {
+        throw new ApiError(400, 'Enter the secret access key for this endpoint, bucket, prefix and access key ID');
+    }
+    return { ...config, secretAccessKey: saved.secretAccessKey };
 }
 
 // The system sender, where empty means the org name and noreply@ the mail domain; handlers check the address.

@@ -6,6 +6,7 @@ import type { Email, ParsedMail } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import type { BunFile } from 'bun';
 import DOMPurify from 'isomorphic-dompurify';
+import { timeSync } from '../../utils/timing';
 import { parseMail } from './mail-parser';
 import { buildRecipientSummary } from './mailutils';
 import { cutDraftReferences } from './reference-links';
@@ -13,6 +14,11 @@ import { cutDraftReferences } from './reference-links';
 // The rule for every surface that renders a message: `target` keeps an attachment pill out of the mail view, and a
 // <form> DOMPurify would keep by default can post the reader's input anywhere.
 export const READER_SANITIZE_CONFIG = { FORCE_BODY: true, ADD_ATTR: ['target'], FORBID_TAGS: ['form'] };
+
+// Every surface that renders a message sanitizes here, a stricter one with its own config.
+export function sanitizeMailHtml(html: string, config: typeof READER_SANITIZE_CONFIG = READER_SANITIZE_CONFIG): string {
+    return timeSync('sanitize mail', () => DOMPurify.sanitize(html, config));
+}
 
 // A parse knows the bytes, not the file, so the received time is the store's to add.
 type ParsedEmail = Omit<Email, 'receivedAt'>;
@@ -27,7 +33,12 @@ export async function parseEml(messageId: string, mailbox: string, file: BunFile
 
 // Lets a draft save skip the disk read-back of the bytes it just wrote.
 export function parseEmlBytes(messageId: string, mailbox: string, bytes: Buffer): IndexedEmail {
-    return { ...toEmail(messageId, mailbox, parseMail(bytes), bytes.length), html: null };
+    return indexedEmailOf(messageId, mailbox, parseMail(bytes), bytes.length);
+}
+
+// From bytes parsed already, so a parse is not run twice.
+export function indexedEmailOf(messageId: string, mailbox: string, parsedMail: ParsedMail, size: number): IndexedEmail {
+    return { ...toEmail(messageId, mailbox, parsedMail, size), html: null };
 }
 
 // The one entry that hands out a body, sanitized: every surface that renders a message reads its result. A draft's
@@ -38,11 +49,13 @@ export async function parseEmlForReader(
     file: BunFile,
     isDraft: boolean,
 ): Promise<ParsedEmail> {
-    const parsedMail = parseMail(Buffer.from(await file.arrayBuffer()));
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const parsedMail = parseMail(bytes);
     const draft = isDraft ? cutDraftReferences(parsedMail.html ?? '') : undefined;
     if (draft) parsedMail.html = draft.html;
     if (parsedMail.html) {
-        parsedMail.html = DOMPurify.sanitize(parsedMail.html, READER_SANITIZE_CONFIG).replace(/\s+/g, ' ').trim();
+        const html = parsedMail.html;
+        parsedMail.html = sanitizeMailHtml(html).replace(/\s+/g, ' ').trim();
     }
     return { ...toEmail(messageId, mailbox, parsedMail, file.size), driveReferences: draft?.driveReferences };
 }

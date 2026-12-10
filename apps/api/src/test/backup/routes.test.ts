@@ -711,7 +711,8 @@ describe('Backup routes', () => {
     });
 
     // The owner's home is the owner's alone, as their password is: its archive holds their password hash and mount
-    // keys, and a restore or a safety-copy delete replaces or destroys their data. An admin keeps every other home.
+    // keys, and a restore or a safety-copy delete replaces or destroys their data. An admin keeps every other home,
+    // but for a team's backup and download.
     describe("the owner's home", () => {
         let admin: TestUser;
 
@@ -824,6 +825,26 @@ describe('Backup routes', () => {
             expect((await upload(admin)).status).toBe(403);
             expect((await listArtifacts(target.id)).artifacts.map((artifact) => artifact.name)).not.toContain(name);
             expect((await upload(ctx.alice.user)).status).toBe(200);
+        });
+
+        // A team's settings hold its mounts' S3 secrets, which no route hands an admin, so its archive is the owner's.
+        test("that admin is refused a team's backup and archive download, and still lists and verifies them", async () => {
+            const owner = ctx.alice.user;
+            const organizationId = getServerConfig()?.orgId ?? '';
+            await adminJson('/auth/organization/set-active', { organizationId });
+            const teamOwner = teamOwnerId(await createTeam(ctx, organizationId, `Backup Routes Team ${Date.now()}`));
+            await getHome(teamOwner);
+            const backup = `/admin/backup/home/${teamOwner}`;
+            expect((await authedRequest(admin.sessionToken, backup, { method: 'POST' })).status).toBe(403);
+            const job = await startAndFinishAs(owner, backup);
+            expect(job.state).toBe('done');
+            const artifact = `/admin/backup/artifacts/${job.artifact}`;
+            expect((await authedRequest(admin.sessionToken, artifact)).status).toBe(403);
+            expect((await authedRequest(owner.sessionToken, artifact)).status).toBe(200);
+            expect(
+                (await authedRequest(admin.sessionToken, `/admin/backup/artifacts?ownerId=${teamOwner}`)).status,
+            ).toBe(200);
+            expect((await startAndFinishAs(admin, `${artifact}/verify`)).state).toBe('done');
         });
 
         test('that admin still backs up, lists, verifies, downloads and restores any other home', async () => {

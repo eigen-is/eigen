@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Installs Eigen as a stranger does, with ./eigen in a docker:cli container that has no Bun, and runs the operator
-# commands against it: status, the control socket, the setup link, reset-password, full backups on the running API and
-# restores of them with their refusals and an interrupt, stop, and what status, backup and reset-password say
-# with Eigen stopped, and that another user of the host lists no backups/ and reads no backup's record. The main
-# install is edge,mail,spam as uid 1001 in a folder whose name has capitals and a space; a second one is edge only, as root.
+# commands against it: status, the control socket, the setup link, reset-password, reset-2fa, full backups on the
+# running API and restores of them with their refusals and an interrupt, stop, and what status, backup, reset-password
+# and reset-2fa say with Eigen stopped, and that another user of the host lists no backups/ and reads no backup's
+# record. The main install is edge,mail,spam as uid 1001 in a folder whose name has capitals and a space; a second one
+# is edge only, as root.
 #
 # Usage:  ./docker/test-cli.sh
 # Needs:  docker, curl, git. Builds every image in Docker (a few minutes on a cold cache).
@@ -267,6 +268,23 @@ else
     fail "unknown address: exit $CODE, output: $(printf '%s' "$OUT" | tr '\n' ' ')"
 fi
 
+##############################################################################
+header "./eigen reset-2fa"
+##############################################################################
+eigen reset-2fa "$ADMIN_EMAIL"
+show
+if [ "$CODE" = 0 ] && says "eigen|reset-2fa⟩" && says "2FA was already off for $ADMIN_EMAIL."; then
+    ok "reset-2fa on an account without 2FA says it was already off"
+else
+    fail "reset-2fa exited $CODE, output: $(printf '%s' "$OUT" | tr '\n' ' ')"
+fi
+eigen reset-2fa nobody@eigen.test
+if [ "$CODE" != 0 ] && says '■  No account uses nobody@eigen.test' && says '└  Check the address'; then
+    ok "reset-2fa on an unknown address fails and says what to do (exit $CODE)"
+else
+    fail "reset-2fa unknown address: exit $CODE, output: $(printf '%s' "$OUT" | tr '\n' ' ')"
+fi
+
 eigen status
 if says 'Setup  '; then fail "status still says setup is not finished"; else ok "status drops the setup line once an admin exists"; fi
 
@@ -519,6 +537,18 @@ if [ "$CODE" = 1 ] && says '■  Eigen is not running.'; then
     ok "reset-password fails and says Eigen is not running (exit $CODE)"
 else
     fail "reset-password with Eigen stopped: exit $CODE, output: $(printf '%s' "$OUT" | tr '\n' ' ')"
+fi
+eigen reset-2fa --help
+if [ "$CODE" = 0 ] && says '^Usage: ./eigen reset-2fa <email>'; then
+    ok "reset-2fa --help works with Eigen stopped"
+else
+    fail "reset-2fa --help with Eigen stopped: exit $CODE, output: $(printf '%s' "$OUT" | tr '\n' ' ')"
+fi
+eigen reset-2fa "$ADMIN_EMAIL"
+if [ "$CODE" = 1 ] && says '■  Eigen is not running.'; then
+    ok "reset-2fa fails and says Eigen is not running (exit $CODE)"
+else
+    fail "reset-2fa with Eigen stopped: exit $CODE, output: $(printf '%s' "$OUT" | tr '\n' ' ')"
 fi
 down_project "$PROJECT"
 

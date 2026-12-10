@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { connect } from 'node:net';
 import { constants, inflateRawSync } from 'node:zlib';
+import type { ServerWebSocket } from 'bun';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
-import type { TestContext } from '../setup';
 import { getTestContext } from '../setup';
 
 // Regression net for collab/Yjs audit finding #5 (deep-dive doc removed — see git history): app.ts
@@ -27,6 +27,14 @@ import { getTestContext } from '../setup';
 // passes to Bun.serve (Elysia forwards app.config.websocket verbatim).
 
 const MESSAGE_SYNC = 0;
+
+// The options app.ts hands Bun.serve. Elysia types them with its own socket, which Bun's handlers don't accept.
+async function appWebSocketOptions() {
+    const { perMessageDeflate, maxPayloadLength, backpressureLimit, closeOnBackpressureLimit } =
+        (await getTestContext()).app.config.websocket ?? {};
+    return { perMessageDeflate, maxPayloadLength, backpressureLimit, closeOnBackpressureLimit };
+}
+type AppWebSocketOptions = Awaited<ReturnType<typeof appWebSocketOptions>>;
 
 // The frame y-websocket sends for one update that carries the whole workbook
 // JSON inside state.snapshot.
@@ -56,7 +64,7 @@ type WireResult = { delivered: number | null; closeCode: number | null };
 // c2s: client sends, server acks receipt; s2c: server sends on open, client
 // reports what arrived. Resolves on the socket close either way.
 async function throughWebSocket(
-    wsOptions: Record<string, unknown>,
+    wsOptions: AppWebSocketOptions,
     frame: Uint8Array<ArrayBuffer>,
     direction: 'c2s' | 's2c',
 ): Promise<WireResult> {
@@ -106,12 +114,11 @@ async function throughWebSocket(
 }
 
 describe('Collab WS payload limits (audit finding #5)', () => {
-    let appWsOptions: Record<string, unknown>;
+    let appWsOptions: AppWebSocketOptions;
 
     beforeAll(async () => {
-        const ctx: TestContext = await getTestContext();
         // The seam Elysia hands to Bun.serve — only root-instance config counts.
-        appWsOptions = (ctx.app.config as { websocket?: Record<string, unknown> }).websocket ?? {};
+        appWsOptions = await appWebSocketOptions();
     });
 
     test('a mid-size sheet flush frame (4 MB) is delivered under the app websocket config', async () => {
@@ -138,6 +145,80 @@ describe('Collab WS payload limits (audit finding #5)', () => {
         expect(result.delivered).toBe(frame.byteLength);
         expect(result.closeCode).toBe(1000);
     }, 30_000);
+});
+
+// A client that completes the upgrade and then stops reading, so everything the server sends after that piles up in
+// its send buffer. Resolves with the server's close code.
+async function toStalledClient(
+    wsOptions: AppWebSocketOptions,
+    sendOnOpen: (ws: ServerWebSocket<undefined>) => void,
+): Promise<number> {
+    const closed = Promise.withResolvers<number>();
+    const server = Bun.serve({
+        port: 0,
+        fetch(req, srv) {
+            if (srv.upgrade(req)) return;
+            return new Response(null, { status: 400 });
+        },
+        websocket: {
+            ...wsOptions,
+            open: sendOnOpen,
+            message() {},
+            close(_ws, code) {
+                closed.resolve(code);
+            },
+        },
+    });
+    const socket = connect(Number(server.url.port), '127.0.0.1', () => {
+        socket.write(
+            'GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+                'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+        );
+    });
+    socket.once('data', () => socket.pause());
+    try {
+        return await closed.promise;
+    } finally {
+        socket.destroy();
+        server.stop(true);
+    }
+}
+
+// Random bytes, so a negotiated deflate could not shrink what the buffer holds.
+function incompressible(bytes: number): Uint8Array {
+    return crypto.getRandomValues(new Uint8Array(bytes));
+}
+
+describe('Collab WS backpressure', () => {
+    let appWsOptions: AppWebSocketOptions;
+
+    beforeAll(async () => {
+        appWsOptions = await appWebSocketOptions();
+    });
+
+    // Bun's default drops every frame past the limit and keeps the socket open, so the client silently misses edits.
+    // Closed, it reconnects and the sync handshake heals both sides.
+    test('a socket that stops reading is closed once its send buffer is full, never left open dropping frames', async () => {
+        const chunk = incompressible(1024 * 1024);
+        let dropped = false;
+        const code = await toStalledClient(appWsOptions, (ws) => {
+            for (let i = 0; i < 400 && !dropped; i++) dropped = ws.send(chunk) === 0;
+        });
+        expect(dropped).toBe(true);
+        expect(code).toBe(1006);
+    });
+
+    // A large document's first sync sits in the buffer while the client downloads it; the frames that follow it,
+    // such as a peer's edit, must not close the socket.
+    test("a whole-state sync over Bun's 16 MB default still lets the next frame through", async () => {
+        let next: number | null = null;
+        await toStalledClient(appWsOptions, (ws) => {
+            ws.send(incompressible(24 * 1024 * 1024));
+            next = ws.send(incompressible(1024));
+            ws.terminate();
+        });
+        expect(next).not.toBe(0);
+    });
 });
 
 // The first frame the server sends, read raw off a socket that offers permessage-deflate the way Safari does.
@@ -174,8 +255,7 @@ describe('Collab WS deflate output', () => {
     // deflated whole (a state vector past ~170 clients) would never load there. Bun's shared compressor
     // (`perMessageDeflate: true`) stopped doing this in 1.4.4; this fails on an older Bun.
     test('a deflated frame leaves the deflate stream open', async () => {
-        const ctx: TestContext = await getTestContext();
-        const appWsOptions = (ctx.app.config as { websocket?: Record<string, unknown> }).websocket ?? {};
+        const appWsOptions = await appWebSocketOptions();
         const frame = sheetFlushFrame(2048);
         const server = Bun.serve({
             port: 0,

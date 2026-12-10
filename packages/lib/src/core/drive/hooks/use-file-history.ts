@@ -1,9 +1,8 @@
 // A Drive item's history as the client reads and adds to it. useFileHistory lists the events on an item, or under a
 // folder, for a timeline such as the editors' Activity panel or Drive's details. useRecordHistory posts the few events
-// only the client sees, such as a card moved on a Stickies board. A live event refreshes the lists through
-// invalidateFileHistory.
+// only the client sees, such as a card moved on a Stickies board. A live event refreshes the lists through the
+// owner's driveKeys.history prefix.
 
-import type { QueryClient } from '@tanstack/react-query';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { driveApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -52,8 +51,4 @@ export function useFileHistory(ownerId: string, mountId: string, pathId: string,
         enabled: !!user && !!ownerId && !!mountId && !!pathId,
         staleTime: STALE_TIME.THIRTY_SECONDS,
     });
-}
-
-export function invalidateFileHistory(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.history(ownerId) });
 }

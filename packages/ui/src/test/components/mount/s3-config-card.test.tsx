@@ -3,9 +3,10 @@
 // away. A bucket that is safe already gets "Change retention", and a refused harden still closes the dialog and shows
 // its message. Enter in the days field never submits a form around the card, such as the mount dialog's. Once Save was
 // pressed, each required field left empty says so under itself, a saved secret excepted, and the form focuses the
-// first.
+// first. A saved secret moved elsewhere says why it is asked for again, and the secret field keeps password managers out.
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import type { S3Config } from '@workspace/lib/types/mount';
+import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
+import { s3ConfigView } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -167,12 +168,12 @@ test('a refused harden closes the dialog, shows its message, and the manual step
 });
 
 // The card on a form whose save refuses a config the card marks, as Server settings holds it.
-function RefusingForm({ initial, secretSaved }: { initial: S3Config; secretSaved?: boolean }) {
+function RefusingForm({ initial, saved }: { initial: S3Config; saved?: S3ConfigView }) {
     const [value, setValue] = useState(initial);
     return createElement(FormShell, {
         onSubmit: (): false => false,
         children: [
-            createElement(S3ConfigCard, { key: 'card', value, onChange: setValue, onCheck, secretSaved }),
+            createElement(S3ConfigCard, { key: 'card', value, onChange: setValue, onCheck, saved }),
             createElement('button', { key: 'save', type: 'submit' }, 'Save'),
         ],
     });
@@ -199,9 +200,32 @@ test('a refused save marks each missing field under itself and focuses the first
 
 test('a saved secret may stay empty', async () => {
     ({ unmount } = await renderInDocument(
-        createElement(RefusingForm, { initial: { ...bucket, secretAccessKey: '' }, secretSaved: true }),
+        createElement(RefusingForm, { initial: { ...bucket, secretAccessKey: '' }, saved: s3ConfigView(bucket) }),
     ));
     await click(findButton(document, 'Save'));
     await settle();
     expect(document.querySelector('[aria-invalid="true"]')).toBeNull();
+});
+
+test('a saved secret moved to another prefix says why it is asked for again', async () => {
+    ({ unmount } = await renderInDocument(
+        createElement(RefusingForm, { initial: { ...bucket, secretAccessKey: '' }, saved: s3ConfigView(bucket) }),
+    ));
+    expect(field('Secret access key').getAttribute('aria-describedby')).toBeNull();
+    await type('Prefix', 'moved');
+    expect(message('Secret access key')?.textContent).toBe(
+        'Enter it again: the saved one works only with the saved endpoint, bucket, prefix and access key ID.',
+    );
+    await type('Secret access key', 'typed');
+    expect(field('Secret access key').getAttribute('aria-describedby')).toBeNull();
+});
+
+// An empty field with a saved secret behind it would invite a password manager to fill in the Eigen sign-in password.
+test('password managers stay out of the secret field', async () => {
+    ({ unmount } = await renderInDocument(createElement(RefusingForm, { initial: bucket })));
+    const secret = field('Secret access key');
+    expect(secret.getAttribute('autocomplete')).toBe('new-password');
+    expect(secret.getAttribute('data-1p-ignore')).toBe('true');
+    expect(secret.getAttribute('data-lpignore')).toBe('true');
+    expect(secret.getAttribute('data-bwignore')).toBe('true');
 });

@@ -2,7 +2,7 @@
 // picked. Forms such as the setup wizard use it.
 
 import { STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
-import type { S3Config } from '@workspace/lib/types/mount';
+import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult, ServerStorageType } from '@workspace/lib/types/settings';
 import { isServerStorageType, mapStorageType, SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
@@ -18,6 +18,7 @@ type StorageTypePickerProps = {
     checkS3: (config: S3Config) => Promise<S3CheckResult>;
     hardenS3: (config: S3Config, noncurrentDays: number) => Promise<S3HardenResult>;
     onS3Verified?: (verified: boolean) => void;
+    savedS3?: S3ConfigView;
 };
 
 export function StorageTypePicker({
@@ -28,6 +29,7 @@ export function StorageTypePicker({
     checkS3,
     hardenS3,
     onS3Verified,
+    savedS3,
 }: StorageTypePickerProps) {
     const [s3CheckResult, setS3CheckResult] = useState<S3CheckResult | null>(null);
 
@@ -71,6 +73,7 @@ export function StorageTypePicker({
                     onCheck={checkS3}
                     onHarden={hardenS3}
                     onCheckResult={setS3CheckResult}
+                    saved={savedS3}
                 />
             )}
         </div>

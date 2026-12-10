@@ -8,6 +8,7 @@ import { asc, desc, gt } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import * as Y from 'yjs';
+import { timeSync } from '../../utils/timing';
 import { ApiError, isOutOfMemory } from '../core/errors';
 import type { ManagedDatabase } from '../core/managed-database';
 import { decompressBlob } from './blob-codec';
@@ -26,14 +27,8 @@ function copyBlob(stored: Uint8Array): ArrayBuffer {
     return new Uint8Array(stored).buffer;
 }
 
-// Reads the newest snapshot and every update after it, or every update when there is no snapshot. The
-// transaction only selects and copies buffers. The decompression and Y.applyUpdate run later in
-// materializeYjsState, outside the write path and maybe on another thread.
-//
-// DbProvider.createSnapshot inserts the snapshot and deletes every update it covers in one transaction.
-// So the updates after the newest snapshot are all the updates there are. When the snapshot turns out
-// to be corrupt, replaying the captured updates therefore replays every update. The corrupt-snapshot
-// test pins it.
+// The transaction only selects and copies buffers, so the decompression and Y.applyUpdate can run later,
+// outside the write path and maybe on another thread.
 function readPayload(db: DocDb): YjsStatePayload {
     return db.transaction((tx) => {
         const snapshot = tx.select().from(schema.docSnapshots).orderBy(desc(schema.docSnapshots.id)).limit(1).get();
@@ -84,68 +79,64 @@ export function readYjsStateVersion(managedDb: ManagedDatabase<typeof schema>): 
     });
 }
 
-// Decompresses and applies a captured payload into `doc`. Returns counters used
-// by DbProvider's snapshot threshold (count + bytes) and the number of corrupt
-// blobs skipped. Skipping keeps a live doc best-effort openable; whether a skip
-// is tolerable is the caller's decision.
-export function materializeYjsState(
-    payload: YjsStatePayload,
-    doc?: Y.Doc,
-    label?: string,
-): { doc: Y.Doc; updatesApplied: number; bytesApplied: number; blobsSkipped: number } {
-    if (!doc) doc = new Y.Doc();
-    let bytesApplied = 0;
-    let blobsSkipped = 0;
+type Materialized = {
+    doc: Y.Doc;
+    snapshotRawBytes: number;
+    updatesApplied: number;
+    bytesApplied: number;
+    blobsSkipped: number;
+};
 
-    if (payload.snapshot) {
-        try {
-            Y.applyUpdate(doc, decompressBlob(new Uint8Array(payload.snapshot.data)));
-        } catch (error) {
-            if (isOutOfMemory(error)) throw error;
-            blobsSkipped++;
-            console.error(`[yjs-loader] Skipping corrupted snapshot${label ? ` for ${label}` : ''}`);
+// A corrupt blob is skipped and counted, so a live document still opens; whether a skip is tolerable is the
+// caller's decision.
+export function materializeYjsState(payload: YjsStatePayload, doc: Y.Doc = new Y.Doc(), label?: string): Materialized {
+    return timeSync(`materializeYjsState ${label ?? ''}`, () => {
+        let snapshotRawBytes = 0;
+        let bytesApplied = 0;
+        let blobsSkipped = 0;
+
+        if (payload.snapshot) {
+            try {
+                const data = decompressBlob(new Uint8Array(payload.snapshot.data));
+                Y.applyUpdate(doc, data);
+                snapshotRawBytes = data.byteLength;
+            } catch (error) {
+                if (isOutOfMemory(error)) throw error;
+                blobsSkipped++;
+                console.error(`[yjs-loader] Skipping corrupted snapshot${label ? ` for ${label}` : ''}`);
+            }
         }
-    }
 
-    for (const update of payload.updates) {
-        try {
-            const data = decompressBlob(new Uint8Array(update.data));
-            Y.applyUpdate(doc, data);
-            bytesApplied += data.byteLength;
-        } catch (error) {
-            if (isOutOfMemory(error)) throw error;
-            blobsSkipped++;
-            console.error(`[yjs-loader] Skipping corrupted update ${update.id}${label ? ` for ${label}` : ''}`);
+        for (const update of payload.updates) {
+            try {
+                const data = decompressBlob(new Uint8Array(update.data));
+                Y.applyUpdate(doc, data);
+                bytesApplied += data.byteLength;
+            } catch (error) {
+                if (isOutOfMemory(error)) throw error;
+                blobsSkipped++;
+                console.error(`[yjs-loader] Skipping corrupted update ${update.id}${label ? ` for ${label}` : ''}`);
+            }
         }
-    }
 
-    return { doc, updatesApplied: payload.updates.length, bytesApplied, blobsSkipped };
+        return { doc, snapshotRawBytes, updatesApplied: payload.updates.length, bytesApplied, blobsSkipped };
+    });
 }
 
-export function loadYjsState(
-    managedDb: ManagedDatabase<typeof schema>,
-    doc?: Y.Doc,
-    label?: string,
-): { doc: Y.Doc; updatesApplied: number; bytesApplied: number } {
+export function loadYjsState(managedDb: ManagedDatabase<typeof schema>, doc?: Y.Doc, label?: string): Materialized {
     return materializeYjsState(readYjsStatePayload(managedDb), doc, label);
 }
 
-// Reads a data.db that nobody serves, such as a saved version or a document's data.db in a backup
-// archive, and returns its Yjs state as one update. It opens the SQLite file directly, so the open runs
-// no migrations on a copy that must not change. Unlike a live load, a corrupt blob here throws. Skipping
-// it would let a restore succeed into a half-empty document.
-//
-// Nothing writes to the handle, but it opens read-write by default. bun:sqlite sometimes fails to open
-// a freshly copied data.db read-only (SQLITE_CANTOPEN), and a version restore hands it just that.
-// `readonly` is for the backup verify, which must not touch the databases at all. An open alone can
-// leave a journal beside a file whose bytes the verify just hashed.
+// Reads a data.db nobody serves, such as a saved version, opened directly so no migration runs on a copy that must
+// not change. A corrupt blob throws here, so a restore can't succeed into a half-empty document.
 export function readYjsStateFromFile(localPath: string, options?: { label?: string; readonly?: boolean }): Uint8Array {
-    // `{ readonly: false }` is not the same as no options: bun:sqlite then builds flags with neither
-    // READONLY nor READWRITE and refuses the open.
+    // Read-write unless the backup verify asks, so no journal appears: bun:sqlite can refuse a fresh copy read-only
+    // (SQLITE_CANTOPEN), and `{ readonly: false }` builds flags it refuses too.
     const rawDb = options?.readonly ? new BunDatabase(localPath, { readonly: true }) : new BunDatabase(localPath);
     try {
         const doc = new Y.Doc();
-        const { blobsSkipped } = materializeYjsState(readPayload(drizzle(rawDb, { schema })), doc, options?.label);
+        const payload = readPayload(drizzle(rawDb, { schema }));
+        const { blobsSkipped } = materializeYjsState(payload, doc, options?.label ?? localPath);
         if (blobsSkipped > 0) {
             throw new ApiError(422, `Snapshot is corrupted (${blobsSkipped} unreadable Yjs blobs); restore aborted`);
         }

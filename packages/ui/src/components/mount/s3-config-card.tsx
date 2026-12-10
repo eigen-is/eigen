@@ -1,10 +1,11 @@
 // The S3 configuration fields, a button that tests the connection, and after a good test the bucket safety panel and
 // its retention dialog. Once its form's Save was pressed, a field the config needs that is empty says so under
-// itself. Forms such as the storage and backup settings and the mount dialog use it.
+// itself. A saved secret is never shown: its field stays empty to keep it, and says when the edits ask for it again.
+// Forms such as the storage and backup settings and the mount dialog use it.
 
 import { S3_NONCURRENT_DAYS_DEFAULT } from '@workspace/lib/constants/s3';
-import type { S3Config } from '@workspace/lib/types/mount';
-import { missingS3Fields } from '@workspace/lib/types/mount';
+import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
+import { keepsSavedSecret, missingS3Fields } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { cn } from '@workspace/ui/lib/utils';
 import { AlertTriangle, CheckCircle2, Wifi } from 'lucide-react';
@@ -12,9 +13,10 @@ import { useId, useState } from 'react';
 import { Alert, AlertDescription } from '../alert';
 import { EigenLoader } from '../braket/eigen-loader';
 import { Button } from '../button';
-import { Field, FieldError, FieldLabel } from '../field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '../field';
 import { useFormSubmitted } from '../form-shell';
 import { Input } from '../input';
+import { NO_AUTOFILL } from '../required-text-field';
 import { BucketSafetyPanel, RetentionDialog } from './bucket-safety';
 
 const S3_FIELDS: { key: keyof S3Config; label: string; placeholder: string; whenMissing?: string }[] = [
@@ -31,6 +33,9 @@ const S3_FIELDS: { key: keyof S3Config; label: string; placeholder: string; when
     },
 ];
 
+// Password managers stay out, or they would offer the Eigen sign-in password in an empty saved-secret field.
+const SECRET_INPUT = { ...NO_AUTOFILL, type: 'password', autoComplete: 'new-password' };
+
 type S3ConfigCardProps = {
     value: S3Config;
     onChange: (config: S3Config) => void;
@@ -39,18 +44,11 @@ type S3ConfigCardProps = {
     onHarden?: (config: S3Config, noncurrentDays: number) => Promise<S3HardenResult>;
     isEdit?: boolean;
     onCheckResult?: (result: S3CheckResult | null) => void;
-    secretSaved?: boolean;
+    // The config as saved, whose secret a blank field keeps while the bucket stays where it was.
+    saved?: S3ConfigView;
 };
 
-export function S3ConfigCard({
-    value,
-    onChange,
-    onCheck,
-    onHarden,
-    isEdit,
-    onCheckResult,
-    secretSaved,
-}: S3ConfigCardProps) {
+export function S3ConfigCard({ value, onChange, onCheck, onHarden, isEdit, onCheckResult, saved }: S3ConfigCardProps) {
     const [result, setResult] = useState<S3CheckResult | null>(null);
     const [harden, setHarden] = useState<S3HardenResult | null>(null);
     const [checking, setChecking] = useState(false);
@@ -59,8 +57,10 @@ export function S3ConfigCard({
     const fieldId = useId();
     const submitted = useFormSubmitted();
 
-    const missing = missingS3Fields(value, secretSaved);
+    const missing = missingS3Fields(value, saved);
     const valid = missing.length === 0;
+    const secretKept = !!saved?.secretSaved && keepsSavedSecret(value, saved);
+    const secretMoved = !!saved?.secretSaved && !secretKept && !value.secretAccessKey;
 
     const updateField = (field: keyof S3Config, fieldValue: string) => {
         onChange({ ...value, [field]: fieldValue });
@@ -113,22 +113,30 @@ export function S3ConfigCard({
             <div className="grid grid-cols-2 gap-3">
                 {S3_FIELDS.map(({ key, label, placeholder, whenMissing }) => {
                     const refused = submitted && missing.includes(key);
+                    const secret = key === 'secretAccessKey';
+                    const moved = secret && secretMoved;
                     return (
                         <Field key={key}>
                             <FieldLabel htmlFor={`${fieldId}-${key}`}>{label}</FieldLabel>
                             <Input
                                 id={`${fieldId}-${key}`}
                                 aria-invalid={refused || undefined}
-                                aria-describedby={refused ? `${fieldId}-${key}-error` : undefined}
-                                type={key === 'secretAccessKey' ? 'password' : undefined}
+                                aria-describedby={
+                                    [moved && `${fieldId}-${key}-moved`, refused && `${fieldId}-${key}-error`]
+                                        .filter(Boolean)
+                                        .join(' ') || undefined
+                                }
+                                {...(secret ? SECRET_INPUT : {})}
                                 value={value[key] ?? ''}
                                 onChange={(e) => updateField(key, e.target.value)}
-                                placeholder={
-                                    key === 'secretAccessKey' && secretSaved
-                                        ? 'Saved. Leave empty to keep it'
-                                        : placeholder
-                                }
+                                placeholder={secret && secretKept ? 'Saved. Leave empty to keep it' : placeholder}
                             />
+                            {moved && (
+                                <FieldDescription id={`${fieldId}-${key}-moved`}>
+                                    Enter it again: the saved one works only with the saved endpoint, bucket, prefix and
+                                    access key ID.
+                                </FieldDescription>
+                            )}
                             {refused && <FieldError id={`${fieldId}-${key}-error`}>{whenMissing}</FieldError>}
                         </Field>
                     );

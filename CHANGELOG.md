@@ -4,6 +4,46 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+### Added
+
+- **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for someone who lost their authenticator and codes, never the owner or yourself, and emails them. A locked-out owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
+
+### Changed
+
+- **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
+- **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner
+- **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files
+- **Deleting on S3 storage** — deleting a big folder for good removes its files a thousand at a time, instead of one request per file
+- **Team drives in large organizations** — a change in a team drive no longer reads the whole team. Uploading 1,000 files to a team of 10,000 people no longer takes over a minute
+- **Large documents** — typing in a very large document in Docs, Sheets, Slides, Stickies or Vector no longer stalls now and then, and an open tab no longer makes the server go through the whole document every 5 seconds
+- **Large calendars** — the month view of all calendars, and a calendar app syncing a month, answer faster. Importing a calendar file of thousands of events no longer holds up the server for everyone else
+- **Sorting in Drive and Contacts** — the numbers in a name sort by value, so "File 2" comes before "File 10", as in Google Drive
+- **Search in Contacts** — typing in the search of a large address book no longer lags, and a search ignores accents, so "emile" finds "Émile"
+- **First use after the update** — each account's Drive, mail and calendar build new indexes once, in about a second, up to about 10 seconds from a cold disk for a mailbox of 100,000 messages. That mailbox's data grows about 9%
+- **Server log** — a line starting `[loop] lag=` names the request or document that held up the server for more than 50 ms
+- **Changes in Drive** — rename, move, trash, restore and delete forever update the list you are looking at before the server answers. A moved or restored item shows in its new place a moment later, and a new folder as soon as the server answers
+- **Opening Drive** — a link to a folder starts loading its files at once, without first waiting for your own drive
+- **Trash in Drive** — the sidebar no longer shows how many items the Trash holds, so opening Drive no longer downloads the whole trash
+- **Emptying the trash on S3 storage** — Empty trash and Delete forever remove files a thousand at a time. Emptying 2,500 files takes 3 storage requests, not 2,500
+- **New chat messages** — a new message loads only that message, not every page of the chat you scrolled through
+- **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
+- **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
+
+### Fixed
+
+- **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
+- **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
+- **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
+- **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
+- **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
+- **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
+
+### Security
+
+- **Team mounts** — team members can no longer read a team mount's S3 secret in the team's settings, which the fix in 0.3.3 missed. Only the owner backs up or downloads a team, whose backup holds that secret
+- **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it while the bucket and prefix stay the same. A new team mount asks for its secret
+
 ## [0.5.1] - 2026-12-09
 
 Mail gets a spam filter when you host your own mail: it files spam in Spam, learns from **Not spam** and **Report spam**, and empties Spam after 30 days. Members can sign in with your organization's login system, such as authentik or Keycloak, through single sign-on that the owner sets up in Admin. Selecting thousands of messages, contacts or files and archiving, moving or deleting them works in one go. This release fixes several security issues, so update soon. The update downloads about 0.4 GB more for the spam filter, also when you don't host mail.

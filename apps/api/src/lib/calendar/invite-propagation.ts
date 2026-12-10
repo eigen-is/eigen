@@ -18,7 +18,7 @@ import { computeOccurrenceTimes } from '../ical/wall-clock';
 import type { OutboundICalEvent } from '../mailer/mailer';
 import { sendMail } from '../mailer/mailer';
 import type { User } from '../user';
-import { calendarPersonOf, referenceOfUser, resolveReference } from '../user/references';
+import { calendarPersonOf, referenceOfUser, resolveReferences } from '../user/references';
 import { composeCancelEmail, composeInviteEmail, composeInviteRequest, composeRsvpReply } from './imip';
 import type { InvitationRequest } from './types';
 
@@ -34,18 +34,24 @@ export async function propagateInvitation(
     series?: CalendarEvent,
     exceptions: readonly CalendarEvent[] = [],
 ): Promise<void> {
-    const named = await withTodaysAddress(organizer);
     const newEmails = new Set(newAttendees.map((a) => a.email.toLowerCase()));
     const selves = [user, organizerHome.user].map(calendarPersonOf);
     const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
+    const invited = newAttendees.filter(notSelf);
+    const accounts = await resolveReferences(referencesOf(organizer, invited));
+    const named = withTodaysAddress(organizer, accounts);
+    const guestLists = exceptions.map((e) => ({
+        exception: e,
+        guests: new Set(e.data?.attendees?.map((a) => a.email.toLowerCase())),
+    }));
     let request: OutboundICalEvent | undefined;
 
-    for (const attendee of newAttendees.filter(notSelf)) {
+    for (const attendee of invited) {
         // A line whose stamp changed reaches someone new, who gets the event as a new invitation.
         const address = attendee.email.toLowerCase();
         const updated = oldAttendees.some((a) => a.ref === attendee.ref && a.email.toLowerCase() === address);
         try {
-            const reach = await reachOf(attendee);
+            const reach = reachOf(attendee, accounts);
             if (reach?.by === 'mail') {
                 request ??= composeInviteRequest(event, named, series, exceptions);
                 const mail = composeInviteEmail(event, named, [attendee], request, updated);
@@ -53,7 +59,7 @@ export async function propagateInvitation(
             } else if (reach) {
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:request',
-                    ...invitationRequest(named, referenceOfUser(user), attendee.email, event, series, exceptions),
+                    ...invitationRequest(named, referenceOfUser(user), address, event, series, guestLists),
                 });
                 if (!updated && getServerSettings().notifications.email.userOnCalendarInvite) {
                     // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
@@ -67,7 +73,7 @@ export async function propagateInvitation(
     }
 
     const removed = oldAttendees.filter((a) => notSelf(a) && !newEmails.has(a.email.toLowerCase()));
-    await propagateCancellation(organizerHome, named, event, removed, series);
+    await propagateCancellation(organizerHome, organizer, event, removed, series);
 }
 
 // `attendees` is who held the event, because a cancelled occurrence is an EXDATE with no guest list of its own. A
@@ -79,11 +85,13 @@ export async function propagateCancellation(
     attendees: readonly Attendee[],
     series?: CalendarEvent,
 ): Promise<void> {
+    if (attendees.length === 0) return;
     const occurrence = occurrenceRevision(event, series);
-    const named = await withTodaysAddress(organizer);
+    const accounts = await resolveReferences(referencesOf(organizer, attendees));
+    const named = withTodaysAddress(organizer, accounts);
     for (const attendee of attendees) {
         try {
-            const reach = await reachOf(attendee);
+            const reach = reachOf(attendee, accounts);
             if (reach?.by === 'mail') {
                 if (!named.email) {
                     console.warn(`Skipped the iMIP cancel to ${attendee.email}: the organizer has no address`);
@@ -144,18 +152,26 @@ export function organizerOf(organizerHome: Home, user: User | undefined, stored?
         : { userId, email: '' };
 }
 
+// The organizer's and the guests' stamps, for one read of the accounts behind them.
+function referencesOf(organizer: Organizer, attendees: readonly Attendee[]): Reference[] {
+    return [organizer.ref, ...attendees.map((a) => a.ref)].filter((ref) => ref !== undefined);
+}
+
 // A member's address can change, so a message names the address the organizer's stamp holds today. An organizer whose
 // account is gone keeps the address the file stores.
-async function withTodaysAddress<Named extends Organizer>(organizer: Named): Promise<Named> {
-    const [member] = organizer.ref ? await resolveReference(organizer.ref) : [];
+function withTodaysAddress<Named extends Organizer>(organizer: Named, accounts: ReadonlyMap<Reference, User[]>): Named {
+    const [member] = organizer.ref ? (accounts.get(organizer.ref) ?? []) : [];
     return member ? { ...organizer, email: member.email } : organizer;
 }
 
 // A stamp whose account is gone reaches nobody, as its address may be someone else's now, and so does an unstamped line
 // whose mailbox this server hosts: a person here gets a copy in their calendar, never a mail.
-async function reachOf(attendee: Attendee): Promise<{ by: 'home'; member: User } | { by: 'mail' } | null> {
+function reachOf(
+    attendee: Attendee,
+    accounts: ReadonlyMap<Reference, User[]>,
+): { by: 'home'; member: User } | { by: 'mail' } | null {
     if (!attendee.ref) return isHostedAddress(attendee.email) ? null : { by: 'mail' };
-    const [member] = await resolveReference(attendee.ref);
+    const [member] = accounts.get(attendee.ref) ?? [];
     return member ? { by: 'home', member } : null;
 }
 
@@ -164,10 +180,10 @@ async function reachOf(attendee: Attendee): Promise<{ by: 'home'; member: User }
 function invitationRequest(
     organizer: HomeOrganizer,
     createByUserId: Reference,
-    email: string,
+    address: string,
     event: CalendarEvent,
     series: CalendarEvent | undefined,
-    exceptions: readonly CalendarEvent[],
+    guestLists: readonly { exception: CalendarEvent; guests: ReadonlySet<string> }[],
 ): InvitationRequest {
     const link = {
         organizerEmail: organizer.email.toLowerCase(),
@@ -184,10 +200,12 @@ function invitationRequest(
                 : null;
         return { link, events: [requestedEvent(event, key, organizer, recurrenceId)] };
     }
-    const address = email.toLowerCase();
-    const isOn = (e: CalendarEvent) => !!e.data?.attendees?.some((a) => a.email.toLowerCase() === address);
-    const requested = exceptions.map((e) =>
-        requestedEvent(isOn(e) ? e : { ...e, status: 'cancelled' }, e.recurrenceDate, organizer),
+    const requested = guestLists.map(({ exception, guests }) =>
+        requestedEvent(
+            guests.has(address) ? exception : { ...exception, status: 'cancelled' },
+            exception.recurrenceDate,
+            organizer,
+        ),
     );
     return { link, events: [requestedEvent(event, null, organizer), ...requested] };
 }

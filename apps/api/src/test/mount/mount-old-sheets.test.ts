@@ -115,11 +115,13 @@ describe('the sheets from before 0.5.0', () => {
                 const second = await openMount(baseDir, config(), storage);
                 await second.mount.backgroundDone();
 
-                expect(schemaVersionAt(metadataPath(baseDir, config()))).toBe(13);
+                expect(schemaVersionAt(metadataPath(baseDir, config()))).toBe(14);
                 expect((await pathIds(second.mount)).sort()).toEqual([...seeded.kept].sort());
                 for (const key of seeded.goneKeys) expect(await second.mount.storage.exists(key)).toBe(false);
                 for (const key of seeded.keptKeys) expect(await second.mount.storage.exists(key)).toBe(true);
                 expect(readRows(metadataPath(baseDir, config()), 'SELECT pathId FROM old_sheets')).toEqual([]);
+                // The drive's total counts only the files that are left, the kept document and the readme.
+                expect(second.mount.totalSize).toBe(10);
                 // Each deleted sheet is named once, with its home.
                 const lines = logged.mock.calls.map((call) => String(call[0]));
                 for (const sheet of ['Budget', 'Old budget', 'Forecast']) {
@@ -209,9 +211,9 @@ describe('the sheets from before 0.5.0', () => {
         await first.close();
         ageMountToV9(metadataPath(baseDir, config));
         const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
-        const deletes = spyOn(storage, 'delete').mockImplementation(async () => {
+        const deletes = spyOn(storage, 'deleteMany').mockImplementation(async (keys) => {
             await answered;
-            return false;
+            return [...keys];
         });
         const warned = spyOn(console, 'warn').mockImplementation(() => {});
         const logged = spyOn(console, 'log').mockImplementation(() => {});
@@ -222,11 +224,11 @@ describe('the sheets from before 0.5.0', () => {
             const second = await opening;
 
             expect((await pathIds(second.mount)).sort()).toEqual([...seeded.kept].sort());
-            expect(deletes.mock.calls.length).toBeLessThan(seeded.goneKeys.length);
+            expect(await settlesWithin([second.mount.backgroundDone()], 50)).toBe(false);
 
             answer();
             await second.mount.backgroundDone();
-            expect(deletes.mock.calls.map((call) => call[0]).sort()).toEqual([...seeded.goneKeys].sort());
+            expect(deletes.mock.calls.flatMap(([keys]) => keys).sort()).toEqual([...seeded.goneKeys].sort());
             await second.close();
         } finally {
             answer();

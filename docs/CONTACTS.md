@@ -14,7 +14,7 @@ The `vcard` column of a `contacts` row holds the card exactly as it was stored. 
 
 Some facts no card carries, so they live only in the database: label ids and colors, the server-owned `eigenId` self-link, the one-row `book` (the `ctag`, the `syncGen` and the `ownerSeeded` latch) and the delete tombstones. The schema is `schema.ts`.
 
-The database runs `synchronous: 'FULL'` ([DATABASE.md](DATABASE.md#a-database-that-holds-the-truth-runs-synchronous-full)), because the cards themselves live in these rows. An acknowledged PUT must survive a power loss, and a book writes little enough that it costs nothing.
+The database runs `synchronous: 'FULL'` ([DATABASE.md](DATABASE.md#every-database-names-its-durability-class)), because the cards themselves live in these rows. An acknowledged PUT must survive a power loss, and a book writes little enough that it costs nothing.
 
 A book is personal. `resolveContacts` (`get-contacts.ts`) requires the caller to be the owner, so no team holds a book and none is shared. There are no file watchers either: unlike mail, nothing outside the API writes the book ([MAIL.md](MAIL.md)).
 
@@ -87,6 +87,8 @@ A REST save is a full replacement, but `mergeVCard` (`vcard/serialize.ts`) diffs
 ## A card gives only a name, and only to an outside address
 
 A card is not a person: Eigen stores a person as a reference ([ARCHITECTURE.md](ARCHITECTURE.md), the row References). A card meets a person in one place, `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`). There, a stored outside address takes the name on the user's card for it (`findContactByEmail`). The address it matches is the one the server's lookup answers. The card gives no photo, and a member, a team or a former member always shows the lookup's name and photo. An own-domain address takes no card's name, because old data may hold an address that someone else holds now.
+
+So only an address loads the book. `usePerson` and `usePeople` turn `useContacts` on only when a reference is an address, so a page of members' and teams' avatars sends no `GET /contacts` and no contact event refetches it. Every app mounts the command palette closed, and its results run only inside the open dialog, so the book loads when the palette opens, not on every app's boot. Accepted: the chat toast names people from the caches as they stand (`handleNotificationSSEvent`), so on a page that showed no address yet it names an address by the lookup, not by the card. Loading the book for every toast would cost the whole book per message; reopen if users miss the card's name there.
 
 A team member in the Contacts app is no card either. The team's list and detail draw who the member is today through `usePerson`, so nothing edits, labels or deletes them.
 

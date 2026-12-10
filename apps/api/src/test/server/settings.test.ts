@@ -9,8 +9,10 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type {
     HomeSizeResponse,
     MountSettings,
+    MountSettingsView,
     S3HardenResult,
     ServerSettings,
+    ServerSettingsView,
     TeamSettings,
     UserSettings,
 } from '@workspace/lib/types/settings';
@@ -22,9 +24,8 @@ import { ensureAuthSchemaColumns } from '../../lib/auth/auth-schema-columns';
 import { getServerDataPath, getUserHomePath, SERVER_DATABASES } from '../../lib/config/paths';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
-import { atHome } from '../../lib/home/get-home';
+import { atHome, getTeamHome } from '../../lib/home/get-home';
 import { sizeUserHome } from '../../lib/home/home-jobs';
-import type { TeamHome } from '../../lib/home/team-home';
 import * as s3Storage from '../../lib/storage/s3-storage';
 import type { TestContext } from '../setup';
 import {
@@ -42,7 +43,7 @@ import {
 } from '../setup';
 
 // A new mount answers with its id. A list or an update answers with the settings alone.
-type AddedMount = Awaited<ReturnType<TeamHome['addMount']>>;
+type AddedMount = { id: string } & MountSettingsView;
 
 describe('Server Settings', () => {
     let ctx: TestContext;
@@ -53,7 +54,7 @@ describe('Server Settings', () => {
 
     test('admin can read server settings', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
-        const data = await assertJson<ServerSettings>(res);
+        const data = await assertJson<ServerSettingsView>(res);
         expect(data.quotas).toBeDefined();
         expect(data.quotas.homeDataMaxMB).toBeGreaterThan(0);
         expect(data.quotas.defaultMountMaxSizeMB).toBeGreaterThan(0);
@@ -73,7 +74,7 @@ describe('Server Settings', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ quotas: { maxUploadSizeMB: 50 } }),
         });
-        const data = await assertJson<ServerSettings>(res);
+        const data = await assertJson<ServerSettingsView>(res);
         expect(data.quotas.maxUploadSizeMB).toBe(50);
         expect(data.quotas.homeDataMaxMB).toBeGreaterThan(0);
     });
@@ -84,7 +85,7 @@ describe('Server Settings', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ defaults: { mount: { storageType: 'local-fullnames' } } }),
         });
-        const data = await assertJson<ServerSettings>(res);
+        const data = await assertJson<ServerSettingsView>(res);
         expect(data.defaults.mount.storageType).toBe('local-fullnames');
     });
 
@@ -98,13 +99,13 @@ describe('Server Settings', () => {
     // The server refuses any request body over 1 GiB, so a cap at or above it promises an upload it cannot take.
     test('the upload cap stops below the largest request the server accepts', async () => {
         expect((await putQuotas({ maxUploadSizeMB: 1024 })).status).toBe(422);
-        const data = await assertJson<ServerSettings>(await putQuotas({ maxUploadSizeMB: UPLOAD_CAP_MAX_MB }));
+        const data = await assertJson<ServerSettingsView>(await putQuotas({ maxUploadSizeMB: UPLOAD_CAP_MAX_MB }));
         expect(data.quotas.maxUploadSizeMB).toBe(UPLOAD_CAP_MAX_MB);
     });
 
     // 0 is the mount's "never purge"; the route must let the owner choose it.
     test('a trash retention of 0 days is accepted', async () => {
-        const data = await assertJson<ServerSettings>(await putQuotas({ trashRetentionDays: 0 }));
+        const data = await assertJson<ServerSettingsView>(await putQuotas({ trashRetentionDays: 0 }));
         expect(data.quotas.trashRetentionDays).toBe(0);
         expect((await putQuotas({ trashRetentionDays: 30 })).status).toBe(200);
     });
@@ -145,7 +146,7 @@ describe('landing links', () => {
             body: JSON.stringify({ landing: { links: [{ title: 'Docs', url: 'https://docs.eigen.is' }] } }),
         });
         expect(res.status).toBe(200);
-        const settings = await assertJson<ServerSettings>(
+        const settings = await assertJson<ServerSettingsView>(
             await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
         );
         expect(settings.landing.links).toEqual([{ title: 'Docs', url: 'https://docs.eigen.is' }]);
@@ -252,6 +253,14 @@ describe('Team Mount Management', () => {
 
         teamId = await createTeam(ctx, orgId, 'Settings Test Team');
     });
+
+    async function storedMounts(): Promise<Record<string, MountSettings>> {
+        return (await getTeamHome(teamOwnerId(teamId))).settings.get().mounts ?? {};
+    }
+
+    async function storedMount(id: string): Promise<MountSettings | undefined> {
+        return (await storedMounts())[id];
+    }
 
     test('team starts with no mounts', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mounts`);
@@ -422,7 +431,7 @@ describe('Team Mount Management', () => {
             accessKeyId: 'AKIAEXAMPLE',
             secretAccessKey: 'secret-example',
         };
-        for (const blank of ['endpoint', 'bucket', 'accessKeyId', 'secretAccessKey']) {
+        for (const blank of ['endpoint', 'bucket', 'accessKeyId']) {
             const body = JSON.stringify({
                 name: 'S3 Files',
                 storageType: 's3',
@@ -451,6 +460,19 @@ describe('Team Mount Management', () => {
         expect(update.status).toBe(404);
     });
 
+    test('a new team S3 mount needs its secret: there is no saved one to keep', async () => {
+        const add = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                name: 'S3 Files',
+                storageType: 's3',
+                s3Config: { endpoint: 'https://s3.example.com', bucket: 'b', accessKeyId: 'id', secretAccessKey: '' },
+            }),
+        });
+        expect(add.status).toBe(400);
+    });
+
     test('a mount update without an S3 config keeps the saved one', async () => {
         const s3Config = {
             endpoint: 'https://s3.example.com',
@@ -458,20 +480,58 @@ describe('Team Mount Management', () => {
             accessKeyId: 'AKIAEXAMPLE',
             secretAccessKey: 'secret-example',
         };
+        const view = {
+            endpoint: s3Config.endpoint,
+            bucket: s3Config.bucket,
+            prefix: '',
+            accessKeyId: s3Config.accessKeyId,
+            secretSaved: true,
+        };
         // Not an S3 mount, so no connection check stands between the config and the settings.
         const add = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: 'Keeps S3', storageType: 'local-key', s3Config }),
         });
-        const { id } = await assertJson<AddedMount>(add);
+        const added = await assertJson<AddedMount>(add);
+        expect(added.s3Config).toEqual(view);
 
-        const update = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: false }),
-        });
-        expect((await assertJson<MountSettings>(update)).s3Config).toEqual({ ...s3Config, prefix: '' });
+        const update = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/team/${teamOwnerId(teamId)}/mount/${added.id}`,
+            {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: false }),
+            },
+        );
+        expect((await assertJson<MountSettingsView>(update)).s3Config).toEqual(view);
+        expect((await storedMount(added.id))?.s3Config?.secretAccessKey).toBe('secret-example');
+    });
+
+    test('a blank secret keeps the stored one for the same key, endpoint, bucket and prefix, and is refused for another', async () => {
+        const id = Object.entries(await storedMounts()).find(([, mount]) => mount.name === 'Keeps S3')?.[0] ?? '';
+        const put = (s3Config: S3Config) =>
+            authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ s3Config }),
+            });
+        const same = {
+            endpoint: 'https://s3.example.com',
+            bucket: 'eigen-test',
+            prefix: '',
+            accessKeyId: 'AKIAEXAMPLE',
+            secretAccessKey: '',
+            region: 'eu-west-1',
+        };
+
+        expect((await put(same)).status).toBe(200);
+        expect((await storedMount(id))?.s3Config).toEqual({ ...same, secretAccessKey: 'secret-example' });
+        for (const moved of [{ bucket: 'elsewhere' }, { prefix: 'moved' }]) {
+            expect((await put({ ...same, ...moved })).status).toBe(400);
+        }
+        expect((await storedMount(id))?.s3Config).toEqual({ ...same, secretAccessKey: 'secret-example' });
     });
 
     test('a mount added without a storage type takes the server default', async () => {
@@ -489,7 +549,63 @@ describe('Team Mount Management', () => {
         }
     });
 
-    test('only a team admin lists the mounts, S3 secret included', async () => {
+    describe("a saved team mount's test and harden", () => {
+        const keepsId = async () =>
+            Object.entries(await storedMounts()).find(([, mount]) => mount.name === 'Keeps S3')?.[0] ?? '';
+        const post = (token: string, mountId: string, action: 's3check' | 's3harden', body: object) =>
+            authedRequest(token, `/team/${teamOwnerId(teamId)}/mount/${mountId}/${action}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...body, noncurrentDays: 30 }),
+            });
+        let check: ReturnType<typeof spyOn<typeof s3Storage, 'checkS3Connection'>>;
+        let harden: ReturnType<typeof spyOn<typeof s3Storage, 'hardenS3Bucket'>>;
+
+        beforeAll(() => {
+            check = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue({ ok: true, message: 'ok' });
+            harden = spyOn(s3Storage, 'hardenS3Bucket').mockResolvedValue({
+                ok: true,
+                message: 'ok',
+                applied: { versioning: true, lifecycle: true },
+            });
+        });
+
+        afterAll(() => {
+            check.mockRestore();
+            harden.mockRestore();
+        });
+
+        test("take the mount's secret from the server", async () => {
+            const id = await keepsId();
+            const stored = present((await storedMount(id))?.s3Config, 'the stored config');
+            const blank = { ...stored, secretAccessKey: '' };
+
+            expect((await post(ctx.alice.user.sessionToken, id, 's3check', blank)).status).toBe(200);
+            expect(check.mock.calls.at(-1)?.[0]).toEqual(stored);
+            expect((await post(ctx.alice.user.sessionToken, id, 's3harden', blank)).status).toBe(200);
+            expect(harden.mock.calls.at(-1)).toEqual([stored, 30]);
+        });
+
+        test('refuse a blank secret for another bucket or prefix, and an unknown mount', async () => {
+            const id = await keepsId();
+            const stored = { ...(await storedMount(id))?.s3Config, secretAccessKey: '' };
+            const elsewhere = { ...stored, bucket: 'elsewhere' };
+            check.mockClear();
+            harden.mockClear();
+
+            for (const action of ['s3check', 's3harden'] as const) {
+                expect((await post(ctx.alice.user.sessionToken, id, action, elsewhere)).status).toBe(400);
+                const moved = { ...stored, prefix: 'moved' };
+                expect((await post(ctx.alice.user.sessionToken, id, action, moved)).status).toBe(400);
+                const typed = { ...elsewhere, secretAccessKey: 'typed' };
+                expect((await post(ctx.alice.user.sessionToken, 'nonexistent', action, typed)).status).toBe(404);
+            }
+            expect(check).not.toHaveBeenCalled();
+            expect(harden).not.toHaveBeenCalled();
+        });
+    });
+
+    test('only a team admin lists the mounts, each S3 config without its secret', async () => {
         await addMember(ctx, teamId, ctx.bob.user.id);
         const members = await authedRequest(ctx.bob.user.sessionToken, `/team/${teamOwnerId(teamId)}/members`);
         expect(members.status).toBe(200);
@@ -497,9 +613,29 @@ describe('Team Mount Management', () => {
         expect(denied.status).toBe(403);
 
         const res = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mounts`);
-        const mounts = await assertJson<Record<string, MountSettings>>(res);
+        const mounts = await assertJson<Record<string, MountSettingsView>>(res);
         const keeps = Object.values(mounts).find((m) => m.name === 'Keeps S3');
-        expect(keeps?.s3Config?.secretAccessKey).toBe('secret-example');
+        expect(keeps?.s3Config).toEqual({
+            endpoint: 'https://s3.example.com',
+            bucket: 'eigen-test',
+            prefix: '',
+            accessKeyId: 'AKIAEXAMPLE',
+            region: 'eu-west-1',
+            secretSaved: true,
+        });
+    });
+
+    test("a plain member cannot test or harden the team's mount", async () => {
+        const id = Object.entries(await storedMounts()).find(([, mount]) => mount.name === 'Keeps S3')?.[0] ?? '';
+        const body = { ...(await storedMount(id))?.s3Config, noncurrentDays: 30 };
+        for (const action of ['s3check', 's3harden']) {
+            const res = await authedRequest(
+                ctx.bob.user.sessionToken,
+                `/team/${teamOwnerId(teamId)}/mount/${id}/${action}`,
+                { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+            );
+            expect(res.status).toBe(403);
+        }
     });
 
     test('updating nonexistent mount returns 404', async () => {
@@ -617,7 +753,7 @@ describe('Setup Flow', () => {
     test('server settings have sensible defaults', async () => {
         const ctx = await getTestContext();
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
-        const data = await assertJson<ServerSettings>(res);
+        const data = await assertJson<ServerSettingsView>(res);
         expect(data.quotas.homeDataMaxMB).toBe(100);
         expect(data.quotas.defaultMountMaxSizeMB).toBe(500);
         expect(data.quotas.maxUploadSizeMB).toBe(35);
@@ -633,7 +769,7 @@ describe('Email notification toggles', () => {
 
     test('GET exposes notifications.email with defaults', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
-        const data = await assertJson<ServerSettings>(res);
+        const data = await assertJson<ServerSettingsView>(res);
         expect(data.notifications.email.guestOnAclAdd).toBe(true);
         expect(data.notifications.email.userOnAclAdd).toBe(false);
         expect(data.notifications.email.userOnCalendarInvite).toBe(true);
@@ -653,7 +789,7 @@ describe('Email notification toggles', () => {
         expect(putRes.status).toBe(200);
 
         const getRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
-        const data = await assertJson<ServerSettings>(getRes);
+        const data = await assertJson<ServerSettingsView>(getRes);
         expect(data.notifications.email.userOnAclAdd).toBe(true);
         expect(data.notifications.email.userOnCalendarInvite).toBe(false);
         expect(data.notifications.email.guestOnAclAdd).toBe(true); // deep-merge preserves untouched fields
@@ -919,16 +1055,15 @@ describe('S3 Config Persistence', () => {
         await updateServerSettings({ defaults: { mount: { s3Config: undefined } } });
     });
 
-    test('GET /settings/s3config returns null when not configured', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config');
-        expect(res.status).toBe(200);
-        const text = await res.text();
-        // Elysia serializes a `null` return as either empty body or the string "null"
-        expect(text === '' || text === 'null').toBe(true);
-    });
+    // The default storage's config is saved with the rest of the server settings.
+    const putDefault = (s3Config: object, token = ctx.alice.user.sessionToken) =>
+        authedRequest(token, '/settings/server', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ defaults: { mount: { s3Config } } }),
+        });
 
-    test('PUT /settings/s3config persists into ServerSettings and round-trips through GETs', async () => {
-        const s3Storage = await import('../../lib/storage/s3-storage');
+    test('a save of the server settings stores the default S3 config, and shows it without its secret', async () => {
         const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValueOnce({
             ok: true,
             message: 'Connection successful',
@@ -945,75 +1080,132 @@ describe('S3 Config Persistence', () => {
         };
 
         try {
-            const putRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(config),
-            });
-            const persisted = await assertJson<S3Config>(putRes);
-            expect(persisted).toEqual(config);
-
-            const getRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config');
-            const fromGet = await assertJson<S3Config>(getRes);
-            expect(fromGet).toEqual(config);
+            const storageType = getServerSettings().defaults.mount.storageType;
+            const saved = await assertJson<ServerSettingsView>(await putDefault(config));
+            expect(getServerSettings().defaults.mount).toEqual({ storageType, s3Config: config });
+            expect(spy).toHaveBeenCalledTimes(1);
 
             const serverRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
-            const server = await assertJson<ServerSettings>(serverRes);
-            expect(server.defaults.mount.s3Config).toEqual(config);
+            const server = await assertJson<ServerSettingsView>(serverRes);
+            const { secretAccessKey: _, ...shown } = config;
+            expect(server.defaults.mount.s3Config).toEqual({ ...shown, secretSaved: true });
+            expect(saved.defaults.mount.s3Config).toEqual({ ...shown, secretSaved: true });
         } finally {
             spy.mockRestore();
         }
     });
 
-    test('PUT /settings/s3config returns 400 and does not persist when connection check fails', async () => {
+    test('a blank secret keeps the stored one for the same key, endpoint, bucket and prefix, and is refused for another', async () => {
+        const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue({ ok: true, message: 'ok' });
+        const put = (body: S3Config) => putDefault(body);
+        const stored: S3Config = {
+            endpoint: 'https://s3.example.com',
+            bucket: 'eigen-test',
+            prefix: 'data',
+            accessKeyId: 'AKIAEXAMPLE',
+            secretAccessKey: 'secret-example',
+        };
+
+        try {
+            await updateServerSettings({ defaults: { mount: { s3Config: stored } } });
+            expect((await put({ ...stored, region: 'eu-west-1', secretAccessKey: '' })).status).toBe(200);
+            const kept = { ...stored, region: 'eu-west-1' };
+            expect(getServerSettings().defaults.mount.s3Config).toEqual(kept);
+            for (const moved of [{ bucket: 'elsewhere' }, { prefix: 'moved' }]) {
+                expect((await put({ ...stored, ...moved, secretAccessKey: '' })).status).toBe(400);
+            }
+            expect(getServerSettings().defaults.mount.s3Config).toEqual(kept);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    test('a test or harden of the saved default takes its secret from the server, and without it a blank is refused', async () => {
+        const check = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue({ ok: true, message: 'ok' });
+        const harden = spyOn(s3Storage, 'hardenS3Bucket').mockResolvedValue({
+            ok: true,
+            message: 'ok',
+            applied: { versioning: true, lifecycle: true },
+        });
+        const stored: S3Config = {
+            endpoint: 'https://s3.example.com',
+            bucket: 'eigen-test',
+            prefix: '',
+            accessKeyId: 'AKIAEXAMPLE',
+            secretAccessKey: 'secret-example',
+        };
+        const post = (token: string, path: string, body: object) =>
+            authedRequest(token, path, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+
+        try {
+            await updateServerSettings({ defaults: { mount: { s3Config: stored } } });
+            const blank = { ...stored, secretAccessKey: '', saved: 'default' };
+            expect((await post(ctx.alice.user.sessionToken, '/settings/s3check', blank)).status).toBe(200);
+            expect(check.mock.calls.at(-1)?.[0]).toEqual(stored);
+            const hardened = await post(ctx.alice.user.sessionToken, '/settings/s3harden', {
+                ...blank,
+                noncurrentDays: 30,
+            });
+            expect(hardened.status).toBe(200);
+            expect(harden.mock.calls.at(-1)?.[0]).toEqual(stored);
+
+            check.mockClear();
+            harden.mockClear();
+            expect(
+                (await post(ctx.alice.user.sessionToken, '/settings/s3check', { ...blank, saved: undefined })).status,
+            ).toBe(400);
+            const elsewhere = { ...blank, bucket: 'elsewhere' };
+            expect((await post(ctx.alice.user.sessionToken, '/settings/s3check', elsewhere)).status).toBe(400);
+            const hardenElsewhere = { ...elsewhere, noncurrentDays: 30 };
+            expect((await post(ctx.alice.user.sessionToken, '/settings/s3harden', hardenElsewhere)).status).toBe(400);
+            expect(check).not.toHaveBeenCalled();
+            expect(harden).not.toHaveBeenCalled();
+        } finally {
+            check.mockRestore();
+            harden.mockRestore();
+        }
+    });
+
+    test('a default S3 config that does not connect is refused with 400 and not stored', async () => {
         const s3Storage = await import('../../lib/storage/s3-storage');
         const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValueOnce({
             ok: false,
             message: 'invalid credentials',
         });
 
-        const before = await assertJson<S3Config>(
-            await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config'),
-        );
+        const before = getServerSettings().defaults.mount.s3Config;
 
         try {
-            const putRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    endpoint: 'https://bad.example',
-                    bucket: 'bad',
-                    prefix: '',
-                    accessKeyId: 'bad',
-                    secretAccessKey: 'bad',
-                }),
+            const putRes = await putDefault({
+                endpoint: 'https://bad.example',
+                bucket: 'bad',
+                prefix: '',
+                accessKeyId: 'bad',
+                secretAccessKey: 'bad',
             });
             expect(putRes.status).toBe(400);
         } finally {
             spy.mockRestore();
         }
 
-        const after = await assertJson<S3Config>(
-            await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config'),
-        );
-        expect(after).toEqual(before);
+        expect(getServerSettings().defaults.mount.s3Config).toEqual(before);
     });
 
-    test('PUT /settings/s3config rejects a prefix holding a control character before reaching S3', async () => {
+    test('a default S3 prefix holding a control character is refused before reaching S3', async () => {
         const s3Storage = await import('../../lib/storage/s3-storage');
         const spy = spyOn(s3Storage, 'checkS3Connection');
 
         try {
-            const putRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    endpoint: 'https://s3.example.com',
-                    bucket: 'eigen-test',
-                    prefix: 'data\u0000',
-                    accessKeyId: 'AKIAEXAMPLE',
-                    secretAccessKey: 'secret-example',
-                }),
+            const putRes = await putDefault({
+                endpoint: 'https://s3.example.com',
+                bucket: 'eigen-test',
+                prefix: 'data\u0000',
+                accessKeyId: 'AKIAEXAMPLE',
+                secretAccessKey: 'secret-example',
             });
             expect(putRes.status).toBe(422);
             expect(spy).not.toHaveBeenCalled();
@@ -1022,21 +1214,11 @@ describe('S3 Config Persistence', () => {
         }
     });
 
-    test('non-admin cannot read or update S3 config', async () => {
-        const getRes = await authedRequest(ctx.bob.user.sessionToken, '/settings/s3config');
-        expect(getRes.status).toBe(403);
-
-        const putRes = await authedRequest(ctx.bob.user.sessionToken, '/settings/s3config', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                endpoint: 'https://x',
-                bucket: 'x',
-                prefix: '',
-                accessKeyId: 'x',
-                secretAccessKey: 'x',
-            }),
-        });
+    test('non-admin cannot update S3 config', async () => {
+        const putRes = await putDefault(
+            { endpoint: 'https://x', bucket: 'x', prefix: '', accessKeyId: 'x', secretAccessKey: 'x' },
+            ctx.bob.user.sessionToken,
+        );
         expect(putRes.status).toBe(403);
     });
 });

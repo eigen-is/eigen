@@ -1,14 +1,15 @@
-// Uploading an archive is the owner's alone: another admin's Backup section offers no Upload backup. A restore or
-// delete asks first in one red confirm that names the copy it acts on.
+// Uploading an archive is the owner's alone: another admin's Backup section offers no Upload backup. A team's archive
+// holds its mounts' secrets, so another admin can't create or download one either. A restore or delete asks first in
+// one red confirm that names the copy it acts on.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import type { BackupSafetyCopy } from '@workspace/lib/types/backup';
+import type { BackupArtifact, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
 let isOwner = false;
-const backups: { artifacts: never[]; safetyCopies: BackupSafetyCopy[] } = { artifacts: [], safetyCopies: [] };
+const backups: { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] } = { artifacts: [], safetyCopies: [] };
 const mutation = { isPending: false, mutate: () => {}, mutateAsync: async () => {} };
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
@@ -32,7 +33,12 @@ const { act, createElement } = await import('react');
 const { BackupSection } = await import('../../../components/admin/backup-section');
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    isOwner = false;
+    backups.artifacts = [];
+    backups.safetyCopies = [];
+});
 
 test('the owner sees Upload backup, and another admin does not', async () => {
     ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: 'user-1' })));
@@ -43,6 +49,30 @@ test('the owner sees Upload backup, and another admin does not', async () => {
     isOwner = true;
     ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: 'user-1' })));
     expect(document.body.textContent).toContain('Upload backup');
+});
+
+test("a team's archive is created and downloaded by the owner alone", async () => {
+    const team = `team_${'a'.repeat(32)}`;
+    backups.artifacts = [
+        {
+            name: `home-${team}-20261101-120000.tar.zst`,
+            bytes: 1024,
+            createdAt: new Date(),
+            manifest: null,
+            verify: { status: 'unverified', failures: [] },
+        },
+    ];
+    const download = () => document.querySelector('button[aria-label="Download"]');
+    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: team })));
+    expect(document.body.textContent).not.toContain('Create backup');
+    expect(download()).toBeNull();
+    expect(document.querySelector('button[aria-label="Verify"]')).not.toBeNull();
+    await unmount();
+
+    isOwner = true;
+    ({ unmount } = await renderInDocument(createElement(BackupSection, { ownerId: team })));
+    expect(document.body.textContent).toContain('Create backup');
+    expect(download()).not.toBeNull();
 });
 
 test('Restore this copy asks in a red confirm that names the copy', async () => {

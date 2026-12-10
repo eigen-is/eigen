@@ -5,7 +5,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { spaceApi } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
-import type { UserSettings } from '@workspace/lib/types/settings';
+import type { UserSettingsView } from '@workspace/lib/types/settings';
 import { useEffect, useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import { deepMerge } from '../../deep-merge';
@@ -15,9 +15,9 @@ import { useSpaceSettings } from './use-space-settings';
 export type SettingWithCopy<T> = {
     copyKey: (ownerId: string) => string;
     // Undefined while the settings hold no value.
-    read: (settings: UserSettings) => T | undefined;
+    read: (settings: UserSettingsView) => T | undefined;
     // The settings change that stores a value.
-    patch: (value: T) => UserSettings;
+    patch: (value: T) => UserSettingsView;
     // Undefined when the copy holds no valid value: browser storage holds whatever was last written to it.
     parse: (copy: string) => T | undefined;
     serialize: (value: T) => string;
@@ -57,10 +57,10 @@ export function useSettingWithCopy<T>(setting: SettingWithCopy<T>): {
             const prevCopy = readCopy(copyKey);
             writeCopy(copyKey, setting.serialize(next));
             await queryClient.cancelQueries({ queryKey: spaceKeys.settings(ownerId) });
-            const prev = queryClient.getQueryData<UserSettings>(spaceKeys.settings(ownerId));
+            const prev = queryClient.getQueryData<UserSettingsView>(spaceKeys.settings(ownerId));
             // The server deep-merges a change into the settings, so this does too: a patch that sets one
             // field of a group, such as the text width in docsView, keeps the group's other fields.
-            queryClient.setQueryData<UserSettings>(spaceKeys.settings(ownerId), (old) =>
+            queryClient.setQueryData<UserSettingsView>(spaceKeys.settings(ownerId), (old) =>
                 deepMerge(old ?? {}, setting.patch(next)),
             );
             return { prev, prevCopy };

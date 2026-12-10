@@ -9,20 +9,26 @@ import * as path from 'node:path';
 import { isSearchableTextFile } from '@workspace/lib/constants';
 import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import type { DriveContainerType, DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER, EIGEN_DOC_TYPE_INFO, isContainerType } from '@workspace/lib/types/drive';
+import {
+    DRIVE_MIME_FOLDER,
+    DRIVE_TYPE_FOLDER,
+    EIGEN_DOC_TYPE_INFO,
+    EIGEN_DOC_TYPES,
+    isContainerType,
+} from '@workspace/lib/types/drive';
 import type { MountConfig, MountInfo } from '@workspace/lib/types/mount';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { DatabaseConfig, Tx as DatabaseTx, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, computeEtag, matchesIfMatch, StaleWriteError } from '../core';
+import { ApiError, computeEtag, inChunks, matchesIfMatch, StaleWriteError } from '../core';
 import { FileHistory } from '../drive/history';
 import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
-import { readStorageFile } from '../storage';
+import { DELETES_IN_FLIGHT, readStorageFile, S3_DELETE_BATCH } from '../storage';
 import type { User } from '../user';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
@@ -37,7 +43,6 @@ import {
     claimDiskKey,
     createMountStorage,
     descendantIds,
-    docContainerDescendantIds,
     nameTakenError,
     renameThenWriteRow,
     rethrowPathWriteError,
@@ -54,6 +59,14 @@ import * as trash from './trash';
 import { UploadQueue } from './upload-queue';
 
 type Tx = DatabaseTx<typeof schema>;
+
+const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
+
+// What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
+export type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
+
+// The most files a batch of deletes should hold before it calls removeObjects: one S3 request's worth of keys.
+export const REMOVE_OBJECTS_BATCH = S3_DELETE_BATCH;
 
 export class Mount {
     public readonly id: string;
@@ -176,6 +189,10 @@ export class Mount {
         return this.config.storageType === 'local';
     }
 
+    public get totalSize(): number {
+        return sizes.readTotalSize(this);
+    }
+
     // ---- Lifecycle ----
 
     // Readies a mount the home serves. One that is only opened, such as a disabled mount a backup reads, changes
@@ -268,7 +285,7 @@ export class Mount {
 
         // On `local` a sheet's bytes are one folder, whose key is read off the rows this deletes.
         const folders = this.isPathBased ? await Promise.all(listed.map((sheet) => this.getStorageKey(sheet.id))) : [];
-        const files = this.db.transaction((tx) => listed.flatMap((sheet) => this.deleteSubtreeInTx(tx, sheet.id)));
+        const { files, trashKeys } = this.deleteSubtrees(listed.map((sheet) => sheet.id));
         for (const sheet of listed) {
             console.log(`[Mount] ${this.ownerId}: deleted the sheet "${sheet.name}", which Eigen 0.5.0 cannot read`);
         }
@@ -276,14 +293,10 @@ export class Mount {
         this.runInBackground('removal of the old sheets', async () => {
             if (this.isPathBased && this.storage.deleteDir) {
                 // Taken before the mount serves, so a create of a deleted sheet's name waits for its folder to go.
-                await this.withTreeExclusive(() => this.removeFolders(files, folders));
+                await this.withTreeExclusive(() => this.removeFolders(files, [...folders, ...trashKeys]));
                 return;
             }
-            for (const { id, file } of files) {
-                // A mount close aborts its downloads and then waits for this loop, so the loop stops here.
-                if (this.downloads.signal.aborted) return;
-                await this.removeObject(id, file);
-            }
+            await this.removeObjects(files);
         });
     }
 
@@ -360,8 +373,21 @@ export class Mount {
         return current;
     }
 
-    public collectDescendantIds(parentId: string): string[] {
-        return this.db.all<{ id: string }>(descendantIds(parentId)).map((row) => row.id);
+    // Which of `ids` are the folder or sit below it, trashed or not. The walk goes up from each id, so it costs the
+    // few ids asked about, never the size of the subtree.
+    public idsAtOrUnder(folderId: string, ids: readonly string[]): string[] {
+        if (ids.length === 0) return [];
+        return this.db
+            .all<{ id: string }>(sql`
+                WITH RECURSIVE up(start, id) AS (
+                    SELECT id, id FROM paths WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+                    UNION
+                    SELECT up.start, p.parentId FROM paths p JOIN up ON p.id = up.id
+                        WHERE up.id <> ${folderId} AND p.parentId IS NOT NULL
+                )
+                SELECT DISTINCT start AS id FROM up WHERE id = ${folderId}
+            `)
+            .map((row) => row.id);
     }
 
     public async getBreadcrumb(pathId: string): Promise<DrivePath[]> {
@@ -390,16 +416,18 @@ export class Mount {
         });
     }
 
-    // The insides of a document container, such as its data.db and media, are never listed.
+    // Leaves out the root and a document container's insides. A prefix range reads one span of the mimeType index.
     public async getPathsByMimeType(mimeTypePrefix: string): Promise<DrivePath[]> {
         const results = await this.db
             .select()
             .from(paths)
             .where(
                 and(
-                    sql`${paths.mimeType} LIKE ${`${mimeTypePrefix}%`}`,
+                    gte(paths.mimeType, mimeTypePrefix),
+                    lt(paths.mimeType, mimeTypePrefix + HIGHEST_CHAR),
                     isNull(paths.trashedAt),
-                    sql`${paths.parentId} NOT IN (${docContainerDescendantIds})`,
+                    isNotNull(paths.parentId),
+                    eq(paths.inDocument, false),
                 ),
             )
             .all();
@@ -408,17 +436,15 @@ export class Mount {
 
     // Trashed paths included. Given a folder, only the paths below it, and not the folder itself.
     public async getPathsWithACL(underFolderId?: string): Promise<DrivePath[]> {
-        const results = await this.db
+        const rows = await this.db
             .select()
             .from(paths)
-            .where(
-                and(
-                    sql`${paths.acl} IS NOT NULL AND json_array_length(${paths.acl}) > 0`,
-                    underFolderId ? sql`${paths.id} IN (${descendantIds(underFolderId)})` : undefined,
-                ),
-            )
+            .where(sql`${paths.acl} IS NOT NULL AND json_array_length(${paths.acl}) > 0`)
             .all();
-        return results.map((r) => this.toDrivePath(r));
+        if (!underFolderId) return rows.map((r) => this.toDrivePath(r));
+        const ids = rows.map((r) => r.id);
+        const under = new Set(this.idsAtOrUnder(underFolderId, ids));
+        return rows.filter((r) => r.id !== underFolderId && under.has(r.id)).map((r) => this.toDrivePath(r));
     }
 
     // A folder whose cached size was cleared gets it computed and stored again here, so a plain read
@@ -453,8 +479,8 @@ export class Mount {
         return this.db.select().from(paths).where(isNull(paths.parentId)).get();
     }
 
-    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds further,
-    // such as `Ä` onto `ä`, passes here, and the disk check of the write refuses it.
+    // Compared as the unique index compares, with SQLite's ASCII-only LOWER(). On `local` a name the disk folds
+    // further, such as `Ä` onto `ä`, passes here, and the disk check of the write refuses it.
     private findLiveChild(parentId: string, name: string): typeof paths.$inferSelect | null {
         const row = this.db
             .select()
@@ -570,7 +596,7 @@ export class Mount {
             } catch (e) {
                 // Off `local` the key is this create's own, so no other row can need the object.
                 if (!this.isPathBased) {
-                    await this.removeObject(fileId, storageKey).catch((err) =>
+                    await this.removeObjects([{ id: fileId, file: storageKey, thumbnail: null }]).catch((err) =>
                         console.error(`[Mount] Could not remove the object of failed create ${fileId}:`, err),
                     );
                 }
@@ -608,12 +634,21 @@ export class Mount {
 
     // Off `local` no lock keeps a trash or delete of the folder away from a create, so the insert checks it again.
     // A twin that also passed assertUniqueName meets the unique index, which becomes a 409.
-    private async insertPathRow(values: typeof paths.$inferInsert): Promise<void> {
+    private async insertPathRow(values: typeof paths.$inferInsert & { parentId: string }): Promise<void> {
+        const inDocument = sql`(
+            SELECT ${inArray(paths.type, EIGEN_DOC_TYPES)} OR ${paths.inDocument}
+            FROM ${paths} WHERE ${paths.id} = ${values.parentId}
+        )`;
         try {
             this.db.transaction((tx) => {
-                const error = this.targetFolderErrorInTx(tx, values.id, values.parentId ?? null);
+                const error = this.targetFolderErrorInTx(tx, values.id, values.parentId);
                 if (error) throw error;
-                sizes.shiftSizesAround(tx, values.id, () => tx.insert(paths).values(values).run());
+                sizes.shiftSizesAround(tx, values.id, () =>
+                    tx
+                        .insert(paths)
+                        .values({ ...values, inDocument })
+                        .run(),
+                );
             });
         } catch (e) {
             rethrowPathWriteError(e, values.name);
@@ -700,39 +735,65 @@ export class Mount {
     }
 
     public async deletePath(pathId: string): Promise<void> {
+        await this.removeObjects(await this.deleteRows(pathId));
+    }
+
+    // Rows go before bytes, so a crash leaves only bytes no row owns. On `local` a create can take a deleted name's key
+    // once its row is gone, so there the bytes go here, under the tree lock, and the caller gets none to remove.
+    public async deleteRows(pathId: string): Promise<RemovedFile[]> {
         const pathEntry = await this.getPath(pathId);
-        if (!pathEntry) return;
+        if (!pathEntry) return [];
         if (pathEntry.parentId === null) throw new ApiError(400, 'Cannot delete root folder');
 
         // A dirty database left open under the subtree would stage its dead key again on a later tick.
         await documentDb.closeCachedDbsUnder(this, pathId);
 
-        // Rows go before bytes, so a crash leaves only bytes no row owns. A missing key, or no row deleted, means
-        // another delete of the row got there first.
         if (pathEntry.type === 'file') {
-            // Exclusive, because on `local` a create of this name writes this same key once the row is gone.
-            await this.withTreeExclusive(async () => {
+            return this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
-                if (storageKey === null) return;
+                if (storageKey === null) return [];
                 const deleted = this.db.transaction((tx) =>
                     sizes.shiftSizesAround(tx, pathId, () =>
-                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ id: paths.id }).get(),
+                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ thumbnail: paths.thumbnail }).get(),
                     ),
                 );
-                if (deleted) await this.removeObject(pathId, storageKey);
+                if (!deleted) return [];
+                const files = [{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }];
+                if (!this.isPathBased) return files;
+                await this.removeObjects(files);
+                return [];
             });
-        } else if (this.isPathBased && this.storage.deleteDir) {
+        }
+        if (this.isPathBased && this.storage.deleteDir) {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
-                const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
-                await this.removeFolders(files, storageKey ? [storageKey] : []);
+                const { files, trashKeys } = this.deleteSubtrees([pathId]);
+                await this.removeFolders(files, storageKey ? [storageKey, ...trashKeys] : trashKeys);
             });
-        } else {
-            // An id key does not depend on its folder, so every object goes after all the rows, as
-            // for a single file.
-            const files = this.db.transaction((tx) => this.deleteSubtreeInTx(tx, pathId));
-            for (const { id, file } of files) await this.removeObject(id, file);
+            return [];
+        }
+        // An id key does not depend on its folder, so every object goes after all the rows, as for a single file.
+        return this.deleteSubtrees([pathId]).files;
+    }
+
+    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
+    // stops the delete between two requests, and a throw anywhere, such as on a closed metadata.db, keeps every key.
+    public async removeObjects(files: readonly RemovedFile[]): Promise<void> {
+        if (files.length === 0) return;
+        const keys = files.map((file) => file.file);
+        const logKept = (kept: readonly string[]) => {
+            const idOf = new Map(files.map((file) => [file.file, file.id]));
+            for (const key of kept)
+                console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
+        };
+        try {
+            await this.removeThumbnails(files);
+            await this.uploadQueue?.cancel(keys);
+            logKept(await this.storage.deleteMany(keys, this.downloads.signal));
+        } catch (error) {
+            logKept(keys);
+            throw error;
         }
     }
 
@@ -758,19 +819,33 @@ export class Mount {
         if (error) throw error;
     }
 
-    // Why pathId can't go into targetParentId, or null. A trashed folder up to the root is a 404, because its permanent
-    // delete would take the row with it. Depth counts from the deepest row under pathId.
+    // A trashed folder up to the root is a 404, as its delete would take the row. Only a move deeper can push the rows
+    // under pathId past the depth limit, so only such a move reads how deep they go.
     public targetFolderErrorInTx(tx: Tx, pathId: string, targetParentId: string | null): ApiError | null {
-        let [{ depth }] = tx.all<{ depth: number }>(sql`
-            WITH RECURSIVE below(id, level) AS (
-                SELECT ${pathId}, 0
-                UNION ALL
-                SELECT p.id, b.level + 1 FROM paths p JOIN below b ON p.parentId = b.id
-                    WHERE b.level < ${MAX_FOLDER_DEPTH}
-            )
-            SELECT MAX(level) AS depth FROM below
-        `);
-        let current = targetParentId;
+        if (!targetParentId) return null;
+        const rows = tx
+            .select({ id: paths.id, parentId: paths.parentId, trashedAt: paths.trashedAt })
+            .from(paths)
+            .where(sql`${paths.id} IN (${ancestorIds(targetParentId, pathId)})`)
+            .all();
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        const chainLength = (id: string | null): number => {
+            const row = id ? byId.get(id) : undefined;
+            return row ? 1 + chainLength(row.parentId) : 0;
+        };
+        let depth = 0;
+        if (chainLength(targetParentId) >= chainLength(pathId)) {
+            [{ depth }] = tx.all<{ depth: number }>(sql`
+                WITH RECURSIVE below(id, level) AS (
+                    SELECT ${pathId}, 0
+                    UNION ALL
+                    SELECT p.id, b.level + 1 FROM paths p JOIN below b ON p.parentId = b.id
+                        WHERE b.level < ${MAX_FOLDER_DEPTH}
+                )
+                SELECT MAX(level) AS depth FROM below
+            `);
+        }
+        let current: string | null = targetParentId;
         while (current) {
             if (current === pathId) {
                 return new ApiError(400, 'Cannot move a folder into itself or its own descendant');
@@ -778,33 +853,40 @@ export class Mount {
             if (++depth > MAX_FOLDER_DEPTH) {
                 return new ApiError(400, `Folders can be nested at most ${MAX_FOLDER_DEPTH} levels deep`);
             }
-            const row = tx
-                .select({ parentId: paths.parentId, trashedAt: paths.trashedAt })
-                .from(paths)
-                .where(eq(paths.id, current))
-                .get();
+            const row = byId.get(current);
             if (!row || row.trashedAt) return new ApiError(404, 'Folder not found');
             current = row.parentId;
         }
         return null;
     }
 
-    // The parentId foreign key cascades the delete to everything under the folder. The files are read first, since a
-    // RETURNING lists only the folder, so their thumbnails and objects can go after the rows.
-    private deleteSubtreeInTx(tx: Tx, folderId: string): { id: string; file: string }[] {
-        const files = tx
-            .select({ id: paths.id, file: paths.file })
-            .from(paths)
-            .where(and(eq(paths.type, 'file'), sql`${paths.id} IN (${descendantIds(folderId)})`))
-            .all();
-        sizes.shiftSizesAround(tx, folderId, () => tx.delete(paths).where(eq(paths.id, folderId)).run());
-        return files;
+    // The foreign key cascades each delete, and a RETURNING lists only the deleted row, so the files below are read
+    // first. The parts trashed from inside go too, and on `local` their keys sit in the trash.
+    private deleteSubtrees(folderIds: readonly string[]): { files: RemovedFile[]; trashKeys: string[] } {
+        return this.db.transaction((tx) => {
+            const trashRoots = folderIds.flatMap((folderId) => trash.trashRootsInsideInTx(tx, folderId));
+            const files = [...folderIds, ...trashRoots.map((root) => root.id)].flatMap((topId) => {
+                const below = tx
+                    .select({ id: paths.id, file: paths.file, thumbnail: paths.thumbnail })
+                    .from(paths)
+                    .where(
+                        and(
+                            eq(paths.type, 'file'),
+                            sql`(${paths.id} = ${topId} OR ${paths.id} IN (${descendantIds(topId)}))`,
+                        ),
+                    )
+                    .all();
+                sizes.shiftSizesAround(tx, topId, () => tx.delete(paths).where(eq(paths.id, topId)).run());
+                return below;
+            });
+            return { files, trashKeys: trashRoots.map((root) => root.file) };
+        });
     }
 
-    // On `local` the bytes of a deleted subtree are its folder and each file's thumbnail. The caller holds the tree
-    // lock, because a create of a deleted name writes under the same folder.
-    private async removeFolders(files: readonly { id: string }[], keys: readonly string[]): Promise<void> {
-        for (const { id } of files) await deleteThumbnail(this.thumbsDir, id);
+    // On `local` the bytes of a deleted subtree are its folders, its trash keys and each file's thumbnail. The caller
+    // holds the tree lock, because a create of a deleted name writes under the same folder.
+    private async removeFolders(files: readonly RemovedFile[], keys: readonly string[]): Promise<void> {
+        await this.removeThumbnails(files);
         for (const key of keys) {
             if (!(await this.storage.deleteDir?.(key))) {
                 console.warn(`[Mount] ${this.ownerId}: deleted a folder, but its bytes at ${key} stay behind`);
@@ -812,13 +894,10 @@ export class Mount {
         }
     }
 
-    // Every delete of one object ends here, such as a file's delete or a failed create. The queued upload
-    // and its staged copy are canceled first, so a PUT in flight can't bring back the object this deletes.
-    private async removeObject(pathId: string, storageKey: string): Promise<void> {
-        await deleteThumbnail(this.thumbsDir, pathId);
-        await this.uploadQueue?.cancel(storageKey);
-        if (!(await this.storage.delete(storageKey))) {
-            console.warn(`[Mount] deleted ${pathId}, but its object ${storageKey} stays behind`);
+    private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
+        const named = files.filter((file) => file.thumbnail !== null);
+        for await (const chunk of inChunks(named, DELETES_IN_FLIGHT)) {
+            await Promise.all(chunk.map((file) => deleteThumbnail(this.thumbsDir, file.id)));
         }
     }
 
@@ -844,7 +923,7 @@ export class Mount {
         return trash.restorePath(this, pathId);
     }
 
-    public async permanentlyDeleteFromTrash(pathId: string): Promise<boolean> {
+    public async permanentlyDeleteFromTrash(pathId: string): Promise<RemovedFile[] | null> {
         return trash.permanentlyDeleteFromTrash(this, pathId);
     }
 
@@ -961,7 +1040,7 @@ export class Mount {
                 // Off `local` no lock keeps a delete out of the write, and the bytes it leaves at this row's own
                 // key go here.
                 if (!committed) {
-                    await this.removeObject(pathId, storageKey);
+                    await this.removeObjects([{ id: pathId, file: storageKey, thumbnail: null }]);
                     throw new ApiError(404, 'File not found');
                 }
                 if (searchable) this.reindexQueue?.kick();
@@ -1053,8 +1132,8 @@ export class Mount {
 
     // ---- Sizes ----
 
-    public async getFileTotals(): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
-        return sizes.getFileTotals(this);
+    public getFileTotals(): Pick<MountInfo, 'totalSize' | 'fileCount'> {
+        return { totalSize: this.totalSize, fileCount: sizes.countFiles(this) };
     }
 }
 

@@ -3,13 +3,13 @@
 // another's from the row its event carries. The mail hooks call them for a change of this tab, and the event stream
 // when another tab, a mail app or a sync changed mail.
 
-import type { InfiniteData, Query, QueryClient, QueryFilters } from '@tanstack/react-query';
+import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
 import { hashKey } from '@tanstack/react-query';
 import { mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { isEqual, pick } from 'es-toolkit';
-import { isBulkChanging } from '../../bulk';
+import { patchCached } from '../../bulk';
 import { debouncePerOwner, oncePerBurst } from '../../debounce-per-owner';
 import { invalidateSearchOwner, searchKeys } from '../../search';
 
@@ -58,22 +58,24 @@ export function invalidateMailChanged(queryClient: QueryClient, ownerId: string,
     }
 }
 
-const refetchCountsSoon = oncePerBurst((queryClient, ownerId) => {
-    if (isBulkChanging(queryClient, emailKeys.owner(ownerId))) return;
-    queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
-    invalidateSearchOwner(queryClient, ownerId);
-});
+const refetchCountsSoon = oncePerBurst(
+    (queryClient, ownerId) => {
+        queryClient.invalidateQueries({ queryKey: mailboxKeys.lists(ownerId) });
+        invalidateSearchOwner(queryClient, ownerId);
+    },
+    { heldBy: emailKeys.owner },
+);
 
 // A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too: a refetch
 // that waits for quiet can't keep one from ever landing.
-const reconcileListsWhenQuiet = debouncePerOwner((queryClient, ownerId) => {
-    if (isBulkChanging(queryClient, emailKeys.owner(ownerId))) {
-        reconcileListsWhenQuiet(queryClient, ownerId);
-        return;
-    }
-    const queryKey = emailKeys.lists(ownerId);
-    void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
-}, LIST_RECONCILE_QUIET_MS);
+const reconcileListsWhenQuiet = debouncePerOwner(
+    (queryClient, ownerId) => {
+        const queryKey = emailKeys.lists(ownerId);
+        void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
+    },
+    LIST_RECONCILE_QUIET_MS,
+    { heldBy: emailKeys.owner },
+);
 
 // Only the messages a change named, previews included, so an open message and the previews of others stay.
 export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {
@@ -98,7 +100,6 @@ export function patchEmails(
     patch: EmailPatch,
 ): void {
     const named = new Set<unknown>(ids);
-    // Undefined when nothing in the rows changes.
     const patchRows = <T extends EmailSummary>(rows: readonly T[]): T[] | undefined => {
         if (!rows.some((e) => named.has(e.id))) return undefined;
         if (patch === 'remove') return rows.filter((e) => !named.has(e.id));
@@ -147,25 +148,6 @@ function patchDetailFlags(
         const next = withFlags(email, flags);
         return next === email ? undefined : next;
     });
-}
-
-// Every write of a patch: a query that doesn't change isn't set. TanStack takes set data as fetched, fresh and no
-// longer invalidated, so a patch keeps the query's age and marks again a reload that was due.
-function patchCached<T>(
-    queryClient: QueryClient,
-    filters: QueryFilters,
-    patch: (data: T, query: Query) => T | undefined,
-): void {
-    for (const query of queryClient.getQueryCache().findAll(filters)) {
-        const data = queryClient.getQueryData<T>(query.queryKey);
-        const next = data === undefined ? undefined : patch(data, query);
-        if (next === undefined) continue;
-        const { isInvalidated, dataUpdatedAt } = query.state;
-        queryClient.setQueryData<T>(query.queryKey, next, { updatedAt: dataUpdatedAt });
-        if (isInvalidated) {
-            void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: 'none' });
-        }
-    }
 }
 
 function withoutRow(data: InfiniteData<MailboxPage>, id: string): InfiniteData<MailboxPage> | undefined {

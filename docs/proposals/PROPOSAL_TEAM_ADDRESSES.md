@@ -1,10 +1,10 @@
 # Proposal: Team mail addresses
 
-This proposal gives a team its own mail address, such as `marketing@example.com`. Mail to it reaches every member, the way a mail group does, and the team calendar uses it as the organizer when it invites someone from outside Eigen. Today a team has no address. So nobody can write to a team, and an outside guest's answer to a team event never reaches the event.
+This proposal gives a team its own mail address, such as `marketing@example.com`. Mail to it reaches every member, the way a mail group does, and a team with an open address is the organizer when its calendar invites someone from outside Eigen. Today a team has no address. So nobody can write to a team, and an outside guest's answer to a team event never reaches the event.
 
-**Status:** not built. Teams are described in [ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md), mail in [MAIL.md](../MAIL.md), invitations in [CALENDAR.md](../CALENDAR.md). [ROADMAP.md](../ROADMAP.md) tracks the work in the mail pack.
+**Status:** not built. A contributor builds phase 1 ([#35](https://github.com/eigen-is/eigen/issues/35)), after the attendee rule ([The attendee rule ships first](#the-attendee-rule-ships-first)), which we build ourselves. Teams are described in [ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md), mail in [MAIL.md](../MAIL.md), invitations in [CALENDAR.md](../CALENDAR.md). [ROADMAP.md](../ROADMAP.md) tracks the work in the mail pack.
 
-> **TLDR:** An org admin gives a team an address on the server's mail domain. Addresses live in one small table in `users3.db`, which maps an address to the team that owns it, so personal aliases can join it later. Postfix expands a team address itself: it asks the API who is behind it, live, and delivers to each member as if the sender had written to them, plus one delivery to the team Home for calendar replies. A team address takes mail from members only, unless the admin opens it to everyone. Phase 1 is receive-only, and the team calendar names the address as `ORGANIZER` on new events with outside guests, so a guest's REPLY comes back to the team event. Phase 2 lets members of a team with the grant send as it, through the same Postfix lookup. Neither phase needs a new DKIM key. Phase 1 is M, phase 2 is S–M.
+> **TLDR:** A team address is optional and off by default. An org admin turns it on in the team's settings in Admin and picks a free address on the server's mail domain. Addresses live in one small table in `users3.db`, which maps an address to the team that owns it, so personal aliases can join it later. Postfix expands a team address itself: it asks the API who is behind it, live, and delivers to each member as if the sender had written to them. Once on, anyone can write to the address. A second switch, Internal only, refuses mail from outside, and everyone with a mailbox on the server can still write to it. Only a team with an open address organizes its calendar's events, so a guest's REPLY comes back to the team event. Phase 1 is receive-only. Phase 2 lets members of a team with the grant send as it, through the same Postfix lookup. Neither phase needs a new DKIM key. Phase 1 is M, phase 2 is S–M.
 
 ## The problem
 
@@ -39,17 +39,37 @@ This proposal gives a team its own mail address, such as `marketing@example.com`
 
 ## Phase 1: a receive-only group address
 
+### A team address is off until an admin turns it on
+
+Most teams need no address, and every address is one more way in for mail. So a team has none by default. In the team's settings in Admin a "Mail address" switch works like the Calendar switch: off for every team, and turning it on shows the address field and the Internal only switch. Save needs a free address. The switch shows only when hosted mail is on, since without it nothing delivers to the address.
+
+The default team, which every new user joins, is a team like any other. An admin who wants `all@` turns it on, and most likely turns on Internal only.
+
 ### An address is a row in one address table
 
 Addresses live in a new table in `users3.db`, `mail_address`, keyed by the address. Postfix looks an address up on every message, so the answer must come from one server-wide index, and a team's `settings.json` lives in its own Home. A table rather than a `team.email` column, because personal aliases ([ROADMAP.md](../ROADMAP.md), the mail pack) need the same table: an alias is a row that points at a user. With one table they need no second migration and no second place that says who owns an address. The table is created in setup's DDL and at boot for existing servers.
 
-A row names its owner in one of two columns, `team_id` or `user_id`, with a `CHECK` that exactly one is set. Phase 1 fills only `team_id`. Two columns rather than one owner id such as `team_<id>`, so the schema itself says which kind owns a row and can't hold both or neither. They are declared as foreign keys, as `team_member`'s are, but `users3.db` runs with SQLite's foreign keys off, so no cascade fires: a team's delete removes its rows in `teardownTeamData` (`apps/api/src/lib/team/delete-team.ts`), and a user's in the user delete hook. The owner function treats a row whose owner is gone as free, so a missed cleanup never routes mail to nobody. A user's own address stays on `user.email`, and role addresses stay in config, so the table holds only the addresses beyond those.
+A row names its owner in one of two columns, `team_id` or `user_id`, with a `CHECK` that exactly one is set. Phase 1 fills only `team_id`. Two columns rather than one owner id such as `team_<id>`, so the schema itself says which kind owns a row and can't hold both or neither. A third column, `internal_only`, is off by default ([Internal only refuses mail from outside](#internal-only-refuses-mail-from-outside)). The owner columns are declared as foreign keys, as `team_member`'s are, but `users3.db` runs with SQLite's foreign keys off, so no cascade fires: a team's delete removes its rows in `teardownTeamData` (`apps/api/src/lib/team/delete-team.ts`), and a user's in the user delete hook. The owner function treats a row whose owner is gone as free, so a missed cleanup never routes mail to nobody. A user's own address stays on `user.email`, and role addresses stay in config, so the table holds only the addresses beyond those.
 
-A local part on the mail domain belongs to one user, one team or one role, never two, and a reserved name belongs to nobody. One function answers "who owns this address": a user, a team, a role, reserved, or free. Every check goes through it, in both directions: setting a team address, creating or renaming a user, the username validator, and the Postfix lookup. `mailboxDeliver` finds a user before anything else, so a user created later with a team's address would take the team's mail. `stampForAddress` gives a former member's stamp for an address they once held, so the team check runs before it.
+An org admin sets the address and the flag through one new route behind `requireTeamAdmin`, `PUT /team/:ownerId/address`. better-auth's own team routes never touch the table, so only that route writes it. An empty address deletes the row, which turns the address off and frees it, so there is no `DELETE` route. Admin reads both from `GET /team/:ownerId/settings`, whose answer adds them to the settings members may read. They stay out of the stored `TeamSettings`, so nothing writes them to the file.
 
-Reserved names split in two. `support`, `help`, `info`, `contact` and `security` are refused for users but an org admin may give them to a team, since they are the addresses teams want most. The role parts and the names certificate authorities mail to prove a domain (`admin`, `administrator`, `webmaster`, `hostmaster`, `postmaster`) stay blocked for everyone, with the infrastructure names. Both sets are named in `username.ts`.
+A team has one address. Changing it frees the old one at once. Accepted: an outside guest's reply to the old address bounces. Keeping old addresses as rows of the team, as Google and Microsoft 365 do, is one added column. Reopen if teams rename their addresses.
 
-An org admin sets the address through a new route behind `requireTeamAdmin`, such as `PUT /team/:ownerId/address`. better-auth's own team routes never touch the table, so only that route writes it.
+### One function says who owns an address
+
+A local part on the mail domain belongs to one user, one team or one role, never two, and a reserved name belongs to nobody. One function answers "who owns this address": a team, a user, a role, reserved, or free, checked in that order. Every check goes through it, in both directions: setting a team address, creating or renaming a user, the username validator, and the Postfix lookup, and delivery uses the same order. A team row comes first because an account can still end up beside one: a sign-up racing the admin's save, a build from before the table during a rollback, or a per-home restore, which checks in `authRowsToRestore` and inserts later in `restoreAuthRows`. `mailboxDeliver` finds a user before anything else today, so without that order such an account would quietly take the team's mail. An account made before any row, such as an existing `admin@`, still blocks a team, since no row exists then. `stampForAddress` gives a former member's stamp for an address they once held, so the team check runs before it too.
+
+Accepted: an account that clashes with a team address can still send as it, because `sender_login.regexp` matches the login. The clash needs a race, a rollback or a restore. Reopen if the sender-login map moves to the listener in phase 2.
+
+Accepted: an org that runs `sales@` as a shared account can't turn it into a team address. An account's address can't change, and deleting the account deletes its mailbox. The help article says to move the mail out over IMAP first, and PR 1 adds a [ROADMAP.md](../ROADMAP.md) row for turning such an account into a team address.
+
+### Reserved names are refused on the server
+
+`user.create.before` in `auth.ts` refuses every name in `RESERVED_USERNAMES` (`packages/lib/src/validation/username.ts`) for a new account on the mail domain, through a check that file exports. Today it refuses only the role addresses, so a direct API call can create `admin@` and `reserved-addresses.test.ts` pins that as allowed; the test is reversed. The check is not `validateUsername`, whose format rules would refuse some SSO addresses. Admin's Add user and the waitlist already refuse these names, so one list holds everywhere.
+
+The list splits in two. `support`, `help`, `info`, `contact` and `security` are refused for users but an org admin may give them to a team, since they are the addresses teams want most. The role parts and the names certificate authorities mail to prove a domain (`admin`, `administrator`, `webmaster`, `hostmaster`, `postmaster`) stay blocked for everyone, with the infrastructure names. Both sets are named in `username.ts`.
+
+Accepted: a first SSO sign-in as a reserved name on the mail domain, such as `info@` or `test@`, is refused. A login system rarely holds such an account. Reopen if a server's users meet it.
 
 ### Postfix expands a team address
 
@@ -60,49 +80,73 @@ Postfix can expand a group itself with `virtual_alias_maps`, or the API can do i
 | Where membership comes from | The `team_member` rows, read per message | The same rows, read per message through the lookup |
 | A member leaves | Takes effect on the next message | Takes effect on the next message |
 | Retry | One call for all members, inside the 30 s limit of `eigen-deliver`. A failure or a large team redelivers to every member already done | Each member is its own recipient, queued and retried alone |
-| A member addressed twice (on Cc, or in two teams) | Two copies | Postfix drops a repeated recipient within one message |
-| Inbound iMIP | Runs once, on the team Home, after the loop | The expansion lists the team address too, and that delivery runs it on the team Home |
-| `Delivered-To:` | The team address | The member's address; `${original_recipient}` tells the API it came through the team |
+| A member addressed twice (on Cc, or in two teams) | Two copies | One copy, with `enable_original_recipient = no` |
 | Unknown recipient | Accepted, then bounced | Refused while the sender is still connected, so no bounce goes to a forged sender |
 | Phase 2 | Needs the lookup anyway, for send-as | The lookup exists |
 
-The recommendation is Postfix. It removes the retry duplicates and the timeout at their cause, a large team costs nothing extra, and the lookup it adds is the one phase 2 needs. A socketmap request names its map, so one listener answers the expansion, the members-only check and, in phase 2, the sender logins and the team Bcc. The listener runs on the internal network only, guarded like `/internal/auth/verify`. Postfix's `tcp:` table is simpler to speak, but its man page says not to use it "for security critical purposes", and who gets a team's mail is one.
+Postfix does it. It removes the retry duplicates and the timeout at their cause, a large team costs nothing extra, and the lookup it adds is the one phase 2 needs. A socketmap request names its map, so one listener answers the expansion, the recipient checks and, in phase 2, the sender logins and the team Bcc. The listener is one internal port the API opens with `Bun.listen`, its first raw TCP listener, guarded by the peer address as `/internal/auth/verify` is (`isIpTrusted`) and not published in compose. Postfix's `tcp:` table is simpler to speak, but its man page says not to use it "for security critical purposes", and who gets a team's mail is one.
 
-The cost is a Postfix change in phase 1: the `virtual_alias_maps` and recipient-check settings, `${original_recipient}` as a second argument to `eigen-deliver`, and cases in `docker/test-mail-hardening.sh`. Before building, a prototype must prove four things on our Postfix: an address that lists itself in its own expansion is delivered once and not expanded again; a recipient repeated by the expansion is delivered once; `${original_recipient}` reaches the pipe as the team address; and the members-only split works per service ([A team address takes mail from members only, unless the admin opens it](#a-team-address-takes-mail-from-members-only-unless-the-admin-opens-it)).
+A prototype on our Postfix 3.7 showed the parts hold. An address that lists itself in its own expansion is delivered to once and not expanded again. With Postfix's default `enable_original_recipient = yes`, cleanup drops a repeated recipient only when its original recipient matches too, so a member on Cc of a team mail, or in two teams, gets two copies; `no` gives one. `virtual_mailbox_maps` over the same socketmap refuses an unknown address at RCPT with `550 5.1.1`. Which address a member's copy came through doesn't matter ([The attendee rule ships first](#the-attendee-rule-ships-first)), so `eigen-deliver` keeps its one argument.
 
-Guest-role users are skipped, since a guest has no mailbox. Each member gets the usual new-mail notification, because the copy is an ordinary delivered message.
+The expansion lists only members with a mailbox here (`isHostedAddress`), as the role fan-out does, so guests are skipped. A team with none counts as empty, and its mail goes to the org admins, as the role addresses do, rather than bouncing a customer's message. Admin flags a team that has an address and no members. An open address also lists itself, so its own delivery reaches the team Home for calendar replies ([The team Home acts on REPLY only](#the-team-home-acts-on-reply-only)). Each member gets the usual new-mail notification, because the copy is an ordinary delivered message, and mail they already got stays theirs after they leave, as with a mailing list.
 
-### A team address takes mail from members only, unless the admin opens it
+Accepted: while the API is down, Postfix answers 4xx at RCPT and the sender's server retries on its own schedule. Today Postfix accepts the mail and queues it itself. Every recipient lookup goes through the listener. Reopen if API restarts delay mail noticeably.
 
-An address on a big team turns every message into one per member, so an open address is an all-staff spam pipe. Google Groups and Microsoft 365 groups take mail from members by default, and so does Eigen. The admin opens an address to everyone on purpose, for an address like `support@`. The default team, which every new user joins, can never be opened.
+`docker/test-mail-hardening.sh` runs against the real listener: an outsider reaching an open address and every member getting it; an outsider refused by an internal-only address with `5.7.1` and by an unknown one with `5.1.1`; a colleague outside the team reaching an internal-only address through submission and the web app; one copy for a member on Cc and for a member of two teams.
 
-Members send through submission or the web app, outsiders through port 25. So the split is per Postfix service: the port 25 service has its own cleanup, whose expansion asks the listener under a second map name. For a closed address that map answers the team address alone, so outside mail reaches only the team Home. There a verified iMIP REPLY to a team event is applied, because a guest of a team event must be able to answer, and any other message is refused. A refusal after Postfix accepted the mail is a bounce from us, so the prototype also tries refusing it at the end of the SMTP session, where the sender's own server bounces it.
+### An address is open, unless the admin makes it internal only
 
-### Inbound iMIP runs on the team Home only
+Once on, anyone can write to a team address, like any other address. The spam filter, when it runs, files spam in each member's Junk and refuses nothing ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). An open address is what `support@` needs, and it is the only kind that lets an outside guest answer a team event.
 
-A member's copy arrives with the team as `${original_recipient}`, and the API files it with the invitation scan off. The team Home's own delivery stores no message and runs `processInboundImip`, with the verdict from `verifyImipSender`. Scanning in every member's Home would file one copy per member, and each would answer the organizer on its own.
+Accepted: on an open address, every guest's reply to a team event lands in every member's inbox too, as well as on the team event. Reopen if teams find it noisy.
 
-On the team Home, phase 1 acts on REPLY and ignores REQUEST and CANCEL. A REPLY must reach the Home whose calendar holds the event, and that is the team's. A REQUEST to the team would land on the team calendar as an invitation nobody can answer: `rsvp` accepts an answer only from an attendee whose address is the acting user's. So a REQUEST to the team address is plain mail in each member's inbox, as in Google and Microsoft 365, where an outside organizer invites the members one by one. The sender check in `processInboundImip` exempts REPLY, so it needs no team address.
+### Internal only refuses mail from outside
+
+The Internal only switch closes the address to mail from outside. On port 25 a recipient check asks the listener, and an internal-only address answers `550 5.7.1` with a plain sentence, such as "This address only takes mail from inside the organization". The sender's own server bounces it, so we send no bounce, and a customer who replies to all on a mail that had `sales@` on Cc knows why.
+
+The check sits after `reject_unauth_destination` in `smtpd_recipient_restrictions`, so it only sees our own domain. `permit_mynetworks` comes before it, so the web app's mail, which the API sends to `postfix:25` without logging in, passes. Submission on 587 and 465 has its own restriction list, so a logged-in sender passes too. So everyone with a mailbox on this server can write to an internal-only address, in the team or not. A members-only check would need the sender as well as the recipient, which a socketmap lookup doesn't carry: a Postfix policy service, a second cleanup and a second smtpd for the API, for little gain. The hint under the switch says who can write.
+
+Accepted: an outsider can tell an internal-only address exists. Names like `sales@` are easy to guess, and the address takes no outside mail. Reopen if servers want hidden addresses.
+
+### The attendee rule ships first
+
+`processInboundImip` (`apps/api/src/lib/calendar/imip.ts`) files a REQUEST for any recipient, and a CANCEL only checks the organizer. Team mail breaks both. A REQUEST to `sales@` would file on every member's calendar as an event nobody can answer, since `rsvp` takes an answer only from an attendee who is the acting user. And when an organizer invites `alice@` and `sales@`, then removes `sales@`, the CANCEL lists only `sales@`; Postfix expands it to Alice, and her own invitation is deleted while she is still invited.
+
+So a REQUEST acts only when it lists the Home as an attendee, and a CANCEL is skipped when it lists attendees and none of them is the Home. RFC 5546 asks a CANCEL for the whole event to list the attendees, but its table allows none, so a CANCEL that lists nobody still acts. Both use `isAttendee`, the check `rsvp` makes. With that rule, a member's copy of team mail is checked like any other mail.
+
+It changes every user's calendar, so it ships as its own small PR before phase 1, with [CALENDAR.md](../CALENDAR.md) and the changelog. The Mail card (`calendar-invite-widget.tsx`) stops offering "View in Calendar" and "Not spam adds it to your calendar" for an invitation that won't file. An invitation that doesn't name you, such as a forwarded one or one sent to an outside mailing list you're on, stays a mail. You could never answer it anyway.
+
+Accepted: copies filed before the rule from an invitation that doesn't name you stop updating and are never cancelled. Updating existing copies would put the check in two places for a rare case. Reopen if users report stale events.
+
+Accepted: a CANCEL for the whole event that lists some guests but not you leaves your copy. RFC 5546 allows a CANCEL to list some, and senders list all. Reopen if a calendar sender is found that lists some.
+
+### The team Home acts on REPLY only
+
+An open address delivers once to the team Home. That delivery stores no message and runs `processInboundImip`, with the verdict from `verifyImipSender`. `isAttendee` never matches an empty address, and the team's synthetic user has none, so a REQUEST never files there and a CANCEL finds nothing to remove. What acts is a REPLY, which must reach the Home whose calendar holds the event, and that is the team's. The sender check in `processInboundImip` exempts REPLY, so it needs no team address.
 
 `processInboundImip` takes a `Home` and uses only its calendar and its address, so a `TeamHome` fits. A team calendar that is off throws 404 from the `calendar` getter of `TeamHome`, and the delivery logs it. The team Home's delivery keeps the spam check `Mail.mailboxDeliver` applies, so marked mail runs no iMIP. Postfix redelivering a message runs the REPLY again, which sets the same PARTSTAT.
 
 Accepted: a REPLY rspamd held in Junk is lost. Not spam runs the invitation on the Home of the member who moved it, which does not hold the team event. Routing the rescue to the team Home would trust a `Delivered-To` header a member can rewrite over IMAP, a new path for a rare case. Reopen if guests' replies go missing in practice; the simpler fix then is to apply a verified REPLY on the team Home at delivery whatever the spam verdict, since it only sets an existing guest's PARTSTAT.
 
-Accepted: a REQUEST to the team that rspamd held, rescued by a member, files on that member's own calendar. They cannot answer it, since the team is the attendee. Reopen if members report such events.
+### A team with an open address organizes its events
 
-### The team calendar organizes as the team
+On a team Home with an open address, `organizerOf` names the team address for an event that has no organizer yet, so `keepOrganizers` writes it when the event first gets guests. Every message after it, invite, update, removal and cancel, names and sends from the team. The relay copy for an Eigen attendee names it too, so the attendee sees the team, not whichever member saved. The stored line carries the team's reference as its stamp, so `withTodaysAddress` resolves the team's address today, and a changed address is used on the next message.
 
-On a team Home with an address, `organizerOf` names the team address for an event that has no organizer yet, so `keepOrganizers` writes it when the event first gets guests. Every message after it, invite, update, removal and cancel, names and sends from the team. The relay copy for an Eigen attendee names it too, so the attendee sees the team, not whichever member saved. The stored line carries the team's reference as its stamp, so `withTodaysAddress` resolves the team's address today, and a changed address is used on the next message.
+A team with an internal-only address, or none, keeps today's behaviour: the member who first adds guests organizes. A guest's reply to an internal-only address would be refused, so naming it would lose every answer. Accepted: for those teams an outside guest's reply is still lost, as today. Reopen if teams want replies without opening their address.
 
 The synthetic user's email stays empty, and `TeamHome` carries the address as its own field. `home.user.email` means "the owner's own address" to `isInvitationFromOthers`, the REPLY lookup and the web app's hook. A team calendar answers that question with Eigen's organizer stamp, because an event a member writes from a CalDAV client carries the member's address ([CALENDAR.md § An attendee may re-alarm a copy and nothing more](../CALENDAR.md#an-attendee-may-re-alarm-a-copy-and-nothing-more)). Filling `user.email` would switch the team calendar to the address rule, and every such event would lock.
 
-Accepted: an event that had guests before the team got an address keeps its member as organizer, since the line is written once. Its outside guests' replies stay lost. Rewriting the line would show each guest a second organizer for the same event. Reopen if teams ask for their old events to move over.
+Events the team already organizes keep the team as organizer when the address goes off or becomes internal only. After it goes off, `propagateInvitation` sends nothing more to outside guests and logs it, as `propagateCancellation` does today for an organizer with no address; this guard is new, since `withTodaysAddress` keeps the stored address when the stamp resolves to nobody. After it becomes internal only, guests' replies to it are refused. Admin warns about both before it saves. Accepted: such events stop mailing outside guests, or stop taking their replies. Reopen if admins turn addresses off with live events.
+
+Accepted: an event that had guests before the team got an open address keeps its member as organizer, since the line is written once. Its outside guests' replies stay lost. Rewriting the line would show each guest a second organizer for the same event. Reopen if teams ask for their old events to move over.
 
 A team address typed as a guest or a share target is refused with its own message, since a team can't be shared with by address yet.
 
 Sending needs nothing new. `sendsAsThemselves` lets any address on the mail domain go out as itself when hosted mail is on, and OpenDKIM signs for the whole domain, so the From is DKIM-aligned at the guest.
 
-A team address needs hosted mail. Without it, nothing delivers to the address, and outbound mail goes out "via" the system sender, which is the ROADMAP row "Eigen-to-Eigen invitations sent "via" lose their iMIP effect". So the admin field shows only when hosted mail is on, and the calendar falls back to today's behavior without it.
+### Replies land in each member's inbox, not a shared one
+
+Each member gets a copy in their own inbox. It is what a mail group does, and it reuses everything that exists. A shared team inbox needs a Maildir in `TeamHome`, an ACL on Mail routes that are `requireSelf` today ([MAIL.md § Mail is personal and sits behind a swappable store](../MAIL.md#mail-is-personal-and-sits-behind-a-swappable-store)) and a Dovecot shared namespace: its own proposal. The phase 2 Bcc to the team is the first step toward one. If a team needs shared read state, an archive for new members or "who answered", build the shared inbox rather than another patch on copies. With the address table, that changes where an address delivers, not the address model.
 
 ## Phase 2: members send as the team
 
@@ -130,37 +174,34 @@ Once a member may send as `marketing@`, their calendar app may write `ORGANIZER:
 
 An outside organizer who invites `marketing@` gets no answer from the team. The invitation is mail in each member's inbox. Google and Microsoft 365 work the same way: the organizer invites the members, and each answers as themselves. Answering as the team would need one PARTSTAT for all members, `rsvp` and the decline on delete accepting it from any editor, and REQUEST and CANCEL on the team Home. Not planned.
 
-## Open questions
-
-1. **What happens to an address that changes or goes?** The stored organizer follows the team's current address, so the next message uses it. An outside guest's calendar still names the old one, and a reply to it bounces. Recommendation: the old address stays a row pointing at the team, until the admin removes it, as Google and Microsoft 365 keep a renamed group's old address. A deleted team's address is free at once; reusing it sends its guests' replies to the new owner.
-2. **What happens when a member leaves?** Nothing to clean up. The lookup reads the members per message, so the next message skips them, and in phase 2 their send-as ends at once. Mail they already got stays theirs, as with a mailing list. When the last member leaves, mail to the address goes to the org admins, as the role addresses do, rather than bouncing a customer's message, and Admin flags a team that has an address and no members.
-3. **Do replies land in each member's inbox or in a shared one?** Each member's inbox. It is what a mail group does, and it reuses everything that exists. A shared team inbox needs a Maildir in `TeamHome`, an ACL on Mail routes that are `requireSelf` today ([MAIL.md § Mail is personal and sits behind a swappable store](../MAIL.md#mail-is-personal-and-sits-behind-a-swappable-store)) and a Dovecot shared namespace: its own proposal. The phase 2 Bcc to the team is the first step toward one. If a team needs shared read state, an archive for new members or "who answered", build the shared inbox rather than another patch on copies. With the address table, that changes where an address delivers, not the address model.
-4. **Where does the setting live in the UI?** Admin, the team's settings section (`team-settings-section.tsx`), next to the team calendar toggle: the address, "anyone can write", and in phase 2 "members may send as it". Hidden when hosted mail is off. Members see the address where it acts: as the organizer on the team calendar's invitations, and in phase 2 in the From picker. The help center's team and calendar articles change in the same cycle.
-
 ## Size and risk
 
-| Phase | Delivers | Size |
+| Work | Delivers | Size |
 |---|---|---|
-| **1** | The address table, the one address-owner function and its checks, the split reserved names, the route and the Admin field, the socketmap listener with the expansion and members-only maps, the Postfix settings and `eigen-deliver` argument, the scan split at delivery, REPLY on the team Home, the team as organizer with its stamp, the guest and share refusal, hardening-script cases, tests | M |
-| **2** | The send-as grant, the sender-login and Bcc maps on the same listener, the composer's From picker and the server check, the sendable-address list in `isInvitationFromOthers` and the self-check | S–M |
+| **The attendee rule**, first, built by us | The REQUEST and CANCEL rule in `processInboundImip`, the Mail card, CALENDAR.md, the changelog, tests | S |
+| **Phase 1, PR 1** | The address table with `internal_only`, the one address-owner function and its checks, the reserved names on the server, the route and the Admin switches, the socketmap listener with the expansion and recipient checks, the Postfix settings, hardening-script cases, tests | M, with PR 2 |
+| **Phase 1, PR 2** | An open address listing itself, REPLY on the team Home, the team as organizer with its stamp, the guard when an address goes off, the guest and share refusal, tests | |
+| **Phase 2** | The send-as grant, the sender-login and Bcc maps on the same listener, the composer's From picker and the server check, the sendable-address list in `isInvitationFromOthers` and the self-check | S–M |
 
 The seams where this can go wrong:
 
-- **ACL.** Only an org admin sets an address, opens it, or grants send-as (`requireTeamAdmin`). Only a member of a team with the grant sends as it, and never a guest. The lists are computed on the server from `team_member` and the address table, and every use of them, the composer's pick included, is checked there.
-- **The listener.** It decides who gets a team's mail and, in phase 2, who may send as it. It answers on the internal network only. A listener that is down defers mail; Postfix retries.
+- **ACL.** Only an org admin sets an address, makes it internal only, or grants send-as (`requireTeamAdmin`). Only a member of a team with the grant sends as it, and never a guest. The lists are computed on the server from `team_member` and the address table, and every use of them, the composer's pick included, is checked there.
+- **The listener.** It decides who gets a team's mail and, in phase 2, who may send as it. It answers on the internal network only. A listener that is down defers mail; the sending server retries.
 - **Cross-home relay.** Postfix delivers to each member in its own call, so with Homes on several processes each delivery reaches one Home, and Postfix's retry covers a crash ([SCALABILITY.md](../SCALABILITY.md)).
-- **Persisted formats.** One new table in `users3.db`. New team events with outside guests store the team address as organizer in their iCal data; no schema changes in `calendar.db` or `mail.db`.
-- **Spam.** An open address multiplies each spam message by the team's size. Members-only by default limits it, and rspamd is the filter ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)).
+- **Persisted formats.** One new table in `users3.db`. New events of a team with an open address store the team address as organizer in their iCal data; no schema changes in `calendar.db` or `mail.db`.
+- **Spam.** An open address multiplies each spam message by the team's size. The address is off until an admin turns it on, Internal only closes it, and rspamd files what gets through in Junk ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)).
 
 ## Testing
 
-- A message from a member to the team address lands in each current member's INBOX once, skips guests and former members, and reaches the team Home once.
-- A member on Cc of a team mail gets one copy.
-- A message from outside to a closed team address is refused; to an open one it lands with every member.
-- A mail to an unknown name on the mail domain is refused at RCPT.
-- An outside guest's REPLY to a team event updates the team event, open address or closed, and the same REPLY delivered twice leaves it unchanged.
+- A REQUEST that doesn't list the Home as an attendee files nothing; a CANCEL that lists attendees but not the Home removes nothing; a CANCEL that lists nobody still removes the copy.
+- A message to an open team address lands in each current member's INBOX once, skips guests and former members, and reaches the team Home once. A team without members with a mailbox sends it to the org admins.
+- A member on Cc of a team mail, and a member of two addressed teams, gets one copy.
+- A message from outside to an internal-only address is refused with `5.7.1`; one from a colleague outside the team, through the web app or submission, lands with every member.
+- A mail to an unknown name on the mail domain is refused at RCPT with `5.1.1`.
+- An outside guest's REPLY to an event of a team with an open address updates the team event, and the same REPLY delivered twice leaves it unchanged.
 - An outside REQUEST to the team address lands in members' inboxes and files no event anywhere. With the team calendar off, the mail still lands.
-- A new team event with an outside guest names the team as organizer, and deleting it mails the guest a CANCEL whose From and `ORGANIZER` are the team address. After the address changes, the next message names the new one.
-- A team address can't be set to a user's address, a role address, a reserved name or another team's, and a user can't be created or renamed to a team's address. A team may take `support`; a user may not.
+- A new event of a team with an open address and an outside guest names the team as organizer, and deleting it mails the guest a CANCEL whose From and `ORGANIZER` are the team address. After the address changes, the next message names the new one. With the address internal only or off, a new event names the member who first adds guests, and a team-organized event sends nothing to outside guests once the address is off.
+- A team address can't be set to a user's address, a role address, a reserved name or another team's, and a user can't be created or renamed to a team's address. A team may take `support`; a user may not, through Admin, the API or a first SSO sign-in.
+- An empty address in `PUT /team/:ownerId/address` frees the address.
 - A team address typed as a guest or a share target is refused.
 - Phase 2: a member of a team with the grant submits as the team on 587 and 465; a non-member, a team without the grant and a member removed from the team are refused. A send as the team reaches every member. An event a member's CalDAV client writes with the team as organizer stays editable.

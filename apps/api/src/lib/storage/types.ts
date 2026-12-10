@@ -18,6 +18,9 @@ export interface StorageBackend {
     // true once the key is gone, a missing one included; false only when the call failed.
     delete(key: string): Promise<boolean>;
 
+    // Answers the keys that stay behind: each one the store kept, and every key left once `signal` stops the rest.
+    deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]>;
+
     exists(key: string): Promise<boolean>;
 
     size(key: string): Promise<number | null>;

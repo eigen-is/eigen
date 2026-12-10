@@ -129,7 +129,7 @@ describe('calendar database migrations', () => {
         const mdb = new ManagedDatabase(CALENDAR_DB_CONFIG, nextDbPath());
         await mdb.open(0);
 
-        expect(versionOf(mdb)).toBe(3);
+        expect(versionOf(mdb)).toBe(CALENDAR_DB_CONFIG.currentVersion);
         const tables = tablesOf(mdb);
         expect(tables).toContain('calendars');
         expect(tables).toContain('shared_calendars');
@@ -213,7 +213,7 @@ describe('calendar.db v3, emptied at the update to 0.5.0', () => {
         const dbPath = nextDbPath();
         seedV2(dbPath);
 
-        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+        await (await openLocalDatabase(configAt(CALENDAR_DB_CONFIG, 3), dbPath)).close();
 
         expect(schemaVersionAt(dbPath)).toBe(3);
         for (const table of ['resources', 'events', 'resource_tombstones', 'shared_calendars']) {
@@ -232,7 +232,7 @@ describe('calendar.db v3, emptied at the update to 0.5.0', () => {
         seedV2(dbPath);
         const before = formatSyncToken({ syncGen: 5, ctag: 7 });
 
-        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+        await (await openLocalDatabase(configAt(CALENDAR_DB_CONFIG, 3), dbPath)).close();
 
         const [state] = readRows<{ syncGen: number; ctag: number }>(
             dbPath,
@@ -254,10 +254,35 @@ describe('calendar.db v3, emptied at the update to 0.5.0', () => {
     test('a new file runs it on empty tables', async () => {
         const dbPath = nextDbPath();
 
-        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+        await (await openLocalDatabase(configAt(CALENDAR_DB_CONFIG, 3), dbPath)).close();
 
         expect(schemaVersionAt(dbPath)).toBe(3);
         expect(readRows(dbPath, 'SELECT * FROM calendars')).toEqual([]);
+    });
+});
+
+describe('calendar.db v4, an index of the series', () => {
+    test('a v3 file gets the index and keeps its rows', async () => {
+        const dbPath = nextDbPath();
+        writeDatabaseAt(CALENDAR_DB_CONFIG, 3, dbPath, (db) => {
+            db.exec(`
+                INSERT INTO calendars (id, name, color) VALUES ('work', 'Work', '#2563eb');
+                INSERT INTO resources (id, calendarId, uri, uid, ics, etag, resourceCtag)
+                    VALUES ('r1', 'work', 'one.ics', 'one@eigen', x'00', 'e', 1);
+                INSERT INTO events (id, resourceId, calendarId, uid, title, startTime, endTime, rrule, parentEventId)
+                    VALUES ('series', 'r1', 'work', 'one@eigen', 'Standup', 10, 20, 'FREQ=WEEKLY', NULL),
+                           ('override', 'r1', 'work', 'one@eigen', 'Standup', 30, 40, NULL, 'series');
+            `);
+        });
+        const before = readRows(dbPath, 'SELECT * FROM events ORDER BY id');
+
+        await (await openLocalDatabase(CALENDAR_DB_CONFIG, dbPath)).close();
+
+        expect(schemaVersionAt(dbPath)).toBe(4);
+        expect(readRows(dbPath, "SELECT name FROM sqlite_master WHERE name = 'idx_events_calendar_series'")).toEqual([
+            { name: 'idx_events_calendar_series' },
+        ]);
+        expect(readRows(dbPath, 'SELECT * FROM events ORDER BY id')).toEqual(before);
     });
 });
 

@@ -9,6 +9,8 @@ export const CHAT_ROOM_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'chatroom',
     currentVersion: 3,
     schema,
+    // FULL: a message exists nowhere else, so an acknowledged post must survive a power loss.
+    synchronous: 'FULL',
     snapshot: { policy: DEFAULT_RETENTION, writesPerSnapshot: 100 },
     migrations: [
         {

@@ -58,7 +58,7 @@ function SsoRoute() {
                     <EmptyState message="Provider not found" />
                 ))
             }
-            detailToolbar={provider ? <SsoProviderDetailToolbar provider={provider} /> : null}
+            detailToolbar={provider ? <SsoProviderDetailToolbar key={provider.providerId} provider={provider} /> : null}
             onClose={detail.close}
         >
             <SsoProvidersTable

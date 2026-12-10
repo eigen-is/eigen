@@ -1,6 +1,6 @@
 # Databases
 
-> **TLDR:** Every Eigen database is SQLite through Drizzle, opened by `ManagedDatabase` (`apps/api/src/lib/core/managed-database.ts`), which owns versioned migrations, WAL mode, dirty tracking, the sync tick and the snapshot trigger. Each domain keeps its schema and migrations in its own `db-config.ts`. There are three kinds: server databases in `data/server/`, a Home's local databases, and container databases that live in Drive and sync through their mount. Not obvious from the code: an open refuses a schema newer than the binary, a migration that turns an address into an account gets the accounts from the update pass and refuses without them, only contacts and calendar ask for `synchronous = FULL`, the `-wal` and `-shm` files are SQLite's to remove, and an instance lock keeps a second API off a data folder.
+> **TLDR:** Every Eigen database is SQLite through Drizzle, opened by `ManagedDatabase` (`apps/api/src/lib/core/managed-database.ts`), which owns versioned migrations, WAL mode, a bounded cache of prepared statements, dirty tracking, the sync tick and the snapshot trigger. Each domain keeps its schema and migrations in its own `db-config.ts`. There are three kinds: server databases in `data/server/`, a Home's local databases, and container databases that live in Drive and sync through their mount. Not obvious from the code: an open refuses a schema newer than the binary, a migration that turns an address into an account gets the accounts from the update pass and refuses without them, every database names its durability class, `synchronous` NORMAL or FULL, because the SQLite builds default differently, the `-wal` and `-shm` files are SQLite's to remove, and an instance lock keeps a second API off a data folder.
 
 Eigen has no central database of user content. Each user and team has a Home, its own data folder ([STORAGE.md](STORAGE.md#every-owners-data-lives-under-one-folder)), with small databases of its own: one per mount for the Drive tree, plus one for each domain it serves, such as mail, contacts and calendar. Each collab document and chat carries its databases inside its container, the Drive folder that is the document ([COLLAB.md](COLLAB.md)), so they go along when the document is copied or backed up. No database mixes two owners' content, and that keeps a Home movable ([SCALABILITY.md](SCALABILITY.md)) and a document portable. Read this doc before you add a table, a migration or a database.
 
@@ -8,7 +8,7 @@ Eigen has no central database of user content. Each user and team has a Home, it
 
 | Kind | Files | Opened by | Leaves the disk |
 |---|---|---|---|
-| Server | `users3.db` (better-auth), `eigen.db` (the [share registry](ACL.md#share-registry)), `waitlist.db`, all in `data/server/` (`SERVER_DATABASES`, `apps/api/src/lib/config/paths.ts`) | Once per process, through `createAsyncSingleton` (`apps/api/src/utils/singleton.ts`) | Only in a backup ([BACKUP.md](BACKUP.md)) |
+| Server | `users3.db` (better-auth), `eigen.db` (the [share registry](ACL.md#share-registry)), `waitlist.db`, all in `data/server/` (`SERVER_DATABASES`, `apps/api/src/lib/config/paths.ts`) | Once per process: `users3.db` as `auth.ts` loads, the others through `createAsyncSingleton` (`apps/api/src/utils/singleton.ts`) | Only in a backup ([BACKUP.md](BACKUP.md)) |
 | Home | `mounts/shared.db`, each mount's `metadata.db`, and the mail, contacts, calendar and notification databases (`PATHS`, `apps/api/src/lib/config/paths.ts`) | `Home.getLocalDatabase(config, relativePath)`, once per path | Only in a backup |
 | Container | A collab document's or chat's `data.db` and a collab document's `comments.db`, stored as Drive files keyed by their `pathId` | `Mount.withDatabase` for a reader, `holdDatabase` for an open collab document, one slot per `pathId` | Through the mount, queued on `s3` ([SYNC.md](SYNC.md)), and in a backup |
 
@@ -24,11 +24,25 @@ On every backend the open copies the stored object to a working copy in the moun
 
 drizzle's bun-sqlite driver types `.run()` as void, so a write that must count the rows it matched uses `.returning().all()`.
 
-`users3.db` is the one database `ManagedDatabase` does not open. better-auth owns the connection, there are no versioned migrations, and `ensureAuthSchemaColumns` (`apps/api/src/lib/auth/auth-schema-columns.ts`) adds any missing column at boot. It also makes the indexes on `member.user_id` and `team_member.user_id` and the tables that came after setup's DDL, such as `former_member` and `sso_provider`, whose `domain` is unique, and setup calls it too, so a fresh install has them. A column for such a table goes into its `CREATE TABLE` there and into an `ALTER TABLE` there for a running server. A user's memberships are read on every collab frame and every keepalive: that read took 1,952 µs at 20,000 users with a full scan, and 58 µs with the index.
+`users3.db` is the one database `ManagedDatabase` does not open. `auth.ts` opens one connection to it as it loads, with the pragmas of every other open, and better-auth and Eigen's own queries (`getAuthDrizzleDb`) share it: better-auth's adapter holds no transaction across an await on SQLite, so a second connection would only add lock waits. Setup clears the accounts through it too. `foreign_keys` stays off there, because `authDeleteUserReferences` deletes the rows better-auth leaves behind itself. There are no versioned migrations: `ensureAuthSchemaColumns` (`apps/api/src/lib/auth/auth-schema-columns.ts`) adds any missing column at boot. It also makes the tables that came after setup's DDL, such as `former_member` and `sso_provider`, whose `domain` is unique, and setup calls it too, so a fresh install has them. A column for such a table goes into its `CREATE TABLE` there and into an `ALTER TABLE` there for a running server.
+
+`ensureAuthSchemaColumns` also makes an index on every column a hot read looks rows up by, `LOOKUP_INDEXES`, because better-auth's schema declares none: an app password by its hash on every DAV request, a user's memberships on every collab frame and keepalive, a user's password, sessions and app passwords, a team's members and a sign-in code. The membership read took 1,952 µs at 20,000 users with a full scan, and 58 µs with the index. An existing server builds the indexes at its first start, in about 70 ms at 10,000 users, and switches the file to WAL in the same open.
+
+## A connection keeps its 32 most recent statements
+
+Drizzle prepares a statement for every query, and a prepare and its finalize cost more than most of Eigen's queries. A select of one path by id took 13.8 µs as prepare, run and finalize, and 4.5 µs on a kept statement, or 46 µs against 35 µs through Drizzle. So the handle `ManagedDatabase` gives Drizzle (`withStatementCache`) keeps each connection's statements by their SQL text, the least recently used going first, up to `STATEMENTS_PER_CONNECTION`, 32.
+
+The cap bounds the server's memory, not one connection's. A kept statement of Drizzle's on `metadata.db` holds about 14 KB, as a select names all twenty columns, and a loaded Home holds several connections until it closes. An `IN (...)` list or a multi-row insert makes new SQL for every length, so a long-lived connection fills to the cap. Over the mount, drive-bulk, calendar and mail test files a connection ran at most 47 distinct statements (a mount's `metadata.db`), and 38 on `calendar.db`; the others stayed under 23. A cap of 32 kept the hit rate within 0.2 points of 64 in every file (97.5% against 97.7% on the mount file), while 24 lost up to 2 points and 16 up to 41. At 64 nearly every miss was a statement's first use, and `IN` lists were under a tenth of the misses.
+
+Bun's own cache (`Database.query`, 20 per connection) does not serve: it drops an evicted statement and clears itself at close without finalizing, so the strict close would meet statements left to GC again.
+
+A statement leaves the cache finalized, at eviction and at close before the strict close: SQLite refuses a strict close while a statement lives, and one left to GC can keep its handle after its wrapper is collected, so a close would fail now and then. Drizzle runs a statement to its end at once and never holds one, so a kept statement is never mid-step when its SQL comes again. SQLite prepares a kept statement again after a schema change, and Bun picks up the new columns. `apps/api/src/test/core/managed-database.test.ts` pins that, a failed run and a `VACUUM INTO`. Migrations run on the raw handle before the cache exists, and `users3.db`, which `ManagedDatabase` does not open, keeps no statements.
 
 ## A migration runs in its own transaction
 
 `__schema_version` holds the version stamp. Each pending migration runs between `BEGIN` and `COMMIT` together with the stamp update, so a failing one rolls back and leaves the version where it was. Any failure inside `open()` closes the raw handle before it rethrows, so the same file reopens cleanly once repaired.
+
+A database gets at most one new version per release. A change made between releases goes into that release's new version until it ships, and a version that shipped is never edited.
 
 `PRAGMA foreign_keys` can't change inside that transaction and is on, so a table rebuild that runs `DROP TABLE` on a referenced table cascades: on `paths` it silently empties `file_events` and `path_watchers`. Add, copy and drop columns instead.
 
@@ -91,7 +105,7 @@ A config with a `snapshot` key opts into file versioning. `snapshotIfDue` calls 
 
 ## SQLite removes its own WAL and shared-memory files
 
-`close()` syncs and closes strictly. Drizzle's statements are finalized as they run (`withAutoFinalize`), so the file is released before the next open of the same path. The last connection to close removes the `-wal` and `-shm` files, after an exclusive lock proves no connection in any process still has the file. `open` sets `SQLITE_FCNTL_PERSIST_WAL` to 0, because macOS's system SQLite otherwise keeps both files after the last close.
+`close()` syncs and closes strictly. Every statement Drizzle ran is finalized by then (`withStatementCache`), so the file is released before the next open of the same path. The last connection to close removes the `-wal` and `-shm` files, after an exclusive lock proves no connection in any process still has the file. `open` sets `SQLITE_FCNTL_PERSIST_WAL` to 0, because macOS's system SQLite otherwise keeps both files after the last close.
 
 **Never unlink them by hand.** A connection in another process keeps writing into the unlinked WAL, and its writes are lost or corrupt the file.
 
@@ -101,11 +115,22 @@ The one exception is a file with no connection on it that is being thrown away o
 
 Every open sets `busy_timeout=5000`, `journal_mode=WAL` and `foreign_keys=ON`, the timeout first. The journal pragma takes a lock even on a file already in WAL mode, and without the timeout it fails at once with "database is locked" instead of waiting: while another connection closes the file, since the last one takes it whole to remove its `-wal`, and on a file in DELETE mode, such as one a backup archive holds, while any other connection reads it.
 
-## A database that holds the truth runs synchronous FULL
+## Every database names its durability class
 
-A database whose rows are the truth, rather than an index of something else, also sets `synchronous: 'FULL'` in its config, and `open` runs `PRAGMA synchronous = FULL` right after the WAL pragma. It is set per connection, never stored in the file.
+Each config names how hard a commit must reach the disk, `synchronous: 'NORMAL'` or `'FULL'`, and `open` runs `PRAGMA synchronous` with it right after the WAL pragma. The field is required because the SQLite build's own default in WAL mode differs: Bun's bundled SQLite on Linux, so production and CI, stays at FULL, while macOS's system library is built with `SQLITE_DEFAULT_WAL_SYNCHRONOUS=1` and drops to NORMAL. The pragma is set per connection and never stored in the file, so changing a class needs no migration. Every open also runs `PRAGMA temp_store = MEMORY`, so a sort or a temporary index never writes a temp file.
 
-`CONTACTS_DB_CONFIG` and `CALENDAR_DB_CONFIG` ask for it. The vCard and VCALENDAR bytes live in their rows, so an acknowledged CardDAV or CalDAV PUT must survive a power loss, and both write at address-book volume. Every other database takes the SQLite build's default for WAL. That default differs. Bun's bundled SQLite on Linux, so production and CI, stays at FULL. macOS's system library is built with `SQLITE_DEFAULT_WAL_SYNCHRONOUS=1` and drops to NORMAL on entering WAL. So the option buys nothing in production today and everything on a developer's laptop. A crash on an index database costs at most the last commits of something that can be rebuilt.
+In WAL mode NORMAL loses nothing when the process crashes. A power loss can roll back the commits since the last checkpoint, but never corrupts the file; for a container database, whose only checkpoint is the sync, that is up to the last 30 seconds. FULL syncs the WAL on every commit, so an acknowledged write survives a power loss too. That cost 9,010 µs per commit on a Docker volume against 7 µs for NORMAL, so a database pays it only when a lost commit can't come back.
+
+| Class | Database | Why |
+|---|---|---|
+| FULL | contacts, calendar | The vCard and VCALENDAR bytes live in their rows, so an acknowledged CardDAV or CalDAV PUT must survive. |
+| FULL | each mount's `metadata.db` | It is the Drive tree. A desktop sync client that got a 201 and later finds the row gone deletes its local file. |
+| FULL | the share registry, `waitlist.db`, notifications | Their rows exist nowhere else, and they write little. |
+| FULL | a chat's `data.db`, a document's `comments.db` | A message, a resolve or an assignment exists nowhere else, and no client sends it again, so each post pays the sync. |
+| FULL | `users3.db` | Its accounts, passwords and app passwords exist nowhere else. |
+| NORMAL | mail | An index of the Maildir files, which the next sync fills again. |
+| NORMAL | a collab document's `data.db` | Every editor holds the Yjs document and sends its updates again when it reconnects. |
+| NORMAL | `shared.db` | It only points at other owners' paths: a lost row hides a share until the next push for its path. |
 
 ## A container database has one slot per `pathId`
 

@@ -1,10 +1,12 @@
 // getHome is the way in to every owner's data. It builds the owner's Home on first use, keeps it in a cache, and hands
 // every later caller that same Home until it closes. Every request passes through here, so this is where a Home hears
 // of its requests. It keeps a home shut while a restore replaces its folder or a deletion removes it, and every home
-// while the shutdown runs. It also walks the loaded homes, to hand them a server-wide event such as a restart notice.
+// once the shutdown starts. getHomeInTurn, for one home reaching into another, builds under a server-wide cap. It also
+// walks the loaded homes, such as to hand them a restart notice.
 
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
+import { Semaphore } from '../../utils/semaphore';
 import type { AsyncSingleton } from '../../utils/singleton';
 import { createAsyncSingleton } from '../../utils/singleton';
 import { ApiError } from '../core';
@@ -17,6 +19,11 @@ import { getSyntheticOrgUser, OrgHome } from './org-home';
 import { getSyntheticTeamUser, TeamHome } from './team-home';
 import { UserHome } from './user-home';
 
+export const HOME_OPENS_AT_ONCE = 4;
+
+// An open that waits here has no entry in homeFactories yet: an entry means a home is building, built or closing.
+const builds = new Semaphore(HOME_OPENS_AT_ONCE);
+
 const homeFactories = new Map<string, AsyncSingleton<Home>>();
 
 // Homes whose folder a restore is replacing. openHome refuses them until the restore is done, so
@@ -27,19 +34,28 @@ const restoringHomes = new Set<string>();
 // and the members' sessions outlive the folder, and a request in that window must not build a new home over it.
 const deletingHomes = new Set<string>();
 
-// While shutdownAllHomes runs, openHome refuses every home, so nothing, such as a tab that reconnects its event
-// stream, builds one again over the databases the shutdown closes. The process ends right after it.
+// Once shutdownAllHomes starts, openHome refuses every home, so nothing, such as a tab that reconnects its event
+// stream, builds one again over the databases the shutdown closes. The process ends next, so nothing clears it.
 let shuttingDown = false;
 
-// Whether the cache holds a home for the owner, built or still being built. Never opens one.
+// Whether the cache holds a home for the owner, being built, built or closing. Never opens one.
 export function atHome(ownerId: string): boolean {
     return homeFactories.has(ownerId);
 }
 
-// The home if it is loaded and not closing. Never opens one.
+// The home if it is built and not closing, the only kind whose open tabs can hear an event. Never opens one.
 export function loadedHome(ownerId: string): Home | undefined {
     const home = homeFactories.get(ownerId)?.peek();
     return home && !home.closing ? home : undefined;
+}
+
+export function loadedOwnerIds(): string[] {
+    return [...homeFactories.keys()].filter((ownerId) => loadedHome(ownerId));
+}
+
+// A server-wide event, such as a restart notice. It reads no home's data and opens none.
+export function broadcastToLoadedHomes(event: SSEvent): void {
+    for (const ownerId of homeFactories.keys()) loadedHome(ownerId)?.broadcast(event);
 }
 
 // The mark is the lock: a second restore of one home would move a folder aside that the first one is
@@ -68,16 +84,33 @@ export function clearHomeDeleting(ownerId: string): void {
 }
 
 export async function getHome(ownerId: string): Promise<Home> {
-    return (await openHome(ownerId)).touch();
+    return (await open(ownerId, false)).touch();
 }
 
 // getHome without counting as a request, for background work such as a backup. The caller holds the Home
 // while it works: one that nobody requested closes once nothing holds it.
 export async function openHome(ownerId: string): Promise<Home> {
-    // Settles in one or two rounds; the limit only stops a runaway loop.
+    return open(ownerId, false);
+}
+
+// getHome for one home reaching into another: a home the cache does not hold is built in turn, under the cap.
+export async function getHomeInTurn(ownerId: string): Promise<Home> {
+    return (await open(ownerId, true)).touch();
+}
+
+async function open(ownerId: string, inTurn: boolean): Promise<Home> {
+    // Settles in a few rounds; the limit only stops a runaway loop.
     for (let attempt = 0; attempt < 100; attempt++) {
-        // Checked every round: a restore or a deletion may start while this call waits for a closing home.
+        // Checked every round: a restore or a deletion may start while this call waits for a slot or a closing home.
         refuseShutHome(ownerId);
+
+        if (inTurn && !homeFactories.has(ownerId)) {
+            // Looked up again inside the slot: a route may have built the home while this call waited.
+            await builds.run(async () => {
+                if (!homeFactories.has(ownerId)) await open(ownerId, false);
+            });
+            continue;
+        }
 
         const factory = homeFactories.get(ownerId) ?? installFactory(ownerId);
         let home: Home;
@@ -177,15 +210,8 @@ export async function evictHome(ownerId: string): Promise<void> {
     await home?.close();
 }
 
-// A server-wide event, such as a restart notice, to the streams of every home in memory, a closing one's included. It
-// reads no home's data and opens none: a home that is not loaded has no stream to tell.
-export function broadcastToLoadedHomes(event: SSEvent): void {
-    for (const factory of homeFactories.values()) factory.peek()?.broadcast(event);
-}
-
-// Closes every home that is open now. A test file's teardown calls it too, and the next file opens homes again.
+// Closes every home that is open now, and opens none after: the process ends next.
 export async function shutdownAllHomes(): Promise<void> {
     shuttingDown = true;
     await Promise.allSettled([...homeFactories.values()].map(async (factory) => (await factory()).close()));
-    shuttingDown = false;
 }

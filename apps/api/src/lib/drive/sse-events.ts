@@ -1,13 +1,13 @@
 // Builds the drive events that tell open tabs a file or folder changed, so they refetch it. An event names the path by
 // its ids and nothing more, so the path's name and ACL never travel on the stream. broadcastToOwnerAndMembers sends one
-// to the owner and to everyone who can read the path, such as a team's members or the people a folder above it is
-// shared with. Another domain's event about a path, such as a chat's, goes out through it too.
+// to the owner and to the members who can read the path, such as a team's members or the people a folder above it is
+// shared with, as loadedReaders finds them. Another domain's event about a path, such as a chat's, goes out through it.
 
-import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEvent, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { broadcastToHomes } from '../home/home-relay';
-import { resolveReferences } from '../user/references';
+import { broadcastToHomes, loadedOwners } from '../home/home-relay';
+import { accountsAmong } from '../user/references';
 
 // Callers pass a whole DrivePath, so the ids are picked here rather than spread.
 export function buildDriveEvent(
@@ -23,27 +23,30 @@ export function buildDriveEvent(
     };
 }
 
+// Only accounts whose home is loaded have a tab to tell, so a team's member ids are kept only when their home is
+// loaded.
+export async function loadedReaders(ownerId: string, readers: readonly Reference[]): Promise<string[]> {
+    const ids = await accountsAmong(readers, loadedOwners());
+    ids.delete(ownerId);
+    return [...ids];
+}
+
 // Callers don't wait for it, so a failed broadcast never fails or slows the change it reports.
 export async function broadcastFileHistoryUpdated(
     ownerId: string,
     path: SSEventDrive['path'],
-    members: readonly EffectiveMember[] | Promise<readonly EffectiveMember[]>,
+    members: readonly string[] | Promise<readonly string[]>,
 ): Promise<void> {
     await broadcastToOwnerAndMembers(ownerId, members, buildDriveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, path));
 }
 
-// Tells the open tabs of the owner and of each member who can read the path: a member without read cannot list it, so
-// the event would name a path they may not see. The owner's copy goes first, so a failed read costs only the members'.
+// Tells the open tabs of the owner and of the members loadedReaders found. The owner's copy goes first, so a failed
+// read costs only the members'.
 export async function broadcastToOwnerAndMembers(
     ownerId: string,
-    members: readonly EffectiveMember[] | Promise<readonly EffectiveMember[]>,
+    members: readonly string[] | Promise<readonly string[]>,
     event: SSEvent,
 ): Promise<void> {
     broadcastToHomes([ownerId], event);
-    const readers = await resolveReferences(
-        (await members).filter((member) => member.read).map((member) => member.ref),
-    );
-    const ids = new Set([...readers.values()].flat().map((user) => user.id));
-    ids.delete(ownerId);
-    broadcastToHomes([...ids], event);
+    broadcastToHomes(await members, event);
 }

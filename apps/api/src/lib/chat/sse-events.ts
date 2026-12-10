@@ -3,10 +3,11 @@
 // after a comment in the document is resolved.
 
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import { readerRefs } from '@workspace/lib/types/drive-access';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { DriveLike } from '../drive/get-drive';
-import { broadcastToOwnerAndMembers } from '../drive/sse-events';
+import { broadcastToOwnerAndMembers, loadedReaders } from '../drive/sse-events';
 
 export function buildChatEvent(type: SSEventChat['type'], chat: SSEventChat['chat']): SSEventChat {
     return { type, chat };
@@ -25,9 +26,8 @@ export async function broadcastCommentIndexUpdated(
     containerId: string,
     members?: readonly EffectiveMember[],
 ): Promise<void> {
-    await broadcastToOwnerAndMembers(
-        ownerId,
-        members ?? drive.getEffectiveMembers(mountId, containerId),
-        buildCommentIndexUpdatedEvent(ownerId, mountId, containerId),
+    const readers = Promise.resolve(members ?? drive.getEffectiveMembers(mountId, containerId)).then((all) =>
+        loadedReaders(ownerId, readerRefs(all)),
     );
+    await broadcastToOwnerAndMembers(ownerId, readers, buildCommentIndexUpdatedEvent(ownerId, mountId, containerId));
 }

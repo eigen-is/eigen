@@ -47,9 +47,8 @@ export function isReference(ref: Reference, caller: Caller): boolean {
     }
 }
 
-// What a client sends the ACL route: only what changed, which the server merges into the current ACL. The route takes
-// no full list, because replacing the whole list would drop the entries another sharer added at the same time. An
-// added id is a reference or a typed address, and a removed one is the reference stored on the path.
+// Only what changed, which the server merges into the current ACL, so an entry another sharer adds meanwhile stays.
+// An added id is a reference or a typed address, and a removed one is the reference stored on the path.
 export type DriveACLDelta = {
     add?: { id: string; read: boolean; write: boolean }[];
     remove?: string[];
@@ -65,12 +64,16 @@ export type InviteResult = {
 
 export type EffectiveMember = { ref: Reference; read: boolean; write: boolean };
 
+// A share can grant write without read, and only a reader is in a chat or hears of a path.
+export function readerRefs(members: readonly EffectiveMember[]): Reference[] {
+    return members.filter((member) => member.read).map((member) => member.ref);
+}
+
 // What the caller may do with one path.
 export type DrivePathPermissions = { canRead: boolean; canWrite: boolean };
 
-// One row of the share dialog's access list. A direct entry is the path's own ACL plus the owner row the dialog
-// synthesizes; an inherited one comes from an ancestor folder and names it. A typed address the dialog adds before a
-// save is an address reference, which the server turns into a member's when one holds it.
+// One row of the share dialog's access list: an entry of the path's own ACL or its owner, or one inherited from a
+// folder above, which it names. An address typed before a save is a reference the server swaps for its member's.
 export type DirectAccessItem = DriveACL & { owner: boolean };
 export type InheritedAccessItem = DriveACL & { sourceFolderName: string };
 export type DriveAccessItem =

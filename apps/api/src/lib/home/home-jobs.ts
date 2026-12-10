@@ -20,7 +20,8 @@ import type { Home, HomeSettings } from './home';
 
 export async function sizeHome(home: Home, teamIds: readonly string[]): Promise<HomeSizeResponse> {
     if (!home.countsStorage) return homeSize();
-    return userHomeSize(home.homeDir, home.settings.get(), await home.dataSize(), teamIds);
+    const defaultMount = home.drive.getMounts().find((mount) => mount.id === DEFAULT_MOUNT_ID);
+    return userHomeSize(home.homeDir, home.settings.get(), await home.dataSize(), teamIds, defaultMount?.totalSize);
 }
 
 // Reads the home's files instead of opening the Home, since opening every user's home at once would take seconds.
@@ -49,17 +50,18 @@ export async function snapshotHomeHeld(
     return manifest;
 }
 
-// Sizes the default drive from its files and the saved settings, not from the live mount. So it
-// answers the same for an open home, a closed one, and one whose default mount is switched off.
+// The cap comes from the saved settings, so a home whose default mount is switched off still answers its size, files
+// included. Without a live mount the drive is summed from its metadata.db, which comes to what a live one reads.
 async function userHomeSize(
     homeDir: string,
     settings: HomeSettings,
     dataUsed: number,
     teamIds: readonly string[],
+    liveDriveUsed?: number,
 ): Promise<HomeSizeResponse> {
-    const driveUsed = readMountTotalSize(
-        path.join(homeDir, PATHS.DRIVE.ROOT, DEFAULT_MOUNT_ID, PATHS.DRIVE.METADATA_DB),
-    );
+    const driveUsed =
+        liveDriveUsed ??
+        readMountTotalSize(path.join(homeDir, PATHS.DRIVE.ROOT, DEFAULT_MOUNT_ID, PATHS.DRIVE.METADATA_DB));
     const mountSettings = settings.mounts?.[DEFAULT_MOUNT_ID];
     const quotas = await resolveUserQuotas(
         mountSettings ? createMountConfig(DEFAULT_MOUNT_ID, mountSettings) : createDefaultMountConfig(),

@@ -85,7 +85,7 @@ The shells get `pending` from `useDialogPending`, and `useDiscardChanges` takes 
 
 A dialog that closes onto what it changed toasts nothing; the change is the feedback. A form toasts when the result is out of sight: it navigated away (Personal info, Change password), the change shows nowhere (Share's "Sharing updated"), or the page stays and only its footer goes (Mail signature, Admin's draft pages, Team settings). An autosave control never toasts, since its new state is right under the pointer. The toast lives in the hook's `onSuccess` ([NOTIFICATIONS.md § A success toast is for a result the user can't see](NOTIFICATIONS.md#a-success-toast-is-for-a-result-the-user-cant-see)).
 
-A Save that spans several writes toasts once, from one hook that runs them all in order: `useSaveServerSettingsPage` runs the name, S3 and settings writes and says "Settings saved", and `useSaveTeamSettings` runs the name, calendar and settings writes and says "Team settings saved". A failed write stops the rest, toasts once and leaves the draft on the page, and a retry sends the writes again. `useUpdateServerSettings` keeps its own toast for Guest access and Onboarding, which save only that.
+A Save that spans several writes toasts once, from one hook that runs them all in order: `useSaveServerSettingsPage` runs the name and settings writes and says "Settings saved", and `useSaveTeamSettings` runs the name, calendar and settings writes and says "Team settings saved". A failed write stops the rest, toasts once and leaves the draft on the page, and a retry sends the writes again. `useUpdateServerSettings` keeps its own toast for Guest access and Onboarding, which save only that.
 
 ## The button says what it does
 

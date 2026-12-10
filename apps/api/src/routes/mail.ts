@@ -47,7 +47,7 @@ import {
     VCARD_FORMAT,
 } from '../lib/preview/preview-cache';
 import { betterAuth } from './auth';
-import { attachmentReferenceSchema, bulkIdsSchema, importFromDriveSchema } from './shared-schemas';
+import { attachmentReferenceSchema, bulkIdsSchema, importFromDriveSchema, integerParam } from './shared-schemas';
 
 const EmailAddressSchema = t.Object({
     address: t.Optional(t.String()),
@@ -86,7 +86,7 @@ void _mailDraftSchemaCheck;
 const AttachmentParamsSchema = t.Object({
     ownerId: t.String(),
     id: t.String(),
-    index: t.Integer({ minimum: 0 }),
+    index: integerParam,
     fileName: t.String(),
 });
 
@@ -114,7 +114,6 @@ export const mailRouter = new Elysia({ name: 'mail' })
             body: t.ArrayBuffer(),
         },
     )
-    // All authenticated mail routes require ownerId === user.id (mail is personal-only, no shared access)
     .get(
         '/mail/:ownerId/mailboxes',
         async ({ params, user }): Promise<MaildirMailbox[]> => {
@@ -288,8 +287,9 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, request, user, set }): Promise<Response | ElysiaCustomStatusResponse<304>> => {
             requireMailbox(user);
             requireSelf(params.ownerId, user.id);
-            return answerMailPart(await getMailClient(user), params.id, params.index, request, set, (att) =>
-                serveMailPart(att, params.index, 'attachment', request.headers.get('range')),
+            const index = Number(params.index);
+            return answerMailPart(await getMailClient(user), params.id, index, request, set, (att) =>
+                serveMailPart(att, index, 'attachment', request.headers.get('range')),
             );
         },
         { auth: true, params: AttachmentParamsSchema },
@@ -299,8 +299,9 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, request, user, set }): Promise<Response | ElysiaCustomStatusResponse<304>> => {
             requireMailbox(user);
             requireSelf(params.ownerId, user.id);
-            return answerMailPart(await getMailClient(user), params.id, params.index, request, set, (att) =>
-                serveMailPart(att, params.index, 'inline', request.headers.get('range')),
+            const index = Number(params.index);
+            return answerMailPart(await getMailClient(user), params.id, index, request, set, (att) =>
+                serveMailPart(att, index, 'inline', request.headers.get('range')),
             );
         },
         { auth: true, params: AttachmentParamsSchema },
@@ -312,15 +313,16 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, request, user, set }): Promise<TextPreviewResult | ElysiaCustomStatusResponse<304>> => {
             requireMailbox(user);
             requireSelf(params.ownerId, user.id);
+            const index = Number(params.index);
             const mail = await getMailClient(user);
             return answerMailPart(
                 mail,
                 params.id,
-                params.index,
+                index,
                 request,
                 set,
                 async (att) => {
-                    const name = mailAttachmentName(att, params.index);
+                    const name = mailAttachmentName(att, index);
                     const preview = await getBytesTextPreview(att.content, name, att.contentType, att.charset);
                     if (!preview) throw new ApiError(404, 'No preview available');
                     return preview;
@@ -335,15 +337,16 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, request, user, set }): Promise<VCardPreview | ElysiaCustomStatusResponse<304>> => {
             requireMailbox(user);
             requireSelf(params.ownerId, user.id);
+            const index = Number(params.index);
             const mail = await getMailClient(user);
             return answerMailPart(
                 mail,
                 params.id,
-                params.index,
+                index,
                 request,
                 set,
                 (att) => {
-                    assertVCardPreviewable(mailAttachmentName(att, params.index), att.contentType, att.size);
+                    assertVCardPreviewable(mailAttachmentName(att, index), att.contentType, att.size);
                     // A copy, because content is a view over the whole parsed message, and all of it would cross
                     // to the transform process.
                     return getBytesVCardPreview(new Uint8Array(att.content).buffer);
@@ -358,15 +361,16 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, request, user, set }): Promise<EmlPreview | ElysiaCustomStatusResponse<304>> => {
             requireMailbox(user);
             requireSelf(params.ownerId, user.id);
+            const index = Number(params.index);
             const mail = await getMailClient(user);
             return answerMailPart(
                 mail,
                 params.id,
-                params.index,
+                index,
                 request,
                 set,
                 (att) => {
-                    assertEmlPreviewable(mailAttachmentName(att, params.index), att.contentType, att.size);
+                    assertEmlPreviewable(mailAttachmentName(att, index), att.contentType, att.size);
                     // A copy, for the reason the cards route copies: only the part crosses to the transform process.
                     return getBytesEmlPreview(new Uint8Array(att.content).buffer);
                 },
@@ -380,15 +384,16 @@ export const mailRouter = new Elysia({ name: 'mail' })
         async ({ params, request, user, set }): Promise<IcsPreview | ElysiaCustomStatusResponse<304>> => {
             requireMailbox(user);
             requireSelf(params.ownerId, user.id);
+            const index = Number(params.index);
             const mail = await getMailClient(user);
             return answerMailPart(
                 mail,
                 params.id,
-                params.index,
+                index,
                 request,
                 set,
                 (att) => {
-                    assertIcsPreviewable(mailAttachmentName(att, params.index), att.contentType, att.size);
+                    assertIcsPreviewable(mailAttachmentName(att, index), att.contentType, att.size);
                     // A copy, for the reason the cards route copies: only the part crosses to the transform process.
                     return getBytesIcsPreview(new Uint8Array(att.content).buffer);
                 },
