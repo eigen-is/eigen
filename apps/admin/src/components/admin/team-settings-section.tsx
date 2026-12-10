@@ -1,8 +1,8 @@
 // The settings section of a team's admin page: its name and avatar, whether it has a calendar and a mail address, and
 // the quota overrides that raise its members' storage limits above the server's defaults. Edit opens them on a
 // PageForm. The avatar saves as it changes; the rest saves through one Save, which toasts once, and a refused save is
-// toasted there, or shown under the address when it is taken, and keeps the form open with what was typed. Save with
-// nothing changed goes back like Cancel.
+// toasted there, or shown under the address when it is taken, and keeps the form open with what was typed. The view
+// says when the address reaches no member with a mailbox here, since its mail then goes to the admins.
 
 import { useCalendars } from '@workspace/lib/calendar';
 import { CALENDAR_PERMISSION_LABELS } from '@workspace/lib/constants/calendar';
@@ -12,12 +12,14 @@ import {
     isTeamAddressTaken,
     useRemoveTeamAvatar,
     useSaveTeamSettings,
+    useTeamMembers,
     useTeamSettings,
     useUploadTeamAvatar,
 } from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
+import { isOnMailDomain } from '@workspace/lib/types/contact';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
@@ -60,6 +62,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const [avatarUrl, setAvatarUrl] = useState(freshAvatarUrl);
 
     const { data: settings } = useTeamSettings(team.id);
+    const { data: members } = useTeamMembers(team.id);
     const { data: config } = usePublicConfig();
     // A team address takes mail only while this server hosts mail.
     const mailDomain = config?.mailEnabled ? config.mailDomain : undefined;
@@ -78,6 +81,8 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
         .filter(Boolean)
         .join(' · ');
     const calendarPermission = defaultCal?.shares?.find((s) => s.targetId === ownerId)?.permission ?? 'read';
+    const reachesNoMember =
+        !!settings?.address && !!members && !members.some((member) => isOnMailDomain(member.email, mailDomain));
 
     return (
         <>
@@ -126,13 +131,21 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                         </span>
                     </div>
                     {mailDomain && (
-                        <div className="flex items-center justify-between">
-                            <span className="text-sm text-muted-foreground">Mail address</span>
-                            <span className="text-sm">
-                                {settings?.address
-                                    ? `${settings.address}${settings.internalOnly ? ' (Internal only)' : ''}`
-                                    : 'Disabled'}
-                            </span>
+                        <div className="space-y-1">
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm text-muted-foreground">Mail address</span>
+                                <span className="text-sm">
+                                    {settings?.address
+                                        ? `${settings.address}${settings.internalOnly ? ' (Internal only)' : ''}`
+                                        : 'Disabled'}
+                                </span>
+                            </div>
+                            {reachesNoMember && (
+                                <p className="text-xs text-muted-foreground">
+                                    No member has a mailbox on this server, so mail to this address goes to the
+                                    organization's admins.
+                                </p>
+                            )}
                         </div>
                     )}
                     <div className="flex items-center justify-between">

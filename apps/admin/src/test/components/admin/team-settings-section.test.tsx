@@ -2,7 +2,8 @@
 // settings through one save, then goes back to the view. An empty name and a quota below the minimum are refused under
 // their fields and nothing is written, the empty name only once Save was pressed, a name put back to the saved one is
 // left out of the save, and Cancel, or Save with nothing changed, goes back unsaved. The mail address shows only with
-// hosted mail on, is left out of the save while unchanged, and a taken one is refused under its field.
+// hosted mail on, is left out of the save while unchanged, and a taken one is refused under its field. A saved address
+// that reaches no member with a mailbox here says that its mail goes to the admins.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
@@ -22,10 +23,12 @@ const TAKEN = 'This address is already in use';
 const takenAddress = new AppError({ status: 409, error: { status: 409, value: TAKEN } });
 const NO_ADDRESS: TeamSettingsView & TeamAddress = { calendar: { enabled: false }, address: null, internalOnly: false };
 let teamSettings = NO_ADDRESS;
+let teamMembers: { userId: string; ref: string; email: string; name: string }[] = [];
 let mailEnabled = true;
 afterEach(() => {
     save.mockClear();
     teamSettings = NO_ADDRESS;
+    teamMembers = [];
     mailEnabled = true;
 });
 
@@ -34,6 +37,7 @@ const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
     useTeamSettings: () => ({ data: teamSettings }),
+    useTeamMembers: () => ({ data: teamMembers }),
     useSaveTeamSettings: () => ({ mutateAsync: save, isPending: false }),
     isTeamAddressTaken: (error: unknown) => error === takenAddress,
     useUploadTeamAvatar: () => mutation,
@@ -73,9 +77,13 @@ function EditedSection() {
     return createElement(TeamSettingsSection, { team: TEAM, organizationId: 'org-1' });
 }
 
-async function openForm() {
+function Section() {
+    return createElement(TeamSettingsSection, { team: TEAM, organizationId: 'org-1' });
+}
+
+async function renderPage(component: () => ReturnType<typeof createElement>) {
     const root = router.createRootRoute({ component: router.Outlet });
-    const page = router.createRoute({ getParentRoute: () => root, path: '/', component: EditedSection });
+    const page = router.createRoute({ getParentRoute: () => root, path: '/', component });
     const memory = router.createRouter({
         routeTree: root.addChildren([page]),
         history: router.createMemoryHistory({ initialEntries: ['/'] }),
@@ -83,6 +91,8 @@ async function openForm() {
     await memory.load();
     await renderInDocument(createElement(router.RouterProvider, { router: memory }));
 }
+
+const openForm = () => renderPage(EditedSection);
 
 const click = (label: string) => act(async () => button(label)?.click());
 
@@ -243,4 +253,32 @@ test('with hosted mail off there is no mail address switch', async () => {
     mailEnabled = false;
     await openForm();
     expect(() => field('Mail address')).toThrow();
+});
+
+const NO_MEMBER_NOTE =
+    "No member has a mailbox on this server, so mail to this address goes to the organization's admins.";
+const SALES = { ...NO_ADDRESS, address: 'sales@test.eigen.is' };
+
+test('an address that reaches no member with a mailbox here says its mail goes to the admins', async () => {
+    teamSettings = SALES;
+    teamMembers = [{ userId: 'guest', ref: 'guest', email: 'guest@example.com', name: 'Guest' }];
+    await renderPage(Section);
+    expect(document.body.textContent).toContain(NO_MEMBER_NOTE);
+});
+
+test('one member with a mailbox here, in any case, hides the note', async () => {
+    teamSettings = SALES;
+    teamMembers = [
+        { userId: 'guest', ref: 'guest', email: 'guest@example.com', name: 'Guest' },
+        { userId: 'ada', ref: 'ada', email: 'Ada@Test.Eigen.is', name: 'Ada' },
+    ];
+    await renderPage(Section);
+    expect(document.body.textContent).toContain('sales@test.eigen.is');
+    expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
+});
+
+test('a team without an address has no note, members or not', async () => {
+    await renderPage(Section);
+    expect(document.body.textContent).toContain('Mail address');
+    expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
 });
