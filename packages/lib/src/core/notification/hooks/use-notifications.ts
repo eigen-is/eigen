@@ -38,6 +38,7 @@ export function useUnreadNotificationCount(ownerId: string) {
 export function useMarkNotificationRead(ownerId: string) {
     const queryClient = useQueryClient();
     return useMutation({
+        mutationKey: notificationKeys.owner(ownerId),
         mutationFn: async (id: string) => {
             const response = await notificationApi({ ownerId })({ id }).read.patch();
             if (response.error) throw new AppError(response);
@@ -52,6 +53,7 @@ export function useMarkNotificationRead(ownerId: string) {
 export function useMarkAllNotificationsRead(ownerId: string) {
     const queryClient = useQueryClient();
     return useMutation({
+        mutationKey: notificationKeys.owner(ownerId),
         mutationFn: async () => {
             const response = await notificationApi({ ownerId })['mark-all-read'].post();
             if (response.error) throw new AppError(response);
@@ -66,6 +68,7 @@ export function useMarkAllNotificationsRead(ownerId: string) {
 export function useDismissNotification(ownerId: string) {
     const queryClient = useQueryClient();
     return useMutation({
+        mutationKey: notificationKeys.owner(ownerId),
         mutationFn: async (id: string) => {
             const response = await notificationApi({ ownerId })({ id }).delete();
             if (response.error) throw new AppError(response);

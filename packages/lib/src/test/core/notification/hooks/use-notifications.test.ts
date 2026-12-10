@@ -158,3 +158,22 @@ test('a refused read comes back unread from the server with one error', async ()
     expect(toasts.length).toBe(1);
     await unmount();
 });
+
+test('a second read on its way holds the refetch until it is answered', async () => {
+    const { read, bell, unmount } = await openBell();
+    await act(async () => read.mutate('a'));
+    await advance(0);
+    server.rows = [row('a', true), row('b'), row('c', true)];
+    await act(async () => {
+        for (const resolve of server.waiting.splice(0)) resolve(200);
+    });
+    await act(async () => read.mutate('b'));
+    await advance(1000);
+    expect(server.listRequests).toBe(0);
+    expect(bell()).toEqual({ rows: ['a', 'b', 'c'], count: 0 });
+    server.rows = [row('a', true), row('b', true), row('c', true)];
+    await answer(200);
+    expect(server.listRequests).toBe(1);
+    expect(bell()).toEqual({ rows: ['a', 'b', 'c'], count: 0 });
+    await unmount();
+});

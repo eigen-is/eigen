@@ -4,7 +4,7 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { Notification } from '../../../types/notification';
-import { patchCached } from '../../bulk';
+import { isBulkChanging, patchCached } from '../../bulk';
 import { oncePerBurst } from '../../debounce-per-owner';
 
 export const notificationKeys = {
@@ -14,8 +14,10 @@ export const notificationKeys = {
     unreadCount: (ownerId: string) => [...notificationKeys.owner(ownerId), 'unread-count'] as const,
 };
 
-// Opening a chat reads each of its rows with its own request, and each read sends an event.
+// Opening a chat reads each of its rows with its own request, and each read sends an event. A change from the bell
+// still on its way holds the refetch, which would read the server before it lands; its own answer refetches next.
 export const invalidateNotificationsSoon = oncePerBurst((queryClient, ownerId) => {
+    if (isBulkChanging(queryClient, notificationKeys.owner(ownerId))) return;
     queryClient.invalidateQueries({ queryKey: notificationKeys.owner(ownerId) });
 });
 
