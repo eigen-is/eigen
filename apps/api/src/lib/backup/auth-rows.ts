@@ -172,8 +172,7 @@ export async function authRowsToRestore(
     if (!isMemberDomainAddress(email)) {
         throw new ApiError(400, `${email}, the email in this backup of ${ownerId}, is not on this server's domain`);
     }
-    // The insert comes after the swap, where a clash leaves a home nobody can sign in to. A reserved name passes, as
-    // their own old address. Accepted: an old account stored in mixed case is missed here, and the insert refuses it.
+    // The insert comes after the swap, where a clash would leave a home nobody can sign in to.
     const owner = await addressOwner(email);
     if (owner.kind === 'role') {
         throw new ApiError(400, `${email}, the email in this backup of ${ownerId}, is reserved for mail`);
