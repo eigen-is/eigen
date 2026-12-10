@@ -157,7 +157,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
         },
         {
             query: t.Object({
-                before: t.Optional(t.String()),
+                before: t.Optional(t.String({ minLength: 1, maxLength: 64 })),
                 after: t.Optional(t.String({ minLength: 1, maxLength: 64 })),
                 limit: t.Optional(t.Integer({ minimum: 1, maximum: 200 })),
             }),

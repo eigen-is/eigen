@@ -420,6 +420,7 @@ describe('Chat', () => {
 
         test('takes no empty id, and not both cursors at once', async () => {
             expect((await read(ctx.alice.user, '?after=')).status).toBe(422);
+            expect((await read(ctx.alice.user, '?before=')).status).toBe(422);
             expect((await read(ctx.alice.user, `?after=${sent[0].id}&before=${sent[3].id}`)).status).toBe(400);
         });
     });

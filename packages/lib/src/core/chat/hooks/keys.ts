@@ -33,8 +33,9 @@ export function invalidateMessages(queryClient: QueryClient, ownerId: string, mo
 }
 
 // One read of the messages after the newest loaded one, appended to the newest page, instead of a reload of every
-// loaded page. It reloads instead when the answer can't stand for the rest: a full page may leave a gap, an error may
-// mean the anchor is gone, and a read of the room still in flight would land over the append with the pages it took.
+// loaded page. It reloads instead when the answer can't stand for the rest: a full page may leave a gap, a failed read
+// may mean the anchor is gone, and a read of the room still in flight would land over the append with the pages it
+// took. It never rejects, as a post that was stored must not read as failed.
 export async function appendNewMessages(
     queryClient: QueryClient,
     ownerId: string,
@@ -43,14 +44,10 @@ export async function appendNewMessages(
 ): Promise<void> {
     const queryKey = chatKeys.messages(ownerId, mountId, chatId);
     const anchor = queryClient.getQueryData<InfiniteData<ChatMessage[]>>(queryKey)?.pages[0]?.at(-1);
-    if (!anchor) return invalidateMessages(queryClient, ownerId, mountId, chatId);
-    const response = await chatApi({ ownerId })({ mountId })({ chatId }).messages.get({
-        query: { after: anchor.id, limit: MESSAGE_PAGE_SIZE },
-    });
-    if (response.error || response.data.length === MESSAGE_PAGE_SIZE || queryClient.isFetching({ queryKey }) > 0) {
+    const newer = anchor && (await readMessagesAfter(ownerId, mountId, chatId, anchor.id));
+    if (!newer || newer.length === MESSAGE_PAGE_SIZE || queryClient.isFetching({ queryKey }) > 0) {
         return invalidateMessages(queryClient, ownerId, mountId, chatId);
     }
-    const newer = response.data;
     queryClient.setQueryData<InfiniteData<ChatMessage[]>>(queryKey, (data) => {
         if (!data) return data;
         const [newest = [], ...older] = data.pages;
@@ -58,6 +55,24 @@ export async function appendNewMessages(
         const added = newer.filter((message) => !known.has(message.id));
         return added.length > 0 ? { ...data, pages: [[...newest, ...added], ...older] } : data;
     });
+}
+
+// Eden answers a refused read and an unreachable server as an error, but a connection that drops halfway through the
+// body throws, so both come back as no answer.
+async function readMessagesAfter(
+    ownerId: string,
+    mountId: string,
+    chatId: string,
+    after: string,
+): Promise<ChatMessage[] | undefined> {
+    try {
+        const response = await chatApi({ ownerId })({ mountId })({ chatId }).messages.get({
+            query: { after, limit: MESSAGE_PAGE_SIZE },
+        });
+        return response.error ? undefined : response.data;
+    } catch {
+        return undefined;
+    }
 }
 
 // A match depends on sharing, folders and the trash, which drive events change, so a cached lookup would otherwise

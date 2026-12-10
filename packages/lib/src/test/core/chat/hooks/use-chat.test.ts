@@ -120,6 +120,7 @@ describe('a new message in an open room', () => {
         const reads: URLSearchParams[] = [];
         const beforePost: ChatMessage[] = [];
         let forgotten = '';
+        let afterBreaks = false;
         let olderPageHeld: Promise<void> | undefined;
         globalThis.fetch = Object.assign(
             async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -136,6 +137,7 @@ describe('a new message in an open room', () => {
                 const after = query.get('after');
                 const before = query.get('before');
                 if (after) {
+                    if (afterBreaks) return brokenReply();
                     const at = stored.findIndex((m) => m.id === after);
                     if (at < 0 || after === forgotten)
                         return Response.json({ message: 'Message not found' }, { status: 404 });
@@ -154,10 +156,24 @@ describe('a new message in an open room', () => {
             forget: (id: string) => {
                 forgotten = id;
             },
+            breakAfterReads: () => {
+                afterBreaks = true;
+            },
             holdOlderPages: (until: Promise<void>) => {
                 olderPageHeld = until;
             },
         };
+    }
+
+    // A reply whose connection drops halfway through the body, which makes the read throw rather than answer an error.
+    function brokenReply(): Response {
+        const body = new ReadableStream({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode('[{"id":'));
+                controller.error(new TypeError('network connection lost'));
+            },
+        });
+        return new Response(body, { headers: { 'content-type': 'application/json' } });
     }
 
     async function openRoom(pages: number) {
@@ -303,6 +319,46 @@ describe('a new message in an open room', () => {
         await waitUntil(() => ids().at(-1) === 'm000', 'the reload');
 
         expect(server.reads.map((query) => query.get('after'))).toEqual([null]);
+        await unmount();
+    });
+
+    // The post was stored, so a failed read after it must not report it as failed and invite a resend.
+    test("a read after the sender's post that throws still settles the post, and reloads the room", async () => {
+        const server = serve(60);
+        const { hook, ids, unmount } = await openRoom(2);
+        server.reads.length = 0;
+        server.breakAfterReads();
+
+        await act(async () => {
+            await hook().post.mutateAsync({ content: 'mine' });
+        });
+        await waitUntil(() => ids().at(-1) === 'm060' && hook().post.isSuccess, 'the reload and a settled post');
+
+        expect(hook().post.isError).toBe(false);
+        expect(server.reads.map((query) => query.get('after'))).toEqual(['m059', null, null]);
+        await unmount();
+    });
+
+    test('a read after an echo that throws reloads the room, with no unhandled rejection', async () => {
+        const server = serve(60);
+        const { queryClient, ids, unmount } = await openRoom(2);
+        const rejections: unknown[] = [];
+        const onRejection = (reason: unknown) => rejections.push(reason);
+        process.on('unhandledRejection', onRejection);
+        try {
+            server.reads.length = 0;
+            server.breakAfterReads();
+            server.stored.push(message(60));
+
+            echo(queryClient);
+            await waitUntil(() => ids().at(-1) === 'm060', 'the reload');
+            await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+            expect(rejections).toEqual([]);
+            expect(server.reads.map((query) => query.get('after'))).toEqual(['m059', null, null]);
+        } finally {
+            process.off('unhandledRejection', onRejection);
+        }
         await unmount();
     });
 });
