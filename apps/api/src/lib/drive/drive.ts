@@ -51,7 +51,7 @@ import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
 import { ApiError, computeEtag, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
-import type { DatabaseHold } from '../mount';
+import type { DatabaseHold, ObjectBatch } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount } from '../mount';
 import type { CheckCopy, CopyTree } from '../mount/copy';
 import { copySize } from '../mount/copy';
@@ -869,25 +869,30 @@ export class Drive {
         return this.getMount(mountId).listTrash();
     }
 
-    public async permanentlyDelete(mountId: string, pathId: string, user: User): Promise<void> {
+    public async permanentlyDelete(mountId: string, pathId: string, user: User, batch?: ObjectBatch): Promise<void> {
         const mount = this.getMount(mountId);
         const item = await mount.getPath(pathId);
-        if (!item?.trashedAt || !(await permanentlyDelete(this, mount, item, user))) {
+        if (!item?.trashedAt || !(await permanentlyDelete(this, mount, item, user, batch))) {
             throw new ApiError(404, 'Trashed item not found');
         }
     }
 
+    // One batch for the whole selection, so thousands of files trashed one at a time cost a request per thousand.
     public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, 'trashed', (id) => this.permanentlyDelete(mountId, id, user));
+        return this.getMount(mountId).withObjectBatch((batch) =>
+            eachPath(this, mountId, ids, 'trashed', (id) => this.permanentlyDelete(mountId, id, user, batch)),
+        );
     }
 
     // The list can hold items that left the trash meanwhile, such as a part its document's delete took along, or one
     // whose lock a restore won. permanentlyDelete returns false for such an item, and the loop moves on.
     public async emptyTrash(mountId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
-        for (const item of await mount.listTrash()) {
-            await permanentlyDelete(this, mount, item, user);
-        }
+        await mount.withObjectBatch(async (batch) => {
+            for (const item of await mount.listTrash()) {
+                await permanentlyDelete(this, mount, item, user, batch);
+            }
+        });
     }
 
     // ---- WebDAV locks ----

@@ -6,7 +6,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isContainerType } from '@workspace/lib/types/drive';
 import { SSEventType } from '@workspace/lib/types/sse';
-import type { Mount } from '../mount';
+import type { Mount, ObjectBatch } from '../mount';
 import type { User } from '../user';
 import type { Drive } from './drive';
 import { broadcastFileHistoryUpdated } from './sse-events';
@@ -44,7 +44,13 @@ export async function restorePath(drive: Drive, mount: Mount, pathId: string, us
 }
 
 // Returns false when the item is gone or no longer in trash by the time the delete holds its lock.
-export async function permanentlyDelete(drive: Drive, mount: Mount, item: DrivePath, user: User): Promise<boolean> {
+export async function permanentlyDelete(
+    drive: Drive,
+    mount: Mount,
+    item: DrivePath,
+    user: User,
+    batch?: ObjectBatch,
+): Promise<boolean> {
     // A folder's delete takes the parts of a document trashed on their own from inside it. Each of them gets the
     // events and the notices of a delete of its own.
     const roots = isContainerType(item.type) ? [item, ...(await mount.listTrashRootsInside(item.id))] : [item];
@@ -56,7 +62,7 @@ export async function permanentlyDelete(drive: Drive, mount: Mount, item: DriveP
         return [];
     });
 
-    if (!(await mount.permanentlyDeleteFromTrash(item.id))) return false;
+    if (!(await mount.permanentlyDeleteFromTrash(item.id, batch))) return false;
 
     for (const [index, root] of roots.entries()) {
         // A restore of an item trashed on its own can land first, and then the item stays.
@@ -78,6 +84,8 @@ export async function permanentlyDelete(drive: Drive, mount: Mount, item: DriveP
             });
         }
     }
+    // After the events, so a failed request costs no item its events.
+    if (batch) await mount.removeFullChunks(batch);
     return true;
 }
 

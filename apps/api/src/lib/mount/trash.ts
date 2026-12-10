@@ -18,7 +18,7 @@ import {
     renameThenWriteRow,
     rethrowPathWriteError,
 } from './helpers';
-import type { Mount } from './mount';
+import type { Mount, ObjectBatch } from './mount';
 import { trashStorageKey } from './names';
 import type * as schema from './schema';
 import { paths } from './schema';
@@ -226,11 +226,11 @@ export async function purgeTrash(mount: Mount, maxAgeDays: number): Promise<void
 
 // Runs under the item's path lock, which trash and restore take too, and reads the row inside it. So a
 // restore that got the lock first is never undone. It returns false when the item is gone or not in trash.
-export async function permanentlyDeleteFromTrash(mount: Mount, pathId: string): Promise<boolean> {
+export async function permanentlyDeleteFromTrash(mount: Mount, pathId: string, batch?: ObjectBatch): Promise<boolean> {
     return mount.withPathLock(pathId, async () => {
         const row = await mount.db.select({ trashedAt: paths.trashedAt }).from(paths).where(eq(paths.id, pathId)).get();
         if (!row?.trashedAt) return false;
-        await mount.deletePath(pathId);
+        await mount.deletePath(pathId, batch);
         return true;
     });
 }
