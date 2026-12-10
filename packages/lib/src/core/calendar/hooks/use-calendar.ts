@@ -1,7 +1,8 @@
-// The Calendar app's queries and mutations: the owner's calendars and events, the calendars shared with them, RSVPs
-// and free/busy. A mutation refetches what it changed through the calendar keys' invalidators; an update or a delete
-// of an event that is no series shows in the cached ranges first. An event write refused for its stale etag reloads
-// the events and says so. Helpers such as useCalendarOptions list the calendars the owner may write to, for a picker.
+// The Calendar app's queries and mutations: the owner's calendars and events, the calendars shared with them,
+// RSVPs and free/busy. A mutation refetches what it changed through the calendar keys' invalidators, and a
+// failure toasts through onMutationError, except that an event write refused for its stale etag reloads the events
+// and says so. Helpers such as useCalendarOptions list the owner's own calendars and the shared ones they may write
+// to, for a picker.
 
 import type { QueryClient } from '@tanstack/react-query';
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,15 +26,13 @@ import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
 import { usePeople } from '../../public';
-import { formatFreeBusyTitle, isSeriesOccurrence, occurrenceDateToString, writableShares } from '../calendar-utils';
+import { formatFreeBusyTitle, occurrenceDateToString, writableShares } from '../calendar-utils';
 import {
     calendarKeys,
     invalidateCalendarDeleted,
     invalidateCalendarList,
     invalidateEventList,
-    invalidateEventsSoon,
     invalidateSharedCalendarUpdated,
-    patchSingleEvent,
 } from './keys';
 
 // An event write echoes the etag its dialog holds, and a 412 means the event changed elsewhere first. A dialog may have
@@ -43,26 +42,6 @@ const STALE_WRITE_TOAST = 'This event changed elsewhere. Check it and try again.
 function onEventWriteError(queryClient: QueryClient, ownerId: string) {
     return (error: unknown) =>
         onEtagWriteError(error, STALE_WRITE_TOAST, () => invalidateEventList(queryClient, ownerId));
-}
-
-// A series write moves occurrences a patch can't work out, and an event no range holds has nothing to patch, so both
-// refetch before they settle instead.
-function isSingleEvent(queryClient: QueryClient, ownerId: string, id: string): boolean {
-    const copies = queryClient
-        .getQueriesData<CalendarEventOccurrence[] | CalendarEvent>({ queryKey: calendarKeys.events(ownerId) })
-        .flatMap(([, data]) => (Array.isArray(data) ? data.filter((e) => e.id === id) : []));
-    return copies.length > 0 && !copies.some(isSeriesOccurrence);
-}
-
-async function patchIfSingle(
-    queryClient: QueryClient,
-    ownerId: string,
-    id: string,
-    change: Partial<CalendarEvent> | 'remove',
-): Promise<{ single: boolean }> {
-    const single = isSingleEvent(queryClient, ownerId, id);
-    if (single) await patchSingleEvent(queryClient, ownerId, id, change);
-    return { single };
 }
 
 export function useCalendars(ownerId: string, enabled = true) {
@@ -172,18 +151,12 @@ export function useUpdateEvent(ownerId: string) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationKey: calendarKeys.events(ownerId),
         mutationFn: async ({ calendarId, id, ...data }: UpdateEventInput) => {
             const response = await calendarApi({ ownerId }).calendars({ calId: calendarId }).events({ id }).put(data);
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onMutate: (input) => (input.rrule ? { single: false } : patchIfSingle(queryClient, ownerId, input.id, input)),
-        onSuccess: (saved, _input, write) =>
-            write?.single
-                ? patchSingleEvent(queryClient, ownerId, saved.id, saved)
-                : invalidateEventList(queryClient, ownerId),
-        onSettled: () => invalidateEventsSoon(queryClient, ownerId),
+        onSuccess: () => invalidateEventList(queryClient, ownerId),
         onError: onEventWriteError(queryClient, ownerId),
     });
 }
@@ -192,7 +165,6 @@ export function useDeleteEvent(ownerId: string) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationKey: calendarKeys.events(ownerId),
         mutationFn: async ({ calendarId, id, etag }: Pick<UpdateEventInput, 'id' | 'calendarId' | 'etag'>) => {
             const response = await calendarApi({ ownerId })
                 .calendars({ calId: calendarId })
@@ -201,11 +173,7 @@ export function useDeleteEvent(ownerId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onMutate: ({ id }) => patchIfSingle(queryClient, ownerId, id, 'remove'),
-        onSuccess: async (_answer, _input, write) => {
-            if (!write?.single) await invalidateEventList(queryClient, ownerId);
-        },
-        onSettled: () => invalidateEventsSoon(queryClient, ownerId),
+        onSuccess: () => invalidateEventList(queryClient, ownerId),
         onError: onEventWriteError(queryClient, ownerId),
     });
 }
@@ -214,7 +182,6 @@ export function useMoveEvent(ownerId: string) {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationKey: calendarKeys.events(ownerId),
         mutationFn: async ({
             calendarId,
             id,
@@ -233,14 +200,7 @@ export function useMoveEvent(ownerId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        // A move shows only once answered: a failed one must leave the event in its calendar, or a retry before the
-        // refetch would see no calendar to move to.
-        onMutate: ({ id }) => ({ single: isSingleEvent(queryClient, ownerId, id) }),
-        onSuccess: (moved, _input, write) =>
-            write?.single
-                ? patchSingleEvent(queryClient, ownerId, moved.id, moved)
-                : invalidateEventList(queryClient, ownerId),
-        onSettled: () => invalidateEventsSoon(queryClient, ownerId),
+        onSuccess: () => invalidateEventList(queryClient, ownerId),
         onError: onEventWriteError(queryClient, ownerId),
     });
 }
