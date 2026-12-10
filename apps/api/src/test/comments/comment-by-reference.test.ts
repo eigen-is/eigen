@@ -145,7 +145,7 @@ describe('New Anna gets nothing of old Anna on a card', () => {
         const anna = await newAnna();
         await share(card.docId, anna.email);
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         expect((await assign(card.docId, card.chatName, anna.id)).status).toBe(200);
         expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(anna.id));
         expect(mailsTo(anna.email)).toBe(1);
@@ -160,7 +160,7 @@ describe('An assignee is stored by reference', () => {
         const first = await docWithCard(member.email);
         const second = await docWithCard(member.email);
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         expect((await assign(first.docId, first.chatName, member.email.toUpperCase())).status).toBe(200);
         expect((await assign(second.docId, second.chatName, member.id)).status).toBe(200);
         expect((await rowOf(first.docId, first.chatName)).assignee).toBe(testRef(member.id));
@@ -172,7 +172,7 @@ describe('An assignee is stored by reference', () => {
         const guest = await createTestGuest('Assigned Guest');
         const card = await docWithCard(guest.email);
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         expect((await assign(card.docId, card.chatName, guest.email)).status).toBe(200);
         expect((await rowOf(card.docId, card.chatName)).assignee).toBe(testRef(guest.email));
         expect(mailsTo(guest.email)).toBe(1);
@@ -228,7 +228,7 @@ describe('An assignee is stored by reference', () => {
         const actor = await getUserById(alice().id);
         if (!actor) throw new Error('alice has no account');
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const relay = spyOn(homeRelay, 'pushToHomes');
         try {
             await propagateAssignment(path, card.chatName, testRef(oldAnna.id), actor, 'Old');

@@ -344,7 +344,7 @@ describe('Guest Auth', () => {
 
         async function requestOtpAndCapture(email: string): Promise<string> {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             spy.mockClear();
             const res = await ctx.app.handle(
                 new Request('http://localhost/guest-auth/request-otp', {

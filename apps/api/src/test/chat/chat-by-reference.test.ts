@@ -213,7 +213,7 @@ describe('New Anna gets nothing of old Anna in a chat', () => {
         await writeOldMessages(chatId, [{ id: 'old-hello', author: oldAnna.email }]);
         const anna = await newAnna();
 
-        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const res = await call(alice(), 'POST', `/drive/${alice().id}/${mountId}/path/${chatId}/email-collaborators`, {
             message: 'about the old chat',
             sendCopyToSelf: false,

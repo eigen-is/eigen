@@ -60,7 +60,7 @@ afterEach(async () => {
 });
 
 function catchMail(): { to: () => string[] } {
-    mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+    mailSpy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
     mailSpy.mockClear();
     return { to: () => (mailSpy?.mock.calls ?? []).flatMap((call) => call[0].to.map((t) => t.address)) };
 }

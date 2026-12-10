@@ -212,7 +212,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
         });
 
         test('cannot mail the people the item is shared with', async () => {
-            const sendMail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+            const sendMail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             try {
                 const open = await openFolder('Mail Refused');
                 expect((await emailCollaborators(ctx.bob.user.sessionToken, open.id, 'from bob')).status).toBe(403);
@@ -266,7 +266,7 @@ describe('changing sharing, moving and mailing collaborators need write held by 
         });
 
         test('may mail the people the item is shared with', async () => {
-            const sendMail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+            const sendMail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             try {
                 for (const [token, path] of await sharers('Mails')) {
                     expect((await emailCollaborators(token, path.id, 'from a sharer')).status).toBe(200);

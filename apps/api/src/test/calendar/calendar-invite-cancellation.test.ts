@@ -134,7 +134,7 @@ describe('Cancellations reaching the guest', () => {
         expect(moved.sequence).toBeGreaterThan(series.sequence);
 
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear();
         try {
             const res = await authedRequest(

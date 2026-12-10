@@ -569,7 +569,7 @@ describe('Share Registry', () => {
             await updateServerSettings({ guests: { openSignup: false } });
 
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             try {
                 // Mail-grant the team-owned doc to the unknown external email (Task 9 send path).
                 const ref: AttachmentReference = {

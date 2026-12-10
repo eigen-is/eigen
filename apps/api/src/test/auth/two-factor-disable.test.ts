@@ -72,7 +72,7 @@ describe('setting 2FA up again', () => {
 describe('an emailed code as the second factor', () => {
     test('is refused, so a signed-in session cannot turn 2FA on without the password and an authenticator', async () => {
         await getTestContext();
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         try {
             const fay = await createTestUser(address('fay'), PASSWORD, 'Fay');
             const headers = cookiesOf(signedInBrowser(fay));

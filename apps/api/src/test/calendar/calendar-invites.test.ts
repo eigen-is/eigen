@@ -101,7 +101,7 @@ describe('Calendar Invites', () => {
 
         test('an attendee whose free-text address is no valid address still gets the mailed invitation', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+            const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             sent.mockClear();
             await createEventWithAttendees('Local Host Invite', [{ email: 'bob@localhost' }]);
             const invite = await eventually(
@@ -492,7 +492,7 @@ describe('Calendar Invites', () => {
                 shares: [{ targetId: ctx.bob.user.email, permission: 'write' }],
             });
             const mailer = await import('../../lib/mailer/mailer');
-            const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+            const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             sent.mockClear();
 
             const res = await authedRequest(
@@ -844,7 +844,7 @@ describe('Calendar Invites', () => {
 
         test('Bob toggling a reminder does not bump SEQUENCE or send a spoofed iMIP update', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             spy.mockClear();
 
             const res = await authedRequest(
@@ -1083,7 +1083,7 @@ describe('Who hears an answer', () => {
     // How many mails `act` sends to `organizer`, counted once a control's decline has arrived behind it.
     const mailsAfter = async (act: () => Promise<Response>, organizer: string): Promise<number> => {
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear();
         const mailsTo = (address: string) =>
             spy.mock.calls.filter((c) => c[0].to.some((t) => t.address === address)).length;
@@ -1135,7 +1135,7 @@ describe('The invitation mail of one save', () => {
     test('is built once, and each guest gets it under their own address', async () => {
         const mailer = await import('../../lib/mailer/mailer');
         const ical = await import('../../lib/ical/ical-component');
-        const mail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         mail.mockClear();
         const build = spyOn(ical, 'serializeEventForImip');
         build.mockClear();
@@ -1173,7 +1173,7 @@ describe('The invitation mail of one save', () => {
     test('a guest on this server gets a notice with no calendar file, and none is built for them', async () => {
         const mailer = await import('../../lib/mailer/mailer');
         const ical = await import('../../lib/ical/ical-component');
-        const mail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         mail.mockClear();
         const build = spyOn(ical, 'serializeEventForImip');
         build.mockClear();
@@ -1207,7 +1207,7 @@ describe('The invitation mail of one save', () => {
 
     test('a guest on this server gets the notice although their home refuses the invitation', async () => {
         const mailer = await import('../../lib/mailer/mailer');
-        const mail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         mail.mockClear();
         const bobCalendar = (await getHome(ctx.bob.user.id)).calendar;
         const refusal = spyOn(bobCalendar, 'receiveRequest').mockRejectedValue(new Error('This home refuses it'));
@@ -1260,7 +1260,7 @@ describe('A save that changes nothing', () => {
                 body: JSON.stringify(body),
             });
         const mailer = await import('../../lib/mailer/mailer');
-        const mail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const mailed = (subject: string) => mail.mock.calls.filter((call) => call[0].subject === subject).length;
 
         const event = await assertJson<CalendarEvent>(
@@ -1334,7 +1334,7 @@ describe('A save only its owner sees', () => {
                 }),
             );
         const mailer = await import('../../lib/mailer/mailer');
-        const mail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const mailed = (subject: string) => mail.mock.calls.filter((call) => call[0].subject === subject).length;
         const event = await assertJson<CalendarEvent>(
             await authedRequest(owner.sessionToken, `/calendar/${owner.id}/calendars/${calendarId}/events`, {
@@ -1414,7 +1414,7 @@ describe('A save only its owner sees', () => {
                 body: JSON.stringify(changes),
             });
         const mailer = await import('../../lib/mailer/mailer');
-        const mail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         mail.mockClear();
         try {
             const saved = await assertJson<CalendarEvent>(await save({ data: { ...event.data, ...data } }));
@@ -1478,7 +1478,7 @@ describe('The organizer a team event names', () => {
 
         const GUEST = 'team-guest@external.com';
         const mailer = await import('../../lib/mailer/mailer');
-        const mail = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const mail = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         try {
             const event = await assertJson<CalendarEvent>(
                 await post(events, {

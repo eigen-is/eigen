@@ -135,7 +135,7 @@ describe('a new user joins the default team', () => {
     test('a guest gets no team row', async () => {
         const openSignup = getServerSettings().guests.openSignup;
         await updateServerSettings({ guests: { openSignup: true } });
-        const send = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const send = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         try {
             const email = `guest-${crypto.randomUUID()}@external.com`;
             const requested = await ctx.app.handle(

@@ -27,7 +27,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-    sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+    sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
 });
 
 afterEach(() => {

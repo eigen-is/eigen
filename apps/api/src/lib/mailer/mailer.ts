@@ -1,8 +1,8 @@
 // Sends the email Eigen itself sends, such as share notices, invites, sign-in codes and mail from the mail app, through
 // the bundled Postfix when this server hosts mail, else through the operator's SMTP relay; in demo mode, or in dev
-// without a mail host, it only logs. sendMail answers the recipients the server refused, or null when nothing went out;
-// trySendMail also names them when the server refused every one for good. It writes the From header: a person on the
-// mail domain sends as themselves, anyone else "via" the organization. composeRfc822 builds the same bytes unsent.
+// without a mail host, it only logs. sendMail answers whether the server took the message for anyone; trySendMail also
+// names the recipients it refused. It writes the From header: a person on the mail domain sends as themselves, anyone
+// else "via" the organization. composeRfc822 builds the same bytes unsent.
 
 import { DEFAULT_RELAY_PORT, defaultSenderAddress } from '@workspace/lib/constants/mail';
 import type { ImipMethod } from '@workspace/lib/types/calendar';
@@ -170,9 +170,8 @@ export async function sendMailOrThrow(message: OutboundMail): Promise<string[]> 
     return info.rejected ?? [];
 }
 
-export async function sendMail(message: OutboundMail): Promise<string[] | null> {
-    const { sent, refused } = await trySendMail(message);
-    return sent ? refused : null;
+export async function sendMail(message: OutboundMail): Promise<boolean> {
+    return (await trySendMail(message)).sent;
 }
 
 // Unsent with no one refused, the server was not reached, failed otherwise or refused someone only for now: nothing the

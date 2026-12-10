@@ -70,7 +70,8 @@ describe('a send some recipients are refused for', () => {
 
     test('names the refused recipients and still sends to the rest', async () => {
         refuse = new Map([['bbo@test.eigen.is', UNKNOWN]]);
-        expect(await sendMail(message)).toEqual(['bbo@test.eigen.is']);
+        expect(await trySendMail(message)).toEqual({ sent: true, refused: ['bbo@test.eigen.is'] });
+        expect(await sendMail(message)).toBe(true);
         expect(await sendMailOrThrow(message)).toEqual(['bbo@test.eigen.is']);
     });
 
@@ -81,13 +82,13 @@ describe('a send some recipients are refused for', () => {
 
     test('names nobody when the server takes every recipient', async () => {
         refuse = new Map();
-        expect(await sendMail(message)).toEqual([]);
+        expect(await trySendMail(message)).toEqual({ sent: true, refused: [] });
     });
 
     test('is not sent at all when the server refuses every recipient, and names them all', async () => {
         refuse = new Map(everyone.map((address) => [address, UNKNOWN]));
-        expect(await sendMail(message)).toBeNull();
         expect(await trySendMail(message)).toEqual({ sent: false, refused: everyone });
+        expect(await sendMail(message)).toBe(false);
     });
 
     test('names nobody when the server refuses every recipient only for now', async () => {
@@ -104,6 +105,6 @@ describe('a send some recipients are refused for', () => {
     test('names nobody when the server cannot be reached', async () => {
         process.env['SMTP_PORT'] = '1';
         expect(await trySendMail(message)).toEqual({ sent: false, refused: [] });
-        expect(await sendMail(message)).toBeNull();
+        expect(await sendMail(message)).toBe(false);
     });
 });

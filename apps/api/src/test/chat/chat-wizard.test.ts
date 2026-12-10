@@ -459,7 +459,7 @@ describe('Chat wizard — create with members', () => {
         // Turn userOnAclAdd on so a plain share WOULD email bob — the wizard must still not.
         await setUserAclEmail(true);
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
@@ -488,7 +488,7 @@ describe('Chat wizard — create with members', () => {
         const outsiderEmail = `outsider-${crypto.randomUUID()}@example.org`;
 
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
         const res = await createRoom(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, {
@@ -625,7 +625,7 @@ describe('Chat wizard — create with members', () => {
     test('a plain PUT acl share still emails when userOnAclAdd is on (suppression is opt-in)', async () => {
         await setUserAclEmail(true);
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
         const chatId = await createChat(

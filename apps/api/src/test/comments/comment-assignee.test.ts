@@ -446,7 +446,7 @@ describe('Assignment email', () => {
     let mail: ReturnType<typeof catchMail>;
 
     function catchMail() {
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         spy.mockClear();
         return spy;
     }
@@ -702,7 +702,7 @@ describe('Assignment email', () => {
     test('picking the current assignee sends no mail, with the window free', async () => {
         const { docId, chatName } = await freshDoc('mail-current', [guest.email]);
         // The failed first mail frees the window, so only "nothing changed" can hold the second one back.
-        mail.mockResolvedValueOnce(null);
+        mail.mockResolvedValueOnce(false);
         await assign(docId, chatName, guest.email);
         expect(assignMailsTo(guest.email)).toHaveLength(1);
 
@@ -746,9 +746,9 @@ describe('Assignment email', () => {
         expect(assignMailsTo(otherGuest.email)).toHaveLength(1);
     });
 
-    test('a send that sends nothing frees the window, so the next assignment mails', async () => {
+    test('a send that returns false frees the window, so the next assignment mails', async () => {
         const { docId, chatNames } = await freshDoc('mail-failed-send', [guest.email], 2);
-        mail.mockResolvedValueOnce(null);
+        mail.mockResolvedValueOnce(false);
 
         await assign(docId, chatNames[0], guest.email);
         await assign(docId, chatNames[1], guest.email);

@@ -47,7 +47,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     afterEach(() => sent?.mockRestore());
 
     test('turns 2FA off, keeps sessions and app passwords', async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const dana = await createTestUser(address('dana'), PASSWORD, 'Dana');
         const appPassword = await auth.api.createApiKey({
             body: { name: 'phone' },
@@ -69,7 +69,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test('a browser the person trusted asks for the code once they set 2FA up again', async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const ida = await createTestUser(address('ida'), PASSWORD, 'Ida');
         const desk = signedInBrowser(ida);
         const secret = await setUpTotp(desk);
@@ -83,7 +83,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test("an admin may remove another admin's", async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const eve = await createTestUser(address('eve'), PASSWORD, 'Eve');
         setOrgRole(eve.id, 'admin');
         turnOnTwoFactor(eve.id);
@@ -93,7 +93,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test('tells the person who removed it, by address, and when, in a mail with no link', async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const fay = await createTestUser(address('fay'), PASSWORD, 'Fay');
         turnOnTwoFactor(fay.id);
         await removeAs(admin.sessionToken, fay.id);
@@ -115,7 +115,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test("an admin's name that holds a link stays out of the mail", async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const mallory = await createTestUser(address('mallory'), PASSWORD, 'Mallory https://evil.example/x');
         setOrgRole(mallory.id, 'admin');
         const kai = await createTestUser(address('kai'), PASSWORD, 'Kai');
@@ -131,7 +131,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test('a failed send still removes it', async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue(null);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(false);
         const gus = await createTestUser(address('gus'), PASSWORD, 'Gus');
         turnOnTwoFactor(gus.id);
         const res = await removeAs(admin.sessionToken, gus.id);
@@ -141,7 +141,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test('a second call changes nothing and sends no second mail', async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const hal = await createTestUser(address('hal'), PASSWORD, 'Hal');
         turnOnTwoFactor(hal.id);
         expect((await removeAs(admin.sessionToken, hal.id)).status).toBe(200);
@@ -150,7 +150,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test("an admin may not remove their own; Space's disable asks for the password", async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const ben = await createTestUser(address('ben'), PASSWORD, 'Ben');
         setOrgRole(ben.id, 'admin');
         turnOnTwoFactor(ben.id);
@@ -162,7 +162,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
     });
 
     test("the owner's is not an admin's to remove, nor the owner's own", async () => {
-        sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const owner = ctx.alice.user;
         turnOnTwoFactor(owner.id);
         try {

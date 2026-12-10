@@ -163,7 +163,7 @@ beforeAll(async () => {
     const ctx = await getTestContext();
     sent = spyOn(mailer, 'sendMail').mockImplementation(async (mail) => {
         mailed.push(...mail.to.map((to) => to.address.toLowerCase()));
-        return [];
+        return true;
     });
     const slug = crypto.randomUUID();
     bob = await createTestUser(`life-bob-${slug}@test.eigen.is`, PASSWORD, 'Bob Lifecycle');

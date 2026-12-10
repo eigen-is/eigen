@@ -124,7 +124,7 @@ describe('share reconciliation', () => {
             },
         );
         expect(acl.status).toBe(200);
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const aliceCalendars = (await getHome(ctx.alice.user.id)).calendar;
         const calendarShares = spyOn(aliceCalendars, 'getSharedWith');
         spies.push(sent, calendarShares);
