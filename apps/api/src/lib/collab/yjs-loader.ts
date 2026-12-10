@@ -87,8 +87,8 @@ type Materialized = {
     blobsSkipped: number;
 };
 
-// A corrupt blob is skipped and counted, so a live document still opens; whether a skip is tolerable is the
-// caller's decision.
+// A corrupt blob is skipped and counted, so a reader such as a preview still gets the rest; whether a skip is
+// tolerable is the caller's decision.
 export function materializeYjsState(payload: YjsStatePayload, doc: Y.Doc = new Y.Doc(), label?: string): Materialized {
     return timeSync(`materializeYjsState ${label ?? ''}`, () => {
         let snapshotRawBytes = 0;
