@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import { MAILBOX_INBOX, STANDARD_MAILBOXES } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
+import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { evictHome } from '../../lib/home/get-home';
 import {
     boxDir,
     deleteMessages,
     fileNameOf,
+    fileUntilHeard,
     fileUntilIndexed,
     mailboxRows,
     moveMessages,
@@ -174,8 +176,10 @@ describe('Mail read in another mail app', () => {
             await fileUntilIndexed(tab, user.id, MAILBOX_INBOX);
 
             readOnThePhone(user);
-            // The watcher's event can come seconds late on macOS, so the test waits for the tab to hear the bell change.
-            await tab.next((event) => event.type === SSEventType.NOTIFICATION_CHANGED);
+            // Only the inbox watcher can read the bell here, and macOS may drop its event under load: the phone files
+            // read mail too until the tab hears the bell change, so a later event syncs the reads.
+            const bellChanged = (event: SSEvent) => event.type === SSEventType.NOTIFICATION_CHANGED;
+            await fileUntilHeard(tab, user.id, MAILBOX_INBOX, bellChanged, { dir: 'cur', flags: 'S' });
             expect(await mailNewUnread(user)).toBe(false);
         } finally {
             tab.stop();

@@ -124,12 +124,13 @@ describe('IMAP/Dovecot Maildir Compatibility', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         charlieId = ctx.charlie.user.id;
-        // Ensure Charlie's Maildir is fully initialized before tests write files
-        await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailboxes`);
+        // Builds Charlie's Maildir before tests write files. Nobody lists his mailboxes or opens a tab for him, so no
+        // folder of his has a watcher, whose event macOS can drop under load.
+        await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/inbox`);
     });
 
-    // A non-empty mailbox is served stale + reconciled by a background sync (Step 3). Poll until
-    // an external maildir change is picked up, then assert.
+    // A listing of a folder without a watcher starts the sync that picks up a file Dovecot changed, and the next
+    // listing shows it.
     function pollList(box: string, predicate: (rows: EmailSummary[]) => boolean): Promise<EmailSummary[]> {
         return eventually(
             async () => {
@@ -139,14 +140,15 @@ describe('IMAP/Dovecot Maildir Compatibility', () => {
                 return predicate(rows) ? rows : undefined;
             },
             `the ${box} listing`,
-            3_000,
+            10_000,
         );
     }
 
     // -- Mailbox structure --
 
+    // Bob's, since a mailbox list gives every standard folder its watcher.
     test('standard mailboxes use canonical case', async () => {
-        const res = await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailboxes`);
+        const res = await authedRequest(ctx.bob.user.sessionToken, `/mail/${ctx.bob.user.id}/mailboxes`);
         const data = await assertJson<MaildirMailbox[]>(res);
 
         const names = data.map((m) => m.path);
@@ -424,13 +426,8 @@ describe('IMAP/Dovecot Maildir Compatibility', () => {
         // API receives "sent" from frontend URL but should map to "Sent"
         const id = `${Date.now()}.lowercase`;
         seedMaildirFile(charlieId, MAILBOX_SENT, id, testEml('Filed in Sent'));
-        const row = await eventually(async () => {
-            const rows = await mailboxRows(
-                await authedRequest(ctx.charlie.user.sessionToken, `/mail/${charlieId}/mailbox/sent`),
-            );
-            return rows.find((message) => message.id === id);
-        }, 'the lowercase Sent to list the filed message');
-        expect(row.mailbox).toBe(MAILBOX_SENT);
+        const rows = await pollList('sent', (listed) => listed.some((message) => message.id === id));
+        expect(findOrFail(rows, (message) => message.id === id).mailbox).toBe(MAILBOX_SENT);
     });
 
     test('mailboxGet normalizes inbox variants', async () => {
