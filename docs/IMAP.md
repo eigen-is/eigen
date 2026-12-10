@@ -142,6 +142,8 @@ Loading a home attaches none. The watchers start when the home gets its first ev
 
 A folder outside the six reconciles when it is opened, and when a listing's once-a-minute reconcile comes due. So a message an IMAP client files into `Projects` shows up on a later listing (the sidebar refetches on its stale time and on every mail SSE event) or on open, not within milliseconds of the write.
 
+On macOS, Bun attaches each `fs.watch` synchronously, and the twelve Maildir watchers can block the event loop for 0.5 to 5 s at a Home's first mailbox list under load. The cost is per watcher, not per file, and Linux's inotify attaches cheaply. The `[loop] lag=` line names it when it happens ([SELF-HOSTING.md](SELF-HOSTING.md)).
+
 ## A watcher checks that its directory is still the same one
 
 inotify reports the removal of a watched directory as a plain event, and the handle then goes dead without an error. So every watcher event stats its directory and compares the inode and birth time with those read at attach. The inode alone is not enough: Linux hands a removed directory's inode number to the next directory created.

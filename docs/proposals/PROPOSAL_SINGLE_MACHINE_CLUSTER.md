@@ -182,7 +182,7 @@ Key behaviors:
 
 ```typescript
 async function answerOf<K extends keyof HomeQueries>(ownerId: string, kind: K, ask: HomeQueries[K]['ask']) {
-    if (atHome(ownerId) || !isClusterMode()) return answerers[kind](await openUnderCap(ownerId), ask);
+    if (atHome(ownerId) || !isClusterMode()) return answerers[kind](await getHomeInTurn(ownerId), ask);
     return fetchFromRelay(ownerId, kind, ask);
 }
 ```

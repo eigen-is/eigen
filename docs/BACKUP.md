@@ -39,7 +39,7 @@ The manifest of a user's or a team's home records the level in `level`, and ever
 - Version history and trash (`versions/` and `.trash/`). Version history is the only copy of an old file state, and trash is data the user can still restore.
 - Thumbnails. A thumbnail is made once, at upload, and never again, so it is not derived data.
 - The contacts avatar renditions (`eigen.contacts/avatars/`). The served webp keeps the animation and alpha the card's Apple-safe `PHOTO` gave up ([CONTACTS.md](CONTACTS.md#the-avatars-folder-is-a-second-source-of-truth-not-a-cache)).
-- Mail as Maildir files, empty folders included. A mailbox nobody delivered to still needs its `new/` and `cur/`, because the mail sync watches them. A message renamed during the capture, by a flag change or by delivery moving it from `new/` to `cur/`, is taken under its new name.
+- Mail as Maildir files, empty folders included. A mailbox nobody delivered to still needs its `new/` and `cur/`, because the mail sync watches them. A message renamed during the capture, by a flag change or by a sync moving another program's file from `new/` to `cur/`, is taken under its new name. A delivery lands in `cur/` and is never renamed.
 - The home's `settings.json`, mount configs and every `s3` mount's keys included.
 - For a user, `auth.json` (their `user`, `account`, `apikey`, `two_factor`, `member` and `team_member` rows, every `account` row included, also a sign-in provider's login, which a restore drops), `shares.json` (the share-registry rows they granted) and their avatar.
 
