@@ -59,7 +59,7 @@ export function thumbnailInBackground(
             drive.emit(SSEventType.DRIVE_FILE_UPLOADED, updated);
         } catch (error) {
             // A closing mount drops the thumbnails still queued for a Worker, so the close waits only for those that run.
-            if (!signal.aborted) throw error;
+            if (error !== signal.reason) throw error;
         } finally {
             await mount.cleanupTemp(tempId);
         }
