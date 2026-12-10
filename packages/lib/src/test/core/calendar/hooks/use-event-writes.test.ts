@@ -3,14 +3,13 @@
 // dialog that awaits the write drops the rejection instead of logging it. Any other failure keeps the generic toast.
 // A write to an event that is no series shows in the cached ranges before it is answered, writes the answer's etag
 // back for the next write, and refetches once with its own echo; a series write still refetches before it settles.
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import { QueryObserver } from '@tanstack/react-query';
 import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, OWNER, toasts, trackingClient } from '../../../transfer-harness';
-import { waitUntil } from '../../../wait-until';
 
 installTransferHarness();
 
@@ -90,11 +89,24 @@ const runMove = () => run(() => useMoveEvent(OWNER), move);
 const runOverride = () => run(() => useCreateEvent(OWNER), override);
 
 beforeEach(() => {
+    jest.useFakeTimers();
     toasts.length = 0;
     sent.length = 0;
     held = Promise.resolve();
     answer = { data: { etag: 'v2' }, error: null, status: 200 };
 });
+
+afterEach(() => {
+    jest.useRealTimers();
+});
+
+// Runs the timers due within `ms` and lets the fetches they start answer.
+async function advance(ms: number): Promise<void> {
+    await act(async () => {
+        jest.advanceTimersByTime(ms);
+        for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    });
+}
 
 describe('what an event write sends', () => {
     test('an update carries the etag in its body', async () => {
@@ -142,7 +154,7 @@ describe('an event write that meets a 412', () => {
 });
 
 // Past the 250 ms burst, so a debounced refetch has run.
-const afterTheBurst = () => new Promise((resolve) => setTimeout(resolve, 300));
+const afterTheBurst = () => advance(300);
 
 const MONDAY = new Date('2026-12-07T09:00:00Z');
 const TUESDAY = new Date('2026-12-08T09:00:00Z');
@@ -192,7 +204,7 @@ async function monthOnScreen(queryClient: QueryClient, server: { events: Calenda
         retry: false,
     });
     const unsubscribe = observer.subscribe(() => {});
-    await waitUntil(() => fetches === 1, 'the first load');
+    await advance(0);
     return {
         refetches: () => fetches - 1,
         shown: () =>
@@ -236,7 +248,8 @@ describe('a write to an event that is no series', () => {
         await act(async () => {
             saved = latest.update.mutateAsync(tuesday);
         });
-        await waitUntil(() => month.shown()[0]?.startTime.getTime() === TUESDAY.getTime(), 'the moved event');
+        await advance(0);
+        expect(month.shown()[0]?.startTime).toEqual(TUESDAY);
         expect(month.shown()[0]?.etag).toBe('v1');
 
         answerNow();
@@ -301,7 +314,6 @@ describe('a write to an event that is no series', () => {
         });
         handleCalendarSSEvent({ type: SSEventType.CALENDAR_EVENT_UPDATED, ownerId: OWNER }, queryClient, OWNER);
         await afterTheBurst();
-        await waitUntil(() => month.refetches() >= 1, 'the refetch');
         expect(month.refetches()).toBe(1);
 
         month.unsubscribe();
@@ -329,7 +341,6 @@ describe('a write to an event that is no series', () => {
             await saved;
         });
         await afterTheBurst();
-        await waitUntil(() => month.refetches() >= 1, 'the refetch');
         expect(month.refetches()).toBe(1);
 
         month.unsubscribe();
@@ -346,7 +357,8 @@ describe('a write to an event that is no series', () => {
             await latest.update.mutateAsync(tuesday).catch(() => undefined);
         });
         expect(toasts).toEqual(['error: Disk full']);
-        await waitUntil(() => month.refetches() === 1, 'the reconcile');
+        await afterTheBurst();
+        expect(month.refetches()).toBe(1);
         expect(month.shown()).toMatchObject([{ startTime: MONDAY, etag: 'v1' }]);
 
         month.unsubscribe();
@@ -365,7 +377,7 @@ describe('a write to an event that is no series', () => {
         await act(async () => {
             deleted = latest.remove.mutateAsync(event);
         });
-        await waitUntil(() => month.shown().length === 1, 'the event gone');
+        await advance(0);
         expect(month.shown()[0]?.id).toBe('e2');
 
         answerNow();

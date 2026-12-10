@@ -2,7 +2,7 @@
 // folder as soon as it does. Once the write is answered, right or wrong, the listings refetch from the server, which
 // puts back what a failed write had patched. The write and its own stream echo share one burst, so the open folder
 // refetches once, and a burst that ends while this tab's write is still out waits for it.
-import { beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, jest, test } from 'bun:test';
 import { QueryObserver } from '@tanstack/react-query';
 import { driveKeys } from '../../../../core/drive/hooks/keys';
 import type { DrivePath } from '../../../../types/drive';
@@ -21,6 +21,7 @@ const MOUNT = 'default';
 const PARENT = 'folder-a';
 // Longer than the 250 ms a burst waits for quiet.
 const BURST_MS = 400;
+const { act } = await import('react');
 
 const path = (id: string, overrides: Partial<DrivePath> = {}): DrivePath => ({
     id,
@@ -59,6 +60,7 @@ const server = {
 };
 
 beforeEach(() => {
+    jest.useFakeTimers();
     Object.assign(server, {
         folder: [A, B, C],
         trash: [A, B, C].map((item) => ({ ...item, trashedAt: new Date(0) })),
@@ -81,6 +83,18 @@ beforeEach(() => {
     };
 });
 
+afterEach(() => {
+    jest.useRealTimers();
+});
+
+// Runs the timers due within `ms` and lets the fetches they start answer.
+async function advance(ms: number): Promise<void> {
+    await act(async () => {
+        jest.advanceTimersByTime(ms);
+        for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    });
+}
+
 // Writes wait until the returned function is called.
 function hold(): () => void {
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -99,7 +113,6 @@ type Writes = {
 
 // Opens the folder, the trash and the detail of `a` on screen, as Drive's views do, and renders the writes.
 async function open() {
-    const { act } = await import('react');
     const { useCreateFolder, useDeletePaths, useMovePaths, useRenamePath } = await import(
         '../../../../core/drive/hooks/writes'
     );
@@ -131,7 +144,7 @@ async function open() {
             staleTime: 60_000,
         }).subscribe(() => {}),
     ];
-    await act(() => Bun.sleep(10));
+    await advance(0);
     server.folderReads = 0;
     server.trashReads = 0;
     const { latest, unmount } = await renderHook((): Writes => {
@@ -157,20 +170,19 @@ async function open() {
         let written: Promise<unknown> = Promise.resolve();
         await act(async () => {
             written = run(latest).catch(() => {});
-            await Bun.sleep(10);
         });
+        await advance(0);
         return { written };
     };
     // Waits for a write's answer and for the burst after it.
     const settle = async (written: Promise<unknown>) => {
         await act(async () => {
             await written;
-            await Bun.sleep(BURST_MS);
         });
+        await advance(BURST_MS);
     };
     return {
         queryClient,
-        act,
         start,
         settle,
         hear: (type: SSEventDrive['type'], item: DrivePath) =>
@@ -290,7 +302,7 @@ test('a moved row shows in its open destination folder after the burst', async (
         queryFn: async () => archive,
         staleTime: 60_000,
     }).subscribe(() => {});
-    await view.act(() => Bun.sleep(10));
+    await advance(0);
     const { written } = await view.start((writes) => writes.move([A], 'archive'));
     server.folder = [B, C];
     archive = [{ ...A, parentId: 'archive' }];
@@ -311,7 +323,7 @@ test('a renamed folder shows its new name in the breadcrumb below it after the b
         queryFn: async () => crumbs,
         staleTime: 60_000,
     }).subscribe(() => {});
-    await view.act(() => Bun.sleep(10));
+    await advance(0);
     const { written } = await view.start((writes) => writes.rename(folder, 'Minutes'));
     crumbs = ['Minutes', 'a.txt'];
     await view.settle(written);
@@ -332,10 +344,10 @@ test.each([
     server.folder = [renamed, B, C];
     if (echoFirst) view.hear(SSEventType.DRIVE_PATH_RENAMED, renamed);
     release();
-    await view.act(async () => {
+    await act(async () => {
         await written;
-        await Bun.sleep(50);
     });
+    await advance(50);
     if (!echoFirst) view.hear(SSEventType.DRIVE_PATH_RENAMED, renamed);
     await view.settle(written);
     expect(server.folderReads).toBe(1);
@@ -348,7 +360,7 @@ test('a burst that ends while this tab’s write is out refetches once the write
     const release = hold();
     const { written } = await view.start((writes) => writes.trash([A]));
     view.hear(SSEventType.DRIVE_FILE_UPLOADED, path('upload'));
-    await view.act(() => Bun.sleep(BURST_MS));
+    await advance(BURST_MS);
     expect([view.folder(), server.folderReads]).toEqual([['b.txt', 'c.txt'], 0]);
     server.folder = [B, C];
     release();
@@ -360,12 +372,59 @@ test('a burst that ends while this tab’s write is out refetches once the write
 test('a new folder shows in its parent once the server answers, before the listing refetches', async () => {
     const view = await open();
     const { written } = await view.start((writes) => writes.createFolder('Plans'));
-    await view.act(async () => {
+    await act(async () => {
         await written;
     });
     expect([view.folder(), server.folderReads]).toEqual([['a.txt', 'b.txt', 'c.txt', 'Plans'], 0]);
     server.folder = [A, B, C, NEW_FOLDER];
     await view.settle(written);
     expect([view.folder(), server.folderReads]).toEqual([['a.txt', 'b.txt', 'c.txt', 'Plans'], 1]);
+    await view.close();
+});
+
+test('a move the server refuses puts the row back in its source folder', async () => {
+    const view = await open();
+    const release = hold();
+    server.status = 500;
+    const { written } = await view.start((writes) => writes.move([A], 'archive'));
+    expect(view.folder()).toEqual(['b.txt', 'c.txt']);
+    release();
+    await view.settle(written);
+    expect([view.folder(), server.folderReads]).toEqual([['a.txt', 'b.txt', 'c.txt'], 1]);
+    await view.close();
+});
+
+// Another open listing, such as a team's folder or a document's media folder, read through `rows`.
+function openListing(
+    view: Awaited<ReturnType<typeof open>>,
+    queryKey: readonly unknown[],
+    rows: () => Promise<DrivePath[]>,
+) {
+    let reads = 0;
+    const unsubscribe = new QueryObserver(view.queryClient, {
+        queryKey,
+        queryFn: () => {
+            reads++;
+            return rows();
+        },
+        staleTime: 60_000,
+    }).subscribe(() => {});
+    return {
+        reads: () => reads,
+        shown: () => (view.queryClient.getQueryData<DrivePath[]>(queryKey) ?? []).map((item) => item.id),
+        unsubscribe,
+    };
+}
+
+test('one burst carrying the events of two owners refetches both owners’ listings', async () => {
+    const view = await open();
+    const TEAM = 'team-1';
+    const team = openListing(view, driveKeys.folder(TEAM, MOUNT, 'shared'), async () => []);
+    await advance(0);
+    view.hear(SSEventType.DRIVE_FILE_UPLOADED, path('upload'));
+    view.hear(SSEventType.DRIVE_FILE_UPLOADED, path('report', { ownerId: TEAM, parentId: 'shared' }));
+    await advance(BURST_MS);
+    expect([server.folderReads, team.reads()]).toEqual([1, 2]);
+    team.unsubscribe();
     await view.close();
 });
