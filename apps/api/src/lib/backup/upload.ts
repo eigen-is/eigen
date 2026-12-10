@@ -38,17 +38,16 @@ const BACKUP_DESTINATION_NOTICE =
 
 type BackupUpload = ServerSettings['backups']['upload'];
 
-// The configs Eigen keeps files with: the default mount's, and every home's s3 mounts, safety copies included.
-// A home whose settings do not read may name any bucket, so it refuses them all until it reads.
-function dataOverlap(config: S3Config): string | null {
+// The configs Eigen keeps files with: the default mount's (`data`, which a save may be about to replace), and every
+// home's s3 mounts, safety copies included. A home whose settings do not read may name any bucket, so it refuses them all.
+function dataOverlap(config: S3Config, data: S3Config | undefined): string | null {
     const homes = listHomeMounts();
     const unread = homes.flatMap(({ folder, mounts }) => (mounts ? [] : [folder]));
     if (unread.length > 0) {
         return `The settings.json of ${unread.join(', ')} does not read, so any bucket may hold Eigen data. Fix it first.`;
     }
-    const saved = getS3Config();
     const mounts = homes.flatMap(({ mounts }) => (mounts ?? []).flatMap(({ s3Config }) => s3Config ?? []));
-    const configs = [...(saved ? [saved] : []), ...mounts];
+    const configs = [...(data ? [data] : []), ...mounts];
     // By name alone: one provider answers to several hosts, and two prefixes in one bucket share its fate.
     const bucket = config.bucket.toLowerCase();
     if (configs.some((data) => data.bucket.toLowerCase() === bucket)) return DATA_BUCKET;
@@ -70,10 +69,10 @@ function serverBucket(destination: S3Config): S3Storage {
 
 // On the owner's Test, on every save that turns uploads on, and before every upload: a mount may have
 // been added since the destination was saved. The bucket check comes first, so nothing is written to a data bucket.
-export async function checkBackupDestination(config: S3Config): Promise<S3CheckResult> {
+export async function checkBackupDestination(config: S3Config, data = getS3Config()): Promise<S3CheckResult> {
     if (!isS3ConfigValid(config)) return { ok: false, message: 'Fill in the endpoint, the bucket and both keys' };
     if (!BUCKET_NAME.test(config.bucket)) return { ok: false, message: BAD_BUCKET_NAME };
-    const overlap = dataOverlap(config);
+    const overlap = dataOverlap(config, data);
     if (overlap) return { ok: false, message: overlap };
     const result = await checkS3Connection(config, { refusePublic: true });
     if (!result.ok) return result;
@@ -81,19 +80,18 @@ export async function checkBackupDestination(config: S3Config): Promise<S3CheckR
     return aborts ? result : { ...result, warning: NO_ABORT_RULE };
 }
 
-// The upload settings a save would store, checked when they are on. `notice` is what the owner must hear once,
-// when the destination is new; `warning` is what its check found lacking.
-export async function resolveBackupUpload(update: {
-    enabled?: boolean;
-    s3?: S3Config;
-    keep?: number;
-}): Promise<{ upload: BackupUpload; notice?: string; warning?: string }> {
+// The upload settings a save would store, checked when they are on against the default storage the same save
+// stores. `notice` is what the owner must hear once, when the destination is new; `warning` is what its check found lacking.
+export async function resolveBackupUpload(
+    update: { enabled?: boolean; s3?: S3Config; keep?: number },
+    data?: S3Config,
+): Promise<{ upload: BackupUpload; notice?: string; warning?: string }> {
     const saved = getServerSettings().backups.upload;
     const upload = { ...saved, ...update, s3: update.s3 ?? saved.s3 };
     if (upload.s3.bucket && !BUCKET_NAME.test(upload.s3.bucket)) throw new ApiError(400, BAD_BUCKET_NAME);
     let warning: string | undefined;
     if (upload.enabled) {
-        const check = await checkBackupDestination(upload.s3);
+        const check = await checkBackupDestination(upload.s3, data);
         if (!check.ok) throw new ApiError(400, `The backup bucket was refused: ${check.message}`);
         warning = check.warning;
     }

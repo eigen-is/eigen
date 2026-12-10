@@ -126,9 +126,13 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             const defaults = s3Config && { mount: { ...mount, s3Config } };
             const mail = body.mail && { ...body.mail, ...storedSender(body.mail, getOrgName()) };
             const upload = body.backups?.upload;
+            // A new default storage is checked against the backup bucket too: every upload refuses a bucket that holds data.
             const destination =
-                upload &&
-                (await resolveBackupUpload({ ...upload, s3: upload.s3 && backupS3(upload.s3, upload.enabled) }));
+                (upload || s3Config) &&
+                (await resolveBackupUpload(
+                    { ...upload, s3: upload?.s3 && backupS3(upload.s3, upload.enabled) },
+                    s3Config,
+                ));
             const backups = destination && { ...body.backups, upload: destination.upload };
             await updateServerSettings({
                 ...body,

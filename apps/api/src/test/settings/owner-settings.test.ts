@@ -309,6 +309,32 @@ describe('owner-only settings', () => {
                 expect(settings.backups.upload).toEqual({ enabled: false, s3: shown(EMPTY_S3), keep: 30 });
             });
 
+            test('one save cannot make the backup bucket and the default storage share a bucket', async () => {
+                const data = { ...bucket, prefix: 'drives', accessKeyId: 'data-key' };
+                const both = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                    method: 'PUT',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({
+                        defaults: { mount: { s3Config: data } },
+                        backups: { upload: { enabled: true, s3: { ...bucket, prefix: 'backups' } } },
+                    }),
+                });
+                expect(both.status).toBe(400);
+                expect(await both.text()).toContain('holds Eigen data');
+
+                await assertJson<ServerSettingsSaved>(
+                    await putBackups(ctx.alice.user.sessionToken, { upload: { enabled: true, s3: bucket } }),
+                );
+                const onto = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                    method: 'PUT',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({ defaults: { mount: { s3Config: data } } }),
+                });
+                expect(onto.status).toBe(400);
+                expect(getServerSettings().defaults.mount.s3Config).toBeUndefined();
+                await updateServerSettings({ backups: { upload: { enabled: false, s3: CLEARED_S3, keep: 30 } } });
+            });
+
             test('turning it on without a destination is refused', async () => {
                 const res = await putBackups(ctx.alice.user.sessionToken, { upload: { enabled: true } });
                 expect(res.status).toBe(400);
