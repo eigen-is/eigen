@@ -112,9 +112,8 @@ export async function restorePath(mount: Mount, pathId: string): Promise<DrivePa
             if (!row) throw new ApiError(404, 'Path not found');
             if (!row.trashedFrom) throw new ApiError(400, 'Item is not in trash');
 
-            // The original folder takes the item back only where a move could put it. Otherwise the item goes to the
-            // root, except a part of a document, which never leaves its document. A 404 means that folder is gone or in
-            // the trash.
+            // Back only where a move could put it, else to the root, except a part of a document, which never leaves
+            // it. A 404 means the folder is gone or in the trash.
             const trashedFrom = row.trashedFrom;
             let targetParentId = trashedFrom;
             const refusal = mount.db.transaction((tx) => mount.targetFolderErrorInTx(tx, pathId, trashedFrom));

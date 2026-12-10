@@ -865,8 +865,7 @@ export class Mount {
         }
     }
 
-    // Every delete of objects ends here, such as a folder's delete or a failed create. The queued uploads and their
-    // staged copies are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
+    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
     // stops the delete between two requests.
     private async removeObjects(files: readonly RemovedFile[]): Promise<void> {
         if (files.length === 0) return;

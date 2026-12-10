@@ -31,7 +31,7 @@ type UploadQueueDeps = {
     destinationKey: string;
     // The mount id, for logs.
     label: string;
-    // Holds the mount's Home open, as Home.hold does. A mount that no Home serves, such as a test's, has none.
+    // Holds the mount's Home open, as Home.hold does. A mount no Home serves, such as a backup's read of one, has none.
     hold?: () => () => void;
 };
 

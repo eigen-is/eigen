@@ -39,9 +39,8 @@ export async function checkS3Connection(
         });
         const testKey = config.prefix ? `${config.prefix}/.eigen-connection-test` : '.eigen-connection-test';
         const testFile = client.file(testKey);
-        // Started before the write probe so all three requests overlap: the two bucket-config GETs
-        // swallow their own errors into 'unknown', so this never rejects and a failing probe below
-        // can throw straight past it.
+        // Started first so the requests overlap. The bucket-config GETs answer 'unknown' on an error, so this never
+        // rejects, and a failing probe below can throw straight past it.
         const bucketConfig = Promise.all([checkS3Versioning(config), checkS3Lifecycle(config)]);
         await testFile.write('ok');
         const exists = await testFile.exists();
@@ -56,9 +55,8 @@ export async function checkS3Connection(
     }
 }
 
-// Turns on versioning, then expires noncurrent versions, in that order, because some backends refuse a
-// noncurrent-version rule on a bucket that is not versioned yet. Each half is read back when its PUT ran, so the
-// caller reports measured state instead of intent. Partial application is an outcome, not a failure.
+// Versioning goes first, as some backends refuse a noncurrent-version rule on an unversioned bucket. Each half is read
+// back after its PUT, so the caller reports what the bucket holds, and half applied is an outcome, not a failure.
 export async function hardenS3Bucket(config: S3Config, noncurrentDays: number): Promise<S3HardenResult> {
     const applied = { versioning: false, lifecycle: false };
     let reason: S3HardenResult['reason'];
@@ -272,9 +270,8 @@ async function checkS3Lifecycle(config: S3Config): Promise<S3LifecycleState> {
         const expectedPrefix = config.prefix ? `${config.prefix}/` : '';
         let noncurrentDays: number | null = null;
         for (const rule of xmlElements(lifecycle)) {
-            // One rule we didn't author, or any child we can't read as one, makes the whole configuration foreign,
-            // because PutBucketLifecycleConfiguration replaces all of it. A configuration that is only ours stays
-            // ours even when hand-edited, so harden can repair it.
+            // PutBucketLifecycleConfiguration replaces every rule, so one we didn't write makes it all foreign. One
+            // that is only ours stays ours even when hand-edited, so harden can repair it.
             if (rule.local !== 'Rule' || rule.ns !== lifecycle.ns || s3Text(rule, 'ID') !== S3_LIFECYCLE_RULE_ID) {
                 return 'foreign';
             }
