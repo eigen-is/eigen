@@ -1,8 +1,8 @@
-// The hooks that change Drive, such as create, upload, copy, move, rename and delete, and then call the invalidators
-// for the listings the change makes stale, once for the whole batch. A copy, move or delete of a selection goes
-// through sendByDrive, one bulk call per drive: when only part of it goes through, the hook says which items did, so
-// a dialog can retry the rest and an editor can keep what landed. A name a sibling has already gets no toast from a
-// create or a rename: the form that typed it shows why.
+// The hooks that change Drive, such as create, upload, copy, move, rename and delete. A rename, move or delete shows
+// in every cached list before it is sent, a new folder once it is answered, and then each joins the burst of its own
+// stream echo, whose refetch puts back what failed. An upload or a copy refreshes its folder once answered. A
+// selection goes through sendByDrive, one bulk call per drive: when only part of it goes through, the hook says which
+// items did, so a dialog can retry the rest. A taken name gets no toast: the form that typed it says why.
 
 import type { QueryClient, UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -11,14 +11,25 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO, withEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveCopyDestination } from '@workspace/lib/types/drive-convert';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { toast } from 'sonner';
 import { AppError, BulkRefusalError, getErrorMessage, onMutationError } from '../../api-error';
 import { useAuth } from '../../auth';
-import { failedMessage, inTurns } from '../../bulk';
+import { failedMessage, inTurns, patchCached } from '../../bulk';
+import { invalidateCollabDocument } from '../../collab/hooks/keys';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../reconcile-create';
 import type { UploadOptions } from '../upload';
 import { uploadFiles } from '../upload';
-import { invalidateItemCreated, invalidateItemsDeleted, invalidatePathRenamed, invalidatePathsMoved } from './keys';
+import {
+    driveKeys,
+    forgetPath,
+    invalidateDriveChanged,
+    invalidateItemCreated,
+    invalidatePath,
+    listsShowing,
+    ownerKeys,
+    patchDrivePaths,
+} from './keys';
 import { folderContentQueryConfig } from './reads';
 
 const ITEMS = { one: 'The item', many: 'items' };
@@ -33,9 +44,11 @@ function toastUnlessNameTaken(error: unknown) {
     if (!isNameTaken(error)) onMutationError(error);
 }
 
-// Owner and mount come with each call, so one instance can create a folder in any drive.
+// Owner and mount come with each call, so one instance can create a folder in any drive. The folder has no id before
+// the answer, so it shows in its parent once answered.
 export function useCreateFolder() {
     const queryClient = useQueryClient();
+    const { user } = useAuth();
     return useMutation({
         mutationFn: async ({
             ownerId,
@@ -52,8 +65,15 @@ export function useCreateFolder() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: (_, variables) =>
-            invalidateItemCreated(queryClient, variables.ownerId, variables.mountId, variables.parentId),
+        onSuccess: (folder, { ownerId, mountId, parentId }) => {
+            const parent = driveKeys.folder(ownerId, mountId, parentId);
+            patchCached<DrivePath[]>(queryClient, { queryKey: parent, exact: true }, (rows) =>
+                rows.some((row) => row.id === folder.id) ? undefined : [...rows, folder],
+            );
+            invalidateDriveChanged(queryClient, user?.id ?? '', [
+                { type: SSEventType.DRIVE_FOLDER_CREATED, path: folder },
+            ]);
+        },
         onError: toastUnlessNameTaken,
     });
 }
@@ -115,7 +135,7 @@ export async function sendByDrive(
     done: string,
     items: readonly DrivePath[],
     send: (ids: string[], first: DrivePath) => Promise<BulkResult | DriveCopyResult>,
-    refresh: (succeeded: readonly DrivePath[]) => void,
+    refresh?: (succeeded: readonly DrivePath[]) => void,
     groupOf: (item: DrivePath) => string = (item) => `${item.ownerId}/${item.mountId}`,
 ): Promise<DrivePath[]> {
     const succeeded: DrivePath[] = [];
@@ -139,7 +159,7 @@ export async function sendByDrive(
             }
         }),
     );
-    refresh(succeeded);
+    refresh?.(succeeded);
     const failed = items.filter(({ id }) => errors.has(id));
     if (failed.length === 0) return succeeded;
     const firstFailure = errors.get(failed[0].id);
@@ -152,23 +172,30 @@ export async function sendByDrive(
 export function useDeletePaths(): UseMutationResult<DrivePath[], unknown, readonly DrivePath[]> {
     const queryClient = useQueryClient();
     const { user } = useAuth();
+    const viewerId = user?.id ?? '';
     return useMutation({
+        mutationKey: driveKeys.owner(viewerId),
         mutationFn: (paths) =>
-            sendByDrive(
-                'deleted',
-                paths,
-                async (ids, { ownerId, mountId }) => {
-                    const response = await driveApi({ ownerId })({ mountId }).path.delete.post({ ids });
-                    if (response.error) throw new AppError(response);
-                    return response.data;
-                },
-                (deleted) => invalidateItemsDeleted(queryClient, deleted, user?.id ?? ''),
-            ),
+            sendByDrive('deleted', paths, async (ids, { ownerId, mountId }) => {
+                const response = await driveApi({ ownerId })({ mountId }).path.delete.post({ ids });
+                if (response.error) throw new AppError(response);
+                return response.data;
+            }),
+        onMutate: (paths) => patchDrivePaths(queryClient, listsShowing(viewerId, paths), paths, 'remove'),
+        onSettled: (_data, _error, paths) => {
+            for (const path of paths) forgetPath(queryClient, path.ownerId, path.mountId, path.id);
+            invalidateDriveChanged(
+                queryClient,
+                viewerId,
+                paths.map((path) => ({ type: SSEventType.DRIVE_PATH_TRASHED, path })),
+            );
+        },
         onError: onMutationError,
     });
 }
 
-// A move stays inside one drive, so the target folder is looked up in each item's own.
+// A move stays inside one drive, so the target folder is looked up in each item's own. The burst leaves the paths'
+// own detail alone, so a failed move refetches it at once.
 export function useMovePaths(): UseMutationResult<
     DrivePath[],
     unknown,
@@ -176,19 +203,32 @@ export function useMovePaths(): UseMutationResult<
 > {
     const queryClient = useQueryClient();
     const { user } = useAuth();
+    const viewerId = user?.id ?? '';
     return useMutation({
+        mutationKey: driveKeys.owner(viewerId),
         mutationFn: ({ paths, targetParentId }) =>
-            sendByDrive(
-                'moved',
-                paths,
-                async (ids, { ownerId, mountId }) => {
-                    const response = await driveApi({ ownerId })({ mountId }).path.move.put({ ids, targetParentId });
-                    if (response.error) throw new AppError(response);
-                    return response.data;
-                },
-                (moved) => invalidatePathsMoved(queryClient, moved, targetParentId, user?.id ?? ''),
+            sendByDrive('moved', paths, async (ids, { ownerId, mountId }) => {
+                const response = await driveApi({ ownerId })({ mountId }).path.move.put({ ids, targetParentId });
+                if (response.error) throw new AppError(response);
+                return response.data;
+            }),
+        onMutate: async ({ paths, targetParentId }) => {
+            await patchDrivePaths(queryClient, ownerKeys(paths, driveKeys.folders), paths, 'remove');
+            await patchDrivePaths(queryClient, [], paths, { parentId: targetParentId });
+        },
+        onSettled: (_data, _error, { paths, targetParentId }) =>
+            invalidateDriveChanged(
+                queryClient,
+                viewerId,
+                paths.map((path) => ({
+                    type: SSEventType.DRIVE_PATH_MOVED,
+                    path: { ...path, parentId: targetParentId },
+                })),
             ),
-        onError: onMutationError,
+        onError: (error, { paths }) => {
+            onMutationError(error);
+            for (const path of paths) invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
+        },
     });
 }
 
@@ -253,18 +293,29 @@ export function useCopyToMediaFolder(ownerId: string, mountId: string) {
     });
 }
 
+// A refused name shows until the listings refetch with the burst and the detail, which it leaves alone, at once.
 export function useRenamePath(): UseMutationResult<void, unknown, { path: DrivePath; newName: string }> {
     const queryClient = useQueryClient();
     const { user } = useAuth();
+    const viewerId = user?.id ?? '';
     return useMutation({
+        mutationKey: driveKeys.owner(viewerId),
         mutationFn: async ({ path, newName }) => {
             const response = await driveApi({ ownerId: path.ownerId })({ mountId: path.mountId })
                 .path({ pathId: path.id })
                 .rename.put({ newName });
             if (response.error) throw new AppError(response);
         },
-        onSuccess: (_data, { path }) => invalidatePathRenamed(queryClient, path, user?.id ?? ''),
-        onError: toastUnlessNameTaken,
+        onMutate: ({ path, newName }) =>
+            patchDrivePaths(queryClient, listsShowing(viewerId, [path]), [path], { name: newName }),
+        onSettled: (_data, _error, { path }) => {
+            invalidateCollabDocument(queryClient, path.ownerId, path.mountId, path.id);
+            invalidateDriveChanged(queryClient, viewerId, [{ type: SSEventType.DRIVE_PATH_RENAMED, path }]);
+        },
+        onError: (error, { path }) => {
+            toastUnlessNameTaken(error);
+            invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
+        },
     });
 }
 

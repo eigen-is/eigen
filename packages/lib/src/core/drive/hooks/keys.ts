@@ -1,15 +1,16 @@
-// The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and the
-// invalidators that write hooks and the drive SSE handler call after a change. A write hook names its change, such
-// as a rename, and gets exactly the queries that change stales, each once for a whole batch. The SSE handler hears
-// bursts, so invalidateDriveChanged refreshes the listings its events name once per burst.
+// The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and what the write
+// hooks and the drive SSE handler do to the cache. A write such as a rename patches every cached copy before it is
+// sent. Once answered, it and the stream's events share one burst per viewer (invalidateDriveChanged), which refetches
+// the listings they name once. An upload or a copy, for example, refreshes its folder at once (invalidateItemCreated).
 
-import type { Query, QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER, mimeTypeOfSlug } from '@workspace/lib/types/drive';
 import type { SSEventDrive, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
-import { invalidateCollabDocument, invalidateCollabMount } from '../../collab/hooks/keys';
+import { cancelLoaded, isBulkChanging, patchCached } from '../../bulk';
+import { invalidateCollabMount } from '../../collab/hooks/keys';
 import { oncePerBurst } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
 import { invalidateSearchOwner } from '../../search';
@@ -65,7 +66,7 @@ export const driveKeys = {
 type Listed = { ownerId: string; mountId: string; parentId?: string | null; mimeType?: string | null };
 
 // What one stream event or one write of this tab changed, named as the server's event names it.
-export type DriveChange = Pick<SSEventDrive, 'type' | 'path'>;
+type DriveChange = Pick<SSEventDrive, 'type' | 'path'>;
 
 // The events that change a trash. The sidebar keeps every drive's trash list open, so only these refetch it.
 const TRASH_EVENTS = new Set<SSEventTypeName>([
@@ -77,6 +78,7 @@ const TRASH_EVENTS = new Set<SSEventTypeName>([
 
 // The stream and the write hooks share one burst per viewer, so a burst of events, or a write and its own echo,
 // refetch each listing they name once. With no changes it refetches only the viewer's lists, as an ACL change does.
+// A write hook calls it once answered, right or wrong, and the refetch puts back what a failed write had patched.
 export function invalidateDriveChanged(
     queryClient: QueryClient,
     viewerId: string,
@@ -86,7 +88,13 @@ export function invalidateDriveChanged(
     for (const change of changes) driveChangedSoon(queryClient, viewerId, change);
 }
 
+// A write of this tab still out holds the burst, which goes again with all it named, since a listing read before
+// the write lands would bring back the rows it patched.
 const driveChangedSoon = oncePerBurst<DriveChange>((queryClient, viewerId, changes) => {
+    if (isBulkChanging(queryClient, driveKeys.owner(viewerId))) {
+        invalidateDriveChanged(queryClient, viewerId, changes);
+        return;
+    }
     for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
         invalidateListingsNamed(queryClient, ownerId, owned);
         invalidateSearchOwner(queryClient, ownerId);
@@ -98,6 +106,51 @@ const driveChangedSoon = oncePerBurst<DriveChange>((queryClient, viewerId, chang
     );
     invalidateViewerLists(queryClient, viewerId);
 });
+
+// The lists that show a path by its row outside the trash: its folder, the lists of its type, and the viewer's lists
+// of several owners' items.
+export function listsShowing(viewerId: string, paths: readonly DrivePath[]): QueryKey[] {
+    return [
+        ...ownerKeys(paths, driveKeys.folders),
+        ...ownerKeys(paths, driveKeys.mimeTypes),
+        driveKeys.mimeAllTypes(),
+        driveKeys.shared(viewerId, 'by-me'),
+        driveKeys.shared(viewerId, 'with-me'),
+        driveKeys.recent(viewerId),
+        driveKeys.watchesAll(),
+    ];
+}
+
+// One key per owner of the paths, such as driveKeys.trash.
+export function ownerKeys(paths: readonly DrivePath[], key: (ownerId: string) => QueryKey): QueryKey[] {
+    return [...new Set(paths.map((path) => path.ownerId))].map((ownerId) => key(ownerId));
+}
+
+// 'remove' takes the paths out of the lists, and fields set them on each row and on the paths' own detail. A fetch on
+// its way would undo the patch, so it is cancelled first.
+export async function patchDrivePaths(
+    queryClient: QueryClient,
+    lists: readonly QueryKey[],
+    paths: readonly DrivePath[],
+    patch: 'remove' | Partial<DrivePath>,
+): Promise<void> {
+    const details = patch === 'remove' ? [] : paths.map((path) => driveKeys.path(path.ownerId, path.mountId, path.id));
+    await cancelLoaded(queryClient, [...lists, ...details]);
+    const named = new Set(paths.map((path) => path.id));
+    for (const queryKey of lists) {
+        patchCached<DrivePath[]>(queryClient, { queryKey }, (rows) => {
+            if (!rows.some((row) => named.has(row.id))) return undefined;
+            if (patch === 'remove') return rows.filter((row) => !named.has(row.id));
+            return rows.map((row) => (named.has(row.id) ? { ...row, ...patch } : row));
+        });
+    }
+    if (patch === 'remove') return;
+    for (const queryKey of details) {
+        patchCached<DrivePath | null>(queryClient, { queryKey, exact: true }, (path) =>
+            path ? { ...path, ...patch } : undefined,
+        );
+    }
+}
 
 // The viewer's own lists of items from several owners, which show each item by name wherever it lives and only
 // while the viewer may read it.
@@ -119,12 +172,6 @@ export function forgetPath(queryClient: QueryClient, ownerId: string, mountId: s
     queryClient.removeQueries({ queryKey: driveKeys.breadcrumb(ownerId, mountId, pathId) });
 }
 
-// A breadcrumb holds the name and the ACL of every folder above its path, so a rename, a move or a new ACL of
-// one folder stales the breadcrumbs of everything below it.
-export function invalidateBreadcrumbs(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumbs(ownerId) });
-}
-
 export function invalidateItemCreated(
     queryClient: QueryClient,
     ownerId: string,
@@ -134,36 +181,6 @@ export function invalidateItemCreated(
 ): void {
     invalidateListingsOf(queryClient, [{ ownerId, mountId, parentId, mimeType }]);
     invalidateHomeSize(queryClient, ownerId);
-}
-
-export function invalidateItemsDeleted(queryClient: QueryClient, paths: readonly DrivePath[], viewerId: string): void {
-    for (const path of paths) {
-        forgetPath(queryClient, path.ownerId, path.mountId, path.id);
-        invalidateHomeSize(queryClient, path.ownerId);
-    }
-    invalidateListingsOf(queryClient, paths);
-    invalidateViewerLists(queryClient, viewerId);
-}
-
-export function invalidatePathRenamed(queryClient: QueryClient, path: DrivePath, viewerId: string): void {
-    invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
-    invalidateCollabDocument(queryClient, path.ownerId, path.mountId, path.id);
-    invalidateBreadcrumbs(queryClient, path.ownerId);
-    invalidateListingsOf(queryClient, [path]);
-    invalidateViewerLists(queryClient, viewerId);
-}
-
-// Takes the paths as they were before the move, so each parentId is the folder it left.
-export function invalidatePathsMoved(
-    queryClient: QueryClient,
-    paths: readonly DrivePath[],
-    targetParentId: string,
-    viewerId: string,
-): void {
-    for (const path of paths) invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
-    for (const ownerId of new Set(paths.map((path) => path.ownerId))) invalidateBreadcrumbs(queryClient, ownerId);
-    invalidateListingsOf(queryClient, [...paths, ...paths.map((path) => ({ ...path, parentId: targetParentId }))]);
-    invalidateViewerLists(queryClient, viewerId);
 }
 
 export function invalidateAclUpdated(queryClient: QueryClient, path: SSEventDrive['path']): void {
@@ -241,6 +258,12 @@ function invalidateListingsNamed(queryClient: QueryClient, ownerId: string, chan
             queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumb(ownerId, path.mountId, path.id) });
         }
     }
+}
+
+// A breadcrumb holds the name and the ACL of every folder above its path, so a rename, a move or a new ACL of
+// one folder stales the breadcrumbs of everything below it.
+function invalidateBreadcrumbs(queryClient: QueryClient, ownerId: string): void {
+    queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumbs(ownerId) });
 }
 
 // The lists of a type, in the owner's drives and across owners, that show any of mimeTypes, or all of them without
