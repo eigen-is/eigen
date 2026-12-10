@@ -76,7 +76,7 @@ export function DriveLayout({
 
     const { key: sortKey, dir: sortDir } = useDriveSort(sort);
     const sortedContents = useMemo(
-        () => sortDrivePaths(folderContents, sortKey, sortDir, (path) => date?.of(path) ?? path.updatedAt),
+        () => sortDrivePaths(folderContents, sortKey, sortDir, date?.of),
         [folderContents, sortKey, sortDir, date],
     );
 

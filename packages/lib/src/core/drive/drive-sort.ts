@@ -14,15 +14,16 @@ export function sortDrivePaths(
     paths: readonly DrivePath[],
     sortKey: DriveSortKey,
     sortDir: DriveSortDir,
-    // The date the listing shows, such as the time an item was trashed.
-    getModified: (p: DrivePath) => Date = (p) => p.updatedAt,
+    // The date the listing shows, such as the time an item was trashed, where an item has one.
+    dateOf?: (p: DrivePath) => Date | null,
 ): DrivePath[] {
     const sign = sortDir === 'desc' ? -1 : 1;
     const rows: SortRow[] = paths.map((path) => ({
         path,
         shownName: stripEigenExtension(path.name),
         folder: path.type === 'folder',
-        field: sortKey === 'modified' ? getModified(path).getTime() : sortKey === 'size' ? path.size : 0,
+        field:
+            sortKey === 'modified' ? (dateOf?.(path) ?? path.updatedAt).getTime() : sortKey === 'size' ? path.size : 0,
     }));
     rows.sort((a, b) => {
         // Only a name sort groups folders first, so a date or size column reads strictly in order.

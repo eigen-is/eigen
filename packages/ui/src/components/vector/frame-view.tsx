@@ -15,9 +15,8 @@ import { CANVAS_PAPER_CLASS } from './paper';
 
 type FrameViewProps = {
     frame: VectorFrame;
-    // The whole scene's elements, or only this frame's. Present mode passes the whole scene, so an elbow arrow still
-    // routes around a shape bound outside its frame. The rail passes the frame's own, so a tile's memo has a stable
-    // list to compare. The view keeps to its frame either way.
+    // The whole scene's, so an elbow arrow in present mode routes around a shape outside the frame, or the frame's
+    // own, so a rail tile's memo has a stable list to compare. The view keeps to its frame either way.
     elements: readonly VectorElement[];
     resolveMedia?: MediaResolver;
     // Lets pointer events reach the layers, for working links in present mode. A tile in the rail takes none.
@@ -27,9 +26,8 @@ type FrameViewProps = {
 
 export function FrameView({ frame, elements, resolveMedia, interactive, className }: FrameViewProps) {
     const [setContainer, { width }] = useElementSize<HTMLDivElement>();
-    // The scale is 0 until the box is measured, and nothing is drawn before that. A box of 0 by 0 is never reported,
-    // but one 0 wide is, such as a rail column collapsed behind a closed panel. Then the last real scale stays, so the
-    // page doesn't go blank.
+    // Nothing is drawn until the box is measured. A box 0 wide, such as a rail column collapsed behind a closed panel,
+    // keeps the last real scale, so the page doesn't go blank.
     const lastScale = useRef(0);
     if (width > 0) lastScale.current = width / frame.width;
     const scale = lastScale.current;

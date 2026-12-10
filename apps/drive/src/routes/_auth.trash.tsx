@@ -52,7 +52,7 @@ function TrashRoute() {
     // The date sort orders by the time an item was trashed, the date this page shows.
     const { sortKey, sortDir } = useDriveViewPreferences();
     const sortedItems = useMemo(
-        () => sortDrivePaths(trashedItems, sortKey, sortDir, (p) => TRASHED.of(p) ?? p.updatedAt),
+        () => sortDrivePaths(trashedItems, sortKey, sortDir, TRASHED.of),
         [trashedItems, sortKey, sortDir],
     );
 

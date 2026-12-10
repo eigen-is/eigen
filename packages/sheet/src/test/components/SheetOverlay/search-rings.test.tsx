@@ -41,3 +41,34 @@ test('the active match past the first hundreds is ringed, and matches out of vie
     const drawn = [...container.querySelectorAll('.sheet-search-highlight')];
     expect(drawn.length).toBeLessThan(100);
 });
+
+test('matches far down an earlier sheet do not hide the matches in view on the current one', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    const workbook = createRef<WorkbookInstance>();
+    await act(async () => {
+        root.render(
+            createElement(Workbook, {
+                ref: workbook,
+                ...stored({ id: 's0', cells: { A900: 'x' } }, { id: 's1', cells: { A1: 'x' } }),
+            }),
+        );
+    });
+    cleanup = async () => {
+        await act(async () => root.unmount());
+        container.remove();
+    };
+    // Reveal a match to open the second sheet, then clear the find so no match is active there.
+    await act(async () => {
+        workbook.current?.revealSearchMatch({ sheetId: 's1', r: 0, c: 0 });
+        workbook.current?.setSearchHighlights([]);
+    });
+    await act(async () => {
+        workbook.current?.setSearchHighlights([
+            { sheetId: 's0', r: 899, c: 0 },
+            { sheetId: 's1', r: 0, c: 0 },
+        ]);
+    });
+    expect(container.querySelectorAll('.sheet-search-highlight')).toHaveLength(1);
+});

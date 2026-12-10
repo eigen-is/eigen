@@ -99,20 +99,6 @@ export function invalidateItemCreated(
     invalidateHomeSize(queryClient, ownerId);
 }
 
-// The lists of a type in the owner's drives and in the viewer's lists across owners, those that show any of
-// mimeTypes, or all of them without it. A list's key ends in a MIME type prefix in its URL form, such as `image`
-// or `application-eigendoc`, which the server reads with its first dash as the slash.
-export function invalidateMimeLists(queryClient: QueryClient, ownerId: string, mimeTypes?: ReadonlySet<string>): void {
-    const predicate =
-        mimeTypes &&
-        (({ queryKey }: Query): boolean => {
-            const slug = queryKey.at(-1);
-            return typeof slug === 'string' && [...mimeTypes].some((type) => type.startsWith(mimeTypeOfSlug(slug)));
-        });
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId), predicate });
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes(), predicate });
-}
-
 export function invalidateItemsDeleted(queryClient: QueryClient, paths: readonly DrivePath[], viewerId: string): void {
     for (const path of paths) {
         forgetPath(queryClient, path.ownerId, path.mountId, path.id);
@@ -218,6 +204,19 @@ export function invalidateListingsNamed(
             queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumb(ownerId, path.mountId, path.id) });
         }
     }
+}
+
+// The lists of a type, in the owner's drives and across owners, that show any of mimeTypes, or all of them without
+// it. A list's key ends in a MIME type prefix in its URL form, such as `image` or `application-eigendoc`.
+function invalidateMimeLists(queryClient: QueryClient, ownerId: string, mimeTypes?: ReadonlySet<string>): void {
+    const predicate =
+        mimeTypes &&
+        (({ queryKey }: Query): boolean => {
+            const slug = queryKey.at(-1);
+            return typeof slug === 'string' && [...mimeTypes].some((type) => type.startsWith(mimeTypeOfSlug(slug)));
+        });
+    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId), predicate });
+    queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes(), predicate });
 }
 
 // The listings that show the items: each one's folder, and the lists of a type when one has a type. Each goes
