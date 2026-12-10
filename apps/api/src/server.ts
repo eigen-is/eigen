@@ -35,14 +35,8 @@ recoverRestoresAfterRestart();
 
 assertMailDomainUnchanged();
 
-// After the restores are put right, so it converts the home folders that stay, and before anything opens a home. It
-// exits on a refusal, because an error thrown out of this module leaves the process up while a timer runs.
-try {
-    await runUpdatePass();
-} catch (error) {
-    console.error('[update] Eigen does not start:', error);
-    process.exit(1);
-}
+// After the restores are put right, so it converts the home folders that stay, and before anything opens a home.
+await runUpdatePass();
 
 await recoverServerBackupsAfterRestart();
 
