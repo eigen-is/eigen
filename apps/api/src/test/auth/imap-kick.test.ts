@@ -104,7 +104,7 @@ async function opensImap(email: string, password: string): Promise<boolean> {
 }
 
 describe('kickImap', () => {
-    test('posts one kick for the stored address, upper case kept, with the key', async () => {
+    test('posts one kick for the stored address as stored, with the key', async () => {
         const id = (await member('kick-one')).id;
         const stored = `Kick-One-${id}@Test.Eigen.is`;
         getAuthDrizzleDb().update(userSchema).set({ email: stored }).where(eq(userSchema.id, id)).run();
