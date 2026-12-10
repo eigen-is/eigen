@@ -2,15 +2,15 @@
 
 > **TLDR:** Mail is each user's own email: a web app (`apps/mail/`) and a server half (`apps/api/src/lib/mail/`) over a Maildir, a folder with one file per message. Mail clients such as Apple Mail read the same files over IMAP through Dovecot, and Postfix carries mail in and out. The files are the truth, and `mail.db` is an index rebuilt from them.
 
-Every user has one mailbox. Teams and guests have none. Mail exists only on a server that hosts its own mail ([SERVER-SETTINGS.md § What a server without hosted mail leaves out](SERVER-SETTINGS.md#what-a-server-without-hosted-mail-leaves-out)), and on a demo box, which seeds mailboxes without a mail server. Everywhere else every `/mail/` route answers 403 (`isMailAppEnabled`).
+Every user has one mailbox. Teams and guests have none, but an admin can give a team an address whose mail reaches each member's own mailbox ([§ A team's address delivers one copy to each member](#a-teams-address-delivers-one-copy-to-each-member)). Mail exists only on a server that hosts its own mail ([SERVER-SETTINGS.md § What a server without hosted mail leaves out](SERVER-SETTINGS.md#what-a-server-without-hosted-mail-leaves-out)), and on a demo box, which seeds mailboxes without a mail server. Everywhere else every `/mail/` route answers 403 (`isMailAppEnabled`).
 
-A message gets in and out in four ways. The web app calls the REST routes in `apps/api/src/routes/mail.ts`. A mail client reads the same mailbox over IMAP, which Dovecot serves straight from the files. Postfix, the mail server beside the API, hands every arriving message to the API and carries every send out. And a user can import an `.eml` file from the computer or from Drive.
+A message gets in and out in four ways. The web app calls the REST routes in `apps/api/src/routes/mail.ts`. A mail client reads the same mailbox over IMAP, which Dovecot serves straight from the files. Postfix, the mail server beside the API, asks the API who is behind each address on the mail domain, hands every arriving message to the API and carries every send out. And a user can import an `.eml` file from the computer or from Drive.
 
 The Maildir lives at `eigen.mail/Maildir/` in the user's home folder, with `mail.db` beside it ([STORAGE.md](STORAGE.md#every-owners-data-lives-under-one-folder)). Dovecot moves and renames those files behind the API's back, so the files are the truth and the index follows them. How the index keeps up, and how each write survives a crash, is in [IMAP.md](IMAP.md#the-files-are-the-truth-because-dovecot-writes-them-too).
 
 Mail touches the rest of Eigen in a few places. A draft can link Drive documents, and the send can share them with its recipients ([ACL.md](ACL.md), [GUEST-ACCESS.md](GUEST-ACCESS.md)). An invitation in arriving mail updates the calendar ([CALENDAR.md](CALENDAR.md)). Mail counts toward the user's storage budget ([QUOTA.md](QUOTA.md)). And every change reaches the open app as a live event ([SSE.md](SSE.md)).
 
-A few things surprise people. A draft is rewritten whole on every save ([§ A draft's `.eml` is its only copy](#a-drafts-eml-is-its-only-copy)). The list sorts by when mail arrived, not by its `Date:` ([§ The list sorts by when a message arrived](#the-list-sorts-by-when-a-message-arrived-not-by-its-date-header)). And a spam filter, rspamd, files spam in Junk and learns from the user's moves into and out of it ([§ rspamd scores only what other servers send on port 25](#rspamd-scores-only-what-other-servers-send-on-port-25)).
+A few things surprise people. A draft is rewritten whole on every save ([§ A draft's `.eml` is its only copy](#a-drafts-eml-is-its-only-copy)). The list sorts by when mail arrived, not by its `Date:` ([§ The list sorts by when a message arrived](#the-list-sorts-by-when-a-message-arrived-not-by-its-date-header)). A spam filter, rspamd, files spam in Junk and learns from the user's moves into and out of it ([§ rspamd scores only what other servers send on port 25](#rspamd-scores-only-what-other-servers-send-on-port-25)). And Postfix decides at RCPT, the step where the sending server names a recipient, so mail for a name nobody holds is refused at once and every new message waits while the API is down ([§ While the API is down, new mail waits at RCPT](#while-the-api-is-down-new-mail-waits-at-rcpt)).
 
 ## Mail is personal and sits behind a swappable store
 
@@ -95,7 +95,9 @@ Forward attaches every attachment the reader lists. A mail part has no Drive pat
 
 ## Delivery attempts every copy and retries none
 
-`messageSend` saves the draft, which pins From to the account so a crafted draft can't send as someone else, then hands each copy to `sendMail` (`lib/mailer/mailer.ts`). `sendMail` returns false instead of throwing, so every copy gets its try. If any copy is accepted, the draft moves to Sent and the answer lists the recipients that failed. If all fail, the route answers 500. Nothing retries, because a retry would deliver the accepted copies twice. Once a copy is accepted, a reply marks its original as answered.
+`messageSend` saves the draft, which pins From to the account so a crafted draft can't send as someone else, then hands each copy to `sendMail` (`lib/mailer/mailer.ts`). `sendMail` answers the recipients the receiving server refused, or null when the whole copy failed, instead of throwing, so every copy gets its try. A server that refuses one recipient of an envelope still takes the message for the rest, so a typo beside a real address is no failed send. If any copy is accepted, the draft moves to Sent and the answer lists the recipients that failed or were refused, which the composer names in its error. If all fail, the route answers 500. Nothing retries, because a retry would deliver the accepted copies twice. Once a copy is accepted, a reply marks its original as answered.
+
+Accepted: a recipient the server refuses for now, with a 4xx such as a failed lookup or greylisting, is listed as failed like one refused for good, and nothing tries it again. The mail library reports both alike, and the composer names the address, so the user can send it again from Sent. Reopen if users see recipients fail that a second send reaches.
 
 `lib/mailer/` also holds the HTML shell and the system emails: shares, invites, sign-in. Auth, Drive and Calendar send through it, so it imports only config and `core`; one import of `mail`, `drive` or `home` would close an import loop. A system email to a stored person mails a member at their address today. A former member gets nothing, since their old address may belong to someone else now ([ACL.md](ACL.md)).
 
@@ -133,13 +135,59 @@ The mail ports listen on IPv4 only (`docker-compose.yml`). The `eigen` network h
 
 ## Mail only arrives from the local MTA
 
-Postfix delivers to `POST /mail/deliver/:to`, which takes no login but answers only callers on the server itself (`requireLocalhost`). It puts the message in the INBOX, or in Junk when the spam filter marked it, and runs any calendar invitation in what lands in the INBOX ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Mail to `postmaster`, `abuse` or `noreply` goes to every org admin with a mailbox here, so bounces and DMARC reports reach a person; the owner, made on the mail domain, always has one. No account can take those addresses.
+Postfix delivers to `POST /mail/deliver/:to`, which takes no login but answers only callers on the server itself (`requireLocalhost`). It puts the message in the INBOX, or in Junk when the spam filter marked it, and runs any calendar invitation in what lands in the INBOX ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Mail to `postmaster`, `abuse` or `noreply` goes to every org admin with a mailbox here, so bounces and DMARC reports reach a person; the owner, made on the mail domain, always has one. With no such admin, as after a `MAIL_DOMAIN` change, Postfix refuses them at RCPT rather than take mail nobody would get. No account can take those addresses.
 
 `requireLocalhost` (`lib/auth/access.ts`) trusts loopback and the `eigen` network, minus its gateway, as Postfix does, and refuses anything Caddy forwarded. A user on the host reaches the API from that gateway and could otherwise post mail with a forged `Authentication-Results`.
 
-Postfix runs each message through `docker/postfix/eigen-deliver`, which turns the API's answer into an exit code: a 404 bounces at once, a 400 or 413 fails for good, and anything else makes Postfix try again later. The sender picks the recipient, which goes into curl's URL, so the script bounces a recipient with a character a URL path can't carry as is, such as a bracket, '/' or '%', before it calls the API. A guest has an account but no mailbox, so mail to a guest bounces. A member on an SSO domain has none either: `Mail.mailboxDeliver` answers 404 before it writes anything.
+Postfix runs each message through `docker/postfix/eigen-deliver`, which turns the API's answer into an exit code: a 404 bounces at once, a 400 or 413 fails for good, and anything else makes Postfix try again later. Postfix refuses an address nobody holds before the message arrives ([§ An address nobody holds is refused at RCPT](#an-address-nobody-holds-is-refused-at-rcpt)), so a 404 means an account deleted between the two. The sender picks the recipient, which goes into curl's URL, so the script bounces a recipient with a character a URL path can't carry as is, such as a bracket, '/' or '%', before it calls the API. Postfix hands over only addresses on the mail domain, which are never a guest's: a guest's address is on another domain, and should a `MAIL_DOMAIN` change put one on it, `mailbox` still does not find it. A member whose address is on another domain has no mailbox here either, and `Mail.mailboxDeliver` answers 404 for one before it writes anything.
 
 Only delivered mail counts as new mail ([IMAP.md](IMAP.md#only-a-delivered-message-is-new-mail)) and raises a notification. An imported `.eml` lands unread, raises nothing and runs no invitation, since this server never checked its signature.
+
+## Postfix asks the API who is behind an address
+
+Postfix keeps no list of addresses. It asks the API over socketmap, Postfix's lookup protocol of length-prefixed strings on a TCP connection it keeps open: each request names a map and an address, and the answer is found, not found, or an error. The listener is `routes/mail-lookup.ts` on port 8001, and `lookupRecipient` (`lib/mail/recipient-lookup.ts`) answers it from `addressOwner`, the one answer to who owns an address ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)). `docker/postfix/main.cf.template` asks three maps:
+
+| Map | Postfix asks it for | Found |
+|---|---|---|
+| `alias` | Every recipient of every new message (`virtual_alias_maps`) | A team's address, answered with its members' addresses |
+| `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account, or a role address such as `postmaster` while an admin has a mailbox here |
+| `internal` | Mail from another server on port 25 (`check_recipient_access`) | An internal-only team, answered with a 550 5.7.1 refusal |
+
+Each lookup reads `users3.db`, so a new team, member or account counts from the next message. `mailbox` never finds a team. A team is found only through `alias`, so one that expands to nobody is refused at the door instead of reaching `eigen-deliver` and bouncing.
+
+**A lookup that fails answers TEMP, never not found.** Not found refuses the mail for good, while TEMP makes Postfix answer 4xx and the sender try again. A map name the listener doesn't know answers PERM, which Postfix logs as a configuration error, since only a bug of ours sends one.
+
+The listener checks `isInternalAddress`, an address on the mail domain, not whether hosted mail is on. Postfix runs only where this server hosts the mail domain, so an operator who turns `MAIL_ENABLED` off by hand still has every account found, and the delivery that follows waits on the 403 of the `/mail/` routes rather than bouncing.
+
+The port is fixed because the Postfix config names it, and nothing publishes it. Like `requireLocalhost`, the listener answers only a peer on a trusted network and drops any other without a reply. Neither socketmap nor Postfix's simpler `tcp_table` authenticates its server, so the network is the guard either way; socketmap names the map in each request, so one port serves all three. A container on the `eigen` network learns which addresses exist and who is in a team, less than it can already do with `POST /mail/deliver`. The listener opens only with the `mail` compose profile (`isBundledMailServer` in `lib/config/env.ts`), so `bun run dev` and the tests, which run several APIs at once, never bind the port.
+
+## An address nobody holds is refused at RCPT
+
+With `virtual_mailbox_maps` set, Postfix's `reject_unlisted_recipient` refuses with 550 5.1.1 any address on the mail domain that neither `alias` nor `mailbox` finds. It holds on every port: Postfix runs the check after the recipient restrictions even when they permitted the mail, so the web app's mail and a login's submission meet it too. The sending server tells its own user at once, and no bounce goes to a sender a spammer may have forged.
+
+The restriction list names `reject_unlisted_recipient` before the `internal` check, though Postfix would run it anyway, so that while the API is down a sender gets the plain 451 4.3.0 of a failed lookup rather than the 451 4.3.5 configuration error of a failed access table.
+
+Accepted: an outsider can test which names exist on the mail domain, one RCPT at a time, and an internal-only team answers 5.7.1 rather than 5.1.1. Port 25 keeps Postfix's defaults, which slow a session to one reply a second after 10 errors and end it after 20, and nothing limits new sessions. A bounce would give the same answer, only slower, and most names are people's, which their mail shows anyway. Reopen if harvesting shows up in the logs, with a connection rate limit on port 25 or a fail2ban jail.
+
+## A team's address delivers one copy to each member
+
+Postfix rewrites a team's address into its members' addresses after the message arrives, and hands each to `eigen-deliver` alone, so every member gets a copy in their own INBOX with its own read state. Only members with a mailbox here count: a member on another domain gets none. A team with no such member expands to the org admins with a mailbox here, so its mail always reaches a person, and the team's page in Admin says so. With no admin either, the address is not found and refused.
+
+`enable_original_recipient = no` makes Postfix drop duplicates by the final address alone, compared without case and whatever DSN ORCPT or NOTIFY the sending server gave each recipient, so a member on Cc of a team mail, or in two teams it went to, gets one copy. Nothing in Eigen reads the original recipient.
+
+An internal-only team refuses mail from another server with 550 5.7.1. The `internal` check sits after `permit_mynetworks`, so the web app's mail passes, and the submission ports have their own restrictions without it. So everyone with a mailbox here can write to it, in the team or not.
+
+Accepted: a team whose expansion passes Postfix 3.7's limit of 1000 addresses (`virtual_alias_expansion_limit`; the 100 KB socketmap reply comes later) can't take mail: Postfix answers 4xx once the message is sent, and the sender's server tries again until it gives up and bounces it. A server with a thousand mailboxes outgrows this single box first. Reopen with a larger limit in `main.cf.template`, or Admin refusing an address on such a team.
+
+Accepted: when one member's copy fails for good, the bounce to the outside sender names that member's address. It needs a malformed message or a member deleted mid-delivery, and a direct address bounces the same way. Reopen if members ask to stay unnamed.
+
+## While the API is down, new mail waits at RCPT
+
+Postfix looks up every recipient of every new message in `alias`, outbound ones included, so while the API is down, restarting or still in an update pass, every new message gets 451 4.3.0 at RCPT and its sender tries again. Submission and the web app need the API anyway, to sign in and to send. The API closes the listener before it closes the homes on shutdown, so a lookup fails rather than reads a closing database.
+
+Mail already queued keeps moving: its team addresses were expanded when it arrived, and its delivery asks the API nothing. A bounce or delay notice for it is a new message, though, and its recipient, the original sender, goes through `alias` like any other, so while the API is down such a notice waits in the queue and goes out once the API is back; nothing is lost. That holds only because `virtual_alias_domains` is set empty. Its default, `$virtual_alias_maps`, makes Postfix ask the map about the domain of every address it routes, so a down API would hold the whole queue, outbound mail included.
+
+Accepted: while the API is down, mail from other servers waits on their side, not in our queue, so the queue monitor sees nothing, and each sender's server tries again on its own schedule. Postfix can't tell a real address from an unknown one without the API, and taking both would mean bouncing the unknown ones later to senders a spammer may have forged. Reopen if mail is lost or late after long update passes.
 
 ## rspamd scores only what other servers send on port 25
 
@@ -216,7 +264,7 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 - Make, rename and delete folders in the web app, which today only a mail client can.
 - Forwarding, an away reply and filter rules, a conversation view, and personal aliases.
 - rspamd learning from a move into or out of Junk in a mail client, and rejecting the worst spam at the door.
-- Postfix refusing an unknown recipient at the door, instead of accepting the mail and bouncing it later.
+- Members sending as their team's address, and a team's address organizing the events its members send.
 
 The detail, sizes and decisions are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).
 

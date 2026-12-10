@@ -97,7 +97,7 @@ Whole-server and per-home backups go to `backups/` in the install folder, mounte
 | Bundled web server, mail kept elsewhere | `edge` | caddy, eigen-api | 80, 443 |
 | Your web server, mail kept elsewhere | `static` | eigen-static, eigen-api | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT` |
 
-`eigen-api` publishes no port. Every other service reaches it on the Docker network as `eigen-api:8000`.
+`eigen-api` publishes no port. Every other service reaches it on the Docker network as `eigen-api:8000`, and with the `mail` profile Postfix also asks it who is behind an address on `eigen-api:8001` ([MAIL.md](MAIL.md#postfix-asks-the-api-who-is-behind-an-address)).
 
 The mail ports listen on IPv4 only. Eigen's Docker network has no IPv6, so every IPv6 client would arrive from the Docker gateway's one address and share its limits ([MAIL.md § Submission is held to the login's own address](MAIL.md#submission-is-held-to-the-logins-own-address)). Mail servers and mail apps fall back to the A record. Under rootless Docker, set the `slirp4netns` port driver together with the `slirp4netns` network (`DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns` and `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns`), or pasta with the `implicit` port driver: with the default `builtin` one, Postfix and Dovecot see every client as the gateway, and all clients share one limit on sign-in attempts.
 
