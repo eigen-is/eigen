@@ -193,6 +193,8 @@ Dovecot checks a password only at login, so a mail client on IDLE would keep rea
 
 The kick is skipped when mail is off (`isMailEnabled`) or the API has no key, as in a dev clone without Dovecot. A refusal or a Dovecot that is down costs one log line with the user's id, never the action, as the rspamd calls do ([MAIL.md § A move across the Junk boundary teaches rspamd](MAIL.md#a-move-across-the-junk-boundary-teaches-rspamd)). Most kicks find no session, which doveadm answers with exit code 68, so that counts as done. The login helper names each session by the stored address the API returns, not the login as typed, and the kick's mask is that address. Dovecot lower-cases only ASCII, so a login typed as `JOSÉ@…` for a stored `josé@…` would otherwise make a session the kick misses. Postfix's submission login is that stored address too.
 
+Accepted: deleting a user kicks before `deleteHomeData` sets the home's deletion mark, and the password and the app passwords go only at the end of the deletion, so a mail app that reconnects in that moment gets a session on a home about to go. It takes a reconnect within milliseconds of the kick, and it reaches only the deleted user's own mail. Reopen if the teardown grows a slow step between the kick and the mark.
+
 Accepted: Dovecot reads `*` and `?` in the address as wildcards, and an admin may make an account whose address holds one, which would also disconnect look-alike accounts. They reconnect on their own, so nothing is lost or leaked. Reopen if addresses with wildcards turn up.
 
 ## Only doveadm's HTTP API is on the network, behind a key

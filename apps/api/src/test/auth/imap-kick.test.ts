@@ -245,8 +245,8 @@ describe('ending access kicks IMAP after the change', () => {
         expect(kicks.map((kick) => kick.seen)).toEqual([false]);
     });
 
-    // better-auth runs the delete hook before it drops the sessions and the password, so the home's deletion mark
-    // is what refuses a mail app that reconnects.
+    // better-auth runs the delete hook before it drops the password, so a mail app that reconnects is refused only once
+    // the home's deletion mark is set, just after the kick. The moment between is accepted.
     test('deleting a user, before the home goes', async () => {
         const jo = await member('kick-delete');
         await getHome(jo.id);
