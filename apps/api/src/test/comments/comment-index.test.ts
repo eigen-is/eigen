@@ -12,6 +12,7 @@ import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
+    call,
     chatPost,
     driveGet,
     drivePost,
@@ -355,6 +356,83 @@ describe('Comment Index', () => {
             );
             const commentsAfter = await assertJson<CommentEntry[]>(after);
             expect(commentsAfter[0].messageCount).toBe(countBefore - 1);
+        });
+    });
+
+    describe('a deleted message is gone for edit and delete', () => {
+        let deletedDocId: string;
+        let threadsFolderId: string;
+
+        beforeAll(async () => {
+            const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+            const doc = await drivePost<DrivePath>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                `folder/${root.id}/create/doc`,
+                { fileName: `deleted-message-${crypto.randomUUID()}` },
+            );
+            deletedDocId = doc.id;
+            const contents = await driveGet<DrivePath[]>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                `folder/${deletedDocId}`,
+            );
+            threadsFolderId = findOrFail(contents, (p: DrivePath) => p.name === 'chat').id;
+        });
+
+        // A thread of its own with two messages: the count never drops below 0, so one message would hide a second
+        // decrement.
+        async function threadOfTwo(): Promise<{ chat: DrivePath; messagesPath: string; first: ChatMessage }> {
+            const chat = await drivePost<DrivePath>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                `folder/${threadsFolderId}/create/chat`,
+                { fileName: crypto.randomUUID() },
+            );
+            const messagesPath = `/chat/${ctx.alice.user.id}/${mountId}/${chat.id}/messages`;
+            const first = await assertJson<ChatMessage>(
+                await call(ctx.alice.user, 'POST', messagesPath, { content: 'first' }),
+            );
+            await assertJson(await call(ctx.alice.user, 'POST', messagesPath, { content: 'second' }));
+            return { chat, messagesPath, first };
+        }
+
+        async function messageCount(chat: DrivePath): Promise<number> {
+            const res = await collabGet(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                deletedDocId,
+                'comments',
+            );
+            const comments = await assertJson<CommentEntry[]>(res);
+            return findOrFail(comments, (c) => c.chatName === chat.name).messageCount;
+        }
+
+        test('a second delete answers 404 and the count drops once', async () => {
+            const { chat, messagesPath, first } = await threadOfTwo();
+            const before = await messageCount(chat);
+
+            expect((await call(ctx.alice.user, 'DELETE', `${messagesPath}/${first.id}`)).status).toBe(200);
+            expect((await call(ctx.alice.user, 'DELETE', `${messagesPath}/${first.id}`)).status).toBe(404);
+
+            expect(await messageCount(chat)).toBe(before - 1);
+        });
+
+        test('an edit answers 404 and the message stays deleted and empty', async () => {
+            const { messagesPath, first } = await threadOfTwo();
+            expect((await call(ctx.alice.user, 'DELETE', `${messagesPath}/${first.id}`)).status).toBe(200);
+
+            const edit = await call(ctx.alice.user, 'PATCH', `${messagesPath}/${first.id}`, { content: 'back again' });
+            expect(edit.status).toBe(404);
+
+            const messages = await assertJson<ChatMessage[]>(await call(ctx.alice.user, 'GET', messagesPath));
+            const deleted = findOrFail(messages, (m) => m.id === first.id);
+            expect(deleted.deletedAt).toBeInstanceOf(Date);
+            expect(deleted.content).toBe('');
         });
     });
 

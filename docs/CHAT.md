@@ -28,7 +28,7 @@ Notices start from the stored references and go to the accounts `resolveReferenc
 
 ## Membership is the Drive ACL
 
-A user who can read the room is in it: `read` shows the messages and `write` posts, edits and deletes. The `:chatId` routes go through `getSharedDrive()`, and the write routes also check `canWrite`. Edit and delete additionally require that the caller is the message's stored author, and answer 404 otherwise. Only a plain message can be edited, and an emote or a whisper answers 400: each names its target in what is stored, so an edit could otherwise name someone outside the room.
+A user who can read the room is in it: `read` shows the messages and `write` posts, edits and deletes. The `:chatId` routes go through `getSharedDrive()`, and the write routes also check `canWrite`. Edit and delete additionally require that the caller is the message's stored author, and answer 404 otherwise, as they do for a deleted message: a second delete would count the thread's messages down twice. Only a plain message can be edited, and an emote or a whisper answers 400: each names its target in what is stored, so an edit could otherwise name someone outside the room.
 
 The access dialog opens from the toolbar's Share button, which only a writer sees. A personal chat also opens it from the share summary on the left of the toolbar (`DriveShareSummary`). A team chat shows the team's avatar there instead, so a read-only member of a team chat has no way into the dialog, on any viewport.
 

@@ -148,7 +148,6 @@ export class ChatRoom {
         // one, so no other tab misses such an event.
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_POSTED, type === 'system' ? [] : members);
 
-        // A comment thread inside a document keeps the document's comment index up to date.
         if (type !== 'whisper') {
             await this.updateCommentIndex(async (index) => {
                 await index.ensureComment(this.path.name);
@@ -217,8 +216,6 @@ export class ChatRoom {
                 );
             }
 
-            // A whisper notifies its reader only. A message or an emote notifies the earlier
-            // participants and the owner.
             const activity: NotificationPersistInput = this.containerPath
                 ? {
                       type: 'comment-reply',
@@ -327,7 +324,11 @@ export class ChatRoom {
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);
         const existing = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
+            const existing = await db
+                .select()
+                .from(schema.messages)
+                .where(and(eq(schema.messages.id, messageId), isNull(schema.messages.deletedAt)))
+                .get();
             if (!existing || !isReference(existing.author, editor)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
@@ -343,18 +344,20 @@ export class ChatRoom {
             return existing;
         });
 
-        const updated = { ...existing, content, editedAt: now };
-
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_EDITED, members);
 
         await this.updateCommentIndex((index) => index.updateActivity(this.path.name, existing.author, false), members);
 
-        return updated;
+        return { ...existing, content, editedAt: now };
     }
 
     public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
         const existing = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
+            const existing = await db
+                .select()
+                .from(schema.messages)
+                .where(and(eq(schema.messages.id, messageId), isNull(schema.messages.deletedAt)))
+                .get();
             if (!existing || !isReference(existing.author, deleter)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
