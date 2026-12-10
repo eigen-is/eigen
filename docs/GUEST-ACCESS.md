@@ -43,7 +43,7 @@ With open signup on, anyone can make the server mail a code to any address, up t
 
 ## Code requests are rate-limited per email and per IP
 
-`otp-rate-limit.ts` keeps a sliding window of an hour per key (`WindowLimiter`, which forgets keys whose hits have aged out, so a spray of new addresses doesn't pile up in memory): 10 requests per email, 100 per IP. The per-IP cap leaves room for an office of guests behind one address. A successful sign-in hands back the email's slots, so only requests that never prove the mailbox count against it. The IP's slots only age out: `WindowLimiter` keeps when a slot was taken, not by which email, and clearing the whole IP would let one valid mailbox reset the count for codes mailed to strangers. Over a cap the route answers 429.
+`otp-rate-limit.ts` keeps a sliding window of an hour per key (`WindowLimiter`, which drops a key's aged-out hits when the key is touched, and sweeps every aged-out key once it holds more than 2,000 keys, then again each time the keys it kept have doubled, so a spray of new addresses neither piles up in memory nor walks every key on each request): 10 requests per email, 100 per IP. The per-IP cap leaves room for an office of guests behind one address. A successful sign-in hands back the email's slots, so only requests that never prove the mailbox count against it. The IP's slots only age out: `WindowLimiter` keeps when a slot was taken, not by which email, and clearing the whole IP would let one valid mailbox reset the count for codes mailed to strangers. Over a cap the route answers 429.
 
 The state is per process: a restart clears it, and a second API process would not share it. Eigen runs one API process.
 
