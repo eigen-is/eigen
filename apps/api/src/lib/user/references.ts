@@ -140,7 +140,10 @@ export async function lookUpReference(value: string): Promise<Person> {
 // nobody, and so is a value that is no address.
 export async function referenceForAddress(address: string): Promise<Reference | null> {
     const email = emailReference(address);
-    return email ? referenceForEmail(email) : null;
+    if (!email) return null;
+    if (!isMemberDomainAddress(email)) return email;
+    const member = await getUserByEmail(email);
+    return member && !isGuest(member) ? referenceOfUser(member) : null;
 }
 
 // An account as an event line names it: by its stamp, and by its address on a line with none.
@@ -195,8 +198,11 @@ export async function acceptReference(value: string, allowed: readonly Reference
         const owner = await addressOwner(email);
         if (owner.kind === 'role') throw new ApiError(400, PERSON_REFUSALS.roleAddress);
         if (owner.kind === 'team') throw new ApiError(400, PERSON_REFUSALS.teamAddress);
-        const ref = await referenceForEmail(email);
-        if (!ref) throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
+        let ref: Reference = email;
+        if (isMemberDomainAddress(email)) {
+            if (owner.kind !== 'user' || isGuest(owner.user)) throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
+            ref = referenceOfUser(owner.user);
+        }
         if (!allowed.includes(referenceKind(ref))) throw new ApiError(400, PERSON_REFUSALS.notAllowedHere);
         return ref;
     }
@@ -210,10 +216,4 @@ export async function acceptReference(value: string, allowed: readonly Reference
         throw new ApiError(400, PERSON_REFUSALS.noTeam);
     }
     return parsed.ref;
-}
-
-async function referenceForEmail(address: Reference): Promise<Reference | null> {
-    if (!isMemberDomainAddress(address)) return address;
-    const member = await getUserByEmail(address);
-    return member && !isGuest(member) ? referenceOfUser(member) : null;
 }
