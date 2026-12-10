@@ -8,8 +8,8 @@ import { User } from 'lucide-react';
 import { useMemo } from 'react';
 import { useContactSuggestions } from '../../contacts';
 
-export function useContactResults(_ctx: CommandContext, input: string): PaletteResult[] {
-    const { suggestions } = useContactSuggestions(input);
+export function useContactResults(_ctx: CommandContext, input: string, open: boolean): PaletteResult[] {
+    const { suggestions } = useContactSuggestions(input, false, [], open);
 
     return useMemo(() => suggestions.map((s, i) => suggestionToResult(s, -i)), [suggestions]);
 }

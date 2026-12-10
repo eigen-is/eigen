@@ -1,6 +1,6 @@
 // The command palette's results for what is typed: it asks every source, such as commands, files, mail and help,
-// and hands their rows to buildSections. The dialog runs it while closed too, so the recent files, which show
-// before anything is typed, are read only while the palette is open.
+// and hands their rows to buildSections. The dialog runs it while closed too, so the recent files and the address
+// book, which only an open palette shows, are read only while it is open.
 
 import type { CommandContext, PaletteResult, PaletteScope, Sections } from '@workspace/lib/types/command-palette';
 import { useMemo, useRef } from 'react';
@@ -28,8 +28,8 @@ export function useCommandResults(
     // one, honor it over the chip scope they set earlier via Tab.
     const effectiveScope = parsed.scope ?? scope;
     const action = useActionResults(ctx, parsed.q);
-    const contact = useContactResults(ctx, parsed.q);
-    const smart = useSmartResults(ctx, input); // smart sees raw input — parses for shape
+    const contact = useContactResults(ctx, parsed.q, open);
+    const smart = useSmartResults(ctx, input, open); // smart sees raw input — parses for shape
     const doc = useDocSearchResults(ctx, input, effectiveScope);
     const docComment = useDocCommentSearchResults(ctx, input, effectiveScope);
     const mail = useMailSearchResults(ctx, input, effectiveScope);

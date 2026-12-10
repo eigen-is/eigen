@@ -19,9 +19,9 @@ const SMART_RANKS = {
     CONTACT_PLAIN: 500,
 } as const;
 
-export function useSmartResults(ctx: CommandContext, input: string): PaletteResult[] {
+export function useSmartResults(ctx: CommandContext, input: string, open: boolean): PaletteResult[] {
     // The query without its scope prefix, so `mail: alice` matches the contact Alice.
-    const { suggestions } = useContactSuggestions(parseQuery(input).q);
+    const { suggestions } = useContactSuggestions(parseQuery(input).q, false, [], open);
 
     return useMemo(() => {
         const out: PaletteResult[] = [];
