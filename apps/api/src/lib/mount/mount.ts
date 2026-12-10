@@ -776,20 +776,23 @@ export class Mount {
     }
 
     // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
-    // stops the delete between two requests, and a failed request keeps every key.
+    // stops the delete between two requests, and a throw anywhere, such as on a closed metadata.db, keeps every key.
     public async removeObjects(files: readonly RemovedFile[]): Promise<void> {
         if (files.length === 0) return;
-        await this.removeThumbnails(files);
         const keys = files.map((file) => file.file);
-        await this.uploadQueue?.cancel(keys);
-        let failure: unknown;
-        const kept = await this.storage.deleteMany(keys, this.downloads.signal).catch((error: unknown) => {
-            failure = error;
-            return keys;
-        });
-        const idOf = new Map(files.map((file) => [file.file, file.id]));
-        for (const key of kept) console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
-        if (failure !== undefined) throw failure;
+        const logKept = (kept: readonly string[]) => {
+            const idOf = new Map(files.map((file) => [file.file, file.id]));
+            for (const key of kept)
+                console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
+        };
+        try {
+            await this.removeThumbnails(files);
+            await this.uploadQueue?.cancel(keys);
+            logKept(await this.storage.deleteMany(keys, this.downloads.signal));
+        } catch (error) {
+            logKept(keys);
+            throw error;
+        }
     }
 
     // One synchronous transaction, so no trash or opposite move lands between the checks and the UPDATE. `name` is the

@@ -207,6 +207,24 @@ describe('emptyTrash', () => {
         },
     );
 
+    // The rows are gone before the events, so an event that throws, as on a closing mount, still lets the objects go.
+    test('a failed delete event is logged, and the objects still go', async () => {
+        const files = await seedTrash(2);
+        const emit = spyOn(home.drive, 'emit').mockImplementation(() => {
+            throw new Error('mount closing');
+        });
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect(await deleteAll(files).permanentlyDeletePaths()).toEqual({ failed: [] });
+            expect(errors.mock.calls.flat().some((arg) => String(arg).includes('mount closing'))).toBe(true);
+        } finally {
+            emit.mockRestore();
+            errors.mockRestore();
+        }
+        expect(await mount.listTrash()).toEqual([]);
+        expect(await onDisk(files)).toBe(0);
+    });
+
     // The rows of a chunk go before its request, so a failed request leaves its objects behind, logged. The batch stops
     // there, and what it had not reached stays in the trash.
     test('a failed request fails the emptying, and the item it had not reached stays in the trash', async () => {
