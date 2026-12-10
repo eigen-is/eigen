@@ -11,6 +11,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Fixed
 
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
+- **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Security
