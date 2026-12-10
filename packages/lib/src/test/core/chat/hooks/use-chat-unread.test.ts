@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { notificationKeys } from '../../../../core/notification/hooks/keys';
 import { chatActivityTag, chatMentionTag, commentAssignedTag } from '../../../../core/notification/tags';
@@ -9,10 +9,12 @@ import { renderHook } from '../../../render-hook';
 
 installHappyDom();
 
+const { act } = await import('react');
 const { useAutoMarkChatRead, useUnreadCommentChatNames } = await import('../../../../core/chat/hooks/use-chat-unread');
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
+    jest.useRealTimers();
     globalThis.fetch = realFetch;
 });
 
@@ -84,5 +86,36 @@ describe('useUnreadCommentChatNames', () => {
         );
         await unmountNames();
         expect([...latest]).toEqual(['other.eigenchat']);
+    });
+});
+
+describe('useAutoMarkChatRead', () => {
+    test('opening a chat with 30 unread rows reads each and refetches the bell once', async () => {
+        jest.useFakeTimers();
+        const asked = { reads: 0, lists: 0 };
+        globalThis.fetch = Object.assign(
+            async (input: RequestInfo | URL, init?: RequestInit) => {
+                const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+                if (method === 'GET') asked.lists++;
+                else asked.reads++;
+                return Response.json(method === 'GET' ? [] : { success: true });
+            },
+            { preconnect: realFetch.preconnect },
+        );
+        const queryClient = new QueryClient();
+        const rows = Array.from({ length: 30 }, (_, i) => ({
+            ...row('chat-message', chatActivityTag(BOARD)),
+            id: `n${i}`,
+        }));
+        queryClient.setQueryData(notificationKeys.list(USER), rows);
+        queryClient.setQueryData(notificationKeys.unreadCount(USER), 30);
+        const { unmount } = await renderHook(() => useAutoMarkChatRead(USER, BOARD.pathId), queryClient);
+        expect(queryClient.getQueryData(notificationKeys.unreadCount(USER))).toBe(0);
+        await act(async () => {
+            jest.advanceTimersByTime(1000);
+            for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+        });
+        expect(asked).toEqual({ reads: 30, lists: 1 });
+        await unmount();
     });
 });

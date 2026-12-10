@@ -1,8 +1,13 @@
+// The bell's list and badge, and the changes made from it. A change shows in the bell before it is sent, and the bell
+// refetches once the change is answered, with the event each change sends, so a refused one comes back from the server.
+
+import type { QueryClient } from '@tanstack/react-query';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { notificationApi } from '../../api';
 import { AppError, onMutationError } from '../../api-error';
-import { invalidateNotifications, notificationKeys } from './keys';
+import { cancelLoaded } from '../../bulk';
+import { invalidateNotificationsSoon, notificationKeys, patchNotifications } from './keys';
 
 export function useNotifications(ownerId: string, enabled: boolean = true) {
     return useQuery({
@@ -38,7 +43,8 @@ export function useMarkNotificationRead(ownerId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => invalidateNotifications(queryClient, ownerId),
+        onMutate: (id) => cancelAndPatch(queryClient, ownerId, [id], 'read'),
+        onSettled: () => invalidateNotificationsSoon(queryClient, ownerId),
         onError: onMutationError,
     });
 }
@@ -51,7 +57,8 @@ export function useMarkAllNotificationsRead(ownerId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => invalidateNotifications(queryClient, ownerId),
+        onMutate: () => cancelAndPatch(queryClient, ownerId, 'all', 'read'),
+        onSettled: () => invalidateNotificationsSoon(queryClient, ownerId),
         onError: onMutationError,
     });
 }
@@ -64,7 +71,18 @@ export function useDismissNotification(ownerId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => invalidateNotifications(queryClient, ownerId),
+        onMutate: (id) => cancelAndPatch(queryClient, ownerId, [id], 'dismiss'),
+        onSettled: () => invalidateNotificationsSoon(queryClient, ownerId),
         onError: onMutationError,
     });
+}
+
+async function cancelAndPatch(
+    queryClient: QueryClient,
+    ownerId: string,
+    ids: readonly string[] | 'all',
+    change: 'read' | 'dismiss',
+): Promise<void> {
+    await cancelLoaded(queryClient, [notificationKeys.owner(ownerId)]);
+    patchNotifications(queryClient, ownerId, ids, change);
 }

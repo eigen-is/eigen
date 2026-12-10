@@ -18,7 +18,7 @@ Three things surprise people: the tag is both the row's identity and the source 
 
 ## Notifications and domain events are separate broadcasts
 
-A cross-user event does two things. `persist()` writes the row and broadcasts `notification:created`, which `handleNotificationSSEvent()` turns into the toast and a refreshed bell. The producer's own `home.broadcast(domainEvent)` invalidates the domain's query caches. Toasts come only from the notification handler, and domain SSE handlers never toast, so one event never shows twice. Read, read-all and dismiss broadcast `notification:changed`, which refetches the bell without a toast.
+A cross-user event does two things. `persist()` writes the row and broadcasts `notification:created`, which `handleNotificationSSEvent()` turns into the toast and a refreshed bell. The producer's own `home.broadcast(domainEvent)` invalidates the domain's query caches. Toasts come only from the notification handler, and domain SSE handlers never toast, so one event never shows twice. Read, read-all and dismiss broadcast `notification:changed`, which refetches the bell without a toast. The bell refetches once per burst of either event (`invalidateNotificationsSoon`), because opening a chat reads each of its unread rows with its own request and each read sends an event, so 30 rows would otherwise refetch the list and the badge 30 times. The toast still comes per `notification:created`. This tab's own read, read-all or dismiss shows in the list and the badge before it is sent (`patchNotifications`), and the bell refetches once it is answered, so a refused change comes back from the server.
 
 ## A notification's tag is its identity
 
