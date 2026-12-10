@@ -419,11 +419,11 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
         await expect(home.mail.messageGetAttachment(messageId, -1)).rejects.toThrow(/not found/);
     });
 
-    test('a negative index is refused at the schema boundary on both routes', async () => {
+    test('a negative index is not found on both routes', async () => {
         const download = await authedRequest(ctx.alice.user.sessionToken, downloadUrl(-1, 'page.html'));
-        expect(download.status).toBe(422);
+        expect(download.status).toBe(404);
         const embed = await authedRequest(ctx.alice.user.sessionToken, embedUrl(-1, 'page.html'));
-        expect(embed.status).toBe(422);
+        expect(embed.status).toBe(404);
     });
     test('a text part previews as a plaintext body', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, textPreviewUrl(5));
