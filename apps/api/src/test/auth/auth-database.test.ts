@@ -1,5 +1,7 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { SQLiteBunSession } from 'drizzle-orm/bun-sqlite';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getTeamMemberIds } from '../../lib/team/team';
 import { getTestContext } from '../setup';
 
 function pragma(name: string): unknown {
@@ -45,4 +47,21 @@ describe('users3.db', () => {
             expect(plan.map((row) => String(row[3])).join('; ')).toContain('USING INDEX');
         });
     }
+
+    // A team drive event asks which loaded Homes are in the team. The default team holds every member, so that read
+    // must look the accounts up, never walk the team.
+    test("finds a team's members among given accounts through the user_id index", async () => {
+        const spy = spyOn(SQLiteBunSession.prototype, 'prepareQuery');
+        try {
+            await getTeamMemberIds(['t'], ['x', 'y']);
+            const query = spy.mock.calls[0]?.[0];
+            if (!query) throw new Error('getTeamMemberIds ran no query');
+            const plan = getAuthDrizzleDb()
+                .$client.query(`EXPLAIN QUERY PLAN ${query.sql}`)
+                .values(...query.params.map(String));
+            expect(plan.map((row) => String(row[3])).join('; ')).toContain('team_member_user_id_idx');
+        } finally {
+            spy.mockRestore();
+        }
+    });
 });

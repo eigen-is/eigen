@@ -69,9 +69,9 @@ export async function accountsAmong(refs: readonly Reference[], accountIds: read
     }
     const [accounts, members] = await Promise.all([
         people.length > 0 ? getUsersByIdOrEmail(people) : [],
-        teamIds.size > 0 ? getTeamMemberIds([...teamIds]) : [],
+        teamIds.size > 0 ? getTeamMemberIds([...teamIds], accountIds) : [],
     ]);
-    const found = new Set(members.filter((id) => among.has(id)));
+    const found = new Set(members);
     for (const account of accounts) {
         const named = isGuest(account) ? wanted.has(account.email) : wanted.has(account.id);
         if (named && among.has(account.id)) found.add(account.id);
