@@ -1,7 +1,7 @@
-// A team's own address on the mail domain, and whether it is internal only, refusing mail from outside the server.
-// Members read it with the team's settings, and an org admin sets or clears it there. The row lives in users3.db, where
-// addressOwner reads it, so one address is never both a team's and an account's. The team routes call this once they
-// have checked the caller.
+// A team's own address on the mail domain, whether it is internal only, refusing mail from outside the server, and the
+// members it reaches. Members read it with the team's settings, and an org admin sets or clears it there, once the team
+// routes have checked the caller; Postfix's lookup expands it. The row lives in users3.db, where addressOwner reads it,
+// so one address is never both a team's and an account's.
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { addressLocalPart, validateEmailAddress, validateTeamLocalPart } from '@workspace/lib/validation';
