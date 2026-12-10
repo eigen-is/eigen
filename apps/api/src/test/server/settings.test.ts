@@ -16,7 +16,7 @@ import type {
 } from '@workspace/lib/types/settings';
 import { eq, inArray } from 'drizzle-orm';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
-import { ssoProvider, user } from '../../../auth-schema';
+import { session, ssoProvider, user } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { ensureAuthSchemaColumns } from '../../lib/auth/auth-schema-columns';
 import { getServerDataPath, getUserHomePath, SERVER_DATABASES } from '../../lib/config/paths';
@@ -1165,6 +1165,15 @@ describe('GET /settings/users', () => {
             createdAt: now,
             updatedAt: now,
         });
+        const seenAt = new Date('2026-01-05T10:00:00Z');
+        await db.insert(session).values({
+            id: 'orphan-session-id',
+            token: 'orphan-session-token',
+            userId: 'orphan-test-id',
+            createdAt: seenAt,
+            updatedAt: seenAt,
+            expiresAt: new Date(seenAt.getTime() + 86_400_000),
+        });
         await db.insert(user).values({
             id: 'guest-test-id',
             name: 'Guest',
@@ -1178,6 +1187,7 @@ describe('GET /settings/users', () => {
         const rows = await assertJson<AdminUserRow[]>(res);
         const orphan = rows.find((r) => r.id === 'orphan-test-id');
         expect(orphan?.role).toBeNull();
+        expect(orphan?.lastActiveAt).toEqual(seenAt);
         expect(rows.find((r) => r.id === 'guest-test-id')).toBeUndefined();
         for (const row of rows) expect(row).not.toHaveProperty('memberId');
         const aliceRow = rows.find((r) => r.email === 'alice@test.eigen.is');

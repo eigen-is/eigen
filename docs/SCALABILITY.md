@@ -26,7 +26,7 @@ A message, a question and an answer are plain data, never a `Home`, a `Mount`, a
 
 A route whose URL names the owner opens that owner's Home itself and is no relay call: a Drive route through `getSharedDrive`, a calendar route through `checkCalendarAccess` or `routedCalendar`, the access-request route through `getHome`.
 
-Calls that no Home makes stay out of the relay: the server jobs on one home's folder in `lib/home/home-jobs.ts`, such as `sizeUserHome` and the backup's `snapshotHomeHeld`, the server backup's room check (`captureBytes`), and `writeUserProfile` and `writeTeamAvatar` (`lib/user/profile.ts`), which write server-wide data.
+Calls that no Home makes stay out of the relay: the server jobs on one home's folder in `lib/home/home-jobs.ts`, such as `sizeHome`, `sizeUserHome` and the backup's `snapshotHomeHeld`, the server backup's room check (`captureBytes`), and `writeUserProfile` and `writeTeamAvatar` (`lib/user/profile.ts`), which write server-wide data.
 
 Today each is a direct `getHome()` in the same process. Sharded, the delivery of a push, the open behind a get and a broadcast ask whether the Home is here and otherwise send the same message to its process, and nothing outside the file changes.
 

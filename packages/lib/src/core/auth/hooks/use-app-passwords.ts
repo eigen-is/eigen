@@ -1,9 +1,9 @@
-// The user's app passwords, through better-auth's API key plugin: the list, and creating and deleting one. Space's
-// security pages call them, for mail and calendar clients that sign in with a password of their own. A refusal is a
-// toast in better-auth's words, and carries its status, so a dialog can tell a refusal from a failure. A create the
-// server refuses until the user signs in again is the form's to explain, so it raises no toast.
+// The user's app passwords, through better-auth's API key plugin: the list, and creating and deleting one. A screen
+// such as Space's Integrations page calls them, for mail and calendar clients that sign in with a password of their
+// own. A refusal is a toast in better-auth's words, and carries its status, so a dialog can tell a refusal from a
+// failure. A create the server refuses until the user signs in again is the form's to explain, so it raises no toast.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { AppError, authFailure, onMutationError } from '../../api-error';
 import { useAuth } from '../auth-context';
@@ -17,16 +17,15 @@ export function isStaleSession(error: unknown): boolean {
 
 export function useAppPasswords() {
     const { user } = useAuth();
-    const userId = user?.id || '';
-
     return useQuery({
-        queryKey: appPasswordKeys.list(userId),
-        queryFn: async () => {
-            const result = await authClient.apiKey.list();
-            if (result.error) throw authFailure(result.error, 'Failed to load app passwords');
-            return result.data?.apiKeys ?? [];
-        },
-        enabled: !!userId,
+        queryKey: appPasswordKeys.list(user?.id ?? ''),
+        queryFn: user
+            ? async () => {
+                  const result = await authClient.apiKey.list();
+                  if (result.error) throw authFailure(result.error, 'Failed to load app passwords');
+                  return result.data?.apiKeys ?? [];
+              }
+            : skipToken,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }

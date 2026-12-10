@@ -42,7 +42,7 @@ A field or parameter gets a comment only for what its name and type can't say, s
 2. Simplify without changing behaviour: drop dead members, inline a one-caller helper, merge copies, use `??`, `??=`, `Set` and `Map` over hand-written versions, straighten index juggling. Drop every check on data our own typed code produced (a reply from our own child, a message between Homes, a row we wrote) and every option, export or reset only a test uses ([CODE-STANDARDS.md § Code Philosophy](../../../docs/CODE-STANDARDS.md#code-philosophy)). A behaviour change is its own commit with its own test.
 3. Rename what doesn't say what it is: shorthand, or a concept spelled differently from the rest of the repo. A short name that reads as plain English at the call, such as `atHome(ownerId)`, stays. A rename updates every caller in the same commit.
 4. Order top-down: exports and the entry point first, then helpers in call order. Code that belongs to another module moves there, the same logic or fact in two files ends up in one, and code that exists for another domain moves to that domain's folder, the host keeping at most the call. Stay flat: no factory, registry or interface layer to make the move.
-5. Split a long file only when the split is clean: past about 400 lines, look for one concern the rest only calls into. With no clean split it stays whole.
+5. Split a file only when one concern in it is something the rest only calls into, so each part reads on its own. Length is a reason to look for that split, from about 400 lines, never a reason to make one: with no clean split the file stays whole, however long.
 6. Make types honest: a part that can be missing is optional. No new `as`.
 7. Give every class member `public`, `private` or `protected`, the narrowest that compiles.
 8. Split `import type { … }` from the value import of the same module.
@@ -52,7 +52,7 @@ A field or parameter gets a comment only for what its name and type can't say, s
 
 ## Report
 
-Every file you touch gets every step, a one-line edit or a follow-up to a file an earlier commit cleaned included: the bar is the whole file, not your diff. One row per file, a cell per step 2 to 11 saying what changed, or "nothing" and why ("no shorthand names", "248 lines, one concern"); no empty cell. "It would bury the change in the diff" is no reason: a rename, move or split gets its own commit beside the change, and a comment pass goes in the same commit. Only a step that can't be done in this unit becomes a backlog row. List each patch smell (§ Comments step 5) under the table.
+Every file you touch gets every step, a one-line edit or a follow-up to a file an earlier commit cleaned included: the bar is the whole file, not your diff. One row per file, a cell per step 2 to 11 saying what changed, or "nothing" and why ("no shorthand names", "one concern, no seam"); no empty cell. "It would bury the change in the diff" is no reason: a rename, move or split gets its own commit beside the change, and a comment pass goes in the same commit. Only a step that can't be done in this unit becomes a backlog row. List each patch smell (§ Comments step 5) under the table.
 
 | File | 2 simplify | 3 rename | 4 order, move | 5 split | 6 types | 7 visibility | 8 imports | 9 comments | 10 header | 11 neighbours |
 |---|---|---|---|---|---|---|---|---|---|---|

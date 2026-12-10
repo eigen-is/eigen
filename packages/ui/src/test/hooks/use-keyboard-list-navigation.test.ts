@@ -254,6 +254,21 @@ describe('useKeyboardListNavigation focus on mount', () => {
         expect(document.activeElement).toBe(field);
         await unmount();
     });
+
+    test('a menu opened before the timer keeps the focus', async () => {
+        const { unmount } = await mountList(-1);
+        const menu = document.createElement('div');
+        menu.setAttribute('role', 'menu');
+        menu.dataset.state = 'open';
+        const row = document.createElement('button');
+        menu.append(row);
+        document.body.append(menu);
+        row.focus();
+        await afterTheTimer();
+        expect(document.activeElement).toBe(row);
+        menu.remove();
+        await unmount();
+    });
 });
 
 describe('useKeyboardListNavigation and a dialog opened from the list', () => {

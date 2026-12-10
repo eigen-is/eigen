@@ -31,16 +31,10 @@ import {
     driveTrash,
     driveUpload,
     eventually,
+    findOrFail,
     getTestContext,
+    present,
 } from '../setup';
-
-async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<void> {
-    const start = Date.now();
-    while (!cond()) {
-        if (Date.now() - start > timeoutMs) throw new Error('waitFor: condition not met in time');
-        await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-}
 
 // A member with an id of the right shape, for the rows a mount writes on its own.
 const testActor = (name: string) => makeSyntheticUser(name.padEnd(32, '0'), name, `${name}@test`);
@@ -240,20 +234,13 @@ describe('FileHistory', () => {
         });
 
         const events = mount.history.list(folderId);
-        expect(events.length).toBeGreaterThanOrEqual(2);
-
-        // Verify ordering: newest first
-        for (let i = 1; i < events.length; i++) {
-            expect(events[i - 1].createdAt.getTime()).toBeGreaterThanOrEqual(events[i].createdAt.getTime());
-        }
-
-        // pathName should resolve to the descendant file name
-        const fileEventsForFile = events.filter((e) => e.pathId === fileId);
-        expect(fileEventsForFile.length).toBe(2);
-        expect(fileEventsForFile[0].pathName).toBe('deep.txt');
+        expect(events.map((e) => [e.pathId, e.pathName, e.eventType])).toEqual([
+            [fileId, 'deep.txt', 'edited'],
+            [fileId, 'deep.txt', 'created'],
+        ]);
 
         const limited = mount.history.list(folderId, { limit: 1 });
-        expect(limited).toHaveLength(1);
+        expect(limited.map((e) => e.eventType)).toEqual(['edited']);
     });
 
     test('lists two events of one second newest first', async () => {
@@ -431,7 +418,8 @@ describe('Drive history recording', () => {
     let aliceToken: string;
     let aliceOwnerId: string;
     let aliceMountId: string;
-    let aliceRootId: string;
+    // A fresh folder per run, so a rerun finds none of the names below taken.
+    let parentId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -444,11 +432,14 @@ describe('Drive history recording', () => {
 
         const rootRes = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${aliceMountId}/root`);
         const root = (await rootRes.json()) as { id: string };
-        aliceRootId = root.id;
+        const parent = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${root.id}`, {
+            folderName: `history-${crypto.randomUUID()}`,
+        });
+        parentId = parent.id;
     });
 
     test('create folder records created', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'HistFolder',
         });
         const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${aliceMountId}/path/${folder.id}/history`);
@@ -460,19 +451,18 @@ describe('Drive history recording', () => {
     });
 
     test('rename records renamed with old/new names', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'RenameMe',
         });
         await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${folder.id}/rename`, { newName: 'Renamed' });
         const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${aliceMountId}/path/${folder.id}/history`);
         const events = (await res.json()) as FileEvent[];
-        const renamed = events.find((e) => e.eventType === 'renamed');
-        expect(renamed).toBeDefined();
-        expect(renamed!.details).toEqual({ oldName: 'RenameMe', newName: 'Renamed' });
+        const renamed = events.filter((e) => e.eventType === 'renamed').map((e) => e.details);
+        expect(renamed).toEqual([{ oldName: 'RenameMe', newName: 'Renamed' }]);
     });
 
     test('upload records uploaded with size', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'UploadFolder',
         });
         const content = 'hello world';
@@ -483,14 +473,13 @@ describe('Drive history recording', () => {
             `/drive/${aliceOwnerId}/${aliceMountId}/path/${uploaded.id}/history`,
         );
         const events = (await res.json()) as FileEvent[];
-        const uploadedEvent = events.find((e) => e.eventType === 'uploaded');
-        expect(uploadedEvent).toBeDefined();
-        expect((uploadedEvent!.details as { size: number }).size).toBeGreaterThan(0);
+        const uploadedEvents = events.filter((e) => e.eventType === 'uploaded').map((e) => e.details);
+        expect(uploadedEvents).toEqual([{ size: content.length }]);
     });
 
     test('an inline save records edited, not a second uploaded', async () => {
         const file = new File(['draft'], 'inline-save.txt', { type: 'text/plain' });
-        const uploaded = await driveUpload(aliceToken, aliceOwnerId, aliceMountId, aliceRootId, file);
+        const uploaded = await driveUpload(aliceToken, aliceOwnerId, aliceMountId, parentId, file);
         const contentUrl = `/editor/${aliceOwnerId}/${aliceMountId}/${uploaded.id}/content`;
         const { etag } = await assertJson<FileEditorContent>(await authedRequest(aliceToken, contentUrl));
         const save = await authedRequest(aliceToken, contentUrl, {
@@ -508,10 +497,10 @@ describe('Drive history recording', () => {
     });
 
     test('move records moved with parent ids', async () => {
-        const folder1 = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder1 = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'MoveSource',
         });
-        const folder2 = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder2 = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'MoveDest',
         });
         const file = new File(['content'], 'moveme.txt', { type: 'text/plain' });
@@ -523,14 +512,12 @@ describe('Drive history recording', () => {
             `/drive/${aliceOwnerId}/${aliceMountId}/path/${uploaded.id}/history`,
         );
         const events = (await res.json()) as FileEvent[];
-        const moved = events.find((e) => e.eventType === 'moved');
-        expect(moved).toBeDefined();
-        expect((moved!.details as { oldParentId: string; newParentId: string }).oldParentId).toBe(folder1.id);
-        expect((moved!.details as { oldParentId: string; newParentId: string }).newParentId).toBe(folder2.id);
+        const moved = events.filter((e) => e.eventType === 'moved').map((e) => e.details);
+        expect(moved).toEqual([{ oldParentId: folder1.id, newParentId: folder2.id }]);
     });
 
     test('acl PUT records acl-changed with the added references', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'ShareMe',
         });
         await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${folder.id}/acl`, {
@@ -538,14 +525,13 @@ describe('Drive history recording', () => {
         });
         const res = await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${aliceMountId}/path/${folder.id}/history`);
         const events = (await res.json()) as FileEvent[];
-        const aclChanged = events.find((e) => e.eventType === 'acl-changed');
-        expect(aclChanged).toBeDefined();
-        expect((aclChanged!.details as { added: string[]; removed: string[] }).added).toContain(ctx.bob.user.id);
+        const aclChanged = events.filter((e) => e.eventType === 'acl-changed').map((e) => e.details);
+        expect<unknown[]>(aclChanged).toEqual([{ added: [ctx.bob.user.id], removed: [] }]);
     });
 
     test('trash records trashed; restore records restored', async () => {
         const file = new File(['content'], 'trashme.txt', { type: 'text/plain' });
-        const uploaded = await driveUpload(aliceToken, aliceOwnerId, aliceMountId, aliceRootId, file);
+        const uploaded = await driveUpload(aliceToken, aliceOwnerId, aliceMountId, parentId, file);
 
         await driveTrash(aliceToken, aliceOwnerId, aliceMountId, [uploaded.id]);
 
@@ -564,13 +550,13 @@ describe('Drive history recording', () => {
     test('copy records copied on root and descendants', async () => {
         const home = await getHome(aliceOwnerId);
 
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'CopySource',
         });
         const subFile = new File(['content'], 'subfile.txt', { type: 'text/plain' });
         const sourceChild = await driveUpload(aliceToken, aliceOwnerId, aliceMountId, folder.id, subFile);
 
-        const destFolder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const destFolder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'CopyDest',
         });
 
@@ -597,12 +583,11 @@ describe('Drive history recording', () => {
             aliceMountId,
             `folder/${copied.id}`,
         );
-        const copiedChild = copiedChildren.find((c) => c.name === 'subfile.txt');
-        expect(copiedChild).toBeDefined();
+        const copiedChild = findOrFail(copiedChildren, (c) => c.name === 'subfile.txt');
 
         const childHistoryRes = await authedRequest(
             aliceToken,
-            `/drive/${aliceOwnerId}/${aliceMountId}/path/${copiedChild!.id}/history`,
+            `/drive/${aliceOwnerId}/${aliceMountId}/path/${copiedChild.id}/history`,
         );
         const childEvents = (await childHistoryRes.json()) as FileEvent[];
         const childCopied = childEvents.filter((e) => e.eventType === 'copied');
@@ -613,7 +598,7 @@ describe('Drive history recording', () => {
     });
 
     test('folder history endpoint includes descendant events', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'ParentFolder',
         });
         const file = new File(['content'], 'child.txt', { type: 'text/plain' });
@@ -629,7 +614,7 @@ describe('Drive history recording', () => {
     });
 
     test('403 for bob without access', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'NoAccessFolder',
         });
         const res = await authedRequest(
@@ -640,7 +625,7 @@ describe('Drive history recording', () => {
     });
 
     test('200 with read share', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'SharedForHistory',
         });
         await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${folder.id}/acl`, {
@@ -656,24 +641,22 @@ describe('Drive history recording', () => {
     test('version-restored after save+restore', async () => {
         const home = await getHome(aliceOwnerId);
 
-        const alice = await getUserById(ctx.alice.user.id);
-        expect(alice).not.toBeNull();
-        const newPath = await home.drive.create(aliceMountId, aliceRootId, 'VersionTestDoc', 'doc', alice!);
+        const alice = present(await getUserById(ctx.alice.user.id), 'Alice');
+        const newPath = await home.drive.create(aliceMountId, parentId, 'VersionTestDoc', 'doc', alice);
         const version = await home.drive.saveVersion(aliceMountId, newPath.id);
-        await home.drive.restoreContainer(aliceMountId, newPath.id, version.name, alice!);
+        await home.drive.restoreContainer(aliceMountId, newPath.id, version.name, alice);
 
         const res = await authedRequest(
             aliceToken,
             `/drive/${aliceOwnerId}/${aliceMountId}/path/${newPath.id}/history`,
         );
         const events = (await res.json()) as FileEvent[];
-        const versionRestored = events.find((e) => e.eventType === 'version-restored');
-        expect(versionRestored).toBeDefined();
-        expect((versionRestored!.details as { versionName: string }).versionName).toBe(version.name);
+        const versionRestored = events.filter((e) => e.eventType === 'version-restored').map((e) => e.details);
+        expect(versionRestored).toEqual([{ versionName: version.name }]);
     });
 
     test('versions-deleted after Delete history', async () => {
-        const doc = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}/create/doc`, {
+        const doc = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}/create/doc`, {
             fileName: 'DeleteHistoryDoc',
         });
         const home = await getHome(aliceOwnerId);
@@ -692,7 +675,7 @@ describe('Drive history recording', () => {
     });
 
     test('recording a file event broadcasts drive:file-history-updated to owner + shared members', async () => {
-        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const folder = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'BroadcastMe',
         });
         // Share with bob so he is an effective member of the file-history fan-out.
@@ -705,21 +688,22 @@ describe('Drive history recording', () => {
 
         await drivePut(aliceToken, aliceOwnerId, aliceMountId, `path/${folder.id}/rename`, { newName: 'Broadcasted' });
 
-        const isHistoryEvent = (e: SSEvent): boolean => e.type === SSEventType.DRIVE_FILE_HISTORY_UPDATED;
-        await waitFor(() => aliceSse.events.some(isHistoryEvent) && bobSse.events.some(isHistoryEvent));
-
+        const isHistoryEvent = (e: SSEvent): boolean =>
+            e.type === SSEventType.DRIVE_FILE_HISTORY_UPDATED && 'path' in e && e.path.id === folder.id;
+        await aliceSse.next(isHistoryEvent);
+        await bobSse.next(isHistoryEvent);
         aliceSse.stop();
         bobSse.stop();
-        expect(aliceSse.events.some(isHistoryEvent)).toBe(true);
-        expect(bobSse.events.some(isHistoryEvent)).toBe(true);
+        const counts = [aliceSse.events, bobSse.events].map((events) => events.filter(isHistoryEvent).length);
+        expect(counts).toEqual([1, 1]);
     });
 
     test('moving an item broadcasts drive:file-history-updated to owner + destination members', async () => {
         // Move records history inline (no recordFileEvent) — it must still fan the broadcast out.
-        const src = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const src = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'MoveBroadcastSrc',
         });
-        const dest = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${aliceRootId}`, {
+        const dest = await drivePost(aliceToken, aliceOwnerId, aliceMountId, `folder/${parentId}`, {
             folderName: 'MoveBroadcastDest',
         });
         // Share the destination with bob so he is an effective member of the moved item's new chain.
@@ -734,13 +718,14 @@ describe('Drive history recording', () => {
 
         await driveMove(aliceToken, aliceOwnerId, aliceMountId, [uploaded.id], dest.id);
 
-        const isHistoryEvent = (e: SSEvent): boolean => e.type === SSEventType.DRIVE_FILE_HISTORY_UPDATED;
-        await waitFor(() => aliceSse.events.some(isHistoryEvent) && bobSse.events.some(isHistoryEvent));
-
+        const isHistoryEvent = (e: SSEvent): boolean =>
+            e.type === SSEventType.DRIVE_FILE_HISTORY_UPDATED && 'path' in e && e.path.id === uploaded.id;
+        await aliceSse.next(isHistoryEvent);
+        await bobSse.next(isHistoryEvent);
         aliceSse.stop();
         bobSse.stop();
-        expect(aliceSse.events.some(isHistoryEvent)).toBe(true);
-        expect(bobSse.events.some(isHistoryEvent)).toBe(true);
+        const counts = [aliceSse.events, bobSse.events].map((events) => events.filter(isHistoryEvent).length);
+        expect(counts).toEqual([1, 1]);
     });
 });
 
@@ -753,7 +738,8 @@ describe('file-event notifications carry the event details', () => {
     let bobToken: string;
     let aliceOwnerId: string;
     let mountId: string;
-    let rootId: string;
+    // A fresh folder per run, so a rerun finds the board's name free.
+    let parentId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -768,7 +754,10 @@ describe('file-event notifications carry the event details', () => {
         const root = await assertJson<{ id: string }>(
             await authedRequest(aliceToken, `/drive/${aliceOwnerId}/${mountId}/root`),
         );
-        rootId = root.id;
+        const parent = await drivePost(aliceToken, aliceOwnerId, mountId, `folder/${root.id}`, {
+            folderName: `notifications-${crypto.randomUUID()}`,
+        });
+        parentId = parent.id;
     });
 
     async function notificationsFor(userId: string): Promise<Notification[]> {
@@ -801,7 +790,7 @@ describe('file-event notifications carry the event details', () => {
             aliceToken,
             aliceOwnerId,
             mountId,
-            `folder/${rootId}/create/stickies`,
+            `folder/${parentId}/create/stickies`,
             {
                 fileName: 'DetailBoard',
             },
@@ -818,10 +807,11 @@ describe('file-event notifications carry the event details', () => {
         expect(added.status).toBe(200);
 
         const [row] = await rowsWithTitle(ctx.bob.user.id, board.id, 'Alice Test added a card to "DetailBoard"');
-        expect(row).toBeDefined();
-        expect(row!.title).toBe('Alice Test added a card to "DetailBoard"');
-        expect(row!.body).toBe('Hello');
-        expect(row!.details).toEqual({ cardId: 'c1', secondary: 'in To Do', pathType: 'stickies' });
+        expect<unknown[]>([row.title, row.body, row.details]).toEqual([
+            'Alice Test added a card to "DetailBoard"',
+            'Hello',
+            { cardId: 'c1', secondary: 'in To Do', pathType: 'stickies' },
+        ]);
 
         // A second, different event on the same board upserts the ONE tagged row to the latest change
         const moved = await postCardEvent(board.id, {

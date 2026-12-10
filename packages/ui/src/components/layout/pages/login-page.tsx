@@ -104,7 +104,7 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                         </TabsTrigger>
                     </TabsList>
                     <TabsContent value="signin">
-                        <MemberSignIn ssoDomains={sso ? (config?.ssoDomains ?? []) : []} />
+                        <MemberSignIn ssoDomains={sso ? (config?.ssoDomains ?? []) : []} onSsoStart={clearError} />
                     </TabsContent>
                     <TabsContent value="guest">
                         <GuestLoginForm initialEmail={initialEmail} />
@@ -148,8 +148,8 @@ function focusPanelField(event: MouseEvent<HTMLButtonElement>) {
 }
 
 // The password form, and below it a way in by SSO on a server that has it. With one SSO domain the button goes to its
-// provider at once; with several the provider is found by the work email.
-function MemberSignIn({ ssoDomains }: { ssoDomains: readonly string[] }) {
+// provider at once and, as no form submits, clears a failed sign-in's words itself; with several the work email finds it.
+function MemberSignIn({ ssoDomains, onSsoStart }: { ssoDomains: readonly string[]; onSsoStart: () => void }) {
     const ssoSignIn = useSsoSignIn();
     const [askWorkEmail, setAskWorkEmail] = useState(false);
 
@@ -168,11 +168,11 @@ function MemberSignIn({ ssoDomains }: { ssoDomains: readonly string[] }) {
                         variant="outline"
                         className="w-full"
                         pending={ssoSignIn.isPending}
-                        onClick={() =>
-                            ssoDomains.length === 1
-                                ? ssoSignIn.mutate({ domain: ssoDomains[0] })
-                                : setAskWorkEmail(true)
-                        }
+                        onClick={() => {
+                            if (ssoDomains.length > 1) return setAskWorkEmail(true);
+                            onSsoStart();
+                            ssoSignIn.mutate({ domain: ssoDomains[0] });
+                        }}
                     >
                         Sign in with SSO
                     </Button>
