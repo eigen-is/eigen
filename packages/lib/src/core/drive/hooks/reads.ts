@@ -51,26 +51,32 @@ export function useResolvedDriveLocation(value: DriveLocationValue): DriveLocati
 
 // "root" in a Drive URL names the root of the URL's owner and mount. Its listing is fetched under that alias beside
 // the root, and once both are in it moves under the root's id for onRoot to show there, so that page fetches nothing
-// again. A root already listed moves at once.
+// again. A root already listed moves at once. The root lookup's error comes back, for the page to show.
 export function useRootAlias(
     ownerId: string,
     mountId: string,
     pathId: string,
     onRoot: (root: DrivePath) => void,
-): void {
+): Error | null {
     const queryClient = useQueryClient();
     const isAlias = pathId === 'root';
-    const { data: root } = useRootFolder(ownerId, isAlias ? mountId : '');
-    const { data: listing, isPending } = useFolderContent(ownerId, mountId, pathId);
+    const { data: root, error } = useRootFolder(ownerId, isAlias ? mountId : '');
+    const { data: listing, dataUpdatedAt, isPending } = useFolderContent(ownerId, mountId, pathId);
     const moveToRoot = useEffectEvent(onRoot);
 
     useEffect(() => {
         if (!isAlias || !root) return;
         const rootKey = driveKeys.folder(ownerId, mountId, root.id);
-        if (listing) queryClient.setQueryData(rootKey, listing);
-        else if (isPending && !queryClient.getQueryData(rootKey)) return;
+        const listedAt = queryClient.getQueryState(rootKey)?.dataUpdatedAt ?? 0;
+        // A drive event names the root by its id, so one that came while the alias was in flight staled nothing. The
+        // copy keeps the listing's own age rather than a fresh one, and never replaces a newer listing.
+        if (listing && dataUpdatedAt > listedAt) {
+            queryClient.setQueryData(rootKey, listing, { updatedAt: dataUpdatedAt });
+        } else if (isPending && !queryClient.getQueryData(rootKey)) return;
         moveToRoot(root);
-    }, [queryClient, ownerId, mountId, isAlias, root, listing, isPending]);
+    }, [queryClient, ownerId, mountId, isAlias, root, listing, dataUpdatedAt, isPending]);
+
+    return error;
 }
 
 // The alias's listing lives only while its page shows it: stream events name a folder by its id, so a kept copy

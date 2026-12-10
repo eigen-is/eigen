@@ -45,20 +45,23 @@ function FolderRoute() {
     const unreadChatIds = useUnreadChatIds(user?.id ?? '');
 
     // A replace, so back never lands on the alias, which would move forward again.
-    useRootAlias(ownerId, mountId, pathId, (root) =>
+    const rootError = useRootAlias(ownerId, mountId, pathId, (root) =>
         navigate({
             to: Route.fullPath,
             params: { ownerId: root.ownerId, mountId: root.mountId, pathId: root.id },
             replace: true,
         }),
     );
+    // The alias is no path id, so the reads of the folder as a path wait for the real one.
+    const folderId = pathId === 'root' ? '' : pathId;
     const {
         data: folderContents = [],
         isLoading: isFolderContentLoading,
-        error: folderContentError,
+        error: listingError,
     } = useFolderContent(ownerId, mountId, pathId);
+    const folderContentError = listingError ?? rootError;
     const { data: selectedPath = null, isLoading: isSelectedPathLoading } = usePathInfo(ownerId, mountId, pid);
-    const { data: currentPath = null } = usePathInfo(ownerId, mountId, pathId);
+    const { data: currentPath = null } = usePathInfo(ownerId, mountId, folderId);
     const { data: shareTargetPath = null } = usePathInfo(ownerId, mountId, sharePathId);
     const shareDialogOpen = !!sharePathId && !!shareTargetPath;
 
@@ -72,7 +75,7 @@ function FolderRoute() {
     // One capability set for menus, detail column and quick look.
     const capabilities = browseCapabilities(
         useCanWriteFolder(ownerId, mountId, pathId),
-        useWritesByName(ownerId, mountId, pathId),
+        useWritesByName(ownerId, mountId, folderId),
     );
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose, onAfterAction } = useDriveListRoute({
@@ -112,7 +115,8 @@ function FolderRoute() {
         return <LoadingState />;
     }
 
-    if (isForbidden) {
+    // The alias names no folder to ask the owner for, so a closed root shows the error the list shows.
+    if (isForbidden && folderId) {
         if (isSelectedPathLoading || selectedPath) return <LoadingState />;
         return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={pathId} />;
     }

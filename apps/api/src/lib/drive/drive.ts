@@ -286,7 +286,8 @@ export class Drive {
         return { mount, path };
     }
 
-    // "root" names the mount's root, so a client can list it without asking for the root's id first.
+    // "root" names the mount's root, so a client can list it without asking for the root's id first. The root is
+    // never trashed, so it needs no active check.
     public async getFolderContents(mountId: string, pathId: string): Promise<DrivePath[]> {
         const mount = this.getMount(mountId);
         const folder = pathId === 'root' ? await mount.getRootFolder() : await mount.getActivePath(pathId);

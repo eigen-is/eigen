@@ -39,10 +39,11 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
     const currentOwnerId = routeMatch?.params.ownerId;
     const currentMountId = routeMatch?.params.mountId;
 
+    // The "root" alias is no path id: until the page moves to the real root, New goes into the viewer's own.
     const { data: currentPath } = usePathInfo(
         currentOwnerId || rootPath?.ownerId || '',
         currentMountId || rootPath?.mountId || DEFAULT_MOUNT_ID,
-        currentPathId || rootPath?.id || '',
+        currentPathId === 'root' ? undefined : currentPathId || rootPath?.id,
     );
 
     const targetPath = currentPath || rootPath;
@@ -51,13 +52,10 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
     const canCreate = !routeMatch || canWriteFolder;
 
     const handleAfterAction = () => {
+        if (!targetPath) return;
         navigate({
             to: '/fs/$ownerId/$mountId/$pathId',
-            params: {
-                ownerId: targetPath?.ownerId || '',
-                mountId: targetPath?.mountId || DEFAULT_MOUNT_ID,
-                pathId: targetPath?.id || '',
-            },
+            params: { ownerId: targetPath.ownerId, mountId: targetPath.mountId, pathId: targetPath.id },
         });
     };
 
