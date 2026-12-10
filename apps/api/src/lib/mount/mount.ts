@@ -24,11 +24,11 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { DatabaseConfig, Tx as DatabaseTx, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, computeEtag, matchesIfMatch, StaleWriteError } from '../core';
+import { ApiError, computeEtag, inChunks, matchesIfMatch, StaleWriteError } from '../core';
 import { FileHistory } from '../drive/history';
 import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
-import { readStorageFile } from '../storage';
+import { DELETES_IN_FLIGHT, readStorageFile } from '../storage';
 import type { User } from '../user';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
@@ -61,9 +61,6 @@ import { UploadQueue } from './upload-queue';
 type Tx = DatabaseTx<typeof schema>;
 
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
-
-// Enough to keep the disk busy without queueing a whole folder's thumbnail unlinks at once.
-const THUMBNAIL_DELETES_IN_FLIGHT = 64;
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
 type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
@@ -883,8 +880,7 @@ export class Mount {
 
     private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
         const named = files.filter((file) => file.thumbnail !== null);
-        for (let start = 0; start < named.length; start += THUMBNAIL_DELETES_IN_FLIGHT) {
-            const chunk = named.slice(start, start + THUMBNAIL_DELETES_IN_FLIGHT);
+        for await (const chunk of inChunks(named, DELETES_IN_FLIGHT)) {
             await Promise.all(chunk.map((file) => deleteThumbnail(this.thumbsDir, file.id)));
         }
     }

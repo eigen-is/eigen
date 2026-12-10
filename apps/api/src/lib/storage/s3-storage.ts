@@ -13,6 +13,7 @@ import type { WriteData, XmlElement } from '../core';
 import {
     ApiError,
     parseXml,
+    runInChunks,
     storageGone,
     storageUnavailable,
     xmlChild,
@@ -22,7 +23,6 @@ import {
 } from '../core';
 import { errnoOf, storageRequest, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
 import type { StorageBackend } from './types';
-import { deleteInChunks } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
 export async function checkS3Connection(
@@ -444,7 +444,7 @@ export class S3Storage implements StorageBackend {
 
     // DeleteObjects, a thousand keys a request, one request after another.
     public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
-        return deleteInChunks(keys, S3_DELETE_BATCH, signal, (batch) => this.deleteBatch(batch));
+        return runInChunks(keys, S3_DELETE_BATCH, signal, (batch) => this.deleteBatch(batch));
     }
 
     // A 200 still names each key it could not delete in an Error, as the key went over the wire, and Quiet leaves the
