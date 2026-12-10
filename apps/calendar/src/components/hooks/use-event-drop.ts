@@ -1,7 +1,7 @@
 // The drop state the calendar views share, such as the time grid's and the month's: which events a drag may move, the
 // list with a dropped event drawn at its new place while its save asks and runs, and the props of the host that saves
-// it, bound to the event's owner. The list stays the one truth: the host goes once the save has refetched it, and a
-// cancel or a refused save puts the event back where the list has it.
+// it, bound to the event's owner. The list stays the one truth: the host goes once the save's answer is in it, so the
+// next drag sends the new etag, and a cancel or a refused save puts the event back where the list has it.
 
 import { useAuth } from '@workspace/lib/auth';
 import type { EventTimes } from '@workspace/lib/calendar';
