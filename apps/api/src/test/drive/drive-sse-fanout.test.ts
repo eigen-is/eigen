@@ -136,8 +136,8 @@ describe('a drive change on a team drive', () => {
             mimeType: file.mimeType,
         });
     });
-    // Only a loaded home has a tab to tell, so the members are looked up among the loaded homes, once for the drive
-    // event and the history event together, and the whole team is never read.
+    // Only a loaded home has a tab to tell, so the team's member ids are kept among the loaded homes, once for the
+    // drive event and the history event together.
     test('reads the members among the loaded homes, once per change', async () => {
         const bobSSE = await collectSSE(ctx.bob.user.id);
         const wholeTeam = spyOn(teams, 'getTeamMembers');

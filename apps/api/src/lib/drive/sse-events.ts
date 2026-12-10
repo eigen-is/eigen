@@ -23,8 +23,8 @@ export function buildDriveEvent(
     };
 }
 
-// Only accounts whose home is loaded have a tab to tell, so only those are looked up, and a team as big as the org
-// costs what its loaded homes cost.
+// Only accounts whose home is loaded have a tab to tell, so a team's member ids are kept only when their home is
+// loaded.
 export async function loadedReaders(ownerId: string, readers: readonly Reference[]): Promise<string[]> {
     const ids = await accountsAmong(readers, loadedOwners());
     ids.delete(ownerId);
