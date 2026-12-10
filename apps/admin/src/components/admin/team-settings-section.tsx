@@ -19,7 +19,6 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { TeamAddress } from '@workspace/lib/types/settings';
 import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
@@ -110,7 +109,6 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                         address: settings?.address ? addressLocalPart(settings.address) : '',
                         internalOnly: settings?.internalOnly === true,
                     }}
-                    savedAddress={{ address: settings?.address ?? null, internalOnly: settings?.internalOnly === true }}
                     mailDomain={mailDomain}
                     defaultCalendar={defaultCal}
                     avatarUrl={avatarUrl}
@@ -165,7 +163,6 @@ type TeamSettingsFormProps = {
     team: OrgTeam;
     organizationId: string;
     saved: TeamSettingsDraft;
-    savedAddress: TeamAddress;
     mailDomain: string | undefined;
     defaultCalendar: CalendarItem | undefined;
     avatarUrl: string;
@@ -178,7 +175,6 @@ function TeamSettingsForm({
     team,
     organizationId,
     saved,
-    savedAddress,
     mailDomain,
     defaultCalendar,
     avatarUrl,
@@ -219,7 +215,7 @@ function TeamSettingsForm({
                 : [...existingShares, { targetId: ownerId, permission: draft.calendarPermission }];
         try {
             await save.mutateAsync({
-                address: mailDomain ? teamAddressChange(savedAddress, draft, mailDomain) : undefined,
+                address: mailDomain ? teamAddressChange(initial, draft, mailDomain) : undefined,
                 name: name !== team.name ? name : undefined,
                 calendar: defaultCalendar && draft.calendarEnabled ? { id: defaultCalendar.id, shares } : undefined,
                 settings: {

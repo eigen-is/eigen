@@ -72,15 +72,18 @@ export function teamAddressProblem(draft: TeamAddressDraft): string | undefined 
     return validateTeamLocalPart(localPart) ?? undefined;
 }
 
-// What the address write sends, or undefined while it is the saved one. An address switched off goes as none, which
-// frees it; one saved on a mail domain the server has since left counts as changed.
+// What the address write sends, or undefined while the address is as saved. An address switched off goes as none,
+// which frees it.
 export function teamAddressChange(
-    saved: TeamAddress,
+    saved: TeamAddressDraft,
     draft: TeamAddressDraft,
     mailDomain: string,
 ): TeamAddress | undefined {
-    const next: TeamAddress = draft.addressEnabled
-        ? { address: memberAddress(draft.address, mailDomain), internalOnly: draft.internalOnly }
-        : { address: null, internalOnly: false };
-    return next.address === saved.address && next.internalOnly === saved.internalOnly ? undefined : next;
+    const wanted = (address: TeamAddressDraft): TeamAddress =>
+        address.addressEnabled
+            ? { address: memberAddress(address.address, mailDomain), internalOnly: address.internalOnly }
+            : { address: null, internalOnly: false };
+    const next = wanted(draft);
+    const was = wanted(saved);
+    return next.address === was.address && next.internalOnly === was.internalOnly ? undefined : next;
 }

@@ -252,14 +252,6 @@ test('an address turned off is saved as none, which frees it', async () => {
     expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: null, internalOnly: false } });
 });
 
-test('an address saved on a mail domain the server has left moves to the current one with the next save', async () => {
-    teamSettings = { ...NO_ADDRESS, address: 'sales@old.example', internalOnly: true };
-    await openForm();
-    await type('Team name', 'Studio');
-    await click('Save');
-    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: 'sales@test.eigen.is', internalOnly: true } });
-});
-
 test('with hosted mail off there is no email address switch', async () => {
     mailEnabled = false;
     await openForm();
