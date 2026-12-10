@@ -150,8 +150,16 @@ describe('Backup restore of an s3 mount', () => {
         // Thumbnails live beside the mount's data, not in the bucket, and nothing regenerates one.
         thumbPath = join(mount.thumbsDir, `${png.id}.webp`);
         expect(
-            (await saveThumbnail(mount.thumbsDir, png.id, Buffer.from(TEST_PNG_BYTES), 'image/png', 'bucket.png'))
-                ?.fileName,
+            (
+                await saveThumbnail(
+                    mount.thumbsDir,
+                    png.id,
+                    Buffer.from(TEST_PNG_BYTES),
+                    'image/png',
+                    'bucket.png',
+                    mount.downloads.signal,
+                )
+            )?.fileName,
         ).toBe(`${png.id}.webp`);
 
         await settleContainer(mount, doc.id);
