@@ -428,3 +428,29 @@ test('one burst carrying the events of two owners refetches both owners’ listi
     team.unsubscribe();
     await view.close();
 });
+
+// The rename's burst names only its own folder, so a cancelled refetch of the other would never come back.
+test('a rename leaves the refetch of another open folder on its way, so its answer still shows', async () => {
+    const view = await open();
+    const otherKey = driveKeys.folder(OWNER, MOUNT, 'folder-g');
+    let served = [path('x', { parentId: 'folder-g' })];
+    let gate = Promise.resolve();
+    const other = openListing(view, otherKey, async () => {
+        const rows = served;
+        await gate;
+        return rows;
+    });
+    await advance(0);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    gate = promise;
+    served = [...served, path('upload', { parentId: 'folder-g' })];
+    await act(async () => {
+        void view.queryClient.invalidateQueries({ queryKey: otherKey });
+    });
+    const { written } = await view.start((writes) => writes.rename(A, 'Minutes.txt'));
+    resolve();
+    await view.settle(written);
+    expect(other.shown()).toEqual(['x', 'upload']);
+    other.unsubscribe();
+    await view.close();
+});

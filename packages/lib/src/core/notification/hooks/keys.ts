@@ -3,8 +3,8 @@
 // them.
 
 import type { QueryClient } from '@tanstack/react-query';
-import type { Notification } from '../../../types/notification';
-import { isBulkChanging, patchCached } from '../../bulk';
+import type { Notification } from '@workspace/lib/types/notification';
+import { cancelAndPatch, isBulkChanging } from '../../bulk';
 import { oncePerBurst } from '../../debounce-per-owner';
 
 export const notificationKeys = {
@@ -23,22 +23,26 @@ export const invalidateNotificationsSoon = oncePerBurst((queryClient, ownerId) =
 
 // The named rows read or gone, and the badge down by the unread ones among them. A read of every row empties the badge,
 // whatever the list held.
-export function patchNotifications(
+export async function patchNotifications(
     queryClient: QueryClient,
     ownerId: string,
     ids: readonly string[] | 'all',
     change: 'read' | 'dismiss',
-): void {
+): Promise<void> {
     const named = (n: Notification) => ids === 'all' || ids.includes(n.id);
+    const changes = (n: Notification) => named(n) && (change === 'dismiss' || !n.read);
     const list = queryClient.getQueryData<Notification[]>(notificationKeys.list(ownerId)) ?? [];
     const unread = list.filter((n) => named(n) && !n.read).length;
-    patchCached<Notification[]>(queryClient, { queryKey: notificationKeys.list(ownerId) }, (rows) =>
-        change === 'dismiss'
-            ? rows.filter((n) => !named(n))
-            : rows.map((n) => (named(n) && !n.read ? { ...n, read: true } : n)),
-    );
-    patchCached<number>(queryClient, { queryKey: notificationKeys.unreadCount(ownerId) }, (count) => {
-        if (ids === 'all') return 0;
-        return unread > 0 ? Math.max(0, count - unread) : undefined;
-    });
+    await Promise.all([
+        cancelAndPatch<Notification[]>(queryClient, { queryKey: notificationKeys.list(ownerId) }, (rows) => {
+            if (!rows.some(changes)) return undefined;
+            return change === 'dismiss'
+                ? rows.filter((n) => !named(n))
+                : rows.map((n) => (changes(n) ? { ...n, read: true } : n));
+        }),
+        cancelAndPatch<number>(queryClient, { queryKey: notificationKeys.unreadCount(ownerId) }, (count) => {
+            if (ids === 'all') return count === 0 ? undefined : 0;
+            return unread > 0 ? Math.max(0, count - unread) : undefined;
+        }),
+    ]);
 }

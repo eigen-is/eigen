@@ -1,10 +1,11 @@
 // A selection over the cap goes to its bulk route in turns. A turn that fails as a whole fails its own ids with its
 // reason, and the turns after it still go, so what failed earlier is kept. Only when every turn fails does the
-// first error come back as it is. A patch written into the cache keeps the query's age and its due reload.
+// first error come back as it is. A patch written into the cache keeps the query's age and its due reload, and a
+// patch sent before its write cancels only the fetches of the queries it changes.
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { MAX_BULK_IDS } from '../../constants/bulk';
-import { inTurns, patchCached } from '../../core/bulk';
+import { cancelAndPatch, inTurns, patchCached } from '../../core/bulk';
 import type { BulkResult } from '../../types/bulk';
 
 const ids = Array.from({ length: MAX_BULK_IDS * 2 + 1 }, (_, i) => `id-${i}`);
@@ -69,5 +70,32 @@ describe('patchCached', () => {
 
         expect(queryClient.getQueryData(KEY)).toBe(data);
         expect(queryClient.getQueryState(KEY)?.dataUpdateCount).toBe(1);
+    });
+});
+
+describe('cancelAndPatch', () => {
+    test('only the fetch of a query the patch changes is cancelled, and the other one lands', async () => {
+        const queryClient = new QueryClient();
+        const [changed, other] = [
+            ['things', 'a'],
+            ['things', 'b'],
+        ];
+        queryClient.setQueryData(changed, [1]);
+        queryClient.setQueryData(other, [2]);
+        const answer = Promise.withResolvers<number[]>();
+        const fetches = [changed, other].map((queryKey) =>
+            queryClient.fetchQuery({ queryKey, queryFn: () => answer.promise }).catch(() => undefined),
+        );
+
+        await cancelAndPatch<number[]>(queryClient, { queryKey: ['things'] }, (data) =>
+            data.includes(1) ? [...data, 3] : undefined,
+        );
+        answer.resolve([2, 4]);
+
+        await Promise.all(fetches);
+        expect([queryClient.getQueryData(changed), queryClient.getQueryData(other)]).toEqual([
+            [1, 3],
+            [2, 4],
+        ]);
     });
 });

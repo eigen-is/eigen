@@ -5,7 +5,7 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
-import { isBulkChanging, patchCached } from '../../bulk';
+import { cancelAndPatch, isBulkChanging } from '../../bulk';
 import { oncePerBurst } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
 import { occurrenceDateToString } from '../calendar-utils';
@@ -64,8 +64,8 @@ export function patchSingleEvent(
     ownerId: string,
     id: string,
     change: Partial<CalendarEvent> | 'remove',
-): void {
-    patchCached<CalendarEventOccurrence[] | CalendarEvent>(
+): Promise<void> {
+    return cancelAndPatch<CalendarEventOccurrence[] | CalendarEvent>(
         queryClient,
         { queryKey: calendarKeys.events(ownerId) },
         (data) => {

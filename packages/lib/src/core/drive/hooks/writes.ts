@@ -15,7 +15,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { toast } from 'sonner';
 import { AppError, BulkRefusalError, getErrorMessage, onMutationError } from '../../api-error';
 import { useAuth } from '../../auth';
-import { failedMessage, inTurns, patchCached } from '../../bulk';
+import { cancelAndPatch, failedMessage, inTurns } from '../../bulk';
 import { invalidateCollabDocument } from '../../collab/hooks/keys';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../reconcile-create';
 import type { UploadOptions } from '../upload';
@@ -66,13 +66,13 @@ export function useCreateFolder() {
             return response.data;
         },
         onSuccess: (folder, { ownerId, mountId, parentId }) => {
-            const parent = driveKeys.folder(ownerId, mountId, parentId);
-            patchCached<DrivePath[]>(queryClient, { queryKey: parent, exact: true }, (rows) =>
-                rows.some((row) => row.id === folder.id) ? undefined : [...rows, folder],
-            );
             invalidateDriveChanged(queryClient, user?.id ?? '', [
                 { type: SSEventType.DRIVE_FOLDER_CREATED, path: folder },
             ]);
+            const parent = driveKeys.folder(ownerId, mountId, parentId);
+            return cancelAndPatch<DrivePath[]>(queryClient, { queryKey: parent, exact: true }, (rows) =>
+                rows.some((row) => row.id === folder.id) ? undefined : [...rows, folder],
+            );
         },
         onError: toastUnlessNameTaken,
     });

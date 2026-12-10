@@ -72,7 +72,7 @@ function useMarkChatRead(userId: string): (pathId: string, chatName?: string) =>
             if (toMark.length === 0) return;
 
             // Marked before the requests go, so the open thread doesn't mark the same rows again while they are sent.
-            patchNotifications(
+            void patchNotifications(
                 queryClient,
                 userId,
                 toMark.map((n) => n.id),

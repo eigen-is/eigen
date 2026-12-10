@@ -100,7 +100,8 @@ async function openBell() {
             ?.map((n) => `${n.id}${n.read ? '' : '*'}`),
         count: queryClient.getQueryData<number>(notificationKeys.unreadCount(OWNER)),
     });
-    return { ...latest, bell, unmount };
+    const listWrites = () => queryClient.getQueryState(notificationKeys.list(OWNER))?.dataUpdateCount;
+    return { ...latest, bell, listWrites, unmount };
 }
 
 async function answer(status: number): Promise<void> {
@@ -122,11 +123,12 @@ test('a read shows in the list and the badge before the server answers', async (
     await unmount();
 });
 
-test('a read of a read row leaves the badge alone', async () => {
-    const { read, bell, unmount } = await openBell();
+test('a read of a read row leaves the list and the badge alone', async () => {
+    const { read, bell, listWrites, unmount } = await openBell();
     await act(async () => read.mutate('c'));
     await advance(0);
     expect(bell()).toEqual({ rows: ['a*', 'b*', 'c'], count: 2 });
+    expect(listWrites()).toBe(1);
     await answer(200);
     await unmount();
 });
