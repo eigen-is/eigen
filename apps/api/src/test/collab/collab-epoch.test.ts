@@ -17,7 +17,7 @@ import { getDataEpoch, rotateHomeDataEpoch } from '../../lib/home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, getTestContext, TEST_DATA_DIR } from '../setup';
+import { driveGet, drivePost, getTestContext, listenOnPort, stopListening, TEST_DATA_DIR } from '../setup';
 
 // A tab that loaded a document before ./eigen restore holds state the restored data lacks, and its sync would merge it
 // back. The epoch tells such a tab from one that was only offline: the open hands it out, and a reconnect that names
@@ -67,14 +67,12 @@ beforeAll(async () => {
     const doc = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${root.id}/create/doc`, {
         fileName: 'Epoch probe',
     });
-    const listenPort = ctx.app.listen(0).server?.port;
-    expect(listenPort).toBeDefined();
-    port = listenPort!;
+    port = listenOnPort();
     url = `ws://localhost:${port}/ws/collab/${ownerId}/${mountId}/${doc.id}`;
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 describe('Collab data epoch', () => {

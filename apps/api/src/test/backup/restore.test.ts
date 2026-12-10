@@ -72,11 +72,12 @@ import {
     extractSessionToken,
     firstMountId,
     getTestContext,
+    listenOnPort,
     openMountMetadata,
     rejectionOf,
+    stopListening,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
-    testServer,
 } from '../setup';
 import { ageMountToV9, ageMountToV11, ageNotificationsToV2 } from '../update-pass-test-helpers';
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
@@ -396,17 +397,11 @@ describe('Backup restoreHome', () => {
         ).id;
 
         artifact = await backup(target.id, new Date());
-
-        // Listening replaces the setup's loopback server, so mail handed to app.handle() needs its peer back.
-        const server = ctx.app.listen(0).server;
-        if (!server?.port) throw new Error('the app did not start listening');
-        server.requestIP = testServer.requestIP;
-        port = server.port;
+        port = listenOnPort();
     });
 
     afterAll(async () => {
-        await ctx.app.stop();
-        ctx.app.server = testServer;
+        await stopListening();
     });
 
     test('puts the home back and keeps the changed state in .pre-restore', async () => {

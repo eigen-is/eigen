@@ -10,7 +10,7 @@ import * as decoding from 'lib0/decoding';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTestUser, driveGet, drivePost, driveTrash, getTestContext } from '../setup';
+import { createTestUser, driveGet, drivePost, driveTrash, getTestContext, listenOnPort, stopListening } from '../setup';
 
 // An open collab socket holds the Home of the document's owner, so the Home never goes idle under an editor. A Home
 // that closes anyway, such as for a restore or a deletion, closes the socket with the retry close, and the tab
@@ -35,7 +35,7 @@ beforeAll(async () => {
         fileName: 'Home hold probe',
     });
     docId = doc.id;
-    const port = ctx.app.listen(0).server?.port;
+    const port = listenOnPort();
     socketBase = `ws://localhost:${port}/ws/collab/${user.id}/${mountId}`;
     url = `${socketBase}/${docId}`;
 });
@@ -44,8 +44,8 @@ afterEach(() => {
     jest.useRealTimers();
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 // `synced` turns true on the server's sync step 1, which the route sends once the open is done.

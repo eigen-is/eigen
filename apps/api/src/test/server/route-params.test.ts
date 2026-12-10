@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { TestContext, TestUser } from '../setup';
-import { getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import { getTestContext, listenOnPort, putDraft, stopListening, uploadDraftAttachment } from '../setup';
 
 // app.handle() takes no socket, so it never meets Bun's own request.params, which Elysia's coercion of a numeric
 // path param fails to redefine (elysiajs/elysia#2045). These requests go over a real port.
@@ -21,11 +21,11 @@ beforeAll(async () => {
     messageId = (
         await putDraft(user.sessionToken, user.id, { subject: 'Route params' }, { tempAttachmentIds: [upload.tempId] })
     ).id;
-    base = `http://127.0.0.1:${ctx.app.listen(0).server?.port}`;
+    base = `http://127.0.0.1:${listenOnPort()}`;
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 function get(path: string): Promise<Response> {
