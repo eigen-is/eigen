@@ -1,9 +1,10 @@
-// Helpers a domain's change of a whole selection can share on the client, such as Mail's, Contacts' and Drive's.
-// inTurns sends it to a bulk route in turns of at most MAX_BULK_IDS ids, one after another, and gathers what failed
-// into one answer, which reportFailed counts in one toast in failedMessage's words. cancelLoaded clears the way for
-// the patch a change writes into the cache first, and isBulkChanging holds a refetch until the change is answered.
+// Helpers a domain's change written into the cache first can share on the client, such as Mail's, Contacts' and
+// Drive's. inTurns sends a whole selection to a bulk route in turns of at most MAX_BULK_IDS ids and gathers what
+// failed into one answer, which reportFailed counts in one toast in failedMessage's words. cancelLoaded clears the way
+// for the patch, patchCached writes it into every matching query, and isBulkChanging holds a refetch until the change
+// is answered.
 
-import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { getErrorMessage, onMutationError } from './api-error';
@@ -60,4 +61,23 @@ export function isBulkChanging(queryClient: QueryClient, mutationKey: QueryKey):
 export async function cancelLoaded(queryClient: QueryClient, queryKeys: readonly QueryKey[]): Promise<void> {
     const predicate = (query: Query) => query.state.data !== undefined;
     await Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey, predicate })));
+}
+
+// Every write of a patch: a query that doesn't change isn't set. TanStack takes set data as fetched, fresh and no
+// longer invalidated, so a patch keeps the query's age and marks again a reload that was due.
+export function patchCached<T>(
+    queryClient: QueryClient,
+    filters: QueryFilters,
+    patch: (data: T, query: Query) => T | undefined,
+): void {
+    for (const query of queryClient.getQueryCache().findAll(filters)) {
+        const data = queryClient.getQueryData<T>(query.queryKey);
+        const next = data === undefined ? undefined : patch(data, query);
+        if (next === undefined) continue;
+        const { isInvalidated, dataUpdatedAt } = query.state;
+        queryClient.setQueryData<T>(query.queryKey, next, { updatedAt: dataUpdatedAt });
+        if (isInvalidated) {
+            void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: 'none' });
+        }
+    }
 }
