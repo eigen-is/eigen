@@ -307,8 +307,14 @@ describe('Drive — /copy and /import-from-drive', () => {
             });
 
             test('a folder larger than the free space is refused', async () => {
-                // The folder and its first copy use 80 MB, so 20 MB is free.
-                expect(await bulkFailures(await copyFolder())).toEqual(['Not enough storage left']);
+                // 20 MB free, whatever the other tests copied meanwhile.
+                const usedMB = (await getHome(user.id)).drive.size(mountId) / (1024 * 1024);
+                const restore = await capUserDrive(user.id, mountId, usedMB + 20);
+                try {
+                    expect(await bulkFailures(await copyFolder())).toEqual(['Not enough storage left']);
+                } finally {
+                    await restore();
+                }
             });
 
             test('a document is sized without its version history, which the copy leaves behind', async () => {
