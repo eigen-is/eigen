@@ -1,7 +1,7 @@
 // getHome is the way in to every owner's data. It builds the owner's Home on first use, keeps it in a cache, and hands
 // every later caller that same Home until it closes. Every request passes through here, so this is where a Home hears
 // of its requests. It keeps a home shut while a restore replaces its folder or a deletion removes it, and every home
-// while the shutdown runs. getHomeInTurn, for one home reaching into another, builds under a server-wide cap. It also
+// once the shutdown starts. getHomeInTurn, for one home reaching into another, builds under a server-wide cap. It also
 // walks the loaded homes, such as to hand them a restart notice.
 
 import { parseOwnerId } from '@workspace/lib/types/owner';
@@ -34,8 +34,8 @@ const restoringHomes = new Set<string>();
 // and the members' sessions outlive the folder, and a request in that window must not build a new home over it.
 const deletingHomes = new Set<string>();
 
-// While shutdownAllHomes runs, openHome refuses every home, so nothing, such as a tab that reconnects its event
-// stream, builds one again over the databases the shutdown closes. The process ends right after it.
+// Once shutdownAllHomes starts, openHome refuses every home, so nothing, such as a tab that reconnects its event
+// stream, builds one again over the databases the shutdown closes. The process ends next, so nothing clears it.
 let shuttingDown = false;
 
 // Whether the cache holds a home for the owner, being built, built or closing. Never opens one.
@@ -210,9 +210,8 @@ export async function evictHome(ownerId: string): Promise<void> {
     await home?.close();
 }
 
-// Closes every home that is open now. A test file's teardown calls it too, and the next file opens homes again.
+// Closes every home that is open now, and opens none after: the process ends next.
 export async function shutdownAllHomes(): Promise<void> {
     shuttingDown = true;
     await Promise.allSettled([...homeFactories.values()].map(async (factory) => (await factory()).close()));
-    shuttingDown = false;
 }

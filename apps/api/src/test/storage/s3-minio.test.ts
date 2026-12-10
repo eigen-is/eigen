@@ -578,8 +578,9 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         expect(await mount.storage.exists(storageKey)).toBe(false);
     });
 
-    // A copy inside the mount's bucket is made by the bucket, signed for a key that needs encoding, and never read here.
-    test('a copy of a file is made by the bucket and holds the hash and size of its bytes', async () => {
+    // A copy inside the mount's bucket is made by the bucket, signed for a key that needs encoding, and never read here,
+    // so nothing hashes its bytes: the copy keeps the source row's size and holds no hash.
+    test('a copy of a file is made by the bucket and holds its size but no hash', async () => {
         const data = Buffer.from('copied-in-s3');
         const fileId = await seedFile(mount, rootId, "odd.é+ (1)!'", 'text/plain', data.length, data);
         createdKeys.push(await mount.getStorageKey(fileId));
@@ -595,7 +596,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         createdKeys.push(await mount.getStorageKey(copied.id));
         const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
         expect(new TextDecoder().decode(bytes)).toBe('copied-in-s3');
-        expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
+        expect([copied.hash, copied.size]).toEqual([null, bytes.length]);
     });
 
     test('a copy of an object that is gone answers 410', async () => {
