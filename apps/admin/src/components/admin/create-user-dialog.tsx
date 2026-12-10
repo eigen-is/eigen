@@ -178,7 +178,7 @@ function CreateUserFields({
                         id={`${id}-username`}
                         value={user.username}
                         onChange={(e) => onChange({ username: e.target.value })}
-                        mailDomain={domains.mailDomain}
+                        mailDomain={user.username.includes('@') ? null : domains.mailDomain}
                         autoComplete="off"
                         aria-invalid={!!problem || undefined}
                         aria-describedby={problem ? `${id}-username-error` : undefined}

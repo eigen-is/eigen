@@ -261,7 +261,12 @@ function PasswordLoginForm() {
                     <FormItem>
                         <FormLabel>Username</FormLabel>
                         <FormControl>
-                            <MailDomainInput mailDomain={loginDomain} placeholder="username" autoFocus {...field} />
+                            <MailDomainInput
+                                mailDomain={field.value.includes('@') ? null : loginDomain}
+                                placeholder="username"
+                                autoFocus
+                                {...field}
+                            />
                         </FormControl>
                         <FormMessage />
                     </FormItem>

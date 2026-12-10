@@ -55,6 +55,12 @@ test('sends the name, the username in lower case and the password', async () => 
     ]);
 });
 
+test('the mail domain stays beside the username while a full address is typed', async () => {
+    await renderInDocument(form());
+    await type('Username', 'ada@elsewhere.example');
+    expect(document.body.textContent).toContain('@tuimel.example');
+});
+
 test('each problem reads under its own field, and nothing is sent', async () => {
     await renderInDocument(form());
     await type('Username', 'a');
