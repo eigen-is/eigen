@@ -159,6 +159,13 @@ export function ChatMessageList({
         }
     }, [hasOlderMessages, isFetchingOlderMessages]);
 
+    // A page that lands while the list sits at the top fires no scroll event, so the list measures again once it is in.
+    const wasFetchingOlderRef = useRef(false);
+    useEffect(() => {
+        if (wasFetchingOlderRef.current && !isFetchingOlderMessages) handleScroll();
+        wasFetchingOlderRef.current = !!isFetchingOlderMessages;
+    }, [isFetchingOlderMessages, handleScroll]);
+
     useEffect(() => {
         const container = scrollRef.current;
         if (!container) return;
