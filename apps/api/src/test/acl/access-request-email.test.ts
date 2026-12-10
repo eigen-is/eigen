@@ -56,7 +56,7 @@ function requestAccess(pathId: string, body: object = {}, token = ctx.bob.user.s
 // sendMail stubbed; `toAlice()` lists the mails it was handed for Alice.
 async function catchMail() {
     const mailer = await import('../../lib/mailer/mailer');
-    const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+    const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
     spy.mockClear(); // spyOn returns a shared mock; reset call history per test
     return {
         spy,
@@ -132,7 +132,7 @@ describe('Access-request email', () => {
 
     test('a failed send leaves the next request free to mail again', async () => {
         const { spy, toAlice } = await catchMail();
-        spy.mockResolvedValueOnce(false);
+        spy.mockResolvedValueOnce(null);
 
         const doc = await createDoc('access-request-failed-send');
         for (let i = 0; i < 3; i++) {

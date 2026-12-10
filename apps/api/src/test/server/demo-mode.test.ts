@@ -237,12 +237,12 @@ describe('Demo mode', () => {
         process.env['EIGEN_DEMO'] = '1';
         delete process.env['SMTP_HOST'];
         try {
-            const ok = await sendMail({
+            const refused = await sendMail({
                 to: [{ name: 'Demo', address: 'demo@test.eigen.is' }],
                 subject: 'demo skip',
                 text: 'should be skipped',
             });
-            expect(ok).toBe(true);
+            expect(refused).toEqual([]);
         } finally {
             if (prevProduction === undefined) delete process.env['PRODUCTION'];
             else process.env['PRODUCTION'] = prevProduction;

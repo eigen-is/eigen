@@ -2017,7 +2017,7 @@ describe('Calendar invite email to Eigen user', () => {
     test('emails Eigen attendee when toggle on', async () => {
         await setToggle(true);
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
         await createEventWithBob('Invite-toggle-on');
@@ -2034,7 +2034,7 @@ describe('Calendar invite email to Eigen user', () => {
     test('does not email Eigen attendee when toggle off', async () => {
         await setToggle(false);
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         spy.mockClear(); // spyOn returns a shared mock; reset call history per test
 
         await createEventWithBob('Invite-toggle-off');
@@ -2321,7 +2321,7 @@ describe('Event move across calendars', () => {
         const control = await seedLinked('Invited Control', 'control@example.com', 'ext-move-control');
 
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         spy.mockClear();
 
         const moveRes = await authedRequest(ctx.alice.user.sessionToken, moveUrl(homeCalId, linked.id), {

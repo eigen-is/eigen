@@ -37,7 +37,7 @@ import { ApiError, isSafePathSegment, NOT_AN_EMAIL_FILE, payloadTooLarge } from 
 import type { Home } from '../home';
 import { renderAttachmentLinksText } from '../mailer/mail-template';
 import type { OutboundMail } from '../mailer/mailer';
-import { sendMail } from '../mailer/mailer';
+import { trySendMail } from '../mailer/mailer';
 import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
@@ -70,6 +70,13 @@ function draftIdOf(email: NewDraft): string | undefined {
 function blankAttachmentBytes<T extends Pick<Email, 'attachments'>>(email: T): T {
     for (const a of email.attachments) a.content = Buffer.alloc(0);
     return email;
+}
+
+// A send nobody took: a server that refused every recipient names a typo the user can fix, anything else is ours.
+function unsentError(refused: readonly string[]): ApiError {
+    return refused.length
+        ? new ApiError(400, `Delivery to ${refused.join(', ')} failed`)
+        : new ApiError(500, 'Failed to send email');
 }
 
 // What a moved message still needs once the move is done.
@@ -533,9 +540,9 @@ export class Mail {
             // One send with bare links, no per-recipient envelope.
             message.html = appendReferenceLinks(baseHtml, refs);
             message.text = baseText + renderAttachmentLinksText(refs);
-            if (!(await sendMail(message))) {
-                throw new ApiError(500, 'Failed to send email');
-            }
+            const { sent, refused } = await trySendMail(message);
+            if (!sent) throw unsentError(refused);
+            failedRecipients.push(...refused);
         } else {
             // One SMTP envelope per guest, so a leaked `?email=` link can never reach the wrong person.
             const { bcc: _bcc, ...base } = message;
@@ -556,14 +563,15 @@ export class Mail {
                 copies.push(buildCopy(guest.address, [guest.address]));
             }
 
-            let anyAccepted = false;
+            let anySent = false;
+            let anyUnreached = false;
             for (const copy of copies) {
-                if (await sendMail(copy)) anyAccepted = true;
-                else failedRecipients.push(...copy.envelope.to);
+                const { sent, refused } = await trySendMail(copy);
+                anySent ||= sent;
+                anyUnreached ||= !sent && !refused.length;
+                failedRecipients.push(...(sent ? refused : copy.envelope.to));
             }
-            if (!anyAccepted) {
-                throw new ApiError(500, 'Failed to send email');
-            }
+            if (!anySent) throw unsentError(anyUnreached ? [] : failedRecipients);
         }
 
         // From here the mail is out, and an error would make the user send it twice. So a failure to file it in Sent or
