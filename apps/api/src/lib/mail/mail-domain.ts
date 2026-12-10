@@ -84,6 +84,9 @@ function unsentError(refused: readonly string[]): ApiError {
 type MoveFollowUp = { id: string; rescue: boolean; learnAs?: 'spam' | 'ham' };
 
 export class Mail {
+    // Upkeep that runs beside the open, awaited by destruct, so it never reads a folder a home deletion is removing.
+    private upkeep: Promise<unknown> = Promise.resolve();
+
     public constructor(
         public readonly home: Home,
         private readonly store: MaildirStore,
@@ -132,8 +135,10 @@ export class Mail {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
             if (welcome) await this.store.append(MAILBOX_INBOX, welcome, parseMail(welcome));
         }
-        this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
-        this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
+        this.upkeep = Promise.all([
+            this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err)),
+            this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err)),
+        ]);
     }
 
     // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
@@ -145,6 +150,7 @@ export class Mail {
 
     public async destruct(): Promise<void> {
         await this.store.unwatch();
+        await this.upkeep;
         return this.store.destruct();
     }
 

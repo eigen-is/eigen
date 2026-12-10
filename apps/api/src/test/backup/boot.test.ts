@@ -168,6 +168,16 @@ describe('Backup boot', () => {
         expect(existsSync(join(homeRoot, `${id}${PRE_RESTORE_SUFFIX}20260101-000000`))).toBe(true);
     });
 
+    test('a guest home a deletion renamed aside and never removed goes', () => {
+        const aside = buildRestoreStagingDir(join(TEST_DATA_DIR, 'guest', 'bootrecoverHHHHHHHHHHHHHHHHHHHHH'), 'gone');
+        mkdirSync(join(aside, 'mail'), { recursive: true });
+        writeFileSync(join(aside, 'settings.json'), '{}');
+
+        recoverRestoresAfterRestart();
+
+        expect(existsSync(aside)).toBe(false);
+    });
+
     // The install renames the unpacked home into place, and the restore removes its marker only after the data epoch
     // rotates. A folder that is there beside the marker is one the restore had not finished with, and is not trusted.
     test('a marker with a half-written home folder parks it and puts the copy back', async () => {

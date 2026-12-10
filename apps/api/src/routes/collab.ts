@@ -283,7 +283,9 @@ export const collabRouter = new Elysia({
                     access.drive.canWrite(mountId, pathId, access.user),
                 );
             } catch (err) {
+                // Yjs parks every later update behind a dropped one, so the tab reconnects and resends them.
                 console.error('Error processing collab message:', err);
+                ws.close(COLLAB_STORAGE_UNAVAILABLE_CLOSE, COLLAB_STORAGE_UNAVAILABLE_REASON);
             }
         },
 

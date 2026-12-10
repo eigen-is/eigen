@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { eq, sql } from 'drizzle-orm';
 import type { CollabDocument } from '../../lib/collab/collab-document';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { FOLD_MAX_UPDATES, FOLD_MIN_BYTES } from '../../lib/collab/db-provider';
@@ -168,6 +169,61 @@ describe('a collab document folds its updates into one snapshot', () => {
 
             const { loaded } = await stored(reopened);
             expect(loaded.getMap('fold').get('during')).toBe('kept');
+        } finally {
+            await home.drive.closeCollabDocument(mountId, collab.path.id);
+        }
+    });
+
+    // A fold would write the rows after the snapshot alone and delete the snapshot.
+    test('a corrupt snapshot refuses the open and stays stored', async () => {
+        const collab = await openDoc('fold-corrupt');
+        collab.doc.getMap('fold').set('kept', 'yes');
+        await home.drive.closeCollabDocument(mountId, collab.path.id);
+        const garbage = Buffer.from([0xde, 0xad, 0xbe, 0xef, 0x01, 0x02, 0x03, 0x04]);
+        await home.drive.withDatabase(mountId, COLLAB_DB_CONFIG, collab.dataDbPathId, async (managedDb) => {
+            managedDb.db.update(docSnapshots).set({ stateData: garbage }).run();
+        });
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        spies.push(errors);
+
+        await expect(home.drive.getCollabDocument(mountId, collab.path.id)).rejects.toMatchObject({ status: 410 });
+
+        expect(home.drive.hasCollabDocument(mountId, collab.path.id)).toBe(false);
+        const snapshots = await home.drive.withDatabase(
+            mountId,
+            COLLAB_DB_CONFIG,
+            collab.dataDbPathId,
+            async (managedDb) =>
+                managedDb.db.select().from(docSnapshots).where(eq(docSnapshots.stateData, garbage)).all(),
+        );
+        expect(snapshots).toHaveLength(1);
+    });
+
+    test('an update whose row failed to insert is in the snapshot the close writes', async () => {
+        const created = await openDoc('fold-failed-insert');
+        await home.drive.closeCollabDocument(mountId, created.path.id);
+        // Reopened, so data.db holds a snapshot and no update rows.
+        const collab = await home.drive.getCollabDocument(mountId, created.path.id);
+        const run = (statement: string) =>
+            home.drive.withDatabase(mountId, COLLAB_DB_CONFIG, collab.dataDbPathId, async (managedDb) => {
+                managedDb.db.run(sql.raw(statement));
+            });
+        await run(
+            `CREATE TRIGGER fail_update BEFORE INSERT ON doc_updates BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
+        );
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        spies.push(errors);
+        try {
+            collab.doc.getMap('fold').set('kept', 'yes');
+            expect(errors).toHaveBeenCalled();
+        } finally {
+            await run('DROP TRIGGER fail_update');
+        }
+        await home.drive.closeCollabDocument(mountId, collab.path.id);
+
+        const reopened = await home.drive.getCollabDocument(mountId, collab.path.id);
+        try {
+            expect(reopened.doc.getMap('fold').get('kept')).toBe('yes');
         } finally {
             await home.drive.closeCollabDocument(mountId, collab.path.id);
         }

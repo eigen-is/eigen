@@ -12,10 +12,11 @@ import type {
     DrivePathPermissions,
     DriveVisibility,
 } from '@workspace/lib/types/drive-access';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { isPersonRefusal } from '@workspace/lib/validation';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
-import { driveKeys, invalidateAclUpdated, invalidateViewerLists } from './keys';
+import { driveKeys, invalidateDriveChanged, invalidatePath } from './keys';
 
 // The path names its own owner and mount, so one instance shares an item from any drive. An added id is a reference or
 // a typed address, and a removed one is the reference the path stores.
@@ -41,10 +42,9 @@ export function useUpdateACL(viewerId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: (_data, variables) => {
-            invalidateAclUpdated(queryClient, variables.path);
-            // A sharer other than the owner, such as an editor, has lists of their own.
-            if (viewerId !== variables.path.ownerId) invalidateViewerLists(queryClient, viewerId);
+        onSuccess: (_data, { path }) => {
+            invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
+            invalidateDriveChanged(queryClient, viewerId, [{ type: SSEventType.DRIVE_ACL_UPDATED, path }]);
             toast.success('Sharing updated');
         },
         // The Share dialog shows a person the server refuses under its people field, so a toast would say it twice.
@@ -89,7 +89,7 @@ export function useEmailCollaborators(ownerId: string, mountId: string) {
 export function useCheckPermissions(ownerId: string, mountId: string, pathId: string | undefined) {
     return useQuery({
         queryKey: driveKeys.permissions(ownerId, mountId, pathId || ''),
-        queryFn: pathId && ownerId && mountId ? () => fetchPathPermissions({ ownerId, mountId, pathId }) : skipToken,
+        queryFn: pathId ? () => fetchPathPermissions({ ownerId, mountId, pathId }) : skipToken,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
@@ -105,16 +105,13 @@ export async function fetchPathPermissions({ ownerId, mountId, pathId }: DrivePa
 export function useEffectiveMembers(ownerId: string, mountId: string, pathId: string | undefined) {
     return useQuery({
         queryKey: driveKeys.effectiveMembers(ownerId, mountId, pathId || ''),
-        queryFn:
-            pathId && ownerId && mountId
-                ? async () => {
-                      const response = await driveApi({ ownerId })({ mountId })
-                          .path({ pathId })
-                          ['effective-members'].get();
-                      if (response.error) throw new AppError(response);
-                      return response.data;
-                  }
-                : skipToken,
+        queryFn: pathId
+            ? async () => {
+                  const response = await driveApi({ ownerId })({ mountId }).path({ pathId })['effective-members'].get();
+                  if (response.error) throw new AppError(response);
+                  return response.data;
+              }
+            : skipToken,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
