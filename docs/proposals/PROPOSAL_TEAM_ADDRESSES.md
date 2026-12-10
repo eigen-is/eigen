@@ -110,7 +110,7 @@ Accepted: an outsider can tell an internal-only address exists. Names like `sale
 
 ### The attendee rule ships first
 
-`processInboundImip` (`apps/api/src/lib/calendar/imip.ts`) files a REQUEST for any recipient, and a CANCEL only checks the organizer. Team mail breaks both. A REQUEST to `sales@` would file on every member's calendar as an event nobody can answer, since `rsvp` takes an answer only from an attendee who is the acting user. And when an organizer invites `alice@` and `sales@`, then removes `sales@`, the CANCEL lists only `sales@`; Postfix expands it to Alice, and her own invitation is deleted while she is still invited.
+`processInboundImip` (`apps/api/src/lib/calendar/imip.ts`) used to file a REQUEST for any recipient, and a CANCEL only checked the organizer. Team mail would have broken both. A REQUEST to `sales@` would have filed on every member's calendar as an event nobody can answer, since `rsvp` takes an answer only from an attendee who is the acting user. And when an organizer invites `alice@` and `sales@`, then removes `sales@`, the CANCEL lists only `sales@`; Postfix expands it to Alice, and her own invitation would have been deleted while she is still invited.
 
 So a REQUEST acts only when it lists the Home as an attendee, and a CANCEL is skipped when it lists attendees and none of them is the Home. RFC 5546 asks a CANCEL for the whole event to list the attendees, but its table allows none, so a CANCEL that lists nobody still acts. Both use `isAttendee`, the check `rsvp` makes. With that rule, a member's copy of team mail is checked like any other mail.
 

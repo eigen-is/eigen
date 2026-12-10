@@ -38,7 +38,7 @@ Eigen only trusts a reply whose email domain signs its own mail, so nobody can a
 
 When an invitation email arrives in your Eigen mailbox, Mail shows a calendar card inside the message instead of a bare attachment. This needs an Eigen that hosts your email: otherwise the invitation arrives in your usual mail app. The card displays the event title, date and time, location, and the organizer's name. Click **View in Calendar** to open Calendar on that event.
 
-Eigen adds the event to your default calendar automatically, as long as your server can verify the sender of the email and the invitation lists you as a guest. If it cannot verify the sender, the card still appears in Mail but nothing is added to your calendar. An invitation that doesn't list you, such as one forwarded to you or sent to a mailing list you're on, stays a plain email: its card has no **View in Calendar**, since you can't answer it.
+Eigen adds the event to your default calendar automatically, as long as your server can verify the sender of the email and the invitation lists you as a guest. If it cannot verify the sender, the card still appears in Mail but nothing is added to your calendar. An invitation that doesn't list you, such as one forwarded to you or sent to a mailing list you're on, stays a plain email: its card has no **View in Calendar**, since you can't answer it. If you want it in your calendar anyway, open the `.ics` attachment and choose **Import to Calendar**.
 
 ## How do I respond to an externally-organized event?
 

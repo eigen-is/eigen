@@ -73,6 +73,55 @@ describe('a mailed REQUEST', () => {
     });
 });
 
+describe('a mailed series', () => {
+    test('whose master lists nobody but whose override lists this Home files', async () => {
+        const uid = newUid();
+        const vevent = (lines: string[]) => [
+            'BEGIN:VEVENT',
+            `UID:${uid}`,
+            'SEQUENCE:0',
+            `ORGANIZER;CN=Jan:mailto:${ORGANIZER}`,
+            ...lines,
+            'END:VEVENT',
+        ];
+        const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'METHOD:REQUEST',
+            ...vevent([
+                'DTSTART:20270801T090000Z',
+                'DTEND:20270801T100000Z',
+                'SUMMARY:Weekly',
+                'RRULE:FREQ=WEEKLY;COUNT=3',
+            ]),
+            ...vevent([
+                'RECURRENCE-ID:20270808T090000Z',
+                'DTSTART:20270808T110000Z',
+                'DTEND:20270808T120000Z',
+                'SUMMARY:Weekly moved',
+                `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${mira.email}`,
+            ]),
+            'END:VCALENDAR',
+        ].join('\r\n');
+        await processInboundImip(
+            home,
+            {
+                attachments: [
+                    {
+                        contentType: 'text/calendar; method=REQUEST',
+                        content: new TextEncoder().encode(ics),
+                        index: 0,
+                        size: ics.length,
+                    },
+                ],
+                from: { text: ORGANIZER, value: [{ name: '', address: ORGANIZER }] },
+            },
+            VERIFIED,
+        );
+        expect(await home.calendar.getEventsByUid(uid)).toHaveLength(2);
+    });
+});
+
 describe('a mailed CANCEL', () => {
     test('that lists only another attendee leaves this Home’s copy', async () => {
         const uid = await invited();

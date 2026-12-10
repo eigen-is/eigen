@@ -141,7 +141,7 @@ export function summarizeCalendarInvite(attachment: Attachment, recipient: Calen
         const method = parsedMethod ?? cal.method ?? 'REQUEST';
         return {
             method,
-            forRecipient: isForRecipient(
+            forRecipient: isForRecipientOfSeries(
                 method,
                 events.filter((e) => e.uid === event.uid),
                 recipient,
@@ -261,6 +261,16 @@ function isForRecipient(method: ImipMethod, events: readonly ParsedEvent[], reci
     const listed = events.flatMap((e) => e.data?.attendees ?? []);
     if (method === 'REPLY' || (method === 'CANCEL' && listed.length === 0)) return true;
     return listed.some((a) => isAttendee(a, recipient));
+}
+
+// The card says what delivery will do: a REQUEST is judged per series, a CANCEL one occurrence at a time.
+function isForRecipientOfSeries(
+    method: ImipMethod,
+    events: readonly ParsedEvent[],
+    recipient: CalendarPerson,
+): boolean {
+    if (method !== 'CANCEL') return isForRecipient(method, events, recipient);
+    return events.some((e) => isForRecipient(method, [e], recipient));
 }
 
 function withOrganizer(event: EventToBuild, organizer: Organizer): EventToBuild {

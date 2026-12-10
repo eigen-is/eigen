@@ -107,6 +107,58 @@ describe('Mail calendar-invite payload', () => {
         expect(attachment.calendarInvite?.forRecipient).toBe(false);
     });
 
+    test('a REPLY is for the reader even when it lists only the replier', async () => {
+        const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'METHOD:REPLY',
+            'BEGIN:VEVENT',
+            'UID:invite-payload-reply@external.com',
+            'SUMMARY:Answered Lunch',
+            'DTSTART:20260420T120000Z',
+            'DTEND:20260420T130000Z',
+            'ORGANIZER:mailto:organizer@external.com',
+            'ATTENDEE;PARTSTAT=ACCEPTED:mailto:someone-else@external.com',
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ].join('\r\n');
+
+        const message = await deliverAndGetMessage('Accepted: Answered Lunch', 'inv-reply', ics, 'REPLY');
+
+        const attachment = findOrFail(message.attachments, (a) => a.contentType.startsWith('text/calendar'));
+        expect(attachment.calendarInvite?.method).toBe('REPLY');
+        expect(attachment.calendarInvite?.forRecipient).toBe(true);
+    });
+
+    test('a CANCEL is for the reader when one occurrence alone would remove their copy', async () => {
+        const occurrence = (date: string, attendees: readonly string[]) => [
+            'BEGIN:VEVENT',
+            'UID:invite-payload-cancel-series@external.com',
+            `RECURRENCE-ID:${date}T120000Z`,
+            'SUMMARY:Cancelled Lunch',
+            `DTSTART:${date}T120000Z`,
+            `DTEND:${date}T130000Z`,
+            'STATUS:CANCELLED',
+            'ORGANIZER:mailto:organizer@external.com',
+            ...attendees.map((address) => `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${address}`),
+            'END:VEVENT',
+        ];
+        const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'METHOD:CANCEL',
+            ...occurrence('20260420', []),
+            ...occurrence('20260427', ['someone-else@external.com']),
+            'END:VCALENDAR',
+        ].join('\r\n');
+
+        const message = await deliverAndGetMessage('Cancelled: Cancelled Lunch', 'inv-cancel-series', ics, 'CANCEL');
+
+        const attachment = findOrFail(message.attachments, (a) => a.contentType.startsWith('text/calendar'));
+        expect(attachment.calendarInvite?.method).toBe('CANCEL');
+        expect(attachment.calendarInvite?.forRecipient).toBe(true);
+    });
+
     test('a date-only invite summarizes as all-day at UTC midnight', async () => {
         const ics = [
             'BEGIN:VCALENDAR',
