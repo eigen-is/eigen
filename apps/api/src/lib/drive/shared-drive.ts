@@ -5,7 +5,6 @@
 
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult, DrivePath, DrivePathDetails, EigenDocType } from '@workspace/lib/types/drive';
-import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import type {
     DriveACLDelta,
     DriveAccessCheckResult,
@@ -181,15 +180,13 @@ export class SharedDrive {
         return this.drive.resolveFile(mountId, pathId);
     }
 
-    // A reader who is not live can't read a container's raw databases, so its listing leaves them out. The root
-    // alias is resolved first, so the check runs on the root's own chain.
+    // A reader who is not live can't read a container's raw databases, so its listing leaves them out.
     public async getFolderContents(mountId: string, pathId: string): Promise<DrivePath[]> {
-        const folderId = pathId === DRIVE_ROOT_ALIAS ? (await this.drive.getRootFolder(mountId)).id : pathId;
-        const chain = await this.drive.breadCrumb(mountId, folderId);
+        const chain = await this.drive.breadCrumb(mountId, pathId);
         const caller = callerOf(this.user, await getMemberships(this.user.id));
         const access = readerAccess(chain, caller, this.drive.publicLinks);
         if (!access.canRead) throw new ApiError(403, 'No read permission');
-        const children = await this.drive.getFolderContents(mountId, folderId);
+        const children = await this.drive.getFolderContents(mountId, pathId);
         return access.live ? children : children.filter((child) => !isRawDatabase([...chain, child]));
     }
 

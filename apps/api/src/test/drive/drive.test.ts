@@ -17,13 +17,10 @@ import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
 import type { TestContext } from '../setup';
 import {
-    addMember,
-    addTeamMount,
     app,
     assertJson,
     authedRequest,
     bulkFailures,
-    createTeam,
     createTestGuest,
     driveCopy,
     driveDeleteForever,
@@ -38,7 +35,6 @@ import {
     driveUpload,
     eventually,
     findOrFail,
-    firstMountId,
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -156,76 +152,6 @@ describe('Drive', () => {
                 },
             );
             expect(res.status).toBe(400);
-        });
-    });
-
-    describe("The folder listing's root alias", () => {
-        let teamOwner: string;
-        let teamMountId: string;
-
-        const listing = (token: string, ownerId: string, mountId: string, pathId: string): Promise<Response> =>
-            authedRequest(token, `/drive/${ownerId}/${mountId}/folder/${pathId}`);
-
-        beforeAll(async () => {
-            const orgId = getServerConfig()!.orgId;
-            await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ organizationId: orgId }),
-            });
-            const teamId = await createTeam(ctx, orgId, 'Root Alias Team');
-            await addMember(ctx, teamId, ctx.alice.user.id);
-            await addMember(ctx, teamId, ctx.bob.user.id);
-            teamOwner = teamOwnerId(teamId);
-            await addTeamMount(ctx, teamId, 'Root Alias Drive');
-            teamMountId = await firstMountId(ctx.alice.user.sessionToken, teamOwner);
-            const teamRoot = await driveGet(ctx.alice.user.sessionToken, teamOwner, teamMountId, 'root');
-            await drivePost(ctx.alice.user.sessionToken, teamOwner, teamMountId, `folder/${teamRoot.id}`, {
-                folderName: 'Team Folder',
-            });
-            await drivePost(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `folder/${aliceRootId}`, {
-                folderName: 'Root Alias Folder',
-            });
-        });
-
-        test("the owner's root lists what the root's id lists", async () => {
-            const token = ctx.alice.user.sessionToken;
-            const byAlias = await assertJson<DrivePath[]>(
-                await listing(token, ctx.alice.user.id, aliceMountId, 'root'),
-            );
-            const byId = await assertJson<DrivePath[]>(
-                await listing(token, ctx.alice.user.id, aliceMountId, aliceRootId),
-            );
-            expect(byAlias.map((path) => path.name)).toContain('Root Alias Folder');
-            expect(byAlias).toEqual(byId);
-        });
-
-        test("a team member lists the team drive's root", async () => {
-            const res = await listing(ctx.bob.user.sessionToken, teamOwner, teamMountId, 'root');
-            const names = (await assertJson<DrivePath[]>(res)).map((path) => path.name);
-            expect(names).toContain('Team Folder');
-        });
-
-        test("another owner's root is refused as its id is", async () => {
-            const token = ctx.charlie.user.sessionToken;
-            const byAlias = await listing(token, ctx.alice.user.id, aliceMountId, 'root');
-            const byId = await listing(token, ctx.alice.user.id, aliceMountId, aliceRootId);
-            expect(byAlias.status).toBe(403);
-            expect(byId.status).toBe(403);
-        });
-
-        test('a visitor without a login is refused', async () => {
-            const url = `http://localhost/drive/${ctx.alice.user.id}/${aliceMountId}/folder/root`;
-            const res = await app.handle(new Request(url));
-            expect(res.status).toBe(403);
-        });
-
-        test('a collab document named root is still no path', async () => {
-            const res = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/collab/${ctx.alice.user.id}/${aliceMountId}/root/info`,
-            );
-            expect((await assertJson<{ canRead: boolean }>(res)).canRead).toBe(false);
         });
     });
 
@@ -464,6 +390,18 @@ describe('Drive', () => {
                 `folder/${sharedFolderId}`,
             );
             expect(Array.isArray(contents)).toBe(true);
+        });
+
+        // Drive's /root URL asks for the root by this route, so a sharee's /root for Alice must find nothing.
+        test("Bob is refused Alice's root, and a visitor without a login too", async () => {
+            const res = await authedRequest(
+                ctx.bob.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/root`,
+            );
+            const body = await res.text();
+            expect(body === '' || body === 'null').toBe(true);
+            const url = `http://localhost/drive/${ctx.alice.user.id}/${aliceMountId}/root`;
+            expect((await app.handle(new Request(url))).status).toBe(401);
         });
 
         test('Bob has read but no write permission on shared folder', async () => {

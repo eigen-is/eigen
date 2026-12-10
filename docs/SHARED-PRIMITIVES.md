@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (348)
+## Hooks (347)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -590,7 +590,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRequestAccess` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `useResolvedDriveLocation` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `useRestorePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/trash.ts |
-| `useRootAlias` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `useRootFolder` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `useSharedPaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `useTextPreview` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
