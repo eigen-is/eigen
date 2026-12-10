@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
 import type { Notification } from '../../../types/notification';
 import { notificationApi } from '../../api';
-import { notificationKeys } from '../../notification/hooks/keys';
+import { invalidateNotificationsSoon, notificationKeys, patchNotifications } from '../../notification/hooks/keys';
 import { useNotifications } from '../../notification/hooks/use-notifications';
 import { chatThreadKey, parseChatNotificationThread } from '../../notification/tags';
 
@@ -71,22 +71,17 @@ function useMarkChatRead(userId: string): (pathId: string, chatName?: string) =>
             const toMark = notifications.filter((n) => isUnreadForThread(n, key));
             if (toMark.length === 0) return;
 
-            // Optimistically mark as read in cache — prevents loops and flicker
-            const toMarkIds = new Set(toMark.map((m) => m.id));
-            queryClient.setQueryData<Notification[]>(
-                notificationKeys.list(userId),
-                (old) => old?.map((n) => (toMarkIds.has(n.id) ? { ...n, read: true } : n)) ?? [],
+            // Marked before the requests go, so the open thread doesn't mark the same rows again while they are sent.
+            patchNotifications(
+                queryClient,
+                userId,
+                toMark.map((n) => n.id),
+                'read',
             );
-            queryClient.setQueryData<number>(notificationKeys.unreadCount(userId), (old) =>
-                Math.max(0, (old ?? 0) - toMark.length),
+            const api = notificationApi({ ownerId: userId });
+            void Promise.allSettled(toMark.map((n) => api({ id: n.id }).read.patch())).then(() =>
+                invalidateNotificationsSoon(queryClient, userId),
             );
-
-            // Fire PATCHes directly — no TanStack mutation, no double-invalidation
-            for (const n of toMark) {
-                notificationApi({ ownerId: userId })({ id: n.id })
-                    .read.patch()
-                    .catch(() => queryClient.invalidateQueries({ queryKey: notificationKeys.owner(userId) }));
-            }
         },
         [userId, queryClient],
     );
