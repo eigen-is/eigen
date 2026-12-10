@@ -63,15 +63,16 @@ export class DbProvider {
     }
 
     // Never throws. It runs inside the cleanup of a Yjs transaction, and a throw there leaves that cleanup unfinished,
-    // so every later update would be neither saved nor sent. The next snapshot fills the gap with the whole state.
+    // so every later update would be neither saved nor sent. An update whose row fails still counts, so the next
+    // snapshot fills the gap with the whole state.
     public storeUpdate(update: Uint8Array): void {
+        this.updatesSinceSnapshot++;
+        this.bytesSinceSnapshot += update.byteLength;
         try {
             this.db
                 .insert(schema.docUpdates)
                 .values({ updateData: compressBlob(update) })
                 .run();
-            this.updatesSinceSnapshot++;
-            this.bytesSinceSnapshot += update.byteLength;
 
             const foldBytes = Math.max(FOLD_MIN_BYTES, this.snapshotRawBytes / FOLD_SNAPSHOT_SHARE);
             if (this.folding || (this.updatesSinceSnapshot < FOLD_MAX_UPDATES && this.bytesSinceSnapshot < foldBytes)) {
@@ -100,7 +101,8 @@ export class DbProvider {
         }
     }
 
-    // The state and the newest row are read together, so the snapshot holds exactly the rows up to that one.
+    // The state and the newest row are read together, so the snapshot holds exactly the rows up to that one. With no
+    // row, only an update whose row failed needs a snapshot.
     private capture(): Fold | null {
         const lastUpdate = this.db
             .select({ id: schema.docUpdates.id })
@@ -108,10 +110,10 @@ export class DbProvider {
             .orderBy(desc(schema.docUpdates.id))
             .limit(1)
             .get();
-        if (!lastUpdate) return null;
+        if (!lastUpdate && this.updatesSinceSnapshot === 0) return null;
         return {
             state: Y.encodeStateAsUpdate(this.doc),
-            lastUpdateId: lastUpdate.id,
+            lastUpdateId: lastUpdate?.id ?? 0,
             updates: this.updatesSinceSnapshot,
             bytes: this.bytesSinceSnapshot,
         };
