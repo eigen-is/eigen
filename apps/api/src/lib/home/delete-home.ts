@@ -2,7 +2,7 @@
 // bucket objects their s3 drives name. It runs from a better-auth hook before the owner's row goes, such
 // as a user's or a team's, so a throw keeps the owner.
 
-import * as fs from 'node:fs';
+import * as fsp from 'node:fs/promises';
 import { requireHomeSlotFree } from '../backup/jobs';
 import { collectHomeObjects, deleteBucketObjects, forgetSafetyCopySize } from '../backup/safety-copy';
 import { clearHomeDeleting, evictHome, markHomeDeleting } from './get-home';
@@ -18,7 +18,8 @@ export async function deleteHomeData(ownerId: string, homeDir: string): Promise<
     markHomeDeleting(ownerId);
     try {
         await evictHome(ownerId);
-        // Again past the await: nothing awaits between this check and the deletes, so no job can take the slot in between.
+        // Again past the evict, which a job may have started during. From here the mark keeps out an open, a restore
+        // and a safety-copy delete while the folders go.
         requireHomeSlotFree(ownerId);
     } catch (error) {
         clearHomeDeleting(ownerId);
@@ -29,7 +30,7 @@ export async function deleteHomeData(ownerId: string, homeDir: string): Promise<
     const { folders, buckets } = collectHomeObjects(homeDir);
     const objectCount = buckets.reduce((sum, bucket) => sum + bucket.keys.size, 0);
     for (const folder of folders) {
-        fs.rmSync(folder, { recursive: true, force: true });
+        await fsp.rm(folder, { recursive: true, force: true });
         forgetSafetyCopySize(folder);
     }
     // Nothing records these keys once the folders are gone: a restart mid-way leaves the operator this number.

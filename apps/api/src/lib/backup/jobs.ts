@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { homeBackupUnverifiedTag } from '@workspace/lib/notification/tags';
 import type { BackupJob, BackupProgress } from '@workspace/lib/types/backup';
 import { ApiError } from '../core';
+import { isHomeDeleting } from '../home/get-home';
 import { snapshotHomeHeld } from '../home/home-jobs';
 import { broadcastToHomes } from '../home/home-relay';
 import { getOrgAdmins, getOrgOwner } from '../user';
@@ -103,8 +104,10 @@ export function requireHomeSlotFree(ownerId: string, starting?: BackupJob['kind'
 }
 
 // The safety-copy delete takes the slot too: a restore swapping the folder under it would turn its answer into deleting
-// live keys. It sets no restoring mark, since a delete is no outage.
+// live keys. It sets no restoring mark, since a delete is no outage. A deletion of the home holds no slot while it
+// removes the copies itself, so its mark refuses here.
 export async function withHomeSlot(ownerId: string, run: () => Promise<void>): Promise<void> {
+    if (isHomeDeleting(ownerId)) throw new ApiError(409, 'A deletion of this home is running');
     requireHomeSlotFree(ownerId);
     const release = holdSlot(ownerId, 'safety-copy delete');
     try {
