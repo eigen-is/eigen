@@ -73,7 +73,7 @@ export async function requestOtp(email: string, ip: string): Promise<void> {
     if (!ok) throw new ApiError(500, 'Failed to send verification code');
 }
 
-export async function verifyOtpAndSignIn(email: string, otp: string, ip: string): Promise<Response> {
+export async function verifyOtpAndSignIn(email: string, otp: string): Promise<Response> {
     const db = getAuthDrizzleDb();
     const identifier = `guest-otp:${email}`;
 
@@ -86,7 +86,7 @@ export async function verifyOtpAndSignIn(email: string, otp: string, ip: string)
     }
 
     // Counted before the async verify, so a burst of parallel guesses can't outrun the cap.
-    if (!countOtpGuess(email, record.expiresAt)) {
+    if (!countOtpGuess(email)) {
         db.delete(verification).where(eq(verification.id, record.id)).run();
         throw new ApiError(429, 'Too many wrong attempts — request a new code');
     }
@@ -103,7 +103,7 @@ export async function verifyOtpAndSignIn(email: string, otp: string, ip: string)
         .all();
     if (consumed.length === 0) throw new ApiError(400, 'Invalid code');
     resetOtpGuesses(email);
-    refundOtpRequests(email, ip);
+    refundOtpRequests(email);
 
     const existingUser = await getUserByEmail(email);
     if (existingUser && !isGuest(existingUser)) throw new ApiError(400, MEMBER_ADDRESS);

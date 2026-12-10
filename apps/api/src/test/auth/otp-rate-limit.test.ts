@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setSystemTime, test } from 'bun:test';
 import {
     checkOtpRateLimit,
     countOtpGuess,
@@ -45,48 +45,51 @@ describe('OTP rate limiter', () => {
         expect(() => checkOtpRateLimit('ALICE@t5.EXAMPLE', '203.0.113.5')).toThrow(/Too many/);
     });
 
-    test('a refund hands back the email and its share of the IP', () => {
+    test('a refund hands back the email, not the IP', () => {
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) {
             checkOtpRateLimit('a@t6.example', '192.0.2.6');
         }
+        refundOtpRequests('A@t6.example');
+        expect(() => checkOtpRateLimit('a@t6.example', '203.0.113.6')).not.toThrow();
+
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_IP - MAX_OTP_REQUESTS_PER_EMAIL; i++) {
             checkOtpRateLimit(`u${i}@t6.example`, '192.0.2.6');
         }
-        expect(() => checkOtpRateLimit('late@t6.example', '192.0.2.6')).toThrow(/Too many/);
+        expect(() => checkOtpRateLimit('late@t6.example', '192.0.2.6')).toThrow(/network/);
+    });
 
-        refundOtpRequests('A@t6.example', '192.0.2.6');
-
-        for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) {
-            expect(() => checkOtpRateLimit('a@t6.example', '192.0.2.6')).not.toThrow();
+    // A spray of new addresses from new IPs, an hour apart in batches, must not leave a key behind for each.
+    test('requests whose window has passed are forgotten', () => {
+        Bun.gc(true);
+        const before = process.memoryUsage().heapUsed;
+        for (let batch = 0; batch < 50; batch++) {
+            setSystemTime(new Date(Date.now() + 2 * 60 * 60 * 1000));
+            for (let i = 0; i < 2000; i++) {
+                checkOtpRateLimit(`s${batch}-${i}@t11.example`, `10.${batch}.${i >> 8}.${i & 255}`);
+            }
         }
-        expect(() => checkOtpRateLimit('late@t6.example', '192.0.2.6')).toThrow(/Too many/);
+        setSystemTime();
+        Bun.gc(true);
+        expect(process.memoryUsage().heapUsed - before).toBeLessThan(10_000_000);
     });
 
     describe('guesses per code', () => {
-        const expiresAt = new Date(Date.now() + 60_000);
-
         test('allows the full set of guesses, then refuses', () => {
             for (let i = 0; i < MAX_OTP_GUESSES; i++) {
-                expect(countOtpGuess('a@t7.example', expiresAt)).toBe(true);
+                expect(countOtpGuess('a@t7.example')).toBe(true);
             }
-            expect(countOtpGuess('a@t7.example', expiresAt)).toBe(false);
+            expect(countOtpGuess('a@t7.example')).toBe(false);
         });
 
         test('emails are counted independently', () => {
-            for (let i = 0; i < MAX_OTP_GUESSES; i++) countOtpGuess('a@t8.example', expiresAt);
-            expect(countOtpGuess('b@t8.example', expiresAt)).toBe(true);
+            for (let i = 0; i < MAX_OTP_GUESSES; i++) countOtpGuess('a@t8.example');
+            expect(countOtpGuess('b@t8.example')).toBe(true);
         });
 
         test('a reset gives a new code its own guesses', () => {
-            for (let i = 0; i <= MAX_OTP_GUESSES; i++) countOtpGuess('a@t9.example', expiresAt);
+            for (let i = 0; i <= MAX_OTP_GUESSES; i++) countOtpGuess('a@t9.example');
             resetOtpGuesses('a@t9.example');
-            expect(countOtpGuess('a@t9.example', expiresAt)).toBe(true);
-        });
-
-        test('a count left behind by an expired code does not carry over', () => {
-            const past = new Date(Date.now() - 1);
-            for (let i = 0; i <= MAX_OTP_GUESSES; i++) countOtpGuess('a@t10.example', past);
-            expect(countOtpGuess('a@t10.example', expiresAt)).toBe(true);
+            expect(countOtpGuess('a@t9.example')).toBe(true);
         });
     });
 });
