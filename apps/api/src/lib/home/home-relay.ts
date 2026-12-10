@@ -1,9 +1,8 @@
 // Every time one owner's Home reaches into another, it goes through this file. pushToHomes hands a message, such as an
 // access change or a notification, to other homes, and a failed delivery never fails its caller. getFromHomes asks many
-// homes one question, such as which paths a user watches there: the domain that owns the question keeps its handler,
-// and a home too slow to open is left out. Both open homes under getHome's cap. broadcastToHomes tells the open tabs of
-// the homes that are loaded, and loadedOwners names those homes. Today every call runs in this process. When homes live in
-// several processes, only this file has to change.
+// homes one question, such as which paths a user watches there, and leaves out a home too slow to open. Both open homes
+// with getHomeInTurn, a few at once. broadcastToHomes tells the open tabs of the loaded homes. Today every call runs in
+// this process. When homes live in several processes, only this file has to change.
 
 import type { Attendee, CalendarShare } from '@workspace/lib/types/calendar';
 import type { DrivePath, DrivePathRef } from '@workspace/lib/types/drive';
@@ -20,7 +19,7 @@ import type { DriveQueries } from '../drive/home-calls';
 import { answerDrive } from '../drive/home-calls';
 import type { TeamQueries } from '../team/home-calls';
 import { answerTeam } from '../team/home-calls';
-import { getHome, loadedHome, loadedOwnerIds } from './get-home';
+import { getHomeInTurn, loadedHome, loadedOwnerIds } from './get-home';
 import type { Home } from './home';
 
 // --- Pushes ---
@@ -77,7 +76,7 @@ async function deliverToEach(ownerIds: Iterable<string>, message: HomeMessage): 
 
 // Waits for its home however long it takes, because nothing retries a push that gave up.
 async function deliver(ownerId: string, message: HomeMessage): Promise<void> {
-    const home = await getHome(ownerId, { capped: true });
+    const home = await getHomeInTurn(ownerId);
     // A home without a calendar, such as a guest's, ignores every calendar message.
     if (message.type.startsWith('calendar:') && !home.hasCalendar) return;
 
@@ -198,9 +197,9 @@ export async function getFromHomes<K extends keyof HomeQueries>(
     return answers;
 }
 
-// The deadline only ends this caller's wait: an open cannot be cancelled, so it keeps its slot until it settles.
+// The deadline only ends this caller's wait: a build cannot be cancelled, so it keeps its slot until it settles.
 async function openWithinDeadline(ownerId: string): Promise<Home> {
-    const home = getHome(ownerId, { capped: true });
+    const home = getHomeInTurn(ownerId);
     if (await settlesWithin(home, HOME_OPEN_DEADLINE_MS)) return home;
     throw new ApiError(503, `Home ${ownerId} did not open within ${HOME_OPEN_DEADLINE_MS} ms`);
 }
