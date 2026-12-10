@@ -11,14 +11,7 @@ import { invalidateChatMatches } from '../chat/hooks/keys';
 import { invalidateCollabDocument } from '../collab/hooks/keys';
 import { oncePerBurst } from '../debounce-per-owner';
 import { invalidateVersions } from '../versioning/hooks/keys';
-import {
-    forgetPath,
-    invalidateAclUpdated,
-    invalidateDriveChanged,
-    invalidateEffectiveMembers,
-    invalidateFileHistory,
-    invalidatePath,
-} from './hooks/keys';
+import { forgetPath, invalidateDriveChanged, invalidateFileHistory, invalidatePath } from './hooks/keys';
 
 // A chat found by its members depends on its ACL, its place and whether it is live, which these events change
 // for the chats below a folder too, so on any path they refresh the cached lookups.
@@ -34,7 +27,6 @@ const CHAT_MATCH_EVENTS = new Set<SSEventTypeName>([
 
 // Keyed by the path's owner, but the chat lookups by the viewer, whose lookups they are.
 const invalidateFileHistorySoon = oncePerBurst(invalidateFileHistory);
-const invalidateEffectiveMembersSoon = oncePerBurst(invalidateEffectiveMembers);
 const invalidateChatMatchesSoon = oncePerBurst(invalidateChatMatches);
 
 export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
@@ -46,15 +38,6 @@ export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, use
     }
 
     switch (event.type) {
-        case SSEventType.DRIVE_ACL_SHARED:
-        case SSEventType.DRIVE_ACL_UNSHARED:
-        case SSEventType.DRIVE_ACL_UPDATED:
-            invalidateDriveChanged(queryClient, userId, []);
-            invalidateAclUpdated(queryClient, path);
-            invalidateEffectiveMembersSoon(queryClient, path.ownerId);
-            invalidateFileHistorySoon(queryClient, path.ownerId);
-            return;
-
         // A restore and Delete history record a file event too, so the document's version list refetches with it.
         case SSEventType.DRIVE_FILE_HISTORY_UPDATED:
             invalidateFileHistorySoon(queryClient, path.ownerId);
@@ -62,7 +45,10 @@ export function handleDriveSSEvent(event: SSEvent, queryClient: QueryClient, use
             return;
 
         // An open preview reads the path's detail: an overwrite changes its size, its thumbnail's cache-bust
-        // and its text preview's key.
+        // and its text preview's key. The Share dialog reads its ACL.
+        case SSEventType.DRIVE_ACL_SHARED:
+        case SSEventType.DRIVE_ACL_UNSHARED:
+        case SSEventType.DRIVE_ACL_UPDATED:
         case SSEventType.DRIVE_FILE_UPLOADED:
         case SSEventType.DRIVE_PATH_MOVED:
             invalidatePath(queryClient, path.ownerId, path.mountId, path.id);

@@ -64,12 +64,12 @@ describe('handleDriveSSEvent — DRIVE_ACL_UPDATED', () => {
 
         handleDriveSSEvent(driveEvent(SSEventType.DRIVE_ACL_UPDATED), queryClient, VIEWER);
         expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(true);
+        await Bun.sleep(400);
         // The share dialog in mime-filtered views reads its ACL from the listing row —
         // the mime prefix must be invalidated or the dialog reopens stale.
         expect(hasKey(invalidated, driveKeys.mimeTypes(OWNER))).toBe(true);
         // Assignment pickers read effective members — a new/removed collaborator must reach them once the burst
         // ends, not after the 5-min staleTime. Owner-broad prefix (ancestor ACL affects descendants).
-        await Bun.sleep(400);
         expect(hasKey(invalidated, [...driveKeys.owner(OWNER), 'effective-members'])).toBe(true);
     });
 
@@ -95,10 +95,11 @@ describe('handleDriveSSEvent — DRIVE_ACL_SHARED / DRIVE_ACL_UNSHARED', () => {
     });
 
     // The viewer's lists of one type span their teams and what others shared with them, so a share adds a row there.
-    test("refreshes the viewer's lists of one type", () => {
+    test("refreshes the viewer's lists of one type", async () => {
         for (const type of [SSEventType.DRIVE_ACL_SHARED, SSEventType.DRIVE_ACL_UNSHARED] as const) {
             const { queryClient, invalidated } = trackingClient();
             handleDriveSSEvent(driveEvent(type), queryClient, VIEWER);
+            await Bun.sleep(400);
             expect(hasKey(invalidated, driveKeys.mimeAllTypes())).toBe(true);
         }
     });
@@ -131,38 +132,58 @@ test('a burst of ACL events refreshes the viewer lists once', async () => {
 });
 
 // An open document reads its canRead/canWrite from its info query, so an owner who makes a writer a viewer, on the
-// document or on a folder above it, reaches the open tab now. A role change on an existing share is DRIVE_ACL_UPDATED.
-test('every ACL event refreshes the access of the open documents at and below the path', () => {
-    for (const type of [
-        SSEventType.DRIVE_ACL_UPDATED,
-        SSEventType.DRIVE_ACL_SHARED,
-        SSEventType.DRIVE_ACL_UNSHARED,
-    ] as const) {
-        const queryClient = new QueryClient();
-        const own = collabKeys.document(OWNER, MOUNT, PATH);
-        const below = collabKeys.document(OWNER, MOUNT, 'doc-below');
-        const elsewhere = collabKeys.document(OWNER, 'mount-2', 'doc-elsewhere');
-        for (const key of [own, below, elsewhere]) queryClient.setQueryData(key, { canWrite: true });
-        handleDriveSSEvent(driveEvent(type), queryClient, VIEWER);
-        const invalidated = (key: readonly unknown[]) => queryClient.getQueryState(key)?.isInvalidated;
-        expect([invalidated(own), invalidated(below), invalidated(elsewhere)]).toEqual([true, true, false]);
-    }
-});
+// document or on a folder above it, reaches the open tab once the burst ends. A role change on an existing share is
+// DRIVE_ACL_UPDATED.
+test.each([SSEventType.DRIVE_ACL_UPDATED, SSEventType.DRIVE_ACL_SHARED, SSEventType.DRIVE_ACL_UNSHARED] as const)(
+    '%s refreshes the access of the open documents at and below the path',
+    (type) => {
+        const keys = [
+            collabKeys.document(OWNER, MOUNT, PATH),
+            collabKeys.document(OWNER, MOUNT, 'doc-below'),
+            collabKeys.document(OWNER, 'mount-2', 'doc-elsewhere'),
+        ];
+        expect(staleAfter([driveEvent(type)], keys)).toEqual([true, true, false]);
+    },
+);
 
 // A role change on a shared folder changes what a person may do with every file and chat below it.
 test.each([SSEventType.DRIVE_ACL_UPDATED, SSEventType.DRIVE_ACL_SHARED, SSEventType.DRIVE_ACL_UNSHARED] as const)(
     '%s refreshes the permissions of the paths at and below the path',
     (type) => {
-        const queryClient = new QueryClient();
-        const own = driveKeys.permissions(OWNER, MOUNT, PATH);
-        const below = driveKeys.permissions(OWNER, MOUNT, 'chat-below');
-        const otherOwner = driveKeys.permissions('owner-2', MOUNT, 'chat-elsewhere');
-        for (const key of [own, below, otherOwner]) queryClient.setQueryData(key, { canRead: true, canWrite: true });
-        handleDriveSSEvent(driveEvent(type), queryClient, VIEWER);
-        const invalidated = (key: readonly unknown[]) => queryClient.getQueryState(key)?.isInvalidated;
-        expect([invalidated(own), invalidated(below), invalidated(otherOwner)]).toEqual([true, true, false]);
+        const keys = [
+            driveKeys.permissions(OWNER, MOUNT, PATH),
+            driveKeys.permissions(OWNER, MOUNT, 'chat-below'),
+            driveKeys.permissions('owner-2', MOUNT, 'chat-elsewhere'),
+        ];
+        expect(staleAfter([driveEvent(type)], keys)).toEqual([true, true, false]);
     },
 );
+
+// A mail that names 30 files grants access to each, so every tab hears 30 ACL events, and each reaches every
+// permission and list of a type of the owner.
+test('a burst of ACL events refetches an open permission and type list once', async () => {
+    const queryClient = new QueryClient();
+    const keys = [driveKeys.permissions(OWNER, MOUNT, 'chat-below'), driveKeys.mountMime(OWNER, MOUNT, 'image')];
+    const fetches = keys.map(() => 0);
+    const unsubscribes = keys.map((queryKey, i) =>
+        new QueryObserver(queryClient, {
+            queryKey,
+            queryFn: async () => {
+                fetches[i]++;
+                return [];
+            },
+            staleTime: 60_000,
+        }).subscribe(() => {}),
+    );
+    await Bun.sleep(10);
+    fetches.fill(0);
+    for (let i = 0; i < 30; i++) {
+        handleDriveSSEvent(eventAt(SSEventType.DRIVE_ACL_UPDATED, { id: `file-${i}` }), queryClient, VIEWER);
+    }
+    await Bun.sleep(400);
+    for (const unsubscribe of unsubscribes) unsubscribe();
+    expect(fetches).toEqual([1, 1]);
+});
 
 describe('handleDriveSSEvent — DRIVE_FILE_UPLOADED (overwrite)', () => {
     test("invalidates the uploaded file's own path detail, not just the parent folder", () => {

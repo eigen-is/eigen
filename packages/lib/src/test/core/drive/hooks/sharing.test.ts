@@ -1,5 +1,5 @@
 // The sharing hooks against a recorded fetch. useUpdateACL writes to the owner and mount the path names, not
-// the view's, and refreshes the sharer's own lists when the sharer is not the owner. The permission and member
+// the view's, and its refresh joins the drive burst its echo joins too. The permission and member
 // reads ask nothing while there is no path, and cache under the keys the invalidators clear.
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { driveKeys } from '../../../../core/drive/hooks/keys';
@@ -82,15 +82,12 @@ describe('useUpdateACL', () => {
         ]);
     });
 
-    test("refreshes the owner's permissions, and the sharer's own lists when the path is someone else's", async () => {
+    // Its own echo joins the same burst, so they refetch once.
+    test("refreshes the owner's permissions and the sharer's own lists once the burst ends", async () => {
         const invalidated = await updateACL(path(TEAM));
+        await Bun.sleep(400);
         expect(hasKey(invalidated, driveKeys.permissionsForOwner(TEAM))).toBe(true);
         expect(hasKey(invalidated, driveKeys.recent(VIEWER))).toBe(true);
-    });
-
-    test("the owner's own share leaves the viewer lists alone", async () => {
-        const invalidated = await updateACL(path(VIEWER));
-        expect(hasKey(invalidated, driveKeys.recent(VIEWER))).toBe(false);
     });
 
     test('a person the server refuses is left to the people field, and any other failure, a 400 too, is toasted', async () => {

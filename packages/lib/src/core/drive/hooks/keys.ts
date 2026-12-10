@@ -1,8 +1,8 @@
 // The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and what the write
 // hooks and the drive SSE handler do to the cache. A write such as a rename patches every cached copy before it is
 // sent. Once answered, it and the stream's events share one burst per viewer (invalidateDriveChanged), which refetches
-// every listing of their owners once. An upload or a copy, for example, refreshes its folder at once
-// (invalidateItemCreated).
+// every listing of their owners once, and after a share their permissions too. An upload or a copy, for example,
+// refreshes its folder at once (invalidateItemCreated).
 
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -63,11 +63,22 @@ export const driveKeys = {
     recent: (ownerId: string) => [...driveKeys.owner(ownerId), 'recent'] as const,
 };
 
-// Where an item is listed: its folder, and the lists of its type when it has one.
-type Listed = { ownerId: string; mountId: string; parentId?: string | null; mimeType?: string | null };
-
 // What one stream event or one write of this tab changed, named as the server's event names it.
 type DriveChange = Pick<SSEventDrive, 'type' | 'path'>;
+
+// The events that change who may reach a path and everything below it.
+const ACL_EVENTS = new Set<SSEventTypeName>([
+    SSEventType.DRIVE_ACL_SHARED,
+    SSEventType.DRIVE_ACL_UNSHARED,
+    SSEventType.DRIVE_ACL_UPDATED,
+]);
+
+// The events that change a name or an ACL, which a breadcrumb shows.
+const BREADCRUMB_EVENTS = new Set<SSEventTypeName>([
+    ...ACL_EVENTS,
+    SSEventType.DRIVE_PATH_RENAMED,
+    SSEventType.DRIVE_PATH_MOVED,
+]);
 
 // The events that change a trash, so only these refetch an open Trash page.
 const TRASH_EVENTS = new Set<SSEventTypeName>([
@@ -92,6 +103,11 @@ const driveChangedSoon = oncePerBurst<DriveChange>(
     (queryClient, viewerId, changes) => {
         for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
             invalidateListings(queryClient, ownerId, owned);
+            invalidateAccess(
+                queryClient,
+                ownerId,
+                owned.filter((change) => ACL_EVENTS.has(change.type)),
+            );
             invalidateSearchOwner(queryClient, ownerId);
             invalidateFileHistory(queryClient, ownerId);
         }
@@ -150,15 +166,6 @@ export async function patchDrivePaths(
     ]);
 }
 
-// The viewer's own lists of items from several owners, which show each item by name wherever it lives and only
-// while the viewer may read it.
-export function invalidateViewerLists(queryClient: QueryClient, viewerId: string): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.shared(viewerId, 'by-me') });
-    queryClient.invalidateQueries({ queryKey: driveKeys.shared(viewerId, 'with-me') });
-    queryClient.invalidateQueries({ queryKey: driveKeys.recent(viewerId) });
-    queryClient.invalidateQueries({ queryKey: driveKeys.watchesAll() });
-}
-
 // A path's own detail, such as its size, its etag or its members, after a change that keeps the path where it is.
 export function invalidatePath(queryClient: QueryClient, ownerId: string, mountId: string, pathId: string): void {
     queryClient.invalidateQueries({ queryKey: driveKeys.path(ownerId, mountId, pathId) });
@@ -177,24 +184,19 @@ export function invalidateItemCreated(
     parentId: string | null | undefined,
     mimeType?: string | null,
 ): void {
-    invalidateListingsOf(queryClient, { ownerId, mountId, parentId, mimeType });
+    // A root has no folder.
+    if (parentId) queryClient.invalidateQueries({ queryKey: driveKeys.folder(ownerId, mountId, parentId) });
+    if (mimeType) {
+        queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
+        queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
+    }
     invalidateHomeSize(queryClient, ownerId);
 }
 
-export function invalidateAclUpdated(queryClient: QueryClient, path: SSEventDrive['path']): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.shared(path.ownerId, 'by-me') });
-    queryClient.invalidateQueries({ queryKey: driveKeys.shared(path.ownerId, 'with-me') });
-    // A folder's ACL decides what may be done with everything below it.
-    queryClient.invalidateQueries({ queryKey: driveKeys.permissionsForOwner(path.ownerId) });
-    invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
-    invalidateBreadcrumbs(queryClient, path.ownerId);
-    invalidateCollabMount(queryClient, path.ownerId, path.mountId);
-    // The document apps' lists read the mime queries and hand their rows to the share dialog, which would
-    // otherwise reopen on the old ACL.
-    invalidateListingsOf(queryClient, path);
-}
-
-export function invalidateTrash(queryClient: QueryClient, drives: readonly Listed[]): void {
+export function invalidateTrash(
+    queryClient: QueryClient,
+    drives: readonly { ownerId: string; mountId: string }[],
+): void {
     for (const { ownerId, mountId } of uniqBy(drives, (drive) => `${drive.ownerId}/${drive.mountId}`)) {
         queryClient.invalidateQueries({ queryKey: driveKeys.trashList(ownerId, mountId) });
     }
@@ -204,11 +206,6 @@ export function invalidateFileHistory(queryClient: QueryClient, ownerId: string)
     queryClient.invalidateQueries({ queryKey: driveKeys.history(ownerId) });
 }
 
-// An ancestor's ACL change alters the members of every path below it, so the owner's whole family goes.
-export function invalidateEffectiveMembers(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.effectiveMembersForOwner(ownerId) });
-}
-
 // Every listing of the owner, whatever the changes named: a folder row shows the size of all below it, and neither
 // the items below a folder nor a renamed file's old type send events of their own.
 function invalidateListings(queryClient: QueryClient, ownerId: string, changes: readonly DriveChange[]): void {
@@ -216,12 +213,10 @@ function invalidateListings(queryClient: QueryClient, ownerId: string, changes: 
     queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
     invalidateHomeSize(queryClient, ownerId);
 
-    // A breadcrumb holds every folder above its path and the path itself.
-    const placed = changes.filter(
-        (change) => change.type === SSEventType.DRIVE_PATH_RENAMED || change.type === SSEventType.DRIVE_PATH_MOVED,
-    );
+    // A folder's name and ACL show in the breadcrumb of everything below it.
+    const placed = changes.filter((change) => BREADCRUMB_EVENTS.has(change.type));
     if (placed.some((change) => change.path.mimeType === DRIVE_MIME_FOLDER)) {
-        invalidateBreadcrumbs(queryClient, ownerId);
+        queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumbs(ownerId) });
     } else {
         for (const { path } of placed) {
             queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumb(ownerId, path.mountId, path.id) });
@@ -229,17 +224,22 @@ function invalidateListings(queryClient: QueryClient, ownerId: string, changes: 
     }
 }
 
-// A breadcrumb holds the name and the ACL of every folder above its path, so a rename, a move or a new ACL of
-// one folder stales the breadcrumbs of everything below it.
-function invalidateBreadcrumbs(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumbs(ownerId) });
+// A folder's ACL decides who may reach everything below it and what they may do there, so the owner's every
+// permission, member list and open document of the drives the changes name goes.
+function invalidateAccess(queryClient: QueryClient, ownerId: string, changes: readonly DriveChange[]): void {
+    if (changes.length === 0) return;
+    queryClient.invalidateQueries({ queryKey: driveKeys.permissionsForOwner(ownerId) });
+    queryClient.invalidateQueries({ queryKey: driveKeys.effectiveMembersForOwner(ownerId) });
+    for (const mountId of new Set(changes.map((change) => change.path.mountId))) {
+        invalidateCollabMount(queryClient, ownerId, mountId);
+    }
 }
 
-// The listings that show an item: its folder, and the lists of its type when it has one.
-function invalidateListingsOf(queryClient: QueryClient, { ownerId, mountId, parentId, mimeType }: Listed): void {
-    // A root has no folder.
-    if (parentId) queryClient.invalidateQueries({ queryKey: driveKeys.folder(ownerId, mountId, parentId) });
-    if (!mimeType) return;
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
+// The viewer's own lists of items from several owners, which show each item by name wherever it lives and only
+// while the viewer may read it.
+function invalidateViewerLists(queryClient: QueryClient, viewerId: string): void {
+    queryClient.invalidateQueries({ queryKey: driveKeys.shared(viewerId, 'by-me') });
+    queryClient.invalidateQueries({ queryKey: driveKeys.shared(viewerId, 'with-me') });
+    queryClient.invalidateQueries({ queryKey: driveKeys.recent(viewerId) });
+    queryClient.invalidateQueries({ queryKey: driveKeys.watchesAll() });
 }
