@@ -11,6 +11,16 @@ const GREETING = '*';
 type Answer = { text: string; untagged: string[] };
 type Waiter = { tag: string; untagged: string[]; done: (answer: Answer) => void; fail: (error: Error) => void };
 
+// A tagged NO or BAD: the server answered and refused, so unlike a dropped connection the session still holds.
+export class ImapRefusal extends Error {
+    public readonly status: string;
+
+    public constructor(tag: string, status: string, text: string) {
+        super(`IMAP ${tag}: ${status} ${text}`);
+        this.status = status;
+    }
+}
+
 export const quoted = (text: string): string => `"${text.replace(/["\\]/g, (c) => `\\${c}`)}"`;
 
 export function appendCommand(tag: string, mailbox: string, message: string): string {
@@ -47,7 +57,7 @@ export function lineReader() {
         }
         const [waiter] = waiting.splice(at, 1);
         if (match[2] === 'OK') waiter.done({ text: match[3], untagged: waiter.untagged });
-        else waiter.fail(new Error(`IMAP ${waiter.tag}: ${match[2]} ${match[3]}`));
+        else waiter.fail(new ImapRefusal(waiter.tag, match[2], match[3]));
     }
     return {
         expect: (tag: string) =>
@@ -71,6 +81,7 @@ export type Imap = Awaited<ReturnType<typeof imapLogin>>;
 export async function imapLogin(port: number, user: string, password: string) {
     const reader = lineReader();
     const queue: Uint8Array[] = [];
+    let open = true;
     const greeted = reader.expect(GREETING);
     // A connect that fails may reject the greeting before anything awaits it; the connect's own error is thrown.
     greeted.catch(() => undefined);
@@ -84,7 +95,10 @@ export async function imapLogin(port: number, user: string, password: string) {
             timeout: (s) => {
                 s.end();
             },
-            close: () => reader.failAll(new Error('IMAP connection closed')),
+            close: () => {
+                open = false;
+                reader.failAll(new Error('IMAP connection closed'));
+            },
             error: (_, error) => reader.failAll(error),
         },
     });
@@ -108,16 +122,22 @@ export async function imapLogin(port: number, user: string, password: string) {
         flush();
         return answer;
     }
-    await greeted;
-    await command((tag) => `${tag} LOGIN ${quoted(user)} ${quoted(password)}${CRLF}`);
+    try {
+        await greeted;
+        await command((tag) => `${tag} LOGIN ${quoted(user)} ${quoted(password)}${CRLF}`);
+    } catch (error) {
+        socket.end();
+        throw error;
+    }
     return {
         select: (mailbox: string) => command((tag) => `${tag} SELECT ${quoted(mailbox)}${CRLF}`),
         append: async (mailbox: string, message: string) =>
             appendedUid(await command((tag) => appendCommand(tag, mailbox, message))),
         uidMove: async (uids: readonly number[], to: string) =>
             movedUids(await command((tag) => `${tag} UID MOVE ${uids.join(',')} ${quoted(to)}${CRLF}`)),
-        logout: async () => {
-            await command((tag) => `${tag} LOGOUT${CRLF}`);
+        // A session the server still holds signs out, so Dovecot ends it now; a LOGOUT that fails is past caring.
+        close: async () => {
+            if (open) await command((tag) => `${tag} LOGOUT${CRLF}`).catch(() => undefined);
             socket.end();
         },
     };

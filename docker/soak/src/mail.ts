@@ -8,7 +8,7 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import { must, said } from './client';
 import { HEAVY_MAIL_USER } from './heavy';
 import type { Imap } from './imap';
-import { imapLogin } from './imap';
+import { ImapRefusal, imapLogin } from './imap';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
 import { canaryToken, isTolerated, judge, neighbours, persisted, poll, record, say, settleBulk } from './lib';
 import type { Found, Mailbox } from './mail-beliefs';
@@ -164,7 +164,7 @@ export function makeMail(run: Run): Domain {
     }
 
     // Moves some INBOX messages to Archive over IMAP while Eigen flags about half of them, the race that can leave
-    // a message in two folders, then appends a few more.
+    // a message in two folders or make Dovecot refuse the move, then appends a few more.
     async function imapMove(user: User): Promise<void> {
         const box = state.boxes[user.i];
         const op = spec('imap-move');
@@ -177,27 +177,39 @@ export function makeMail(run: Run): Domain {
         const racedMarkers = raced.map((c) => c.marker);
         unsureMarks(box, racedMarkers);
         for (const marker of racedMarkers) box.marks[marker].raced = true;
+        let imap: Imap | undefined;
         try {
-            const imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
+            imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
             if (chosen.length > 0) {
                 await imap.select('INBOX');
                 const uids = chosen.map((c) => box.uids[c.marker]);
                 const [took, flags] = await Promise.all([
-                    imap.uidMove(uids, 'Archive'),
+                    imap.uidMove(uids, 'Archive').catch((error: unknown) => {
+                        if (ids.length > 0 && error instanceof ImapRefusal && error.status === 'NO') return error;
+                        throw error;
+                    }),
                     ids.length > 0 ? mail(user).message.flags.put({ ids, flagged: true }) : undefined,
                 ]);
+                // The raced messages are uncertain already, so a refusal the race causes is no finding.
+                if (flags) await judge(run, user, spec('imap-move flag', ids.length), flags);
+                if (took instanceof ImapRefusal) {
+                    unsureMarks(box, calm);
+                    record(run, user, op, { status: 0, cls: 'DOVECOT_RACE', detail: took.message });
+                    return;
+                }
                 const moves = calm.filter((marker) => took.includes(box.uids[marker]));
                 moved(box, moves, 'Archive');
                 for (const c of chosen) delete box.uids[c.marker];
-                // The raced messages are uncertain already, so a refusal the race causes is no finding.
-                if (flags) await judge(run, user, spec('imap-move flag', ids.length), flags);
             }
             await appendMarked(imap, user, APPEND_SUPPLY);
-            await imap.logout();
         } catch (error) {
             unsureMarks(box, calm);
-            await judge(run, user, op, { status: 0, error });
+            if (error instanceof ImapRefusal)
+                record(run, user, op, { status: 0, cls: 'FAIL_STATUS', detail: error.message });
+            else await judge(run, user, op, { status: 0, error });
             return;
+        } finally {
+            await imap?.close();
         }
         await judge(run, user, op, { status: 200, error: null });
     }
@@ -211,8 +223,11 @@ export function makeMail(run: Run): Domain {
         await Promise.all(
             Array.from({ length: APPEND_SESSIONS }, async (_, s) => {
                 const imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
-                await appendMarked(imap, user, Math.max(0, Math.min(per, n - s * per)));
-                await imap.logout();
+                try {
+                    await appendMarked(imap, user, Math.max(0, Math.min(per, n - s * per)));
+                } finally {
+                    await imap.close();
+                }
             }),
         );
         record(run, user, { domain: 'heavy', op: 'seed mail', from, n }, { status: 200, cls: 'ok' });

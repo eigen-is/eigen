@@ -123,7 +123,7 @@ test('a run without a health sample fails, as when the probe could not sign in',
 
 test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     const logs = clean();
-    logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502));
+    logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502), op('DOVECOT_RACE', 0));
     logs.final = {
         problems: [
             { what: 'uncertain', detail: 'u0 file' },
@@ -134,7 +134,13 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     };
     const v = verdict(logs);
     expect(v.pass).toBe(true);
-    expect(v.tolerated).toEqual({ chaos: 3, uncertain: 2, RELAY_LOST: 1, DOVECOT_TWO_FOLDERS: 1 });
+    expect(v.tolerated).toEqual({
+        chaos: 3,
+        DOVECOT_RACE: 1,
+        uncertain: 2,
+        RELAY_LOST: 1,
+        DOVECOT_TWO_FOLDERS: 1,
+    });
 });
 
 test('the largest /health gap is reported outside restart and kill windows, never a FAIL', () => {
