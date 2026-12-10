@@ -1035,10 +1035,11 @@ deliver_mail() {
     dc exec -T postfix sh -c 'postsuper -d ALL; postconf -e defer_transports= && postfix reload' >/dev/null 2>&1 || true
 }
 
-# mail_id <mailbox> <subject>: the ID of Alice's message with that subject in that mailbox, as the API lists it.
+# mail_id <mailbox> <subject>: the ID of Alice's message with that subject in that mailbox, as the API lists it. Any
+# string fields between the two are skipped, so a field added to or dropped from the row does not hide the message.
 mail_id() {
     api GET "/mail/$ADMIN_ID/mailbox/$1" |
-        grep -o "\"id\":\"[^\"]*\",\"filename\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
+        grep -oE "\"id\":\"[^\"]*\"(,\"[A-Za-z]+\":\"[^\"]*\")*,\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
 }
 
 # delivered_within <mailbox> <subject> <seconds>: its ID once it is there, or nothing.
