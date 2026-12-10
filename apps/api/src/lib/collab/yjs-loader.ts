@@ -57,8 +57,8 @@ export function readYjsStatePayload(managedDb: ManagedDatabase<typeof schema>): 
     return readPayload(managedDb.db);
 }
 
-// The ids that name the stored state, read without a blob. A row id is never used twice in one data.db, so the newest
-// snapshot and the last update name one state.
+// The ids that name the stored state, read without a blob. A data.db never reuses a row id, so they name one state,
+// until a version restore copies an older file and its counters in.
 export type YjsStateVersion = { snapshotId: number; lastUpdateId: number };
 
 export function readYjsStateVersion(managedDb: ManagedDatabase<typeof schema>): YjsStateVersion {

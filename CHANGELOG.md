@@ -40,7 +40,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Changing access to a folder** — a new role on a shared folder takes effect at once in the files and chats below it that people have open, where they kept the old role for up to five minutes
 - **Repeated notifications** — a repeat of a notification you already read shows as unread in the bell at once, where it stayed read until the bell refreshed
 - **Storage used** — the storage figure updates every 5 seconds during a long upload or mail sync, where it waited until that stopped
-- **Server memory** — a tab that stops reading its live updates, such as a sleeping laptop's, is dropped after 10,000 waiting updates and catches up when it reconnects, where the server kept queueing them
+- **Server memory** — a tab that stops reading its live updates, such as a sleeping laptop's, is dropped after 30,000 waiting updates and catches up when it reconnects, where the server kept queueing them
 - **Guest sign-in codes** — the limits on asking for a code no longer keep every email address and internet address in server memory for good. A guest's sign-in no longer gives back their network's share of its 100 requests an hour
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
