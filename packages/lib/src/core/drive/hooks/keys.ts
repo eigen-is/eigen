@@ -68,7 +68,7 @@ type Listed = { ownerId: string; mountId: string; parentId?: string | null; mime
 // What one stream event or one write of this tab changed, named as the server's event names it.
 type DriveChange = Pick<SSEventDrive, 'type' | 'path'>;
 
-// The events that change a trash. The sidebar keeps every drive's trash list open, so only these refetch it.
+// The events that change a trash, so only these refetch an open Trash page.
 const TRASH_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_PATH_TRASHED,
     SSEventType.DRIVE_PATH_RESTORED,

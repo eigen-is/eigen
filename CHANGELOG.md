@@ -23,6 +23,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Server log** — a line starting `[loop] lag=` names the request or document that held up the server for more than 50 ms
 - **Changes in Drive** — rename, move, trash, restore and delete forever update the list you are looking at before the server answers. A moved or restored item shows in its new place a moment later, and a new folder as soon as the server answers
 - **Opening Drive** — a link to a folder starts loading its files at once, without first waiting for your own drive
+- **Trash in Drive** — the sidebar no longer shows how many items the Trash holds, so opening Drive no longer downloads the whole trash
 - **Emptying the trash on S3 storage** — Empty trash and Delete forever remove files a thousand at a time. Emptying 2,500 files takes 3 storage requests, not 2,500
 - **Notifications** — marking one read, dismissing it and marking all read show at once. Opening a chat with 30 unread notifications reloads the bell once, not 30 times
 - **New chat messages** — a new message loads only that message, not every page of the chat you scrolled through

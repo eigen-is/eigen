@@ -3,13 +3,12 @@
 
 import { getDriveAppUrl } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
-import { useRootFolder, useTrash } from '@workspace/lib/drive';
+import { useRootFolder } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
 import type { AuthUser } from '@workspace/lib/types/auth';
 import type { EigenDocType } from '@workspace/lib/types/drive';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { Badge } from '@workspace/ui/components/badge';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Clock, Download, Home, Image, Trash2, UsersRound } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -93,9 +92,6 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
     const inDrive = host === null;
     const { data: personalRoot } = useRootFolder(user.id, DEFAULT_MOUNT_ID);
 
-    // Only Drive shows the count, and without a viewer the hook reads no trash.
-    const trashCount = useTrash(inDrive ? user.id : '').items.length;
-
     const { data: myTeams } = useMyTeams();
 
     const driveHomePath = personalRoot ? `fs/${personalRoot.ownerId}/${personalRoot.mountId}/${personalRoot.id}` : '';
@@ -153,13 +149,12 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
             </SidebarSection>
 
             <SidebarSection condensed={condensed}>
-                <SidebarItem icon={<Trash2 className="h-4 w-4" />} {...trashProps} label="Trash" condensed={condensed}>
-                    {inDrive && !condensed && trashCount > 0 && (
-                        <Badge variant="secondary" className="ml-auto text-xs">
-                            {trashCount}
-                        </Badge>
-                    )}
-                </SidebarItem>
+                <SidebarItem
+                    icon={<Trash2 className="h-4 w-4" />}
+                    {...trashProps}
+                    label="Trash"
+                    condensed={condensed}
+                />
             </SidebarSection>
 
             {myTeams?.some((team) => team.mounts.length > 0) && (

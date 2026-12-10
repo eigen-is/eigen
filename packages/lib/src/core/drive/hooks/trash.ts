@@ -1,4 +1,4 @@
-// The hooks behind Drive's Trash page and the sidebar's count: what was deleted from every drive the viewer owns or
+// The hooks behind Drive's Trash page: what was deleted from every drive the viewer owns or
 // co-owns, and restoring, permanently deleting or emptying it. Each write reaches the item's own drive. A restore or
 // permanent delete takes the items out of the trash before it is sent, and once answered joins the burst of its echo.
 
