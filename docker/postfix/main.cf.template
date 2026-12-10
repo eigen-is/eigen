@@ -66,9 +66,15 @@ smtpd_sender_login_maps = regexp:/etc/postfix/sender_login.regexp
 # Anti-spam
 smtpd_helo_required = yes
 smtpd_delay_reject = yes
+# The API refuses outside mail to an internal-only team with 550 5.7.1. After reject_unauth_destination, so it is only
+# asked about the mail domain; after permit_mynetworks, so the web app's mail passes, and submission has its own list.
+# reject_unlisted_recipient asks first, so while the API is down the sender gets the plain 451 4.3.0 of a failed lookup
+# rather than the 4.3.5 configuration error of a failed access table.
 smtpd_recipient_restrictions =
     permit_mynetworks,
     reject_unauth_destination,
+    reject_unlisted_recipient,
+    check_recipient_access socketmap:inet:eigen-api:8001:internal,
     reject_invalid_hostname,
     reject_non_fqdn_sender,
     reject_unknown_sender_domain
