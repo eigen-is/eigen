@@ -21,10 +21,12 @@ export function useContactSuggestions(
     onlyInternalMails: boolean = false,
     // What a list holds already: addresses in any case, or references, such as a share list's member ids.
     excludeIds: readonly string[] = [],
+    // Off while the list is not shown, such as in a closed command palette, so the address book is not read.
+    enabled: boolean = true,
 ): { suggestions: readonly ContactSuggestion[]; isLoading: boolean } {
     const myEmail = useAuth().user?.email.toLowerCase();
     const myRef = useMyReference();
-    const { data: contacts, isLoading: contactsLoading } = useContacts();
+    const { data: contacts, isLoading: contactsLoading } = useContacts(enabled);
     const { data: myTeams } = useMyTeams();
     const config = usePublicConfig().data;
     const domain = config?.mailDomain;
