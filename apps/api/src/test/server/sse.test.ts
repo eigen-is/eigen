@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { SSEvent, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { announceRestart, clearRestartNotice } from '../../lib/config/restart-notice';
@@ -357,6 +358,21 @@ describe('SSE', () => {
 
             expect(released).toBe(true);
             await expect(reader.read()).rejects.toThrow();
+            await home.close();
+        });
+
+        // A bulk change of a full selection, such as a move of that many mails, broadcasts one event per item in one turn.
+        test('a stream that reads keeps a full bulk change queued in one turn', async () => {
+            const home = await newHome('bulk');
+            const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
+            for (let i = 0; i < MAX_BULK_IDS; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
+
+            let read = 0;
+            while (read < MAX_BULK_IDS) {
+                await reader.read();
+                read++;
+            }
+            await reader.cancel();
             await home.close();
         });
 

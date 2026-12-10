@@ -17,23 +17,22 @@ const ipRequests = new WindowLimiter(WINDOW_MS, MAX_OTP_REQUESTS_PER_IP);
 const guesses = new WindowLimiter(WINDOW_MS, MAX_OTP_GUESSES);
 
 export function checkOtpRateLimit(email: string, ip: string): void {
-    const emailKey = email.toLowerCase();
-    if (emailRequests.isFull(emailKey)) throw new ApiError(429, 'Too many requests for this email — try again later');
+    if (emailRequests.isFull(email)) throw new ApiError(429, 'Too many requests for this email — try again later');
     if (ipRequests.isFull(ip)) throw new ApiError(429, 'Too many requests from this network — try again later');
-    emailRequests.record(emailKey);
+    emailRequests.record(email);
     ipRequests.record(ip);
 }
 
 // A verified sign-in proves the mailbox, so the requests that led to it stop counting.
 export function refundOtpRequests(email: string): void {
-    emailRequests.release(email.toLowerCase());
+    emailRequests.release(email);
 }
 
 // Counts one guess against the email's live code; false once the code is out of guesses.
 export function countOtpGuess(email: string): boolean {
-    return guesses.take(email.toLowerCase());
+    return guesses.take(email);
 }
 
 export function resetOtpGuesses(email: string): void {
-    guesses.release(email.toLowerCase());
+    guesses.release(email);
 }

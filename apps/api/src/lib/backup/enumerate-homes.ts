@@ -79,14 +79,14 @@ export function hasS3Mounts(): boolean {
 export type HomeMounts = { folder: string; mounts: BackupMountSettings[] | null };
 
 // Every home folder's mounts, safety copies included, read off its settings.json so no home boots. `mounts` is
-// null when the file does not read.
+// null when the file does not read. A folder a deletion or restore staged is no home.
 export function listHomeMounts(): HomeMounts[] {
     const homes: HomeMounts[] = [];
     for (const dirName of [USER_HOMES_DIR, TEAM_HOMES_DIR]) {
         const dir = path.join(getDataRoot(), dirName);
         if (!fs.existsSync(dir)) continue;
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-            if (!entry.isDirectory()) continue;
+            if (!entry.isDirectory() || isRestoreStagingName(entry.name)) continue;
             const mounts = readHomeMounts(path.join(dir, entry.name));
             homes.push({ folder: entry.name, mounts: mounts && Object.values(mounts) });
         }

@@ -113,7 +113,7 @@ export async function saveThumbnail(
     source: ImageSource,
     mimeType: string,
     fileName: string,
-    signal?: AbortSignal,
+    signal: AbortSignal,
 ): Promise<(ImageResult & { fileName: string }) | null> {
     // A Drive thumbnail is a still, so a grid of GIFs doesn't play. The screen preview keeps the animation.
     const result = await generateImagePreview(source, mimeType, fileName, thumbsDir, pathId, { still: true }, signal);

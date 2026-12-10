@@ -38,11 +38,11 @@ export function thumbnailInBackground(
     tempId: string,
     source: () => Promise<string>,
 ): void {
-    const { signal } = mount.downloads;
     mount.runInBackground(`thumbnail of ${file.id}`, async () => {
         try {
             if (file.size === 0) return;
             const tempPath = await source();
+            const { signal } = mount.downloads;
             const thumbnail = await saveThumbnail(mount.thumbsDir, file.id, tempPath, file.mimeType, file.name, signal);
             if (!thumbnail) return;
             const current = await mount.getPath(file.id);
@@ -57,9 +57,6 @@ export function thumbnailInBackground(
                 },
             });
             drive.emit(SSEventType.DRIVE_FILE_UPLOADED, updated);
-        } catch (error) {
-            // A closing mount drops the thumbnails still queued for a Worker, so the close waits only for those that run.
-            if (error !== signal.reason) throw error;
         } finally {
             await mount.cleanupTemp(tempId);
         }

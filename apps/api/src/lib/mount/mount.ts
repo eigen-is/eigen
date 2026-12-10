@@ -225,11 +225,13 @@ export class Mount {
         }
     }
 
-    // For work no caller waits for, such as a thumbnail. closeAllDatabases waits for it, so it never
-    // outlives metadata.db.
+    // For work no caller waits for, such as a thumbnail. closeAllDatabases waits for it, so it never outlives
+    // metadata.db; a close aborts what still waits for its downloads signal, which is no failure.
     public runInBackground(what: string, job: () => Promise<void>): void {
         const running = job()
-            .catch((e) => console.error(`[Mount] ${what} failed:`, e))
+            .catch((e) => {
+                if (e !== this.downloads.signal.reason) console.error(`[Mount] ${what} failed:`, e);
+            })
             .finally(() => this.background.delete(running));
         this.background.add(running);
     }

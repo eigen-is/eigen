@@ -102,7 +102,6 @@ export async function verifyOtpAndSignIn(email: string, otp: string): Promise<Re
         .returning({ id: verification.id })
         .all();
     if (consumed.length === 0) throw new ApiError(400, 'Invalid code');
-    resetOtpGuesses(email);
     refundOtpRequests(email);
 
     const existingUser = await getUserByEmail(email);

@@ -1,9 +1,8 @@
-// Puts a document back to one of its saved versions. Drive.restoreContainer calls it when a user
-// picks a version in the history panel. It first saves the current state as a version of its own. A
-// collab document then takes the old state in place, so connected editors follow without a reload. A
-// workbook takes the version as one book of a new generation, which replaces its snapshot and its log, or
-// answers 409 when the workbook changed while the book was built. A chat, or a document whose data.db is
-// gone or unreadable, gets the version's bytes in place of its data.db instead.
+// Puts a document back to one of its saved versions, when a user picks one in the history panel (through
+// Drive.restoreContainer). It first saves the current state as a version of its own. A collab document takes the old
+// state in place, so connected editors follow without a reload; a workbook takes it as a book of a new generation, or
+// answers 409 when the workbook changed meanwhile. A chat, or a document whose data.db is gone or unreadable, gets the
+// version's bytes in place of its data.db.
 
 import { batchLog, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -98,8 +97,7 @@ export async function restoreContainer(
     }
 }
 
-// A 410 means data.db is gone, after the temp and staged copies were checked too, so there are no bytes to save
-// first. From an open it can also mean data.db holds a blob no open reads, which the version saved first keeps.
+// A 410 means data.db is gone, or from an open that it holds a blob no open reads, which the version saved first keeps.
 // Either way there is no live document to read or update.
 function whenGone<T>(value: T): (error: unknown) => T {
     return (error) => {

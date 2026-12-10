@@ -605,6 +605,8 @@ export class Drive {
             await this.removePath(mountId, pathId, (_, source) => deleteForGood(this, mount, source));
             return kept;
         }
+        // A move to where the path already is keeps its URL, so its locks stay and nothing is written or told.
+        if (destParentId === path.parentId && safeName === path.name) return path;
         const to = {
             ...(destParentId !== path.parentId && { parentId: destParentId }),
             ...(safeName !== path.name && { name: safeName }),
@@ -627,8 +629,6 @@ export class Drive {
         user: User,
     ): Promise<DrivePath> {
         if (path.parentId === null) throw new ApiError(400, 'Cannot move or rename root folder');
-        // A move to where the path already is keeps its URL, so its locks stay and nothing is written or told.
-        if (to.parentId === undefined && to.name === undefined) return path;
         const oldParentId = path.parentId;
         const newParentId = to.parentId;
         // Whoever could see the path through its old folders, or watches one, hears that it left.

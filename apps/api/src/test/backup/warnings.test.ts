@@ -115,7 +115,14 @@ describe('Backup of a home whose drives hold rows that do not reach the root', (
         const lost = await folder(root.id, 'Lost');
         const child = await upload(user, mountId, lost.id, 'lost-child.png', TEST_PNG_BYTES);
         for (const id of [kept.id, child.id]) {
-            await saveThumbnail(mount.thumbsDir, id, Buffer.from(TEST_PNG_BYTES), 'image/png', 'x.png');
+            await saveThumbnail(
+                mount.thumbsDir,
+                id,
+                Buffer.from(TEST_PNG_BYTES),
+                'image/png',
+                'x.png',
+                mount.downloads.signal,
+            );
         }
         const loopA = await folder(root.id, 'Loop A');
         const loopB = await folder(root.id, 'Loop B');
