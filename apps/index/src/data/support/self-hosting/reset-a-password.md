@@ -26,7 +26,7 @@ Rather have Eigen make one up? Run `./eigen reset-password jane@example.com --ge
 
 ## What else changes
 
-The account is signed out everywhere. Its app passwords, for mail, calendar, and file apps, stop working too, so make new ones on the **Integrations** page after you sign in. See [Create and manage app passwords](/support/connect/app-passwords).
+The account is signed out everywhere, mail apps that are connected included. Its app passwords, for mail, calendar, and file apps, stop working too, so make new ones on the **Integrations** page after you sign in. See [Create and manage app passwords](/support/connect/app-passwords).
 
 If the account signs in with SSO, the reset ends that too, until an admin allows SSO for it again. See [Allow single sign-on](/support/admin/manage-members#allow-single-sign-on).
 

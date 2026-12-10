@@ -34,6 +34,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Mail apps after a sign-out** — a password reset, a password change, a deleted app password or turning on 2FA disconnects connected mail apps, so one that lost its way in can't keep reading. A reset also asks for the 2FA code again in every browser ticked **Trust this device**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch

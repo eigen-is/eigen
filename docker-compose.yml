@@ -220,7 +220,10 @@ services:
     volumes:
       - ./data:/data
       - ./data/certs:/certs
-    environment: *domains
+    environment:
+      <<: *domains
+      # The key of doveadm's HTTP API, which the API sends to end a person's IMAP sessions (docker/dovecot/dovecot.conf).
+      DOVEADM_API_KEY: ${DOVEADM_API_KEY:-}
     depends_on:
       eigen-api:
         condition: service_healthy

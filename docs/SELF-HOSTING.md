@@ -113,6 +113,7 @@ Setup writes it, readable by its owner and by group 1000 ([The API reads three s
 | `SMTP_RELAY_HOST`, `SMTP_RELAY_PORT`, `SMTP_RELAY_USER`, `SMTP_RELAY_PASSWORD` | setup | The relay. Postfix sends through it with hosted mail, the API without. Details in [SERVER-SETTINGS.md § Hosted mail and the relay are environment, not settings](SERVER-SETTINGS.md#hosted-mail-and-the-relay-are-environment-not-settings) |
 | `EIGEN_SUBNET`, `EIGEN_UNBOUND_IP` | setup | Eigen's Docker network and the resolver's address in it, on a /24 no other network uses |
 | `RSPAMD_PASSWORD` | setup and update | The password of rspamd's controller, made once, which the API sends when it teaches rspamd ([MAIL.md § Only rspamd's controller is on the network, behind a password](MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)) |
+| `DOVEADM_API_KEY` | setup and update | The key of Dovecot's doveadm API, made once, which the API sends to end a person's open IMAP sessions ([IMAP.md § Only doveadm's HTTP API is on the network, behind a key](IMAP.md#only-doveadms-http-api-is-on-the-network-behind-a-key)) |
 | `API_URL`, `VITE_*` | setup | Derived from `DOMAIN` |
 | `EIGEN_DEMO` | setup | A public demo, written only by `./eigen setup --demo` ([DEMO_MODE.md](DEMO_MODE.md)) |
 | `EIGEN_REGISTRY`, `EIGEN_VERSION`, `EIGEN_*_IMAGE` | setup and update | The release or channel the install follows, and every image pinned by digest |
