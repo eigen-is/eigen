@@ -33,6 +33,7 @@ export function debouncePerOwner<T = never>(
         clearTimeout(burst.deadline);
         if (heldBy && burst.queryClient.isMutating({ mutationKey: heldBy(ownerId) }) > 0) {
             burst.quiet = setTimeout(() => run(ownerId), delayMs);
+            if (maxWaitMs !== undefined) burst.deadline = setTimeout(() => run(ownerId), maxWaitMs);
             return;
         }
         pending.delete(ownerId);

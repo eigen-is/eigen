@@ -1,8 +1,9 @@
 // A chat's messages, oldest at the top: each with its author, shown by reference, its time and its attachments, and,
 // for the one being edited, the message box in its place. A message's own actions, such as Edit and Delete on the
 // viewer's own messages, sit in a bar shown on hover and in the menu a right-click or a long press opens. The list
-// scrolls to a new message at the end and asks for older ones near the top. Its caller, such as the chat page or a
-// comment thread, passes the messages and handlers, and may put content above them, such as a comment's card.
+// scrolls to a new message at the end, asks for older ones near the top and keeps the reader's place as they land. Its
+// caller, such as the chat page or a comment thread, passes the messages and handlers, and may put content above them,
+// such as a comment's card.
 
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
@@ -13,7 +14,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { UserNameCard } from '@workspace/ui/components/user/user-name-card';
 import { Check, Download, Pencil, Trash2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { AttachmentChip } from '../attachment/attachment-chip';
 import { AttachmentStrip } from '../attachment/attachment-strip';
@@ -159,12 +160,25 @@ export function ChatMessageList({
         }
     }, [hasOlderMessages, isFetchingOlderMessages]);
 
-    // A page that lands while the list sits at the top fires no scroll event, so the list measures again once it is in.
-    const wasFetchingOlderRef = useRef(false);
-    useEffect(() => {
-        if (wasFetchingOlderRef.current && !isFetchingOlderMessages) handleScroll();
-        wasFetchingOlderRef.current = !!isFetchingOlderMessages;
-    }, [isFetchingOlderMessages, handleScroll]);
+    // The render that brings an older page measures the scroller before React changes the DOM, so the layout effect
+    // can keep the message being read in place by adding what grew above it.
+    const oldestId = messages[0]?.id;
+    const beforeOlderRef = useRef({ oldestId, scrollTop: 0, scrollHeight: 0 });
+    if (beforeOlderRef.current.oldestId !== oldestId) {
+        const container = scrollRef.current;
+        beforeOlderRef.current = {
+            oldestId: beforeOlderRef.current.oldestId,
+            scrollTop: container?.scrollTop ?? 0,
+            scrollHeight: container?.scrollHeight ?? 0,
+        };
+    }
+    useLayoutEffect(() => {
+        const before = beforeOlderRef.current;
+        beforeOlderRef.current = { ...before, oldestId };
+        const container = scrollRef.current;
+        if (!container || before.oldestId === oldestId || !messages.some((m) => m.id === before.oldestId)) return;
+        container.scrollTop = before.scrollTop + container.scrollHeight - before.scrollHeight;
+    }, [oldestId, messages]);
 
     useEffect(() => {
         const container = scrollRef.current;
@@ -174,7 +188,7 @@ export function ChatMessageList({
     }, [handleScroll]);
 
     const renderAttachments = (message: ChatMessage) => {
-        if (!message.attachments || message.attachments.length === 0) return null;
+        if (!message.attachments) return null;
 
         const fileNames = message.attachments.filter((a): a is string => typeof a === 'string');
         const references = message.attachments.filter(isAttachmentReference);
@@ -247,7 +261,7 @@ export function ChatMessageList({
 
                 if (isSystem) {
                     if (message.content.startsWith('inspect:')) {
-                        const target = message.content.slice(8);
+                        const target = message.content.slice('inspect:'.length);
                         return (
                             <div key={message.id} className="flex gap-3 app-gutter-x py-2">
                                 <div className="w-9 shrink-0" />

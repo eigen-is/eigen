@@ -94,7 +94,7 @@ A post, edit or delete sends a `chat:` event to the home that owns the room and 
 
 ## Messages page backwards from the newest
 
-`useMessages` loads 50 messages per page, newest page first, with the oldest loaded message's id as the `before` cursor (the server pages on `(createdAt, rowid)`, because `createdAt` is whole seconds), and `useChatRoom` reverses the pages into reading order. The list asks for more when you scroll near the top. It scrolls to a new message only when you were already near the bottom, so reading history is never interrupted.
+`useMessages` loads 50 messages per page, newest page first, with the oldest loaded message's id as the `before` cursor (the server pages on `(createdAt, rowid)`, because `createdAt` is whole seconds), and `useChatRoom` reverses the pages into reading order. The list asks for more when you scroll near the top. An older page lands above the message you are reading, and the list keeps that message in place by adding what grew above it to the scroll position: at the very top a browser keeps no place of its own, so the list would stay at the top and ask for every older page in turn. It scrolls to a new message only when you were already near the bottom, so reading history is never interrupted.
 
 ## A new message reads only what came after
 
