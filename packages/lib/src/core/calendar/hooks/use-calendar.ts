@@ -1,6 +1,6 @@
 // The Calendar app's queries and mutations: the owner's calendars and events, the calendars shared with them,
-// RSVPs and free/busy. A mutation refetches what it changed through the calendar keys' invalidators; a change to an
-// event that is no series shows in the cached ranges first. A failure toasts through onMutationError, except that an
+// RSVPs and free/busy. A mutation refetches what it changed through the calendar keys' invalidators; an update or a
+// delete of an event that is no series shows in the cached ranges first. A failure toasts through onMutationError, except that an
 // event write refused for its stale etag reloads the events and says so. Helpers such as useCalendarOptions list the
 // owner's own calendars and the shared ones they may write to, for a picker.
 
@@ -47,22 +47,29 @@ function onEventWriteError(queryClient: QueryClient, ownerId: string) {
         onEtagWriteError(error, STALE_WRITE_TOAST, () => invalidateEventList(queryClient, ownerId));
 }
 
-// An event that is no series shows the write before it is answered, and its mutation key holds the stream's refetch
-// until it settles. A series write moves occurrences a patch can't work out, so it refetches before it settles instead,
-// and so does an event no range holds.
+// An event that is no series takes its write's answer into the cached ranges, and a range read on its way is cancelled
+// so it can't land over that answer; the write's mutation key holds the stream's refetch until it settles. A series
+// write moves occurrences a patch can't work out, so it refetches before it settles instead, and so does an event no
+// range holds.
+async function cancelIfSingle(queryClient: QueryClient, ownerId: string, id: string): Promise<{ single: boolean }> {
+    const copies = queryClient
+        .getQueriesData<CalendarEventOccurrence[] | CalendarEvent>({ queryKey: calendarKeys.events(ownerId) })
+        .flatMap(([, data]) => (Array.isArray(data) ? data.filter((e) => e.id === id) : []));
+    if (copies.length === 0 || copies.some(isSeriesOccurrence)) return { single: false };
+    await cancelLoaded(queryClient, [calendarKeys.events(ownerId)]);
+    return { single: true };
+}
+
+// An update or a delete also shows before it is answered.
 async function patchIfSingle(
     queryClient: QueryClient,
     ownerId: string,
     id: string,
     change: Partial<CalendarEvent> | 'remove',
 ): Promise<{ single: boolean }> {
-    const copies = queryClient
-        .getQueriesData<CalendarEventOccurrence[] | CalendarEvent>({ queryKey: calendarKeys.events(ownerId) })
-        .flatMap(([, data]) => (Array.isArray(data) ? data.filter((e) => e.id === id) : []));
-    if (copies.length === 0 || copies.some(isSeriesOccurrence)) return { single: false };
-    await cancelLoaded(queryClient, [calendarKeys.events(ownerId)]);
-    patchSingleEvent(queryClient, ownerId, id, change);
-    return { single: true };
+    const write = await cancelIfSingle(queryClient, ownerId, id);
+    if (write.single) patchSingleEvent(queryClient, ownerId, id, change);
+    return write;
 }
 
 export function useCalendars(ownerId: string, enabled = true) {
@@ -233,8 +240,9 @@ export function useMoveEvent(ownerId: string) {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onMutate: ({ id, targetCalendarId }) =>
-            patchIfSingle(queryClient, ownerId, id, { calendarId: targetCalendarId }),
+        // A move shows only once answered: a failed one must leave the event in its calendar, or a retry before the
+        // refetch would see no calendar to move to.
+        onMutate: ({ id }) => cancelIfSingle(queryClient, ownerId, id),
         onSuccess: (moved, _input, write) =>
             write?.single
                 ? patchSingleEvent(queryClient, ownerId, moved.id, moved)
