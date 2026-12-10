@@ -9,7 +9,7 @@ import { DRIVE_MIME_FOLDER, mimeTypeOfSlug } from '@workspace/lib/types/drive';
 import type { SSEventDrive, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
-import { cancelAndPatch, isBulkChanging } from '../../bulk';
+import { cancelAndPatch } from '../../bulk';
 import { invalidateCollabMount } from '../../collab/hooks/keys';
 import { oncePerBurst } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
@@ -88,24 +88,21 @@ export function invalidateDriveChanged(
     for (const change of changes) driveChangedSoon(queryClient, viewerId, change);
 }
 
-// A write of this tab still out holds the burst, which goes again with all it named, since a listing read before
-// the write lands would bring back the rows it patched.
-const driveChangedSoon = oncePerBurst<DriveChange>((queryClient, viewerId, changes) => {
-    if (isBulkChanging(queryClient, driveKeys.owner(viewerId))) {
-        invalidateDriveChanged(queryClient, viewerId, changes);
-        return;
-    }
-    for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
-        invalidateListingsNamed(queryClient, ownerId, owned);
-        invalidateSearchOwner(queryClient, ownerId);
-        invalidateFileHistory(queryClient, ownerId);
-    }
-    invalidateTrash(
-        queryClient,
-        changes.filter((change) => TRASH_EVENTS.has(change.type)).map(({ path }) => path),
-    );
-    invalidateViewerLists(queryClient, viewerId);
-});
+const driveChangedSoon = oncePerBurst<DriveChange>(
+    (queryClient, viewerId, changes) => {
+        for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
+            invalidateListingsNamed(queryClient, ownerId, owned);
+            invalidateSearchOwner(queryClient, ownerId);
+            invalidateFileHistory(queryClient, ownerId);
+        }
+        invalidateTrash(
+            queryClient,
+            changes.filter((change) => TRASH_EVENTS.has(change.type)).map(({ path }) => path),
+        );
+        invalidateViewerLists(queryClient, viewerId);
+    },
+    { heldBy: driveKeys.owner },
+);
 
 // The lists that show a path by its row outside the trash: its folder, the lists of its type, and the viewer's lists
 // of several owners' items.

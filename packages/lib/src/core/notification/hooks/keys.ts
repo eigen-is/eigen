@@ -4,7 +4,7 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { Notification } from '@workspace/lib/types/notification';
-import { cancelAndPatch, isBulkChanging } from '../../bulk';
+import { cancelAndPatch } from '../../bulk';
 import { oncePerBurst } from '../../debounce-per-owner';
 
 export const notificationKeys = {
@@ -16,10 +16,12 @@ export const notificationKeys = {
 
 // Opening a chat reads each of its rows with its own request, and each read sends an event. A change from the bell
 // still on its way holds the refetch, which would read the server before it lands; its own answer refetches next.
-export const invalidateNotificationsSoon = oncePerBurst((queryClient, ownerId) => {
-    if (isBulkChanging(queryClient, notificationKeys.owner(ownerId))) return;
-    queryClient.invalidateQueries({ queryKey: notificationKeys.owner(ownerId) });
-});
+export const invalidateNotificationsSoon = oncePerBurst(
+    (queryClient, ownerId) => {
+        queryClient.invalidateQueries({ queryKey: notificationKeys.owner(ownerId) });
+    },
+    { heldBy: notificationKeys.owner },
+);
 
 // The named rows read or gone, and the badge down by the unread ones among them. A read of every row empties the badge,
 // whatever the list held.

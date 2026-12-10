@@ -49,12 +49,6 @@ export function failedMessage(noun: BulkNoun, done: string, failed: number, of: 
     return `${what} couldn't be ${done}: ${reason}`;
 }
 
-// A bulk change of this tab still on its way holds a refetch: a list read before its write would bring back the rows
-// it patched, and its own answer refetches next.
-export function isBulkChanging(queryClient: QueryClient, mutationKey: QueryKey): boolean {
-    return queryClient.isMutating({ mutationKey }) > 0;
-}
-
 // An answer that lands after a patch would undo it, so the fetches with data are cancelled first. A query on its
 // first load keeps loading, since a cancelled first load never restarts.
 export async function cancelLoaded(queryClient: QueryClient, queryKeys: readonly QueryKey[]): Promise<void> {
