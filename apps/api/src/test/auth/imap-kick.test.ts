@@ -2,13 +2,14 @@ import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
+import { account, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getUserHomePath } from '../../lib/config/paths';
 import { getHome } from '../../lib/home';
 import { kickImap } from '../../lib/mail/dovecot';
 import { getUserById } from '../../lib/user';
+import { getLogins, isSsoLogin } from '../../lib/user/member';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { authedRequest, createTestUser, getTestContext, present, signsIn } from '../setup';
@@ -165,13 +166,26 @@ describe('kickImap', () => {
 });
 
 describe('ending access kicks IMAP after the change', () => {
-    test('Reset password, once the app password, the trusted browser and the old password are gone', async () => {
+    test('Reset password, once the app password, the trusted browser, the SSO login and the old password are gone', async () => {
         const dana = await member('kick-reset');
         const appPassword = await appPasswordOf(dana);
         trustDevice(dana.id);
+        const now = new Date();
+        getAuthDrizzleDb()
+            .insert(account)
+            .values({
+                id: crypto.randomUUID(),
+                accountId: crypto.randomUUID(),
+                providerId: `stub-${crypto.randomUUID()}`,
+                userId: dana.id,
+                createdAt: now,
+                updatedAt: now,
+            })
+            .run();
         atKick = async () => ({
             appPassword: await opensImap(dana.email, appPassword.key),
             trusted: trustedDevices(dana.id),
+            ssoLogins: getLogins(dana.id).filter(isSsoLogin),
             oldPassword: await signsIn(dana.email, PASSWORD),
         });
 
@@ -181,7 +195,9 @@ describe('ending access kicks IMAP after the change', () => {
             body: JSON.stringify({ password: 'new-password-1' }),
         });
         expect(res.status).toBe(200);
-        expect(kicks.map((kick) => kick.seen)).toEqual([{ appPassword: false, trusted: [], oldPassword: false }]);
+        expect(kicks.map((kick) => kick.seen)).toEqual([
+            { appPassword: false, trusted: [], ssoLogins: [], oldPassword: false },
+        ]);
         expect(kicks[0]?.body).toEqual([['kick', { mask: dana.email }, 'kick']]);
     });
 
