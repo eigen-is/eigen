@@ -9,7 +9,7 @@ import * as Y from 'yjs';
 import { setLoopLabel } from '../../utils/loop-lag';
 import { timeSync } from '../../utils/timing';
 import type { ManagedDatabase } from '../core';
-import { ApiError } from '../core';
+import { storageGone } from '../core';
 import { compressBlob, compressBlobAsync } from './blob-codec';
 import * as schema from './schema';
 import { loadYjsState } from './yjs-loader';
@@ -36,13 +36,15 @@ export class DbProvider {
     private closed = false;
 
     // The stored state loads before the document hands over updates, so loading saves nothing. A blob that fails to load
-    // refuses the open, because the next fold would store the document without it and delete it.
+    // refuses the open as gone data, because the next fold would store the document without it and delete it.
     public constructor(doc: Y.Doc, label: string, managedDb: ManagedDatabase<typeof schema>) {
         this.db = managedDb.db;
         this.doc = doc;
         this.label = label;
         const { snapshotRawBytes, updatesApplied, bytesApplied, blobsSkipped } = loadYjsState(managedDb, doc, label);
-        if (blobsSkipped > 0) throw new ApiError(503, `${label} has ${blobsSkipped} unreadable Yjs blobs`);
+        if (blobsSkipped > 0) {
+            throw storageGone(new Error(`${label} has ${blobsSkipped} unreadable Yjs blobs`));
+        }
         this.snapshotRawBytes = snapshotRawBytes;
         this.updatesSinceSnapshot = updatesApplied;
         this.bytesSinceSnapshot = bytesApplied;

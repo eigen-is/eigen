@@ -273,7 +273,7 @@ describe('the body is the merged state', () => {
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         try {
             expect((await docOf(await visit(doc.id))).getText('probe').toString()).toBe('kept');
-            await expect(serverDoc(doc.id)).rejects.toMatchObject({ status: 503 });
+            await expect(serverDoc(doc.id)).rejects.toMatchObject({ status: 410 });
         } finally {
             errors.mockRestore();
             // The home is the whole suite's, and a later backup fails a home holding a document it cannot read.

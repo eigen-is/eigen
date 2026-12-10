@@ -186,7 +186,7 @@ describe('a collab document folds its updates into one snapshot', () => {
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         spies.push(errors);
 
-        await expect(home.drive.getCollabDocument(mountId, collab.path.id)).rejects.toMatchObject({ status: 503 });
+        await expect(home.drive.getCollabDocument(mountId, collab.path.id)).rejects.toMatchObject({ status: 410 });
 
         expect(home.drive.hasCollabDocument(mountId, collab.path.id)).toBe(false);
         const snapshots = await home.drive.withDatabase(
