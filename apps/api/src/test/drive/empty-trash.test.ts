@@ -186,6 +186,27 @@ describe('emptyTrash', () => {
         },
     );
 
+    // A folder of 700,000 files is past what a spread into push can take as arguments, and every object still goes.
+    test.each(['emptyTrash', 'permanentlyDeletePaths'] as const)(
+        '%s of one item holding 700,000 files sends every key',
+        async (call) => {
+            const files = await seedTrash(1);
+            const permanentlyDelete = mount.permanentlyDeleteFromTrash.bind(mount);
+            const huge = spyOn(mount, 'permanentlyDeleteFromTrash').mockImplementation(async (pathId) => {
+                await permanentlyDelete(pathId);
+                return Array.from({ length: 700_000 }, (_, i) => ({ id: `f${i}`, file: `f${i}.bin`, thumbnail: null }));
+            });
+            const deleteMany = spyOn(mount.storage, 'deleteMany').mockImplementation(async () => []);
+            try {
+                await deleteAll(files)[call]();
+                expect(deleteMany.mock.calls.reduce((sum, [keys]) => sum + keys.length, 0)).toBe(700_000);
+            } finally {
+                huge.mockRestore();
+                deleteMany.mockRestore();
+            }
+        },
+    );
+
     // The rows of a chunk go before its request, so a failed request leaves its objects behind, logged. The batch stops
     // there, and what it had not reached stays in the trash.
     test('a failed request fails the emptying, and the item it had not reached stays in the trash', async () => {

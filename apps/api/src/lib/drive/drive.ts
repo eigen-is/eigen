@@ -886,7 +886,7 @@ export class Drive {
         return this.withHomeHeld(async () => {
             const result = await eachPath(this, mountId, ids, 'trashed', async (id) => {
                 if (stopped !== undefined) throw stopped;
-                held.push(...(await this.deleteTrashed(mount, id, user)));
+                for (const file of await this.deleteTrashed(mount, id, user)) held.push(file);
                 if (held.length < S3_DELETE_BATCH) return;
                 await mount.removeObjects(held.splice(0)).catch((error: unknown) => {
                     stopped = error;
@@ -908,7 +908,7 @@ export class Drive {
         const held: RemovedFile[] = [];
         try {
             for (const item of await mount.listTrash()) {
-                held.push(...((await permanentlyDelete(this, mount, item, user)) ?? []));
+                for (const file of (await permanentlyDelete(this, mount, item, user)) ?? []) held.push(file);
                 if (held.length >= S3_DELETE_BATCH) await mount.removeObjects(held.splice(0));
             }
         } finally {
