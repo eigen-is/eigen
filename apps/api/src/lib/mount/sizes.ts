@@ -4,24 +4,29 @@
 // computes it and stores it. Mount and its siblings call these for their writes, such as a move or a
 // trash, and the quota reads the drive's total from the root folder's size and the trash's.
 
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from '../core';
 import type { Mount } from './mount';
 import type * as schema from './schema';
 import { paths } from './schema';
 
 // The bytes of every file, trashed ones included, as they are still stored. A trash root counts in no folder, so
-// each one adds its own size to the root folder's.
+// each one adds its own size to the root folder's. Only the trash roots with no cached size are walked.
 export function readTotalSize(mount: Mount): number {
     return mount.db.transaction((tx) => {
         const root = tx.select({ id: paths.id }).from(paths).where(isNull(paths.parentId)).get();
-        const trashRoots = tx
-            .select({ id: paths.id, size: paths.size, type: paths.type })
+        const [{ cached }] = tx
+            .select({ cached: sql<number>`COALESCE(SUM(${paths.size}), 0)` })
             .from(paths)
-            .where(isNotNull(paths.trashedFrom))
+            .where(and(isNotNull(paths.trashedFrom), isNotNull(paths.size)))
             .all();
-        let total = root ? computeFolderSizeInTx(tx, root.id) : 0;
-        for (const row of trashRoots) total += sizeInTx(tx, row);
+        const uncached = tx
+            .select({ id: paths.id })
+            .from(paths)
+            .where(and(isNotNull(paths.trashedFrom), isNull(paths.size), ne(paths.type, 'file')))
+            .all();
+        let total = cached + (root ? computeFolderSizeInTx(tx, root.id) : 0);
+        for (const row of uncached) total += computeFolderSizeInTx(tx, row.id);
         return total;
     });
 }
