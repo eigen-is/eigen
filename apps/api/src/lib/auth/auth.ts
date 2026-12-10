@@ -228,19 +228,17 @@ export const auth = betterAuth({
             const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
             if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
         }),
-        // Dovecot checks a password only at login, so these end the IMAP sessions the old password or app password
-        // opened. 2FA turned on retires the account password for IMAP.
+        // Dovecot checks a password only at login, so these end the IMAP sessions a retired password opened: the old
+        // one, an app password, or the account password once 2FA is on. A verify-totp also passes with 2FA already on.
         after: createAuthMiddleware(async (ctx) => {
             const signedIn = ctx.context.session?.user;
             if (!signedIn || isAPIError(ctx.context.returned)) return;
-            const turningOnTwoFactor =
-                (ctx.path === '/two-factor/enable' || ctx.path === '/two-factor/verify-totp') &&
-                signedIn['twoFactorEnabled'] !== true;
+            const turnsOnTwoFactor = ctx.path === '/two-factor/verify-totp' && signedIn['twoFactorEnabled'] !== true;
             const endsAppPassword =
                 ctx.path === '/api-key/delete' || (ctx.path === '/api-key/update' && ctx.body?.enabled === false);
-            if (!turningOnTwoFactor && !endsAppPassword && ctx.path !== '/change-password') return;
+            if (!turnsOnTwoFactor && !endsAppPassword && ctx.path !== '/change-password') return;
             const user = await getUserById(signedIn.id);
-            if (user && (!turningOnTwoFactor || user.twoFactorEnabled)) await kickImap(user);
+            if (user) await kickImap(user);
         }),
     },
     user: {

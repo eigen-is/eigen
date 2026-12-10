@@ -1,6 +1,7 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
+import { createOTP } from '@better-auth/utils/otp';
 import { eq } from 'drizzle-orm';
 import { account, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -14,6 +15,7 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { authedRequest, createTestUser, getTestContext, present, signsIn } from '../setup';
 import {
+    cookiesOf,
     PASSWORD,
     setUpTotp,
     signedInBrowser,
@@ -260,10 +262,13 @@ describe('ending access kicks IMAP after the change', () => {
 
     test('what leaves IMAP as it was kicks nothing', async () => {
         const hugo = await member('kick-nothing');
-        const secret = await setUpTotp(signedInBrowser(hugo));
+        const browser = signedInBrowser(hugo);
+        const secret = await setUpTotp(browser);
         const ivy = await member('kick-nothing-ivy');
         kicks = [];
 
+        // better-auth takes a signed-in code check with 2FA already on.
+        await auth.api.verifyTOTP({ body: { code: await createOTP(secret).totp() }, headers: cookiesOf(browser) });
         await signInTrusted(new Map(), hugo.email, secret);
         const removed = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${hugo.id}/two-factor`, {
             method: 'DELETE',
