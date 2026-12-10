@@ -12,14 +12,12 @@ import {
     isTeamAddressTaken,
     useRemoveTeamAvatar,
     useSaveTeamSettings,
-    useTeamMembers,
     useTeamSettings,
     useUploadTeamAvatar,
 } from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
-import { isOnMailDomain } from '@workspace/lib/types/contact';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
@@ -62,7 +60,6 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const [avatarUrl, setAvatarUrl] = useState(freshAvatarUrl);
 
     const { data: settings } = useTeamSettings(team.id);
-    const { data: members } = useTeamMembers(team.id);
     const { data: config } = usePublicConfig();
     // A team address takes mail only while this server hosts mail.
     const mailDomain = config?.mailEnabled ? config.mailDomain : undefined;
@@ -81,8 +78,6 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
         .filter(Boolean)
         .join(' · ');
     const calendarPermission = defaultCal?.shares?.find((s) => s.targetId === ownerId)?.permission ?? 'read';
-    const reachesNoMember =
-        !!settings?.address && !!members && !members.some((member) => isOnMailDomain(member.email, mailDomain));
 
     return (
         <>
@@ -140,7 +135,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                                         : 'Disabled'}
                                 </span>
                             </div>
-                            {reachesNoMember && (
+                            {settings?.address && settings.noMemberMailbox && (
                                 <p className="text-xs text-muted-foreground">
                                     No member has a mailbox on this server, so mail to this address goes to the
                                     organization's admins.

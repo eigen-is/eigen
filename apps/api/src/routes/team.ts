@@ -14,6 +14,7 @@ import type {
     S3HardenResult,
     TeamAddress,
     TeamSettings,
+    TeamSettingsRead,
     TeamSettingsView,
 } from '@workspace/lib/types/settings';
 import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
@@ -25,7 +26,7 @@ import { getTeamHome } from '../lib/home';
 import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
-import { getTeamAddress, setTeamAddress } from '../lib/team/team-address';
+import { getTeamAddress, setTeamAddress, teamMailboxes } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -67,11 +68,12 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .get(
         '/team/:ownerId/settings',
-        async ({ params, user }): Promise<TeamSettingsView & TeamAddress> => {
+        async ({ params, user }): Promise<TeamSettingsRead> => {
             const id = teamId(params.ownerId);
             await requireTeamAccess(user.id, id);
             const home = await getTeamHome(params.ownerId);
-            return { ...membersView(home.settings.get()), ...getTeamAddress(id) };
+            const noMemberMailbox = (await teamMailboxes(id)).length === 0;
+            return { ...membersView(home.settings.get()), ...getTeamAddress(id), noMemberMailbox };
         },
         { auth: true },
     )
@@ -112,9 +114,9 @@ export const teamRouter = new Elysia({ name: 'team' })
     .put(
         '/team/:ownerId/address',
         async ({ params, body, user }): Promise<TeamAddress> => {
-            if (body.address !== null) requireMailEnabled();
             const id = teamId(params.ownerId);
             await requireTeamAdmin(user.id, id);
+            if (body.address !== null) requireMailEnabled();
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
             return setTeamAddress(id, body);
         },

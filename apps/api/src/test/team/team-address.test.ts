@@ -143,6 +143,17 @@ describe("A team's mail address", () => {
             expect(await res.text()).toContain('Mail is turned off on this server');
         });
 
+        test('a caller who is not an org admin hears that, not that mail is off', async () => {
+            process.env['MAIL_ENABLED'] = '0';
+            const res = await putAddress(
+                teamId,
+                { address: fresh('off'), internalOnly: false },
+                ctx.bob.user.sessionToken,
+            );
+            expect(res.status).toBe(403);
+            expect(await res.text()).not.toContain('Mail is turned off');
+        });
+
         // Else the address would block an account of that name for good.
         test('clearing it still works', async () => {
             const address = fresh('left');

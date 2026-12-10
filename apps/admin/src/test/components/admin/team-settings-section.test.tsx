@@ -8,7 +8,7 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import type { OrgTeam } from '@workspace/lib/types/admin';
-import type { TeamAddress, TeamSettingsView } from '@workspace/lib/types/settings';
+import type { TeamSettingsRead } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -21,14 +21,17 @@ const save = mock(async (_parts: object) => {});
 // The hook's own test pins which failure of its write is a taken address; here it is this one.
 const TAKEN = 'This address is already in use';
 const takenAddress = new AppError({ status: 409, error: { status: 409, value: TAKEN } });
-const NO_ADDRESS: TeamSettingsView & TeamAddress = { calendar: { enabled: false }, address: null, internalOnly: false };
+const NO_ADDRESS: TeamSettingsRead = {
+    calendar: { enabled: false },
+    address: null,
+    internalOnly: false,
+    noMemberMailbox: false,
+};
 let teamSettings = NO_ADDRESS;
-let teamMembers: { userId: string; ref: string; email: string; name: string }[] = [];
 let mailEnabled = true;
 afterEach(() => {
     save.mockClear();
     teamSettings = NO_ADDRESS;
-    teamMembers = [];
     mailEnabled = true;
 });
 
@@ -37,7 +40,6 @@ const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
     useTeamSettings: () => ({ data: teamSettings }),
-    useTeamMembers: () => ({ data: teamMembers }),
     useSaveTeamSettings: () => ({ mutateAsync: save, isPending: false }),
     isTeamAddressTaken: (error: unknown) => error === takenAddress,
     useUploadTeamAvatar: () => mutation,
@@ -260,24 +262,20 @@ const NO_MEMBER_NOTE =
 const SALES = { ...NO_ADDRESS, address: 'sales@test.eigen.is' };
 
 test('an address that reaches no member with a mailbox here says its mail goes to the admins', async () => {
-    teamSettings = SALES;
-    teamMembers = [{ userId: 'guest', ref: 'guest', email: 'guest@example.com', name: 'Guest' }];
+    teamSettings = { ...SALES, noMemberMailbox: true };
     await renderPage(Section);
     expect(document.body.textContent).toContain(NO_MEMBER_NOTE);
 });
 
-test('one member with a mailbox here, in any case, hides the note', async () => {
+test('an address that reaches a member with a mailbox here has no note', async () => {
     teamSettings = SALES;
-    teamMembers = [
-        { userId: 'guest', ref: 'guest', email: 'guest@example.com', name: 'Guest' },
-        { userId: 'ada', ref: 'ada', email: 'Ada@Test.Eigen.is', name: 'Ada' },
-    ];
     await renderPage(Section);
     expect(document.body.textContent).toContain('sales@test.eigen.is');
     expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
 });
 
-test('a team without an address has no note, members or not', async () => {
+test('a team without an address has no note', async () => {
+    teamSettings = { ...NO_ADDRESS, noMemberMailbox: true };
     await renderPage(Section);
     expect(document.body.textContent).toContain('Mail address');
     expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);

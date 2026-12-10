@@ -1,6 +1,6 @@
 // A team's own settings, such as whether it has a calendar, whether access requests notify its members and the quota
-// overrides it gives them. The admin's team page reads them here, with the team's mail address, and saves them, with
-// the address, the team's name and calendar access, through one Save.
+// overrides it gives them. The admin's team page reads them here, with the team's mail address and whether it reaches
+// a member's mailbox, and saves them, with the address, the team's name and calendar access, through one Save.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarApi, teamApi } from '@workspace/lib/api';

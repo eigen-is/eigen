@@ -11,6 +11,7 @@ import { getAuthDrizzleDb } from '../auth/auth';
 import { isInternalAddress } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { addressOwner } from '../user/address-owner';
+import { getTeamMembers } from './team';
 
 const IN_USE = 'This address is already in use';
 const NO_ADDRESS: TeamAddress = { address: null, internalOnly: false };
@@ -52,4 +53,9 @@ export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promi
         if (inserted.length === 0) throw new ApiError(409, IN_USE);
     });
     return { address, internalOnly: wanted.internalOnly };
+}
+
+// The members' addresses with a mailbox on this server, which the team's address reaches.
+export async function teamMailboxes(teamId: string): Promise<string[]> {
+    return (await getTeamMembers(teamId)).map((row) => row.user.email).filter(isInternalAddress);
 }

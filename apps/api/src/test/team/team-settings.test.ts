@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
-import type { TeamAddress, TeamSettings, TeamSettingsView } from '@workspace/lib/types/settings';
+import type { TeamAddress, TeamSettings, TeamSettingsRead } from '@workspace/lib/types/settings';
 import { getTeamHomePath, PATHS } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getTeamHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
-import { addMember, assertJson, authedRequest, createTeam, getTestContext } from '../setup';
+import { addMember, assertJson, authedRequest, createTeam, createTestUser, getTestContext } from '../setup';
 
 describe('Team settings', () => {
     let ctx: TestContext;
@@ -86,19 +86,35 @@ describe('Team settings', () => {
     test("a member reads the team's mail address and whether it is internal only", async () => {
         const address = `desk-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
         const read = () =>
-            authedRequest(ctx.bob.user.sessionToken, `/team/${ownerId}/settings`).then(
-                assertJson<TeamSettingsView & TeamAddress>,
-            );
+            authedRequest(ctx.bob.user.sessionToken, `/team/${ownerId}/settings`).then(assertJson<TeamSettingsRead>);
         expect(await read()).toMatchObject({ address: null, internalOnly: false });
         await assertJson<TeamAddress>(await putAddress({ address, internalOnly: true }));
         expect(await read()).toMatchObject({ address, internalOnly: true });
         await assertJson<TeamAddress>(await putAddress({ address: null, internalOnly: false }));
     });
 
+    test('a member reads whether any member has a mailbox here', async () => {
+        const read = async (id: string) =>
+            (
+                await assertJson<TeamSettingsRead>(
+                    await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(id)}/settings`),
+                )
+            ).noMemberMailbox;
+        expect(await read(teamId)).toBe(false);
+        const outsiders = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Outsiders Team');
+        expect(await read(outsiders)).toBe(true);
+        const domain = `sso-${crypto.randomUUID()}.com`;
+        await updateServerConfig({ memberDomains: { [domain]: true } });
+        await addMember(ctx, outsiders, (await createTestUser(`ines@${domain}`, 'testpassword123', 'Ines')).id);
+        expect(await read(outsiders)).toBe(true);
+        await addMember(ctx, outsiders, ctx.bob.user.id);
+        expect(await read(outsiders)).toBe(false);
+    });
+
     test('saving the settings as read never writes the address to the file', async () => {
         const address = `files-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
         await assertJson<TeamAddress>(await putAddress({ address, internalOnly: true }));
-        const read = await assertJson<TeamSettingsView & TeamAddress>(
+        const read = await assertJson<TeamSettingsRead>(
             await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`),
         );
         const saved = await putSettings(ctx.alice.user.sessionToken, read);
