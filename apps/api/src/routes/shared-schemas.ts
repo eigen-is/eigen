@@ -1,7 +1,7 @@
-// The request-body schemas and schema helpers that more than one route uses, such as an S3 config, a drive import or
-// a document type, and the schema of one domain that another domain's route takes, such as the backup bucket in a save
-// of the server settings. A schema one route uses lives beside that route. They stay in the API, not in the shared lib,
-// so only the backend depends on Elysia's type system.
+// The request schemas and schema helpers that more than one route uses, such as an S3 config, a drive import, a
+// document type or a number in a URL path, and the schema of one domain that another domain's route takes, such as
+// the backup bucket in a save of the server settings. A schema one route uses lives beside that route. They stay in
+// the API, not in the shared lib, so only the backend depends on Elysia's type system.
 
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { S3_NONCURRENT_DAYS_MAX } from '@workspace/lib/constants/s3';
@@ -44,6 +44,10 @@ export function optionalEnum<const T extends readonly [string, ...string[]]>(val
 // An id in a body, such as of a path, a mount or an owner. Each names a file, a folder or a row whose name a file system
 // caps at 255 bytes.
 export const idSchema = t.String({ maxLength: 255 });
+
+// A whole number in a URL path, such as a time or an index, which the handler converts. It stays a string, because
+// Elysia's coercion of a path param throws over a real Bun server (elysiajs/elysia#2045).
+export const wholeNumberParam = t.String({ pattern: '^\\d+$' });
 
 // The ids a bulk route acts on, in its body: always a list, even of one.
 export const bulkIdsSchema = t.Array(idSchema, { minItems: 1, maxItems: MAX_BULK_IDS });
