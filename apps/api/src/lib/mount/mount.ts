@@ -24,11 +24,11 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { DatabaseConfig, Tx as DatabaseTx, ManagedDatabase, SchemaType } from '../core';
-import { ApiError, computeEtag, matchesIfMatch, StaleWriteError } from '../core';
+import { ApiError, computeEtag, inChunks, matchesIfMatch, StaleWriteError } from '../core';
 import { FileHistory } from '../drive/history';
 import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
-import { readStorageFile } from '../storage';
+import { DELETES_IN_FLIGHT, readStorageFile } from '../storage';
 import type { User } from '../user';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
@@ -62,9 +62,6 @@ type Tx = DatabaseTx<typeof schema>;
 
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
 
-// Enough to keep the disk busy without queueing a whole folder's thumbnail unlinks at once.
-const THUMBNAIL_DELETES_IN_FLIGHT = 64;
-
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
 type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
 
@@ -94,9 +91,6 @@ export class Mount {
     private readonly baseDir: string;
     private readonly locks: FolderLocks;
     private readonly background = new Set<Promise<void>>();
-    // The bytes of every file row, trashed ones included, which the quota reads on every write. A write moves it only
-    // once its transaction commits, so a rollback leaves it as it was.
-    private fileBytes: number;
 
     // `holdHome` holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves, such
     // as a backup's read of a disabled mount, has none.
@@ -117,7 +111,6 @@ export class Mount {
         this.storage = storage;
         this.db = db;
         this.history = new FileHistory(db, ownerId, config.id);
-        this.fileBytes = sizes.sumFileSizes(this);
 
         // The destination key puts all uploads to one provider on one concurrency limiter, so a slow
         // bucket can't hold up uploads to another one.
@@ -194,7 +187,7 @@ export class Mount {
     }
 
     public get totalSize(): number {
-        return this.fileBytes;
+        return sizes.readTotalSize(this);
     }
 
     // ---- Lifecycle ----
@@ -654,7 +647,6 @@ export class Mount {
                         .run(),
                 );
             });
-            if (values.type === 'file') this.fileBytes += values.size ?? 0;
         } catch (e) {
             rethrowPathWriteError(e, values.name);
         }
@@ -756,15 +748,10 @@ export class Mount {
                 if (storageKey === null) return;
                 const deleted = this.db.transaction((tx) =>
                     sizes.shiftSizesAround(tx, pathId, () =>
-                        tx
-                            .delete(paths)
-                            .where(eq(paths.id, pathId))
-                            .returning({ size: paths.size, thumbnail: paths.thumbnail })
-                            .get(),
+                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ thumbnail: paths.thumbnail }).get(),
                     ),
                 );
                 if (!deleted) return;
-                this.fileBytes -= deleted.size ?? 0;
                 await this.removeObjects([{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }]);
             });
         } else if (this.isPathBased && this.storage.deleteDir) {
@@ -845,13 +832,13 @@ export class Mount {
     }
 
     // The foreign key cascades each delete, and a RETURNING lists only the deleted row, so the files below are read
-    // first. The items trashed from inside go too, as they could never go back; on `local` their keys sit in the trash.
+    // first. The parts trashed from inside go too, and on `local` their keys sit in the trash.
     private deleteSubtrees(folderIds: readonly string[]): { files: RemovedFile[]; trashKeys: string[] } {
-        const removed = this.db.transaction((tx) => {
+        return this.db.transaction((tx) => {
             const trashRoots = folderIds.flatMap((folderId) => trash.trashRootsInsideInTx(tx, folderId));
             const files = [...folderIds, ...trashRoots.map((root) => root.id)].flatMap((topId) => {
                 const below = tx
-                    .select({ id: paths.id, file: paths.file, thumbnail: paths.thumbnail, size: paths.size })
+                    .select({ id: paths.id, file: paths.file, thumbnail: paths.thumbnail })
                     .from(paths)
                     .where(
                         and(
@@ -865,8 +852,6 @@ export class Mount {
             });
             return { files, trashKeys: trashRoots.map((root) => root.file) };
         });
-        for (const { size } of removed.files) this.fileBytes -= size ?? 0;
-        return removed;
     }
 
     // On `local` the bytes of a deleted subtree are its folders, its trash keys and each file's thumbnail. The caller
@@ -880,8 +865,7 @@ export class Mount {
         }
     }
 
-    // Every delete of objects ends here, such as a folder's delete or a failed create. The queued uploads and their
-    // staged copies are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
+    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
     // stops the delete between two requests.
     private async removeObjects(files: readonly RemovedFile[]): Promise<void> {
         if (files.length === 0) return;
@@ -895,8 +879,7 @@ export class Mount {
 
     private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
         const named = files.filter((file) => file.thumbnail !== null);
-        for (let start = 0; start < named.length; start += THUMBNAIL_DELETES_IN_FLIGHT) {
-            const chunk = named.slice(start, start + THUMBNAIL_DELETES_IN_FLIGHT);
+        for await (const chunk of inChunks(named, DELETES_IN_FLIGHT)) {
             await Promise.all(chunk.map((file) => deleteThumbnail(this.thumbsDir, file.id)));
         }
     }
@@ -1133,12 +1116,7 @@ export class Mount {
     // ---- Sizes ----
 
     public getFileTotals(): Pick<MountInfo, 'totalSize' | 'fileCount'> {
-        return { totalSize: this.fileBytes, fileCount: sizes.countFiles(this) };
-    }
-
-    // For a write that sibling modules commit, such as a document's sync.
-    public addToTotalSize(bytes: number): void {
-        this.fileBytes += bytes;
+        return { totalSize: this.totalSize, fileCount: sizes.countFiles(this) };
     }
 }
 

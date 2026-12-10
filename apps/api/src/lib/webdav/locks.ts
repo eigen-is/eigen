@@ -105,9 +105,8 @@ export async function handleUnlock(args: {
     return new Response(null, { status: 204 });
 }
 
-// RFC 4918 §9.6.1 and §9.9.2: a folder can't go while a member of it is locked, so a write that removes or moves
-// a whole path asks at depth infinity, and the locks under it count too. They are read last, right before the check,
-// so a LOCK that lands meanwhile is counted.
+// RFC 4918 §9.6.1 and §9.9.2: a folder can't go while a member is locked, so a remove or move asks at depth infinity.
+// The locks are read right before the check, so a LOCK that lands meanwhile counts.
 export async function assertWritable(
     drive: DriveLike,
     mountId: string,

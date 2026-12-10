@@ -290,7 +290,7 @@ describe('File watch + fan-out', () => {
         expect(watches.some((w) => w.id === folder.id)).toBe(true);
     });
 
-    test('a folder delete tells the tabs and the watchers of an item trashed on its own from inside it', async () => {
+    test('a folder delete leaves an item trashed on its own from inside it in the trash, and tells nobody', async () => {
         const folder = await createFolder('WatchDeleteOrphan');
         await shareWith(folder.id, ctx.bob.user.email);
         const file = await driveUpload(aliceToken, aliceOwnerId, mountId, folder.id, new File(['x'], 'orphan.txt'));
@@ -309,14 +309,8 @@ describe('File watch + fan-out', () => {
             emit.mockRestore();
         }
         expect(res.status).toBe(200);
-        expect(await alice.drive.getPath(mountId, file.id)).toBeNull();
-        expect(emitted).toContain(`${SSEventType.DRIVE_FILE_DELETED} ${file.id}`);
-
-        const tag = fileEventTag(aliceOwnerId, mountId, file.id);
-        const deleted = (
-            await notificationsWhen(ctx.bob.user.id, (rows) => hasTitle(rows, tag, 'Alice Test deleted'), 'the delete')
-        ).find((n) => n.tag === tag);
-        expect(deleted?.body).toBe('orphan.txt');
+        expect((await alice.drive.getPath(mountId, file.id))?.trashedAt).toBeInstanceOf(Date);
+        expect(emitted).toEqual([`${SSEventType.DRIVE_FOLDER_DELETED} ${folder.id}`]);
     });
 
     test('events on items already in trash do not fan out', async () => {

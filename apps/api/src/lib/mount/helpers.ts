@@ -53,10 +53,8 @@ export function nameTakenError(name: string): ApiError {
     return new ApiError(409, `A file or folder named "${name}" already exists in this directory`);
 }
 
-// What a write to a paths row throws when it raced another write. The unique index on the parent and
-// the lower-case name of live rows refuses a second sibling of one name. That is the same 409 that
-// assertUniqueName gives. The check matches the index by name, so a clash on the id stays a real error.
-// The foreign key on parentId refuses a row under a folder that was deleted meanwhile, and that is a 404.
+// A write that raced another: the unique name index gives assertUniqueName's 409, matched by the index's name so a
+// clash on the id stays a real error, and the foreign key a 404 for a folder deleted meanwhile.
 export function rethrowPathWriteError(e: unknown, name: string): never {
     if (e instanceof Error && e.message.includes(`index 'idx_paths_unique_active_name'`)) {
         throw nameTakenError(name);
@@ -101,9 +99,8 @@ export async function moveAside(
     await rename(key, aside);
 }
 
-// Readies key for a `local` write, or for the rename of item `id` from sourceKey onto it. The disk may fold a name the
-// table check missed, such as ſ onto s, so a live sibling's bytes there are a 409, and bytes a crash left there go
-// aside first, or the write would replace them and a mkdir adopt them.
+// The disk may fold a name the table check missed, such as ſ onto s, so a live sibling's bytes at key are a 409, and
+// bytes a crash left there go aside first, or the write would replace them and a mkdir adopt them.
 export async function claimDiskKey(
     mount: Mount,
     rename: (oldKey: string, newKey: string) => Promise<void>,
@@ -118,9 +115,8 @@ export async function claimDiskKey(
     if (occupant === 'leftover') await moveAside(rename, key, trashStorageKey(id, name));
 }
 
-// A rename, move, trash or restore on `local` moves the bytes first and then writes the row. A disk rename
-// that throws leaves both as they were, and a row write that throws moves the bytes back. A crash or a
-// failed move-back still leaves them apart. The next trash or restore then goes by what is on disk.
+// A disk rename and a row write share no transaction, so a row write that throws moves the bytes back. A crash still
+// leaves them apart, and the next trash or restore goes by what is on disk.
 export async function renameThenWriteRow(
     rename: (oldKey: string, newKey: string) => Promise<void>,
     fromKey: string,
@@ -138,10 +134,8 @@ export async function renameThenWriteRow(
     }
 }
 
-// A document's working copy must be a real SQLite database. The 16-byte header is the cheapest proof,
-// and an empty or partial download fails it. An open refuses such a file, so it never starts an empty
-// document and uploads it over good stored bytes. The upload queue refuses to upload one for the same
-// reason.
+// The 16-byte header is the cheapest proof that a working copy is a database, which an empty or partial download
+// fails. An open and an upload refuse such a file, so it never goes up over good stored bytes.
 export function isSqliteFile(filePath: string): boolean {
     let fd: number | null = null;
     try {
@@ -157,8 +151,8 @@ export function isSqliteFile(filePath: string): boolean {
     }
 }
 
-// The sum a Mount seeds its total size from, read from the file, so a home is sized without opening it. The open is
-// read-write because a read-only open of a WAL database nobody holds fails for want of its -shm file.
+// A drive's size read from the file, so a home is sized without opening it; a live Mount reads its folder sizes. The
+// open is read-write because a read-only open of a WAL database nobody holds fails for want of its -shm file.
 export function readMountTotalSize(metadataPath: string): number {
     if (!fs.existsSync(metadataPath)) return 0;
     const db = new Database(metadataPath, { readwrite: true, create: false });
@@ -173,11 +167,8 @@ export function readMountTotalSize(metadataPath: string): number {
     }
 }
 
-// After an unclean shutdown, the temp file left behind is the live working copy. It should hold the
-// stored database and maybe some writes that never synced, never a fraction of it. So a temp that is no
-// SQLite file, or that is far smaller than the last stored size, is refused. Its bytes are empty or
-// corrupt, and adopting them would upload them over the good object. The -wal file counts toward the
-// size, because a crash leaves every write since the last checkpoint only there.
+// A temp an unclean shutdown left holds the stored database and maybe unsynced writes, never a fraction of it, so one
+// far smaller than the last stored size is corrupt. The -wal counts, as a crash leaves the latest writes only there.
 const RECOVERY_COLLAPSE_FLOOR_BYTES = 64 * 1024;
 const RECOVERY_COLLAPSE_RATIO = 0.5;
 export function isViableRecoveryTemp(tempPath: string, knownSize: number): boolean {
@@ -195,8 +186,7 @@ export function createDefaultMountConfig(): MountConfig {
     return { id: DEFAULT_MOUNT_ID, name: DEFAULT_MOUNT_NAME, storageType: 'local', isDefault: true };
 }
 
-// The settings a new mount starts with, taken from the server defaults, such as a user's first drive
-// or a team's new one. They are saved with the mount, so a later change to the defaults leaves it as it is.
+// Saved with the mount, so a later change to the server defaults leaves it as it is.
 export function newMountSettings(): MountSettings {
     const serverSettings = getServerSettings();
     return {
@@ -217,22 +207,18 @@ export function createMountConfig(id: string, settings: Omit<MountSettings, 'ena
     };
 }
 
-// The destination an s3 mount's uploads are paced against, which is one provider's rate limit. A mount
-// with a key gets an upload queue at init, and one without gets none. The key depends on the storage
-// type, not on the credentials. A local mount can carry an old s3Config in its settings, and it must
-// not get a queue over its local storage. The key holds the endpoint and bucket only, never user data.
+// The provider whose rate limit an s3 mount's uploads are paced against; no key, no upload queue. It goes by the
+// storage type, as a local mount can carry an old s3Config, and holds the endpoint and bucket only.
 export function buildUploadDestinationKey(config: MountConfig): string | undefined {
     if (config.storageType !== 's3' || !config.s3Config) return undefined;
     return `${config.s3Config.endpoint}/${config.s3Config.bucket}`;
 }
 
-// Builds a mount's storage backend from its config. Mount calls it for a live mount, and the backup calls
-// it for the mounts of a safety copy, whose stored objects it cleans up with no Home to ask. `baseDir` is
-// the mount's own folder, which the s3 backend doesn't use.
+// The backup calls it too, for the mounts of a safety copy it cleans up with no Home. `baseDir` is the mount's own
+// folder, which the s3 backend doesn't use.
 export function createMountStorage(config: MountConfig, baseDir: string): StorageBackend {
     if (config.storageType === 's3') {
-        // Every caller builds the storage before anything else, so this is the one place that refuses
-        // an s3 mount with no bucket.
+        // Every caller builds the storage first, so this is the one place that refuses an s3 mount with no bucket.
         if (!config.s3Config) {
             throw new Error(
                 `Mount '${config.id}' uses S3 storage but no S3 configuration found. Configure S3 in admin settings first.`,
@@ -240,7 +226,6 @@ export function createMountStorage(config: MountConfig, baseDir: string): Storag
         }
         return new S3Storage(config.s3Config);
     }
-    // LocalStorage serves both local layouts. Mount calls its folder methods, such as rename, only on
-    // a path-based mount, so an id-keyed mount never uses them.
+    // Both local layouts: Mount calls the folder methods, such as rename, only on a path-based mount.
     return new LocalStorage(baseDir);
 }

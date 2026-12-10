@@ -2,7 +2,7 @@
 // loop turn it gives every 2 MiB, so a large local file never holds the API while it is read. A storage
 // read runs it with an idle deadline; a request body or a local file runs it without one. Other long
 // loops, such as a backup's walk over a drive or a bulk change of messages or contacts, take the same turn
-// between steps, and `inChunks` gives a batch that turn between its chunks.
+// between steps, and `inChunks` gives a batch that turn between its chunks, such as a storage delete's.
 
 import { ApiError, payloadTooLarge, storageUnavailable } from './errors';
 
@@ -88,4 +88,21 @@ export async function* inChunks<T>(
         total += itemWeight;
     }
     if (chunk.length > 0) yield chunk;
+}
+
+// `run` takes each chunk in turn and answers the items it left, such as the keys a delete kept, and once `signal`
+// aborts every later chunk is left whole. The first chunk always runs, so a call started before the abort does its work.
+export async function runInChunks<T>(
+    items: readonly T[],
+    size: number,
+    signal: AbortSignal,
+    run: (chunk: readonly T[]) => Promise<T[]>,
+): Promise<T[]> {
+    const left: T[] = [];
+    let ran = false;
+    for await (const chunk of inChunks(items, size)) {
+        left.push(...(ran && signal.aborted ? chunk : await run(chunk)));
+        ran = true;
+    }
+    return left;
 }

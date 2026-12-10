@@ -21,6 +21,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Search in Contacts** — typing in the search of a large address book no longer lags, and a search ignores accents, so "emile" finds "Émile"
 - **First use after the update** — each account's Drive, mail and calendar build new indexes once, in about a second, up to about 10 seconds from a cold disk for a mailbox of 100,000 messages. That mailbox's data grows about 9%
 - **Server log** — a line starting `[loop] lag=` names the request or document that held up the server for more than 50 ms
+- **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
 
 ### Fixed
 

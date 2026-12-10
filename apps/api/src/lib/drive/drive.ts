@@ -881,8 +881,8 @@ export class Drive {
         return eachPath(this, mountId, ids, 'trashed', (id) => this.permanentlyDelete(mountId, id, user));
     }
 
-    // The list can hold items that left the trash meanwhile, through a folder's delete or a restore that won an item's
-    // lock. permanentlyDelete returns false for such an item, and the loop moves on.
+    // The list can hold items that left the trash meanwhile, such as a part its document's delete took along, or one
+    // whose lock a restore won. permanentlyDelete returns false for such an item, and the loop moves on.
     public async emptyTrash(mountId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
         for (const item of await mount.listTrash()) {
