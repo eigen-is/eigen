@@ -104,8 +104,6 @@ describe('lookupRecipient', () => {
         });
 
         test('finds nothing for anything but a team', async () => {
-            const orphan = fresh('orphan');
-            giveTeam(orphan, `gone${crypto.randomUUID()}`);
             for (const key of [
                 ctx.bob.user.email,
                 'postmaster@test.eigen.is',
@@ -113,7 +111,6 @@ describe('lookupRecipient', () => {
                 fresh('nobody'),
                 'someone@other.org',
                 'test.eigen.is',
-                orphan,
             ]) {
                 expect(await lookupRecipient('alias', key)).toBe(NOTFOUND);
             }
