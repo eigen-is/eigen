@@ -57,7 +57,6 @@ describe('Comment assignee', () => {
     let docId: string;
     let chatFolderId: string;
     let rootId: string;
-    const chatName = 'assign-flow.eigenchat';
 
     async function listComments(): Promise<CommentEntry[]> {
         return assertJson<CommentEntry[]>(
@@ -79,6 +78,34 @@ describe('Comment assignee', () => {
 
     async function assignedEvents(): Promise<FileEvent[]> {
         return (await allEvents()).filter((e) => e.eventType === 'assigned');
+    }
+
+    // A thread of its own, so no test starts from an assignee another test left.
+    async function freshThread(): Promise<string> {
+        const thread = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${chatFolderId}/create/chat`,
+            { fileName: `thread-${crypto.randomUUID()}` },
+        );
+        return thread.name;
+    }
+
+    function assignedTag(chatName: string): string {
+        return `assigned:${ctx.alice.user.id}:${mountId}:${docId}:${chatName}`;
+    }
+
+    async function assignedNotices(userId: string, chatName: string): Promise<number> {
+        return (await notificationsFor(userId)).filter((n) => n.tag === assignedTag(chatName)).length;
+    }
+
+    function assignAsOwner(chatName: string, assignee: string | null, title?: string) {
+        return patchAssignee(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, chatName, assignee, title);
+    }
+
+    async function storedAssignee(chatName: string): Promise<string | null> {
+        return findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName).assignee;
     }
 
     beforeAll(async () => {
@@ -113,13 +140,6 @@ describe('Comment assignee', () => {
             `folder/${docId}`,
         );
         chatFolderId = findOrFail(children, (c: DrivePath) => c.name === 'chat').id;
-        await drivePost<DrivePath>(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${chatFolderId}/create/chat`,
-            { fileName: 'assign-flow' },
-        );
 
         // Share the doc with bob (write) so he is an assignable effective member.
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
@@ -134,13 +154,14 @@ describe('Comment assignee', () => {
             ctx.alice.user.id,
             mountId,
             docId,
-            chatName,
+            await freshThread(),
             ctx.charlie.user.email,
         );
         expect(res.status).toBe(403);
     });
 
     test('a reader may not assign, and the stored assignee stays as it was', async () => {
+        const chatName = await freshThread();
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: ctx.charlie.user.email, read: true, write: false }],
         });
@@ -155,31 +176,17 @@ describe('Comment assignee', () => {
         );
 
         expect(res.status).toBe(403);
-        expect(findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName).assignee).toBeNull();
+        expect(await storedAssignee(chatName)).toBeNull();
     });
 
     test('assigning a non-member email → 400', async () => {
-        const res = await patchAssignee(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            chatName,
-            'stranger@nowhere.test',
-        );
+        const res = await assignAsOwner(await freshThread(), 'stranger@nowhere.test');
         expect(res.status).toBe(400);
     });
 
     test('assign by address stores the member by id and shows up in the list', async () => {
-        const res = await patchAssignee(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            chatName,
-            ctx.bob.user.email.toUpperCase(),
-            'Fix header',
-        );
+        const chatName = await freshThread();
+        const res = await assignAsOwner(chatName, ctx.bob.user.email.toUpperCase(), 'Fix header');
         expect(await assertJson<{ success: boolean }>(res)).toEqual({ success: true });
 
         const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
@@ -189,6 +196,9 @@ describe('Comment assignee', () => {
     });
 
     test('a real assignment records an "assigned" activity event with the card title', async () => {
+        const chatName = await freshThread();
+        expect((await assignAsOwner(chatName, ctx.bob.user.email, 'Fix header')).status).toBe(200);
+
         const row = findOrFail(await assignedEvents(), (e: FileEvent) => {
             const d = e.details;
             return !!d && 'assignee' in d && d.chatName === chatName;
@@ -200,7 +210,10 @@ describe('Comment assignee', () => {
     });
 
     test('assignment notifies the assignee', async () => {
-        const tag = `assigned:${ctx.alice.user.id}:${mountId}:${docId}:${chatName}`;
+        const chatName = await freshThread();
+        expect((await assignAsOwner(chatName, ctx.bob.user.email)).status).toBe(200);
+
+        const tag = assignedTag(chatName);
         const notification = findOrFail(await notificationsFor(ctx.bob.user.id), (n: Notification) => n.tag === tag);
         expect(notification.type).toBe('assigned');
         expect(notification.title).toContain('assign-doc');
@@ -208,80 +221,54 @@ describe('Comment assignee', () => {
     });
 
     test('re-assigning the already-selected member is a no-op: no new event, no new notification', async () => {
-        // bob is still the assignee from the earlier test — re-selecting him must not re-record.
-        const tag = `assigned:${ctx.alice.user.id}:${mountId}:${docId}:${chatName}`;
+        const chatName = await freshThread();
+        expect((await assignAsOwner(chatName, ctx.bob.user.email)).status).toBe(200);
         const eventsBefore = (await assignedEvents()).length;
-        expect(eventsBefore).toBe(1);
-        const notifsBefore = (await notificationsFor(ctx.bob.user.id)).filter((n) => n.tag === tag).length;
+        const noticesBefore = await assignedNotices(ctx.bob.user.id, chatName);
 
-        const res = await patchAssignee(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            chatName,
-            ctx.bob.user.email,
-        );
-        expect(res.status).toBe(200);
+        expect((await assignAsOwner(chatName, ctx.bob.user.email)).status).toBe(200);
 
-        // Exactly ONE 'assigned' row still — file history has no dedupe window on this path.
-        expect((await assignedEvents()).length).toBe(1);
-        expect((await notificationsFor(ctx.bob.user.id)).filter((n) => n.tag === tag).length).toBe(notifsBefore);
-        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(testRef(ctx.bob.user.id));
+        // File history has no dedupe window on this path, so a second write would show as a second row.
+        expect((await assignedEvents()).length).toBe(eventsBefore);
+        expect(await assignedNotices(ctx.bob.user.id, chatName)).toBe(noticesBefore);
+        expect(await storedAssignee(chatName)).toBe(testRef(ctx.bob.user.id));
     });
 
     test('self-assign does not notify', async () => {
-        const res = await patchAssignee(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            chatName,
-            ctx.alice.user.email,
-        );
-        expect(res.status).toBe(200);
-        // Alice is never assigned by anyone else, so she must have no 'assigned' rows.
-        expect((await notificationsFor(ctx.alice.user.id)).some((n) => n.type === 'assigned')).toBe(false);
+        const chatName = await freshThread();
+        expect((await assignAsOwner(chatName, ctx.alice.user.email)).status).toBe(200);
+        expect(await assignedNotices(ctx.alice.user.id, chatName)).toBe(0);
     });
 
     test('unassign clears and does not notify', async () => {
-        const tag = `assigned:${ctx.alice.user.id}:${mountId}:${docId}:${chatName}`;
-        const before = (await notificationsFor(ctx.bob.user.id)).filter((n) => n.tag === tag).length;
+        const chatName = await freshThread();
+        expect((await assignAsOwner(chatName, ctx.bob.user.email)).status).toBe(200);
+        const noticesBefore = await assignedNotices(ctx.bob.user.id, chatName);
         const eventsBefore = (await assignedEvents()).length;
 
-        const res = await patchAssignee(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, chatName, null);
-        expect(res.status).toBe(200);
+        expect((await assignAsOwner(chatName, null)).status).toBe(200);
 
-        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBeNull();
-
-        const after = (await notificationsFor(ctx.bob.user.id)).filter((n) => n.tag === tag).length;
-        expect(after).toBe(before);
+        expect(await storedAssignee(chatName)).toBeNull();
+        expect(await assignedNotices(ctx.bob.user.id, chatName)).toBe(noticesBefore);
         // Unassign stays silent in Recent Activity too — no new 'assigned' row.
         expect((await assignedEvents()).length).toBe(eventsBefore);
     });
 
     test('assigning an unregistered invitee succeeds and silently skips the notification', async () => {
+        const chatName = await freshThread();
         const ghost = 'ghost-invitee@other.example';
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: ghost, read: true, write: false }],
         });
 
-        const res = await patchAssignee(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            chatName,
-            ghost,
-        );
-        expect(res.status).toBe(200);
+        expect((await assignAsOwner(chatName, ghost)).status).toBe(200);
 
-        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === chatName);
-        expect(row.assignee).toBe(testRef(ghost));
-        const assigned = (await assignedEvents()).at(0);
-        expect(assigned?.details && 'assignee' in assigned.details && assigned.details.assignee).toBe(testRef(ghost));
+        expect(await storedAssignee(chatName)).toBe(testRef(ghost));
+        const assigned = findOrFail(await assignedEvents(), (e: FileEvent) => {
+            const d = e.details;
+            return !!d && 'assignee' in d && d.chatName === chatName;
+        });
+        expect(assigned.details && 'assignee' in assigned.details && assigned.details.assignee).toBe(testRef(ghost));
     });
 
     // The assignee hears of it once, as the assignment, so the watchers' copy skips them by who they are.
@@ -322,24 +309,17 @@ describe('Comment assignee', () => {
     test('a thread with no index row answers 404 to a status or assignee write, with no event and no notification', async () => {
         // A thread whose row is gone, as after a crash between making the thread and indexing it.
         const home = await getHome(ctx.alice.user.id);
-        const thread = await home.drive.create(mountId, chatFolderId, 'no-row', 'chat', home.user);
+        const threadName = await freshThread();
         await withCommentIndex(home.drive, mountId, docId, async (index) => {
-            const others = (await index.list()).filter((row) => foldName(row.chatName) !== foldName(thread.name));
+            const others = (await index.list()).filter((row) => foldName(row.chatName) !== foldName(threadName));
             index.deleteRowsWithoutThread(new Set(others.map((row) => foldName(row.chatName))));
         });
         const eventsBefore = await allEvents();
 
-        const assign = await patchAssignee(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            thread.name,
-            ctx.bob.user.email,
-        );
+        const assign = await assignAsOwner(threadName, ctx.bob.user.email);
         const status = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/collab/${ctx.alice.user.id}/${mountId}/${docId}/comments/${thread.name}/status`,
+            `/collab/${ctx.alice.user.id}/${mountId}/${docId}/comments/${threadName}/status`,
             {
                 method: 'PATCH',
                 body: JSON.stringify({ status: 'resolved' }),
@@ -349,11 +329,11 @@ describe('Comment assignee', () => {
 
         expect([assign.status, status.status]).toEqual([404, 404]);
         expect((await allEvents()).length).toBe(eventsBefore.length);
-        const tag = `assigned:${ctx.alice.user.id}:${mountId}:${docId}:${thread.name}`;
-        expect((await notificationsFor(ctx.bob.user.id)).some((n) => n.tag === tag)).toBe(false);
+        expect(await assignedNotices(ctx.bob.user.id, threadName)).toBe(0);
     });
 
     test("a status change on the owner's drive tells the open tabs of the owner and of every member", async () => {
+        const chatName = await freshThread();
         const home = await getHome(ctx.alice.user.id);
         const memberHome = await getHome(ctx.bob.user.id);
         const heard: SSEvent[] = [];
@@ -384,7 +364,7 @@ describe('Comment assignee', () => {
         const write = (field: string, body: object) =>
             authedRequest(
                 ctx.alice.user.sessionToken,
-                `/collab/${ctx.alice.user.id}/${mountId}/nonexistent-id/comments/${chatName}/${field}`,
+                `/collab/${ctx.alice.user.id}/${mountId}/nonexistent-id/comments/no-thread.eigenchat/${field}`,
                 {
                     method: 'PATCH',
                     body: JSON.stringify(body),

@@ -78,42 +78,33 @@ describe('Collab edited file-events', () => {
     let ownerId: string;
     let mountId: string;
     let token: string;
-    let docId: string;
-    let stickiesId: string;
+    let rootId: string;
     let port: number;
-    let ws: WebSocket;
-    let stickiesWs: WebSocket;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         ownerId = ctx.alice.user.id;
         token = ctx.alice.user.sessionToken;
         mountId = await firstMountId(token, ownerId);
-        const root = await driveGet(token, ownerId, mountId, 'root');
-
-        const doc = await drivePost(token, ownerId, mountId, `folder/${root.id}/create/doc`, {
-            fileName: `Edited Events Doc ${crypto.randomUUID()}`,
-        });
-        docId = doc.id;
-
-        const board = await drivePost(token, ownerId, mountId, `folder/${root.id}/create/stickies`, {
-            fileName: `Edited Events Board ${crypto.randomUUID()}`,
-        });
-        stickiesId = board.id;
-
+        rootId = (await driveGet(token, ownerId, mountId, 'root')).id;
         port = present(ctx.app.listen(0).server?.port, 'a listening port');
-        ws = await openCollabWs(port, ownerId, mountId, docId, token);
-        stickiesWs = await openCollabWs(port, ownerId, mountId, stickiesId, token);
     });
 
     afterAll(() => {
-        ws.close();
-        stickiesWs.close();
         ctx.app.stop();
     });
 
     async function openDocument(pathId: string): Promise<CollabDocument> {
         return (await getHome(ownerId)).drive.getCollabDocument(mountId, pathId);
+    }
+
+    // A file of its own, with a socket open on it, so no other test's edit has started its throttle.
+    async function openEditedDoc(kind: 'doc' | 'stickies') {
+        const file = await drivePost(token, ownerId, mountId, `folder/${rootId}/create/${kind}`, {
+            fileName: `Edited Events ${kind} ${crypto.randomUUID()}`,
+        });
+        const ws = await openCollabWs(port, ownerId, mountId, file.id, token);
+        return { pathId: file.id, ws, document: await openDocument(file.id) };
     }
 
     // The edited rows the handling of one update starts to record.
@@ -127,56 +118,86 @@ describe('Collab edited file-events', () => {
         }
     }
 
-    test('a real Yjs update over the WS records exactly one edited row attributed to alice', async () => {
-        const document = await openDocument(docId);
-        expect(await recordsDuring(() => sendHandled(ws, document, 'one'))).toBe(1);
-
-        const rows = await eventually(async () => {
-            const found = await editedRows(token, ownerId, mountId, docId);
+    async function firstEditedRows(pathId: string): Promise<FileEvent[]> {
+        return eventually(async () => {
+            const found = await editedRows(token, ownerId, mountId, pathId);
             return found.length > 0 ? found : undefined;
         }, 'the edited row');
-        expect(rows).toHaveLength(1);
-        expect(rows[0].actor).toBe(testRef(ownerId));
+    }
+
+    test('a real Yjs update over the WS records exactly one edited row attributed to alice', async () => {
+        const { pathId, ws, document } = await openEditedDoc('doc');
+        try {
+            expect(await recordsDuring(() => sendHandled(ws, document, 'one'))).toBe(1);
+
+            const rows = await firstEditedRows(pathId);
+            expect(rows).toHaveLength(1);
+            expect(rows[0].actor).toBe(testRef(ownerId));
+        } finally {
+            ws.close();
+        }
     });
 
     test('a second update within the throttle window does NOT add a second edited row', async () => {
-        const document = await openDocument(docId);
-        expect(await recordsDuring(() => sendHandled(ws, document, 'two'))).toBe(0);
+        const { pathId, ws, document } = await openEditedDoc('doc');
+        try {
+            expect(await recordsDuring(() => sendHandled(ws, document, 'one'))).toBe(1);
+            await firstEditedRows(pathId);
+            expect(await recordsDuring(() => sendHandled(ws, document, 'two'))).toBe(0);
 
-        const rows = await editedRows(token, ownerId, mountId, docId);
-        expect(rows).toHaveLength(1);
+            const rows = await editedRows(token, ownerId, mountId, pathId);
+            expect(rows).toHaveLength(1);
+        } finally {
+            ws.close();
+        }
     });
 
     test('a real Yjs update on a stickies board records NO edited row (its activity is fully specific)', async () => {
-        const document = await openDocument(stickiesId);
-        expect(await recordsDuring(() => sendHandled(stickiesWs, document, 'board-edit'))).toBe(0);
-        expect(document.doc.getMap('edited-events-test').get('board-edit')).toBe('board-edit');
+        const { pathId, ws, document } = await openEditedDoc('stickies');
+        try {
+            expect(await recordsDuring(() => sendHandled(ws, document, 'board-edit'))).toBe(0);
+            expect(document.doc.getMap('edited-events-test').get('board-edit')).toBe('board-edit');
 
-        const rows = await editedRows(token, ownerId, mountId, stickiesId);
-        expect(rows).toHaveLength(0);
+            const rows = await editedRows(token, ownerId, mountId, pathId);
+            expect(rows).toHaveLength(0);
+        } finally {
+            ws.close();
+        }
     });
 
     test('a clean disconnect drops the connection and leaves history intact', async () => {
-        const document = await openDocument(docId);
-        expect(document.connectionCount).toBe(1);
+        const { pathId, ws, document } = await openEditedDoc('doc');
+        try {
+            await sendHandled(ws, document, 'one');
+            await firstEditedRows(pathId);
+            expect(document.connectionCount).toBe(1);
 
-        const closed = new Promise<void>((resolve) => {
-            ws.onclose = () => resolve();
-        });
-        ws.close();
-        await closed;
-        // The server's close handler unsubscribes the raw socket after the client sees the close.
-        await eventually(async () => (document.connectionCount === 0 ? true : undefined), 'the unsubscribe');
-        expect(document.connectionCount).toBe(0);
+            const closed = new Promise<void>((resolve) => {
+                ws.onclose = () => resolve();
+            });
+            ws.close();
+            await closed;
+            // The server's close handler unsubscribes the raw socket after the client sees the close.
+            await eventually(async () => (document.connectionCount === 0 ? true : undefined), 'the unsubscribe');
+            expect(document.connectionCount).toBe(0);
 
-        // A reconnect and an update after the disconnect reach the document, which lingers open.
-        ws = await openCollabWs(port, ownerId, mountId, docId, token);
-        await sendHandled(ws, await openDocument(docId), 'three');
-        expect(ws.readyState).toBe(WebSocket.OPEN);
-        expect(document.doc.getMap('edited-events-test').get('three')).toBe('three');
+            // A reconnect and an update after the disconnect reach the document, which lingers open with its edit
+            // throttle, so the update records no second row.
+            const again = await openCollabWs(port, ownerId, mountId, pathId, token);
+            try {
+                expect(await recordsDuring(async () => sendHandled(again, await openDocument(pathId), 'three'))).toBe(
+                    0,
+                );
+                expect(again.readyState).toBe(WebSocket.OPEN);
+                expect(document.doc.getMap('edited-events-test').get('three')).toBe('three');
+            } finally {
+                again.close();
+            }
 
-        // The lingering document keeps its edit throttle, so the history still holds the one row.
-        const rows = await editedRows(token, ownerId, mountId, docId);
-        expect(rows).toHaveLength(1);
+            const rows = await editedRows(token, ownerId, mountId, pathId);
+            expect(rows).toHaveLength(1);
+        } finally {
+            ws.close();
+        }
     });
 });

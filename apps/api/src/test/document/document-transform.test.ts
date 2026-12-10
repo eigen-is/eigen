@@ -43,7 +43,7 @@ import type {
 } from '../../lib/document/transform/protocol';
 import { toTransferableBuffer, toTransferableText } from '../../lib/document/transform/protocol';
 import { runTransformToBytes, runTransformToExtractedText } from '../../lib/document/transform/run-transform';
-import { documentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
+import { BUSY_MESSAGE, documentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 import type { Drive } from '../../lib/drive';
 import { writeDocx } from '../../lib/export/doc/docx/to-docx';
 import { exportDocument, runDocumentExport } from '../../lib/export/export-document';
@@ -101,6 +101,7 @@ import {
     eventually,
     getTestContext,
     NO_MEDIA,
+    present,
     rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -142,7 +143,7 @@ function refuseAdmissionOnce() {
     return spyOn(documentTransformRunner, 'assertAdmissible').mockImplementation((priority) => {
         if (used) return real(priority);
         used = true;
-        throw new ApiError(503, 'The server is busy, please try again in a moment');
+        throw new ApiError(503, BUSY_MESSAGE);
     });
 }
 
@@ -158,7 +159,7 @@ let ctx: TestContext;
 let folderId: string;
 const mountId = 'default';
 
-// Each run's documents go in a folder of its own, so a rerun creates the same names again.
+// Each run's documents go in a folder of its own, so a rerun can create the same names again.
 beforeAll(async () => {
     ctx = await getTestContext();
     const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
@@ -177,8 +178,8 @@ beforeAll(async () => {
 // a server backup in a later file fails a home holding a document it cannot read.
 async function corruptNewestUpdate(mount: Mount, drivePath: DrivePath): Promise<() => Promise<void>> {
     const setNewestUpdate = async (updateData: Buffer): Promise<Buffer> => {
-        const dataDbPath = await mount.getChildByName(drivePath.id, 'data.db');
-        return mount.withDatabase(COLLAB_DB_CONFIG, dataDbPath!.id, async (managedDb) => {
+        const dataDb = present(await mount.getChildByName(drivePath.id, 'data.db'), 'data.db');
+        return mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async (managedDb) => {
             const last = managedDb.db.select().from(collabSchema.docUpdates).all().at(-1);
             if (!last) throw new Error(`${drivePath.name}: no update to corrupt`);
             managedDb.db
@@ -463,7 +464,7 @@ describe('document transform (eigensheets preview)', () => {
     test('runner overload surfaces as 503 on a first-miss preview, not a 404', async () => {
         const sheetsPath = await seedDoc('cache-overload-503');
         const runSpy = interceptRunOnce('preview', () => {
-            throw new ApiError(503, 'The server is busy, please try again in a moment');
+            throw new ApiError(503, BUSY_MESSAGE);
         });
         try {
             const res = await previewRequest(sheetsPath.id);
@@ -1844,21 +1845,20 @@ describe('document transform (admission)', () => {
         const path = { id: 'refused', name: 'refused.eigendoc' } as DrivePath;
 
         const refuse = refuseAdmissionOnce();
-        let error: unknown;
         try {
-            await runTransformToExtractedText(
-                mount,
-                path,
-                { kind: 'extract-text', documentType: 'eigendoc' },
-                { priority: 'background' },
-            );
-        } catch (err) {
-            error = err;
+            expect(
+                await rejectionOf(
+                    runTransformToExtractedText(
+                        mount,
+                        path,
+                        { kind: 'extract-text', documentType: 'eigendoc' },
+                        { priority: 'background' },
+                    ),
+                ),
+            ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
         } finally {
             refuse.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(503);
     });
 
     test('a refused export never collects its media', async () => {
@@ -1872,16 +1872,15 @@ describe('document transform (admission)', () => {
         const path = { id: 'refused', name: 'refused.eigendoc' } as DrivePath;
 
         const refuse = refuseAdmissionOnce();
-        let error: unknown;
         try {
-            await runDocumentExport({ documentType: 'eigendoc', format: 'html' }, mount, path, 'foreground');
-        } catch (err) {
-            error = err;
+            expect(
+                await rejectionOf(
+                    runDocumentExport({ documentType: 'eigendoc', format: 'html' }, mount, path, 'foreground'),
+                ),
+            ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
         } finally {
             refuse.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(503);
     });
 
     test('a refused import never copies the upload', async () => {
@@ -1899,23 +1898,22 @@ describe('document transform (admission)', () => {
             { type: DRIVE_TYPE_SLIDES, mimeType: DRIVE_MIME_SLIDES },
         ]) {
             const refuse = refuseAdmissionOnce();
-            let error: unknown;
             try {
-                await importIntoDocument(
-                    UNOPENED_DRIVE,
-                    { id: 'refused', ...target } as DrivePath,
-                    upload,
-                    { mode: 'replace' },
-                    user,
-                    'foreground',
-                );
-            } catch (err) {
-                error = err;
+                expect(
+                    await rejectionOf(
+                        importIntoDocument(
+                            UNOPENED_DRIVE,
+                            { id: 'refused', ...target } as DrivePath,
+                            upload,
+                            { mode: 'replace' },
+                            user,
+                            'foreground',
+                        ),
+                    ),
+                ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
             } finally {
                 refuse.mockRestore();
             }
-            expect(error).toBeInstanceOf(ApiError);
-            expect((error as ApiError).status).toBe(503);
         }
     });
 
@@ -1929,15 +1927,12 @@ describe('document transform (admission)', () => {
         const user = {} as unknown as User;
 
         const refuse = refuseAdmissionOnce();
-        let error: unknown;
         try {
-            await convertToDocument(WRITABLE_DRIVE, mount, path, 'eigensheets', user, Infinity);
-        } catch (err) {
-            error = err;
+            expect(
+                await rejectionOf(convertToDocument(WRITABLE_DRIVE, mount, path, 'eigensheets', user, Infinity)),
+            ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
         } finally {
             refuse.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(503);
     });
 });

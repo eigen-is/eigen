@@ -78,6 +78,11 @@ describe('Comment search', () => {
 
         const t1 = await createThread(ctx, mountId, chatFolderId, 'thread-pineapple');
         await postComment(ctx, mountId, t1.id, 'we should discuss the pineapple roadmap');
+
+        // Charlie is a member, so a whisper or an emote may name him.
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: CHARLIE_EMAIL, read: true, write: true }],
+        });
     });
 
     test('finds a thread by a word in its body', async () => {
@@ -147,10 +152,6 @@ describe('Comment search', () => {
     });
 
     test('whisper text is excluded from the index', async () => {
-        // Share the doc with Charlie so the whisper target is a member.
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
-            add: [{ id: CHARLIE_EMAIL, read: true, write: true }],
-        });
         const t4 = await createThread(ctx, mountId, chatFolderId, 'thread-whisper');
         // Whisper FIRST: a whisper never triggers a recompute itself, so the filter is only
         // exercised when a later normal message rebuilds recentText over the whole thread.
@@ -243,7 +244,12 @@ describe('Comment search', () => {
     // not from the route handler — the sibling-route ACL pattern.
     describe('permissions (SharedDrive read ACL)', () => {
         test('non-member gets 403', async () => {
-            const res = await commentSearch(ctx.bob.user.sessionToken, ctx.alice.user.id, mountId, docId, 'pineapple');
+            const stranger = await createTestUser(
+                `stranger-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'Stranger',
+            );
+            const res = await commentSearch(stranger.sessionToken, ctx.alice.user.id, mountId, docId, 'pineapple');
             expect(res.status).toBe(403);
         });
 

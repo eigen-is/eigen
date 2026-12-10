@@ -82,7 +82,7 @@ const COMPACT_OPTIONS = { ...TRANSFORM_LIMITS.compact, priority: 'background' } 
 const QUEUE = 16;
 const BACKGROUND_SHARE = 8;
 
-// How long the production close() lets an active child finish before it kills it.
+// A copy of the runner's unexported CLOSE_GRACE_MS: how long close() lets an active child finish before it kills it.
 const CLOSE_GRACE_MS = 5_000;
 
 function makeRunner(bounds: { memoryLimitKiB?: number } = {}) {
@@ -159,13 +159,9 @@ describe('DocumentTransformRunner', () => {
         const runner = makeRunner();
         const release = fillQueue(runner, QUEUE, 0);
 
-        expect(() => runner.run(makeRequest(), PREVIEW_OPTIONS)).toThrow(ApiError);
-        try {
-            runner.run(makeRequest(), PREVIEW_OPTIONS);
-        } catch (err) {
-            expect((err as ApiError).status).toBe(503);
-            expect((err as ApiError).message).toContain('busy');
-        }
+        expect(() => runner.run(makeRequest(), PREVIEW_OPTIONS)).toThrow(
+            expect.objectContaining({ status: 503, message: BUSY_MESSAGE }),
+        );
         await release();
         await runner.close();
     });

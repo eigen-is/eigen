@@ -20,7 +20,7 @@ describe('container database readers', () => {
     let folderId: string;
     let releaseHome: () => void;
 
-    // Each run's documents go in a folder of its own, so a rerun creates the same names again.
+    // Each run's documents go in a folder of its own, so a rerun can create the same names again.
     beforeAll(async () => {
         ctx = await getTestContext();
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');

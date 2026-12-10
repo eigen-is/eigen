@@ -26,6 +26,7 @@ import {
     createTestUser,
     driveGet,
     drivePost,
+    eventually,
     extractSessionToken,
     firstMountId,
     getTestContext,
@@ -474,7 +475,10 @@ describe('a share that goes', () => {
         const handled = spyOn(document, 'handleMessage');
         try {
             shareeSocket.ws.send(new Uint8Array(editFrame('after the share went')));
-            await waitFor(() => handled.mock.calls.length === 1, 5_000);
+            await eventually(
+                async () => (handled.mock.calls.length === 1 ? true : undefined),
+                'the edit to reach the document',
+            );
             expect(handled.mock.calls[0]?.[2]).toBe(false);
             expect(probe.has('after the share went')).toBe(false);
         } finally {

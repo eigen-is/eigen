@@ -13,6 +13,7 @@ import {
     assertJson,
     authedRequest,
     chatPost,
+    createTestUser,
     driveGet,
     drivePost,
     drivePut,
@@ -45,9 +46,41 @@ function collabPatch(
 describe('Comment Index', () => {
     let ctx: TestContext;
     let mountId: string;
-    let docId: string;
-    let chatFolderId: string;
     let rootId: string;
+
+    // A doc of its own, whose CollabDocument.create() made comments.db and the chat/ folder.
+    async function newDoc(fileName: string): Promise<{ docId: string; chatFolderId: string }> {
+        const doc = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${rootId}/create/doc`,
+            { fileName: `${fileName}-${crypto.randomUUID()}` },
+        );
+        const contents = await driveGet<DrivePath[]>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${doc.id}`,
+        );
+        return { docId: doc.id, chatFolderId: findOrFail(contents, (p: DrivePath) => p.name === 'chat').id };
+    }
+
+    async function newThread(chatFolderId: string, fileName: string): Promise<DrivePath> {
+        return drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${chatFolderId}/create/chat`,
+            { fileName },
+        );
+    }
+
+    async function listOf(docId: string): Promise<CommentEntry[]> {
+        return assertJson<CommentEntry[]>(
+            await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'comments'),
+        );
+    }
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -65,60 +98,37 @@ describe('Comment Index', () => {
             },
         );
         rootId = root.id;
-
-        // Create a doc — CollabDocument.create() creates comments.db + chat/ folder
-        const doc = await drivePost<DrivePath>(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${rootId}/create/doc`,
-            {
-                fileName: 'comment-test-doc',
-            },
-        );
-        docId = doc.id;
-
-        // Get the auto-created chat/ folder inside the doc
-        const contents = await driveGet<DrivePath[]>(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            `folder/${docId}`,
-        );
-        chatFolderId = findOrFail(contents, (p: DrivePath) => p.name === 'chat').id;
     });
 
     describe('empty state', () => {
         test('list returns empty array', async () => {
-            const res = await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'comments');
-            const data = await assertJson<CommentEntry[]>(res);
-            expect(data).toEqual([]);
+            const { docId } = await newDoc('empty-doc');
+            expect(await listOf(docId)).toEqual([]);
         });
     });
 
     describe('comment creation via chat message', () => {
-        let chatId: string;
+        let docId: string;
 
         beforeAll(async () => {
-            // Create a chat inside the doc's chat/ folder
-            const chat = await drivePost<DrivePath>(
+            const doc = await newDoc('comment-test-doc');
+            docId = doc.docId;
+            const chat = await newThread(doc.chatFolderId, 'discussion-1');
+
+            // Post a message — triggers comment index update
+            await chatPost<ChatMessage>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${chatFolderId}/create/chat`,
-                { fileName: 'discussion-1' },
+                `${chat.id}/messages`,
+                {
+                    content: 'First comment message',
+                },
             );
-            chatId = chat.id;
-
-            // Post a message — triggers comment index update
-            await chatPost<ChatMessage>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chatId}/messages`, {
-                content: 'First comment message',
-            });
         });
 
         test('comment appears in list after message post', async () => {
-            const res = await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'comments');
-            const comments = await assertJson<CommentEntry[]>(res);
+            const comments = await listOf(docId);
             expect(comments).toHaveLength(1);
             expect(comments[0].chatName).toBe('discussion-1.eigenchat');
             expect(comments[0].status).toBe('open');
@@ -127,19 +137,24 @@ describe('Comment Index', () => {
         });
 
         test('second message updates activity', async () => {
-            await chatPost<ChatMessage>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chatId}/messages`, {
-                content: 'Follow-up message',
-            });
+            const doc = await newDoc('second-message-doc');
+            const chat = await newThread(doc.chatFolderId, 'second-message');
+            const post = (content: string) =>
+                chatPost<ChatMessage>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chat.id}/messages`, {
+                    content,
+                });
+            await post('First comment message');
+            const before = findOrFail(await listOf(doc.docId), (c: CommentEntry) => c.chatName === chat.name);
 
-            const res = await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'comments');
-            const comments = await assertJson<CommentEntry[]>(res);
-            expect(comments[0].messageCount).toBe(2);
+            await post('Follow-up message');
+
+            const after = findOrFail(await listOf(doc.docId), (c: CommentEntry) => c.chatName === chat.name);
+            expect(after.messageCount).toBe(before.messageCount + 1);
         });
 
         // The search text stays on the server. No client reads it, and it can be RECENT_TEXT_CAP characters a thread.
         test('the list ships the panel fields only', async () => {
-            const res = await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'comments');
-            const comments = await assertJson<CommentEntry[]>(res);
+            const comments = await listOf(docId);
             expect(Object.keys(comments[0]).sort()).toEqual([
                 'assignee',
                 'chatName',
@@ -156,16 +171,13 @@ describe('Comment Index', () => {
     });
 
     describe('resolve and reopen', () => {
+        let docId: string;
         let chatName: string;
 
         beforeAll(async () => {
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                `folder/${chatFolderId}/create/chat`,
-                { fileName: 'resolve-test' },
-            );
+            const doc = await newDoc('resolve-doc');
+            docId = doc.docId;
+            const chat = await newThread(doc.chatFolderId, 'resolve-test');
             chatName = 'resolve-test.eigenchat';
 
             await chatPost<ChatMessage>(
@@ -224,6 +236,16 @@ describe('Comment Index', () => {
         });
 
         test('reopen clears resolved state', async () => {
+            const resolve = await collabPatch(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                docId,
+                `comments/${chatName}/status`,
+                { status: 'resolved' },
+            );
+            expect(resolve.status).toBe(200);
+
             const res = await collabPatch(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -251,68 +273,37 @@ describe('Comment Index', () => {
     });
 
     describe('edit and delete update index', () => {
-        let editDocId: string;
-        let editChatId: string;
-
-        beforeAll(async () => {
-            const doc = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                `folder/${rootId}/create/doc`,
-                { fileName: 'edit-delete-doc' },
-            );
-            editDocId = doc.id;
-
-            const contents = await driveGet<DrivePath[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                `folder/${editDocId}`,
-            );
-            const chatFolder = findOrFail(contents, (p: DrivePath) => p.name === 'chat');
-
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                `folder/${chatFolder.id}/create/chat`,
-                { fileName: 'edit-chat' },
-            );
-            editChatId = chat.id;
-
-            // Post two messages
+        // A thread of the test's own with two messages. A delete is soft and the list keeps the deleted message,
+        // so a test that met another's delete would edit or delete a message that is already gone.
+        async function twoMessageThread(): Promise<{ docId: string; chat: DrivePath; lastId: string }> {
+            const { docId, chatFolderId } = await newDoc('edit-delete-doc');
+            const chat = await newThread(chatFolderId, 'edit-chat');
             await chatPost<ChatMessage>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `${editChatId}/messages`,
+                `${chat.id}/messages`,
                 {
                     content: 'original message',
                 },
             );
-            await chatPost<ChatMessage>(
+            const last = await chatPost<ChatMessage>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `${editChatId}/messages`,
-                {
-                    content: 'second message',
-                },
+                `${chat.id}/messages`,
+                { content: 'second message' },
             );
-        });
+            return { docId, chat, lastId: last.id };
+        }
 
         test('an edit does not count as a new message', async () => {
-            const messages = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${mountId}/${editChatId}/messages`,
-            );
-            const msgs = await assertJson<ChatMessage[]>(messages);
-            const lastMsg = msgs[msgs.length - 1];
+            const { docId, chat, lastId } = await twoMessageThread();
+            const countBefore = (await listOf(docId))[0].messageCount;
 
             const edit = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${mountId}/${editChatId}/messages/${lastMsg.id}`,
+                `/chat/${ctx.alice.user.id}/${mountId}/${chat.id}/messages/${lastId}`,
                 {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
@@ -321,58 +312,32 @@ describe('Comment Index', () => {
             );
             expect(edit.ok).toBe(true);
 
-            const res = await collabGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, editDocId, 'comments');
-            const comments = await assertJson<CommentEntry[]>(res);
-            expect(comments[0].messageCount).toBe(2);
+            expect((await listOf(docId))[0].messageCount).toBe(countBefore);
             const matches = await assertJson<DocCommentMatch[]>(
                 await collabGet(
                     ctx.alice.user.sessionToken,
                     ctx.alice.user.id,
                     mountId,
-                    editDocId,
+                    docId,
                     'comments/search?q=edited',
                 ),
             );
-            expect(matches.map((m) => m.id)).toEqual(['edit-chat.eigenchat']);
+            expect(matches.map((m) => m.id)).toEqual([chat.name]);
         });
 
         test('delete decrements count', async () => {
-            // Get current count
-            const before = await collabGet(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                editDocId,
-                'comments',
-            );
-            const commentsBefore = await assertJson<CommentEntry[]>(before);
-            const countBefore = commentsBefore[0].messageCount;
-
-            // Get messages and delete the last one
-            const messages = await authedRequest(
-                ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${mountId}/${editChatId}/messages`,
-            );
-            const msgs = await assertJson<ChatMessage[]>(messages);
-            const lastMsg = msgs[msgs.length - 1];
+            const { docId, chat, lastId } = await twoMessageThread();
+            const countBefore = (await listOf(docId))[0].messageCount;
 
             await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/chat/${ctx.alice.user.id}/${mountId}/${editChatId}/messages/${lastMsg.id}`,
+                `/chat/${ctx.alice.user.id}/${mountId}/${chat.id}/messages/${lastId}`,
                 {
                     method: 'DELETE',
                 },
             );
 
-            const after = await collabGet(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                editDocId,
-                'comments',
-            );
-            const commentsAfter = await assertJson<CommentEntry[]>(after);
-            expect(commentsAfter[0].messageCount).toBe(countBefore - 1);
+            expect((await listOf(docId))[0].messageCount).toBe(countBefore - 1);
         });
     });
 
@@ -522,33 +487,10 @@ describe('Comment Index', () => {
     });
 
     describe('permissions', () => {
-        let permDocId: string;
-
-        beforeAll(async () => {
-            const doc = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                `folder/${rootId}/create/doc`,
-                { fileName: 'perm-doc' },
-            );
-            permDocId = doc.id;
-
-            const contents = await driveGet<DrivePath[]>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                `folder/${permDocId}`,
-            );
-            const chatFolder = findOrFail(contents, (p: DrivePath) => p.name === 'chat');
-
-            const chat = await drivePost<DrivePath>(
-                ctx.alice.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                `folder/${chatFolder.id}/create/chat`,
-                { fileName: 'perm-chat' },
-            );
+        // A doc of the test's own with one thread on it, shared with nobody yet.
+        async function permDoc(): Promise<string> {
+            const { docId, chatFolderId } = await newDoc('perm-doc');
+            const chat = await newThread(chatFolderId, 'perm-chat');
             await chatPost<ChatMessage>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
@@ -558,23 +500,29 @@ describe('Comment Index', () => {
                     content: 'test message',
                 },
             );
-        });
+            return docId;
+        }
+
+        async function grantCharlie(docId: string, write: boolean): Promise<void> {
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+                add: [{ id: ctx.charlie.user.id, read: true, write }],
+            });
+        }
 
         test('user without access gets 403 on list', async () => {
-            const res = await collabGet(
-                ctx.charlie.user.sessionToken,
-                ctx.alice.user.id,
-                mountId,
-                permDocId,
-                'comments',
+            const permDocId = await permDoc();
+            const stranger = await createTestUser(
+                `stranger-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'Stranger',
             );
+            const res = await collabGet(stranger.sessionToken, ctx.alice.user.id, mountId, permDocId, 'comments');
             expect(res.status).toBe(403);
         });
 
         test('reader can list comments', async () => {
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${permDocId}/acl`, {
-                add: [{ id: 'charlie@test.eigen.is', read: true, write: false }],
-            });
+            const permDocId = await permDoc();
+            await grantCharlie(permDocId, false);
 
             const res = await collabGet(
                 ctx.charlie.user.sessionToken,
@@ -588,6 +536,9 @@ describe('Comment Index', () => {
         });
 
         test('reader cannot resolve comments', async () => {
+            const permDocId = await permDoc();
+            await grantCharlie(permDocId, false);
+
             const res = await collabPatch(
                 ctx.charlie.user.sessionToken,
                 ctx.alice.user.id,
@@ -600,9 +551,8 @@ describe('Comment Index', () => {
         });
 
         test('writer can resolve comments', async () => {
-            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${permDocId}/acl`, {
-                add: [{ id: ctx.charlie.user.id, read: true, write: true }],
-            });
+            const permDocId = await permDoc();
+            await grantCharlie(permDocId, true);
 
             const res = await collabPatch(
                 ctx.charlie.user.sessionToken,

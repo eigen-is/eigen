@@ -23,6 +23,7 @@ import {
     seedEigendoc,
     seedVectorDoc,
 } from '../fixtures/golden-documents';
+import { rejectionOf } from '../setup';
 
 // A container document attached to a card names a Drive id, never a file in media/.
 const DRIVE_DOCUMENT: AttachmentReference = {
@@ -389,7 +390,7 @@ describe('runDocumentReferences', () => {
             snapshot: null,
             updates: [{ id: 1, data: toTransferableBuffer(new Uint8Array([255, 1, 2, 3, 4, 5])) }],
         };
-        await expect(runDocumentReferences({ documentType: 'doc', source: corrupt }, {})).rejects.toThrow(
+        expect((await rejectionOf(runDocumentReferences({ documentType: 'doc', source: corrupt }, {}))).message).toBe(
             'doc references transform failed (transform-failed): doc: 1 unreadable Yjs blobs',
         );
     });

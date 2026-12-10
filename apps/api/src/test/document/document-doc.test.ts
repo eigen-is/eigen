@@ -35,7 +35,7 @@ describe('document/doc', () => {
     let mountId: string;
     let folderId: string;
 
-    // Each run's documents go in a folder of its own, so a rerun creates the same names again.
+    // Each run's documents go in a folder of its own, so a rerun can create the same names again.
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = 'default';
