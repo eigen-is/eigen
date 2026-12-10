@@ -18,6 +18,16 @@ virtual_transport = eigen
 # Pipe `D` flag (prepend Delivered-To:) requires one recipient per pipe invocation.
 # Without this, multi-recipient messages to the eigen domain defer with dsn=4.3.5.
 eigen_destination_recipient_limit = 1
+# The API's mail lookup listener (port 8001 there) says who is behind an address on the mail domain: a team's address
+# expands to its members, and one nobody holds is refused at RCPT with 550 5.1.1. While the API is down, new mail waits
+# with 451 at RCPT.
+virtual_alias_maps = socketmap:inet:eigen-api:8001:alias
+virtual_mailbox_maps = socketmap:inet:eigen-api:8001:mailbox
+# Empty, so only recipients are looked up: the default, $virtual_alias_maps, asks the API about every domain the queue
+# routes, and a down API would hold up mail already queued, outbound included.
+virtual_alias_domains =
+# Duplicates are then dropped by final recipient alone, so a member on Cc or in two teams gets one copy.
+enable_original_recipient = no
 
 # IPv4 only — simplifies DNS resolution in Docker environments.
 inet_protocols = ipv4
