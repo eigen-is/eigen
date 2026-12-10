@@ -389,7 +389,7 @@ describe('a document with an unreadable blob in its data.db', () => {
         } finally {
             errors.mockRestore();
         }
-    }, 30_000);
+    });
 
     test('a sheet takes the version in place of its data.db, and the damaged one is kept as a version', async () => {
         const errors = spyOn(console, 'error').mockImplementation(() => {});
@@ -407,7 +407,7 @@ describe('a document with an unreadable blob in its data.db', () => {
         } finally {
             errors.mockRestore();
         }
-    }, 30_000);
+    });
 });
 
 describe('a canvas comment deleted after a version', () => {
