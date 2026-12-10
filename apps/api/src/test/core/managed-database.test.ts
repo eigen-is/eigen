@@ -85,7 +85,7 @@ describe('ManagedDatabase durability class', () => {
         },
     );
 
-    // Pins the owner's ruling: an index or a database whose clients re-send runs NORMAL, the truth runs FULL.
+    // Pins the owner's ruling: an index or a database whose clients re-send runs NORMAL, the only copy runs FULL.
     test('each production database runs its class', () => {
         const classes = Object.fromEntries(
             [
@@ -105,9 +105,9 @@ describe('ManagedDatabase durability class', () => {
         expect(classes).toEqual({
             mail: 'NORMAL',
             collab: 'NORMAL',
-            chatroom: 'NORMAL',
-            'comment-index': 'NORMAL',
             shared: 'NORMAL',
+            chatroom: 'FULL',
+            'comment-index': 'FULL',
             contacts: 'FULL',
             calendar: 'FULL',
             waitlist: 'FULL',

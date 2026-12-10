@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2618 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2625 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1266,7 +1266,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1388)
+## Utilities & constants (1395)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1450,10 +1450,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getBackgroundStyle` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `cancelAndPatch` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `failedMessage` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `inTurns` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
-| `isBulkChanging` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
+| `patchCached` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `reportFailed` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `addDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `allocateLanes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
@@ -1551,6 +1552,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readChartLook` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `readChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `appendNewMessages` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `builtInEmote` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `commandNeedsSpace` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `COMMANDS_HELP` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
@@ -1560,6 +1562,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getLocalCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `handleChatSSEvent` | `@workspace/lib/chat` | packages/lib/src/core/chat/sse-handlers.ts |
 | `isUnknownCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
+| `MESSAGE_PAGE_SIZE` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `parseCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `peopleInChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `resolveEmoteKey` | `@workspace/lib/chat` | packages/lib/src/core/chat/emotes.ts |
@@ -1911,8 +1914,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isPendingMediaName` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `isRefusedPerson` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `labelFor` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
+| `listsShowing` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
 | `mountMimeContentQueryConfig` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `movesAcrossDrives` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
+| `patchDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
 | `PENDING_PREFIX` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `sendByDrive` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
 | `sortDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-sort.ts |
@@ -1988,6 +1993,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseChatNotificationThread` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseNotificationPath` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parsePathTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
+| `patchNotifications` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/keys.ts |
 | `resolveNotificationLink` | `@workspace/lib/notification` | packages/lib/src/core/notification/resolve-link.ts |
 | `serverBackupFailedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `serverBackupNotUploadedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
@@ -2089,6 +2095,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DRIVE_MIME_SLIDES` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_STICKIES` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_VECTOR` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
+| `DRIVE_ROOT_ALIAS` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_SORT_KEYS` | `@workspace/lib/types` | packages/lib/src/types/drive-view.ts |
 | `DRIVE_TYPE_CHAT` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_TYPE_DOC` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |

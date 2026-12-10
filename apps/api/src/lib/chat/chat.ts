@@ -16,6 +16,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { cutOnTokenEdge, findMentions, formatMention } from '@workspace/lib/validation';
+import type { SQL } from 'drizzle-orm';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
@@ -278,28 +279,43 @@ export class ChatRoom {
         return message;
     }
 
-    public async getMessagesForUser(viewer: Caller, limit = 50, beforeId?: string): Promise<ChatMessage[]> {
+    // A page in reading order: the newest messages, those before a message, or those after it. An unknown message
+    // to read after is a 404, since an empty answer would read as nothing new.
+    public async getMessagesForUser(
+        viewer: Caller,
+        limit: number,
+        cursor?: { before: string } | { after: string },
+    ): Promise<ChatMessage[]> {
         const rows = await this.withDb(async (db) => {
-            const before = beforeId
-                ? await db
-                      .select({ createdAt: schema.messages.createdAt, rowid: sql<number>`rowid` })
-                      .from(schema.messages)
-                      .where(eq(schema.messages.id, beforeId))
-                      .get()
-                : undefined;
-            if (beforeId && !before) return [];
+            const newest = (where?: SQL) =>
+                db
+                    .select()
+                    .from(schema.messages)
+                    .where(where)
+                    .orderBy(...schema.NEWEST_FIRST)
+                    .limit(limit)
+                    .all()
+                    .reverse();
+            if (!cursor) return newest();
+            const anchor = await db
+                .select({ createdAt: schema.messages.createdAt, rowid: sql<number>`rowid` })
+                .from(schema.messages)
+                .where(eq(schema.messages.id, 'after' in cursor ? cursor.after : cursor.before))
+                .get();
+            if (!('after' in cursor)) return anchor ? newest(schema.olderThan(anchor)) : [];
+            if (!anchor) throw new ApiError(404, 'Message not found');
             return db
                 .select()
                 .from(schema.messages)
-                .where(before && schema.olderThan(before))
-                .orderBy(...schema.NEWEST_FIRST)
+                .where(schema.newerThan(anchor))
+                .orderBy(...schema.OLDEST_FIRST)
                 .limit(limit)
                 .all();
         });
 
         // The server names each person by a mention token, which the browser shows by name like any other.
         const isViewer = (ref: Reference) => isReference(ref, viewer);
-        return rows.reverse().map((row) => {
+        return rows.map((row) => {
             if (row.type === 'whisper') {
                 const reader = row.whisperTo ? formatMention(row.whisperTo) : 'someone';
                 if (isViewer(row.author)) {

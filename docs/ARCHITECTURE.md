@@ -106,6 +106,7 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 | **API client** | `packages/lib/src/core/api.ts` | Eden Treaty, typed from the Elysia routes |
 | **Data hooks** | `packages/lib/src/core/[domain]/hooks/` | TanStack Query with hierarchical query keys |
 | **SSE handlers** | `packages/lib/src/core/[domain]/sse-handlers.ts` | Per-domain handlers that invalidate the query cache ([SSE.md](SSE.md)) |
+| **Cache-first writes** | `packages/lib/src/core/bulk.ts`, `packages/lib/src/core/[domain]/hooks/keys.ts` | A write patches the cached copies it changes before it is sent, cancelling only their fetches (`cancelAndPatch`); its mutation key holds the domain's burst refetch (`heldBy` on `oncePerBurst`), which runs once when it is answered and puts back what failed, with no snapshot ([SSE.md](SSE.md#a-write-of-this-tab-shows-before-it-is-sent-and-holds-the-burst-until-answered)) |
 | **Shared types** | `packages/lib/src/types/[domain].ts` | Types both sides use |
 | **Validation** | `packages/lib/src/validation/` | Validation both sides share |
 | **Colors** | `packages/lib/src/constants/colors.ts` | The palette and `readHexColor`, the one reader of a written color ([LAYOUT.md](LAYOUT.md#pink-is-eigens-accent-color)) |

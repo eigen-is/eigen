@@ -54,7 +54,7 @@ async function recentRows(input: string, paths: readonly RecentPath[] = PATHS): 
     const { useRecentFileResults } = await import('../../../../core/command-palette/providers/recent-files');
     const queryClient = new QueryClient();
     queryClient.setQueryData(driveKeys.recent(OWNER), paths);
-    const { latest, unmount } = await renderHook(() => useRecentFileResults(ctx, input, true), queryClient);
+    const { latest, unmount } = await renderHook(() => useRecentFileResults(ctx, input), queryClient);
     await unmount();
     return latest;
 }

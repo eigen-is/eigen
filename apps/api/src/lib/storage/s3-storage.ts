@@ -150,7 +150,7 @@ function s3Endpoint(config: S3Config): string {
 }
 
 // The most keys one DeleteObjects takes.
-const S3_DELETE_BATCH = 1000;
+export const S3_DELETE_BATCH = 1000;
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 

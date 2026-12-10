@@ -3,11 +3,10 @@
 // Suggestions. With a selection the page offers to mail, the mail rows send those files along.
 
 import type { CommandContext, PaletteResult } from '@workspace/lib/types/command-palette';
+import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { ExternalLink, Mail } from 'lucide-react';
 import { useMemo } from 'react';
-import { useContactSuggestions } from '../../contacts';
-import { parseQuery } from '../parse-query';
 import { parseSmartInput } from '../parse-smart-input';
 
 // A sure shape, a whole email address or URL, claims the Top hit outright. A row from a matching
@@ -19,10 +18,11 @@ const SMART_RANKS = {
     CONTACT_PLAIN: 500,
 } as const;
 
-export function useSmartResults(ctx: CommandContext, input: string): PaletteResult[] {
-    // The query without its scope prefix, so `mail: alice` matches the contact Alice.
-    const { suggestions } = useContactSuggestions(parseQuery(input).q);
-
+export function useSmartResults(
+    ctx: CommandContext,
+    input: string,
+    suggestions: readonly ContactSuggestion[],
+): PaletteResult[] {
     return useMemo(() => {
         const out: PaletteResult[] = [];
         const parsed = parseSmartInput(input);

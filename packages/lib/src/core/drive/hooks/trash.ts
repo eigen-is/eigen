@@ -1,8 +1,6 @@
-// The hooks behind Drive's Trash page and the sidebar's count: what was deleted from every drive the viewer
-// owns or co-owns, the names of those whose trash failed to load, and restoring, permanently deleting or
-// emptying it. A trashed item names its own owner and mount, so each write reaches the drive it came from
-// and refreshes that drive's trash list. A restore or permanent delete of several items goes through
-// sendByDrive, one call per drive, so a dialog can retry only the ones that failed.
+// The hooks behind Drive's Trash page and the sidebar's count: what was deleted from every drive the viewer owns or
+// co-owns, and restoring, permanently deleting or emptying it. Each write reaches the item's own drive. A restore or
+// permanent delete takes the items out of the trash before it is sent, and once answered joins the burst of its echo.
 
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
@@ -10,9 +8,11 @@ import { driveApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { AppError, onMutationError } from '../../api-error';
+import { useAuth } from '../../auth';
 import { useMyTeams } from '../../home';
-import { driveKeys, invalidateTrash } from './keys';
+import { driveKeys, forgetPath, invalidateDriveChanged, invalidateTrash, ownerKeys, patchDrivePaths } from './keys';
 import { useMounts } from './reads';
 import { sendByDrive } from './writes';
 
@@ -62,17 +62,22 @@ export function useTrash(viewerId: string): {
 
 export function useRestorePaths(): UseMutationResult<DrivePath[], unknown, readonly DrivePath[]> {
     const queryClient = useQueryClient();
+    const { user } = useAuth();
+    const viewerId = user?.id ?? '';
     return useMutation({
+        mutationKey: driveKeys.owner(viewerId),
         mutationFn: (paths) =>
-            sendByDrive(
-                'restored',
-                paths,
-                async (ids, { ownerId, mountId }) => {
-                    const response = await driveApi({ ownerId })({ mountId }).trash.restore.post({ ids });
-                    if (response.error) throw new AppError(response);
-                    return response.data;
-                },
-                (restored) => invalidateTrash(queryClient, restored),
+            sendByDrive('restored', paths, async (ids, { ownerId, mountId }) => {
+                const response = await driveApi({ ownerId })({ mountId }).trash.restore.post({ ids });
+                if (response.error) throw new AppError(response);
+                return response.data;
+            }),
+        onMutate: (paths) => patchDrivePaths(queryClient, ownerKeys(paths, driveKeys.trash), paths, 'remove'),
+        onSettled: (_data, _error, paths) =>
+            invalidateDriveChanged(
+                queryClient,
+                viewerId,
+                paths.map((path) => ({ type: SSEventType.DRIVE_PATH_RESTORED, path })),
             ),
         onError: onMutationError,
     });
@@ -80,7 +85,10 @@ export function useRestorePaths(): UseMutationResult<DrivePath[], unknown, reado
 
 export function usePermanentlyDelete(): UseMutationResult<DrivePath[], unknown, readonly DrivePath[]> {
     const queryClient = useQueryClient();
+    const { user } = useAuth();
+    const viewerId = user?.id ?? '';
     return useMutation({
+        mutationKey: driveKeys.owner(viewerId),
         mutationFn: (paths) =>
             sendByDrive(
                 'permanently deleted',
@@ -90,7 +98,16 @@ export function usePermanentlyDelete(): UseMutationResult<DrivePath[], unknown, 
                     if (response.error) throw new AppError(response);
                     return response.data;
                 },
-                (deleted) => invalidateTrash(queryClient, deleted),
+                (deleted) => {
+                    for (const path of deleted) forgetPath(queryClient, path.ownerId, path.mountId, path.id);
+                },
+            ),
+        onMutate: (paths) => patchDrivePaths(queryClient, ownerKeys(paths, driveKeys.trash), paths, 'remove'),
+        onSettled: (_data, _error, paths) =>
+            invalidateDriveChanged(
+                queryClient,
+                viewerId,
+                paths.map((path) => ({ type: SSEventType.DRIVE_FILE_DELETED, path })),
             ),
         onError: onMutationError,
     });

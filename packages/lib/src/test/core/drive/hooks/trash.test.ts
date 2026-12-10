@@ -256,10 +256,11 @@ test.each([
     ['restore', ({ restore }: Writes) => restore(ONE_DRIVE)],
     ['permanent delete', ({ destroy }: Writes) => destroy(ONE_DRIVE)],
 ] as const)('a %s of several items of one drive refetches its trash once', async (_, run) => {
-    const { write, flush, unmount } = await openTrash();
+    const { write, act, unmount } = await openTrash();
     server.requests = [];
     await write(run);
-    await flush();
+    // The refetch waits for the burst the write joins.
+    await act(() => Bun.sleep(400));
     expect(server.requests.filter((request) => request === `GET /drive/${OWNER}/default/trash`)).toHaveLength(1);
     await unmount();
 });

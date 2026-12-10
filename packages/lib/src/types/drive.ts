@@ -27,6 +27,10 @@ export const DRIVE_MIME_SHEETS = 'application/eigensheets' as const;
 export const DRIVE_MIME_CHAT = 'application/eigenchat' as const;
 export const DRIVE_MIME_VECTOR = 'application/eigenvector' as const;
 
+// What a Drive URL names the root of its owner and mount by, until the page has looked up the root's id. No API
+// route takes it.
+export const DRIVE_ROOT_ALIAS = 'root';
+
 type DriveTypeDoc = typeof DRIVE_TYPE_DOC;
 type DriveTypeStickies = typeof DRIVE_TYPE_STICKIES;
 type DriveTypeSlides = typeof DRIVE_TYPE_SLIDES;

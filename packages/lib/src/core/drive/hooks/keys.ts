@@ -1,16 +1,19 @@
-// The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and the
-// invalidators that write hooks and the drive SSE handler call after a change. A write hook names its change, such
-// as a rename, and gets exactly the queries that change stales, each once for a whole batch. The SSE handler hears
-// bursts, so it refreshes a path's own detail per event and the listings its events name once per burst.
+// The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and what the write
+// hooks and the drive SSE handler do to the cache. A write such as a rename patches every cached copy before it is
+// sent. Once answered, it and the stream's events share one burst per viewer (invalidateDriveChanged), which refetches
+// the listings they name once. An upload or a copy, for example, refreshes its folder at once (invalidateItemCreated).
 
-import type { Query, QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER, mimeTypeOfSlug } from '@workspace/lib/types/drive';
 import type { SSEventDrive, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
-import { invalidateCollabDocument, invalidateCollabMount } from '../../collab/hooks/keys';
+import { cancelAndPatch } from '../../bulk';
+import { invalidateCollabMount } from '../../collab/hooks/keys';
+import { oncePerBurst } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
+import { invalidateSearchOwner } from '../../search';
 
 export const driveKeys = {
     all: ['drive'] as const,
@@ -62,6 +65,89 @@ export const driveKeys = {
 // Where an item is listed: its folder, and the lists of its type when it has one.
 type Listed = { ownerId: string; mountId: string; parentId?: string | null; mimeType?: string | null };
 
+// What one stream event or one write of this tab changed, named as the server's event names it.
+type DriveChange = Pick<SSEventDrive, 'type' | 'path'>;
+
+// The events that change a trash. The sidebar keeps every drive's trash list open, so only these refetch it.
+const TRASH_EVENTS = new Set<SSEventTypeName>([
+    SSEventType.DRIVE_PATH_TRASHED,
+    SSEventType.DRIVE_PATH_RESTORED,
+    SSEventType.DRIVE_FILE_DELETED,
+    SSEventType.DRIVE_FOLDER_DELETED,
+]);
+
+// The stream and the write hooks share one burst per viewer, so a write and its own echo refetch each listing they
+// name once, which also puts back what a failed write had patched. No changes refetch only the viewer's lists.
+export function invalidateDriveChanged(
+    queryClient: QueryClient,
+    viewerId: string,
+    changes: readonly DriveChange[],
+): void {
+    if (changes.length === 0) driveChangedSoon(queryClient, viewerId);
+    for (const change of changes) driveChangedSoon(queryClient, viewerId, change);
+}
+
+const driveChangedSoon = oncePerBurst<DriveChange>(
+    (queryClient, viewerId, changes) => {
+        for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
+            invalidateListingsNamed(queryClient, ownerId, owned);
+            invalidateSearchOwner(queryClient, ownerId);
+            invalidateFileHistory(queryClient, ownerId);
+        }
+        invalidateTrash(
+            queryClient,
+            changes.filter((change) => TRASH_EVENTS.has(change.type)).map(({ path }) => path),
+        );
+        invalidateViewerLists(queryClient, viewerId);
+    },
+    { heldBy: driveKeys.owner },
+);
+
+// The lists that show a path by its row outside the trash: its folder, the lists of its type, and the viewer's lists
+// of several owners' items.
+export function listsShowing(viewerId: string, paths: readonly DrivePath[]): QueryKey[] {
+    return [
+        ...ownerKeys(paths, driveKeys.folders),
+        ...ownerKeys(paths, driveKeys.mimeTypes),
+        driveKeys.mimeAllTypes(),
+        driveKeys.shared(viewerId, 'by-me'),
+        driveKeys.shared(viewerId, 'with-me'),
+        driveKeys.recent(viewerId),
+        driveKeys.watchesAll(),
+    ];
+}
+
+// One key per owner of the paths, such as driveKeys.trash.
+export function ownerKeys(paths: readonly DrivePath[], key: (ownerId: string) => QueryKey): QueryKey[] {
+    return [...new Set(paths.map((path) => path.ownerId))].map((ownerId) => key(ownerId));
+}
+
+// 'remove' takes the paths out of the lists, and fields set them on each row. The paths' own detail gets the fields
+// too, or for a remove those of `detail`, such as a move's new parent.
+export async function patchDrivePaths(
+    queryClient: QueryClient,
+    lists: readonly QueryKey[],
+    paths: readonly DrivePath[],
+    patch: 'remove' | Partial<DrivePath>,
+    detail: Partial<DrivePath> | undefined = patch === 'remove' ? undefined : patch,
+): Promise<void> {
+    const named = new Set(paths.map((path) => path.id));
+    const patchRows = (rows: DrivePath[]) => {
+        if (!rows.some((row) => named.has(row.id))) return undefined;
+        if (patch === 'remove') return rows.filter((row) => !named.has(row.id));
+        return rows.map((row) => (named.has(row.id) ? { ...row, ...patch } : row));
+    };
+    const details = detail ? paths.map((path) => driveKeys.path(path.ownerId, path.mountId, path.id)) : [];
+    await Promise.all([
+        ...lists.map((queryKey) => cancelAndPatch(queryClient, { queryKey }, patchRows)),
+        ...details.map((queryKey) =>
+            cancelAndPatch<DrivePath | null>(queryClient, { queryKey, exact: true }, (path) =>
+                path ? { ...path, ...detail } : undefined,
+            ),
+        ),
+    ]);
+}
+
 // The viewer's own lists of items from several owners, which show each item by name wherever it lives and only
 // while the viewer may read it.
 export function invalidateViewerLists(queryClient: QueryClient, viewerId: string): void {
@@ -82,12 +168,6 @@ export function forgetPath(queryClient: QueryClient, ownerId: string, mountId: s
     queryClient.removeQueries({ queryKey: driveKeys.breadcrumb(ownerId, mountId, pathId) });
 }
 
-// A breadcrumb holds the name and the ACL of every folder above its path, so a rename, a move or a new ACL of
-// one folder stales the breadcrumbs of everything below it.
-export function invalidateBreadcrumbs(queryClient: QueryClient, ownerId: string): void {
-    queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumbs(ownerId) });
-}
-
 export function invalidateItemCreated(
     queryClient: QueryClient,
     ownerId: string,
@@ -97,36 +177,6 @@ export function invalidateItemCreated(
 ): void {
     invalidateListingsOf(queryClient, [{ ownerId, mountId, parentId, mimeType }]);
     invalidateHomeSize(queryClient, ownerId);
-}
-
-export function invalidateItemsDeleted(queryClient: QueryClient, paths: readonly DrivePath[], viewerId: string): void {
-    for (const path of paths) {
-        forgetPath(queryClient, path.ownerId, path.mountId, path.id);
-        invalidateHomeSize(queryClient, path.ownerId);
-    }
-    invalidateListingsOf(queryClient, paths);
-    invalidateViewerLists(queryClient, viewerId);
-}
-
-export function invalidatePathRenamed(queryClient: QueryClient, path: DrivePath, viewerId: string): void {
-    invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
-    invalidateCollabDocument(queryClient, path.ownerId, path.mountId, path.id);
-    invalidateBreadcrumbs(queryClient, path.ownerId);
-    invalidateListingsOf(queryClient, [path]);
-    invalidateViewerLists(queryClient, viewerId);
-}
-
-// Takes the paths as they were before the move, so each parentId is the folder it left.
-export function invalidatePathsMoved(
-    queryClient: QueryClient,
-    paths: readonly DrivePath[],
-    targetParentId: string,
-    viewerId: string,
-): void {
-    for (const path of paths) invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
-    for (const ownerId of new Set(paths.map((path) => path.ownerId))) invalidateBreadcrumbs(queryClient, ownerId);
-    invalidateListingsOf(queryClient, [...paths, ...paths.map((path) => ({ ...path, parentId: targetParentId }))]);
-    invalidateViewerLists(queryClient, viewerId);
 }
 
 export function invalidateAclUpdated(queryClient: QueryClient, path: SSEventDrive['path']): void {
@@ -145,6 +195,10 @@ export function invalidateTrash(queryClient: QueryClient, drives: readonly Liste
     for (const { ownerId, mountId } of uniqBy(drives, (drive) => `${drive.ownerId}/${drive.mountId}`)) {
         queryClient.invalidateQueries({ queryKey: driveKeys.trashList(ownerId, mountId) });
     }
+}
+
+export function invalidateFileHistory(queryClient: QueryClient, ownerId: string): void {
+    queryClient.invalidateQueries({ queryKey: driveKeys.history(ownerId) });
 }
 
 // An ancestor's ACL change alters the members of every path below it, so the owner's whole family goes.
@@ -166,36 +220,32 @@ const FOLDER_CONTENT_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_FOLDER_DELETED,
 ]);
 
-// The listings one owner's burst of stream events names, each once. A folder row shows the size of all below it,
-// and an event names only its own folder, so a change of size refetches every folder listing of its drive.
-export function invalidateListingsNamed(
-    queryClient: QueryClient,
-    ownerId: string,
-    events: readonly SSEventDrive[],
-): void {
+// The listings one owner's changes name, each once. A folder row shows the size of all below it,
+// and a change names only its own folder, so a change of size refetches every folder listing of its drive.
+function invalidateListingsNamed(queryClient: QueryClient, ownerId: string, changes: readonly DriveChange[]): void {
     const resized = new Set(
-        events.filter((event) => !SIZE_KEEPING_EVENTS.has(event.type)).map((event) => event.path.mountId),
+        changes.filter((change) => !SIZE_KEEPING_EVENTS.has(change.type)).map((change) => change.path.mountId),
     );
     for (const mountId of resized) {
         queryClient.invalidateQueries({ queryKey: driveKeys.mountFolders(ownerId, mountId) });
     }
     invalidateFolders(
         queryClient,
-        events.map(({ path }) => path).filter((path) => !resized.has(path.mountId)),
+        changes.map(({ path }) => path).filter((path) => !resized.has(path.mountId)),
     );
     if (resized.size > 0) invalidateHomeSize(queryClient, ownerId);
 
-    const isFolder = (event: SSEventDrive) => event.path.mimeType === DRIVE_MIME_FOLDER;
-    const folderContent = events.some((event) => isFolder(event) && FOLDER_CONTENT_EVENTS.has(event.type));
+    const isFolder = (change: DriveChange) => change.path.mimeType === DRIVE_MIME_FOLDER;
+    const folderContent = changes.some((change) => isFolder(change) && FOLDER_CONTENT_EVENTS.has(change.type));
     invalidateMimeLists(
         queryClient,
         ownerId,
-        folderContent ? undefined : new Set(events.flatMap((event) => event.path.mimeType ?? [])),
+        folderContent ? undefined : new Set(changes.flatMap((change) => change.path.mimeType ?? [])),
     );
 
     // A breadcrumb holds every folder above its path and the path itself.
-    const placed = events.filter(
-        (event) => event.type === SSEventType.DRIVE_PATH_RENAMED || event.type === SSEventType.DRIVE_PATH_MOVED,
+    const placed = changes.filter(
+        (change) => change.type === SSEventType.DRIVE_PATH_RENAMED || change.type === SSEventType.DRIVE_PATH_MOVED,
     );
     if (placed.some(isFolder)) {
         invalidateBreadcrumbs(queryClient, ownerId);
@@ -204,6 +254,12 @@ export function invalidateListingsNamed(
             queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumb(ownerId, path.mountId, path.id) });
         }
     }
+}
+
+// A breadcrumb holds the name and the ACL of every folder above its path, so a rename, a move or a new ACL of
+// one folder stales the breadcrumbs of everything below it.
+function invalidateBreadcrumbs(queryClient: QueryClient, ownerId: string): void {
+    queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumbs(ownerId) });
 }
 
 // The lists of a type, in the owner's drives and across owners, that show any of mimeTypes, or all of them without

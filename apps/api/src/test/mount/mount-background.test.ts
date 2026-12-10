@@ -132,13 +132,14 @@ describe('the background jobs of a mount', () => {
         const mount = await Mount.open('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
         const { promise: started, resolve: start } = Promise.withResolvers<void>();
         const { promise: held, resolve: release } = Promise.withResolvers<void>();
-        const deletePath = mount.deletePath.bind(mount);
+        const deleteRows = mount.deleteRows.bind(mount);
         const deleted: string[] = [];
-        spyOn(mount, 'deletePath').mockImplementation(async (pathId) => {
+        spyOn(mount, 'deleteRows').mockImplementation(async (pathId) => {
             start();
             await held;
-            await deletePath(pathId);
+            const files = await deleteRows(pathId);
             deleted.push(pathId);
+            return files;
         });
         try {
             await mount.init();
