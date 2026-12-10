@@ -1,11 +1,13 @@
 // The admin routes for the backups of single homes: list the backup files and the safety copies that restores leave,
 // start a backup or a restore as a background job, and follow its progress. Every route is for admins only, and
 // every route on the owner's home is for the owner alone, as is any upload: an uploaded archive is trusted as data/ is.
-// The jobs are kept in memory, and the backups folder on disk is the lasting record.
+// So are a team's backup and download, since its archive holds its mounts' S3 secrets. The jobs are kept in memory,
+// and the backups folder on disk is the lasting record.
 
 import * as fs from 'node:fs';
 import { BACKUP_UPLOAD_MAX_BYTES, BACKUP_UPLOAD_MAX_LABEL } from '@workspace/lib/constants/backup';
 import type { BackupArtifact, BackupJob, BackupProgress, BackupSafetyCopy } from '@workspace/lib/types/backup';
+import { parseOwnerId } from '@workspace/lib/types/owner';
 import { BACKUP_OWNER_ID, parseBackupArtifactName } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
@@ -56,6 +58,13 @@ async function requireOwnerForOwnersHome(userId: string, ownerId: string): Promi
     }
 }
 
+// An archive holds its home's mount secrets, which no route hands an admin. A team's settings keep its mounts' S3 keys,
+// so making or downloading its archive is the owner's, as everything of the owner's home is.
+async function requireOwnerForArchive(userId: string, ownerId: string): Promise<void> {
+    if (parseOwnerId(ownerId).type === 'team') await requireOwner(userId);
+    else await requireOwnerForOwnersHome(userId, ownerId);
+}
+
 // A server backup's job is the owner's alone, as its routes are, because it names the archive and the
 // homes that failed. So is a job on the owner's home.
 async function jobsVisibleTo(userId: string): Promise<(job: BackupJob) => boolean> {
@@ -93,7 +102,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
         async ({ params, user }): Promise<{ jobId: string }> => {
             await requireAdmin(user.id);
             await requireExistingHome(params.ownerId);
-            await requireOwnerForOwnersHome(user.id, params.ownerId);
+            await requireOwnerForArchive(user.id, params.ownerId);
             const job = startBackupJob('backup', params.ownerId, user.id, (started, onProgress) =>
                 runHomeBackup(params.ownerId, started, onProgress),
             );
@@ -167,7 +176,7 @@ export const backupRouter = new Elysia({ name: 'backup' })
         async ({ params, user }): Promise<Response> => {
             await requireAdmin(user.id);
             const { artifactPath, ownerId } = resolveArtifact(params.name);
-            await requireOwnerForOwnersHome(user.id, ownerId);
+            await requireOwnerForArchive(user.id, ownerId);
             const file = Bun.file(artifactPath);
             if (!(await file.exists())) throw new ApiError(404, 'Artifact not found');
             return new Response(file.stream(), {

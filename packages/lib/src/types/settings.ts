@@ -5,7 +5,7 @@
 
 import type { CalendarItem, CalendarViewMode } from './calendar';
 import type { DriveViewPreferences } from './drive-view';
-import type { MountStorageType, S3Config } from './mount';
+import type { MountStorageType, S3Config, S3ConfigView } from './mount';
 import type { Reference } from './owner';
 
 export type MountSettings = {
@@ -15,6 +15,8 @@ export type MountSettings = {
     name?: string;
     s3Config?: S3Config;
 };
+
+export type MountSettingsView = Omit<MountSettings, 's3Config'> & { s3Config?: S3ConfigView };
 
 export type EmailSignature = {
     id: string;
@@ -51,6 +53,9 @@ export type UserSettings = {
     calendarView?: Partial<Record<CalendarViewLayout, CalendarViewMode>>;
 };
 
+// What a user reads of their own settings: the mounts stay on the server, since they may hold a storage secret.
+export type UserSettingsView = Omit<UserSettings, 'mounts'>;
+
 // A phone and a computer each keep their own Calendar view.
 export type CalendarViewLayout = 'desktop' | 'phone';
 
@@ -85,6 +90,9 @@ export type TeamSettings = {
     // Missing = on: an access request to the team notifies its members.
     notifyMembers?: boolean;
 };
+
+// What a member reads of the team's settings, without the mounts and their storage secrets.
+export type TeamSettingsView = Omit<TeamSettings, 'mounts'>;
 
 // What a team raises its members' quotas to. An unset field means the team adds nothing.
 export type TeamQuotaOverrides = {
@@ -198,9 +206,18 @@ export type ServerSettings = {
     };
 };
 
+type ServerBackups = ServerSettings['backups'];
+type DefaultMount = ServerSettings['defaults']['mount'];
+
+// What a browser reads of the server settings, each S3 config as its view.
+export type ServerSettingsView = Omit<ServerSettings, 'defaults' | 'backups'> & {
+    defaults: { mount: Omit<DefaultMount, 's3Config'> & { s3Config?: S3ConfigView } };
+    backups: Omit<ServerBackups, 'upload'> & { upload: Omit<ServerBackups['upload'], 's3'> & { s3: S3ConfigView } };
+};
+
 // What a save answers: the settings, a notice the owner must read once about what they just saved, and
 // what the backup bucket's check warned of.
-export type ServerSettingsSaved = ServerSettings & { notice?: string; warning?: string };
+export type ServerSettingsSaved = ServerSettingsView & { notice?: string; warning?: string };
 
 export type HomeSizeResponse = {
     // The Home's one data budget: mail, contacts and calendar bytes against the ceiling they share.

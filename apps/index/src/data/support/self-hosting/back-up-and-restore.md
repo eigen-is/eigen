@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, backup, restore, s3, cron]
 related: [self-hosting/move-to-another-server, self-hosting/update, admin/server-settings, admin/back-up-home, admin/backup-contents]
 order: 90
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 Eigen backs up the whole server while it runs: every account's mail, files, contacts, and calendars, the settings, the server databases, `.env.production`, the key that signs your mail, and the mail server's certificate. Nobody is signed out and nothing stops. Only one thing can wait: while the backup copies one very large file on a drive, a rename or move on that drive, and the saves and uploads on that drive after it. This page shows how to back up every night, how to keep a copy off the server, and what a backup leaves out. To put one back, go to [Put a backup back](#put-a-backup-back).
@@ -41,7 +41,7 @@ Eigen refuses a bucket that holds Eigen's own files, and an access key that open
 
 Each backup that verified goes to `<prefix>/<your web address>/` in the bucket, as soon as it is made. The bucket keeps the nightly backups by its own count, and always keeps the newest one that holds every user and team. Backups you make by hand stay in the bucket until you delete them there. The backup an update makes stays on the server.
 
-Eigen never shows the secret key again. Leave the field empty to keep the saved one. When you change the endpoint, the bucket, or the access key, enter the secret again.
+Eigen never shows the secret key again. Leave the field empty to keep the saved one. When you change the endpoint, the bucket, the prefix, or the access key, enter the secret again.
 
 <div class="eigen-callout">
 

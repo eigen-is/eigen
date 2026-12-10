@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { spaceApi } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { EmailSignature, UserSettings } from '@workspace/lib/types/settings';
+import type { EmailSignature, UserSettingsView } from '@workspace/lib/types/settings';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { invalidateSpaceSettings, spaceKeys } from './keys';
@@ -34,7 +34,7 @@ export function useUpdateSpaceSettings() {
     const ownerId = user?.id ?? '';
 
     return useMutation({
-        mutationFn: async (body: UserSettings) => {
+        mutationFn: async (body: UserSettingsView) => {
             const res = await spaceApi({ ownerId }).settings.put(body);
             if (res.error) throw new AppError(res);
             return res.data;

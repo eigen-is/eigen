@@ -12,7 +12,7 @@ import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer, waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { getTestContext } from '../setup';
+import { getTestContext, listenOnPort, stopListening } from '../setup';
 
 // Collab opens whose data.db comes over Bun's real S3 client from a fake S3; needs a listening server (app.handle() never upgrades).
 
@@ -74,13 +74,11 @@ beforeAll(async () => {
     user = home.user;
     rootId = (await mount.getRootFolder()).id;
 
-    const listenPort = ctx.app.listen(0).server?.port;
-    expect(listenPort).toBeDefined();
-    port = listenPort!;
+    port = listenOnPort();
 });
 
 afterAll(async () => {
-    ctx.app.stop();
+    await stopListening();
     await removeFakeS3Mount(s3, openedDocIds);
     rmSync(TEST_DIR, { recursive: true, force: true });
 });

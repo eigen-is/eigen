@@ -38,6 +38,22 @@ testServer.requestIP = () => ({ address: '127.0.0.1', family: 'IPv4', port: 0 })
 app.server = testServer;
 afterAll(() => testServer.stop(true));
 
+// A file that needs a real socket, such as for a WebSocket, listens with listenOnPort() and calls stopListening() in
+// its afterAll. Elysia's stop() leaves app.server null, and a later file in the same process would get 403 from every
+// localhost-only route, so stopListening() puts the loopback server back.
+export function listenOnPort(): number {
+    const server = app.listen(0).server;
+    if (!server?.port) throw new Error('the app did not start listening');
+    // app.handle() still sends requests while the app listens, and they have no peer on this listener either.
+    server.requestIP = testServer.requestIP;
+    return server.port;
+}
+
+export async function stopListening(): Promise<void> {
+    await app.stop();
+    app.server = testServer;
+}
+
 // Runs the setup wizard exactly once per worker process. No top-level await: under `bun test --parallel`
 // (which implies `--isolate`), a suspended setup module is observed mid-evaluation by the importing test
 // file, so its exports must be defined synchronously and the server booted lazily behind this gate.

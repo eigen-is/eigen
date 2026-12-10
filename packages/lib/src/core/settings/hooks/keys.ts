@@ -1,6 +1,5 @@
-// The query keys of the server-wide settings the owner edits in the Admin app, such as the server settings, the
-// default S3 storage and the sign-in providers, with the invalidations their hooks share. Server-wide data has no
-// ownerId in its key.
+// The query keys of the server-wide settings the owner edits in the Admin app, such as the server settings and the
+// sign-in providers, with the invalidations their hooks share. Server-wide data has no ownerId in its key.
 
 import type { QueryClient } from '@tanstack/react-query';
 import { invalidatePublicConfig } from '../../public/hooks/keys';
@@ -11,10 +10,6 @@ export const settingsKeys = {
     status: () => [...settingsKeys.all, 'status'] as const,
 };
 
-export const s3ConfigKeys = {
-    all: [...settingsKeys.all, 's3config'] as const,
-};
-
 // A provider and its DNS step change together, so one prefix holds both.
 export const ssoKeys = {
     all: [...settingsKeys.all, 'sso'] as const,
@@ -22,14 +17,13 @@ export const ssoKeys = {
     dnsStep: (providerId: string) => [...ssoKeys.all, 'dns-step', providerId] as const,
 };
 
-// The public config carries some of the settings, such as whether the waitlist is on.
-export function invalidateServerSettings(queryClient: QueryClient): void {
-    queryClient.invalidateQueries({ queryKey: settingsKeys.server() });
-    invalidatePublicConfig(queryClient);
-}
-
-export function invalidateServerS3Config(queryClient: QueryClient): void {
-    queryClient.invalidateQueries({ queryKey: s3ConfigKeys.all });
+// The public config carries some of the settings, such as whether the waitlist is on. The promise settles once both
+// have been read again.
+export async function invalidateServerSettings(queryClient: QueryClient): Promise<void> {
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: settingsKeys.server() }),
+        invalidatePublicConfig(queryClient),
+    ]);
 }
 
 // The promise settles once the shown list has been read again.

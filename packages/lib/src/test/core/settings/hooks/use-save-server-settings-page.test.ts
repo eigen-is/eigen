@@ -1,14 +1,12 @@
-// The Server settings page has one Save for its three drafts: the organization's name, the default S3 storage and the
-// server settings. It writes only the parts it is given, in that order, refreshes what each write changed and says
-// "Settings saved" once. A refused write stops the ones after it and toasts only its error.
+// The Server settings page has one Save for its two drafts: the organization's name and the server settings, the
+// default S3 storage among them. It writes only the parts it is given, in that order, refreshes what each write changed
+// and says "Settings saved" once. A refused write stops the ones after it and toasts only its error.
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
-import type { S3Config } from '@workspace/lib/types/mount';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
 
 installTransferHarness();
 
-const S3: S3Config = { endpoint: 'https://s3.test', bucket: 'b', prefix: '', accessKeyId: 'k', secretAccessKey: 's' };
 const ok = (data: unknown) => ({ data, error: null, status: 200 });
 const refused = { data: null, error: { status: 422, value: 'The bucket refused the keys' }, status: 422 };
 
@@ -24,7 +22,6 @@ mock.module('../../../../core/api', () => ({
     ...realApiModule,
     settingsApi: {
         organization: { put: async ({ name }: { name: string }) => reply(`name ${name}`, { name }) },
-        s3config: { put: async () => reply('s3', { ok: true }) },
         server: { put: async () => reply('settings', { notice: 'Keep these keys elsewhere' }) },
     },
 }));
@@ -37,7 +34,7 @@ const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { homeKeys } = await import('../../../../core/home/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
 const { publicKeys } = await import('../../../../core/public/hooks/keys');
-const { s3ConfigKeys, settingsKeys } = await import('../../../../core/settings/hooks/keys');
+const { settingsKeys } = await import('../../../../core/settings/hooks/keys');
 const { useSaveServerSettingsPage } = await import('../../../../core/settings/hooks/use-save-server-settings-page');
 
 beforeEach(() => {
@@ -51,18 +48,14 @@ test('every changed part is written in order, refreshed, and the page says it sa
     const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
     let saved: unknown;
     await act(async () => {
-        saved = await latest.mutateAsync({
-            orgName: 'Acme Labs',
-            s3Config: S3,
-            settings: { mail: { senderName: 'A' } },
-        });
+        saved = await latest.mutateAsync({ orgName: 'Acme Labs', settings: { mail: { senderName: 'A' } } });
     });
     await unmount();
 
-    expect(writes).toEqual(['name Acme Labs', 's3', 'settings']);
+    expect(writes).toEqual(['name Acme Labs', 'settings']);
     expect(toasts).toEqual(['success: Settings saved']);
     expect(saved).toEqual({ notice: 'Keep these keys elsewhere' });
-    for (const key of [publicKeys.config, adminKeys.teams('org-1'), s3ConfigKeys.all, settingsKeys.server()]) {
+    for (const key of [publicKeys.config, adminKeys.teams('org-1'), settingsKeys.server()]) {
         expect(hasKey(invalidated, key)).toBe(true);
     }
 });
@@ -95,18 +88,18 @@ test('a settings write alone refreshes the public config too, which carries whet
 });
 
 test('a refused write stops the rest, toasts only its error, and what landed before it is refreshed', async () => {
-    refuse = 's3';
+    refuse = 'settings';
     const { queryClient, invalidated } = trackingClient();
     const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
     let failure: unknown = null;
     await act(async () => {
         await latest
-            .mutateAsync({ orgName: 'Acme Labs', s3Config: S3, settings: { mail: { senderName: 'A' } } })
+            .mutateAsync({ orgName: 'Acme Labs', settings: { mail: { senderName: 'A' } } })
             .catch((error: unknown) => (failure = error));
     });
     await unmount();
 
-    expect(writes).toEqual(['name Acme Labs', 's3']);
+    expect(writes).toEqual(['name Acme Labs', 'settings']);
     expect(toasts).toEqual(['error: The bucket refused the keys']);
     expect(wasToasted(failure)).toBe(true);
     expect(hasKey(invalidated, publicKeys.config)).toBe(true);
@@ -124,7 +117,7 @@ test('a rename refreshes the teams and users, and the next write waits for the p
     const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
     let save: Promise<unknown> = Promise.resolve();
     await act(async () => {
-        save = latest.mutateAsync({ orgName: 'Acme Labs', s3Config: S3 });
+        save = latest.mutateAsync({ orgName: 'Acme Labs', settings: { mail: { senderName: 'A' } } });
         await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(hasKey(invalidated, publicKeys.config)).toBe(true);
@@ -136,7 +129,7 @@ test('a rename refreshes the teams and users, and the next write waits for the p
     });
     await unmount();
 
-    expect(writes).toEqual(['name Acme Labs', 's3']);
+    expect(writes).toEqual(['name Acme Labs', 'settings']);
     expect(hasKey(invalidated, homeKeys.all)).toBe(true);
     expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });

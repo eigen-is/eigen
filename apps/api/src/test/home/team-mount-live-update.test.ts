@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { MountSettings } from '@workspace/lib/types/settings';
+import type { MountSettingsView } from '@workspace/lib/types/settings';
 import { PATHS } from '../../lib/config/paths';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home/get-home';
@@ -117,8 +117,8 @@ describe('Changing a team mount', () => {
         const { ownerId, home } = await newTeam();
         const mount = await home.addMount({ name: 'Toggled', storageType: 'local' });
         await upload(ownerId, mount.id, 'kept.png');
-        const toggle = async (enabled: boolean): Promise<MountSettings> =>
-            assertJson<MountSettings>(
+        const toggle = async (enabled: boolean): Promise<MountSettingsView> =>
+            assertJson<MountSettingsView>(
                 await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/mount/${mount.id}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },

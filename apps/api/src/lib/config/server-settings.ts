@@ -4,8 +4,8 @@
 // without the S3 secrets. A value the file doesn't hold has its default here.
 
 import type { S3Config } from '@workspace/lib/types/mount';
-import { EMPTY_S3 } from '@workspace/lib/types/mount';
-import type { ServerSettings } from '@workspace/lib/types/settings';
+import { EMPTY_S3, s3ConfigView } from '@workspace/lib/types/mount';
+import type { ServerSettings, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { JsonStore } from '../core/json-store';
 import { LocalFilesystem } from '../core/local-filesystem';
@@ -79,23 +79,22 @@ export function getServerSettings(): ServerSettings {
     return settingsStore.get();
 }
 
-// What a browser reads, named group by group: no S3 secret reaches one, the owner's included, and the backups are
-// the owner's. The team mount form takes the rest of the default S3 config.
-export function serverSettingsView(owner: boolean): ServerSettings {
+// What a browser reads, named group by group: each S3 config as its view, the owner's included, and the backups are
+// the owner's.
+export function serverSettingsView(owner: boolean): ServerSettingsView {
     const { quotas, defaults, onboarding, guests, landing, notifications, mail, backups, sharing } =
         getServerSettings();
     const { storageType, s3Config } = defaults.mount;
+    const { schedule, upload } = owner ? backups : DEFAULT_BACKUPS;
     return {
         quotas,
-        defaults: { mount: { storageType, ...(s3Config && { s3Config: withoutSecret(s3Config) }) } },
+        defaults: { mount: { storageType, ...(s3Config && { s3Config: s3ConfigView(s3Config) }) } },
         onboarding,
         guests,
         landing,
         notifications,
         mail,
-        backups: owner
-            ? { schedule: backups.schedule, upload: { ...backups.upload, s3: withoutSecret(backups.upload.s3) } }
-            : DEFAULT_BACKUPS,
+        backups: { schedule, upload: { enabled: upload.enabled, s3: s3ConfigView(upload.s3), keep: upload.keep } },
         sharing,
     };
 }
@@ -115,10 +114,6 @@ export function getS3Config(): S3Config | undefined {
 // Never on a demo server, where anyone can upload.
 export function arePublicLinksEnabled(): boolean {
     return getServerSettings().sharing.publicLinks && !isDemo();
-}
-
-function withoutSecret(s3: S3Config): S3Config {
-    return { ...s3, secretAccessKey: '' };
 }
 
 await settingsStore.load();
