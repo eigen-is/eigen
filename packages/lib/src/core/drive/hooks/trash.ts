@@ -1,16 +1,12 @@
-// The hooks behind Drive's Trash page and the sidebar's count: what was deleted from every drive the viewer
-// owns or co-owns, the names of those whose trash failed to load, and restoring, permanently deleting or
-// emptying it. A trashed item names its own owner and mount, so each write reaches the drive it came from. A
-// restore or permanent delete takes the items out of the trash before it is sent, and once answered joins the
-// burst of its own stream echo. Several items go through sendByDrive, one call per drive, so a dialog can retry
-// only the ones that failed.
+// The hooks behind Drive's Trash page and the sidebar's count: what was deleted from every drive the viewer owns or
+// co-owns, and restoring, permanently deleting or emptying it. Each write reaches the item's own drive. A restore or
+// permanent delete takes the items out of the trash before it is sent, and once answered joins the burst of its echo.
 
 import type { UseMutationResult } from '@tanstack/react-query';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { driveApi } from '@workspace/lib/api';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { AppError, onMutationError } from '../../api-error';
@@ -111,13 +107,7 @@ export function usePermanentlyDelete(): UseMutationResult<DrivePath[], unknown, 
             invalidateDriveChanged(
                 queryClient,
                 viewerId,
-                paths.map((path) => ({
-                    type:
-                        path.mimeType === DRIVE_MIME_FOLDER
-                            ? SSEventType.DRIVE_FOLDER_DELETED
-                            : SSEventType.DRIVE_FILE_DELETED,
-                    path,
-                })),
+                paths.map((path) => ({ type: SSEventType.DRIVE_FILE_DELETED, path })),
             ),
         onError: onMutationError,
     });

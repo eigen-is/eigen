@@ -454,3 +454,16 @@ test('a rename leaves the refetch of another open folder on its way, so its answ
     other.unsubscribe();
     await view.close();
 });
+
+// What was below a trashed folder left the lists of a type when it was trashed, and the stream's echo names the folder.
+test('a permanent delete of a folder refetches no list of a type by itself', async () => {
+    const view = await open();
+    const images = openListing(view, driveKeys.mountMime(OWNER, MOUNT, 'image'), async () => []);
+    await advance(0);
+    const folder = { ...NEW_FOLDER, trashedAt: new Date(0) };
+    const { written } = await view.start((writes) => writes.destroy([folder]));
+    await view.settle(written);
+    expect(images.reads()).toBe(1);
+    images.unsubscribe();
+    await view.close();
+});
