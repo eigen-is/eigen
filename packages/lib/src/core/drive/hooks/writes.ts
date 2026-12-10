@@ -199,8 +199,7 @@ export function useDeletePaths(): UseMutationResult<DrivePath[], unknown, readon
     });
 }
 
-// A move stays inside one drive, so the target folder is looked up in each item's own. The burst leaves the paths'
-// own detail alone, so a failed move refetches it at once.
+// A move stays inside one drive, so the target folder is looked up in each item's own.
 export function useMovePaths(): UseMutationResult<
     DrivePath[],
     unknown,
@@ -298,7 +297,7 @@ export function useCopyToMediaFolder(ownerId: string, mountId: string) {
     });
 }
 
-// A refused name shows until the listings refetch with the burst and the detail, which it leaves alone, at once.
+// The burst refetches the listings but not the path's own detail, so a refused rename refetches that at once.
 export function useRenamePath(): UseMutationResult<void, unknown, { path: DrivePath; newName: string }> {
     const queryClient = useQueryClient();
     const { user } = useAuth();

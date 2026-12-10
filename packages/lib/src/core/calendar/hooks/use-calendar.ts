@@ -1,8 +1,7 @@
-// The Calendar app's queries and mutations: the owner's calendars and events, the calendars shared with them,
-// RSVPs and free/busy. A mutation refetches what it changed through the calendar keys' invalidators; an update or a
-// delete of an event that is no series shows in the cached ranges first. A failure toasts through onMutationError, except that an
-// event write refused for its stale etag reloads the events and says so. Helpers such as useCalendarOptions list the
-// owner's own calendars and the shared ones they may write to, for a picker.
+// The Calendar app's queries and mutations: the owner's calendars and events, the calendars shared with them, RSVPs
+// and free/busy. A mutation refetches what it changed through the calendar keys' invalidators; an update or a delete
+// of an event that is no series shows in the cached ranges first. An event write refused for its stale etag reloads
+// the events and says so. Helpers such as useCalendarOptions list the calendars the owner may write to, for a picker.
 
 import type { QueryClient } from '@tanstack/react-query';
 import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';

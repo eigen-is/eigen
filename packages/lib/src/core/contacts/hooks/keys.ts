@@ -20,9 +20,8 @@ export const labelKeys = {
     lists: (ownerId: string) => [...labelKeys.owner(ownerId), 'list'] as const,
 };
 
-// The whole of a contact change: the list every surface reads, the user's own card, since any card can claim the
-// self-link, and the home size contacts count against. A card saved from a form refetches through it at once, since
-// the user waits to see that one card.
+// The user's own card goes too, since any card can claim the self-link. A card saved from a form refetches through
+// this at once, since the user waits to see that one card.
 export function invalidateContactList(queryClient: QueryClient, ownerId: string): void {
     queryClient.invalidateQueries({ queryKey: contactKeys.lists(ownerId) });
     queryClient.invalidateQueries({ queryKey: contactKeys.me(ownerId) });

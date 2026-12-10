@@ -76,9 +76,8 @@ const TRASH_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_FOLDER_DELETED,
 ]);
 
-// The stream and the write hooks share one burst per viewer, so a burst of events, or a write and its own echo,
-// refetch each listing they name once. With no changes it refetches only the viewer's lists, as an ACL change does.
-// A write hook calls it once answered, right or wrong, and the refetch puts back what a failed write had patched.
+// The stream and the write hooks share one burst per viewer, so a write and its own echo refetch each listing they
+// name once, which also puts back what a failed write had patched. No changes refetch only the viewer's lists.
 export function invalidateDriveChanged(
     queryClient: QueryClient,
     viewerId: string,

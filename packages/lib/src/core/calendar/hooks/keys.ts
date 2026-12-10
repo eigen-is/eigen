@@ -1,7 +1,6 @@
-// The calendar query keys, each scoped to an owner, and the invalidators that mutations and the SSE
-// handler call after a change. A change to a calendar refetches the owner's calendar list. A change to an
-// event refetches every event range of that owner, and a write to an event that is no series is patched into
-// the cached ranges first.
+// The calendar query keys, each scoped to an owner, and the invalidators that mutations and the SSE handler call after
+// a change. A change to a calendar refetches the owner's calendar list. A change to an event refetches every event
+// range of that owner, and a write to an event that is no series is patched into the cached ranges first.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
@@ -49,9 +48,7 @@ export function invalidateEventList(queryClient: QueryClient, ownerId: string): 
     return queryClient.invalidateQueries({ queryKey: calendarKeys.events(ownerId) });
 }
 
-// The stream's echoes and this tab's patched writes share this debounce, so a write and its echo refetch once, and a
-// whole-file import's burst refetches every few seconds. A write still on its way holds it: a range read before the
-// write lands would undo its patch, and its own settle asks again.
+// The stream's echoes and this tab's patched writes share one burst, so a write and its echo refetch once.
 export const invalidateEventsSoon = oncePerBurst(
     (queryClient, ownerId) => {
         void invalidateEventList(queryClient, ownerId);

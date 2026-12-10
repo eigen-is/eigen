@@ -1,6 +1,5 @@
 // The query keys of the bell's list and badge, the refetch that follows a change, and the patch that writes this tab's
-// change into the bell before it is sent. The notification hooks, the chat's auto-mark-read and the event stream use
-// them.
+// change into the bell before it is sent, for callers such as the bell's hooks and the chat's auto-mark-read.
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -14,8 +13,7 @@ export const notificationKeys = {
     unreadCount: (ownerId: string) => [...notificationKeys.owner(ownerId), 'unread-count'] as const,
 };
 
-// Opening a chat reads each of its rows with its own request, and each read sends an event. A change from the bell
-// still on its way holds the refetch, which would read the server before it lands; its own answer refetches next.
+// Opening a chat reads each of its rows with its own request, and each read sends an event.
 export const invalidateNotificationsSoon = oncePerBurst(
     (queryClient, ownerId) => {
         queryClient.invalidateQueries({ queryKey: notificationKeys.owner(ownerId) });
