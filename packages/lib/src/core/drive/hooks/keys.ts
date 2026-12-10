@@ -1,7 +1,7 @@
 // The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and the
 // invalidators that write hooks and the drive SSE handler call after a change. A write hook names its change, such
 // as a rename, and gets exactly the queries that change stales, each once for a whole batch. The SSE handler hears
-// bursts, so it refreshes a path's own detail per event and the listings its events name once per burst.
+// bursts, so invalidateDriveChanged refreshes the listings its events name once per burst.
 
 import type { Query, QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -10,7 +10,9 @@ import type { SSEventDrive, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
 import { invalidateCollabDocument, invalidateCollabMount } from '../../collab/hooks/keys';
+import { oncePerBurst } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
+import { invalidateSearchOwner } from '../../search';
 
 export const driveKeys = {
     all: ['drive'] as const,
@@ -61,6 +63,41 @@ export const driveKeys = {
 
 // Where an item is listed: its folder, and the lists of its type when it has one.
 type Listed = { ownerId: string; mountId: string; parentId?: string | null; mimeType?: string | null };
+
+// What one stream event or one write of this tab changed, named as the server's event names it.
+export type DriveChange = Pick<SSEventDrive, 'type' | 'path'>;
+
+// The events that change a trash. The sidebar keeps every drive's trash list open, so only these refetch it.
+const TRASH_EVENTS = new Set<SSEventTypeName>([
+    SSEventType.DRIVE_PATH_TRASHED,
+    SSEventType.DRIVE_PATH_RESTORED,
+    SSEventType.DRIVE_FILE_DELETED,
+    SSEventType.DRIVE_FOLDER_DELETED,
+]);
+
+// The stream and the write hooks share one burst per viewer, so a burst of events, or a write and its own echo,
+// refetch each listing they name once. With no changes it refetches only the viewer's lists, as an ACL change does.
+export function invalidateDriveChanged(
+    queryClient: QueryClient,
+    viewerId: string,
+    changes: readonly DriveChange[],
+): void {
+    if (changes.length === 0) driveChangedSoon(queryClient, viewerId);
+    for (const change of changes) driveChangedSoon(queryClient, viewerId, change);
+}
+
+const driveChangedSoon = oncePerBurst<DriveChange>((queryClient, viewerId, changes) => {
+    for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
+        invalidateListingsNamed(queryClient, ownerId, owned);
+        invalidateSearchOwner(queryClient, ownerId);
+        invalidateFileHistory(queryClient, ownerId);
+    }
+    invalidateTrash(
+        queryClient,
+        changes.filter((change) => TRASH_EVENTS.has(change.type)).map(({ path }) => path),
+    );
+    invalidateViewerLists(queryClient, viewerId);
+});
 
 // The viewer's own lists of items from several owners, which show each item by name wherever it lives and only
 // while the viewer may read it.
@@ -147,6 +184,10 @@ export function invalidateTrash(queryClient: QueryClient, drives: readonly Liste
     }
 }
 
+export function invalidateFileHistory(queryClient: QueryClient, ownerId: string): void {
+    queryClient.invalidateQueries({ queryKey: driveKeys.history(ownerId) });
+}
+
 // An ancestor's ACL change alters the members of every path below it, so the owner's whole family goes.
 export function invalidateEffectiveMembers(queryClient: QueryClient, ownerId: string): void {
     queryClient.invalidateQueries({ queryKey: driveKeys.effectiveMembersForOwner(ownerId) });
@@ -166,36 +207,32 @@ const FOLDER_CONTENT_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_FOLDER_DELETED,
 ]);
 
-// The listings one owner's burst of stream events names, each once. A folder row shows the size of all below it,
-// and an event names only its own folder, so a change of size refetches every folder listing of its drive.
-export function invalidateListingsNamed(
-    queryClient: QueryClient,
-    ownerId: string,
-    events: readonly SSEventDrive[],
-): void {
+// The listings one owner's changes name, each once. A folder row shows the size of all below it,
+// and a change names only its own folder, so a change of size refetches every folder listing of its drive.
+function invalidateListingsNamed(queryClient: QueryClient, ownerId: string, changes: readonly DriveChange[]): void {
     const resized = new Set(
-        events.filter((event) => !SIZE_KEEPING_EVENTS.has(event.type)).map((event) => event.path.mountId),
+        changes.filter((change) => !SIZE_KEEPING_EVENTS.has(change.type)).map((change) => change.path.mountId),
     );
     for (const mountId of resized) {
         queryClient.invalidateQueries({ queryKey: driveKeys.mountFolders(ownerId, mountId) });
     }
     invalidateFolders(
         queryClient,
-        events.map(({ path }) => path).filter((path) => !resized.has(path.mountId)),
+        changes.map(({ path }) => path).filter((path) => !resized.has(path.mountId)),
     );
     if (resized.size > 0) invalidateHomeSize(queryClient, ownerId);
 
-    const isFolder = (event: SSEventDrive) => event.path.mimeType === DRIVE_MIME_FOLDER;
-    const folderContent = events.some((event) => isFolder(event) && FOLDER_CONTENT_EVENTS.has(event.type));
+    const isFolder = (change: DriveChange) => change.path.mimeType === DRIVE_MIME_FOLDER;
+    const folderContent = changes.some((change) => isFolder(change) && FOLDER_CONTENT_EVENTS.has(change.type));
     invalidateMimeLists(
         queryClient,
         ownerId,
-        folderContent ? undefined : new Set(events.flatMap((event) => event.path.mimeType ?? [])),
+        folderContent ? undefined : new Set(changes.flatMap((change) => change.path.mimeType ?? [])),
     );
 
     // A breadcrumb holds every folder above its path and the path itself.
-    const placed = events.filter(
-        (event) => event.type === SSEventType.DRIVE_PATH_RENAMED || event.type === SSEventType.DRIVE_PATH_MOVED,
+    const placed = changes.filter(
+        (change) => change.type === SSEventType.DRIVE_PATH_RENAMED || change.type === SSEventType.DRIVE_PATH_MOVED,
     );
     if (placed.some(isFolder)) {
         invalidateBreadcrumbs(queryClient, ownerId);
