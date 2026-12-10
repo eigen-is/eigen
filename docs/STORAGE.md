@@ -305,7 +305,7 @@ A row the load leaves out stays in the table. At this level a failed lookup look
 
 ## Slow operations log in production too
 
-`time()` (`apps/api/src/utils/timing.ts`) logs a `[timing]` line for a wrapped operation past 100 ms, and a `ManagedDatabase` logs `Synced` after each push to storage. Both stay on in production, by the owner's choice: they are how a slow request or a stuck sync shows in the logs. Don't gate them behind an environment check.
+`time()` and `timeSync()` (`apps/api/src/utils/timing.ts`) log the same `[timing]` line for a wrapped operation past 100 ms, `timeSync` for a step that blocks the event loop. A `ManagedDatabase` logs `Synced` after each push to storage. The loop-lag sampler (`apps/api/src/utils/loop-lag.ts`) warns `[loop] lag=<ms> last=<label>` when its 20 ms timer fires more than 50 ms late, at most one line a second, with the worst lag since the last line. The label is the last work that started before it: a request's method and path, a collab document (`collab <pathId>`) or a fold (`fold <label>`). So a blocked loop names its cause, where a slow await does not. All of these stay on in production, by the owner's choice: they are how a slow request, a blocked loop or a stuck sync shows in the logs. Don't gate them behind an environment check.
 
 ## See also
 
