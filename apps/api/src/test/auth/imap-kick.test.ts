@@ -127,13 +127,12 @@ describe('kickImap', () => {
         expect(kicks).toEqual([]);
     });
 
-    test('calls without a key too, and logs the refusal', async () => {
+    test('sends nothing without a key', async () => {
         delete process.env['DOVEADM_API_KEY'];
-        doveadm = async () => new Response('', { status: 401 });
         const person = present(await getUserById((await member('kick-nokey')).id), 'the member');
         await kickImap(person);
-        expect(kicks.length).toBe(1);
-        expect(errors).toHaveBeenCalledTimes(1);
+        expect(kicks).toEqual([]);
+        expect(errors).not.toHaveBeenCalled();
     });
 
     test('a refusal, an error reply or a throw costs one log line, never the caller', async () => {

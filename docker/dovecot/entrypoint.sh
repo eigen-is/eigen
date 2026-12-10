@@ -26,7 +26,7 @@ share_key() {
 share_key || echo "WARNING: group 1000 cannot read the TLS key; the server backup leaves it out."
 
 # dovecot.conf reads doveadm's API key from this file: Dovecot clears its environment, so the setting can't name the
-# variable. Without one, a key nobody holds keeps the API shut, and the API logs each kick it refuses.
+# variable. Without one, a key nobody holds keeps the API shut, the API skips the kick, and this warns at start.
 if [ -z "${DOVEADM_API_KEY:-}" ]; then
     echo "WARNING: DOVEADM_API_KEY is empty, so a sign-out leaves open IMAP sessions up. ./eigen setup or ./eigen update writes it." >&2
 fi

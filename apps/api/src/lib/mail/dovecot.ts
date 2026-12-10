@@ -1,7 +1,8 @@
 // Ends a person's open IMAP sessions through Dovecot's doveadm HTTP API. Dovecot checks a password only at login, so a
 // mail app on IDLE would keep reading after a sign-out, a new password or a deleted app password; the app that
 // reconnects meets the new state. The code that ends access awaits it after the change, and a Dovecot that is down or
-// refuses costs a log line, never the caller's action.
+// refuses costs a log line, never the caller's action. Without a key, such as in a dev clone with no Dovecot, it sends
+// nothing.
 
 import { isRecord } from '@workspace/lib/guards';
 import { parseJson } from '@workspace/lib/validation';
@@ -15,13 +16,14 @@ const KICK_TIMEOUT_MS = 5_000;
 const NO_SESSION_EXIT_CODE = 68;
 
 export async function kickImap(user: User): Promise<void> {
-    if (!isMailEnabled()) return;
+    const key = process.env['DOVEADM_API_KEY'];
+    if (!isMailEnabled() || !key) return;
     try {
         const res = await fetch(DOVEADM, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `X-Dovecot-API ${Buffer.from(process.env['DOVEADM_API_KEY'] ?? '').toString('base64')}`,
+                Authorization: `X-Dovecot-API ${Buffer.from(key).toString('base64')}`,
             },
             // Dovecot names a session by the lower-cased login, and a stored address may keep upper case.
             body: JSON.stringify([['kick', { mask: user.email.toLowerCase() }, 'kick']]),

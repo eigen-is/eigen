@@ -3,18 +3,6 @@ import './test-env';
 import { afterAll } from 'bun:test';
 import { clearSucroseCache } from 'elysia/sucrose';
 
-// No test file has a Dovecot: a password reset or change elsewhere in the suite would look up the host dovecot and log
-// a failed kick. A file's own spy on fetch sits on top of this one and restores to it.
-const realFetch = globalThis.fetch;
-globalThis.fetch = Object.assign(
-    async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
-        const url = input instanceof Request ? input.url : String(input);
-        if (url.startsWith('http://dovecot:8080/')) return new Response('[["doveadmResponse",[],"kick"]]');
-        return realFetch(input, init);
-    },
-    { preconnect: realFetch.preconnect },
-);
-
 // Loading the homes costs a file about a second, so only a file that loaded them shuts them.
 const getHomePath = require.resolve('../lib/home/get-home');
 
