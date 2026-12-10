@@ -375,14 +375,24 @@ test("each author shows by reference, and only the viewer's own message offers E
     expect(shown('old-mine')).toEqual({ text: 'me@acme.com', edit: false, remove: false });
 });
 
-// A page of older messages that lands while the list sits at the top fires no scroll event, so the list asks again.
-test('an older page that lands at the top asks for the next one', async () => {
-    const older: ChatMessage = { ...MINE, id: 'm0', content: 'Earlier', createdAt: new Date('2026-11-02T08:00:00Z') };
+// Older messages land above the one the reader is on, and the list keeps that message where it was. Left at the top,
+// it would ask for the next page at once, and the next, until the whole history had loaded. The scroller's height is
+// faked here as 100 px a message; whether a real browser keeps the position needs a look in one.
+test('an older page that lands keeps the reader where they were, and asks for no more on its own', async () => {
+    const older = Array.from(
+        { length: 10 },
+        (_, i): ChatMessage => ({
+            ...MINE,
+            id: `old-${i}`,
+            content: `Earlier ${i}`,
+            createdAt: new Date(Date.UTC(2026, 10, 1, 9, i)),
+        }),
+    );
     const asked = { count: 0 };
     const page = { land: () => {} };
     function Host() {
         const [state, setState] = useState({ messages: [MINE], fetching: false });
-        page.land = () => setState({ messages: [older, MINE], fetching: false });
+        page.land = () => setState({ messages: [...older, MINE], fetching: false });
         return createElement(ChatMessageList, {
             messages: state.messages,
             isLoading: false,
@@ -399,9 +409,18 @@ test('an older page that lands at the top asks for the next one', async () => {
     const { container } = await renderInDocument(
         createElement(PreviewContext.Provider, { value: NO_PREVIEW }, createElement(Host)),
     );
-    const scroller = container.querySelector('.overflow-y-auto');
-    await act(async () => scroller?.dispatchEvent(new Event('scroll')));
+    const scroller = container.querySelector<HTMLElement>('.overflow-y-auto');
+    if (!scroller) throw new Error('no scroller');
+    Object.defineProperty(scroller, 'scrollHeight', {
+        configurable: true,
+        get: () => scroller.querySelectorAll('.group').length * 100,
+    });
+    scroller.scrollTop = 50;
+    await act(async () => scroller.dispatchEvent(new Event('scroll')));
     expect(asked.count).toBe(1);
+
     await act(async () => page.land());
-    expect(asked.count).toBe(2);
+    expect(scroller.scrollTop).toBe(1050);
+    await act(async () => scroller.dispatchEvent(new Event('scroll')));
+    expect(asked.count).toBe(1);
 });
