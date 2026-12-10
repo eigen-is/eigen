@@ -26,7 +26,8 @@ virtual_mailbox_maps = socketmap:inet:eigen-api:8001:mailbox
 # Empty, so only recipients are looked up: the default, $virtual_alias_maps, asks the API about every domain the queue
 # routes, and a down API would hold up mail already queued, outbound included.
 virtual_alias_domains =
-# Duplicates are then dropped by final recipient alone, so a member on Cc or in two teams gets one copy.
+# Duplicates are then dropped by final recipient alone, without case and whatever DSN ORCPT or NOTIFY came with each,
+# so a member on Cc or in two teams gets one copy.
 enable_original_recipient = no
 
 # IPv4 only — simplifies DNS resolution in Docker environments.
