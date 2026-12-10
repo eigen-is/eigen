@@ -46,8 +46,16 @@ import { ApiError } from '../../lib/core';
 import type { Home } from '../../lib/home';
 import * as dataEpochModule from '../../lib/home/data-epoch';
 import { getDataEpoch } from '../../lib/home/data-epoch';
-import { clearHomeRestoring, evictHome, getHome, loadedHome, markHomeRestoring } from '../../lib/home/get-home';
+import {
+    clearHomeRestoring,
+    evictHome,
+    getHome,
+    loadedHome,
+    markHomeRestoring,
+    refuseShutHome,
+} from '../../lib/home/get-home';
 import { createSSEStream } from '../../lib/home/sse-stream';
+import * as dovecotModule from '../../lib/mail/dovecot';
 import { createMountConfig } from '../../lib/mount';
 import { paths } from '../../lib/mount/schema';
 import { getEigenDb } from '../../lib/share/db';
@@ -563,6 +571,20 @@ describe('Backup restoreHome', () => {
         await restoreHome(artifact, target.id, `restore-epoch-${Date.now()}`);
         expect(getDataEpoch(target.id)).not.toBe(before);
         expect(getDataEpoch(ctx.alice.user.id)).toBe(other);
+    });
+
+    test("ends the owner's IMAP sessions while the home refuses new logins", async () => {
+        const kicked: string[] = [];
+        const spy = spyOn(dovecotModule, 'kickImap').mockImplementation(async (user) => {
+            expect(() => refuseShutHome(target.id)).toThrow('Restore in progress');
+            kicked.push(user.email);
+        });
+        try {
+            await restoreHome(artifact, target.id, `restore-kick-${Date.now()}`);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(kicked).toEqual([target.email]);
     });
 
     // Every tab of the owner reloads, whatever app it shows. The restore ends each open stream with the home it held,

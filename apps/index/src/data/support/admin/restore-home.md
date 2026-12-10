@@ -6,7 +6,7 @@ category: Backups
 tags: [admin, backup, restore, server]
 related: [admin/back-up-home, admin/backup-contents]
 order: 91
-updated: 2026-11-11
+updated: 2026-12-10
 ---
 
 You can put a single user's or team's account back to the state held in a backup archive. Eigen checks the archive first, replaces the account from it, and keeps the current state beside it as a safety copy, so nothing is thrown away. Only an admin can do this, and only the owner can restore the owner's account.
@@ -52,12 +52,12 @@ Only one backup job runs per account at a time. If a backup, verify, or another 
 The account is unavailable only at the end, while the unpacked archive takes the account's place, which usually takes a few seconds. During that time:
 
 - Anyone using that account gets a "Restore in progress" message. Requests fail until the restore finishes, then work again.
-- Nobody is signed out. Sessions stay as they are.
+- Nobody is signed out of Eigen. Sessions stay as they are.
 - Every open Eigen tab of the account reloads itself once the restore is done, in every app, so it shows the restored content instead of what it was holding. This usually takes a few seconds, and can take up to a minute. For a team, that goes for the tabs of every member.
 - A tab that was offline during the restore reloads once, the next time it reconnects. That way it can't put old content back.
 - Other people's tabs don't reload, unless they have a document of this account open. That document reloads the same way.
 - If you restore your own account, your page reloads too, and it may reload before the **Backup** section shows **Account restored**.
-- A mail client connected over IMAP keeps seeing the old mailbox until the restore finishes. What it does in that window, like flagging, moving, or saving a message, lands in the safety copy, not in the restored account. For a mail-heavy restore, either pause the mail client for the window or copy any missing messages out of the safety copy afterwards.
+- Mail apps connected to the account are disconnected as the restore starts replacing it. They connect again on their own once it is done and show the restored mailbox.
 - New mail is not lost. It waits on the server and arrives in the restored account once the restore is done.
 
 ## Safety copies and undoing a restore
