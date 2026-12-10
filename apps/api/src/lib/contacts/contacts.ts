@@ -16,7 +16,7 @@ import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
-import type { ManagedDatabase, PutResourceResult, ResourcePreconditions } from '../core';
+import type { ManagedDatabase, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, computeResourceEtag, inChunks, LocalFilesystem, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
@@ -602,11 +602,11 @@ export class Contacts {
         return davStore.getDeletedCardsSince(this, sinceCtag);
     }
 
-    public async getCard(uri: string): Promise<{ bytes: Uint8Array; etag: string } | null> {
+    public async getCard(uri: string): Promise<ResourceBody | null> {
         return davStore.getCard(this, uri);
     }
 
-    public async getCards(ids: readonly string[]): Promise<Map<string, { bytes: Uint8Array; etag: string }>> {
+    public async getCards(ids: readonly string[]): Promise<Map<string, ResourceBody>> {
         return davStore.getCards(this, ids);
     }
 

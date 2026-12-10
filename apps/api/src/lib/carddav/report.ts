@@ -6,6 +6,7 @@ import { VCARD_CONTENT_TYPE } from '@workspace/lib/constants/contact';
 import { CARD_BYTES_PER_CHUNK, CARDS_PER_CHUNK } from '../contacts/card-store';
 import type { Contacts } from '../contacts/contacts';
 import type { CardRow } from '../contacts/dav-store';
+import type { ResourceBody } from '../core';
 import { inChunks, normalizeResourceUri } from '../core';
 import { MULTIGET_HREF_LIMIT, resolveMultigetHrefs } from '../dav/href';
 import { UnsupportedFilterError } from '../dav/report-request';
@@ -96,7 +97,7 @@ async function handleQuery(
 
     // Matching stops at the cap, so the assembly is bounded too, not just the response.
     const cap = Math.min(report.limit ?? QUERY_RESULT_CAP, QUERY_RESULT_CAP);
-    const matched: { row: CardRow; served: { bytes: Uint8Array; etag: string } }[] = [];
+    const matched: { row: CardRow; served: ResourceBody }[] = [];
     const cards = await contacts.listCards();
     const chunks = inChunks(cards, CARDS_PER_CHUNK, { max: CARD_BYTES_PER_CHUNK, of: (card) => card.size });
     for await (const chunk of chunks) {
@@ -148,7 +149,7 @@ async function cardRow(
     partialProps: string[] | null,
     budget: DataBudget,
     vanished: (href: string) => string = notFoundRow,
-    read: () => Promise<{ bytes: Uint8Array; etag: string } | null> = () => contacts.getCard(card.uri),
+    read: () => Promise<ResourceBody | null> = () => contacts.getCard(card.uri),
 ): Promise<string> {
     return resourceDataRow({
         href: cardHref(ownerId, card.uri),

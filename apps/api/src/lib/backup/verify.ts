@@ -10,7 +10,6 @@ import * as path from 'node:path';
 import type { BackupEntry, BackupProgress, BackupVerifyRecord } from '@workspace/lib/types/backup';
 import { isCollabType } from '@workspace/lib/types/drive';
 import * as Y from 'yjs';
-import { timeSync } from '../../utils/timing';
 import { readYjsStateFromFile } from '../collab/yjs-loader';
 import { PATHS, SERVER_DATABASES } from '../config/paths';
 import { ApiError } from '../core/errors';
@@ -27,7 +26,7 @@ import {
     readMountPathRows,
 } from './archive-layout';
 import { describeError } from './errors';
-import { newerSchema } from './materialize-mount';
+import { newerSchema, readQuickCheck } from './materialize-mount';
 import { ARCHIVE_HOME_DIR, ARCHIVE_MANIFEST_FILE, archiveHomePath, archiveMountPath, archiveServerPath } from './paths';
 
 // Stage 3 samples rather than decodes everything: the ten heaviest documents plus ten of the rest.
@@ -94,12 +93,8 @@ export async function verifyFolder(dir: string, onProgress?: BackupProgress): Pr
             try {
                 const db = new Database(abs, { readonly: true });
                 try {
-                    const row = timeSync(`quick_check ${database.path}`, () =>
-                        db.query<{ quick_check: string }, []>('PRAGMA quick_check').get(),
-                    );
-                    if (row?.quick_check !== 'ok') {
-                        fail(`${database.path}: quick_check says ${row?.quick_check ?? 'nothing'}`);
-                    }
+                    const verdict = readQuickCheck(db);
+                    if (verdict !== 'ok') fail(`${database.path}: quick_check says ${verdict}`);
                     const newer = database.config && newerSchema(db, database.config);
                     if (newer) fail(`${database.path}: ${newer}`);
                 } finally {

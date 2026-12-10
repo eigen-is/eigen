@@ -250,7 +250,7 @@ function readToJudge(filePath: string, read: (db: Database) => string): string {
     }
 }
 
-function readQuickCheck(db: Database): string {
+export function readQuickCheck(db: Database): string {
     const row = timeSync(`quick_check ${db.filename}`, () =>
         db.query<{ quick_check: string }, []>('PRAGMA quick_check').get(),
     );

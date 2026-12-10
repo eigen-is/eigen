@@ -55,6 +55,9 @@ export function failsPreconditions(pre: ResourcePreconditions, storedEtag: strin
     );
 }
 
+// A resource as a GET serves it: the bytes a client wrote and the etag of those bytes.
+export type ResourceBody = { bytes: Uint8Array; etag: string };
+
 export function computeResourceEtag(bytes: Uint8Array): string {
     return new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 }

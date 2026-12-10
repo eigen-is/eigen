@@ -5,7 +5,7 @@
 
 import { contactFullName } from '@workspace/lib/types/contact';
 import { eq, gt, inArray } from 'drizzle-orm';
-import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
+import type { DeleteResourceResult, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { writeUserProfile } from '../user/profile';
 import { mergeVCard, parseVCard, transcodeTo30 } from '../vcard';
@@ -65,7 +65,7 @@ export async function getDeletedCardsSince(contacts: Contacts, sinceCtag: number
 }
 
 // Body and validator are one row by construction: the etag was hashed from these very bytes at the write.
-export async function getCard(contacts: Contacts, uri: string): Promise<{ bytes: Uint8Array; etag: string } | null> {
+export async function getCard(contacts: Contacts, uri: string): Promise<ResourceBody | null> {
     const row = contacts.db
         .select({ vcard: schema.contacts.vcard, etag: schema.contacts.etag })
         .from(schema.contacts)
@@ -75,7 +75,7 @@ export async function getCard(contacts: Contacts, uri: string): Promise<{ bytes:
 }
 
 // getCard for many cards in one read, keyed by id. A card deleted since it was listed is missing.
-export function getCards(contacts: Contacts, ids: readonly string[]): Map<string, { bytes: Uint8Array; etag: string }> {
+export function getCards(contacts: Contacts, ids: readonly string[]): Map<string, ResourceBody> {
     const rows = contacts.db
         .select({ id: schema.contacts.id, vcard: schema.contacts.vcard, etag: schema.contacts.etag })
         .from(schema.contacts)

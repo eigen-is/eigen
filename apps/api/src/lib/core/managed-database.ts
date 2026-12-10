@@ -47,6 +47,21 @@ export type SyncCallbacks = {
     onSnapshot?: () => Promise<'taken' | 'skipped'>;
 };
 
+// The settings every connection to a server database takes, this class's and the auth database's.
+export function tuneConnection(db: Database, synchronous: DatabaseConfig<SchemaType>['synchronous']): void {
+    // macOS's system SQLite keeps -wal and -shm after the last close; turn that off so the
+    // last connection removes them, once its exclusive lock proves no other process has the file.
+    db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
+    // Before the journal pragma, which takes a lock even on a WAL file: without a timeout, another process
+    // closing or reading the file fails the open at once.
+    db.run('PRAGMA busy_timeout = 5000;');
+    db.run('PRAGMA journal_mode = WAL;');
+    // Per connection, so it is re-applied on every open, not stored in the file. Always set, because the
+    // default in WAL mode differs between SQLite builds.
+    db.run(`PRAGMA synchronous = ${synchronous};`);
+    db.run('PRAGMA temp_store = MEMORY;');
+}
+
 export class ManagedDatabase<S extends SchemaType> {
     private config: DatabaseConfig<S>;
     private localPath: string;
@@ -143,17 +158,7 @@ export class ManagedDatabase<S extends SchemaType> {
             : new Database(this.localPath, { create: true });
         // A failed open, from corrupt bytes or a throwing migration, must not leak the handle and its mapped journals.
         try {
-            // macOS's system SQLite keeps -wal and -shm after the last close; turn that off so the
-            // last connection removes them, once its exclusive lock proves no other process has the file.
-            this.rawDb.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
-            // Before the journal pragma, which takes a lock even on a WAL file: without a timeout, another process
-            // closing or reading the file fails the open at once.
-            this.rawDb.run('PRAGMA busy_timeout = 5000;');
-            this.rawDb.run('PRAGMA journal_mode = WAL;');
-            // Per connection, so it is re-applied on every open, not stored in the file. Always set, because the
-            // default in WAL mode differs between SQLite builds.
-            this.rawDb.run(`PRAGMA synchronous = ${this.config.synchronous};`);
-            this.rawDb.run('PRAGMA temp_store = MEMORY;');
+            tuneConnection(this.rawDb, this.config.synchronous);
             this.rawDb.run('PRAGMA foreign_keys = ON;');
             // onSync may copy the main file while commits go on, so only the sync's own checkpoint may write it.
             if (this.callbacks.onSync) this.rawDb.run('PRAGMA wal_autocheckpoint = 0;');

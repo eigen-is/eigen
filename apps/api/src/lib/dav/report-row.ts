@@ -1,3 +1,7 @@
+// The rows a CalDAV or CardDAV REPORT answers with, shared by both: a member with or without its body, under a budget
+// for the bodies of one REPORT, and a multiget's rows in the order the client named them.
+
+import type { ResourceBody } from '../core';
 import { memberProps, notFoundRow, propstatNotFound, propstatOk, response } from './xml';
 
 // Past it a row still appears, with its etag and a 404 for the data (RFC 4918 § 9.1): a truncated collection loses resources silently.
@@ -15,7 +19,7 @@ export type ResourceDataRow = {
     // The empty element a 404 propstat names when the body does not fit the remaining budget.
     dataElement: string;
     dataProp: (text: string) => string;
-    read: () => Promise<{ bytes: Uint8Array; etag: string } | null>;
+    read: () => Promise<ResourceBody | null>;
     // The row a member that is gone takes: a multiget's 404 propstat, or RFC 6578's removed row in a sync-collection.
     vanished: (href: string) => string;
     budget: DataBudget;

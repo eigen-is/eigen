@@ -90,46 +90,40 @@ type Materialized = {
 // A corrupt blob is skipped and counted, so a live document still opens; whether a skip is tolerable is the
 // caller's decision.
 export function materializeYjsState(payload: YjsStatePayload, doc: Y.Doc = new Y.Doc(), label?: string): Materialized {
-    return timeSync(`materializeYjsState ${label ?? ''}`, () => applyPayload(payload, doc, label));
+    return timeSync(`materializeYjsState ${label ?? ''}`, () => {
+        let snapshotRawBytes = 0;
+        let bytesApplied = 0;
+        let blobsSkipped = 0;
+
+        if (payload.snapshot) {
+            try {
+                const data = decompressBlob(new Uint8Array(payload.snapshot.data));
+                Y.applyUpdate(doc, data);
+                snapshotRawBytes = data.byteLength;
+            } catch (error) {
+                if (isOutOfMemory(error)) throw error;
+                blobsSkipped++;
+                console.error(`[yjs-loader] Skipping corrupted snapshot${label ? ` for ${label}` : ''}`);
+            }
+        }
+
+        for (const update of payload.updates) {
+            try {
+                const data = decompressBlob(new Uint8Array(update.data));
+                Y.applyUpdate(doc, data);
+                bytesApplied += data.byteLength;
+            } catch (error) {
+                if (isOutOfMemory(error)) throw error;
+                blobsSkipped++;
+                console.error(`[yjs-loader] Skipping corrupted update ${update.id}${label ? ` for ${label}` : ''}`);
+            }
+        }
+
+        return { doc, snapshotRawBytes, updatesApplied: payload.updates.length, bytesApplied, blobsSkipped };
+    });
 }
 
-function applyPayload(payload: YjsStatePayload, doc: Y.Doc, label?: string): Materialized {
-    let snapshotRawBytes = 0;
-    let bytesApplied = 0;
-    let blobsSkipped = 0;
-
-    if (payload.snapshot) {
-        try {
-            const data = decompressBlob(new Uint8Array(payload.snapshot.data));
-            Y.applyUpdate(doc, data);
-            snapshotRawBytes = data.byteLength;
-        } catch (error) {
-            if (isOutOfMemory(error)) throw error;
-            blobsSkipped++;
-            console.error(`[yjs-loader] Skipping corrupted snapshot${label ? ` for ${label}` : ''}`);
-        }
-    }
-
-    for (const update of payload.updates) {
-        try {
-            const data = decompressBlob(new Uint8Array(update.data));
-            Y.applyUpdate(doc, data);
-            bytesApplied += data.byteLength;
-        } catch (error) {
-            if (isOutOfMemory(error)) throw error;
-            blobsSkipped++;
-            console.error(`[yjs-loader] Skipping corrupted update ${update.id}${label ? ` for ${label}` : ''}`);
-        }
-    }
-
-    return { doc, snapshotRawBytes, updatesApplied: payload.updates.length, bytesApplied, blobsSkipped };
-}
-
-export function loadYjsState(
-    managedDb: ManagedDatabase<typeof schema>,
-    doc?: Y.Doc,
-    label?: string,
-): { doc: Y.Doc; snapshotRawBytes: number; updatesApplied: number; bytesApplied: number } {
+export function loadYjsState(managedDb: ManagedDatabase<typeof schema>, doc?: Y.Doc, label?: string): Materialized {
     return materializeYjsState(readYjsStatePayload(managedDb), doc, label);
 }
 
