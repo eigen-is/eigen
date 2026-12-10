@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import { notificationKeys } from '../../../../core/notification/hooks/keys';
+import { invalidateNotificationsSoon, notificationKeys } from '../../../../core/notification/hooks/keys';
 import { chatActivityTag, chatMentionTag, commentAssignedTag } from '../../../../core/notification/tags';
 import type { Notification } from '../../../../types/notification';
 import { referenceOf } from '../../../../types/owner';
@@ -116,6 +116,44 @@ describe('useAutoMarkChatRead', () => {
             for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
         });
         expect(asked).toEqual({ reads: 30, lists: 1 });
+        await unmount();
+    });
+
+    // A bell read before the reads land would show the rows unread again.
+    test('a bell refetch asked while the reads are on their way waits for them', async () => {
+        jest.useFakeTimers();
+        const answer = Promise.withResolvers<void>();
+        let lists = 0;
+        globalThis.fetch = Object.assign(
+            async (input: RequestInfo | URL, init?: RequestInit) => {
+                const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+                if (method === 'GET') {
+                    lists++;
+                    return Response.json([]);
+                }
+                await answer.promise;
+                return Response.json({ success: true });
+            },
+            { preconnect: realFetch.preconnect },
+        );
+        const queryClient = new QueryClient();
+        queryClient.setQueryData(notificationKeys.list(USER), [row('chat-message', chatActivityTag(BOARD))]);
+        const { unmount } = await renderHook(() => useAutoMarkChatRead(USER, BOARD.pathId), queryClient);
+        const settle = async () => {
+            for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+        };
+        const advance = () =>
+            act(async () => {
+                await settle();
+                jest.advanceTimersByTime(1000);
+                await settle();
+            });
+        invalidateNotificationsSoon(queryClient, USER);
+        await advance();
+        expect(lists).toBe(0);
+        answer.resolve();
+        await advance();
+        expect(lists).toBe(1);
         await unmount();
     });
 });
