@@ -32,7 +32,7 @@ import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, FaultStorage, openMountMetadata, waitFor } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { rejectionOf } from '../setup';
+import { present, rejectionOf } from '../setup';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mount-${Date.now()}`);
 const OWNER_ID = 'test-owner-id';
@@ -1426,7 +1426,7 @@ describe('trashPath (local path-based storage)', () => {
     test('a trash after a failed row write whose move-back failed too finishes that trash', async () => {
         const folderId = await mount.createFolder(rootId, 'MoveBackFails');
         const fileId = await seedFile(mount, folderId, 'stuck.txt', 'text/plain', 5, Buffer.from('stuck'));
-        const rename = mount.storage.rename!.bind(mount.storage);
+        const rename = present(mount.storage.rename, 'the storage rename').bind(mount.storage);
         const spy = spyOn(mount.storage, 'rename').mockImplementation(async (from, to) => {
             if (from.startsWith('.trash/')) throw new Error('EIO');
             await rename(from, to);
@@ -2262,7 +2262,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
         for (const target of [folderId, subId]) {
             const err = await mount.updatePath(fileId, { parentId: target }).catch((e: unknown) => e);
             expect(err).toBeInstanceOf(ApiError);
-            expect((err as ApiError).status).toBe(404);
+            expect(err).toMatchObject({ status: 404 });
         }
         await mount.permanentlyDeleteFromTrash(folderId);
         expect((await mount.getPath(fileId))?.parentId).toBe(rootId);
@@ -2289,7 +2289,7 @@ describe('a write under a folder deleted meanwhile (local-key storage)', () => {
             spy.mockRestore();
         }
         expect(err).toBeInstanceOf(ApiError);
-        expect((err as ApiError).status).toBe(404);
+        expect(err).toMatchObject({ status: 404 });
 
         expect((await mount.restorePath(fileId)).parentId).toBe(rootId);
     });
