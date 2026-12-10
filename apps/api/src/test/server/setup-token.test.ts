@@ -291,8 +291,15 @@ describe('the /setup routes before setup', () => {
 
         const failed = await post('complete', { ...admin, storageType: 's3', setupToken: newer });
         expect(failed.status).toBe(400);
-        const badPrefix = await post('complete', { ...admin, storageType: 's3', s3Prefix: 'a\tb', setupToken: newer });
+        const badPrefix = await post('complete', {
+            ...admin,
+            storageType: 's3',
+            s3Config: { ...s3Body, prefix: 'a\tb' },
+            setupToken: newer,
+        });
         expect(badPrefix.status).toBe(422);
+        const blank = { ...admin, storageType: 's3', s3Config: { ...s3Body, secretAccessKey: '' }, setupToken: newer };
+        expect((await post('complete', blank)).status).toBe(400);
         const badName = await post('complete', { ...admin, adminUsername: 'ada lovelace', setupToken: newer });
         expect(badName.status).toBe(400);
         expect(await badName.text()).toContain('Username must be lowercase alphanumeric');
@@ -307,15 +314,7 @@ describe('the /setup routes before setup', () => {
         // Two parallel requests, either may arrive first; exactly one wins.
         // The wizard prefills the sender address with the default, which stays empty, so it follows the domain.
         const sender = { senderName: 'Acme Mail', senderAddress: `noreply@${MAIL_DOMAIN}` };
-        const storage = {
-            storageType: 's3',
-            s3Endpoint: bucketConfig.endpoint,
-            s3Bucket: bucketConfig.bucket,
-            s3Prefix: 'eigen-data',
-            s3Region: bucketConfig.region,
-            s3AccessKeyId: bucketConfig.accessKeyId,
-            s3SecretAccessKey: bucketConfig.secretAccessKey,
-        };
+        const storage = { storageType: 's3', s3Config: { ...bucketConfig, prefix: 'eigen-data' } };
         const body = { ...admin, ...sender, ...storage, domain: 'elsewhere.example', setupToken: newer };
         const [done, twice] = (await Promise.all([post('complete', body), post('complete', body)])).sort(
             (a, b) => a.status - b.status,

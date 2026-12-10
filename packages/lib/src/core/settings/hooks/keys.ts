@@ -17,10 +17,13 @@ export const ssoKeys = {
     dnsStep: (providerId: string) => [...ssoKeys.all, 'dns-step', providerId] as const,
 };
 
-// The public config carries some of the settings, such as whether the waitlist is on.
-export function invalidateServerSettings(queryClient: QueryClient): void {
-    queryClient.invalidateQueries({ queryKey: settingsKeys.server() });
-    invalidatePublicConfig(queryClient);
+// The public config carries some of the settings, such as whether the waitlist is on. The promise settles once both
+// have been read again.
+export async function invalidateServerSettings(queryClient: QueryClient): Promise<void> {
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: settingsKeys.server() }),
+        invalidatePublicConfig(queryClient),
+    ]);
 }
 
 // The promise settles once the shown list has been read again.

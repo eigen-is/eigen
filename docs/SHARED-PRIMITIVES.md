@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2611 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2615 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -749,7 +749,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (510)
+## Types (512)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1035,11 +1035,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SsoProviderInput` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `TeamQuotaOverrides` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `TeamSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `UpdateCalendarInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `UpdateContactInput` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `UpdateEventInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `UpdateSharedCalendarInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `UserSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `UserSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `UserTheme` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `WaitlistEntry` | `@workspace/lib/types` | packages/lib/src/types/waitlist.ts |
 | `WebdavDeadProp` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -1264,7 +1266,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1383)
+## Utilities & constants (1385)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1994,6 +1996,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `shownPerson` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-person.ts |
 | `reviveTimestamp` | `@workspace/lib/revive-timestamp` | packages/lib/src/core/revive-timestamp.ts |
 | `loadPagefind` | `@workspace/lib/search` | packages/lib/src/core/search/pagefind.ts |
+| `checkFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `hardenFailure` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `isRefusedSsoAdd` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `batchLog` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
@@ -2587,6 +2590,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `numberAtStep` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-number-input.tsx |
 | `numToStr` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-select.tsx |
 | `sealed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
+| `NO_AUTOFILL` | `@workspace/ui/components/required-text-field` | packages/ui/src/components/required-text-field.tsx |
 | `FIND_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `FIND_REPLACE_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `buildDocSearchQuery` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |

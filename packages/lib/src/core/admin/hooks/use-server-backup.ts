@@ -13,6 +13,7 @@ import type { S3CheckResult } from '@workspace/lib/types/settings';
 import { AppError, onMutationError } from '../../api-error';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { usePublicConfig } from '../../public/hooks/use-public';
+import { checkFailure } from '../../settings/hooks/use-s3-check';
 import { invalidateServerBackup, serverBackupKeys } from './keys';
 import { useBackupJobs } from './use-backup';
 
@@ -88,7 +89,7 @@ export function useCheckBackupDestination() {
     return useMutation({
         mutationFn: async (input: S3Config): Promise<S3CheckResult> => {
             const response = await serverBackupApi.destination.check.post(input);
-            if (response.error) return { ok: false, message: new AppError(response).message };
+            if (response.error) return checkFailure(response);
             return response.data;
         },
         onError: onMutationError,

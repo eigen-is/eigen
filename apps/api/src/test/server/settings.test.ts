@@ -1055,7 +1055,15 @@ describe('S3 Config Persistence', () => {
         await updateServerSettings({ defaults: { mount: { s3Config: undefined } } });
     });
 
-    test('PUT /settings/s3config stores the config and answers with nothing; the server settings show it without its secret', async () => {
+    // The default storage's config is saved with the rest of the server settings.
+    const putDefault = (s3Config: object, token = ctx.alice.user.sessionToken) =>
+        authedRequest(token, '/settings/server', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ defaults: { mount: { s3Config } } }),
+        });
+
+    test('a save of the server settings stores the default S3 config, and shows it without its secret', async () => {
         const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValueOnce({
             ok: true,
             message: 'Connection successful',
@@ -1072,19 +1080,16 @@ describe('S3 Config Persistence', () => {
         };
 
         try {
-            const putRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(config),
-            });
-            expect(putRes.status).toBe(200);
-            expect(await putRes.text()).toBe('');
-            expect(getServerSettings().defaults.mount.s3Config).toEqual(config);
+            const storageType = getServerSettings().defaults.mount.storageType;
+            const saved = await assertJson<ServerSettingsView>(await putDefault(config));
+            expect(getServerSettings().defaults.mount).toEqual({ storageType, s3Config: config });
+            expect(spy).toHaveBeenCalledTimes(1);
 
             const serverRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/server');
             const server = await assertJson<ServerSettingsView>(serverRes);
             const { secretAccessKey: _, ...shown } = config;
             expect(server.defaults.mount.s3Config).toEqual({ ...shown, secretSaved: true });
+            expect(saved.defaults.mount.s3Config).toEqual({ ...shown, secretSaved: true });
         } finally {
             spy.mockRestore();
         }
@@ -1092,12 +1097,7 @@ describe('S3 Config Persistence', () => {
 
     test('a blank secret keeps the stored one for the same key, endpoint, bucket and prefix, and is refused for another', async () => {
         const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue({ ok: true, message: 'ok' });
-        const put = (body: S3Config) =>
-            authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            });
+        const put = (body: S3Config) => putDefault(body);
         const stored: S3Config = {
             endpoint: 'https://s3.example.com',
             bucket: 'eigen-test',
@@ -1170,7 +1170,7 @@ describe('S3 Config Persistence', () => {
         }
     });
 
-    test('PUT /settings/s3config returns 400 and does not persist when connection check fails', async () => {
+    test('a default S3 config that does not connect is refused with 400 and not stored', async () => {
         const s3Storage = await import('../../lib/storage/s3-storage');
         const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValueOnce({
             ok: false,
@@ -1180,16 +1180,12 @@ describe('S3 Config Persistence', () => {
         const before = getServerSettings().defaults.mount.s3Config;
 
         try {
-            const putRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    endpoint: 'https://bad.example',
-                    bucket: 'bad',
-                    prefix: '',
-                    accessKeyId: 'bad',
-                    secretAccessKey: 'bad',
-                }),
+            const putRes = await putDefault({
+                endpoint: 'https://bad.example',
+                bucket: 'bad',
+                prefix: '',
+                accessKeyId: 'bad',
+                secretAccessKey: 'bad',
             });
             expect(putRes.status).toBe(400);
         } finally {
@@ -1199,21 +1195,17 @@ describe('S3 Config Persistence', () => {
         expect(getServerSettings().defaults.mount.s3Config).toEqual(before);
     });
 
-    test('PUT /settings/s3config rejects a prefix holding a control character before reaching S3', async () => {
+    test('a default S3 prefix holding a control character is refused before reaching S3', async () => {
         const s3Storage = await import('../../lib/storage/s3-storage');
         const spy = spyOn(s3Storage, 'checkS3Connection');
 
         try {
-            const putRes = await authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    endpoint: 'https://s3.example.com',
-                    bucket: 'eigen-test',
-                    prefix: 'data\u0000',
-                    accessKeyId: 'AKIAEXAMPLE',
-                    secretAccessKey: 'secret-example',
-                }),
+            const putRes = await putDefault({
+                endpoint: 'https://s3.example.com',
+                bucket: 'eigen-test',
+                prefix: 'data\u0000',
+                accessKeyId: 'AKIAEXAMPLE',
+                secretAccessKey: 'secret-example',
             });
             expect(putRes.status).toBe(422);
             expect(spy).not.toHaveBeenCalled();
@@ -1223,17 +1215,10 @@ describe('S3 Config Persistence', () => {
     });
 
     test('non-admin cannot update S3 config', async () => {
-        const putRes = await authedRequest(ctx.bob.user.sessionToken, '/settings/s3config', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                endpoint: 'https://x',
-                bucket: 'x',
-                prefix: '',
-                accessKeyId: 'x',
-                secretAccessKey: 'x',
-            }),
-        });
+        const putRes = await putDefault(
+            { endpoint: 'https://x', bucket: 'x', prefix: '', accessKeyId: 'x', secretAccessKey: 'x' },
+            ctx.bob.user.sessionToken,
+        );
         expect(putRes.status).toBe(403);
     });
 });

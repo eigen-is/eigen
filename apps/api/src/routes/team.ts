@@ -12,6 +12,7 @@ import type {
     S3CheckResult,
     S3HardenResult,
     TeamSettings,
+    TeamSettingsView,
 } from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireTeamAccess, requireTeamAdmin } from '../lib/auth/access';
@@ -33,7 +34,7 @@ function teamId(ownerId: string): string {
 }
 
 // The settings a member may read, named one by one: the file also holds the mounts and their storage secret.
-function membersView({ calendar, memberOverrides, notifyMembers }: TeamSettings): Omit<TeamSettings, 'mounts'> {
+function membersView({ calendar, memberOverrides, notifyMembers }: TeamSettings): TeamSettingsView {
     return { calendar, memberOverrides, notifyMembers };
 }
 
@@ -47,8 +48,9 @@ export const teamRouter = new Elysia({ name: 'team' })
     .get(
         '/team/:ownerId/members',
         async ({ params, user }): Promise<{ userId: string; ref: Reference; email: string; name: string }[]> => {
-            await requireTeamAccess(user.id, teamId(params.ownerId));
-            const members = await getTeamMembers(teamId(params.ownerId));
+            const id = teamId(params.ownerId);
+            await requireTeamAccess(user.id, id);
+            const members = await getTeamMembers(id);
             return members.map((m) => ({
                 userId: m.user.id,
                 ref: referenceOfUser(m.user),
@@ -61,7 +63,7 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .get(
         '/team/:ownerId/settings',
-        async ({ params, user }): Promise<Omit<TeamSettings, 'mounts'>> => {
+        async ({ params, user }): Promise<TeamSettingsView> => {
             await requireTeamAccess(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
             return membersView(home.settings.get());
@@ -71,7 +73,7 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .put(
         '/team/:ownerId/settings',
-        async ({ params, body, user }): Promise<Omit<TeamSettings, 'mounts'>> => {
+        async ({ params, body, user }): Promise<TeamSettingsView> => {
             await requireTeamAdmin(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
             const { memberOverrides, ...rest } = body;

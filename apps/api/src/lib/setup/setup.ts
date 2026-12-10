@@ -24,12 +24,7 @@ import { clearSetupToken } from './setup-token';
 export type SetupInput = {
     orgName: string;
     storageType: ServerStorageType;
-    s3Bucket?: string;
-    s3Prefix?: string;
-    s3Region?: string;
-    s3AccessKeyId?: string;
-    s3SecretAccessKey?: string;
-    s3Endpoint?: string;
+    s3Config?: S3Config;
     adminUsername: string;
     adminPassword: string;
     adminName: string;
@@ -44,24 +39,14 @@ export function getSetupStatus(): SetupStatus {
 // Two submits of the wizard would interleave resetAuthDatabase() with each other's admin creation.
 let setupRunning = false;
 
-// The route has checked the setup token and the shape of the input.
+// The route has checked the setup token and the shape of the input, and made the S3 config whole.
 export async function completeSetup(input: SetupInput): Promise<SetupResult> {
     if (setupRunning) throw new ApiError(409, 'Setup is already running');
     setupRunning = true;
     try {
-        let s3Config: S3Config | undefined;
-        if (input.storageType === 's3') {
-            if (!input.s3Bucket || !input.s3AccessKeyId || !input.s3SecretAccessKey) {
-                throw new ApiError(400, 'S3 configuration requires bucket, access key, and secret key');
-            }
-            s3Config = {
-                endpoint: input.s3Endpoint ?? '',
-                bucket: input.s3Bucket,
-                prefix: input.s3Prefix ?? '',
-                accessKeyId: input.s3AccessKeyId,
-                secretAccessKey: input.s3SecretAccessKey,
-                region: input.s3Region,
-            };
+        const { s3Config } = input;
+        if (input.storageType === 's3' && !s3Config) throw new ApiError(400, 'S3 storage needs an S3 configuration');
+        if (s3Config) {
             const s3Result = await checkS3Connection(s3Config);
             if (!s3Result.ok) throw new ApiError(400, `S3 connection failed: ${s3Result.message}`);
         }

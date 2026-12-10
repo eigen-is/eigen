@@ -2,9 +2,9 @@
 // name alone sends the name and nothing else, and an emptied one says so only once Save was pressed. Send test mail is a button of its own, so Enter in a field saves rather than
 // sending, and a click sends without saving. Each landing link's remove button is named after the link: its title,
 // its URL when the title is empty, or "empty link" for a row with neither, so a screen reader hears which one goes. A
-// save refused for an incomplete bucket says which field under it and focuses that field. The default storage's saved
-// secret is never shown: the page saves and tests the bucket with it blank. Each switch is named by its label and
-// described by its sentence.
+// save refused for an incomplete bucket says which field under it and focuses that field. A saved secret is never shown:
+// the page opens with nothing to save, and saves and tests the default storage and the backup bucket with it blank,
+// until a bucket moves, which asks for it again. Each switch is named by its label and described by its sentence.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -86,14 +86,22 @@ mock.module('@workspace/lib/public', () => ({
     useMailEnabled: () => true,
     useHomeDataLabel: () => 'Mail, Contacts & Calendar',
 }));
-const realBackup = { ...(await import('../../../components/admin/server-backup-section')) };
-mock.module('../../../components/admin/server-backup-section', () => ({ ServerBackupSection: () => null }));
+const realAdmin = { ...(await import('@workspace/lib/admin')) };
+mock.module('@workspace/lib/admin', () => ({
+    ...realAdmin,
+    useServerArchives: () => ({ data: { archives: [], hasS3Mounts: false }, isLoading: false, isError: false }),
+    useServerBackupJobs: () => ({ data: [], isError: false }),
+    useStartServerBackup: () => mutation,
+    useUploadServerArchive: () => mutation,
+    useDeleteServerArchive: () => mutation,
+    useCheckBackupDestination: () => mutation,
+}));
 const realStatus = { ...(await import('../../../components/admin/server-status-section')) };
 mock.module('../../../components/admin/server-status-section', () => ({ ServerStatusSection: () => null }));
 afterAll(() => {
     mock.module('@workspace/lib/settings', () => realSettings);
     mock.module('@workspace/lib/public', () => realPublic);
-    mock.module('../../../components/admin/server-backup-section', () => realBackup);
+    mock.module('@workspace/lib/admin', () => realAdmin);
     mock.module('../../../components/admin/server-status-section', () => realStatus);
 });
 
@@ -132,7 +140,7 @@ test('a new organization name alone saves the trimmed name and nothing else', as
     await openPage();
     await type('Organization name', ' Acme Labs ');
     await act(async () => pressEnter(field('Organization name')));
-    expect(save.mock.calls).toEqual([[{ orgName: 'Acme Labs', s3Config: undefined, settings: undefined }]]);
+    expect(save.mock.calls).toEqual([[{ orgName: 'Acme Labs', settings: undefined }]]);
 });
 
 test('an emptied organization name says so only once Save was pressed', async () => {
@@ -166,9 +174,7 @@ test('Send test mail sends without saving, and Enter in a field saves rather tha
     await type('Max upload (MB)', '50');
     await act(async () => pressEnter(field('Max upload (MB)')));
     expect(sendTestMail).toHaveBeenCalledTimes(1);
-    expect(save.mock.calls).toEqual([
-        [{ orgName: undefined, s3Config: undefined, settings: { quotas: { maxUploadSizeMB: 50 } } }],
-    ]);
+    expect(save.mock.calls).toEqual([[{ orgName: undefined, settings: { quotas: { maxUploadSizeMB: 50 } } }]]);
 });
 
 test("each landing link's remove button is named after the link's title, else its URL", async () => {
@@ -213,7 +219,61 @@ test('the default storage shows its secret as saved, and saves and tests the buc
     expect(check.mock.calls).toEqual([[{ ...blank, saved: 'default' }]]);
     await act(async () => button('Save')?.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(save.mock.calls).toEqual([[{ orgName: undefined, s3Config: blank, settings: undefined }]]);
+    expect(save.mock.calls).toEqual([[{ orgName: undefined, settings: { defaults: { mount: { s3Config: blank } } } }]]);
+});
+
+// The default storage and the backup bucket, each with its secret saved, as the owner reads them.
+const destination = { endpoint: 'https://backups.example.com', bucket: 'eigen-backups', prefix: '', accessKeyId: 'B1' };
+const withSavedSecrets: ServerSettingsView = {
+    ...SETTINGS,
+    defaults: {
+        mount: {
+            storageType: 's3',
+            s3Config: {
+                endpoint: 'https://s3.example.com',
+                bucket: 'eigen',
+                prefix: '',
+                accessKeyId: 'A1',
+                secretSaved: true,
+            },
+        },
+    },
+    backups: { ...SETTINGS.backups, upload: { enabled: true, s3: { ...destination, secretSaved: true }, keep: 30 } },
+};
+// The backup card follows the default storage's on the page.
+const backupField = (label: string) =>
+    [...document.querySelectorAll('label')].filter((l) => l.textContent === label)[1];
+const backupInput = (label: string) => {
+    const found = document.getElementById(backupField(label)?.htmlFor ?? '');
+    if (!(found instanceof HTMLInputElement)) throw new Error(`no backup ${label}`);
+    return found;
+};
+
+test('the settings page with saved secrets opens with nothing to save', async () => {
+    settings = withSavedSecrets;
+    await openPage();
+    expect(button('Save')).toBeUndefined();
+});
+
+test('a blank backup secret saves, the bucket sent whole', async () => {
+    settings = withSavedSecrets;
+    await openPage();
+    await type(backupInput('Region'), 'eu-west-1');
+    await act(async () => button('Save')?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const s3 = { ...destination, region: 'eu-west-1', secretAccessKey: '' };
+    expect(save.mock.calls).toEqual([[{ orgName: undefined, settings: { backups: { upload: { s3 } } } }]]);
+});
+
+test('a changed backup bucket marks its secret field invalid and saves nothing', async () => {
+    settings = withSavedSecrets;
+    await openPage();
+    await type(backupInput('Bucket'), 'elsewhere');
+    await act(async () => button('Save')?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(save).not.toHaveBeenCalled();
+    expect(backupInput('Secret access key').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(backupInput('Secret access key'));
 });
 
 test('each notification switch is named by its label and described by its sentence', async () => {

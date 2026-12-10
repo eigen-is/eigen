@@ -33,6 +33,8 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
     const editing = editDialog.value;
 
     const { data: serverSettings } = useServerSettings();
+    // A new mount starts from the default storage, but never takes its saved secret: whoever adds it types it.
+    const defaultS3 = serverSettings?.defaults.mount.s3Config;
     const s3Check = useCheckS3Connection();
     const s3Harden = useHardenS3Bucket();
     const mountCheck = useCheckTeamMountS3(teamId);
@@ -76,7 +78,7 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
                 submitLabel="Create"
                 defaultStorageType={serverSettings && mapStorageType(serverSettings.defaults.mount.storageType)}
                 defaultMaxSizeMB={serverSettings?.quotas.defaultMountMaxSizeMB}
-                defaultS3Config={serverSettings?.defaults.mount.s3Config}
+                initialValues={{ s3Config: defaultS3 && { ...defaultS3, secretSaved: false } }}
             />
 
             {editing && (

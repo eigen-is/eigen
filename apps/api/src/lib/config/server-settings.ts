@@ -80,7 +80,7 @@ export function getServerSettings(): ServerSettings {
 }
 
 // What a browser reads, named group by group: each S3 config as its view, the owner's included, and the backups are
-// the owner's. The team mount form takes the rest of the default S3 config.
+// the owner's.
 export function serverSettingsView(owner: boolean): ServerSettingsView {
     const { quotas, defaults, onboarding, guests, landing, notifications, mail, backups, sharing } =
         getServerSettings();

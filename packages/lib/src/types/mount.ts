@@ -20,24 +20,18 @@ export const EMPTY_S3: S3Config = { endpoint: '', bucket: '', prefix: '', access
 
 const S3_REQUIRED = ['endpoint', 'bucket', 'accessKeyId', 'secretAccessKey'] as const;
 
-// The fields a config can't do without that are empty. A blank secret is fine where the server keeps one.
-export function missingS3Fields(config: S3Config, secretSaved = false): (keyof S3Config)[] {
-    return S3_REQUIRED.filter((key) => !config[key] && !(key === 'secretAccessKey' && secretSaved));
+// The fields a config can't do without that are empty. A blank secret is fine where the saved one is kept.
+export function missingS3Fields(config: S3Config, saved?: S3ConfigView): (keyof S3Config)[] {
+    const kept = !!saved?.secretSaved && keepsSavedSecret(config, saved);
+    return S3_REQUIRED.filter((key) => !config[key] && !(key === 'secretAccessKey' && kept));
 }
 
-export function isS3ConfigValid(config: S3Config, secretSaved = false): boolean {
-    return missingS3Fields(config, secretSaved).length === 0;
+export function isS3ConfigValid(config: S3Config, saved?: S3ConfigView): boolean {
+    return missingS3Fields(config, saved).length === 0;
 }
 
 // An S3 config as a route answers it: every field but the secret, which the browser only hears is saved.
-export type S3ConfigView = {
-    endpoint: string;
-    bucket: string;
-    prefix: string;
-    accessKeyId: string;
-    region?: string;
-    secretSaved: boolean;
-};
+export type S3ConfigView = Omit<S3Config, 'secretAccessKey'> & { secretSaved: boolean };
 
 // Named field by field, so a field added to S3Config stays on the server until it is named here.
 export function s3ConfigView({

@@ -15,11 +15,12 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import type { ControlStatus } from '../../lib/config/server-status';
 import * as mailer from '../../lib/mailer/mailer';
 import { LocalStorage } from '../../lib/storage/local-storage';
+import * as s3Storage from '../../lib/storage/s3-storage';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTestUser, getTestContext, present } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -90,17 +91,24 @@ describe('owner-only settings', () => {
             }
         });
 
-        test('a save that sends the settings back as read keeps the stored secret', async () => {
-            const read = await assertJson<ServerSettingsView>(
-                await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
-            );
-            const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ defaults: read.defaults }),
-            });
-            expect(res.status).toBe(200);
-            expect(getServerSettings().defaults.mount.s3Config?.secretAccessKey).toBe('owner-secret');
+        test('a save that sends the config back as read, its secret blank, keeps the stored secret', async () => {
+            const check = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue({ ok: true, message: 'ok' });
+            try {
+                const read = await assertJson<ServerSettingsView>(
+                    await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
+                );
+                const { secretSaved: _, ...fields } = present(read.defaults.mount.s3Config, 'the saved config');
+                const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                    method: 'PUT',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({ defaults: { mount: { s3Config: { ...fields, secretAccessKey: '' } } } }),
+                });
+                expect(res.status).toBe(200);
+                expect(check.mock.calls).toEqual([[s3Config]]);
+                expect(getServerSettings().defaults.mount.s3Config).toEqual(s3Config);
+            } finally {
+                check.mockRestore();
+            }
         });
     });
 

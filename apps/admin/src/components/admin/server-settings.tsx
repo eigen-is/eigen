@@ -19,8 +19,7 @@ import {
     useServerSettings,
     useServerStatus,
 } from '@workspace/lib/settings';
-import type { S3Config } from '@workspace/lib/types/mount';
-import { EMPTY_S3, isS3ConfigValid, keepsSavedSecret, toS3Draft } from '@workspace/lib/types/mount';
+import { EMPTY_S3, isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
 import type {
     LandingLink,
     ServerSettings,
@@ -75,7 +74,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
         changed: settingsChanged,
         reset,
     } = usePageDraft(editable(settings), withDraft);
-    const [s3Draft, setS3Draft] = useState<S3Config | null>(null);
     const [orgNameDraft, setOrgNameDraft] = useState<string | null>(null);
     const [backupNotice, setBackupNotice] = useState<Pick<ServerSettingsSaved, 'notice' | 'warning'> | null>(null);
     const fieldId = useId();
@@ -117,12 +115,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     const patchLink = (index: number, patch: Partial<LandingLink>) =>
         updateLinks(current.landing.links.map((link, i) => (i === index ? { ...link, ...patch } : link)));
 
-    const shownS3 = settings.defaults.mount.s3Config;
-    const savedS3 = shownS3 ? toS3Draft(shownS3) : EMPTY_S3;
-    const currentS3 = s3Draft ?? savedS3;
-    const s3SecretSaved = shownS3?.secretSaved === true && keepsSavedSecret(currentS3, shownS3);
-    const s3Changed =
-        current.defaults.mount.storageType === 's3' && JSON.stringify(currentS3) !== JSON.stringify(savedS3);
     const orgNameChanged = orgName !== config.orgName;
     // The test mail goes out from the saved sender, so an unsaved one would test the wrong thing.
     const senderChanged = orgNameChanged || JSON.stringify(current.mail) !== JSON.stringify(loaded.mail);
@@ -134,9 +126,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     const homeDataTooSmall = current.quotas.homeDataMaxMB < QUOTA_MIN_MB;
     const mountTooSmall = current.quotas.defaultMountMaxSizeMB < QUOTA_MIN_MB;
     const uploadOutOfRange = current.quotas.maxUploadSizeMB < 1 || current.quotas.maxUploadSizeMB > UPLOAD_CAP_MAX_MB;
-    const savedDestination = settings.backups.upload.s3;
-    const backupSecretSaved =
-        savedDestination.secretSaved && keepsSavedSecret(current.backups.upload.s3, savedDestination);
 
     const invalid =
         !orgName.trim() ||
@@ -144,17 +133,31 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
         homeDataTooSmall ||
         mountTooSmall ||
         uploadOutOfRange ||
-        (current.defaults.mount.storageType === 's3' && !isS3ConfigValid(currentS3, s3SecretSaved)) ||
-        (current.backups.upload.enabled && !isS3ConfigValid(current.backups.upload.s3, backupSecretSaved));
+        (current.defaults.mount.storageType === 's3' &&
+            !isS3ConfigValid(current.defaults.mount.s3Config, settings.defaults.mount.s3Config)) ||
+        (current.backups.upload.enabled && !isS3ConfigValid(current.backups.upload.s3, settings.backups.upload.s3));
 
     const handleSave = async () => {
         if (invalid) return false;
-        const links = draft.landing?.links;
-        const settingsDraft = links ? { ...draft, landing: { ...draft.landing, links: normalizeLinks(links) } } : draft;
+        const { landing, defaults, backups, ...rest } = draft;
+        // An S3 config goes whole, as the card holds it, so the server can tell a kept secret from a moved one.
+        const settingsBody = {
+            ...rest,
+            landing: landing && { ...landing, links: landing.links && normalizeLinks(landing.links) },
+            defaults: defaults?.mount && {
+                mount: {
+                    storageType: defaults.mount.storageType,
+                    s3Config: defaults.mount.s3Config && current.defaults.mount.s3Config,
+                },
+            },
+            backups: backups && {
+                schedule: backups.schedule,
+                upload: backups.upload && { ...backups.upload, s3: backups.upload.s3 && current.backups.upload.s3 },
+            },
+        };
         const result = await save.mutateAsync({
             orgName: orgNameChanged ? orgName.trim() : undefined,
-            s3Config: s3Changed ? currentS3 : undefined,
-            settings: settingsChanged ? settingsDraft : undefined,
+            settings: settingsChanged ? settingsBody : undefined,
         });
         // A new backup bucket brings a one-time notice to keep its keys off this server. A bucket that lacks
         // something, such as versioning, warns on every save of the upload settings, even when it stayed the same.
@@ -164,12 +167,11 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
 
     const handleReset = () => {
         reset();
-        setS3Draft(null);
         setOrgNameDraft(null);
     };
 
     return (
-        <PageForm changed={orgNameChanged || s3Changed || settingsChanged} onSubmit={handleSave} onReset={handleReset}>
+        <PageForm changed={orgNameChanged || settingsChanged} onSubmit={handleSave} onReset={handleReset}>
             <SettingsSection title="General">
                 <RequiredTextField
                     label="Organization name"
@@ -331,13 +333,15 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                     onStorageTypeChange={(type) =>
                         setDraft((prev) => ({ ...prev, defaults: { mount: { storageType: type } } }))
                     }
-                    s3Config={currentS3}
-                    onS3ConfigChange={setS3Draft}
+                    s3Config={current.defaults.mount.s3Config}
+                    onS3ConfigChange={(s3Config) =>
+                        setDraft((prev) => ({ ...prev, defaults: { mount: { ...prev.defaults?.mount, s3Config } } }))
+                    }
                     checkS3={(config) => s3Check.mutateAsync({ ...config, saved: 'default' })}
                     hardenS3={(config, noncurrentDays) =>
                         s3Harden.mutateAsync({ ...config, noncurrentDays, saved: 'default' })
                     }
-                    secretSaved={s3SecretSaved}
+                    savedS3={settings.defaults.mount.s3Config}
                 />
             </SettingsSection>
 
@@ -346,7 +350,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
             <ServerBackupSection
                 value={current.backups}
                 onChange={updateBackups}
-                secretSaved={backupSecretSaved}
+                savedS3={settings.backups.upload.s3}
                 uploadSaved={settings.backups.upload.enabled}
                 saveNotice={backupNotice}
                 onDismissNotice={() => setBackupNotice(null)}
@@ -448,13 +452,13 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     );
 }
 
-// The settings as the page edits them: the backup bucket as a draft whose blank secret keeps the saved one. The
-// default storage's config has a draft of its own, since its own route saves it.
+// The settings as the page edits them: each S3 config as a draft whose blank secret keeps the saved one.
 function editable(settings: ServerSettingsView): ServerSettings {
     const { defaults, backups } = settings;
+    const { storageType, s3Config } = defaults.mount;
     return {
         ...settings,
-        defaults: { mount: { storageType: defaults.mount.storageType } },
+        defaults: { mount: { storageType, s3Config: s3Config && toS3Draft(s3Config) } },
         backups: { ...backups, upload: { ...backups.upload, s3: toS3Draft(backups.upload.s3) } },
     };
 }
@@ -464,7 +468,10 @@ function withDraft(settings: ServerSettings, draft: DeepPartial<ServerSettings>)
         mail: { ...settings.mail, ...draft.mail },
         quotas: { ...settings.quotas, ...draft.quotas },
         defaults: {
-            mount: { ...settings.defaults.mount, ...draft.defaults?.mount },
+            mount: {
+                storageType: draft.defaults?.mount?.storageType ?? settings.defaults.mount.storageType,
+                s3Config: { ...(settings.defaults.mount.s3Config ?? EMPTY_S3), ...draft.defaults?.mount?.s3Config },
+            },
         },
         notifications: {
             email: { ...settings.notifications.email, ...draft.notifications?.email },

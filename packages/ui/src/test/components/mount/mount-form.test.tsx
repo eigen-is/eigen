@@ -1,5 +1,6 @@
-// A mount's dialog, new and saved, keeps the dialog contract. Create or Save with a size below the minimum says so under
-// Max size and saves nothing, as does a bucket mount with an S3 field missing, which the S3 card marks under itself.
+// A mount's dialog, new and saved, keeps the dialog contract, a saved bucket's included, whose blank secret is no change.
+// Create or Save with a size below the minimum says so under Max size and saves nothing, as does a bucket mount with an
+// S3 field missing, which the S3 card marks under itself.
 import { expect, mock, test } from 'bun:test';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
@@ -51,10 +52,10 @@ function MountDialog({ edit = false, s3 = false, saved }: { edit?: boolean; s3?:
             submitLabel: edit ? 'Save' : 'Create',
             isEdit: edit,
             defaultStorageType: s3 ? 's3' : 'local',
-            defaultS3Config: shown,
+            // Add mount starts from the default storage, whose saved secret a new mount never takes.
             initialValues: edit
                 ? { name: 'Shared', storageType: saved ? 's3' : 'local', maxSizeMB: 500, s3Config: saved }
-                : undefined,
+                : { s3Config: { ...shown, secretSaved: false } },
         }),
     });
 }
@@ -91,6 +92,19 @@ test('Edit mount keeps the dialog contract', async () => {
     await expectFormContract({
         kind: 'dialog',
         render: () => createElement(MountDialog, { edit: true }),
+        submitLabel: 'Save',
+        firstField: 'Name',
+        onSubmit: save,
+        makeChanged: () => type(sizeField(), '750'),
+        makeInvalid: () => type(nameField(), ''),
+        invalidField: 'Name',
+    });
+});
+
+test('Edit mount on a bucket with a saved secret keeps the dialog contract', async () => {
+    await expectFormContract({
+        kind: 'dialog',
+        render: () => createElement(MountDialog, { edit: true, saved: shown }),
         submitLabel: 'Save',
         firstField: 'Name',
         onSubmit: save,

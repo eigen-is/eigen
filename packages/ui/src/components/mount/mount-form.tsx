@@ -1,19 +1,13 @@
 // The fields of a Drive mount's dialog: its name, its storage type and its maximum size, with the S3 fields when a
 // bucket is picked. It renders inside a FormDialog, such as the admin's Add mount and Edit mount, and mounts with it,
-// so each opening starts from the saved or default values, a saved bucket's secret left blank for the server to keep.
+// so each opening starts from the values it is given, a saved bucket's secret left blank for the server to keep.
 // A missing name, a size below the minimum or a missing S3 field shows under its field once Save was pressed; otherwise
 // the submit hands the values on and the dialog waits.
 
 import { isStorageType, STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import type { MountStorageType, S3Config, S3ConfigView } from '@workspace/lib/types/mount';
-import {
-    EMPTY_S3,
-    isS3ConfigValid,
-    keepsSavedSecret,
-    mountStorageIdentity,
-    toS3Draft,
-} from '@workspace/lib/types/mount';
+import { EMPTY_S3, isS3ConfigValid, mountStorageIdentity, toS3Draft } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { useId, useState } from 'react';
@@ -35,8 +29,6 @@ export type MountFormValues = {
 type MountFormProps = {
     defaultStorageType?: MountStorageType;
     defaultMaxSizeMB?: number;
-    // The default storage's config, whose saved secret a new mount never takes: its owner types it.
-    defaultS3Config?: S3ConfigView;
     initialValues?: Partial<Omit<MountFormValues, 's3Config'>> & { s3Config?: S3ConfigView };
     onSubmit: (values: MountFormValues) => Promise<void>;
     onS3Check: (config: S3Config) => Promise<S3CheckResult>;
@@ -48,7 +40,6 @@ type MountFormProps = {
 export function MountForm({
     defaultStorageType = 'local',
     defaultMaxSizeMB = 500,
-    defaultS3Config,
     initialValues,
     onSubmit,
     onS3Check,
@@ -57,18 +48,16 @@ export function MountForm({
     isEdit = false,
 }: MountFormProps) {
     const savedS3 = initialValues?.s3Config;
-    const [initial] = useState((): MountDraft => {
-        const s3 = savedS3 ?? defaultS3Config;
-        return {
+    const [initial] = useState(
+        (): MountDraft => ({
             name: initialValues?.name ?? '',
             storageType: initialValues?.storageType ?? defaultStorageType,
             size: String(initialValues?.maxSizeMB ?? defaultMaxSizeMB),
-            s3Config: s3 ? toS3Draft(s3) : EMPTY_S3,
-        };
-    });
+            s3Config: savedS3 ? toS3Draft(savedS3) : EMPTY_S3,
+        }),
+    );
     const [draft, setDraft] = useState(initial);
     const isS3 = draft.storageType === 's3';
-    const secretSaved = savedS3?.secretSaved === true && keepsSavedSecret(draft.s3Config, savedS3);
 
     return (
         <FormDialogForm
@@ -80,7 +69,7 @@ export function MountForm({
             submitLabel={submitLabel}
             onSubmit={() => {
                 const { name, storageType, size, s3Config } = draft;
-                if (!name.trim() || !sizeFits(size) || (isS3 && !isS3ConfigValid(s3Config, secretSaved))) return false;
+                if (!name.trim() || !sizeFits(size) || (isS3 && !isS3ConfigValid(s3Config, savedS3))) return false;
                 return onSubmit({
                     name: name.trim(),
                     storageType,
@@ -95,7 +84,7 @@ export function MountForm({
                 onS3Check={onS3Check}
                 onS3Harden={onS3Harden}
                 isEdit={isEdit}
-                secretSaved={secretSaved}
+                savedS3={savedS3}
             />
         </FormDialogForm>
     );
@@ -113,14 +102,14 @@ function MountFields({
     onS3Check,
     onS3Harden,
     isEdit,
-    secretSaved,
+    savedS3,
 }: {
     draft: MountDraft;
     onChange: (patch: Partial<MountDraft>) => void;
     onS3Check: MountFormProps['onS3Check'];
     onS3Harden: MountFormProps['onS3Harden'];
     isEdit: boolean;
-    secretSaved: boolean;
+    savedS3: S3ConfigView | undefined;
 }) {
     const id = useId();
     const sizeRefused = useFormSubmitted() && !sizeFits(draft.size);
@@ -177,7 +166,7 @@ function MountFields({
                     onCheck={onS3Check}
                     onHarden={onS3Harden}
                     isEdit={isEdit}
-                    secretSaved={secretSaved}
+                    saved={savedS3}
                 />
             )}
         </>

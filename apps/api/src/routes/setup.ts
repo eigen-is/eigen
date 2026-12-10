@@ -13,7 +13,6 @@ import {
     enumOf,
     s3ConfigBody,
     s3HardenBody,
-    s3PrefixSchema,
     senderAddressSchema,
     senderNameSchema,
     toS3Config,
@@ -40,21 +39,16 @@ export const setupRouter = new Elysia({ name: 'setup' })
     )
     .post(
         '/setup/complete',
-        ({ body: { setupToken, ...input } }): Promise<SetupResult> => {
+        ({ body: { setupToken, s3Config, ...input } }): Promise<SetupResult> => {
             requireSetupToken(setupToken);
-            return completeSetup(input);
+            return completeSetup({ ...input, s3Config: s3Config && toS3Config(s3Config, undefined) });
         },
         {
             body: t.Object({
                 setupToken: t.Optional(t.String()),
                 orgName: t.String({ minLength: 1 }),
                 storageType: enumOf(SERVER_STORAGE_TYPES),
-                s3Bucket: t.Optional(t.String()),
-                s3Prefix: t.Optional(s3PrefixSchema),
-                s3Region: t.Optional(t.String()),
-                s3AccessKeyId: t.Optional(t.String()),
-                s3SecretAccessKey: t.Optional(t.String()),
-                s3Endpoint: t.Optional(t.String()),
+                s3Config: t.Optional(s3ConfigBody),
                 adminUsername: t.String({ minLength: 1 }),
                 adminPassword: t.String({ minLength: MIN_PASSWORD_LENGTH }),
                 adminName: t.String({ minLength: 1 }),

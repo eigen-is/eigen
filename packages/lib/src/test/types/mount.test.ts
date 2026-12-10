@@ -40,11 +40,13 @@ describe('s3ConfigView', () => {
 });
 
 describe('isS3ConfigValid', () => {
-    test('takes a blank secret only where the server keeps one', () => {
+    test('takes a blank secret only where the server keeps the saved one', () => {
         const blank = { ...SAVED, secretAccessKey: '' };
+        const saved = s3ConfigView(SAVED);
         expect(isS3ConfigValid(blank)).toBe(false);
-        expect(isS3ConfigValid(blank, true)).toBe(true);
-        expect(isS3ConfigValid({ ...blank, accessKeyId: '' }, true)).toBe(false);
+        expect(isS3ConfigValid(blank, saved)).toBe(true);
+        expect(isS3ConfigValid({ ...blank, prefix: 'moved' }, saved)).toBe(false);
+        expect(isS3ConfigValid(blank, { ...saved, secretSaved: false })).toBe(false);
     });
 });
 
@@ -55,6 +57,6 @@ describe('missingS3Fields', () => {
             'accessKeyId',
             'secretAccessKey',
         ]);
-        expect(missingS3Fields({ ...SAVED, prefix: '', secretAccessKey: '' }, true)).toEqual([]);
+        expect(missingS3Fields({ ...SAVED, secretAccessKey: '' }, s3ConfigView(SAVED))).toEqual([]);
     });
 });
