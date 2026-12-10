@@ -393,10 +393,12 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
             await mail.mailboxGet(box);
         }
 
+        // An open of a folder with rows answers from the index and syncs behind it, so the act waits for the sync's event.
         const sse = await collectSSE(user.id);
         const broadcast = await announcedWhile(user, async () => {
             renameSync(filePath, join(boxDir(user.id, to), 'new', basename(filePath).split(':')[0]));
             await mail.mailboxGet(to);
+            await sse.next((event) => 'email' in event && event.email.id === id);
         });
         sse.stop();
 
