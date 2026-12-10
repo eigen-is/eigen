@@ -15,10 +15,10 @@ import {
     findOrFail,
     getTestContext,
     putDraft,
+    rejectionOf,
     uploadDraftAttachment,
 } from '../setup';
 
-const isWindows = process.platform === 'win32';
 const SUBJECT = 'Attachment route fixture';
 const RANGED_BODY = '0123456789';
 const ODD_NAME = 'räp"ort.txt';
@@ -41,7 +41,7 @@ const VCARD_BODY = [
     'END:VCARD',
 ].join('\r\n');
 
-describe.skipIf(isWindows)('Mail attachment routes', () => {
+describe('Mail attachment routes', () => {
     let ctx: TestContext;
     let messageId: string;
     let guestToken: string;
@@ -416,7 +416,7 @@ describe.skipIf(isWindows)('Mail attachment routes', () => {
 
     test('a negative index is refused by the domain method, never dereferenced', async () => {
         const home = await getHome(ctx.alice.user.id);
-        await expect(home.mail.messageGetAttachment(messageId, -1)).rejects.toThrow(/not found/);
+        expect((await rejectionOf(home.mail.messageGetAttachment(messageId, -1))).message).toMatch(/not found/);
     });
 
     test('a negative index is refused at the schema boundary on both routes', async () => {

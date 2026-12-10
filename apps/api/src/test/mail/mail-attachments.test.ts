@@ -7,13 +7,19 @@ import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { mailboxRows, mailRootOf } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
-
-const isWindows = process.platform === 'win32';
+import {
+    assertJson,
+    authedRequest,
+    findOrFail,
+    getTestContext,
+    putDraft,
+    rejectionOf,
+    uploadDraftAttachment,
+} from '../setup';
 
 const named = (parts: EmailDraft['attachments']) => parts.map((a) => ({ filename: a.filename ?? '', size: a.size }));
 
-describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
+describe('Mail — Draft Attachments', () => {
     let ctx: TestContext;
 
     beforeAll(async () => {
@@ -140,46 +146,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
 
         const sentList = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Sent`);
         const sent = await mailboxRows(sentList);
-        const found = sent.find((m) => m.id === draft.id);
-        expect(found).toBeTruthy();
-        expect(found?.hasAttachments).toBe(true);
-    });
-
-    test('simulates client: attach → save → edit body → save again keeps attachment', async () => {
-        const file = new File(['keep-bytes'], 'keep.txt', { type: 'text/plain' });
-        const uploaded = await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, file);
-
-        const first = await putDraft(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            {
-                subject: 'Edit me',
-                to: {
-                    value: [{ address: 'bob@test.eigen.is', name: 'Bob' }],
-                    text: 'Bob <bob@test.eigen.is>',
-                },
-                text: 'v1',
-                html: '<p>v1</p>',
-            },
-            { tempAttachmentIds: [uploaded.tempId] },
-        );
-        expect(first.attachments.length).toBe(1);
-
-        const second = await putDraft(
-            ctx.alice.user.sessionToken,
-            ctx.alice.user.id,
-            {
-                id: first.id,
-                subject: 'Edit me',
-                to: first.to,
-                text: 'v2 edited',
-                html: '<p>v2 edited</p>',
-            },
-            { keepAttachments: named(first.attachments) },
-        );
-        expect(second.attachments.length).toBe(1);
-        expect(second.attachments[0].filename).toBe('keep.txt');
-        expect(second.text?.trim()).toBe('v2 edited');
+        expect(findOrFail(sent, (m) => m.id === draft.id).hasAttachments).toBe(true);
     });
 
     test('empty tempAttachmentIds array is equivalent to undefined', async () => {
@@ -551,9 +518,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
 
         const sentList = await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/Sent`);
         const sent = await mailboxRows(sentList);
-        const found = sent.find((m) => m.id === first.id);
-        expect(found).toBeTruthy();
-        expect(found?.hasAttachments).toBe(true);
+        expect(findOrFail(sent, (m) => m.id === first.id).hasAttachments).toBe(true);
     });
 
     test('the keep list drops attachments the user removed', async () => {
@@ -671,9 +636,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
         const file = new File(['staged'], 'staged.txt', { type: 'text/plain' });
         const { tempId } = await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, file);
         const staged = join(mailRootOf(ctx.alice.user.id), 'draft-attachments', tempId);
-        const { store } = (await getHome(ctx.alice.user.id)).mail as unknown as {
-            store: { cleanupStaleTemps: () => Promise<void> };
-        };
+        const store = new MaildirStore(await getHome(ctx.alice.user.id));
 
         await store.cleanupStaleTemps();
         expect(existsSync(staged)).toBe(true);
@@ -716,7 +679,7 @@ describe.skipIf(isWindows)('Mail — Draft Attachments', () => {
                 'partial.txt',
                 'text/plain',
             );
-            await expect(staged).rejects.toThrow('write failed');
+            expect((await rejectionOf(staged)).message).toBe('write failed');
         } finally {
             spy.mockRestore();
             await sink?.end();
