@@ -82,6 +82,29 @@ describe('Mail calendar-invite payload', () => {
         expect(new Date(invite.endTime).toISOString()).toBe('2026-04-20T13:00:00.000Z');
         expect(invite.organizer?.email).toBe('organizer@external.com');
         expect(invite.organizer?.name).toBe('External Org');
+        expect(invite.forRecipient).toBe(true);
+    });
+
+    test('a REQUEST that lists the reader nowhere is not for them', async () => {
+        const ics = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'METHOD:REQUEST',
+            'BEGIN:VEVENT',
+            'UID:invite-payload-forwarded@external.com',
+            'SUMMARY:Forwarded Lunch',
+            'DTSTART:20260420T120000Z',
+            'DTEND:20260420T130000Z',
+            'ORGANIZER:mailto:organizer@external.com',
+            'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:someone-else@external.com',
+            'END:VEVENT',
+            'END:VCALENDAR',
+        ].join('\r\n');
+
+        const message = await deliverAndGetMessage('Fwd: Invitation: Forwarded Lunch', 'inv-forwarded', ics);
+
+        const attachment = findOrFail(message.attachments, (a) => a.contentType.startsWith('text/calendar'));
+        expect(attachment.calendarInvite?.forRecipient).toBe(false);
     });
 
     test('a date-only invite summarizes as all-day at UTC midnight', async () => {
@@ -127,6 +150,8 @@ describe('Mail calendar-invite payload', () => {
 
         const attachment = findOrFail(message.attachments, (a) => a.contentType.startsWith('text/calendar'));
         expect(attachment.calendarInvite?.method).toBe('CANCEL');
+        // A CANCEL that lists nobody is for everyone it reached.
+        expect(attachment.calendarInvite?.forRecipient).toBe(true);
     });
 
     test('an unparseable ICS yields an explicit null, and the message still serves', async () => {

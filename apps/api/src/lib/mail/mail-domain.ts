@@ -41,6 +41,7 @@ import { sendMail } from '../mailer/mailer';
 import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
+import { calendarPersonOf } from '../user/references';
 import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
@@ -243,7 +244,7 @@ export class Mail {
         // Summarize invite parts while the parsed content is still in memory, then blank it.
         for (const a of message.attachments) {
             if (isCalendarPart(a)) {
-                a.calendarInvite = summarizeCalendarInvite(a);
+                a.calendarInvite = summarizeCalendarInvite(a, calendarPersonOf(this.home.user));
             }
         }
         blankAttachmentBytes(message);
