@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import type { MountConfig } from '@workspace/lib/types/mount';
 import type { SQL } from 'drizzle-orm';
 import { eq, inArray, sql } from 'drizzle-orm';
@@ -115,6 +115,26 @@ describe('downloadToTemp', () => {
         expect(error).not.toBeInstanceOf(ApiError);
         expect(readdirSync(mount.tmpDir)).toEqual(before);
         rmSync(mount.getTempPath(tempId), { recursive: true });
+    });
+
+    // A dev server's data root is relative, ./../../data, so its mounts' folders are too.
+    test('a mount opened at a relative folder downloads to its temp path', async () => {
+        const relativeDir = relative(process.cwd(), TEST_DIR);
+        const config = createTestMountConfig('test-download-relative', 'local-key');
+        const relativeMount = await Mount.open(OWNER_ID, relativeDir, config, createGetLocalDatabase(TEST_DIR));
+        await relativeMount.init();
+        const relativeRootId = (await relativeMount.getRootFolder()).id;
+        const data = Buffer.from('relative-bytes');
+        const fileId = await seedFile(
+            relativeMount,
+            relativeRootId,
+            'rel.db',
+            'application/octet-stream',
+            data.length,
+            data,
+        );
+        const tempPath = await relativeMount.downloadToTemp(fileId, crypto.randomUUID());
+        expect(readFileSync(tempPath).toString()).toBe('relative-bytes');
     });
 });
 
