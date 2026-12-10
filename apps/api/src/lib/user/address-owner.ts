@@ -1,12 +1,12 @@
-// Who owns an address: a team, an account, a role mailbox, a name reserved on the mail domain, or nobody. The checks
-// that hand an address out or read who holds it ask here, such as the hook that creates an account, a per-home
-// restore, a team's address, a share, an event's guest and the stamp an event gives an address.
+// Who owns an address: a team, an account, a role mailbox or nobody. The checks that hand an address out or read who
+// holds it ask here, such as the hook that creates an account, a per-home restore, a team's address, a share, an
+// event's guest and the stamp an event gives an address.
 
-import { addressLocalPart, reservedLocalPart } from '@workspace/lib/validation';
+import { addressLocalPart, ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
-import { mailAddress, team } from '../../../auth-schema';
+import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { isInternalAddress, isRoleAddress } from '../config/server-config';
+import { isInternalAddress } from '../config/server-config';
 import type { User } from './user';
 import { getUserByEmail } from './user';
 
@@ -14,23 +14,22 @@ export type AddressOwner =
     | { kind: 'user'; user: User }
     | { kind: 'team'; teamId: string; internalOnly: boolean }
     | { kind: 'role' }
-    | { kind: 'reserved' }
     | { kind: 'free' };
 
-// A team gets only an address no account holds, so an account beside a live team row was made later, past that check,
-// and the team keeps it. A row whose team is gone misses the join, so a missed cleanup never routes mail to nobody.
+// A team gets only an address no account holds, so an account beside a team's row was made later, past that check,
+// and the team keeps it. Off the mail domain no row is a team's, so a changed domain frees the old addresses.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const lower = address.toLowerCase();
-    const row = getAuthDrizzleDb()
-        .select({ teamId: team.id, internalOnly: mailAddress.internalOnly })
-        .from(mailAddress)
-        .innerJoin(team, eq(team.id, mailAddress.teamId))
-        .where(eq(mailAddress.address, lower))
-        .get();
-    if (row) return { kind: 'team', ...row };
+    const internal = isInternalAddress(lower);
+    if (internal) {
+        const row = getAuthDrizzleDb()
+            .select({ teamId: mailAddress.teamId, internalOnly: mailAddress.internalOnly })
+            .from(mailAddress)
+            .where(eq(mailAddress.address, lower))
+            .get();
+        if (row?.teamId) return { kind: 'team', teamId: row.teamId, internalOnly: row.internalOnly };
+    }
     const user = await getUserByEmail(lower);
     if (user) return { kind: 'user', user };
-    if (!isInternalAddress(lower)) return { kind: 'free' };
-    if (isRoleAddress(lower)) return { kind: 'role' };
-    return reservedLocalPart(addressLocalPart(lower)) ? { kind: 'reserved' } : { kind: 'free' };
+    return internal && ROLE_MAILBOX_LOCAL_PARTS.has(addressLocalPart(lower)) ? { kind: 'role' } : { kind: 'free' };
 }

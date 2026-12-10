@@ -15,8 +15,8 @@ function giveTeam(address: string, teamId: string, internalOnly = false): void {
 
 const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
 
-// One answer to who owns an address on the mail domain, in the order a live team row, an account, a role mailbox, a
-// reserved name and nobody.
+// One answer to who owns an address: on the mail domain a team, an account, a role mailbox or nobody, in that order, and
+// off it an account or nobody.
 describe('addressOwner', () => {
     let ctx: TestContext;
     let teamId: string;
@@ -40,17 +40,10 @@ describe('addressOwner', () => {
         expect(await addressOwner(internal.toUpperCase())).toEqual({ kind: 'team', teamId, internalOnly: true });
     });
 
-    test('a role address is a role, and admin@ and support@ are reserved names', async () => {
-        expect(await addressOwner('postmaster@test.eigen.is')).toEqual({ kind: 'role' });
-        expect(await addressOwner('Admin@test.eigen.is')).toEqual({ kind: 'reserved' });
-        expect(await addressOwner('support@test.eigen.is')).toEqual({ kind: 'reserved' });
+    test('a role address is a role, and a reserved name nobody holds is free', async () => {
+        expect(await addressOwner('Postmaster@test.eigen.is')).toEqual({ kind: 'role' });
+        expect(await addressOwner('admin@test.eigen.is')).toEqual({ kind: 'free' });
         expect(await addressOwner(fresh('anna'))).toEqual({ kind: 'free' });
-    });
-
-    test('a row whose team is gone is free', async () => {
-        const address = fresh('orphan');
-        giveTeam(address, `gone${crypto.randomUUID()}`);
-        expect(await addressOwner(address)).toEqual({ kind: 'free' });
     });
 
     test("a deleted member's address is free", async () => {
@@ -63,6 +56,17 @@ describe('addressOwner', () => {
         expect(await addressOwner(`jan-${crypto.randomUUID()}@other.org`)).toEqual({ kind: 'free' });
         expect(await addressOwner('admin@other.org')).toEqual({ kind: 'free' });
         const guest = await createTestGuest('Owner Guest');
+        const owner = await addressOwner(guest.email);
+        expect(owner.kind === 'user' && owner.user.id).toBe(guest.id);
+    });
+
+    // As a row left on the old domain after MAIL_DOMAIN changed.
+    test("a team row off the mail domain is nobody's, and an account there keeps its address", async () => {
+        const stray = `sales-${crypto.randomUUID()}@other.org`;
+        const guest = await createTestGuest('Old Domain Guest');
+        giveTeam(stray, teamId);
+        giveTeam(guest.email, teamId);
+        expect(await addressOwner(stray)).toEqual({ kind: 'free' });
         const owner = await addressOwner(guest.email);
         expect(owner.kind === 'user' && owner.user.id).toBe(guest.id);
     });

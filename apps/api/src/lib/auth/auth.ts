@@ -9,7 +9,7 @@ import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -157,8 +157,9 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
+                    const internal = isInternalAddress(user.email);
                     // A mail server reads a quoted, tagged or routed local part as another mailbox, a look-alike.
-                    if (isInternalAddress(user.email) && !isSsoAddress(user.email)) {
+                    if (internal && !isSsoAddress(user.email)) {
                         throw new APIError('BAD_REQUEST', {
                             message:
                                 "An address on this server's domain can only use letters, digits, dots, hyphens and underscores",
@@ -174,7 +175,7 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    if (owner.kind === 'role' || owner.kind === 'reserved') {
+                    if (owner.kind === 'role' || (internal && reservedLocalPart(addressLocalPart(user.email)))) {
                         throw new APIError('BAD_REQUEST', {
                             message: 'This address is reserved',
                             code: SSO_REFUSALS.addressReserved,
