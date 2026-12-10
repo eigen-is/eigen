@@ -21,6 +21,11 @@ describe("A team's mail address", () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         orgId = getServerConfig()?.orgId ?? '';
+        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ organizationId: orgId }),
+        });
         teamId = await createTeam(ctx, orgId, 'Address Team');
         await addMember(ctx, teamId, ctx.bob.user.id);
     });
@@ -131,6 +136,7 @@ describe("A team's mail address", () => {
     test('a member who is not an org admin cannot set it', async () => {
         const res = await putAddress(teamId, { address: fresh('bob'), internalOnly: false }, ctx.bob.user.sessionToken);
         expect(res.status).toBe(403);
+        expect(await res.text()).toContain('Admin or owner role required');
     });
 
     describe('with hosted mail off', () => {
