@@ -182,7 +182,13 @@ describe('sortDrivePaths', () => {
     test('modified honors a custom date accessor (trash sorts by trashedAt)', () => {
         const a = { ...item({ name: 'a', updatedAt: new Date(9000) }), trashedAt: new Date(1000) };
         const b = { ...item({ name: 'b', updatedAt: new Date(1000) }), trashedAt: new Date(9000) };
-        expect(sortDrivePaths([a, b], 'modified', 'desc', (p) => p.trashedAt ?? p.updatedAt)[0].name).toBe('b');
+        expect(sortDrivePaths([a, b], 'modified', 'desc', (p) => p.trashedAt)[0].name).toBe('b');
+    });
+
+    test("an item without the accessor's date sorts by its updatedAt", () => {
+        const trashed = { ...item({ name: 'trashed', updatedAt: new Date(1000) }), trashedAt: new Date(5000) };
+        const undated = item({ name: 'undated', updatedAt: new Date(9000) });
+        expect(sortDrivePaths([trashed, undated], 'modified', 'desc', (p) => p.trashedAt)[0].name).toBe('undated');
     });
 
     test('size sorts numerically', () => {

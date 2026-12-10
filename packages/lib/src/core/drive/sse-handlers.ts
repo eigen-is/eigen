@@ -23,9 +23,8 @@ import {
 } from './hooks/keys';
 import { invalidateFileHistory } from './hooks/use-file-history';
 
-// A chat found by its members depends on its ACL, its place and whether it is live. A folder's ACL
-// reaches the chats below it, and the items below a trashed, restored or deleted folder send no events
-// of their own. So these events on any path refresh the cached lookups, not only a chat's.
+// A chat found by its members depends on its ACL, its place and whether it is live, which these events change
+// for the chats below a folder too, so on any path they refresh the cached lookups.
 const CHAT_MATCH_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_ACL_SHARED,
     SSEventType.DRIVE_ACL_UNSHARED,
