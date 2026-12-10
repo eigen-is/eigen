@@ -286,13 +286,14 @@ export class Drive {
         return { mount, path };
     }
 
+    // "root" names the mount's root, so a client can list it without asking for the root's id first.
     public async getFolderContents(mountId: string, pathId: string): Promise<DrivePath[]> {
         const mount = this.getMount(mountId);
-        const folder = await mount.getActivePath(pathId);
+        const folder = pathId === 'root' ? await mount.getRootFolder() : await mount.getActivePath(pathId);
         if (!isContainerType(folder.type)) {
             throw new ApiError(404, 'Folder not found');
         }
-        return mount.listFolder(pathId);
+        return mount.listFolder(folder.id);
     }
 
     public async getChildByName(mountId: string, parentId: string, name: string): Promise<DrivePath | null> {
