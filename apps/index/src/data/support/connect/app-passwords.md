@@ -7,7 +7,7 @@ tags: [app passwords, integrations, two-factor, imap, caldav, webdav, security]
 related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso]
 crossSections: [account]
 order: 20
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 An app password is a separate credential you give to an external client, such as Thunderbird, Apple Mail, or Finder, instead of your main Eigen password. When two-factor authentication is on, external clients cannot use your main password at all, so an app password is required. You can create as many as you need and revoke any of them at any time without affecting the others.

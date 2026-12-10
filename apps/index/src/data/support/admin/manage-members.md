@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin. You need an admin or owner role to do any of this.

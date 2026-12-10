@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
 related: [account/change-password]
 order: 30
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still cannot sign in without that code.
