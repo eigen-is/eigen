@@ -3,7 +3,7 @@
 // them. Views across the apps, such as Drive's folder view and a document app's index, read through them.
 
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { driveApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
@@ -13,7 +13,7 @@ import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { AppError, retryWhenTransformBusy } from '../../api-error';
 import { driveKeys } from './keys';
 
@@ -49,6 +49,32 @@ export function useResolvedDriveLocation(value: DriveLocationValue): DriveLocati
     return value.folderId ? value : { ...value, folderId: rootFolder?.id ?? '' };
 }
 
+// "root" in a Drive URL names the root of the URL's owner and mount. Its listing is fetched under that alias beside
+// the root, and once both are in it moves under the root's id for onRoot to show there, so that page fetches nothing
+// again. A root already listed moves at once.
+export function useRootAlias(
+    ownerId: string,
+    mountId: string,
+    pathId: string,
+    onRoot: (root: DrivePath) => void,
+): void {
+    const queryClient = useQueryClient();
+    const isAlias = pathId === 'root';
+    const { data: root } = useRootFolder(ownerId, isAlias ? mountId : '');
+    const { data: listing, isPending } = useFolderContent(ownerId, mountId, pathId);
+    const moveToRoot = useEffectEvent(onRoot);
+
+    useEffect(() => {
+        if (!isAlias || !root) return;
+        const rootKey = driveKeys.folder(ownerId, mountId, root.id);
+        if (listing) queryClient.setQueryData(rootKey, listing);
+        else if (isPending && !queryClient.getQueryData(rootKey)) return;
+        moveToRoot(root);
+    }, [queryClient, ownerId, mountId, isAlias, root, listing, isPending]);
+}
+
+// The alias's listing lives only while its page shows it: stream events name a folder by its id, so a kept copy
+// under "root" would go stale.
 export function folderContentQueryConfig(ownerId: string, mountId: string, pathId: string) {
     return {
         queryKey: driveKeys.folder(ownerId, mountId, pathId),
@@ -61,6 +87,7 @@ export function folderContentQueryConfig(ownerId: string, mountId: string, pathI
         enabled: !!pathId && !!ownerId && !!mountId,
         retry: 1,
         staleTime: STALE_TIME.FIVE_MINUTES,
+        ...(pathId === 'root' && { gcTime: 0 }),
     };
 }
 

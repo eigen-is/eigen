@@ -45,6 +45,13 @@ const report = drivePath({
 });
 const readme = drivePath({ ...link, id: 'readme', name: 'readme.txt', mimeType: 'text/plain', parentId: 'alice-root' });
 const root = drivePath({ id: 'bob-root', name: 'Drive', ownerId: BOB, type: 'folder', mimeType: DRIVE_MIME_FOLDER });
+const aliceRoot = drivePath({
+    id: 'alice-root',
+    name: 'Drive',
+    ownerId: OWNER,
+    type: 'folder',
+    mimeType: DRIVE_MIME_FOLDER,
+});
 const paths = new Map<string, DrivePath>([pub, sub, note, photo, report, readme].map((path) => [path.id, path]));
 const chains = new Map<string, DrivePath[]>([
     ['pub', [pub]],
@@ -73,7 +80,7 @@ function serve(pathname: string): Response {
     if (pathname.endsWith('/history') || pathname.endsWith('/my-teams')) return Response.json([]);
     if (pathname.endsWith('/shared/with-me')) return Response.json([report]);
     if (pathname.endsWith('/unread-count')) return Response.json({ count: 0 });
-    if (pathname.endsWith('/root')) return Response.json(root);
+    if (pathname.endsWith('/root')) return Response.json(pathname.startsWith(`/drive/${OWNER}/`) ? aliceRoot : root);
     return Response.json({ message: 'Not found' }, { status: 404 });
 }
 
@@ -270,6 +277,14 @@ test('a visitor lands on login at once for a URL that names no item', async () =
         await unmount();
     }
     expect(permissionReads()).toEqual([]);
+});
+
+test("a signed-in user's root alias lands on the root of the URL's owner, listed once", async () => {
+    session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
+    const { router } = await open(`/fs/${OWNER}/default/root`);
+    expect(router.state.location.pathname).toBe(`/fs/${OWNER}/default/alice-root`);
+    expect(requested).toContain(`/drive/${OWNER}/default/folder/root`);
+    expect(requested).not.toContain(`/drive/${OWNER}/default/folder/alice-root`);
 });
 
 test('a signed-in user still reads the history and the watch state of the open item', async () => {

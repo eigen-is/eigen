@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2618 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2619 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -397,7 +397,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (347)
+## Hooks (348)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -590,6 +590,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useRequestAccess` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `useResolvedDriveLocation` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `useRestorePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/trash.ts |
+| `useRootAlias` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `useRootFolder` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `useSharedPaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `useTextPreview` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |

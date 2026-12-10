@@ -1,6 +1,6 @@
-// Drive's folder page: the folder the URL names, with the item ?pid= selects open beside the list. It
-// resolves the mount's "root" alias, sends a viewer who may open only the selected item to that item's
-// share link, offers a request for access when the folder is closed to the viewer, and opens the share
+// Drive's folder page: the folder the URL names, with the item ?pid= selects open beside the list. It moves the
+// "root" alias to the real root of the URL's owner and mount, sends a viewer who may open only the selected item to
+// that item's share link, offers a request for access when the folder is closed to the viewer, and opens the share
 // dialog that ?sharePathId= asks for, with the person ?shareRef= names waiting in it. A public link opens it without
 // a login, read-only and with no share dialog.
 
@@ -13,6 +13,7 @@ import {
     useCanWriteFolder,
     useFolderContent,
     usePathInfo,
+    useRootAlias,
     useWritesByName,
     validateDriveSearch,
 } from '@workspace/lib/drive';
@@ -24,8 +25,7 @@ import { DriveLayout } from '@workspace/ui/components/drive/drive-layout';
 import { useDriveListRoute } from '@workspace/ui/components/drive/use-drive-list-route';
 import { LoadingState, RequestAccessView } from '@workspace/ui/components/layout/app';
 import { guardLinkRoute } from '@workspace/ui/components/layout/pages';
-import { useContext, useEffect } from 'react';
-import { DriveContext } from './__root';
+import { useEffect } from 'react';
 
 export const Route = createFileRoute('/fs/$ownerId/$mountId/$pathId')({
     beforeLoad: (match) => guardLinkRoute(match, match.params.pathId === 'root' ? null : match.params),
@@ -41,26 +41,22 @@ function FolderRoute() {
     const { ownerId, mountId, pathId } = Route.useParams();
     const { pid, sharePathId, shareRef } = Route.useSearch();
     const navigate = useNavigate();
-    const { rootPath } = useContext(DriveContext);
     const { user } = useAuth();
     const unreadChatIds = useUnreadChatIds(user?.id ?? '');
 
-    // "root" in the URL is an alias: once the root folder is known, the page moves to its real id.
-    useEffect(() => {
-        if (pathId === 'root' && rootPath) {
-            navigate({
-                to: Route.fullPath,
-                params: { ownerId: rootPath.ownerId, mountId: rootPath.mountId, pathId: rootPath.id },
-            });
-        }
-    }, [pathId, rootPath, navigate]);
-
-    const skipDataFetch = pathId === 'root';
+    // A replace, so back never lands on the alias, which would move forward again.
+    useRootAlias(ownerId, mountId, pathId, (root) =>
+        navigate({
+            to: Route.fullPath,
+            params: { ownerId: root.ownerId, mountId: root.mountId, pathId: root.id },
+            replace: true,
+        }),
+    );
     const {
         data: folderContents = [],
         isLoading: isFolderContentLoading,
         error: folderContentError,
-    } = useFolderContent(ownerId, mountId, skipDataFetch ? '' : pathId);
+    } = useFolderContent(ownerId, mountId, pathId);
     const { data: selectedPath = null, isLoading: isSelectedPathLoading } = usePathInfo(ownerId, mountId, pid);
     const { data: currentPath = null } = usePathInfo(ownerId, mountId, pathId);
     const { data: shareTargetPath = null } = usePathInfo(ownerId, mountId, sharePathId);
@@ -112,7 +108,7 @@ function FolderRoute() {
         }
     };
 
-    if (pathId === 'root' && !rootPath) {
+    if (pathId === 'root' && !folderContentError) {
         return <LoadingState />;
     }
 
