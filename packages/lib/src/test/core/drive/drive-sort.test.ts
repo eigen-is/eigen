@@ -34,8 +34,10 @@ function oldComparator(
     getModified: (p: DrivePath) => Date = (p) => p.updatedAt,
 ): (a: DrivePath, b: DrivePath) => number {
     const byName = (a: DrivePath, b: DrivePath) =>
-        stripEigenExtension(a.name).localeCompare(stripEigenExtension(b.name), undefined, { sensitivity: 'base' }) ||
-        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+        stripEigenExtension(a.name).localeCompare(stripEigenExtension(b.name), undefined, {
+            numeric: true,
+            sensitivity: 'base',
+        }) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
     const sign = sortDir === 'desc' ? -1 : 1;
     return (a, b) => {
         if (sortKey === 'name') {
@@ -114,6 +116,11 @@ describe('sortDrivePaths', () => {
         const a = [item({ name: 'banana' }), item({ name: 'Apple' }), item({ name: 'cherry' })];
         expect(sortDrivePaths(a, 'name', 'asc').map((x) => x.name)).toEqual(['Apple', 'banana', 'cherry']);
         expect(sortDrivePaths(a, 'name', 'desc').map((x) => x.name)).toEqual(['cherry', 'banana', 'Apple']);
+    });
+
+    test('name sorts the numbers in names by value, so "File 2" comes before "File 10"', () => {
+        const names = ['File 10', 'File 2', 'File 1'].map((name) => item({ name }));
+        expect(sortDrivePaths(names, 'name', 'asc').map((x) => x.name)).toEqual(['File 1', 'File 2', 'File 10']);
     });
 
     test('name sorts the names users see, without the Eigen extension', () => {
