@@ -1,8 +1,7 @@
-// The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges, find
-// matches and peers' rings, plus the selection's move band and fill handle, whose press starts a cell move or a fill
-// drag on a grid that edits. Each pane renders them once in content coordinates, and its overflow clip shows its part;
-// a peer's name shows only in the pane holding its cell. The state layer moves some of them itself, such as the move
-// preview.
+// The rectangles drawn over the grid in each pane region, such as the selection, the focus box, formula ranges and
+// peers' rings, plus the selection's move band and fill handle, whose press starts a cell move or a fill drag on a grid
+// that edits. Each pane renders them once in content coordinates, and its overflow clip shows its part; a peer's name
+// shows only in the pane holding its cell. The state layer moves some of them itself, such as the move preview.
 
 import { PresenceLabel } from '@workspace/ui/components/collab';
 import { cn } from '@workspace/ui/lib/utils';
@@ -94,27 +93,6 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
                     ))}
                 </div>
             ))}
-            {context.searchHighlights
-                ?.filter((h) => h.sheetId === context.currentSheetId)
-                .slice(0, 200)
-                .map((h) => {
-                    const rect = rangeBox(context, h.r, h.r, h.c, h.c);
-                    if (!rect) return null;
-                    const active =
-                        context.searchActive?.sheetId === h.sheetId &&
-                        context.searchActive.r === h.r &&
-                        context.searchActive.c === h.c;
-                    return (
-                        <div
-                            key={`${h.r}_${h.c}`}
-                            className={cn(
-                                'sheet-search-highlight eigen-search-match',
-                                active && 'eigen-search-match-active',
-                            )}
-                            style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
-                        />
-                    );
-                })}
             <div
                 className="sheet-cell-selected-focus"
                 style={

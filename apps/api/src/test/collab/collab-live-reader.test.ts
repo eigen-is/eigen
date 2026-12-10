@@ -26,6 +26,8 @@ import {
     drivePost,
     firstMountId,
     getTestContext,
+    listenOnPort,
+    stopListening,
 } from '../setup';
 
 // Who gets the collab socket: someone signed in who reads the document by name or may write it. A request with no
@@ -66,7 +68,7 @@ beforeAll(async () => {
     aliceId = alice.id;
     mountId = await firstMountId(alice.sessionToken, aliceId);
     root = await driveGet(alice.sessionToken, aliceId, mountId, 'root');
-    port = ctx.app.listen(0).server?.port;
+    port = listenOnPort();
 });
 
 afterEach(() => {
@@ -75,8 +77,8 @@ afterEach(() => {
     intervals.mockClear();
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
     intervals.mockRestore();
 });
 

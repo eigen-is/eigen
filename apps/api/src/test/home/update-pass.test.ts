@@ -161,7 +161,7 @@ describe('the update pass on a data root from before 0.5.0', () => {
     });
 
     test('a share entry names a member by id, keeps an outside address and a team, and loses a leftover', () => {
-        expect(schemaVersionAt(anna)).toBe(13);
+        expect(schemaVersionAt(anna)).toBe(14);
         expect(sharesIn(anna)).toEqual({
             'to-member': [BEN.id],
             'to-outside-member': [FREELANCER.id],
@@ -206,7 +206,7 @@ describe('the update pass on a data root from before 0.5.0', () => {
 
     test('the sheets are listed and the calendar is emptied', () => {
         expect(readRows(anna, 'SELECT pathId FROM old_sheets')).toEqual([{ pathId: 'budget' }]);
-        expect(schemaVersionAt(calendar)).toBe(3);
+        expect(schemaVersionAt(calendar)).toBe(CALENDAR_DB_CONFIG.currentVersion);
         expect(readRows(calendar, 'SELECT * FROM events')).toEqual([]);
         expect(readRows(calendar, 'SELECT shares FROM calendars')).toEqual([{ shares: null }]);
     });

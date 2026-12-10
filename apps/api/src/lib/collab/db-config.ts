@@ -10,6 +10,8 @@ export const COLLAB_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'collab',
     currentVersion: 2,
     schema,
+    // NORMAL: every editor holds the Yjs document and sends its updates again when it reconnects.
+    synchronous: 'NORMAL',
     snapshot: { policy: DEFAULT_RETENTION, writesPerSnapshot: 100 },
     migrations: [
         {

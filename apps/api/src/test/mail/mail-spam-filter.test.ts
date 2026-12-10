@@ -79,7 +79,7 @@ async function deliver(raw: string): Promise<string> {
         new Request(`http://localhost/mail/deliver/${user.email}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
-            body: new TextEncoder().encode(raw).buffer as ArrayBuffer,
+            body: raw,
         }),
     );
     expect(res.status).toBe(200);
@@ -442,11 +442,23 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         expect(sent.map((l) => l.body.toString())).toEqual(raws.map((r) => r.raw));
     });
 
+    // A learn starts by reading the message, in the same turn as the move, so a move that answered without that read
+    // has nothing left to post.
+    async function moveTeachingNothing(id: string, mailbox: string): Promise<void> {
+        const read = spyOn(MaildirStore.prototype, 'getRawMessage');
+        try {
+            expect((await move(id, mailbox)).status).toBe(200);
+            expect(read).not.toHaveBeenCalled();
+        } finally {
+            read.mockRestore();
+        }
+    }
+
     test('with the filter off a move into Junk posts nothing', async () => {
         process.env['COMPOSE_PROFILES'] = 'edge,mail';
         const { id } = await deliverToInbox('No filter here');
-        expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-        await Bun.sleep(50);
+        await moveTeachingNothing(id, MAILBOX_JUNK);
+        expect(await subjectsIn('junk')).toContain('No filter here');
         expect(learnsOf('No filter here')).toEqual([]);
     });
 
@@ -481,14 +493,14 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         test(`${from} to ${to} ${learnedAs ? `learns ${learnedAs}` : 'moves and posts nothing'}`, async () => {
             const subject = `${from} to ${to}`;
             const id = from === MAILBOX_JUNK ? await deliverToJunk(subject) : await filedIn(from, subject);
-            expect((await move(id, to)).status).toBe(200);
-            expect(await subjectsIn(to)).toContain(subject);
             if (learnedAs) {
+                expect((await move(id, to)).status).toBe(200);
                 expect((await learned(subject)).url).toBe(`${RSPAMD}/learn${learnedAs}`);
             } else {
-                await Bun.sleep(50);
+                await moveTeachingNothing(id, to);
                 expect(learnsOf(subject)).toEqual([]);
             }
+            expect(await subjectsIn(to)).toContain(subject);
         });
     }
 
@@ -528,13 +540,18 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         ['a 204 (not learned)', async () => new Response(null, { status: 204 }), 0],
     ] as const) {
         test(`${name} leaves the move done`, async () => {
-            controller = answer;
+            // Only the first learn gets this answer. The move learns its messages one after the other, in no set
+            // order, so once both have posted, the first has handled its answer.
+            let answered = 0;
+            controller = () => (answered++ === 0 ? answer() : Promise.resolve(new Response(null, { status: 200 })));
             const error = spyOn(console, 'error');
             try {
-                const { id } = await deliverToInbox(`Answer ${name}`);
-                expect((await move(id, MAILBOX_JUNK)).status).toBe(200);
-                await learned(`Answer ${name}`);
-                await Bun.sleep(20);
+                const subjects = [`Answer ${name}`, `After ${name}`];
+                const ids: string[] = [];
+                for (const subject of subjects) ids.push((await deliverToInbox(subject)).id);
+                expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_JUNK)).status).toBe(200);
+                for (const subject of subjects) await learned(subject);
+                expect(subjects.map((subject) => learnsOf(subject).length)).toEqual([1, 1]);
                 expect(await subjectsIn('junk')).toContain(`Answer ${name}`);
                 const failures = error.mock.calls.filter((call) => String(call[0]).startsWith('rspamd'));
                 expect(failures.length).toBe(errors);

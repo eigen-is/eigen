@@ -211,7 +211,7 @@ other half left for sockets, document DBs, and multi-mount variance. Pinned comp
 
 ### Composition with the relay's open cap
 
-The relay's `getFromHomes` opens the homes it reads under one cap, `HOME_OPENS_AT_ONCE` (4): a bound on *in-flight opens* (flow). The LRU cap bounds *resident homes* (stock). They compose without coordination: the relay opens at most that many homes concurrently, each install may evict the least-recently-used resident, so residency overshoots N by at most the open cap plus the opens outside it. Deliveries are outside it: `pushToHomes` opens one home at a time per fan-out, and fan-outs run side by side.
+The relay's `getFromHomes` opens the homes it reads under one cap, `HOME_OPENS_AT_ONCE` (4): a bound on *in-flight opens* (flow). The LRU cap bounds *resident homes* (stock). They compose without coordination: the relay opens at most that many homes concurrently, each install may evict the least-recently-used resident, so residency overshoots N by at most the open cap. Deliveries go through the same capped open (`getHomeInTurn(ownerId)`): a delivery waits for a build slot like a read.
 
 ## Failure honesty
 

@@ -1,0 +1,291 @@
+import { Database } from 'bun:sqlite';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { rmSync } from 'node:fs';
+import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
+import { sql } from 'drizzle-orm';
+import type { Calendar } from '../../lib/calendar/calendar';
+import { CALENDAR_TEST_ROOT, defaultCalendarId, makeCalendar, putResource } from '../calendar-test-helpers';
+import { vcal } from '../ics-test-helpers';
+
+const ev = (uid: string, lines: string[]): string[] => [
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `SUMMARY:${uid}`,
+    ...lines,
+    'END:VEVENT',
+];
+
+// Every shape a month view draws: single, multi-day and all-day events, open, ended and counted series in zones on both
+// sides of UTC, an EXDATE, overrides moved into the window and past their series' end, and a second calendar.
+const HOME: Record<string, string[][]> = {
+    single: [ev('single', ['DTSTART:20260310T090000Z', 'DTEND:20260310T100000Z'])],
+    multiday: [ev('multiday', ['DTSTART:20260226T120000Z', 'DTEND:20260302T120000Z'])],
+    allday: [ev('allday', ['DTSTART;VALUE=DATE:20260315', 'DTEND;VALUE=DATE:20260316'])],
+    amsterdam: [
+        ev('amsterdam', [
+            'DTSTART;TZID=Europe/Amsterdam:20250106T090000',
+            'DTEND;TZID=Europe/Amsterdam:20250106T100000',
+            'RRULE:FREQ=WEEKLY;BYDAY=MO',
+            'EXDATE;TZID=Europe/Amsterdam:20260309T090000',
+        ]),
+        ev('amsterdam', [
+            'RECURRENCE-ID;TZID=Europe/Amsterdam:20260316T090000',
+            'DTSTART;TZID=Europe/Amsterdam:20260317T140000',
+            'DTEND;TZID=Europe/Amsterdam:20260317T150000',
+        ]),
+    ],
+    ended: [ev('ended', ['DTSTART:20250101T080000Z', 'DTEND:20250101T090000Z', 'RRULE:FREQ=DAILY;UNTIL=20250201'])],
+    newyork: [
+        ev('newyork', [
+            'DTSTART;TZID=America/New_York:20260105T190000',
+            'DURATION:PT2H',
+            'RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20260317T035959Z',
+        ]),
+    ],
+    lastweekday: [
+        ev('lastweekday', [
+            'DTSTART:20250131T170000Z',
+            'DTEND:20250131T180000Z',
+            'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=14',
+        ]),
+    ],
+    auckland: [
+        ev('auckland', [
+            'DTSTART;TZID=Pacific/Auckland:20251201T080000',
+            'DTEND;TZID=Pacific/Auckland:20251201T090000',
+            'RRULE:FREQ=WEEKLY;UNTIL=20260222T190000Z',
+        ]),
+        ev('auckland', [
+            'RECURRENCE-ID;TZID=Pacific/Auckland:20260223T080000',
+            'DTSTART;TZID=Pacific/Auckland:20260320T080000',
+            'DTEND;TZID=Pacific/Auckland:20260320T090000',
+        ]),
+        ev('auckland', [
+            'RECURRENCE-ID;TZID=Pacific/Auckland:20251208T080000',
+            'DTSTART;TZID=Pacific/Auckland:20260305T120000',
+            'DTEND;TZID=Pacific/Auckland:20260305T130000',
+        ]),
+    ],
+    birthday: [ev('birthday', ['DTSTART;VALUE=DATE:20200307', 'RRULE:FREQ=YEARLY;COUNT=10'])],
+    retreat: [
+        ev('retreat', ['DTSTART:20260126T100000Z', 'DTEND:20260129T100000Z', 'RRULE:FREQ=WEEKLY;COUNT=6']),
+        ev('retreat', ['RECURRENCE-ID:20260223T100000Z', 'DTSTART:20260420T100000Z', 'DTEND:20260423T100000Z']),
+    ],
+};
+const WORK: Record<string, string[][]> = {
+    nightly: [ev('nightly', ['DTSTART:20260331T220000Z', 'DTEND:20260331T230000Z', 'RRULE:FREQ=DAILY;COUNT=3'])],
+    review: [ev('review', ['DTSTART:20260304T130000Z', 'DTEND:20260304T140000Z'])],
+    sydney: [
+        ev('sydney', [
+            'DTSTART;TZID=Australia/Sydney:20260302T080000',
+            'DTEND;TZID=Australia/Sydney:20260302T090000',
+            'RRULE:FREQ=WEEKLY;COUNT=3',
+        ]),
+        ev('sydney', [
+            'RECURRENCE-ID;TZID=Australia/Sydney:20260309T080000',
+            'DTSTART;TZID=Australia/Sydney:20260325T080000',
+            'DTEND;TZID=Australia/Sydney:20260325T090000',
+        ]),
+    ],
+    late: [
+        ev('late', [
+            'DTSTART;TZID=America/New_York:20260223T233000',
+            'DTEND;TZID=America/New_York:20260223T235900',
+            'RRULE:FREQ=WEEKLY;COUNT=4',
+        ]),
+        ev('late', [
+            'RECURRENCE-ID;TZID=America/New_York:20260302T233000',
+            'DTSTART;TZID=America/New_York:20260310T120000',
+            'DTEND;TZID=America/New_York:20260310T130000',
+        ]),
+    ],
+};
+
+async function seeded(): Promise<{ calendar: Calendar; calendarIds: string[] }> {
+    const harness = await makeCalendar();
+    const calendar = harness.instance;
+    const home = await defaultCalendarId(harness);
+    const work = (await calendar.createCalendar({ name: 'Work' })).id;
+    for (const [calendarId, resources] of [
+        [home, HOME],
+        [work, WORK],
+    ] as const) {
+        for (const [name, blocks] of Object.entries(resources)) {
+            expect((await putResource(calendar, calendarId, `${name}.ics`, vcal(...blocks))).ok).toBe(true);
+        }
+    }
+    return { calendar, calendarIds: [home, work] };
+}
+
+const drawn = (occurrences: CalendarEventOccurrence[]): string[] =>
+    occurrences.map((o) => `${o.uri} ${o.occurrenceDate} ${o.startTime.toISOString()}`);
+
+const MONTH_GRID = [new Date('2026-02-23T00:00:00Z'), new Date('2026-04-06T00:00:00Z')] as const;
+
+let calendar: Calendar;
+let calendarIds: string[];
+
+beforeAll(async () => {
+    rmSync(CALENDAR_TEST_ROOT, { recursive: true, force: true });
+    ({ calendar, calendarIds } = await seeded());
+});
+
+describe('a range read', () => {
+    // Read from the build before the range queries were bounded, so a bound that drops an occurrence fails here.
+    test.each([
+        [
+            'a month grid',
+            MONTH_GRID,
+            [
+                'amsterdam.ics 2026-02-23 2026-02-23T08:00:00.000Z',
+                'newyork.ics 2026-02-23 2026-02-24T00:00:00.000Z',
+                'late.ics 2026-02-23 2026-02-24T04:30:00.000Z',
+                'multiday.ics 2026-02-26 2026-02-26T12:00:00.000Z',
+                'lastweekday.ics 2026-02-27 2026-02-27T17:00:00.000Z',
+                'sydney.ics 2026-03-02 2026-03-01T21:00:00.000Z',
+                'amsterdam.ics 2026-03-02 2026-03-02T08:00:00.000Z',
+                'retreat.ics 2026-03-02 2026-03-02T10:00:00.000Z',
+                'newyork.ics 2026-03-02 2026-03-03T00:00:00.000Z',
+                'review.ics 2026-03-04 2026-03-04T13:00:00.000Z',
+                'auckland.ics 2025-12-08 2026-03-04T23:00:00.000Z',
+                'birthday.ics 2026-03-07 2026-03-07T00:00:00.000Z',
+                'newyork.ics 2026-03-09 2026-03-09T23:00:00.000Z',
+                'late.ics 2026-03-09 2026-03-10T03:30:00.000Z',
+                'single.ics 2026-03-10 2026-03-10T09:00:00.000Z',
+                'late.ics 2026-03-02 2026-03-10T16:00:00.000Z',
+                'allday.ics 2026-03-15 2026-03-15T00:00:00.000Z',
+                'sydney.ics 2026-03-16 2026-03-15T21:00:00.000Z',
+                'newyork.ics 2026-03-16 2026-03-16T23:00:00.000Z',
+                'late.ics 2026-03-16 2026-03-17T03:30:00.000Z',
+                'amsterdam.ics 2026-03-16 2026-03-17T13:00:00.000Z',
+                'auckland.ics 2026-02-23 2026-03-19T19:00:00.000Z',
+                'amsterdam.ics 2026-03-23 2026-03-23T08:00:00.000Z',
+                'sydney.ics 2026-03-09 2026-03-24T21:00:00.000Z',
+                'amsterdam.ics 2026-03-30 2026-03-30T07:00:00.000Z',
+                'nightly.ics 2026-03-31 2026-03-31T22:00:00.000Z',
+                'nightly.ics 2026-04-01 2026-04-01T22:00:00.000Z',
+                'nightly.ics 2026-04-02 2026-04-02T22:00:00.000Z',
+            ],
+        ],
+        // The occurrence of 23 February began two days before the window and is moved out of it.
+        [
+            'a window that opens inside a moved multi-day occurrence',
+            [new Date('2026-02-25T12:00:00Z'), new Date('2026-02-27T00:00:00Z')],
+            ['multiday.ics 2026-02-26 2026-02-26T12:00:00.000Z'],
+        ],
+        // New York's evening of 2 March is 3 March in UTC, and that occurrence is moved out of the window, which opens
+        // inside the retreat of 2 March.
+        [
+            'a window that opens on the UTC day after a moved key',
+            [new Date('2026-03-03T04:00:00Z'), new Date('2026-03-04T00:00:00Z')],
+            ['retreat.ics 2026-03-02 2026-03-02T10:00:00.000Z'],
+        ],
+        // Sydney's morning of 9 March is 8 March in UTC, and that occurrence is moved out of the window.
+        [
+            'a window that closes on the UTC day before a moved key',
+            [new Date('2026-03-08T00:00:00Z'), new Date('2026-03-08T22:00:00Z')],
+            ['birthday.ics 2026-03-07 2026-03-07T00:00:00.000Z'],
+        ],
+    ] as const)('draws what it drew before the bounds: %s', async (_name, [from, to], expected) => {
+        expect(drawn(await calendar.getEventsInRange(from, to))).toEqual([...expected]);
+    });
+
+    test('of the whole Home is the reads of its calendars together', async () => {
+        const each = (await Promise.all(calendarIds.map((id) => calendar.getEventsInRange(...MONTH_GRID, id)))).flat();
+
+        expect(drawn(await calendar.getEventsInRange(...MONTH_GRID)).sort()).toEqual(drawn(each).sort());
+    });
+
+    test('maps only the overrides of the window, however many the series holds', async () => {
+        const harness = await makeCalendar();
+        const calendarId = await defaultCalendarId(harness);
+        const overrides = Array.from({ length: 200 }, (_, week) => {
+            const day = new Date(Date.UTC(2024, 0, 1 + 7 * week)).toISOString().slice(0, 10).replaceAll('-', '');
+            return ev('weekly', [`RECURRENCE-ID:${day}T090000Z`, `DTSTART:${day}T150000Z`, `DTEND:${day}T160000Z`]);
+        });
+        const master = ev('weekly', ['DTSTART:20240101T090000Z', 'DTEND:20240101T100000Z', 'RRULE:FREQ=WEEKLY']);
+        expect((await putResource(harness.instance, calendarId, 'weekly.ics', vcal(master, ...overrides))).ok).toBe(
+            true,
+        );
+        const mapped = spyOn(harness.instance, 'toEvent');
+
+        const month = await harness.instance.getEventsInRange(
+            new Date('2025-03-01T00:00:00Z'),
+            new Date('2025-04-01T00:00:00Z'),
+        );
+
+        expect(month.map((o) => o.startTime.getUTCHours())).toEqual([15, 15, 15, 15, 15]);
+        expect(mapped.mock.calls.length).toBeLessThan(20);
+    });
+
+    // Every index on events leads with the calendar, so a read that does not name one scans the table. A fresh Home,
+    // because the connection prepares each statement once.
+    test('reads the events through an index on the calendar and a time', async () => {
+        const fresh = await seeded();
+        const spy = spyOn(Database.prototype, 'prepare');
+        let seen: string[];
+        try {
+            await fresh.calendar.getEventsInRange(...MONTH_GRID);
+            await fresh.calendar.getResourcesInRange(fresh.calendarIds[0], ...MONTH_GRID);
+            seen = spy.mock.calls.map(([query]) => query).filter((query) => query.includes('"events"'));
+        } finally {
+            spy.mockRestore();
+        }
+
+        const plans = seen.map((query) =>
+            calendar.db
+                .all<{ detail: string }>(sql.raw(`EXPLAIN QUERY PLAN ${query}`))
+                .map((row) => row.detail)
+                .join('; '),
+        );
+        expect(plans.length).toBeGreaterThanOrEqual(3);
+        // A search on the calendar alone reads every event of it, as a scan would.
+        for (const plan of plans)
+            expect(plan).not.toMatch(/SCAN (events|series)\b|events USING INDEX \w+ \(calendarId=\?\)/);
+        // The series sit among every event of their calendar, so the reads of the masters go through the index of
+        // masters alone: the masters read, the parents of the overrides and the CalDAV branch.
+        const masters = '"rrule" is not null and "events"."parentEventId" is null and "events"."startTime" <= ?';
+        const masterPlans = plans.filter((_, i) => seen[i].includes(masters));
+        expect(masterPlans.length).toBe(3);
+        for (const plan of masterPlans) expect(plan).toContain('idx_events_calendar_series');
+    });
+});
+
+describe('a CalDAV time-range', () => {
+    const uris = (occurrences: CalendarEventOccurrence[]) => new Set(occurrences.map((o) => o.uri));
+
+    test('names every resource with an occurrence in the window, in any month of the fixture', async () => {
+        const missed: string[] = [];
+        for (let month = 0; month < 72; month++) {
+            const [from, to] = [new Date(Date.UTC(2024, month, 1)), new Date(Date.UTC(2024, month + 1, 1))];
+            for (const calendarId of calendarIds) {
+                const reported = new Set(
+                    (await calendar.getResourcesInRange(calendarId, from, to)).map((resource) => resource.uri),
+                );
+                for (const uri of uris(await calendar.getEventsInRange(from, to, calendarId))) {
+                    if (!reported.has(uri)) missed.push(`${from.toISOString()} ${uri}`);
+                }
+            }
+        }
+        expect(missed).toEqual([]);
+    });
+
+    // A series matches from its start on, so one that ended before the window is reported too.
+    test('finds an occurrence moved past the end of its series', async () => {
+        const reported = await calendar.getResourcesInRange(
+            calendarIds[0],
+            new Date('2026-03-19T00:00:00Z'),
+            new Date('2026-03-21T00:00:00Z'),
+        );
+
+        expect(reported.map((resource) => resource.uri).sort()).toEqual([
+            'amsterdam.ics',
+            'auckland.ics',
+            'birthday.ics',
+            'ended.ics',
+            'lastweekday.ics',
+            'newyork.ics',
+            'retreat.ics',
+        ]);
+    });
+});

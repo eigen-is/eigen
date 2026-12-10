@@ -1,11 +1,17 @@
 // The Mounts section of a team's detail in the Admin app: the team's Drive mounts, each with its storage, size and
-// an on/off switch, and the dialogs that add and edit one.
+// an on/off switch, and the dialogs that add and edit one. Edit mount tests and hardens the bucket through the saved
+// mount, since only the server holds its secret.
 
 import { STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
 import { useCheckS3Connection, useHardenS3Bucket, useServerSettings } from '@workspace/lib/settings';
-import { useAddTeamMount, useTeamMounts, useUpdateTeamMount } from '@workspace/lib/team';
-import type { S3Config } from '@workspace/lib/types/mount';
-import type { MountSettings } from '@workspace/lib/types/settings';
+import {
+    useAddTeamMount,
+    useCheckTeamMountS3,
+    useHardenTeamMountS3,
+    useTeamMounts,
+    useUpdateTeamMount,
+} from '@workspace/lib/team';
+import type { MountSettingsView } from '@workspace/lib/types/settings';
 import { mapStorageType } from '@workspace/lib/types/settings';
 import { Button } from '@workspace/ui/components/button';
 import { DetailSection, EmptyState } from '@workspace/ui/components/layout/app';
@@ -23,12 +29,16 @@ type TeamMountsSectionProps = {
 
 export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
     const [showAddMount, setShowAddMount] = useState(false);
-    const editDialog = useDialogValue<{ id: string; mount: MountSettings }>();
+    const editDialog = useDialogValue<{ id: string; mount: MountSettingsView }>();
     const editing = editDialog.value;
 
     const { data: serverSettings } = useServerSettings();
+    // A new mount starts from the default storage, but never takes its saved secret: whoever adds it types it.
+    const defaultS3 = serverSettings?.defaults.mount.s3Config;
     const s3Check = useCheckS3Connection();
     const s3Harden = useHardenS3Bucket();
+    const mountCheck = useCheckTeamMountS3(teamId);
+    const mountHarden = useHardenTeamMountS3(teamId);
 
     const { data: mounts = {} } = useTeamMounts(teamId);
     const entries = Object.entries(mounts);
@@ -48,10 +58,6 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
         });
     };
 
-    const handleS3Check = (config: S3Config) => s3Check.mutateAsync(config);
-    const handleS3Harden = (config: S3Config, noncurrentDays: number) =>
-        s3Harden.mutateAsync({ ...config, noncurrentDays });
-
     return (
         <DetailSection
             label={`Mounts (${entries.length})`}
@@ -66,13 +72,13 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
                 open={showAddMount}
                 onOpenChange={setShowAddMount}
                 onSubmit={handleAddMount}
-                onS3Check={handleS3Check}
-                onS3Harden={handleS3Harden}
+                onS3Check={(config) => s3Check.mutateAsync(config)}
+                onS3Harden={(config, noncurrentDays) => s3Harden.mutateAsync({ ...config, noncurrentDays })}
                 title="Add mount"
                 submitLabel="Create"
                 defaultStorageType={serverSettings && mapStorageType(serverSettings.defaults.mount.storageType)}
                 defaultMaxSizeMB={serverSettings?.quotas.defaultMountMaxSizeMB}
-                defaultS3Config={serverSettings?.defaults.mount.s3Config}
+                initialValues={{ s3Config: defaultS3 && { ...defaultS3, secretSaved: false } }}
             />
 
             {editing && (
@@ -80,8 +86,10 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
                     open={editDialog.open}
                     onOpenChange={editDialog.setOpen}
                     onSubmit={(values) => handleEditMount(editing.id, values)}
-                    onS3Check={handleS3Check}
-                    onS3Harden={handleS3Harden}
+                    onS3Check={(config) => mountCheck.mutateAsync({ ...config, mountId: editing.id })}
+                    onS3Harden={(config, noncurrentDays) =>
+                        mountHarden.mutateAsync({ ...config, mountId: editing.id, noncurrentDays })
+                    }
                     initialValues={{
                         name: editing.mount.name ?? editing.id,
                         storageType: editing.mount.storageType,

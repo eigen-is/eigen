@@ -12,6 +12,7 @@ import {
     driveGet,
     drivePost,
     driveTrash,
+    eventually,
     getTestContext,
 } from '../setup';
 
@@ -23,13 +24,16 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
     describe(`a trash closes what is open under the item (${storage})`, () => {
         let user: TestUser;
         let home: Home;
+        // A fresh folder per run, so a rerun finds none of the names below taken.
         let rootId: string;
 
         beforeAll(async () => {
             const ctx = await getTestContext();
             user = storage === 'local-id' ? ctx.alice.user : await createTestUserOnStorage(storage, 'Trash Close');
             home = await getHome(user.id);
-            rootId = (await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root')).id;
+            const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
+            rootId = (await home.drive.createFolder(mountId, root.id, `trash-close-${crypto.randomUUID()}`, home.user))
+                .id;
         });
 
         const createIn = (folderId: string, kind: 'doc' | 'chat', fileName: string) =>
@@ -84,13 +88,18 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             const getActivePath = mount.getActivePath.bind(mount);
             let joined: unknown = null;
             let lateOpen: Promise<unknown> = Promise.resolve();
+            // The open reads its row only once the trash has started the close of that document.
+            const closeSpy = spyOn(home.drive, 'closeCollabDocument');
             const spy = spyOn(mount, 'trashPath').mockImplementationOnce(async (pathId) => {
                 const trashed = await trashPath(pathId);
                 joined = await home.drive.getCollabDocument(mountId, doc.id);
                 collab.doc.getMap('state').set('during', 'typed');
-                // The open reads its row only once the trash's close waits for it.
                 activeSpy.mockImplementationOnce(async (id) => {
-                    await Bun.sleep(50);
+                    await eventually(
+                        async () =>
+                            closeSpy.mock.calls.some(([, closedId]) => closedId === closedDoc.id) ? true : undefined,
+                        'the trash closing the document',
+                    );
                     return getActivePath(id);
                 });
                 lateOpen = home.drive.getCollabDocument(mountId, closedDoc.id).catch((e: unknown) => e);
@@ -103,6 +112,7 @@ for (const storage of ['local-id', 'local-fullnames'] as const) {
             } finally {
                 spy.mockRestore();
                 activeSpy.mockRestore();
+                closeSpy.mockRestore();
             }
 
             expect(joined).toBe(collab);

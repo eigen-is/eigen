@@ -1,28 +1,45 @@
-// The routes to manage one team: its members, its settings, the drives it mounts, and its avatar. Members can read
-// the members and settings. Only an admin or the owner of the server can change them or read the mounts, which carry
-// the storage secret. The team data lives in the Home of the team.
+// The routes to manage one team: its members, its settings, the drives it mounts with the test and harden of a
+// mount's bucket, and its avatar. Members can read the members and settings. Only an admin or the owner of the server
+// can change them or read the mounts. The team data lives in the Home of the team.
 
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
-import { MOUNT_STORAGE_TYPES } from '@workspace/lib/types/mount';
+import { MOUNT_STORAGE_TYPES, s3ConfigView } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
-import type { MountSettings, TeamSettings } from '@workspace/lib/types/settings';
+import type {
+    MountSettings,
+    MountSettingsView,
+    S3CheckResult,
+    S3HardenResult,
+    TeamSettings,
+    TeamSettingsView,
+} from '@workspace/lib/types/settings';
 import { Elysia, t } from 'elysia';
 import { requireTeamAccess, requireTeamAdmin } from '../lib/auth/access';
 import { enforceMaxUploadSize } from '../lib/config/enforcement';
 import { ApiError } from '../lib/core/errors';
 import { getTeamHome } from '../lib/home';
 import { generateImagePreview } from '../lib/shared/thumbnails';
+import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
-import { optionalEnum, s3ConfigBody, toS3Config } from './shared-schemas';
+import { optionalEnum, s3ConfigBody, s3HardenBody, toS3Config } from './shared-schemas';
 
 function teamId(ownerId: string): string {
     const parsed = parseOwnerId(ownerId);
     if (parsed.type !== 'team') throw new ApiError(400, 'Invalid teamId format');
     return parsed.id;
+}
+
+// The settings a member may read, named one by one: the file also holds the mounts and their storage secret.
+function membersView({ calendar, memberOverrides, notifyMembers }: TeamSettings): TeamSettingsView {
+    return { calendar, memberOverrides, notifyMembers };
+}
+
+function mountView({ storageType, maxSizeMB, enabled, name, s3Config }: MountSettings): MountSettingsView {
+    return { storageType, maxSizeMB, enabled, name, s3Config: s3Config && s3ConfigView(s3Config) };
 }
 
 export const teamRouter = new Elysia({ name: 'team' })
@@ -31,8 +48,9 @@ export const teamRouter = new Elysia({ name: 'team' })
     .get(
         '/team/:ownerId/members',
         async ({ params, user }): Promise<{ userId: string; ref: Reference; email: string; name: string }[]> => {
-            await requireTeamAccess(user.id, teamId(params.ownerId));
-            const members = await getTeamMembers(teamId(params.ownerId));
+            const id = teamId(params.ownerId);
+            await requireTeamAccess(user.id, id);
+            const members = await getTeamMembers(id);
             return members.map((m) => ({
                 userId: m.user.id,
                 ref: referenceOfUser(m.user),
@@ -45,22 +63,22 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .get(
         '/team/:ownerId/settings',
-        async ({ params, user }): Promise<TeamSettings> => {
+        async ({ params, user }): Promise<TeamSettingsView> => {
             await requireTeamAccess(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
-            return home.settings.get();
+            return membersView(home.settings.get());
         },
         { auth: true },
     )
 
     .put(
         '/team/:ownerId/settings',
-        async ({ params, body, user }): Promise<TeamSettings> => {
+        async ({ params, body, user }): Promise<TeamSettingsView> => {
             await requireTeamAdmin(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
             const { memberOverrides, ...rest } = body;
             // Only a body that names memberOverrides replaces them: the merge copies an undefined through.
-            return await home.settings.set({
+            const saved = await home.settings.set({
                 ...rest,
                 ...(memberOverrides && {
                     memberOverrides: {
@@ -69,6 +87,7 @@ export const teamRouter = new Elysia({ name: 'team' })
                     },
                 }),
             });
+            return membersView(saved);
         },
         {
             body: t.Object({
@@ -87,20 +106,25 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .get(
         '/team/:ownerId/mounts',
-        async ({ params, user }): Promise<Record<string, MountSettings>> => {
+        async ({ params, user }): Promise<Record<string, MountSettingsView>> => {
             await requireTeamAdmin(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
-            return home.settings.get().mounts ?? {};
+            const mounts = Object.entries(home.settings.get().mounts ?? {});
+            return Object.fromEntries(mounts.map(([id, mount]) => [id, mountView(mount)]));
         },
         { auth: true },
     )
 
     .post(
         '/team/:ownerId/mount',
-        async ({ params, body, user }): Promise<{ id: string } & MountSettings> => {
+        async ({ params, body, user }): Promise<{ id: string } & MountSettingsView> => {
             await requireTeamAdmin(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
-            return home.addMount({ ...body, s3Config: body.s3Config && toS3Config(body.s3Config) });
+            const { id, ...mount } = await home.addMount({
+                ...body,
+                s3Config: body.s3Config && toS3Config(body.s3Config, undefined),
+            });
+            return { id, ...mountView(mount) };
         },
         {
             body: t.Object({
@@ -115,12 +139,18 @@ export const teamRouter = new Elysia({ name: 'team' })
 
     .put(
         '/team/:ownerId/mount/:mountId',
-        async ({ params, body, user }): Promise<MountSettings> => {
+        async ({ params, body, user }): Promise<MountSettingsView> => {
             await requireTeamAdmin(user.id, teamId(params.ownerId));
             const home = await getTeamHome(params.ownerId);
             // A key set to undefined would replace the saved config.
             const { s3Config, ...update } = body;
-            return home.updateMount(params.mountId, s3Config ? { ...update, s3Config: toS3Config(s3Config) } : update);
+            const updated = await home.updateMount(
+                params.mountId,
+                s3Config
+                    ? { ...update, s3Config: toS3Config(s3Config, home.savedMount(params.mountId).s3Config) }
+                    : update,
+            );
+            return mountView(updated);
         },
         {
             body: t.Object({
@@ -131,6 +161,28 @@ export const teamRouter = new Elysia({ name: 'team' })
             }),
             auth: true,
         },
+    )
+
+    // An admin tests or hardens the bucket of the mount they edit, whose secret their browser never had.
+    .post(
+        '/team/:ownerId/mount/:mountId/s3check',
+        async ({ params, body, user }): Promise<S3CheckResult> => {
+            await requireTeamAdmin(user.id, teamId(params.ownerId));
+            const home = await getTeamHome(params.ownerId);
+            return checkS3Connection(toS3Config(body, home.savedMount(params.mountId).s3Config));
+        },
+        { body: s3ConfigBody, auth: true },
+    )
+
+    .post(
+        '/team/:ownerId/mount/:mountId/s3harden',
+        async ({ params, body, user }): Promise<S3HardenResult> => {
+            await requireTeamAdmin(user.id, teamId(params.ownerId));
+            const home = await getTeamHome(params.ownerId);
+            const s3Config = toS3Config(body, home.savedMount(params.mountId).s3Config);
+            return hardenS3Bucket(s3Config, body.noncurrentDays);
+        },
+        { body: s3HardenBody, auth: true },
     )
 
     .post(

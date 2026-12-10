@@ -1,12 +1,12 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with its
-// org role, teams, last activity, whether making it an admin needs a password and, for a plain member whose address can
-// sign in through a proven provider, its SSO state. getAllUsersUsage sizes each home from its folder and databases
-// without booting it, a few at once.
+// org role, teams, last activity, its 2FA, whether making it an admin needs a password and, for a plain member whose
+// address can sign in through a proven provider, its SSO state. getAllUsersUsage sizes each home from its folder and
+// databases without booting it, a few at once.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import type { SQL } from 'drizzle-orm';
-import { eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { eq, isNull, max, ne, or } from 'drizzle-orm';
 import { member, session, team, teamMember, user } from '../../../auth-schema';
 import { Semaphore } from '../../utils/semaphore';
 import { getAuthDrizzleDb } from '../auth/auth';
@@ -14,7 +14,7 @@ import { provenSsoDomains } from '../auth/sso';
 import { getServerConfig } from '../config/server-config';
 import { sizeUserHome } from '../home/home-jobs';
 import { GUEST_ROLE } from './guest';
-import { canUseSso, getLogins, isSsoLogin, promotionNeedsPassword } from './member';
+import { canUseSso, getLogins, hasPassword, isSsoLogin, promotionNeedsPassword } from './member';
 
 const CONCURRENCY = 4;
 
@@ -64,6 +64,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             createdAt: user.createdAt,
             lastLoginAt: user.lastLoginAt,
             emailVerified: user.emailVerified,
+            twoFactorEnabled: user.twoFactorEnabled,
         })
         .from(user)
         .where(where)
@@ -84,16 +85,15 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
               .where(eq(team.organizationId, orgId))
               .all()
         : [];
-    // MAX() over a timestamp-mode column comes back as raw epoch seconds.
     const lastSessions = db
-        .select({ userId: session.userId, last: sql<number>`max(${session.updatedAt})` })
+        .select({ userId: session.userId, last: max(session.updatedAt) })
         .from(session)
         .groupBy(session.userId)
         .all();
     const provenDomains = new Set(provenSsoDomains());
     const loginsByUser = Map.groupBy(getLogins(), (login) => login.userId);
     const roleByUser = new Map(members.map((m) => [m.userId, m.role]));
-    const sessionByUser = new Map(lastSessions.map((s) => [s.userId, new Date(s.last * 1000)]));
+    const sessionByUser = new Map(lastSessions.map((s) => [s.userId, s.last]));
     const teamsByUser = Map.groupBy(teamRows, (row) => row.userId);
     return users.map((u) => {
         const role = roleByUser.get(u.id) ?? null;
@@ -105,6 +105,9 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             if (logins.some(isSsoLogin)) sso = 'linked';
             else sso = u.emailVerified ? 'allowed' : 'eligible';
         }
+        let twoFactor: AdminUserRow['twoFactor'] = 'sso';
+        if (u.twoFactorEnabled) twoFactor = 'on';
+        else if (hasPassword(logins)) twoFactor = 'off';
         return {
             id: u.id,
             name: u.name,
@@ -115,6 +118,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             teams: (teamsByUser.get(u.id) ?? []).map(({ id, name }) => ({ id, name })),
             sso,
             promotionNeedsPassword: promotionNeedsPassword(logins),
+            twoFactor,
         };
     });
 }

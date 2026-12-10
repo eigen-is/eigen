@@ -9,7 +9,15 @@ import { docUpdates } from '../../lib/collab/schema';
 import { getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { createTestUser, driveGet, drivePost, firstMountId, getTestContext } from '../setup';
+import {
+    createTestUser,
+    driveGet,
+    drivePost,
+    firstMountId,
+    getTestContext,
+    listenOnPort,
+    stopListening,
+} from '../setup';
 
 // A varuint has more than one encoding: 0x82 0x00 reads as 2, an update, but its first byte is 130. A reader's sync
 // frame is judged by the type the server applies it as, so no spelling of a step 2 or an update gets a reader's edit
@@ -25,7 +33,7 @@ const sockets = new Set<WebSocket>();
 beforeAll(async () => {
     ctx = await getTestContext();
     reader = await createTestUser(`reader-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Reader');
-    port = ctx.app.listen(0).server?.port;
+    port = listenOnPort();
 });
 
 afterEach(() => {
@@ -33,8 +41,8 @@ afterEach(() => {
     sockets.clear();
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 // A doc in alice's Home that the reader may view but not edit.

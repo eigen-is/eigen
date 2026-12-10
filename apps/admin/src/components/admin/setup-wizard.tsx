@@ -83,16 +83,7 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
             adminUsername: usernameOf(fields),
             adminPassword: fields.adminPassword,
             adminName: fields.adminName,
-            ...(storageType === 's3'
-                ? {
-                      s3Endpoint: s3Config.endpoint,
-                      s3Bucket: s3Config.bucket,
-                      s3Prefix: s3Config.prefix,
-                      s3Region: s3Config.region ?? '',
-                      s3AccessKeyId: s3Config.accessKeyId,
-                      s3SecretAccessKey: s3Config.secretAccessKey,
-                  }
-                : {}),
+            s3Config: storageType === 's3' ? s3Config : undefined,
         });
         setCompleted(true);
     };

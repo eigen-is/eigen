@@ -1,14 +1,18 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import type { CollabDocument } from '../../lib/collab/collab-document';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
+import { FOLD_MAX_UPDATES, FOLD_MIN_BYTES } from '../../lib/collab/db-provider';
 import { docSnapshots, docUpdates } from '../../lib/collab/schema';
 import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, getTestContext } from '../setup';
+import { driveGet, drivePost, eventually, getTestContext } from '../setup';
 
-// Every 100 stored updates fold into one snapshot. data.db then keeps that snapshot and the updates after it.
+// The stored updates fold into one snapshot once they hold a share of the document's size, or once there are many of
+// them. The fold runs a turn after the update that triggers it and compresses off the event loop, so it must keep the
+// updates that land meanwhile, and a close during it must lose nothing.
 describe('a collab document folds its updates into one snapshot', () => {
     let ctx: TestContext;
     let home: Home;
@@ -22,31 +26,150 @@ describe('a collab document folds its updates into one snapshot', () => {
         home = await getHome(ctx.alice.user.id);
     });
 
-    test('250 updates leave the newest snapshot and the 50 updates after it', async () => {
+    const spies: { mockRestore: () => void }[] = [];
+    afterEach(() => {
+        for (const spy of spies.splice(0)) spy.mockRestore();
+    });
+
+    async function openDoc(fileName: string): Promise<CollabDocument> {
         const created = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/doc`,
-            { fileName: 'snapshot-fold' },
+            { fileName },
         );
-        const collab = await home.drive.getCollabDocument(mountId, created.id);
+        return home.drive.getCollabDocument(mountId, created.id);
+    }
+
+    function stored(collab: CollabDocument) {
+        return home.drive.withDatabase(mountId, COLLAB_DB_CONFIG, collab.dataDbPathId, async (managedDb) => ({
+            snapshots: managedDb.db.select().from(docSnapshots).all(),
+            updates: managedDb.db.select().from(docUpdates).all(),
+            loaded: loadYjsState(managedDb).doc,
+        }));
+    }
+
+    async function lastUpdateId(collab: CollabDocument): Promise<number> {
+        return Math.max(...(await stored(collab)).updates.map((update) => update.id));
+    }
+
+    async function foldedThrough(collab: CollabDocument, updateId: number): Promise<void> {
+        await eventually(async () => {
+            const { snapshots } = await stored(collab);
+            return snapshots.some((snapshot) => snapshot.lastUpdateId >= updateId) ? true : undefined;
+        }, `a snapshot through update ${updateId}`);
+    }
+
+    // A fold starts on the turn after the update that triggers it.
+    const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+
+    // Only a fold compresses with the async zstd, so the spy counts the folds, and a held gate parks them. The parked
+    // compress answers at once when the gate opens, so the fold has written by the next turn.
+    function watchFolds(gate?: Promise<void>) {
+        const started = Promise.withResolvers<void>();
+        const spy = spyOn(Bun, 'zstdCompress').mockImplementation(async (data, options) => {
+            started.resolve();
+            await gate;
+            return Bun.zstdCompressSync(data, options);
+        });
+        spies.push(spy);
+        return { spy, started: started.promise };
+    }
+
+    test('a small document folds once it holds the most updates a load replays', async () => {
+        const collab = await openDoc('fold-small');
+        const { spy } = watchFolds();
         try {
             const map = collab.doc.getMap('fold');
-            for (let i = 0; i < 250; i++) map.set('n', i);
+            for (let i = 1; i < FOLD_MAX_UPDATES; i++) map.set('n', i);
+            await nextTurn();
+            expect(spy).toHaveBeenCalledTimes(0);
 
-            await home.drive.withDatabase(mountId, COLLAB_DB_CONFIG, collab.dataDbPathId, async (managedDb) => {
-                const snapshots = managedDb.db.select().from(docSnapshots).all();
-                const updates = managedDb.db.select().from(docUpdates).all();
-                expect(snapshots).toHaveLength(1);
-                expect(updates).toHaveLength(50);
-                expect(updates.every((update) => update.id > snapshots[0].lastUpdateId)).toBe(true);
-
-                const { doc: loaded } = loadYjsState(managedDb);
-                expect(loaded.getMap('fold').get('n')).toBe(249);
-            });
+            map.set('n', FOLD_MAX_UPDATES);
+            await foldedThrough(collab, await lastUpdateId(collab));
+            const { snapshots, updates, loaded } = await stored(collab);
+            expect({ snapshots: snapshots.length, updates: updates.length, n: loaded.getMap('fold').get('n') }).toEqual(
+                {
+                    snapshots: 1,
+                    updates: 0,
+                    n: FOLD_MAX_UPDATES,
+                },
+            );
         } finally {
-            await home.drive.closeCollabDocument(mountId, created.id);
+            await home.drive.closeCollabDocument(mountId, collab.path.id);
+        }
+    });
+
+    test('a big document waits for more update bytes than a small one before it folds', async () => {
+        const collab = await openDoc('fold-big');
+        const { spy } = watchFolds();
+        try {
+            const map = collab.doc.getMap('fold');
+            // A fresh document folds after FOLD_MIN_BYTES, and this snapshot is 8 times that.
+            map.set('base', 'b'.repeat(8 * FOLD_MIN_BYTES));
+            await foldedThrough(collab, await lastUpdateId(collab));
+            expect(spy).toHaveBeenCalledTimes(1);
+
+            // Over a small document's limit, under a quarter of this one, and 300 updates.
+            map.set('more', 'm'.repeat(1.5 * FOLD_MIN_BYTES));
+            for (let i = 0; i < 300; i++) map.set('n', i);
+            await nextTurn();
+            expect(spy).toHaveBeenCalledTimes(1);
+
+            map.set('last', 'l'.repeat(FOLD_MIN_BYTES));
+            await foldedThrough(collab, await lastUpdateId(collab));
+            expect(spy).toHaveBeenCalledTimes(2);
+        } finally {
+            await home.drive.closeCollabDocument(mountId, collab.path.id);
+        }
+    });
+
+    test('updates that land while a fold compresses stay stored after it', async () => {
+        const collab = await openDoc('fold-concurrent');
+        const gate = Promise.withResolvers<void>();
+        const { started } = watchFolds(gate.promise);
+        try {
+            const map = collab.doc.getMap('fold');
+            map.set('big', 'x'.repeat(FOLD_MIN_BYTES));
+            await started;
+            for (let i = 0; i < 10; i++) map.set(`during-${i}`, i);
+            const lastDuring = await lastUpdateId(collab);
+            gate.resolve();
+            await gate.promise;
+            await nextTurn();
+
+            const { snapshots, updates, loaded } = await stored(collab);
+            expect(snapshots).toHaveLength(1);
+            expect(updates.map((update) => update.id).filter((id) => id > snapshots[0].lastUpdateId)).toHaveLength(10);
+            expect(updates.at(-1)?.id).toBe(lastDuring);
+            expect(loaded.getMap('fold').toJSON()).toEqual(collab.doc.getMap('fold').toJSON());
+        } finally {
+            await home.drive.closeCollabDocument(mountId, collab.path.id);
+        }
+    });
+
+    test('a close and a reopen while a fold compresses lose nothing', async () => {
+        const collab = await openDoc('fold-close');
+        const gate = Promise.withResolvers<void>();
+        const { started } = watchFolds(gate.promise);
+        const map = collab.doc.getMap('fold');
+        map.set('big', 'x'.repeat(FOLD_MIN_BYTES));
+        await started;
+        map.set('during', 'kept');
+        // Opened again before the close ends, the next document keeps data.db open, so a late fold would land in it.
+        const closing = home.drive.closeCollabDocument(mountId, collab.path.id);
+        const reopened = await home.drive.getCollabDocument(mountId, collab.path.id);
+        await closing;
+        try {
+            gate.resolve();
+            await gate.promise;
+            await nextTurn();
+
+            const { loaded } = await stored(reopened);
+            expect(loaded.getMap('fold').get('during')).toBe('kept');
+        } finally {
+            await home.drive.closeCollabDocument(mountId, collab.path.id);
         }
     });
 });

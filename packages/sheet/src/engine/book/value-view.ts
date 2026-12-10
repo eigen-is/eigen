@@ -1,9 +1,8 @@
-// The values of a workbook as an editor's painting thread holds them, while the workbook and its formula engine live
-// in a worker: per sheet and column a kind byte, a number or an id, and a formula's shape id, with the texts those ids
-// name, each kept inside the string it was posted in. It answers the reads a book makes of its values, so a paint
-// never waits for the worker, and a post lands in it as a whole column, taken as it is, or as rows copied in. What the
-// tab itself wrote is written here ahead of the worker's post, its texts under ids below zero, and the view counts
-// what the limits count of all it holds, for the door to weigh an edit against.
+// The values of a workbook as an editor's painting thread holds them, while the workbook and its engine live in a
+// worker: per sheet and column a kind byte, a number or an id, and a formula's shape id, with the texts those ids name
+// in a few long strings. It answers a book's reads of its values, so a paint never waits for the worker; a post lands
+// as a whole column, taken as it is, or as rows copied in. What the tab wrote itself shows here ahead of the worker's
+// post, its texts under ids below zero, and the view counts what the limits count, for the door to weigh an edit.
 
 import type { FormulaError, Given, Literal, News, Tell } from '@workspace/formula';
 import { CellKind, errorOf, KIND_MASK } from '@workspace/formula';
@@ -19,13 +18,18 @@ export type ValuePost = { all?: string[]; runs: Run[]; news: News; text: number 
 
 type Column = Given;
 
-// The texts under their ids. One is cut out of its string when it is read, so a million texts are a few strings.
+// The texts under their ids, each cut out of its string when read. The engine reuses a forgotten text's id, so the
+// strings are joined into one again, of each id's last text, once they hold twice what the last join left.
 class Texts {
-    private readonly strings: string[] = [];
+    private strings: string[] = [];
     // Per id: the string that holds its text, and where the text starts and ends in it.
     private held = new Int32Array(0);
     private starts = new Int32Array(0);
     private ends = new Int32Array(0);
+    // The characters of the strings, and the count past which they are joined. An id counts as a character there, so
+    // texts that are mostly empty don't join at every post.
+    private characters = 0;
+    private bound = 0;
 
     public land({ ids, ends, text }: Tell): void {
         let most = this.held.length;
@@ -44,10 +48,28 @@ class Texts {
             this.starts[ids[at]] = at === 0 ? 0 : ends[at - 1];
             this.ends[ids[at]] = ends[at];
         }
+        this.characters += text.length;
+        if (this.characters > this.bound) this.join();
     }
 
     public at(id: number): string {
         return this.strings[this.held[id]].slice(this.starts[id], this.ends[id]);
+    }
+
+    private join(): void {
+        const parts: string[] = [];
+        let end = 0;
+        for (let id = 0; id < this.held.length; id += 1) {
+            const text = this.at(id);
+            parts.push(text);
+            this.starts[id] = end;
+            end += text.length;
+            this.ends[id] = end;
+        }
+        this.held.fill(0);
+        this.strings = [parts.join('')];
+        this.characters = end;
+        this.bound = 2 * (end + this.held.length);
     }
 }
 

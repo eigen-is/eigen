@@ -12,6 +12,7 @@ import {
     driveTrash,
     driveUpload,
     driveUploadMultiple,
+    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 
@@ -157,7 +158,7 @@ describe('withFreeName', () => {
         const failed = withFreeName(folder, 'a.txt', async () => {
             throw new Error('create failed');
         });
-        await expect(failed).rejects.toThrow('create failed');
+        expect((await rejectionOf(failed)).message).toBe('create failed');
         expect(await withFreeName(folder, 'a.txt', async (name) => name)).toBe('a.txt');
         held.resolve();
         await busy;

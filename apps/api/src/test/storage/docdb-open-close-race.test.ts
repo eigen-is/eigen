@@ -6,7 +6,7 @@ import type { BunFile } from 'bun';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { ApiError, ManagedDatabase } from '../../lib/core';
-import { HOLDER_WAIT_MS, IDLE_CLOSE_MS } from '../../lib/mount/document-db';
+import { HOLDER_WAIT_MS, IDLE_CLOSE_MS, withDocumentDb } from '../../lib/mount/document-db';
 import { Mount } from '../../lib/mount/mount';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { DEFAULT_RETENTION } from '../../lib/versioning/retention';
@@ -19,6 +19,7 @@ import {
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
+    waitFor,
 } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 
@@ -36,6 +37,7 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'race-doc',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 // writesPerSnapshot 1: any write makes the next tick/close snapshot due.
@@ -45,26 +47,18 @@ const snapshotDocConfig: DatabaseConfig<typeof docSchema> = {
     snapshot: { policy: DEFAULT_RETENTION, writesPerSnapshot: 1 },
 };
 
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-    let resolve!: () => void;
-    const promise = new Promise<void>((r) => {
-        resolve = r;
-    });
-    return { promise, resolve };
-}
-
 type Gate = { parked: Promise<void>; release: () => void };
 
 // LocalStorage whose next write() or read after arm parks on a test-controlled gate (a write can
 // also be failed) — freezes a close mid-final-sync so a concurrent open
 // lands deterministically in the close window. One-shot: the arm is consumed synchronously at park time, so every other
-// call passes straight through. No sleeps anywhere — pure deferreds.
+// call passes straight through. No sleeps anywhere, only held promises.
 class GatedLocalStorage extends LocalStorage {
     private writeGate: { parked: () => void; released: Promise<void> } | null = null;
     private readGate: { parked: () => void; released: Promise<void> } | null = null;
 
     public armWrite(): Gate & { fail: (err: Error) => void } {
-        const parked = deferred();
+        const parked = Promise.withResolvers<void>();
         const released = Promise.withResolvers<void>();
         this.writeGate = { parked: parked.resolve, released: released.promise };
         return { parked: parked.promise, release: released.resolve, fail: released.reject };
@@ -72,7 +66,7 @@ class GatedLocalStorage extends LocalStorage {
 
     // Parks the next download before its first byte, holding the open mid-load like a stalled GET.
     public armRead(): Gate & { fail: (err: Error) => void } {
-        const parked = deferred();
+        const parked = Promise.withResolvers<void>();
         const released = Promise.withResolvers<void>();
         this.readGate = { parked: parked.resolve, released: released.promise };
         return { parked: parked.promise, release: released.resolve, fail: released.reject };
@@ -199,8 +193,8 @@ describe('open during close waits for the close to settle', () => {
         reopened.release();
 
         expect(await countStoredRows(mount, dataDbId)).toBe(3);
-        expect(mount.documentDbs.get(dataDbId)?.db).toBeDefined();
-    }, 10_000);
+        expect(mount.documentDbs.get(dataDbId)?.db).toBe(reopened.db);
+    });
 });
 
 describe('snapshot skip semantics (tick/close snapshots never park on the container lock)', () => {
@@ -208,7 +202,7 @@ describe('snapshot skip semantics (tick/close snapshots never park on the contai
         // Pre-fix snapshotIfDue advanced unconditionally, recording the skip as taken; the
         // second onSnapshot call below then never happened.
         const calls: string[] = [];
-        const second = deferred();
+        const second = Promise.withResolvers<void>();
         const db = new ManagedDatabase(snapshotDocConfig, join(TEST_DIR, 'md-skip-advance.db'), {
             onSync: async () => {},
             onSnapshot: async () => {
@@ -225,7 +219,7 @@ describe('snapshot skip semantics (tick/close snapshots never park on the contai
         await db.close({ skipFinalSnapshot: true }); // stops the tick timer on both outcomes
         expect(retried).toBe(true);
         expect(calls).toEqual(['skipped', 'taken']);
-    }, 10_000);
+    });
 
     test('(ii) a contended close-path snapshot skips: close settles, the version entry is forgone', async () => {
         const { mount } = await createGatedLocalMount('snap-close-skip');
@@ -233,8 +227,8 @@ describe('snapshot skip semantics (tick/close snapshots never park on the contai
         managed.db.insert(docSchema.items).values({ id: 1, data: 'x' }).run();
 
         // Occupy the container lock for the whole close.
-        const hold = deferred();
-        const lockHeld = deferred();
+        const hold = Promise.withResolvers<void>();
+        const lockHeld = Promise.withResolvers<void>();
         const holder = mount.withPathLock(containerId, async () => {
             lockHeld.resolve();
             await hold.promise;
@@ -251,7 +245,7 @@ describe('snapshot skip semantics (tick/close snapshots never park on the contai
 
         expect(await mount.getChildByName(containerId, 'versions')).toBeNull();
         expect(mount.documentDbs.has(dataDbId)).toBe(false);
-    }, 10_000);
+    });
 
     test('(iii) a close-time snapshot that WINS the lock + a concurrent reopen: both settle', async () => {
         const { mount, storage } = await createGatedLocalMount('snap-close-reopen');
@@ -273,11 +267,12 @@ describe('snapshot skip semantics (tick/close snapshots never park on the contai
 
         // The snapshot was taken (it won the lock) and the reopen rebuilt from storage.
         const versions = await mount.getChildByName(containerId, 'versions');
-        expect(versions).not.toBeNull();
-        expect(await mount.listFolder(versions!.id)).toHaveLength(1);
+        expect(versions?.name).toBe('versions');
+        expect(await mount.listFolder(versions?.id ?? '')).toHaveLength(1);
         expect(await openPromise).toHaveLength(1);
-        expect(mount.documentDbs.get(dataDbId)?.db).toBeDefined();
-    }, 15_000);
+        // The reopen keeps its database open, holding the row.
+        expect(mount.documentDbs.get(dataDbId)?.db?.db.select().from(docSchema.items).all()).toHaveLength(1);
+    });
 });
 
 describe('the sync tick of an open document', () => {
@@ -316,10 +311,10 @@ describe('the sync tick of an open document', () => {
         managed.db.insert(docSchema.items).values({ id: 2, data: 'during the upload' }).run();
         gate.release();
 
-        const deadline = Date.now() + SETTLE_BOUND_MS;
-        while ((await versionCount(mount, containerId)) === 0 && Date.now() < deadline) await Bun.sleep(5);
         // On a wedged tick, afterEach must not park on the close that waits for it.
-        if ((await versionCount(mount, containerId)) === 0) createdMounts.splice(createdMounts.indexOf(mount), 1);
+        await waitFor(async () => (await versionCount(mount, containerId)) > 0, SETTLE_BOUND_MS).catch(() => {
+            createdMounts.splice(createdMounts.indexOf(mount), 1);
+        });
         expect(await versionCount(mount, containerId)).toBe(1);
         expect(writes.mock.calls.filter(([written]) => written === key)).toHaveLength(1);
 
@@ -331,7 +326,30 @@ describe('the sync tick of an open document', () => {
         for (const version of await listVersions(mount, containerId)) {
             expect(await countRowsInFile(await mount.readFile(version.id), TEST_DIR)).toBe(2);
         }
-    }, 15_000);
+    });
+
+    // A close that ran beside the upload would sync the same bytes again and close the database under it.
+    test('a close during its upload waits for the upload, then closes with the write stored once', async () => {
+        const { mount, storage } = await createGatedLocalMount('tick-close-waits');
+        const { dataDbId, managed, fireTick } = await provisionDocWithTick(mount);
+        const key = await mount.getStorageKey(dataDbId);
+        const writes = spyOn(storage, 'write');
+        const gate = storage.armWrite();
+
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'ticked' }).run();
+        fireTick();
+        await gate.parked;
+        const closing = mount.closeDatabase(dataDbId);
+        expect(await settlesWithin([closing], STALL_BOUND_MS)).toBe(false);
+        expect(writes.mock.calls.filter(([written]) => written === key)).toHaveLength(1);
+
+        gate.release();
+        await closing;
+        expect(() => managed.db).toThrow('Database not open');
+        // The close found the tick's sync stored the write, so it sent nothing more.
+        expect(writes.mock.calls.filter(([written]) => written === key)).toHaveLength(1);
+        expect(await countStoredRows(mount, dataDbId)).toBe(1);
+    });
 
     test('a flush, a save and a reader that come during its snapshot all finish after it', async () => {
         const { mount, storage } = await createGatedLocalMount('tick-snapshot-waiters');
@@ -354,7 +372,7 @@ describe('the sync tick of an open document', () => {
         if (!settled) createdMounts.splice(createdMounts.indexOf(mount), 1);
         expect(settled).toBe(true);
         expect(await versionCount(mount, containerId)).toBeGreaterThanOrEqual(1);
-    }, 15_000);
+    });
 });
 
 describe('unchanged paths', () => {
@@ -385,7 +403,7 @@ describe('unchanged paths', () => {
         // leave it behind exactly as an unclean shutdown would — no close in flight, so the
         // open must NOT wait, and must adopt + markDirty as before.
         const tempPath = mount.getTempPath(dataDbId);
-        await Bun.write(tempPath, await (await mount.readFile(dataDbId))!.arrayBuffer());
+        await Bun.write(tempPath, (await (await mount.readFile(dataDbId))?.arrayBuffer()) ?? new ArrayBuffer(0));
         const crashTemp = new Database(tempPath);
         crashTemp.run('PRAGMA journal_mode = WAL;');
         crashTemp.run("INSERT INTO items (id, data) VALUES (2, 'unsynced')");
@@ -411,7 +429,7 @@ describe('unchanged paths', () => {
         const closing = mount.closeDatabase(dataDbId);
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(closing).rejects.toThrow();
+        await expect(closing).rejects.toThrow('storage unavailable');
         expect(mount.documentDbs.has(dataDbId)).toBe(false);
 
         expect(await readItems(mount, docConfig, dataDbId)).toHaveLength(1);
@@ -421,7 +439,7 @@ describe('unchanged paths', () => {
         const { mount, storage } = await createGatedLocalMount('failed-close-size');
         const { dataDbId, managed } = await provisionDoc(mount, docConfig);
         const storedSize = await storage.size(await mount.getStorageKey(dataDbId));
-        expect((await mount.getPath(dataDbId))!.size).toBe(storedSize!);
+        expect((await mount.getPath(dataDbId))?.size).toBe(storedSize ?? -1);
         for (let id = 1; id <= 200; id++) {
             managed.db
                 .insert(docSchema.items)
@@ -433,10 +451,10 @@ describe('unchanged paths', () => {
         const closing = mount.closeDatabase(dataDbId);
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(closing).rejects.toThrow();
+        await expect(closing).rejects.toThrow('storage unavailable');
 
         expect(await storage.size(await mount.getStorageKey(dataDbId))).toBe(storedSize);
-        expect((await mount.getPath(dataDbId))!.size).toBe(storedSize!);
+        expect((await mount.getPath(dataDbId))?.size).toBe(storedSize ?? -1);
     });
 
     test('a close whose final sync fails writes no version entry from the stale storage copy', async () => {
@@ -451,7 +469,7 @@ describe('unchanged paths', () => {
         const closing = mount.closeDatabase(dataDbId);
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(closing).rejects.toThrow();
+        await expect(closing).rejects.toThrow('storage unavailable');
 
         // Pre-fix the close snapshotted the storage object: row 1 only, stamped now.
         expect(await mount.getChildByName(containerId, 'versions')).toBeNull();
@@ -503,7 +521,7 @@ describe('mount teardown', () => {
         expect(await queued).toMatchObject({ status: 503 });
         expect(mount.documentDbs.size).toBe(0);
         expect(existsSync(mount.getTempPath(dataDbId))).toBe(true);
-    }, 10_000);
+    });
 });
 
 describe('nested close during an in-flight close', () => {
@@ -530,7 +548,7 @@ describe('nested close during an in-flight close', () => {
             await third.flush();
         });
         expect(await countStoredRows(mount, dataDbId)).toBe(2);
-    }, 10_000);
+    });
 });
 
 describe('an open still loading from storage', () => {
@@ -557,7 +575,7 @@ describe('an open still loading from storage', () => {
         } finally {
             gate.release();
         }
-    }, 10_000);
+    });
 
     test('mount teardown settles while an open is parked on storage', async () => {
         const { mount, storage } = await createGatedLocalMount('teardown-mid-load');
@@ -576,7 +594,7 @@ describe('an open still loading from storage', () => {
             await teardown;
             await openPromise;
         }
-    }, 10_000);
+    });
 
     // The abort fails the parked open while teardown is closing the doc ahead of it.
     test('mount teardown settles when an open it aborts fails during an earlier close', async () => {
@@ -594,7 +612,7 @@ describe('an open still loading from storage', () => {
             gate.release();
             await failing;
         }
-    }, 10_000);
+    });
 
     test("an open that fails after a close took its slot leaves the successor's cache entry alone", async () => {
         const { mount, storage } = await createGatedLocalMount('failed-open-successor');
@@ -615,7 +633,7 @@ describe('an open still loading from storage', () => {
         reopened.release();
         if (!cached) await reopened.db.close();
         expect(cached).toBe(true);
-    }, 10_000);
+    });
 
     test('two concurrent opens of one pathId build once and share the instance', async () => {
         const { mount, storage } = await createGatedLocalMount('concurrent-opens');
@@ -632,7 +650,7 @@ describe('an open still loading from storage', () => {
         a.release();
         b.release();
         expect(a.db).toBe(b.db);
-    }, 10_000);
+    });
 
     test('a blocking snapshot landing during an in-flight open waits for the open to land', async () => {
         const { mount, storage } = await createGatedLocalMount('snap-mid-load');
@@ -658,11 +676,11 @@ describe('an open still loading from storage', () => {
             expect(landedEarly).toBe(false);
             expect(order).toEqual(['open', 'snapshot']);
             const versions = await mount.getChildByName(containerId, 'versions');
-            expect(await mount.listFolder(versions!.id)).toHaveLength(1);
+            expect(await mount.listFolder(versions?.id ?? '')).toHaveLength(1);
         } finally {
             gate.release();
         }
-    }, 10_000);
+    });
 
     test('an open that fails leaves no slot behind', async () => {
         const { mount, storage } = await createGatedLocalMount('failed-open-no-slot');
@@ -674,11 +692,11 @@ describe('an open still loading from storage', () => {
         const failing = mount.withDatabase(docConfig, dataDbId, async () => {});
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(failing).rejects.toThrow();
+        await expect(failing).rejects.toThrow('storage unavailable');
         expect(mount.documentDbs.has(dataDbId)).toBe(false);
 
         expect(await readItems(mount, docConfig, dataDbId)).toHaveLength(1);
-    }, 10_000);
+    });
 });
 
 // A reader holds its database only while it runs. The database then closes after IDLE_CLOSE_MS, and
@@ -733,6 +751,7 @@ describe('holders', () => {
         const first = await mount.holdDatabase(docConfig, dataDbId);
         const second = await mount.holdDatabase(docConfig, dataDbId);
         const slot = mount.documentDbs.get(dataDbId);
+        jest.useFakeTimers();
 
         first.release();
         first.release();
@@ -741,7 +760,40 @@ describe('holders', () => {
 
         second.release();
         expect(slot?.holders).toBe(0);
-        expect(slot?.idleTimer).not.toBeNull();
+        jest.advanceTimersByTime(IDLE_CLOSE_MS);
+        await slot?.tail;
+        expect(slot?.db).toBeNull();
+    });
+
+    // The idle timer fires while a reader waits its turn behind another call on the slot, so the close it queues runs
+    // after the reader came back.
+    test('an idle close that runs after a reader came back leaves the database open for it', async () => {
+        const { mount } = await createGatedLocalMount('idle-close-holder-back');
+        const { dataDbId, managed } = await provisionDoc(mount, docConfig);
+        jest.useFakeTimers();
+        (await mount.holdDatabase(docConfig, dataDbId)).release();
+        const slot = mount.documentDbs.get(dataDbId);
+        const busy = Promise.withResolvers<void>();
+        const parked = withDocumentDb(mount, dataDbId, () => busy.promise);
+        const returning = mount.holdDatabase(docConfig, dataDbId);
+        jest.advanceTimersByTime(IDLE_CLOSE_MS);
+        busy.resolve();
+        await parked;
+        const hold = await returning;
+
+        // A close that took the database from its holder would wait HOLDER_WAIT_MS for it to let go.
+        let closeRan = false;
+        void slot?.tail.then(() => {
+            closeRan = true;
+        });
+        for (let turn = 0; turn < 100 && !closeRan && !slot?.lastHolderGone; turn++) await Promise.resolve();
+        jest.advanceTimersByTime(HOLDER_WAIT_MS);
+        await slot?.tail;
+        expect(slot?.db).toBe(managed);
+        expect(hold.db).toBe(managed);
+        hold.db.db.insert(docSchema.items).values({ id: 1, data: 'held' }).run();
+        expect(hold.db.db.select().from(docSchema.items).all()).toEqual([{ id: 1, data: 'held' }]);
+        hold.release();
     });
 
     test('a close waits for a reader in flight, which reads the open database', async () => {
@@ -776,9 +828,9 @@ describe('holders', () => {
         const closing = mount.closeDatabase(dataDbId);
         // A few microtasks bring the close to its wait.
         for (let turn = 0; turn < 100 && !slot?.lastHolderGone; turn++) await Promise.resolve();
-        expect(slot?.lastHolderGone).toBeTruthy();
+        expect(typeof slot?.lastHolderGone).toBe('function');
         jest.advanceTimersByTime(HOLDER_WAIT_MS - 1);
-        expect(slot?.db).not.toBeNull();
+        expect(slot?.db).toBe(hold.db);
 
         jest.advanceTimersByTime(1);
         await closing;
@@ -807,9 +859,12 @@ describe('holders', () => {
 
         fresh.release();
         expect(slot?.holders).toBe(0);
-        expect(slot?.idleTimer).not.toBeNull();
         // The stale holder lets go of the database the close took away, not of the new one.
         stale.release();
         expect(slot?.holders).toBe(0);
+        // The fresh release armed the idle close, and the stale one left it armed.
+        jest.advanceTimersByTime(IDLE_CLOSE_MS);
+        await slot?.tail;
+        expect(slot?.db).toBeNull();
     });
 });

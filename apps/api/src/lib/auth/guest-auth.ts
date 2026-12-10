@@ -69,7 +69,7 @@ export async function requestOtp(email: string, ip: string): Promise<void> {
 
     resetOtpGuesses(email);
 
-    const ok = await sendMail(composeOtpEmail({ name: email, email }, otp, 'guest', getOrgName(), getDomain()));
+    const ok = await sendMail(composeOtpEmail(email, otp, getOrgName(), getDomain()));
     if (!ok) throw new ApiError(500, 'Failed to send verification code');
 }
 

@@ -29,7 +29,12 @@ type RequiredTextFieldProps = {
 >;
 
 // The ignore attributes of 1Password, LastPass and Bitwarden; browsers' own autofill reads autocomplete.
-const NO_AUTOFILL = { autoComplete: 'off', 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true };
+export const NO_AUTOFILL = {
+    autoComplete: 'off',
+    'data-1p-ignore': true,
+    'data-lpignore': 'true',
+    'data-bwignore': true,
+};
 
 export function RequiredTextField({
     label,

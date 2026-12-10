@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
+import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
 import type { SSECollector } from './setup';
@@ -18,10 +19,7 @@ export function fileNameOf(userId: string, mailbox: string, id: string): string 
     return findOrFail(names, (name) => getMailIDfromFileName(name) === id, `no file for ${id} in ${mailbox}`);
 }
 
-// CI's per-test budget, for a test that waits on a folder watcher. Under load on macOS an fs.watch event
-// arrives seconds late, and each watcher blocks the event loop while it attaches: twelve can pass bun's 5 s default.
-export const WATCHER_TEST_TIMEOUT_MS = 30_000;
-// How often fileUntilIndexed files another message while it waits. The test's own timeout bounds the wait.
+// How often fileUntilHeard files another message while it waits. The test's own timeout bounds the wait.
 const REFILE_INTERVAL_MS = 500;
 
 // The message routes that take a list of ids, for a test that changes one message or a few. Each answers the ids it
@@ -98,18 +96,30 @@ export function seedMaildirFile(
     return filePath;
 }
 
-// Files a message into a mailbox's new/ until the open tab hears it indexed, filing another when an event got lost.
-// On macOS an fs.watch event comes seconds late under load, and each watcher attached or closed rebuilds the
-// process's one FSEvents stream, which drops an event still queued. The wait matches the message's id, because
-// next() also matches an event the tab heard before, such as a delivery into the same mailbox. The sync that
-// indexes the newest message moves every older one too, so none is left in new/ for a later sync to move.
-export async function fileUntilIndexed(tab: SSECollector, userId: string, mailbox: string): Promise<void> {
-    let indexed: Promise<boolean>;
+// Files a message until the open tab hears `heard`, filing another when the watcher's event comes late or never, as on
+// macOS under load. `heard` gets the filed id, since next() also matches an event the tab heard before.
+export async function fileUntilHeard(
+    tab: SSECollector,
+    userId: string,
+    mailbox: string,
+    heard: (event: SSEvent, filedId: string) => boolean,
+    file: { dir?: 'cur' | 'new'; flags?: string } = { dir: 'new' },
+): Promise<void> {
+    let done: Promise<boolean>;
     do {
         const id = `${Date.now()}.filed`;
-        seedMaildirFile(userId, mailbox, id, makeEml(`Filed into ${mailbox}`), { dir: 'new' });
-        indexed = tab
-            .next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id)
-            .then(() => true);
-    } while (!(await Promise.race([indexed, Bun.sleep(REFILE_INTERVAL_MS).then(() => false)])));
+        seedMaildirFile(userId, mailbox, id, makeEml(`Filed into ${mailbox}`), file);
+        done = tab.next((event) => heard(event, id)).then(() => true);
+    } while (!(await Promise.race([done, Bun.sleep(REFILE_INTERVAL_MS).then(() => false)])));
+}
+
+// Files unread mail into new/ until the tab hears one indexed. The sync that indexes the newest moves every older one to
+// cur/ too, so none is left for a later sync to move.
+export function fileUntilIndexed(tab: SSECollector, userId: string, mailbox: string): Promise<void> {
+    return fileUntilHeard(
+        tab,
+        userId,
+        mailbox,
+        (event, filedId) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === filedId,
+    );
 }

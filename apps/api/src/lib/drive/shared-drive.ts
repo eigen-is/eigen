@@ -60,9 +60,9 @@ export class SharedDrive {
         return this.drive.ancestorIds(mountId, pathId);
     }
 
-    public async descendantIds(mountId: string, pathId: string): Promise<string[]> {
+    public async lockedIdsUnder(mountId: string, pathId: string): Promise<string[]> {
         await this.requireRead(mountId, pathId);
-        return this.drive.descendantIds(mountId, pathId);
+        return this.drive.lockedIdsUnder(mountId, pathId);
     }
 
     // Holding the owner's home has no access check of its own: the caller checks access before it holds.

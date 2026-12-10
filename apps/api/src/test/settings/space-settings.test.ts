@@ -21,6 +21,15 @@ describe('Space settings', () => {
         });
     }
 
+    test('the settings and a save answer without the mounts', async () => {
+        const saved = await assertJson<UserSettings>(await putSettings({ celebrations: true }));
+        const read = await assertJson<UserSettings>(
+            await authedRequest(ctx.charlie.user.sessionToken, `/space/${ctx.charlie.user.id}/settings`),
+        );
+        expect(saved.mounts).toBeUndefined();
+        expect(read.mounts).toBeUndefined();
+    });
+
     test('celebrations round-trips, and a save of another field keeps it', async () => {
         expect((await putSettings({ celebrations: false })).status).toBe(200);
         expect((await putSettings({ theme: 'dark' })).status).toBe(200);

@@ -3,6 +3,7 @@
 // thousands opens fast. The page renders each row's content and owns the chrome around it, such as toolbars, loading
 // states and the detail beside the list.
 
+import { nameCollator } from '@workspace/lib/collator';
 import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { useListDrag } from '@workspace/ui/hooks/use-list-drag';
 import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
@@ -56,19 +57,25 @@ export function PersonList<T>({
 }: PersonListProps<T>) {
     const listRef = useRef<HTMLDivElement>(null);
 
-    const visible = useMemo(() => {
-        // Letter by letter, as the headers group them, so the keyboard cursor's index is the drawn row's.
-        const sorted = [...items].sort(
-            (a, b) =>
-                alphaGroupKey(getName(a)).localeCompare(alphaGroupKey(getName(b))) ||
-                getName(a).localeCompare(getName(b)),
-        );
+    // Letter by letter, as the headers group them, so the keyboard cursor's index is the drawn row's. A search only
+    // filters this order, so a keystroke doesn't sort a book of thousands again.
+    const sorted = useMemo(
+        () =>
+            items
+                .map((item) => {
+                    const name = getName(item);
+                    return { item, name, letter: alphaGroupKey(name) };
+                })
+                .sort((a, b) => nameCollator.compare(a.letter, b.letter) || nameCollator.compare(a.name, b.name)),
+        [items, getName],
+    );
+    const shown = useMemo(() => {
         if (!searchQuery) return sorted;
-        const query = searchQuery.toLowerCase();
-        return sorted.filter((item) => getSearchFields(item).some((field) => field.toLowerCase().includes(query)));
-    }, [items, searchQuery, getName, getSearchFields]);
-    const letters = useMemo(() => visible.map((item) => alphaGroupKey(getName(item))), [visible, getName]);
-    const startsLetter = (index: number) => index === 0 || letters[index - 1] !== letters[index];
+        const query = foldForSearch(searchQuery);
+        return sorted.filter(({ item }) => getSearchFields(item).some((field) => foldForSearch(field).includes(query)));
+    }, [sorted, searchQuery, getSearchFields]);
+    const visible = useMemo(() => shown.map(({ item }) => item), [shown]);
+    const startsLetter = (index: number) => index === 0 || shown[index - 1].letter !== shown[index].letter;
 
     // The open row is looked up in all items, so a search that hides it doesn't count as closing it.
     const openItem = activeId === undefined ? undefined : items.find((item) => getId(item) === activeId);
@@ -130,7 +137,7 @@ export function PersonList<T>({
                                                 'h-auto text-center text-sm font-medium',
                                             )}
                                         >
-                                            {letters[row.index]}
+                                            {shown[row.index].letter}
                                         </h2>
                                     </div>
                                 )}
@@ -176,6 +183,14 @@ export function PersonList<T>({
             )}
         </div>
     );
+}
+
+// Blind to case and accents, as the sort is, so "emile" finds "Émile".
+function foldForSearch(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase();
 }
 
 // A name's letter header: diacritics fold (É → E), and anything outside A–Z goes under #.

@@ -1,11 +1,11 @@
 // The server's settings, such as the storage quotas, the guest and landing page options and which emails go out,
 // kept in a JSON file in the server's data folder. They load once at startup, and routes and background jobs read
-// them through getServerSettings; the org owner changes them through the settings route, and an admin reads the part
-// that isn't the owner's. A value the file doesn't hold has its default here.
+// them through getServerSettings; the org owner changes them through the settings route, and a browser reads a view
+// without the S3 secrets. A value the file doesn't hold has its default here.
 
 import type { S3Config } from '@workspace/lib/types/mount';
-import { EMPTY_S3 } from '@workspace/lib/types/mount';
-import type { ServerSettings } from '@workspace/lib/types/settings';
+import { EMPTY_S3, s3ConfigView } from '@workspace/lib/types/mount';
+import type { ServerSettings, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { JsonStore } from '../core/json-store';
 import { LocalFilesystem } from '../core/local-filesystem';
@@ -79,15 +79,24 @@ export function getServerSettings(): ServerSettings {
     return settingsStore.get();
 }
 
-// What an admin who is not the owner reads. The mount's S3 secret and the backups are the owner's, and the team
-// mount form needs only the rest of the S3 defaults.
-export function getServerSettingsForAdmin(): ServerSettings {
-    const settings = getServerSettings();
-    const { s3Config } = settings.defaults.mount;
-    const mount = s3Config
-        ? { ...settings.defaults.mount, s3Config: { ...s3Config, secretAccessKey: '' } }
-        : settings.defaults.mount;
-    return { ...settings, defaults: { mount }, backups: DEFAULT_BACKUPS };
+// What a browser reads, named group by group: each S3 config as its view, the owner's included, and the backups are
+// the owner's.
+export function serverSettingsView(owner: boolean): ServerSettingsView {
+    const { quotas, defaults, onboarding, guests, landing, notifications, mail, backups, sharing } =
+        getServerSettings();
+    const { storageType, s3Config } = defaults.mount;
+    const { schedule, upload } = owner ? backups : DEFAULT_BACKUPS;
+    return {
+        quotas,
+        defaults: { mount: { storageType, ...(s3Config && { s3Config: s3ConfigView(s3Config) }) } },
+        onboarding,
+        guests,
+        landing,
+        notifications,
+        mail,
+        backups: { schedule, upload: { enabled: upload.enabled, s3: s3ConfigView(upload.s3), keep: upload.keep } },
+        sharing,
+    };
 }
 
 export async function updateServerSettings(update: DeepPartial<ServerSettings>): Promise<void> {

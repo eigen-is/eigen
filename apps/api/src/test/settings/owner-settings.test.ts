@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
-import type { ServerSettings, ServerSettingsSaved } from '@workspace/lib/types/settings';
+import type { ServerSettingsSaved, ServerSettingsView } from '@workspace/lib/types/settings';
 import { and, eq, inArray } from 'drizzle-orm';
 import nodemailer from 'nodemailer';
 import { member as memberSchema, organization as organizationSchema, team as teamSchema } from '../../../auth-schema';
@@ -15,14 +15,20 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import type { ControlStatus } from '../../lib/config/server-status';
 import * as mailer from '../../lib/mailer/mailer';
 import { LocalStorage } from '../../lib/storage/local-storage';
+import * as s3Storage from '../../lib/storage/s3-storage';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTestUser, getTestContext, present } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+// A config as a browser reads it: every field but the secret, which it only hears is saved.
+function shown({ secretAccessKey, ...fields }: S3Config) {
+    return { ...fields, secretSaved: secretAccessKey !== '' };
+}
 
 // Settings, its PUT, the waitlist and the server's own facts are the owner's; an admin keeps users, teams and team mounts.
 describe('owner-only settings', () => {
@@ -67,18 +73,42 @@ describe('owner-only settings', () => {
             await updateServerSettings({ defaults: { mount: { s3Config: undefined } } });
         });
 
-        test('reaches an admin without its secret', async () => {
-            const settings = await assertJson<ServerSettings>(
-                await authedRequest(admin.sessionToken, '/settings/server'),
-            );
-            expect(settings.defaults.mount.s3Config).toEqual({ ...s3Config, secretAccessKey: '' });
+        test('reaches an admin and the owner without its secret', async () => {
+            for (const token of [admin.sessionToken, ctx.alice.user.sessionToken]) {
+                const settings = await assertJson<ServerSettingsView>(await authedRequest(token, '/settings/server'));
+                expect(settings.defaults.mount.s3Config).toEqual(shown(s3Config));
+            }
         });
 
-        test('reaches the owner whole', async () => {
-            const settings = await assertJson<ServerSettings>(
-                await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
-            );
-            expect(settings.defaults.mount.s3Config).toEqual(s3Config);
+        test("an admin cannot test or harden against the saved default's secret", async () => {
+            for (const action of ['s3check', 's3harden']) {
+                const res = await authedRequest(admin.sessionToken, `/settings/${action}`, {
+                    method: 'POST',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({ ...s3Config, secretAccessKey: '', saved: 'default', noncurrentDays: 30 }),
+                });
+                expect(res.status).toBe(403);
+            }
+        });
+
+        test('a save that sends the config back as read, its secret blank, keeps the stored secret', async () => {
+            const check = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue({ ok: true, message: 'ok' });
+            try {
+                const read = await assertJson<ServerSettingsView>(
+                    await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
+                );
+                const { secretSaved: _, ...fields } = present(read.defaults.mount.s3Config, 'the saved config');
+                const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                    method: 'PUT',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({ defaults: { mount: { s3Config: { ...fields, secretAccessKey: '' } } } }),
+                });
+                expect(res.status).toBe(200);
+                expect(check.mock.calls).toEqual([[s3Config]]);
+                expect(getServerSettings().defaults.mount.s3Config).toEqual(s3Config);
+            } finally {
+                check.mockRestore();
+            }
         });
     });
 
@@ -109,7 +139,7 @@ describe('owner-only settings', () => {
         });
 
         test('start with the schedule off at 02:00 UTC keeping seven, and no destination', async () => {
-            const settings = await assertJson<ServerSettings>(
+            const settings = await assertJson<ServerSettingsView>(
                 await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
             );
             expect(settings.backups.schedule).toEqual({ enabled: false, hourUtc: 2, withS3: false, keep: 7 });
@@ -118,13 +148,13 @@ describe('owner-only settings', () => {
         });
 
         test('the owner turns the schedule on, and a later save of one field keeps the rest', async () => {
-            const on = await assertJson<ServerSettings>(
+            const on = await assertJson<ServerSettingsView>(
                 await putBackups(ctx.alice.user.sessionToken, {
                     schedule: { enabled: true, hourUtc: 23, withS3: true, keep: 14 },
                 }),
             );
             expect(on.backups.schedule).toEqual({ enabled: true, hourUtc: 23, withS3: true, keep: 14 });
-            const later = await assertJson<ServerSettings>(
+            const later = await assertJson<ServerSettingsView>(
                 await putBackups(ctx.alice.user.sessionToken, { schedule: { hourUtc: 0 } }),
             );
             expect(later.backups.schedule).toEqual({ enabled: true, hourUtc: 0, withS3: true, keep: 14 });
@@ -157,12 +187,12 @@ describe('owner-only settings', () => {
             await updateServerSettings({
                 backups: { schedule: { enabled: true, hourUtc: 5 }, upload: { enabled: true, s3: destination } },
             });
-            const settings = await assertJson<ServerSettings>(
+            const settings = await assertJson<ServerSettingsView>(
                 await authedRequest(admin.sessionToken, '/settings/server'),
             );
             expect(settings.backups).toEqual({
                 schedule: { enabled: false, hourUtc: 2, withS3: false, keep: 7 },
-                upload: { enabled: false, s3: EMPTY_S3, keep: 30 },
+                upload: { enabled: false, s3: shown(EMPTY_S3), keep: 30 },
             });
             await updateServerSettings({
                 backups: { schedule: { enabled: false, hourUtc: 2 }, upload: { enabled: false } },
@@ -171,34 +201,35 @@ describe('owner-only settings', () => {
 
         test("the destination's secret reaches nobody, the owner included, nor a save's answer", async () => {
             await updateServerSettings({ backups: { upload: { s3: destination } } });
-            const settings = await assertJson<ServerSettings>(
+            const settings = await assertJson<ServerSettingsView>(
                 await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
             );
-            expect(settings.backups.upload.s3).toEqual({ ...destination, secretAccessKey: '' });
+            expect(settings.backups.upload.s3).toEqual(shown(destination));
             const saved = await assertJson<ServerSettingsSaved>(
                 await putBackups(ctx.alice.user.sessionToken, { upload: { s3: destination } }),
             );
-            expect(saved.backups.upload.s3.secretAccessKey).toBe('');
+            expect(saved.backups.upload.s3).toEqual(shown(destination));
             expect(getServerSettings().backups.upload.s3).toEqual(destination);
         });
 
-        test('a blank secret keeps the stored one while the key, endpoint and bucket stay', async () => {
+        test('a blank secret keeps the stored one while the key, endpoint, bucket and prefix stay', async () => {
             await updateServerSettings({ backups: { upload: { s3: destination } } });
             const saved = await assertJson<ServerSettingsSaved>(
                 await putBackups(ctx.alice.user.sessionToken, {
-                    upload: { s3: { ...destination, prefix: 'weekly', secretAccessKey: '' }, keep: 12 },
+                    upload: { s3: { ...destination, region: 'eu-west-1', secretAccessKey: '' }, keep: 12 },
                 }),
             );
             expect(saved.backups.upload.keep).toBe(12);
-            expect(getServerSettings().backups.upload.s3).toEqual({ ...destination, prefix: 'weekly' });
+            expect(getServerSettings().backups.upload.s3).toEqual({ ...destination, region: 'eu-west-1' });
         });
 
-        test('a blank secret beside another key id, endpoint or bucket is refused, and nothing is saved', async () => {
-            await updateServerSettings({ backups: { upload: { s3: destination } } });
+        test('a blank secret beside another key id, endpoint, bucket or prefix is refused, and nothing is saved', async () => {
+            await updateServerSettings({ backups: { upload: { s3: { ...destination, region: undefined } } } });
             for (const changed of [
                 { accessKeyId: 'another-key' },
                 { endpoint: 'https://s3.elsewhere.example' },
                 { bucket: 'another-bucket' },
+                { prefix: 'weekly' },
             ]) {
                 const res = await putBackups(ctx.alice.user.sessionToken, {
                     upload: { s3: { ...destination, ...changed, secretAccessKey: '' } },
@@ -242,7 +273,7 @@ describe('owner-only settings', () => {
                 );
                 expect(first.backups.upload).toEqual({
                     enabled: true,
-                    s3: { ...bucket, secretAccessKey: '' },
+                    s3: shown(bucket),
                     keep: 30,
                 });
                 expect(getServerSettings().backups.upload.s3).toEqual(bucket);
@@ -272,10 +303,36 @@ describe('owner-only settings', () => {
                 expect(open.status).toBe(400);
                 expect(await open.text()).toContain('Anyone can read');
 
-                const settings = await assertJson<ServerSettings>(
+                const settings = await assertJson<ServerSettingsView>(
                     await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
                 );
-                expect(settings.backups.upload).toEqual({ enabled: false, s3: EMPTY_S3, keep: 30 });
+                expect(settings.backups.upload).toEqual({ enabled: false, s3: shown(EMPTY_S3), keep: 30 });
+            });
+
+            test('one save cannot make the backup bucket and the default storage share a bucket', async () => {
+                const data = { ...bucket, prefix: 'drives', accessKeyId: 'data-key' };
+                const both = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                    method: 'PUT',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({
+                        defaults: { mount: { s3Config: data } },
+                        backups: { upload: { enabled: true, s3: { ...bucket, prefix: 'backups' } } },
+                    }),
+                });
+                expect(both.status).toBe(400);
+                expect(await both.text()).toContain('holds Eigen data');
+
+                await assertJson<ServerSettingsSaved>(
+                    await putBackups(ctx.alice.user.sessionToken, { upload: { enabled: true, s3: bucket } }),
+                );
+                const onto = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                    method: 'PUT',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({ defaults: { mount: { s3Config: data } } }),
+                });
+                expect(onto.status).toBe(400);
+                expect(getServerSettings().defaults.mount.s3Config).toBeUndefined();
+                await updateServerSettings({ backups: { upload: { enabled: false, s3: CLEARED_S3, keep: 30 } } });
             });
 
             test('turning it on without a destination is refused', async () => {
@@ -301,12 +358,12 @@ describe('owner-only settings', () => {
                 headers: JSON_HEADERS,
                 body: JSON.stringify({ sharing: { publicLinks } }),
             });
-        expect((await assertJson<ServerSettings>(await save(false))).sharing.publicLinks).toBe(false);
-        const settings = await assertJson<ServerSettings>(
+        expect((await assertJson<ServerSettingsView>(await save(false))).sharing.publicLinks).toBe(false);
+        const settings = await assertJson<ServerSettingsView>(
             await authedRequest(ctx.alice.user.sessionToken, '/settings/server'),
         );
         expect(settings.sharing.publicLinks).toBe(false);
-        expect((await assertJson<ServerSettings>(await save(true))).sharing.publicLinks).toBe(true);
+        expect((await assertJson<ServerSettingsView>(await save(true))).sharing.publicLinks).toBe(true);
     });
 
     test('an admin cannot turn public links off', async () => {
@@ -317,11 +374,6 @@ describe('owner-only settings', () => {
         });
         expect(res.status).toBe(403);
         expect(getServerSettings().sharing.publicLinks).toBe(true);
-    });
-
-    test("an admin cannot read the server's saved S3 configuration", async () => {
-        const res = await authedRequest(admin.sessionToken, '/settings/s3config');
-        expect(res.status).toBe(403);
     });
 
     test('the owner reads the server status', async () => {
@@ -410,7 +462,7 @@ describe('owner-only settings', () => {
                     headers: JSON_HEADERS,
                     body: JSON.stringify({ mail: { senderName: 'Acme', senderAddress } }),
                 });
-                const settings = await assertJson<ServerSettings>(res);
+                const settings = await assertJson<ServerSettingsView>(res);
                 expect(settings.mail).toEqual({ senderName: 'Acme', senderAddress, relaySendsAsUsers: false });
             }
         });
@@ -421,7 +473,7 @@ describe('owner-only settings', () => {
                 headers: JSON_HEADERS,
                 body: JSON.stringify({ mail: { senderName: '  Acme  ' } }),
             });
-            const settings = await assertJson<ServerSettings>(res);
+            const settings = await assertJson<ServerSettingsView>(res);
             expect(settings.mail.senderName).toBe('Acme');
         });
 
@@ -433,7 +485,7 @@ describe('owner-only settings', () => {
                     mail: { senderName: ` ${getOrgName()} `, senderAddress: defaultSenderAddress(getMailDomain()) },
                 }),
             });
-            const settings = await assertJson<ServerSettings>(res);
+            const settings = await assertJson<ServerSettingsView>(res);
             expect(settings.mail).toMatchObject({ senderName: '', senderAddress: '' });
         });
 

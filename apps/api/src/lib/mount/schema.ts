@@ -28,15 +28,17 @@ export const paths = sqliteTable('paths', {
     updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
     trashedAt: integer('trashedAt', { mode: 'timestamp' }),
     trashedFrom: text('trashedFrom'),
+    // Whether a folder above the row is a document, so the row is one of its parts. Set at the insert and never
+    // changed, as nothing moves a row across a document's edge.
+    inDocument: integer('inDocument', { mode: 'boolean' }).notNull().default(false),
     // The Drive-wide content search. A write of a text file's body, or a container's sync, sets contentDirty, and the
     // content reindex sweep clears it. contentIndexedAt holds a container to one extract every two minutes.
     contentDirty: integer('contentDirty').notNull().default(0),
     contentIndexedAt: integer('contentIndexedAt', { mode: 'timestamp' }),
 });
 
-// The write-behind upload queue of an S3 mount, one row per storage key that still owes an upload. `stagingPath` is a
-// file name in the mount's staging folder, so a moved data folder still works, and the times are plain milliseconds.
-// `isDatabase` is false for a plain file a restore staged, which has no SQLite header to check before the upload.
+// One row per storage key an S3 mount still owes an upload. `stagingPath` is a bare file name, so a moved data folder
+// still works, times are milliseconds, and a plain file a restore staged has no SQLite header to check (`isDatabase`).
 export const pendingUploads = sqliteTable('pending_uploads', {
     storageKey: text('storageKey').primaryKey(),
     stagingPath: text('stagingPath').notNull(),

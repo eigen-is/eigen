@@ -34,7 +34,7 @@ Trash and Junk are left out unless the caller names a mailbox. `Mail.search` (`a
 
 `searchPaths` (`apps/api/src/lib/mount/search-index.ts`) queries `paths_fts` for names and `paths_content_fts` for bodies, each ranked by its own `bm25()`. It lists the name hits first, then the body-only hits, deduped by id, and cuts to the limit. So a file whose name matches always makes the cut before one that matched only on its body.
 
-Both passes skip trashed rows and the mount root. Both also exclude `docContainerDescendantIds` (`mount/helpers.ts`), every path inside an Eigen container: its `data.db`, embedded media and comment chats. `getPathsByMimeType` uses the same fragment, so search and the Drive UI hide the same rows.
+Both passes skip trashed rows and the mount root. Both also skip every path inside an Eigen container, such as its `data.db`, embedded media and comment chats, by the `inDocument` column of `paths` ([STORAGE.md](STORAGE.md#each-row-knows-whether-it-is-inside-a-document)). `getPathsByMimeType` skips the same rows, so search and the Drive UI hide the same ones. It reads a type prefix as a range of `idx_paths_mimeType`, from the prefix up to the prefix and U+10FFFF, so it costs the rows of that type; a `LIKE` read every row of the mount. The range compares bytes, so it relies on every stored type being lowercase: uploads store it so since 0.4.5, and metadata.db v14 lowercased the older ones.
 
 The `paths_fts` UPDATE trigger fires only when the name changes, so the frequent writes (size, hash, thumbnail, trash, ACL) never churn the FTS shadow tables.
 

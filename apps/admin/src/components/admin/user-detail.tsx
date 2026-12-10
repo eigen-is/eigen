@@ -1,8 +1,8 @@
-// The detail of one account on the Admin app's users and guests pages: its role, whether it may sign in with SSO,
-// and its activity, then its teams, storage and backups as sections like a team's detail, and a danger zone that
-// deletes it. A role change waits for its own Save, and leaving with one unsaved asks first. The toolbar above it
-// resets a password. The owner's backups and password are the owner's alone, and the owner's account has no delete.
-// The users page shows it beside the list when the URL names an account.
+// The detail of one account, shown beside the list on the Admin app's users and guests pages: its role, SSO and 2FA
+// state and activity, then its teams, storage and backups as sections, and a danger zone that deletes it. A role change
+// waits for its own Save, and leaving with one unsaved asks first. The toolbar resets a password and removes someone
+// else's 2FA, since Space asks for a password before one's own. The owner's backups and password are the owner's
+// alone, Admin never removes the owner's 2FA, and the owner's account has no delete.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useDeleteUser, useSetMemberRole } from '@workspace/lib/admin';
@@ -22,11 +22,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@workspace/ui/components/separator';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, ShieldOff } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
 import { MakeAdminDialog } from './make-admin-dialog';
+import { RemoveTwoFactorDialog } from './remove-two-factor-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
 import { UserTeamsSection } from './user-teams-section';
 
@@ -39,6 +40,7 @@ type UserDetailToolbarProps = {
 export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
     const { user: me } = useAuth();
     const [showResetPassword, setShowResetPassword] = useState(false);
+    const [showRemoveTwoFactor, setShowRemoveTwoFactor] = useState(false);
 
     return (
         <div className="flex items-center gap-1 ml-auto">
@@ -52,6 +54,11 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                     <ResetPasswordDialog open={showResetPassword} onOpenChange={setShowResetPassword} user={user} />
                 </>
             )}
+            {canRemoveTwoFactor(user, me?.id) && (
+                <TooltipButton icon={ShieldOff} tooltipText="Remove 2FA" onClick={() => setShowRemoveTwoFactor(true)} />
+            )}
+            {/* Not tied to twoFactor, which someone else's removal changes while the dialog stays open. */}
+            <RemoveTwoFactorDialog open={showRemoveTwoFactor} onOpenChange={setShowRemoveTwoFactor} user={user} />
         </div>
     );
 }
@@ -77,7 +84,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
 
     useEffect(() => {
         setDraftRole(user.role);
-    }, [user.id, user.role]);
+    }, [user.role]);
 
     const handleSave = async () => {
         // The owner, and a user with no organization row, have no select to change the draft with.
@@ -134,6 +141,12 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                         <div className="flex items-center justify-between gap-3">
                             <span className="text-sm text-muted-foreground">Single sign-on</span>
                             <SsoState user={user} />
+                        </div>
+                    )}
+                    {!guest && (
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm text-muted-foreground">Two-factor</span>
+                            <span className="text-sm">{TWO_FACTOR_STATE[user.twoFactor]}</span>
                         </div>
                     )}
                     <div className="flex items-center justify-between gap-3">
@@ -212,6 +225,8 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
     );
 }
 
+const TWO_FACTOR_STATE: Record<AdminUserRow['twoFactor'], string> = { on: 'On', off: 'Off', sso: 'Through SSO' };
+
 function SsoState({ user }: { user: AdminUserRow }) {
     const [showAllowSso, setShowAllowSso] = useState(false);
     if (user.sso === 'linked') return <span className="text-sm">Signs in with SSO</span>;
@@ -228,4 +243,8 @@ function SsoState({ user }: { user: AdminUserRow }) {
 
 function canManagePasswordAndBackups(user: AdminUserRow, myId: string | undefined): boolean {
     return user.role !== 'owner' || user.id === myId;
+}
+
+function canRemoveTwoFactor(user: AdminUserRow, myId: string | undefined): boolean {
+    return user.twoFactor === 'on' && user.role !== 'owner' && user.id !== myId;
 }

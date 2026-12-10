@@ -31,6 +31,8 @@ import type { ControlStatus } from '../../lib/config/server-status';
 import { getHome } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import * as homeRelay from '../../lib/home/home-relay';
+import * as mailer from '../../lib/mailer/mailer';
+import { getOrgOwner } from '../../lib/user';
 import { controlRouter, startControlSocket } from '../../routes/control';
 import {
     holdCaptures,
@@ -53,6 +55,7 @@ import {
     signsIn,
     TEST_DATA_DIR,
 } from '../setup';
+import { turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
 const FIXTURE_CERT = join(import.meta.dir, '../fixtures/control/expires-2036.crt');
 // Short: a Unix socket path is capped at 104 bytes on macOS.
@@ -239,6 +242,46 @@ describe('POST /reset-password', () => {
     });
 });
 
+describe('POST /reset-two-factor', () => {
+    test("turns 2FA off, the owner's too, keeping the sessions", async () => {
+        const owner = present(await getOrgOwner(), 'the org owner');
+        const lou = await createTestUser(uniqueEmail('lou-2fa'), OLD_PASSWORD, 'Lou Reset');
+        for (const user of [owner, lou]) {
+            turnOnTwoFactor(user.id);
+            const res = await post('/reset-two-factor', { email: user.email.toUpperCase() });
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ email: user.email, removed: true });
+            expect(twoFactorState(user.id)).toEqual({ enabled: false, secrets: 0 });
+        }
+        expect(await hasSession(lou.sessionToken)).toBe(true);
+    });
+
+    test('the mail says it was removed from the command line', async () => {
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        try {
+            const max = await createTestUser(uniqueEmail('max-2fa'), OLD_PASSWORD, 'Max Reset');
+            turnOnTwoFactor(max.id);
+            await post('/reset-two-factor', { email: max.email });
+            expect(sent.mock.calls[0]?.[0].text).toStartWith('Whoever runs this server, from its command line,');
+        } finally {
+            sent.mockRestore();
+        }
+    });
+
+    test('an account with 2FA off is left as it was, and says so', async () => {
+        const ned = await createTestUser(uniqueEmail('ned-2fa'), OLD_PASSWORD, 'Ned Reset');
+        const res = await post('/reset-two-factor', { email: ned.email });
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ email: ned.email, removed: false });
+    });
+
+    test('an unknown address is a 404 that names it', async () => {
+        const res = await post('/reset-two-factor', { email: 'nobody@test.eigen.is' });
+        expect(res.status).toBe(404);
+        expect(await res.text()).toContain('nobody@test.eigen.is');
+    });
+});
+
 describe('eigen status', () => {
     const SERVICES = ['eigen-api\trunning\thealthy', 'caddy\trunning\t', 'postfix\texited\t'].join('\n');
 
@@ -400,6 +443,39 @@ describe('eigen reset-password', () => {
         const { stderr, code } = await runCli(['reset-password']);
         expect(code).toBe(1);
         expect(stderr).toBe('■  Name the account.\n└  Run ./eigen reset-password <email>.\n');
+    });
+});
+
+describe('eigen reset-2fa', () => {
+    test('turns 2FA off and says the account signs in with its password alone', async () => {
+        const ola = await createTestUser(uniqueEmail('ola-2fa'), OLD_PASSWORD, 'Ola Reset');
+        turnOnTwoFactor(ola.id);
+        const { stdout, code } = await runCli(['reset-2fa', ola.email]);
+        expect(code).toBe(0);
+        expect(stdout).toStartWith('┌  Remove 2FA\n');
+        expect(stdout).toContain(`2FA removed for ${ola.email}. They sign in with their password alone.`);
+        expect(twoFactorState(ola.id)).toEqual({ enabled: false, secrets: 0 });
+    });
+
+    test('an account with 2FA off says so', async () => {
+        const pia = await createTestUser(uniqueEmail('pia-2fa'), OLD_PASSWORD, 'Pia Reset');
+        const { stdout, code } = await runCli(['reset-2fa', pia.email]);
+        expect(code).toBe(0);
+        expect(stdout).toContain(`2FA was already off for ${pia.email}.`);
+    });
+
+    test('an unknown address fails with what to do next', async () => {
+        const { stderr, code } = await runCli(['reset-2fa', 'nobody@test.eigen.is']);
+        expect(code).toBe(1);
+        expect(stderr).toBe(
+            '■  No account uses nobody@test.eigen.is.\n└  Check the address, then run ./eigen reset-2fa again.\n',
+        );
+    });
+
+    test('without an address it says how to name one', async () => {
+        const { stderr, code } = await runCli(['reset-2fa']);
+        expect(code).toBe(1);
+        expect(stderr).toBe('■  Name the account.\n└  Run ./eigen reset-2fa <email>.\n');
     });
 });
 

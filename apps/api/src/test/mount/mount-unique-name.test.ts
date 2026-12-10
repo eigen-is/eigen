@@ -2,11 +2,12 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { DatabaseConfig, SchemaType } from '../../lib/core';
-import { ApiError, ManagedDatabase } from '../../lib/core';
+import { ApiError } from '../../lib/core';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
+import { FolderLocks } from '../../lib/mount/locks';
 import { Mount } from '../../lib/mount/mount';
 import { writeTempWithHash } from '../../lib/storage';
+import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 
 // APFS folds ſ to s and ß to ss, which no name check in the table matches; a case-sensitive disk keeps them apart.
@@ -62,27 +63,16 @@ function v7(): { up: (db: Database) => void } {
     return m;
 }
 
-function nameOf(db: Database, id: string): string {
-    return (db.query(`SELECT name FROM paths WHERE id = ?`).get(id) as { name: string }).name;
+function nameOf(db: Database, id: string): string | undefined {
+    return db.query<{ name: string }, [string]>(`SELECT name FROM paths WHERE id = ?`).get(id)?.name;
 }
 
-function fileOf(db: Database, id: string): string {
-    return (db.query(`SELECT file FROM paths WHERE id = ?`).get(id) as { file: string }).file;
+function fileOf(db: Database, id: string): string | undefined {
+    return db.query<{ file: string }, [string]>(`SELECT file FROM paths WHERE id = ?`).get(id)?.file;
 }
 
 function hasUniqueIndex(db: Database): boolean {
     return !!db.query(`SELECT name FROM sqlite_master WHERE type='index' AND name = ?`).get(UNIQUE_INDEX);
-}
-
-function getLocalDatabase(baseDir: string) {
-    return async <S extends SchemaType>(
-        config: DatabaseConfig<S>,
-        relativePath: string,
-    ): Promise<ManagedDatabase<S>> => {
-        const db = new ManagedDatabase(config, join(baseDir, relativePath));
-        await db.open(0);
-        return db;
-    };
 }
 
 describe('v7 unique-active-name migration', () => {
@@ -177,15 +167,11 @@ describe('concurrent same-name create → exactly one 409', () => {
     const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-${Date.now()}`);
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
-    afterAll(() => {
-        try {
-            rmSync(TEST_DIR, { recursive: true, force: true });
-        } catch {}
-    });
+    afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
     async function raceOnBackend(storageType: 'local' | 'local-key'): Promise<void> {
         const config = createTestMountConfig(`race-${storageType}`, storageType);
-        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
 
@@ -196,12 +182,12 @@ describe('concurrent same-name create → exactly one 409', () => {
             seedFile(mount, rootId, 'race.txt', 'text/plain', 5, Buffer.from('world')),
         ]);
         const fulfilled = results.filter((r) => r.status === 'fulfilled');
-        const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+        const rejected = results.filter((r) => r.status === 'rejected');
 
         expect(fulfilled.length).toBe(1);
         expect(rejected.length).toBe(1);
-        expect(rejected[0].reason).toBeInstanceOf(ApiError);
-        expect((rejected[0].reason as ApiError).status).toBe(409);
+        expect(rejected[0]?.reason).toBeInstanceOf(ApiError);
+        expect(rejected[0]?.reason?.status).toBe(409);
 
         const children = await mount.listFolder(rootId);
         expect(children.filter((c) => c.name === 'race.txt').length).toBe(1);
@@ -211,12 +197,15 @@ describe('concurrent same-name create → exactly one 409', () => {
         await mount.closeAllDatabases();
     }
 
-    test('path-based (local) mount', () => raceOnBackend('local'));
-    test('id-based (local-key) mount', () => raceOnBackend('local-key'));
+    test.each(['local', 'local-key'] as const)(
+        'two creates of one name on %s: one lands, the other answers 409',
+        (storageType) => raceOnBackend(storageType),
+    );
 
-    // The second write lands after the first create's row. On `local` both creates share one name path,
-    // so a second write that got that far would replace the winner's bytes. APFS treats ß as ss and ſ as s,
-    // and a case-sensitive disk keeps those apart, so only there do they make two files.
+    // On `local` both creates share one name path, so a second write that got past its name check would replace the
+    // winner's bytes. The first write is held until the second create has met the create lock (or, without one, its own
+    // write), and a later write waits for the first create to end. APFS treats ß as ss and ſ as s, and a case-sensitive
+    // disk keeps those apart, so only there do they make two files.
     test.each([
         ['same.txt', 'same.txt'],
         ...(foldsBeyondLowerCase
@@ -228,33 +217,59 @@ describe('concurrent same-name create → exactly one 409', () => {
             : []),
     ])("creates of %s and %s keep the winner's bytes, path-based (local)", async (first, second) => {
         const config = createTestMountConfig(`race-bytes-local-${crypto.randomUUID()}`, 'local');
-        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
 
+        const firstWriting = Promise.withResolvers<void>();
+        const secondArrived = Promise.withResolvers<void>();
+        let firstCreate: Promise<string> | undefined;
         const write = mount.storage.write.bind(mount.storage);
-        let writes = 0;
-        const spy = spyOn(mount.storage, 'write').mockImplementation(async (key, data) => {
-            await Bun.sleep(writes++ === 0 ? 5 : 30);
+        const writes = spyOn(mount.storage, 'write').mockImplementation(async (key, data) => {
+            if (writes.mock.calls.length === 1) {
+                firstWriting.resolve();
+                await secondArrived.promise;
+            } else {
+                secondArrived.resolve();
+                await Promise.allSettled([firstCreate]);
+            }
             return write(key, data);
+        });
+        const withCreate = FolderLocks.prototype.withCreate;
+        const locks = spyOn(FolderLocks.prototype, 'withCreate').mockImplementation(function <T>(
+            this: FolderLocks,
+            parentId: string,
+            name: string,
+            fn: () => Promise<T>,
+        ): Promise<T> {
+            if (name === second) secondArrived.resolve();
+            return withCreate.call<FolderLocks, [string, string, () => Promise<T>], Promise<T>>(
+                this,
+                parentId,
+                name,
+                fn,
+            );
         });
         let results: PromiseSettledResult<string>[];
         try {
-            results = await Promise.allSettled([
-                seedFile(mount, rootId, first, 'text/plain', 5, Buffer.from('AAAAA')),
-                seedFile(mount, rootId, second, 'text/plain', 5, Buffer.from('BBBBB')),
-            ]);
+            firstCreate = seedFile(mount, rootId, first, 'text/plain', 5, Buffer.from('AAAAA'));
+            await firstWriting.promise;
+            const secondCreate = seedFile(mount, rootId, second, 'text/plain', 5, Buffer.from('BBBBB'));
+            results = await Promise.allSettled([firstCreate, secondCreate]);
         } finally {
-            spy.mockRestore();
+            writes.mockRestore();
+            locks.mockRestore();
         }
 
         const [winner, loser] = results;
         expect(winner.status).toBe('fulfilled');
-        expect(((loser as PromiseRejectedResult).reason as ApiError).status).toBe(409);
-        const row = await mount.getPath((winner as PromiseFulfilledResult<string>).value);
+        expect(
+            loser.status === 'rejected' && loser.reason instanceof ApiError ? loser.reason.status : loser.status,
+        ).toBe(409);
         const bytes = readFileSync(join(mount.dataDir, first));
         expect(bytes.toString()).toBe('AAAAA');
-        expect(row!.hash).toBe(new Bun.CryptoHasher('sha256').update(bytes).digest('hex'));
+        const row = winner.status === 'fulfilled' ? await mount.getPath(winner.value) : null;
+        expect(row?.hash).toBe(new Bun.CryptoHasher('sha256').update(bytes).digest('hex'));
 
         await mount.closeAllDatabases();
     });
@@ -263,7 +278,7 @@ describe('concurrent same-name create → exactly one 409', () => {
     // same 409 the create path raises, not a raw UNIQUE-constraint 500.
     async function renameRaceOnBackend(storageType: 'local' | 'local-key'): Promise<void> {
         const config = createTestMountConfig(`rename-race-${storageType}`, storageType);
-        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const one = await seedFile(mount, rootId, 'one.txt', 'text/plain', 1, Buffer.from('1'));
@@ -276,24 +291,26 @@ describe('concurrent same-name create → exactly one 409', () => {
             mount.updatePath(two, { name: 'same.txt' }),
         ]);
         const fulfilled = results.filter((r) => r.status === 'fulfilled');
-        const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+        const rejected = results.filter((r) => r.status === 'rejected');
 
         expect(fulfilled.length).toBe(1);
         expect(rejected.length).toBe(1);
-        expect(rejected[0].reason).toBeInstanceOf(ApiError);
-        expect((rejected[0].reason as ApiError).status).toBe(409);
+        expect(rejected[0]?.reason).toBeInstanceOf(ApiError);
+        expect(rejected[0]?.reason?.status).toBe(409);
 
         const children = await mount.listFolder(rootId);
         expect(children.filter((c) => c.name === 'same.txt').length).toBe(1);
         // On `local` the loser's disk rename must not replace the winner's bytes.
-        expect(await (await mount.readFile(one))!.text()).toBe('1');
-        expect(await (await mount.readFile(two))!.text()).toBe('2');
+        expect(await (await mount.readFile(one))?.text()).toBe('1');
+        expect(await (await mount.readFile(two))?.text()).toBe('2');
 
         await mount.closeAllDatabases();
     }
 
-    test('raced rename to the same name → 409, path-based (local)', () => renameRaceOnBackend('local'));
-    test('raced rename to the same name → 409, id-based (local-key)', () => renameRaceOnBackend('local-key'));
+    test.each(['local', 'local-key'] as const)(
+        'two renames to one name on %s: one lands, the other answers 409',
+        (storageType) => renameRaceOnBackend(storageType),
+    );
 
     // The upload's bytes wait in a temp file, as a real upload's do. It passes its name check and holds the tree lock
     // through its row write; the rename waits on it.
@@ -303,7 +320,7 @@ describe('concurrent same-name create → exactly one 409', () => {
         ['Y.txt', 'folded'],
     ])('a rename to %s raced by an upload of y.txt keeps the upload, path-based (local)', async (target, mountId) => {
         const config = createTestMountConfig(`rename-upload-race-${mountId}`, 'local');
-        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const renamed = await seedFile(mount, rootId, 'x.txt', 'text/plain', 1, Buffer.from('x'));
@@ -318,11 +335,11 @@ describe('concurrent same-name create → exactly one 409', () => {
         ]);
 
         expect(rename.status).toBe('rejected');
-        expect(((rename as PromiseRejectedResult).reason as ApiError).status).toBe(409);
+        expect(rename.status === 'rejected' ? rename.reason?.status : rename.status).toBe(409);
         expect(upload.status).toBe('fulfilled');
-        const uploaded = (upload as PromiseFulfilledResult<string>).value;
-        expect(await (await mount.readFile(uploaded))!.text()).toBe('upload');
-        expect(await (await mount.readFile(renamed))!.text()).toBe('x');
+        const uploaded = upload.status === 'fulfilled' ? upload.value : '';
+        expect(await (await mount.readFile(uploaded))?.text()).toBe('upload');
+        expect(await (await mount.readFile(renamed))?.text()).toBe('x');
 
         await mount.closeAllDatabases();
     });
@@ -330,7 +347,7 @@ describe('concurrent same-name create → exactly one 409', () => {
     // A disk rename of a folder replaces an empty one at its target.
     test('a folder rename raced by an empty folder of the target name keeps that folder, path-based (local)', async () => {
         const config = createTestMountConfig('rename-folder-race', 'local');
-        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const renamed = await mount.createFolder(rootId, 'Old');
@@ -354,7 +371,7 @@ describe('concurrent same-name create → exactly one 409', () => {
     // same insert seam is a real bug, not a name race — it must re-throw raw, not become a 409.
     test('a duplicate paths.id violation re-throws raw instead of mapping to 409', async () => {
         const config = createTestMountConfig('pk-precision', 'local-key');
-        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
         const existingId = await seedFile(mount, rootId, 'pk-one.txt', 'text/plain', 1, Buffer.from('1'));
@@ -375,9 +392,9 @@ describe('concurrent same-name create → exactly one 409', () => {
             .then(() => null)
             .catch((e: unknown) => e);
 
-        expect(err).not.toBeNull();
-        expect(err).not.toBeInstanceOf(ApiError);
-        expect((err as Error).message).toMatch(/UNIQUE constraint failed: paths\.id/);
+        expect(err instanceof ApiError).toBe(false);
+        expect(err instanceof Error ? err.message : err).toMatch(/UNIQUE constraint failed: paths\.id/);
+        expect((await mount.getPath(existingId))?.name).toBe('pk-one.txt');
 
         await mount.closeAllDatabases();
     });
@@ -390,18 +407,14 @@ describe('a local rename or create onto bytes already on disk', () => {
     const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-rename-on-disk-${Date.now()}`);
     mkdirSync(TEST_DIR, { recursive: true });
 
-    afterAll(() => {
-        try {
-            rmSync(TEST_DIR, { recursive: true, force: true });
-        } catch {}
-    });
+    afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
     async function localMount(id: string) {
         const mount = await Mount.open(
             'owner',
             TEST_DIR,
             createTestMountConfig(id, 'local'),
-            getLocalDatabase(TEST_DIR),
+            createGetLocalDatabase(TEST_DIR),
         );
         await mount.init();
         return { mount, rootId: (await mount.getRootFolder()).id };
@@ -419,7 +432,7 @@ describe('a local rename or create onto bytes already on disk', () => {
 
         await mount.updatePath(renamed, { name: 'y.txt' });
 
-        expect(await (await mount.readFile(renamed))!.text()).toBe('x');
+        expect(await (await mount.readFile(renamed))?.text()).toBe('x');
         const aside = movedAside(mount);
         expect(aside).toHaveLength(1);
         expect(aside[0].startsWith(`${renamed}.txt.stale-`)).toBe(true);
@@ -428,14 +441,14 @@ describe('a local rename or create onto bytes already on disk', () => {
         await mount.closeAllDatabases();
     });
 
-    test('a case-only rename on a case-insensitive disk is not a leftover', async () => {
+    test('a case-only rename moves the bytes to the new case and sets nothing aside', async () => {
         const { mount, rootId } = await localMount('rename-case-only');
         const renamed = await seedFile(mount, rootId, 'x.txt', 'text/plain', 1, Buffer.from('x'));
 
         await mount.updatePath(renamed, { name: 'X.txt' });
 
         expect(await mount.getStorageKey(renamed)).toBe('X.txt');
-        expect(await (await mount.readFile(renamed))!.text()).toBe('x');
+        expect(await (await mount.readFile(renamed))?.text()).toBe('x');
         expect(movedAside(mount)).toEqual([]);
 
         await mount.closeAllDatabases();
@@ -451,9 +464,9 @@ describe('a local rename or create onto bytes already on disk', () => {
 
         await expect(mount.updatePath(renamed, { name: target })).rejects.toMatchObject({ status: 409 });
 
-        expect(await (await mount.readFile(renamed))!.text()).toBe('x');
-        expect(await (await mount.readFile(other))!.text()).toBe('other');
-        expect((await mount.getPath(renamed))!.name).toBe('x.txt');
+        expect(await (await mount.readFile(renamed))?.text()).toBe('x');
+        expect(await (await mount.readFile(other))?.text()).toBe('other');
+        expect((await mount.getPath(renamed))?.name).toBe('x.txt');
 
         await mount.closeAllDatabases();
     });
@@ -485,7 +498,7 @@ describe('a local rename or create onto bytes already on disk', () => {
         const asideLeftover = join(mount.dataDir, '.trash', aside[0], kind === 'folder' ? 'old.txt' : '');
         expect(readFileSync(asideLeftover, 'utf8')).toBe('leftover');
         if (kind === 'folder') expect(readdirSync(join(mount.dataDir, name))).toEqual([]);
-        else expect(await (await mount.readFile(created))!.text()).toBe('new');
+        else expect(await (await mount.readFile(created))?.text()).toBe('new');
 
         await mount.closeAllDatabases();
     });
@@ -504,7 +517,7 @@ describe('a local rename or create onto bytes already on disk', () => {
             await expect(create(mount, kind, rootId, name)).rejects.toMatchObject({ status: 409 });
 
             expect((await mount.listFolder(rootId)).map((c) => c.name)).toEqual([siblingName]);
-            if (kind !== 'folder') expect(await (await mount.readFile(sibling))!.text()).toBe('other');
+            if (kind !== 'folder') expect(await (await mount.readFile(sibling))?.text()).toBe('other');
 
             await mount.closeAllDatabases();
         },
@@ -515,11 +528,7 @@ describe('v7 dedup covers the folder restore-from-trash cohort', () => {
     const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-unique-name-restore-${Date.now()}`);
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
-    afterAll(() => {
-        try {
-            rmSync(TEST_DIR, { recursive: true, force: true });
-        } catch {}
-    });
+    afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
     // A pre-v7 duplicate pair inside a folder that was trashed BEFORE the v7 deploy has trashedAt SET
     // and trashedFrom NULL — outside a live-only dedup, but bulk-restored by restoreDescendants' single
@@ -572,13 +581,13 @@ describe('v7 dedup covers the folder restore-from-trash cohort', () => {
             'owner',
             TEST_DIR,
             createTestMountConfig(mountId, 'local-key'),
-            getLocalDatabase(TEST_DIR),
+            createGetLocalDatabase(TEST_DIR),
         );
         await mount.init();
 
         // The dedup healed the trashedFrom-NULL cohort: distinct names, file column untouched.
-        expect((await mount.getPath('a'))!.name).toBe('Dup.txt');
-        expect((await mount.getPath('b'))!.name).toBe('dup (2).txt');
+        expect((await mount.getPath('a'))?.name).toBe('Dup.txt');
+        expect((await mount.getPath('b'))?.name).toBe('dup (2).txt');
 
         // Pre-fix RED: restoreDescendants' bulk UPDATE trips idx_paths_unique_active_name and throws.
         const restored = await mount.restorePath('folder');
@@ -595,18 +604,14 @@ describe('NFC filename normalization on write', () => {
     const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-nfc-write-${Date.now()}`);
 
     beforeAll(() => mkdirSync(TEST_DIR, { recursive: true }));
-    afterAll(() => {
-        try {
-            rmSync(TEST_DIR, { recursive: true, force: true });
-        } catch {}
-    });
+    afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
     // macOS clients emit NFD-decomposed names; writes normalize to NFC, so a later NFC create of the
     // same name collides on the unique index instead of forking a look-alike twin. On a path-based mount
     // it also keeps the stored name and the on-disk key in agreement — both derive from the same string.
     async function nfcDedupOnBackend(storageType: 'local' | 'local-key'): Promise<void> {
         const config = createTestMountConfig(`nfc-dedup-${storageType}`, storageType);
-        const mount = await Mount.open('owner', TEST_DIR, config, getLocalDatabase(TEST_DIR));
+        const mount = await Mount.open('owner', TEST_DIR, config, createGetLocalDatabase(TEST_DIR));
         await mount.init();
         const rootId = (await mount.getRootFolder()).id;
 
@@ -622,6 +627,8 @@ describe('NFC filename normalization on write', () => {
         await mount.closeAllDatabases();
     }
 
-    test('NFD + NFC of a name collide as one, stored NFC — path-based (local)', () => nfcDedupOnBackend('local'));
-    test('NFD + NFC of a name collide as one, stored NFC — id-based (local-key)', () => nfcDedupOnBackend('local-key'));
+    test.each(['local', 'local-key'] as const)(
+        'the NFD and NFC forms of a name collide as one, stored NFC, on %s',
+        (storageType) => nfcDedupOnBackend(storageType),
+    );
 });

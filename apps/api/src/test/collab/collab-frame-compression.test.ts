@@ -77,14 +77,14 @@ describe('Collab frame compression', () => {
         collab.subscribe(home.user, peer);
         try {
             peer.sent.length = 0;
-            collab.handleMessage(writer, updateFrame('x'.repeat(64 * 1024)), true);
-            collab.handleMessage(writer, updateFrame('y'), true);
+            await collab.handleMessage(writer, updateFrame('x'.repeat(64 * 1024)), async () => true);
+            await collab.handleMessage(writer, updateFrame('y'), async () => true);
             expect(peer.sent.map((f) => f.compress)).toEqual([true, false]);
 
             const joiner = makeSpyConn();
             collab.subscribe(home.user, joiner);
             joiner.sent.length = 0;
-            collab.handleMessage(joiner, syncStep1Frame(), true);
+            await collab.handleMessage(joiner, syncStep1Frame(), async () => true);
             expect(joiner.sent).toHaveLength(1);
             expect(joiner.sent[0].bytes).toBeGreaterThan(64 * 1024);
             expect(joiner.sent[0].compress).toBe(true);

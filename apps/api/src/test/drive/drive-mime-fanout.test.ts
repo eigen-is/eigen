@@ -17,7 +17,7 @@ import {
 } from '../setup';
 
 // A distinctive mime so the aggregate list only ever contains this test's files, regardless of
-// what other suites uploaded. `.replace('-', '/')` in the route swaps the FIRST hyphen only.
+// what other suites uploaded. mimeTypeOfSlug swaps the first hyphen only.
 const FANOUT_MIME = 'application/x-eigen-fanout';
 const MIME_SEGMENT = 'application-x-eigen-fanout';
 
@@ -149,7 +149,7 @@ describe('Aggregate mime endpoint with team fan-out', () => {
         const items = await assertJson<DrivePath[]>(await mimeList(ctx.bob.user.sessionToken, ctx.bob.user.id, true));
         const matches = items.filter((p) => p.id === dedupeDoc.id);
         expect(matches.length).toBe(1);
-        expect(matches[0].hash).not.toBeNull();
+        expect(matches[0].hash).toBe(dedupeDoc.hash);
     });
 
     test('a type prefix finds a shared file the way it finds an own one, and an exact type only itself', async () => {

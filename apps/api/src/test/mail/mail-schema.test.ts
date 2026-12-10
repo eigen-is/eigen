@@ -1,22 +1,17 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { PATHS } from '../../lib/config/paths';
-import type { DatabaseConfig } from '../../lib/core';
 import { ManagedDatabase } from '../../lib/core';
+import { getHome } from '../../lib/home';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
+import { MailDB, readMailIndexSize } from '../../lib/mail/maildb';
 import * as schema from '../../lib/mail/schema';
+import { configAt } from '../db-test-helpers';
 import { createTestUser, ensureServer } from '../setup';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mail-schema-${Date.now()}`);
-
-// The shape a home carries at an older schema version: the migrations up to it.
-const configAt = (version: number): DatabaseConfig<typeof schema> => ({
-    ...MAIL_DB_CONFIG,
-    currentVersion: version,
-    migrations: MAIL_DB_CONFIG.migrations.filter((m) => m.version <= version),
-});
 
 // A WAL database its owner is not holding open has no -shm beside it, and a read-only open of one
 // fails outright. Read-write on purpose; only ever used for SELECTs and the v4 seed.
@@ -45,7 +40,6 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 describe('mail.db schema', () => {
     test('a fresh home gets no label tables', async () => {
         const user = await createTestUser(`mail-schema-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Schema');
-        const { getHome } = await import('../../lib/home');
         const home = await getHome(user.id);
 
         const names = tableNames(join(home.homeDir, PATHS.MAIL.DB));
@@ -57,7 +51,7 @@ describe('mail.db schema', () => {
     test('a v4 home drops its label tables and keeps every message row', async () => {
         const dbPath = join(TEST_DIR, 'mail-v4.db');
         // v1 creates `email_labels` + `emails_to_labels`.
-        const v4 = new ManagedDatabase(configAt(4), dbPath, {});
+        const v4 = new ManagedDatabase(configAt(MAIL_DB_CONFIG, 4), dbPath, {});
         await v4.open(0);
         await v4.close({ skipFinalSnapshot: true });
 
@@ -88,7 +82,7 @@ describe('mail.db schema', () => {
 
     test('a v5 home names its inbox INBOX and keeps every other mailbox', async () => {
         const dbPath = join(TEST_DIR, 'mail-v5.db');
-        const v5 = new ManagedDatabase(configAt(5), dbPath, {});
+        const v5 = new ManagedDatabase(configAt(MAIL_DB_CONFIG, 5), dbPath, {});
         await v5.open(0);
         await v5.close({ skipFinalSnapshot: true });
 
@@ -123,7 +117,7 @@ describe('mail.db schema', () => {
 
     test('a v6 home gives every row a received time of 0 and pages on the new index alone', async () => {
         const dbPath = join(TEST_DIR, 'mail-v6.db');
-        const v6 = new ManagedDatabase(configAt(6), dbPath, {});
+        const v6 = new ManagedDatabase(configAt(MAIL_DB_CONFIG, 6), dbPath, {});
         await v6.open(0);
         await v6.close({ skipFinalSnapshot: true });
 
@@ -154,5 +148,94 @@ describe('mail.db schema', () => {
         } finally {
             raw.close();
         }
+    });
+
+    test('a v7 home gets the size and sync indexes and loses the bare mailbox one, its rows untouched', async () => {
+        const dbPath = join(TEST_DIR, 'mail-v7.db');
+        const v7 = new ManagedDatabase(configAt(MAIL_DB_CONFIG, 7), dbPath, {});
+        await v7.open(0);
+        await v7.close({ skipFinalSnapshot: true });
+
+        const seed = openRaw(dbPath);
+        seed.run(
+            `INSERT INTO emails (id, filename, subject, fromShort, textShort, size, date, mailbox)
+             VALUES ('kept', 'kept:2,S', 'Kept', 'A', 'a', 42, 0, 'INBOX')`,
+        );
+        seed.close();
+
+        const v8 = new ManagedDatabase(MAIL_DB_CONFIG, dbPath, {}, true);
+        await v8.open(0);
+        expect(v8.db.select({ id: schema.emails.id, size: schema.emails.size }).from(schema.emails).all()).toEqual([
+            { id: 'kept', size: 42 },
+        ]);
+        await v8.close({ skipFinalSnapshot: true });
+
+        const raw = openRaw(dbPath);
+        try {
+            const names = raw
+                .query<{ name: string }, []>(
+                    "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_emails_%' ORDER BY name",
+                )
+                .all()
+                .map((row) => row.name);
+            expect(names).toEqual([
+                'idx_emails_mailbox_isRead',
+                'idx_emails_mailbox_receivedAt',
+                'idx_emails_reconcile',
+                'idx_emails_size',
+            ]);
+        } finally {
+            raw.close();
+        }
+    });
+});
+
+// A column added to either read leaves its index and scans every row's body again, so the plans are pinned.
+describe('mail.db query plans', () => {
+    function planOf(dbPath: string, query: string): string {
+        const raw = openRaw(dbPath);
+        try {
+            return raw
+                .query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${query}`)
+                .all()
+                .map((row) => row.detail)
+                .join();
+        } finally {
+            raw.close();
+        }
+    }
+
+    function queriesOf(method: 'prepare' | 'query', run: () => unknown): string[] {
+        const spy = spyOn(Database.prototype, method);
+        try {
+            run();
+            return spy.mock.calls.map(([query]) => query);
+        } finally {
+            spy.mockRestore();
+        }
+    }
+
+    test('the mail size sums the size index alone', async () => {
+        const user = await createTestUser(`mail-plan-size-${Date.now()}@test.eigen.is`, 'testpassword123', 'Plan');
+        const dbPath = join((await getHome(user.id)).homeDir, PATHS.MAIL.DB);
+
+        const sums = queriesOf('query', () => readMailIndexSize(dbPath)).filter((query) => query.includes('SUM('));
+
+        expect(sums).toHaveLength(1);
+        expect(planOf(dbPath, sums[0])).toBe('SCAN emails USING COVERING INDEX idx_emails_size');
+    });
+
+    test('the folder sync reads its rows from the sync index alone', async () => {
+        const user = await createTestUser(`mail-plan-sync-${Date.now()}@test.eigen.is`, 'testpassword123', 'Plan');
+        const home = await getHome(user.id);
+        const mailDb = new MailDB(home);
+        await mailDb.init();
+
+        const reads = queriesOf('prepare', () => mailDb.listReconcileRows('INBOX'));
+
+        expect(reads).toHaveLength(1);
+        expect(planOf(join(home.homeDir, PATHS.MAIL.DB), reads[0])).toBe(
+            'SEARCH emails USING COVERING INDEX idx_emails_reconcile (mailbox=?)',
+        );
     });
 });

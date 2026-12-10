@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, quotas, storage, settings]
 related: [admin/server-settings, admin/teams]
 order: 60
-updated: 2026-11-25
+updated: 2026-12-10
 ---
 
 Storage quotas control how much space each user and team can use. You set server-wide defaults on the [**Settings**](/admin/settings) page, and you can raise those defaults for specific teams without changing the server-wide values. Only the server owner can access the **Settings** page.
@@ -38,7 +38,7 @@ The **Storage type** setting under **Defaults** on the same **Settings** page co
    - **Local (ID-based)**: files are stored on disk using internal identifiers rather than names.
    - **Local (full names)**: files are stored on the server's local disk using their original filenames.
    - **S3 bucket**: files are stored in an S3-compatible object storage bucket.
-3. If you select **S3 bucket**, fill in the **S3 configuration** fields (endpoint, bucket, prefix, region, access key ID, and secret access key) and click **Test connection** to verify the credentials before saving.
+3. If you select **S3 bucket**, fill in the **S3 configuration** fields (endpoint, bucket, prefix, region, access key ID, and secret access key) and click **Test connection** to verify the credentials before saving. Once saved, the secret access key is never shown again: leave its field empty to keep it, and type it again if you change the endpoint, bucket, prefix or access key ID.
 4. Click **Save**.
 
 ## Override quotas for a team

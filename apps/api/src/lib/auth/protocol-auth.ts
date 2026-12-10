@@ -1,8 +1,10 @@
 // Sign-in for the protocols that cannot use a browser session. authenticateBasic reads HTTP Basic auth for the DAV
 // servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an
 // internal route. The password is an app password or, for an account without 2FA, the account password. A
-// guest's address is refused like an unknown one, and failed attempts are rate limited per email and per IP.
+// guest's address is refused like an unknown one, and failed attempts are rate limited per email and per IP. A
+// client signs in on every request or login, so a credential that passed is remembered.
 
+import { createHmac, randomBytes } from 'node:crypto';
 import { ApiError } from '../core/errors';
 import type { User } from '../user';
 import { getUserByEmail, isGuest } from '../user';
@@ -12,6 +14,13 @@ import { checkProtocolAuthLimit, clearProtocolAuthFailures, recordProtocolAuthFa
 
 // Better Auth logs every missed key lookup at ERROR, so only a value shaped like an app password is looked up.
 const APP_PASSWORD_SHAPE = new RegExp(`^[A-Za-z]{${APP_PASSWORD_LENGTH}}$`);
+
+// A few clients for each member of a large server; past it the least recently used password is forgotten.
+const REMEMBERED_LIMIT = 10_000;
+const REMEMBER_KEY = randomBytes(32);
+
+// Account passwords a full check accepted, keyed with the stored hash so a changed password misses.
+const accountPasswords = new Map<string, Promise<boolean>>();
 
 export async function authenticateBasic(request: Request): Promise<User> {
     const authHeader = request.headers.get('Authorization');
@@ -53,8 +62,8 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
     // An app password goes before the failure limit: it is the only one a 2FA account has, so a stale client or a
     // flood must not lock it out, and its check is a cheap lookup.
     if (user && APP_PASSWORD_SHAPE.test(password)) {
-        const keyResult = await auth.api.verifyApiKey({ body: { key: password } });
-        if (keyResult.valid && keyResult.key?.referenceId === user.id) {
+        const { valid, key } = await auth.api.verifyApiKey({ body: { key: password } });
+        if (valid && key?.referenceId === user.id) {
             clearProtocolAuthFailures(email);
             return user;
         }
@@ -76,11 +85,39 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
 // answer does not tell an unknown address or a 2FA account, which the protocols can't sign in, from a wrong password.
 async function checkAccountPassword(user: User | null, password: string): Promise<User | null> {
     const context = await auth.$context;
-    const usable = user && !user.twoFactorEnabled;
-    const account = usable ? await context.internalAdapter.findCredentialAccount(user.id) : null;
-    if (!user || !account?.password) {
+    const signsIn = user && !user.twoFactorEnabled;
+    const account = signsIn ? await context.internalAdapter.findCredentialAccount(user.id) : null;
+    const hash = account?.password;
+    if (!signsIn || !hash) {
         await context.password.hash(password);
         return null;
     }
-    return (await context.password.verify({ hash: account.password, password })) ? user : null;
+    const valid = await remembered(`${user.id}\0${hash}\0${password}`, () =>
+        context.password.verify({ hash, password }),
+    );
+    return valid ? user : null;
+}
+
+// Requests that bring one password at once share one check, and a refusal is never kept.
+function remembered(credential: string, check: () => Promise<boolean>): Promise<boolean> {
+    const key = createHmac('sha256', REMEMBER_KEY).update(credential).digest('base64');
+    const held = accountPasswords.get(key);
+    if (held) {
+        accountPasswords.delete(key);
+        accountPasswords.set(key, held);
+        return held;
+    }
+    const checking = check();
+    accountPasswords.set(key, checking);
+    if (accountPasswords.size > REMEMBERED_LIMIT) {
+        const [oldest] = accountPasswords.keys();
+        accountPasswords.delete(oldest);
+    }
+    const forget = () => {
+        if (accountPasswords.get(key) === checking) accountPasswords.delete(key);
+    };
+    checking.then((valid) => {
+        if (!valid) forget();
+    }, forget);
+    return checking;
 }

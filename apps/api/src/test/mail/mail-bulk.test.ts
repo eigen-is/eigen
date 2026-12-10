@@ -40,7 +40,7 @@ async function deliver(subject: string, to = user): Promise<string> {
         new Request(`http://localhost/mail/deliver/${to.email}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
-            body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
+            body: eml,
         }),
     );
     expect(res.status).toBe(200);

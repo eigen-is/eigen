@@ -5,7 +5,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
-import { createFaultMount, createGetLocalDatabase, provisionDoc } from '../fault-storage-helpers';
+import { countBackingRows, createFaultMount, createGetLocalDatabase, provisionDoc } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-db-size-${Date.now()}`);
@@ -19,6 +19,7 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'size-test-doc',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 
@@ -37,8 +38,7 @@ afterEach(async () => {
 afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 // Grow the file with rows, then delete them: the live db keeps the freed pages while a
-// VACUUM INTO copy drops them, so the two sizes must differ. One transaction: under Linux's
-// synchronous=FULL each of 2 000 commits fsyncs, which took this to 4 s of its 5 s on CI.
+// VACUUM INTO copy drops them, so the two sizes must differ. One transaction, so the 2 000 inserts are one commit.
 function bloatThenEmpty(db: BunSQLiteDatabase<typeof docSchema>): void {
     const padding = 'x'.repeat(400);
     db.transaction((tx) => {
@@ -63,15 +63,15 @@ describe('container data.db row size', () => {
         const liveSize = statSync(mount.getTempPath(dataDbId)).size;
         await mount.uploadQueue?.drain({ flushNow: true });
         const objectSize = await mount.storage.size(await mount.getStorageKey(dataDbId));
-        expect(objectSize).not.toBeNull();
-        expect(objectSize!).toBeLessThan(liveSize);
+        expect(await countBackingRows(mount, dataDbId, TEST_DIR)).toBe(0);
+        expect(objectSize ?? liveSize).toBeLessThan(liveSize);
 
-        expect((await mount.getPath(dataDbId))!.size).toBe(objectSize!);
+        expect((await mount.getPath(dataDbId))?.size).toBe(objectSize ?? -1);
 
         // Nothing changed since the last sync, so close must leave the row on the object's size.
         await mount.closeDatabase(dataDbId);
         await mount.uploadQueue?.drain({ flushNow: true });
-        expect((await mount.getPath(dataDbId))!.size).toBe(objectSize!);
+        expect((await mount.getPath(dataDbId))?.size).toBe(objectSize ?? -1);
     });
 
     test('a local mount still sizes the row from the live working copy', async () => {
@@ -90,7 +90,7 @@ describe('container data.db row size', () => {
         await managed.flush();
 
         const liveSize = statSync(mount.getTempPath(dataDbId)).size;
-        expect((await mount.getPath(dataDbId))!.size).toBe(liveSize);
+        expect((await mount.getPath(dataDbId))?.size).toBe(liveSize);
         expect(await mount.storage.size(await mount.getStorageKey(dataDbId))).toBe(liveSize);
     });
 });

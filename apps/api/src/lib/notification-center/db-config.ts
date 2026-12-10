@@ -12,6 +12,8 @@ export function notificationCenterDbConfig(accounts: UpdateAccounts): DatabaseCo
         name: 'notification-center',
         currentVersion: 3,
         schema,
+        // FULL: a notification lives only here, so one the bell showed must survive a power loss.
+        synchronous: 'FULL',
         migrations: [
             {
                 version: 1,

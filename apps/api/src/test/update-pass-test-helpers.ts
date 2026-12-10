@@ -70,8 +70,9 @@ export function writeOldMount(
 }
 
 // A metadata.db this build wrote, put back to how 0.4.x left it: v10 added the list of old sheets, v12 named a
-// history row's actor once and v13 indexed the dirty rows, and v11 changed no table, so a file without the list and
-// the index, with the old history and stamped 9 is a v9 file. `shares` adds one file shared with those entries.
+// history row's actor once, v13 indexed the dirty rows, v14 the shared rows and marked the parts of documents, and v11
+// changed no table, so a file without the list, the indexes and the mark, with the old history and stamped 9 is a v9
+// file. `shares` adds one file shared with those entries.
 export function ageMountToV9(filePath: string, shares?: OldShare[]): void {
     const db = new Database(filePath, { readwrite: true, create: false });
     try {
@@ -97,10 +98,12 @@ export function ageMountToV11(filePath: string): void {
     }
 }
 
-// The history as v5 made it, and no index of the dirty rows. The address of a member's row is not known here, and a
-// row with none keeps its id.
+// The history as v5 made it, no index of the dirty or the shared rows, and no mark on the parts of documents. The
+// address of a member's row is not known here, and a row with none keeps its id.
 const BEFORE_V12 = `
     DROP INDEX idx_paths_content_dirty;
+    DROP INDEX idx_paths_acl;
+    ALTER TABLE paths DROP COLUMN inDocument;
     CREATE TABLE file_events_v11 (
         id TEXT PRIMARY KEY,
         pathId TEXT NOT NULL,

@@ -25,8 +25,11 @@ import { ApiError, handleApiError } from '../lib/core';
 import type { SetupLink } from '../lib/setup/setup-token';
 import { createSetupLink } from '../lib/setup/setup-token';
 import { getUserByEmail } from '../lib/user';
+import type { RemoveTwoFactorResult } from '../lib/user/remove-two-factor';
+import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import type { ResetPasswordResult } from '../lib/user/reset-password';
 import { resetUserPassword } from '../lib/user/reset-password';
+import { enumOf } from './shared-schemas';
 
 export const controlRouter = new Elysia({ name: 'control' })
     .onError(handleApiError)
@@ -42,6 +45,15 @@ export const controlRouter = new Elysia({ name: 'control' })
         },
         { body: t.Object({ email: t.String({ minLength: 1 }), password: t.String() }) },
     )
+    .post(
+        '/reset-two-factor',
+        async ({ body }): Promise<RemoveTwoFactorResult> => {
+            const user = await getUserByEmail(body.email.trim());
+            if (!user) throw new ApiError(404, `No account uses ${body.email}.`);
+            return { email: user.email, removed: removeTwoFactor(user, null) };
+        },
+        { body: t.Object({ email: t.String({ minLength: 1 }) }) },
+    )
     // `wait` is the pre-update backup's: it waits out a server backup that runs instead of taking its 409.
     .post(
         '/backup',
@@ -49,8 +61,8 @@ export const controlRouter = new Elysia({ name: 'control' })
             toControlJob(await startServerBackup({ ...body, signal: request.signal })),
         {
             body: t.Object({
-                level: t.UnionEnum(BACKUP_LEVELS),
-                reason: t.UnionEnum(ON_DEMAND_BACKUP_REASONS),
+                level: enumOf(BACKUP_LEVELS),
+                reason: enumOf(ON_DEMAND_BACKUP_REASONS),
                 wait: t.Optional(t.Boolean()),
             }),
         },
@@ -66,7 +78,7 @@ export const controlRouter = new Elysia({ name: 'control' })
         {
             body: t.Object({
                 inSeconds: t.Integer({ minimum: 0, maximum: MAX_RESTART_WAIT_SECONDS }),
-                reason: t.UnionEnum(RESTART_REASONS),
+                reason: enumOf(RESTART_REASONS),
                 message: t.Optional(
                     t.String({ maxLength: MAX_RESTART_MESSAGE_LENGTH, pattern: RESTART_MESSAGE_PATTERN }),
                 ),

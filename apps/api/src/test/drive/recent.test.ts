@@ -33,6 +33,9 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    listenOnPort,
+    rejectionOf,
+    stopListening,
 } from '../setup';
 
 // Opens are recorded after the response, so a test that expects no row first waits for a later open's row.
@@ -49,11 +52,11 @@ beforeAll(async () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ organizationId: orgId }),
     });
-    socketBase = `ws://localhost:${ctx.app.listen(0).server?.port}/ws/collab`;
+    socketBase = `ws://localhost:${listenOnPort()}/ws/collab`;
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 afterEach(() => {
@@ -265,7 +268,7 @@ describe('Recent records an open', () => {
     test('and none of a socket refused for no read access', async () => {
         const viewer = await newViewer();
         const doc = await create(ctx.alice.user, 'doc');
-        await expect(openSocket(viewer, doc)).rejects.toThrow();
+        expect((await rejectionOf(openSocket(viewer, doc))).message).toBe('socket closed with 4403');
         await settle(viewer);
         expect(await storedIds(viewer)).not.toContain(doc.id);
     });
@@ -300,7 +303,7 @@ describe('Recent records an open', () => {
         const viewer = await newViewer();
         const doc = await create(viewer, 'doc');
         await driveTrash(viewer.sessionToken, viewer.id, doc.mountId, [doc.id]);
-        await expect(openSocket(viewer, doc)).rejects.toThrow();
+        expect((await rejectionOf(openSocket(viewer, doc))).message).toBe('socket closed with 1008');
         await settle(viewer);
         expect(await storedIds(viewer)).not.toContain(doc.id);
     });

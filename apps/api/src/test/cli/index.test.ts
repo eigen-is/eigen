@@ -9,6 +9,7 @@ const eigen = (...args: string[]) => runCli(args);
 describe('parseFlags', () => {
     test.each([
         ['reset-password', 'Usage: ./eigen reset-password <email> [--generate]'],
+        ['reset-2fa', 'Usage: ./eigen reset-2fa <email>'],
         ['restore', 'Usage: restore <archive> --stage [--yes] [--s3-from-archive]'],
         ['bootstrap', 'Usage: bootstrap [--out <dir>] [--force]'],
         ['update-check', 'Usage: update-check --from <version> [--accept-breaking]'],
@@ -24,6 +25,7 @@ describe('parseFlags', () => {
     test.each([
         [['reset-password', 'a@example.org', 'b@example.org'], 'Unknown argument "b@example.org".'],
         [['reset-password', 'a@example.org', '--bogus'], 'Unknown argument "--bogus".'],
+        [['reset-2fa', 'a@example.org', 'b@example.org'], 'Unknown argument "b@example.org".'],
         [['restore', 'server-manual-full-20200101-000000.tar', '--bogus=1'], 'Unknown argument "--bogus".'],
         [['bootstrap', '-x'], 'Unknown argument "-x".'],
         [['restore', 'server-manual-full-20200101-000000.tar', 'extra'], 'Unknown argument "extra".'],

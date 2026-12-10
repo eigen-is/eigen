@@ -8,6 +8,7 @@ import { isIcsFile } from '@workspace/lib/types/file-kinds';
 import type { AddressObject, Attachment, ParsedMail } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import libmime from 'libmime';
+import { timeSync } from '../../../utils/timing';
 import { decodeText, decodeTransfer } from './decode';
 import type { CidImage } from './html';
 import { addressesHtml, htmlToText, inlineCidImages, textToHtml } from './html';
@@ -21,6 +22,10 @@ const TEXT_TYPES = new Set(['text/plain', 'text/html', 'message/delivery-status'
 const CHARSET_TOKEN = /^[\w.:+-]+$/;
 
 export function parseMail(bytes: Buffer): ParsedMail {
+    return timeSync('parseMail', () => parseBytes(bytes));
+}
+
+function parseBytes(bytes: Buffer): ParsedMail {
     const root = splitMime(bytes);
     const attachments: Attachment[] = [];
     const cidImages: CidImage[] = [];

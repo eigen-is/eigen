@@ -20,13 +20,13 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 
 | Section | Rows | Yes | Partly | No | Operator or n/a |
 |---|---|---|---|---|---|
-| Security | 13 | 4 | 1 | 6 | 2 |
-| Admin | 26 | 5 | 5 | 16 | 0 |
+| Security | 13 | 5 | 1 | 5 | 2 |
+| Admin | 26 | 6 | 5 | 15 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
 | Webmail | 19 | 8 | 3 | 8 | 0 |
 | Calendar | 17 | 5 | 3 | 9 | 0 |
 | Contacts and tasks | 4 | 3 | 1 | 0 | 0 |
-| Documents | 22 | 13 | 6 | 3 | 0 |
+| Documents | 22 | 14 | 6 | 2 | 0 |
 | Word processing | 10 | 8 | 0 | 2 | 0 |
 | Spreadsheets | 16 | 12 | 0 | 4 | 0 |
 | Presentations | 11 | 5 | 2 | 4 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 4 | 5 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **81** | **36** | **107** | **4** |
+| **Total** | **228** | **84** | **36** | **104** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -61,7 +61,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 
 | Pack | What it brings | Checklist rows |
 |---|---|---|
-| [Security pack](ROADMAP.md#security-pack) | In build order: 2FA status and removal, sign out everywhere, requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 27 to 37 |
+| [Security pack](ROADMAP.md#security-pack) | In build order: sign out everywhere, requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 27, 29 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, team addresses and personal aliases, search by date and attachment, folders in the web app, forwarding, an away reply and rules, conversation view, Autoconfig and Autodiscover | 9, 18 to 20, 59 to 65, 67, 70, 74, 75, 217, 218 |
 | [Admin pack](ROADMAP.md#admin-pack) | Deactivate a user, bulk import, a quota per user, handing a leaver's files to someone else | 16, 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
@@ -80,7 +80,7 @@ These gaps still have no proposal and no roadmap row:
 
 Not every gap is worth closing. The checklist measures Google Workspace parity, and part of it is not what Eigen is for. The gaps fall in four groups.
 
-- **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: search mail by date and attachment (the index stores both), folders in the web app, every other week and reminders in Calendar, the 2FA column and its removal, forgot password by mail, CSV in Sheets, and Autoconfig on the mail domain. They are spread over the packs and P1 so each lands with its domain.
+- **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: search mail by date and attachment (the index stores both), folders in the web app, every other week and reminders in Calendar, forgot password by mail, CSV in Sheets, and Autoconfig on the mail domain. They are spread over the packs and P1 so each lands with its domain.
 - **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding and an away reply, a view-and-comment role, deactivating a user and handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
 - **Connect, don't build.** Video is a link to a Jitsi or BigBlueButton server the admin names (calendar pack). AI is phase 5 of [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md): the user's own assistant works on their data over MCP, under their rights, and Eigen sends nothing to a provider it chose. Notifications on desktop and phone come from a service worker with web push, not from native apps.
 - **Say no out loud.** Native desktop and mobile apps, ISO certification, failover, end-to-end encryption, booking pages, custom emoji, live transcription and password expiry. The supplier rows are not a code question: who stands behind Eigen, a hosting partner or funding, decides them.
@@ -91,14 +91,14 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
-| 1 | 2FA with an authenticator app | Yes | better-auth's `twoFactor` plugin, set up in Space under Security, with backup codes, a code by mail and "Trust this device" | |
+| 1 | 2FA with an authenticator app | Yes | better-auth's `twoFactor` plugin, set up in Space under Security, with backup codes and "Trust this device" | |
 | 2 | Hardware security keys | No | No passkey or WebAuthn plugin | [Security pack](ROADMAP.md#security-pack) |
 | 3 | An equivalent of Advanced Protection for high-risk accounts | No | No stricter mode per account | None |
 | 4 | Encryption in transit | Yes | Caddy serves HTTPS with Let's Encrypt. Mail submission and IMAP require TLS; server-to-server mail on port 25 uses TLS when the other side offers it | |
 | 5 | Encryption at rest | No | Eigen encrypts nothing it stores: files are plain on disk, S3 gets no server-side encryption setting, and backup archives are not encrypted. Disk or bucket encryption is left to the operator | None |
 | 6 | End-to-end encryption | No | None in mail, files or chat; no S/MIME or PGP | None |
 | 7 | SPF, DKIM and DMARC for the mail domains | Yes | Outgoing mail is DKIM-signed by OpenDKIM, and the help center lists the SPF, DKIM and DMARC records. With the spam filter on, which setup adds with mail unless the operator answers no, rspamd checks SPF, DKIM and DMARC on mail that arrives and scores a failure; nothing is rejected for one. Behind Docker Desktop's or rootless Docker's gateway the SPF check is off ([MAIL.md](MAIL.md#the-docker-gateway-is-scored-without-its-address)) | |
-| 8 | A process for account recovery | Partly | Backup codes for 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack), through a recovery address ([PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md#the-recovery-address-the-first-use)) |
+| 8 | A process for account recovery | Partly | Backup codes for 2FA, an admin or `./eigen reset-2fa` can remove 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack), through a recovery address ([PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md#the-recovery-address-the-first-use)) |
 | 9 | Spam filtering of incoming mail | Yes | With the spam filter on, rspamd scores mail from other servers and delivery files spam in Junk; Report spam and Not spam in the web app teach it ([MAIL.md](MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Nothing is rejected at the door, and a move to Junk in a mail client over IMAP teaches nothing | [ROADMAP.md](ROADMAP.md) row "A move to or from Junk in a mail client teaches rspamd" |
 | 10 | Malware scanning of mail and stored files | No | No ClamAV or similar | [Security pack](ROADMAP.md#security-pack) |
 | 11 | Backups in more than one physically separate place | Operator | One server backup per day, with retention, which can go to an S3 bucket of its own ([BACKUP.md](BACKUP.md)). Where that bucket lives is up to the operator | |
@@ -123,10 +123,10 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
 | 26 | Manage access to shared team folders centrally | Yes | Admins add team drives and team members | |
 | 27 | End a user's sessions remotely | Partly | A new password or a deleted account ends every session and app password. The Admin app has no button for it alone, and a user ends their other sessions only while changing their password | [Security pack](ROADMAP.md#security-pack) |
-| 28 | Help a user back in who lost their sign-in | Partly | An admin can set a new password, but 2FA stays on, and nothing removes 2FA for a user who lost both authenticator and backup codes | [Security pack](ROADMAP.md#security-pack) |
+| 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for another user who lost both authenticator and backup codes, never the owner's; `./eigen reset-2fa` removes a locked-out owner's | |
 | 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |
-| 31 | Accounts with weak security, such as no 2FA | No | The Admin app shows no 2FA status | [Security pack](ROADMAP.md#security-pack) |
+| 31 | Accounts with weak security, such as no 2FA | Partly | The users table has a 2FA column that sorts everyone without 2FA together. Nothing else about an account's security shows | [Security pack](ROADMAP.md#security-pack) |
 | 32 | Alerts on possible incidents or compromised accounts | No | The owner is alerted only about backups and the mail queue | [Security pack](ROADMAP.md#security-pack) |
 | 33 | Require 2FA for everyone or for some groups | No | No setting | [Security pack](ROADMAP.md#security-pack) |
 | 34 | Require hardware keys for some users | No | Hardware keys are not supported (row 2) | [Security pack](ROADMAP.md#security-pack) |

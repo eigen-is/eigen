@@ -429,18 +429,19 @@ describe("Delete user: the home's bucket objects", () => {
         rmSync(keptCopy, { recursive: true, force: true });
     });
 
-    test('a bucket that refuses every delete is given up on early, and every object counts as failed', async () => {
+    test('a bucket that answers no delete costs one request per thousand keys, and every object counts as failed', async () => {
         const { user, keys } = await s3UserWithUploads('Dead Bucket S3', 30);
-        for (const key of keys) fake.faults.set(key, 'deny');
+        fake.slowDowns.set(keys[0], 100);
+        const requestsBefore = fake.batchDeletes.length;
         try {
             const { buckets } = collectHomeObjects(homeDirOf(user.id));
             expect(buckets.reduce((sum, bucket) => sum + bucket.keys.size, 0)).toBe(30);
             expect((await deleteBucketObjects(buckets)).sort()).toEqual([...keys].sort());
-            const attempts = keys.reduce((sum, key) => sum + (fake.deletes.get(key) ?? 0), 0);
-            expect(attempts).toBeGreaterThanOrEqual(10);
-            expect(attempts).toBeLessThan(20);
+            const keysSent = keys.reduce((sum, key) => sum + (fake.deletes.get(key) ?? 0), 0);
+            expect(keysSent).toBe(0);
+            expect(fake.batchDeletes.length - requestsBefore).toBeLessThanOrEqual(3);
         } finally {
-            for (const key of keys) fake.faults.delete(key);
+            fake.slowDowns.delete(keys[0]);
             kept.push({ user, keys });
         }
     });

@@ -39,6 +39,7 @@ import { InputBox } from './InputBox';
 import { OverlayRegion } from './OverlayRegion';
 import { OverlayVisuals } from './OverlayVisuals';
 import { RowHeader } from './RowHeader';
+import { SearchMatches } from './SearchMatches';
 
 export const SheetOverlay: React.FC = () => {
     const { context, getContext, setContext, refs } = useContext(WorkbookContext);
@@ -385,6 +386,7 @@ export const SheetOverlay: React.FC = () => {
                         {regions.map(({ pane, ...rect }) => (
                             <OverlayRegion key={pane} {...rect}>
                                 <OverlayVisuals containerRef={containerRef} pane={pane} />
+                                <SearchMatches {...rect} />
                                 {pane === 'main' && <FloatingObjects />}
                             </OverlayRegion>
                         ))}

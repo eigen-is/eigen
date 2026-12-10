@@ -15,7 +15,7 @@ import { isListedFile } from '@workspace/lib/types/mail';
 import type { EmlPreview } from '@workspace/lib/types/preview';
 import DOMPurify from 'isomorphic-dompurify';
 import { ApiError } from '../core/errors';
-import { READER_SANITIZE_CONFIG } from '../mail/mail-parse';
+import { READER_SANITIZE_CONFIG, sanitizeMailHtml } from '../mail/mail-parse';
 import { parseMail } from '../mail/mail-parser';
 
 // What one `.eml` preview may carry. The parser bounds none of them: it leaves the body unbounded and
@@ -67,7 +67,7 @@ function sanitizeEmlHtml(html: string): string {
         if (data.tagName === 'style') node.textContent = restrictSheet(sheetText(node));
     });
     try {
-        return DOMPurify.sanitize(html, { ...READER_SANITIZE_CONFIG, FORBID_TAGS });
+        return sanitizeMailHtml(html, { ...READER_SANITIZE_CONFIG, FORBID_TAGS });
     } finally {
         DOMPurify.removeHook('afterSanitizeAttributes');
         DOMPurify.removeHook('uponSanitizeElement');

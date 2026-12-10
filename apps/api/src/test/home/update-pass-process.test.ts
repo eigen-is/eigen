@@ -6,6 +6,7 @@ import type { MountInfo } from '@workspace/lib/types/mount';
 import type { Notification } from '@workspace/lib/types/notification';
 import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { buildRestoreStagingDir, buildServerArchiveName, serverSidecarPath } from '../../lib/backup/paths';
+import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
 import {
     ADMIN_EMAIL,
     apiFetch,
@@ -123,7 +124,7 @@ describe('the update pass in a real start', () => {
                         if (killed.proc.exitCode !== null) {
                             throw new Error(`the API exited before the first home converted:\n${killed.log()}`);
                         }
-                        return schemaVersionAt(first) === 13 ? true : undefined;
+                        return schemaVersionAt(first) === MOUNT_DB_CONFIG.currentVersion ? true : undefined;
                     },
                     'the first home to be converted',
                     20_000,

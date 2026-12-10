@@ -1,13 +1,13 @@
 // Drive's Trash: what was deleted from every drive the viewer can restore from, their own and their teams',
-// newest trashed first, with Restore and Delete permanently on each row's menu and in the command palette.
+// in the viewer's Drive sort, with Restore and Delete permanently on each row's menu and in the command palette.
 // Empty trash empties the viewer's own drives only. The rows have no other actions, so the page hands the
 // list its own rows instead of the Drive item menu's. A line above the list names any drive whose trash
 // failed to load while others did.
 
 import { createFileRoute } from '@tanstack/react-router';
 import {
-    getDriveComparator,
     PartialBatchError,
+    sortDrivePaths,
     useDriveViewPreferences,
     useEmptyTrash,
     usePermanentlyDelete,
@@ -51,10 +51,10 @@ function TrashRoute() {
 
     // The date sort orders by the time an item was trashed, the date this page shows.
     const { sortKey, sortDir } = useDriveViewPreferences();
-    const sortedItems = useMemo(() => {
-        const comparator = getDriveComparator(sortKey, sortDir, (p) => TRASHED.of(p) ?? p.updatedAt);
-        return [...trashedItems].sort(comparator);
-    }, [trashedItems, sortKey, sortDir]);
+    const sortedItems = useMemo(
+        () => sortDrivePaths(trashedItems, sortKey, sortDir, TRASHED.of),
+        [trashedItems, sortKey, sortDir],
+    );
 
     // What a trashed item offers, drawn by its row's menu and handed to the command palette alike.
     const trashActions = (items: readonly DrivePath[]): PaletteSelectionAction[] => [

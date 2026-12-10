@@ -153,7 +153,7 @@ describe('Backup snapshotHome', () => {
         const collab = await home.drive.getCollabDocument(defaultMountId, docId);
         const edit = new Y.Doc();
         edit.getText('probe').insert(0, PROBE_TEXT);
-        collab.handleMessage(editorSocket(), syncUpdateMessage(edit), true);
+        await collab.handleMessage(editorSocket(), syncUpdateMessage(edit), async () => true);
 
         liveUpdateCount = await home.drive.withDatabase(
             defaultMountId,
@@ -607,7 +607,7 @@ describe('Backup snapshotHome under contention', () => {
         for (let i = 0; i < UPDATE_COUNT; i++) {
             const edit = new Y.Doc();
             edit.getText(`probe-${i}`).insert(0, `${PROBE_TEXT}-${i}`);
-            collab.handleMessage(conn, syncUpdateMessage(edit), true);
+            await collab.handleMessage(conn, syncUpdateMessage(edit), async () => true);
         }
 
         const mount = findOrFail(home.drive.getMounts(), (m) => m.id === mountId);

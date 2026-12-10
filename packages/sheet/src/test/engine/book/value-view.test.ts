@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { News } from '@workspace/formula';
-import { DIV0, Engine, NA, Telling } from '@workspace/formula';
+import { CellKind, DIV0, Engine, NA, Telling } from '@workspace/formula';
 import type { Run } from '../../../engine/book/value-view';
 import { ValueView } from '../../../engine/book/value-view';
 
@@ -206,5 +206,34 @@ describe('the view reads as the engine it was given by', () => {
         expect(again.isGiven('s', 0, 0)).toBe(true);
         again.land({ runs: [], news: { ...NO_NEWS, shapes: [{ ...shape, text: '=2' }] }, text: 0 });
         expect([again.isGiven('s', 0, 0), again.formulaOf('s', 0, 0)]).toEqual([false, '=2']);
+    });
+});
+
+describe('the texts a view holds', () => {
+    // The megabytes in use once everything that can go is gone.
+    const megabytes = () => {
+        Bun.gc(true);
+        const { heapUsed, arrayBuffers } = process.memoryUsage();
+        return (heapUsed + arrayBuffers) / 2 ** 20;
+    };
+
+    test('stay within a bound over many posts of new texts under the same ids, each id reading its last', () => {
+        const count = 100_000;
+        const ids = Int32Array.from({ length: count }, (_, id) => id);
+        const ends = Int32Array.from({ length: count }, (_, at) => 10 * (at + 1));
+        const cells = run(0, 0, new Array(count).fill(CellKind.Text), count, Array.from(ids));
+        const view = new ValueView();
+        const first = { ids, ends, text: 'first.....'.repeat(count) };
+        view.land({ all: ['s'], runs: [cells], news: { ...NO_NEWS, texts: [first] }, text: 0 });
+        const before = megabytes();
+        // Each post tells every id but the first ten a text of ten letters, a megabyte in all.
+        const later = ids.subarray(10);
+        for (let edit = 1; edit <= 100; edit += 1) {
+            const text = String.fromCharCode(65 + (edit % 26)).repeat(10 * later.length);
+            view.land({ runs: [], news: { ...NO_NEWS, texts: [{ ids: later, ends, text }] }, text: 0 });
+        }
+        expect(megabytes() - before).toBeLessThan(20);
+        expect(view.valueOf('s', 3, 0)).toBe('first.....');
+        expect(view.valueOf('s', count - 1, 0)).toBe('W'.repeat(10));
     });
 });

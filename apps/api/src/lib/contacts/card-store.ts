@@ -16,8 +16,12 @@ export type Tx = DatabaseTx<typeof schema>;
 const CARD_SUFFIX = '.vcf';
 export const CARD_MAX_BYTES = 5_242_880;
 
-// Cards a bulk delete or label change commits in one transaction, with a turn of the event loop between two.
+// Cards a bulk delete or label change commits in one transaction, or a query reads at once, with a turn of the event
+// loop between two.
 export const CARDS_PER_CHUNK = 100;
+
+// A query's read also stops at this many bytes, because a card with a photo can weigh megabytes.
+export const CARD_BYTES_PER_CHUNK = 4_194_304;
 
 // A card's stored size is the length of its bytes; no column beside them can drift from them.
 export const cardBytes = sql<number>`length(${schema.contacts.vcard})`;

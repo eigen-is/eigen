@@ -21,7 +21,8 @@ export const calendars = sqliteTable('calendars', {
     updatedAt: integer('updatedAt', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 });
 
-// The VCALENDAR bytes are the truth; every other column of this table is a projection of them and is rebuildable from them.
+// The VCALENDAR bytes are the truth; every other column of this table is a projection of them and is rebuildable from
+// them.
 export const resources = sqliteTable(
     'resources',
     {
@@ -37,7 +38,8 @@ export const resources = sqliteTable(
         hasUnindexedRecurrence: integer('hasUnindexedRecurrence', { mode: 'boolean' }).notNull().default(false),
     },
     (table) => ({
-        // A uri is unique as written within its collection, and a uid across it: both are how a DAV client names a resource.
+        // A uri is unique as written within its collection, and a uid across it: both are how a DAV client names a
+        // resource.
         calendarUri: uniqueIndex('idx_resources_calendar_uri').on(table.calendarId, table.uri),
         calendarUid: uniqueIndex('idx_resources_calendar_uid').on(table.calendarId, table.uid),
         // Home-wide, not per calendar: an import asks who holds a UID once per series of the file.
@@ -80,6 +82,9 @@ export const events = sqliteTable(
     (table) => ({
         calendarStartTime: index('idx_events_calendar_start').on(table.calendarId, table.startTime),
         calendarEndTime: index('idx_events_calendar_end').on(table.calendarId, table.endTime),
+        calendarSeries: index('idx_events_calendar_series')
+            .on(table.calendarId, table.startTime)
+            .where(sql`rrule IS NOT NULL AND parentEventId IS NULL`),
         parentEvent: index('idx_events_parent').on(table.parentEventId),
         linkedEvent: index('idx_events_linked').on(table.organizerEventId, table.organizerUserId),
         resource: index('idx_events_resource').on(table.resourceId),

@@ -48,7 +48,7 @@ function TeamsPage({ organizationId }: { organizationId: string }) {
         <AdminTeamsToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} organizationId={organizationId} />
     );
 
-    const detailToolbar = team ? <TeamDetailToolbar team={team} organizationId={organizationId} /> : null;
+    const detailToolbar = team ? <TeamDetailToolbar key={team.id} team={team} organizationId={organizationId} /> : null;
 
     return (
         <ListDetailLayout
@@ -56,8 +56,7 @@ function TeamsPage({ organizationId }: { organizationId: string }) {
             detail={
                 teamId &&
                 (team ? (
-                    // key: remount per team so per-team state (drafts, avatar ?v= stamp) resets and
-                    // an in-flight avatar mutation can't write the previous team's URL into the new one.
+                    // key: each team's detail starts fresh, so nothing typed or uploaded carries over to the next.
                     <TeamDetail key={team.id} team={team} organizationId={organizationId} />
                 ) : (
                     <EmptyState message="Team not found" />

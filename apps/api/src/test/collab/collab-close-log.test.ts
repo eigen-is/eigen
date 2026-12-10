@@ -3,20 +3,19 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { evictHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
-import type { TestContext, TestUser } from '../setup';
-import { createTestUser, driveGet, drivePost, driveTrash, getTestContext } from '../setup';
+import type { TestUser } from '../setup';
+import { createTestUser, driveGet, drivePost, driveTrash, getTestContext, listenOnPort, stopListening } from '../setup';
 
 // A socket the Home's teardown closes reaches the route's close handler after the document has dropped
 // every connection. Needs a real listening server.
 
-let ctx: TestContext;
 let user: TestUser;
 let url: string;
 let socketBase: string;
 let rootId: string;
 
 beforeAll(async () => {
-    ctx = await getTestContext();
+    await getTestContext();
     user = await createTestUser('collab-close-log@test.eigen.is', 'testpassword123', 'Close Log');
     const mountId = 'default';
     const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
@@ -24,13 +23,13 @@ beforeAll(async () => {
         fileName: 'Close log probe',
     });
     rootId = root.id;
-    const port = ctx.app.listen(0).server?.port;
+    const port = listenOnPort();
     socketBase = `ws://localhost:${port}/ws/collab/${user.id}/${mountId}`;
     url = `${socketBase}/${doc.id}`;
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 describe('collab close log', () => {

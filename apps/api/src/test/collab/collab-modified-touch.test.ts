@@ -94,15 +94,15 @@ describe('CollabDocument Modified touch', () => {
             // A writer's y-websocket handshake from an empty client doc: step 1, then step 2
             // against the server's state vector, then its presence.
             const client = new Y.Doc();
-            doc.handleMessage(
+            await doc.handleMessage(
                 conn,
                 syncFrame((encoder) => syncProtocol.writeSyncStep1(encoder, client)),
-                true,
+                async () => true,
             );
-            doc.handleMessage(
+            await doc.handleMessage(
                 conn,
                 syncFrame((encoder) => syncProtocol.writeSyncStep2(encoder, client, Y.encodeStateVector(doc.doc))),
-                true,
+                async () => true,
             );
             const awareness = new awarenessProtocol.Awareness(client);
             awareness.setLocalState({ user: { userId: home.user.id, name: home.user.name } });
@@ -112,7 +112,7 @@ describe('CollabDocument Modified touch', () => {
                 presence,
                 awarenessProtocol.encodeAwarenessUpdate(awareness, [client.clientID]),
             );
-            doc.handleMessage(conn, encoding.toUint8Array(presence), true);
+            await doc.handleMessage(conn, encoding.toUint8Array(presence), async () => true);
             awareness.destroy();
 
             doc.unsubscribe(conn);
@@ -127,7 +127,7 @@ describe('CollabDocument Modified touch', () => {
     test('an update from a read-only connection never touches', async () => {
         const { doc, conn, touches, restore } = await openTouchedDoc('touch-read-only');
         try {
-            doc.handleMessage(conn, updateFrame('dropped'), false);
+            await doc.handleMessage(conn, updateFrame('dropped'), async () => false);
             expect(touches).toHaveLength(0);
 
             doc.destruct();
@@ -141,7 +141,7 @@ describe('CollabDocument Modified touch', () => {
     test('one update touches at once and adds no touch at close', async () => {
         const { doc, conn, touches, restore } = await openTouchedDoc('touch-single');
         try {
-            doc.handleMessage(conn, updateFrame('one'), true);
+            await doc.handleMessage(conn, updateFrame('one'), async () => true);
             expect(touches).toHaveLength(1);
 
             doc.destruct();
@@ -155,11 +155,11 @@ describe('CollabDocument Modified touch', () => {
     test('an update inside the throttle is stamped at close with its own time', async () => {
         const { doc, conn, touches, restore } = await openTouchedDoc('touch-trailing');
         try {
-            doc.handleMessage(conn, updateFrame('one'), true);
+            await doc.handleMessage(conn, updateFrame('one'), async () => true);
             expect(touches).toHaveLength(1);
 
             const before = Date.now();
-            doc.handleMessage(conn, updateFrame('two'), true);
+            await doc.handleMessage(conn, updateFrame('two'), async () => true);
             const after = Date.now();
             expect(touches).toHaveLength(1);
 
