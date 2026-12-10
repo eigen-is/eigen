@@ -257,7 +257,7 @@ describe('Batch delete on local-key', () => {
         try {
             const { folderId, files } = await seedFolder(mount, 50, mount.dataDir);
             await mount.trashPath(folderId);
-            expect(await mount.permanentlyDeleteFromTrash(folderId)).toBe(true);
+            await mount.removeObjects((await mount.permanentlyDeleteFromTrash(folderId)) ?? []);
             for (const { key } of files) expect(await mount.storage.exists(key)).toBe(false);
         } finally {
             await mount.closeAllDatabases();

@@ -63,7 +63,7 @@ type Tx = DatabaseTx<typeof schema>;
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
-type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
+export type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
 
 export class Mount {
     public readonly id: string;
@@ -732,40 +732,64 @@ export class Mount {
     }
 
     public async deletePath(pathId: string): Promise<void> {
+        await this.removeObjects(await this.deleteRows(pathId));
+    }
+
+    // Rows go before bytes, so a crash leaves only bytes no row owns. It answers the files whose objects are left to
+    // remove; on `local` a create can take a deleted name's key once its row is gone, so there the bytes go here, under
+    // the tree lock. A missing key, or no row deleted, means another delete of the row got there first.
+    public async deleteRows(pathId: string): Promise<RemovedFile[]> {
         const pathEntry = await this.getPath(pathId);
-        if (!pathEntry) return;
+        if (!pathEntry) return [];
         if (pathEntry.parentId === null) throw new ApiError(400, 'Cannot delete root folder');
 
         // A dirty database left open under the subtree would stage its dead key again on a later tick.
         await documentDb.closeCachedDbsUnder(this, pathId);
 
-        // Rows go before bytes, so a crash leaves only bytes no row owns. A missing key, or no row deleted, means
-        // another delete of the row got there first.
         if (pathEntry.type === 'file') {
-            // Exclusive, because on `local` a create of this name writes this same key once the row is gone.
-            await this.withTreeExclusive(async () => {
+            return this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
-                if (storageKey === null) return;
+                if (storageKey === null) return [];
                 const deleted = this.db.transaction((tx) =>
                     sizes.shiftSizesAround(tx, pathId, () =>
                         tx.delete(paths).where(eq(paths.id, pathId)).returning({ thumbnail: paths.thumbnail }).get(),
                     ),
                 );
-                if (!deleted) return;
-                await this.removeObjects([{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }]);
+                if (!deleted) return [];
+                const files = [{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }];
+                if (!this.isPathBased) return files;
+                await this.removeObjects(files);
+                return [];
             });
-        } else if (this.isPathBased && this.storage.deleteDir) {
+        }
+        if (this.isPathBased && this.storage.deleteDir) {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
                 const { files, trashKeys } = this.deleteSubtrees([pathId]);
                 await this.removeFolders(files, storageKey ? [storageKey, ...trashKeys] : trashKeys);
             });
-        } else {
-            // An id key does not depend on its folder, so every object goes after all the rows, as
-            // for a single file.
-            await this.removeObjects(this.deleteSubtrees([pathId]).files);
+            return [];
         }
+        // An id key does not depend on its folder, so every object goes after all the rows, as for a single file.
+        return this.deleteSubtrees([pathId]).files;
+    }
+
+    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
+    // stops the delete between two requests, and a failed request keeps every key.
+    public async removeObjects(files: readonly RemovedFile[]): Promise<void> {
+        if (files.length === 0) return;
+        await this.removeThumbnails(files);
+        const keys = files.map((file) => file.file);
+        await this.uploadQueue?.cancel(keys);
+        let failure: unknown;
+        const kept = await this.storage.deleteMany(keys, this.downloads.signal).catch((error: unknown) => {
+            failure = error;
+            return keys;
+        });
+        const idOf = new Map(files.map((file) => [file.file, file.id]));
+        for (const key of kept) console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
+        if (failure !== undefined) throw failure;
     }
 
     // One synchronous transaction, so no trash or opposite move lands between the checks and the UPDATE. `name` is the
@@ -865,18 +889,6 @@ export class Mount {
         }
     }
 
-    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
-    // stops the delete between two requests.
-    private async removeObjects(files: readonly RemovedFile[]): Promise<void> {
-        if (files.length === 0) return;
-        await this.removeThumbnails(files);
-        const keys = files.map((file) => file.file);
-        await this.uploadQueue?.cancel(keys);
-        const kept = await this.storage.deleteMany(keys, this.downloads.signal);
-        const idOf = new Map(files.map((file) => [file.file, file.id]));
-        for (const key of kept) console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
-    }
-
     private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
         const named = files.filter((file) => file.thumbnail !== null);
         for await (const chunk of inChunks(named, DELETES_IN_FLIGHT)) {
@@ -906,7 +918,7 @@ export class Mount {
         return trash.restorePath(this, pathId);
     }
 
-    public async permanentlyDeleteFromTrash(pathId: string): Promise<boolean> {
+    public async permanentlyDeleteFromTrash(pathId: string): Promise<RemovedFile[] | null> {
         return trash.permanentlyDeleteFromTrash(this, pathId);
     }
 

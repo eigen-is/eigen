@@ -51,7 +51,7 @@ import { arePublicLinksEnabled } from '../config/server-settings';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../core';
 import { ApiError, computeEtag, insufficientStorage, storageGone } from '../core';
 import type { Home } from '../home';
-import type { DatabaseHold } from '../mount';
+import type { DatabaseHold, RemovedFile } from '../mount';
 import { createMountConfig, DEFAULT_MOUNT_ID, Mount } from '../mount';
 import type { CheckCopy, CopyTree } from '../mount/copy';
 import { copySize } from '../mount/copy';
@@ -59,7 +59,7 @@ import { nameTakenError } from '../mount/helpers';
 import { cleanName, validateName } from '../mount/names';
 import { extractText } from '../search/extract-text';
 import type { FileBytes, StorageFile } from '../storage';
-import { writeTempWithHash } from '../storage';
+import { S3_DELETE_BATCH, writeTempWithHash } from '../storage';
 import type { Memberships, User } from '../user';
 import { getMemberships } from '../user';
 import { deleteVersions } from '../versioning/delete';
@@ -873,23 +873,55 @@ export class Drive {
 
     public async permanentlyDelete(mountId: string, pathId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
-        const item = await mount.getPath(pathId);
-        if (!item?.trashedAt || !(await permanentlyDelete(this, mount, item, user))) {
-            throw new ApiError(404, 'Trashed item not found');
-        }
+        await mount.removeObjects(await this.deleteTrashed(mount, pathId, user));
     }
 
+    // Each item goes under its own lock with its own events, and the objects wait to go a thousand keys a request, so
+    // thousands of files trashed one at a time cost a request per thousand. A remove that throws fails the item that
+    // sent it and every later one.
     public async permanentlyDeletePaths(mountId: string, ids: readonly string[], user: User): Promise<BulkResult> {
-        return eachPath(this, mountId, ids, 'trashed', (id) => this.permanentlyDelete(mountId, id, user));
+        const mount = this.getMount(mountId);
+        const held: RemovedFile[] = [];
+        let stopped: unknown;
+        return this.withHomeHeld(async () => {
+            const result = await eachPath(this, mountId, ids, 'trashed', async (id) => {
+                if (stopped !== undefined) throw stopped;
+                held.push(...(await this.deleteTrashed(mount, id, user)));
+                if (held.length < S3_DELETE_BATCH) return;
+                await mount.removeObjects(held.splice(0)).catch((error: unknown) => {
+                    stopped = error;
+                    throw error;
+                });
+            });
+            // Every row is gone by now, and removeObjects logs each key it kept, so the selection still answers as
+            // deleted.
+            await mount.removeObjects(held).catch(() => {});
+            return result;
+        });
     }
 
     // The list can hold items that left the trash meanwhile, such as a part its document's delete took along, or one
-    // whose lock a restore won. permanentlyDelete returns false for such an item, and the loop moves on.
+    // whose lock a restore won. permanentlyDelete answers null for such an item, and the loop moves on. The objects go
+    // as in permanentlyDeletePaths, and those of the rows already gone still go when an item throws.
     public async emptyTrash(mountId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
-        for (const item of await mount.listTrash()) {
-            await permanentlyDelete(this, mount, item, user);
+        const held: RemovedFile[] = [];
+        try {
+            for (const item of await mount.listTrash()) {
+                held.push(...((await permanentlyDelete(this, mount, item, user)) ?? []));
+                if (held.length >= S3_DELETE_BATCH) await mount.removeObjects(held.splice(0));
+            }
+        } finally {
+            await mount.removeObjects(held);
         }
+    }
+
+    // The rows of a trashed item, with its events; the objects of its files are the caller's to remove.
+    private async deleteTrashed(mount: Mount, pathId: string, user: User): Promise<RemovedFile[]> {
+        const item = await mount.getPath(pathId);
+        const removed = item?.trashedAt ? await permanentlyDelete(this, mount, item, user) : null;
+        if (!removed) throw new ApiError(404, 'Trashed item not found');
+        return removed;
     }
 
     // ---- WebDAV locks ----

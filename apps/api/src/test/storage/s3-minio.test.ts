@@ -572,7 +572,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         const storageKey = await mount.getStorageKey(fileId); // capture before the row disappears
 
         await mount.trashPath(fileId);
-        await mount.permanentlyDeleteFromTrash(fileId);
+        await mount.removeObjects((await mount.permanentlyDeleteFromTrash(fileId)) ?? []);
 
         expect(await mount.getPath(fileId)).toBeNull();
         expect(await mount.storage.exists(storageKey)).toBe(false);
