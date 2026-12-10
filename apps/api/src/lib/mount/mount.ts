@@ -230,7 +230,8 @@ export class Mount {
     public runInBackground(what: string, job: () => Promise<void>): void {
         const running = job()
             .catch((e) => {
-                if (e !== this.downloads.signal.reason) console.error(`[Mount] ${what} failed:`, e);
+                if (!this.downloads.signal.aborted || e !== this.downloads.signal.reason)
+                    console.error(`[Mount] ${what} failed:`, e);
             })
             .finally(() => this.background.delete(running));
         this.background.add(running);
