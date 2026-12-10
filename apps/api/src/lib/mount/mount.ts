@@ -28,7 +28,7 @@ import { ApiError, computeEtag, inChunks, matchesIfMatch, StaleWriteError } from
 import { FileHistory } from '../drive/history';
 import { deleteThumbnail } from '../shared/thumbnails';
 import type { StorageBackend, StorageFile } from '../storage';
-import { DELETES_IN_FLIGHT, readStorageFile } from '../storage';
+import { DELETES_IN_FLIGHT, readStorageFile, S3_DELETE_BATCH } from '../storage';
 import type { User } from '../user';
 import type { ContentExtractor } from './content-reindex-queue';
 import { ContentReindexQueue } from './content-reindex-queue';
@@ -64,6 +64,9 @@ const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
 export type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
+
+// The most files a batch of deletes should hold before it calls removeObjects: one S3 request's worth of keys.
+export const REMOVE_OBJECTS_BATCH = S3_DELETE_BATCH;
 
 export class Mount {
     public readonly id: string;
@@ -735,9 +738,8 @@ export class Mount {
         await this.removeObjects(await this.deleteRows(pathId));
     }
 
-    // Rows go before bytes, so a crash leaves only bytes no row owns. It answers the files whose objects are left to
-    // remove; on `local` a create can take a deleted name's key once its row is gone, so there the bytes go here, under
-    // the tree lock. A missing key, or no row deleted, means another delete of the row got there first.
+    // Rows go before bytes, so a crash leaves only bytes no row owns. On `local` a create can take a deleted name's key
+    // once its row is gone, so there the bytes go here, under the tree lock, and the caller gets none to remove.
     public async deleteRows(pathId: string): Promise<RemovedFile[]> {
         const pathEntry = await this.getPath(pathId);
         if (!pathEntry) return [];
