@@ -235,6 +235,8 @@ export function ChatMessageList({
         );
     }
 
+    // A deleted message shows nothing, so the messages around it group as if it was never there.
+    const shownMessages = messages.filter((message) => !message.deletedAt);
     const menuMessage = menuTarget?.message;
     const menuActions = menuMessage ? getMessageActions(menuMessage) : null;
 
@@ -246,18 +248,12 @@ export function ChatMessageList({
                     <EigenLoader />
                 </div>
             )}
-            {messages.map((message, i) => {
+            {shownMessages.map((message, i) => {
                 const isWhisper = message.type === 'whisper';
                 const isEmote = message.type === 'emote';
                 const isSystem = message.type === 'system';
-                if (message.deletedAt) return null;
-                const prev = i > 0 ? messages[i - 1] : null;
-                const grouped =
-                    prev &&
-                    !isSystem &&
-                    !prev.deletedAt &&
-                    prev.type !== 'system' &&
-                    isSameAuthorAndClose(prev, message);
+                const prev = i > 0 ? shownMessages[i - 1] : null;
+                const grouped = prev && !isSystem && prev.type !== 'system' && isSameAuthorAndClose(prev, message);
 
                 if (isSystem) {
                     if (message.content.startsWith('inspect:')) {

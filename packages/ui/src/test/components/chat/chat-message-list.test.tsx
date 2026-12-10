@@ -375,6 +375,36 @@ test("each author shows by reference, and only the viewer's own message offers E
     expect(shown('old-mine')).toEqual({ text: 'me@acme.com', edit: false, remove: false });
 });
 
+test('a deleted message between two of one author keeps them in one group', async () => {
+    const at = (id: string, minutes: number, deletedAt: Date | null = null): ChatMessage => ({
+        ...MINE,
+        id,
+        content: `from ${id}`,
+        deletedAt,
+        createdAt: new Date(Date.UTC(2026, 10, 2, 9, minutes)),
+    });
+    const { container } = await renderInDocument(
+        createElement(
+            PreviewContext.Provider,
+            { value: NO_PREVIEW },
+            createElement(ChatMessageList, {
+                messages: [at('first', 0), at('gone', 1, new Date()), at('third', 2)],
+                isLoading: false,
+                viewer: ME,
+                roomMembers: [],
+                onEditMessage: () => {},
+                onDeleteMessage: () => {},
+            }),
+        ),
+    );
+    for (let i = 0; i < 50 && !container.textContent?.includes('Me Myself'); i++) {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+    expect(container.textContent).toContain('from third');
+    expect(container.textContent).not.toContain('from gone');
+    expect(container.querySelectorAll('span.font-medium')).toHaveLength(1);
+});
+
 // Older messages land above the one the reader is on, and the list keeps that message where it was. Left at the top,
 // it would ask for the next page at once, and the next, until the whole history had loaded. The scroller's height is
 // faked here as 100 px a message; whether a real browser keeps the position needs a look in one.
