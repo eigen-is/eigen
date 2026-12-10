@@ -120,7 +120,14 @@ beforeAll(async () => {
         new File([TEST_PNG_BYTES], 'kept.png', { type: 'image/png' }),
     );
     const keptMount = findOrFail(home.drive.getMounts(), (mount) => mount.id === defaultMountId);
-    await saveThumbnail(keptMount.thumbsDir, kept.id, Buffer.from(TEST_PNG_BYTES), 'image/png', 'kept.png');
+    await saveThumbnail(
+        keptMount.thumbsDir,
+        kept.id,
+        Buffer.from(TEST_PNG_BYTES),
+        'image/png',
+        'kept.png',
+        keptMount.downloads.signal,
+    );
     await drivePost(user.sessionToken, user.id, defaultMountId, `folder/${root.id}/create/doc`, {
         fileName: 'Modes Doc',
     });

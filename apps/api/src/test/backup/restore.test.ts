@@ -74,6 +74,7 @@ import {
     getTestContext,
     listenOnPort,
     openMountMetadata,
+    present,
     rejectionOf,
     stopListening,
     TEST_DATA_DIR,
@@ -288,12 +289,22 @@ describe('Backup restoreHome', () => {
         // A thumbnail is written once, at upload, and never regenerated — the drive route 404s for a
         // file whose thumbnail is gone — so a restore has to bring it back. Written here rather than
         // waited for, because the upload route generates it in the background.
-        const keptMount = (await getHome(target.id)).drive.getMounts().find((m) => m.id === mountId);
-        expect(keptMount).toBeTruthy();
-        keptThumbPath = join(keptMount!.thumbsDir, `${kept.id}.webp`);
+        const keptMount = present(
+            (await getHome(target.id)).drive.getMounts().find((m) => m.id === mountId),
+            'the kept mount',
+        );
+        keptThumbPath = join(keptMount.thumbsDir, `${kept.id}.webp`);
         expect(
-            (await saveThumbnail(keptMount!.thumbsDir, kept.id, Buffer.from(TEST_PNG_BYTES), 'image/png', 'kept.png'))
-                ?.fileName,
+            (
+                await saveThumbnail(
+                    keptMount.thumbsDir,
+                    kept.id,
+                    Buffer.from(TEST_PNG_BYTES),
+                    'image/png',
+                    'kept.png',
+                    keptMount.downloads.signal,
+                )
+            )?.fileName,
         ).toBe(`${kept.id}.webp`);
         // A trashed file and two version snapshots: both live in the paths table under their own key
         // shapes (`.trash/{id}.{ext}`, `{container}/versions/*.db`), so both have to come back.

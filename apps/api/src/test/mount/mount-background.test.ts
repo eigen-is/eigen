@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import { eq } from 'drizzle-orm';
@@ -10,7 +10,7 @@ import * as thumbnails from '../../lib/shared/thumbnails';
 import { settlesWithin } from '../../utils/timing';
 import { createGetLocalDatabase, SETTLE_BOUND_MS } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
-import { getTestContext } from '../setup';
+import { getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // What a mount runs in the background, such as a thumbnail or the purge of expired trash, ends before
 // its databases close. Nothing of it is left to run against a closed metadata.db.
@@ -109,6 +109,38 @@ describe('the background jobs of a mount', () => {
         } finally {
             release();
             save.mockRestore();
+            errors.mockRestore();
+            await home.close();
+        }
+    });
+
+    // The thumbnail Workers are few and every home queues for them, so a close that waited for the queue could take
+    // minutes after a bulk upload of videos.
+    test('a home close waits for the thumbnails that hold a Worker, not for those still queued', async () => {
+        const home = await freshTeamHome();
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            await home.drive.addMount(createMountConfig('queued', { ...newMountSettings(), name: 'Queued' }));
+            const [mount] = home.drive.getMounts();
+            const root = await home.drive.getRootFolder(mount.id);
+            const files = await Promise.all(
+                Array.from({ length: 12 }, (_, i) =>
+                    home.drive.createFileFromData(
+                        mount.id,
+                        root?.id ?? '',
+                        `picture-${i}.png`,
+                        'image/png',
+                        Buffer.from(TEST_PNG_BYTES),
+                        home.user,
+                    ),
+                ),
+            );
+
+            await home.close();
+
+            expect(readdirSync(mount.thumbsDir).length).toBeLessThan(files.length);
+            expect(errors.mock.calls).toEqual([]);
+        } finally {
             errors.mockRestore();
             await home.close();
         }

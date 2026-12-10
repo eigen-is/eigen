@@ -19,7 +19,7 @@
     "apps/api/src/lib/contacts/contacts.ts": 2,
     "apps/api/src/lib/drive/drive.ts": 1,
     "apps/api/src/lib/mail/maildir-store.ts": 1,
-    "apps/api/src/lib/notification-center/notification-center.ts": 2,
+    "apps/api/src/lib/notification-center/notification-center.ts": 1,
     "packages/ui/src/lib/eigenAppRouter.tsx": 1
   },
   "interface-decls": 1,

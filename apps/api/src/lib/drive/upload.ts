@@ -41,7 +41,9 @@ export function thumbnailInBackground(
     mount.runInBackground(`thumbnail of ${file.id}`, async () => {
         try {
             if (file.size === 0) return;
-            const thumbnail = await saveThumbnail(mount.thumbsDir, file.id, await source(), file.mimeType, file.name);
+            const tempPath = await source();
+            const { signal } = mount.downloads;
+            const thumbnail = await saveThumbnail(mount.thumbsDir, file.id, tempPath, file.mimeType, file.name, signal);
             if (!thumbnail) return;
             const current = await mount.getPath(file.id);
             if (!current) return;

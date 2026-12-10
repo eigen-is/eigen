@@ -19,8 +19,8 @@ test('the first page holds every unread row as well as the newest 50', async () 
     home.notifications.persist({ type: 'chat-message', title: 'Old chat', tag: 'chat-message:o:m:buried-chat' });
     for (let i = 1; i <= 50; i++) {
         setSystemTime(new Date(start + i * 1000));
-        const read = home.notifications.persist({ type: 'share', title: `Share ${i}`, tag: `share:${i}` });
-        home.notifications.markRead(read.id);
+        home.notifications.persist({ type: 'share', title: `Share ${i}`, tag: `share:${i}` });
+        home.notifications.markRead(home.notifications.list(1)[0].id);
     }
     setSystemTime();
 
