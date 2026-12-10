@@ -9,7 +9,7 @@ import { DRIVE_MIME_FOLDER, mimeTypeOfSlug } from '@workspace/lib/types/drive';
 import type { SSEventDrive, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
-import { cancelLoaded, isBulkChanging, patchCached } from '../../bulk';
+import { cancelAndPatch } from '../../bulk';
 import { invalidateCollabMount } from '../../collab/hooks/keys';
 import { oncePerBurst } from '../../debounce-per-owner';
 import { invalidateHomeSize } from '../../home';
@@ -76,9 +76,8 @@ const TRASH_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_FOLDER_DELETED,
 ]);
 
-// The stream and the write hooks share one burst per viewer, so a burst of events, or a write and its own echo,
-// refetch each listing they name once. With no changes it refetches only the viewer's lists, as an ACL change does.
-// A write hook calls it once answered, right or wrong, and the refetch puts back what a failed write had patched.
+// The stream and the write hooks share one burst per viewer, so a write and its own echo refetch each listing they
+// name once, which also puts back what a failed write had patched. No changes refetch only the viewer's lists.
 export function invalidateDriveChanged(
     queryClient: QueryClient,
     viewerId: string,
@@ -88,24 +87,21 @@ export function invalidateDriveChanged(
     for (const change of changes) driveChangedSoon(queryClient, viewerId, change);
 }
 
-// A write of this tab still out holds the burst, which goes again with all it named, since a listing read before
-// the write lands would bring back the rows it patched.
-const driveChangedSoon = oncePerBurst<DriveChange>((queryClient, viewerId, changes) => {
-    if (isBulkChanging(queryClient, driveKeys.owner(viewerId))) {
-        invalidateDriveChanged(queryClient, viewerId, changes);
-        return;
-    }
-    for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
-        invalidateListingsNamed(queryClient, ownerId, owned);
-        invalidateSearchOwner(queryClient, ownerId);
-        invalidateFileHistory(queryClient, ownerId);
-    }
-    invalidateTrash(
-        queryClient,
-        changes.filter((change) => TRASH_EVENTS.has(change.type)).map(({ path }) => path),
-    );
-    invalidateViewerLists(queryClient, viewerId);
-});
+const driveChangedSoon = oncePerBurst<DriveChange>(
+    (queryClient, viewerId, changes) => {
+        for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
+            invalidateListingsNamed(queryClient, ownerId, owned);
+            invalidateSearchOwner(queryClient, ownerId);
+            invalidateFileHistory(queryClient, ownerId);
+        }
+        invalidateTrash(
+            queryClient,
+            changes.filter((change) => TRASH_EVENTS.has(change.type)).map(({ path }) => path),
+        );
+        invalidateViewerLists(queryClient, viewerId);
+    },
+    { heldBy: driveKeys.owner },
+);
 
 // The lists that show a path by its row outside the trash: its folder, the lists of its type, and the viewer's lists
 // of several owners' items.
@@ -127,8 +123,7 @@ export function ownerKeys(paths: readonly DrivePath[], key: (ownerId: string) =>
 }
 
 // 'remove' takes the paths out of the lists, and fields set them on each row. The paths' own detail gets the fields
-// too, or for a remove those of `detail`, such as a move's new parent. A fetch on its way would undo the patch, so it
-// is cancelled first.
+// too, or for a remove those of `detail`, such as a move's new parent.
 export async function patchDrivePaths(
     queryClient: QueryClient,
     lists: readonly QueryKey[],
@@ -136,21 +131,21 @@ export async function patchDrivePaths(
     patch: 'remove' | Partial<DrivePath>,
     detail: Partial<DrivePath> | undefined = patch === 'remove' ? undefined : patch,
 ): Promise<void> {
-    const details = detail ? paths.map((path) => driveKeys.path(path.ownerId, path.mountId, path.id)) : [];
-    await cancelLoaded(queryClient, [...lists, ...details]);
     const named = new Set(paths.map((path) => path.id));
-    for (const queryKey of lists) {
-        patchCached<DrivePath[]>(queryClient, { queryKey }, (rows) => {
-            if (!rows.some((row) => named.has(row.id))) return undefined;
-            if (patch === 'remove') return rows.filter((row) => !named.has(row.id));
-            return rows.map((row) => (named.has(row.id) ? { ...row, ...patch } : row));
-        });
-    }
-    for (const queryKey of details) {
-        patchCached<DrivePath | null>(queryClient, { queryKey, exact: true }, (path) =>
-            path ? { ...path, ...detail } : undefined,
-        );
-    }
+    const patchRows = (rows: DrivePath[]) => {
+        if (!rows.some((row) => named.has(row.id))) return undefined;
+        if (patch === 'remove') return rows.filter((row) => !named.has(row.id));
+        return rows.map((row) => (named.has(row.id) ? { ...row, ...patch } : row));
+    };
+    const details = detail ? paths.map((path) => driveKeys.path(path.ownerId, path.mountId, path.id)) : [];
+    await Promise.all([
+        ...lists.map((queryKey) => cancelAndPatch(queryClient, { queryKey }, patchRows)),
+        ...details.map((queryKey) =>
+            cancelAndPatch<DrivePath | null>(queryClient, { queryKey, exact: true }, (path) =>
+                path ? { ...path, ...detail } : undefined,
+            ),
+        ),
+    ]);
 }
 
 // The viewer's own lists of items from several owners, which show each item by name wherever it lives and only

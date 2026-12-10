@@ -1,8 +1,7 @@
 // Helpers a domain's change written into the cache first can share on the client, such as Mail's, Contacts' and
 // Drive's. inTurns sends a whole selection to a bulk route in turns of at most MAX_BULK_IDS ids and gathers what
-// failed into one answer, which reportFailed counts in one toast in failedMessage's words. cancelLoaded clears the way
-// for the patch, patchCached writes it into every matching query, and isBulkChanging holds a refetch until the change
-// is answered.
+// failed into one answer, which reportFailed counts in one toast in failedMessage's words. cancelAndPatch writes a
+// change into the cached queries it alters before it is sent, and patchCached writes an answer into them.
 
 import type { Query, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
@@ -50,17 +49,29 @@ export function failedMessage(noun: BulkNoun, done: string, failed: number, of: 
     return `${what} couldn't be ${done}: ${reason}`;
 }
 
-// A bulk change of this tab still on its way holds a refetch: a list read before its write would bring back the rows
-// it patched, and its own answer refetches next.
-export function isBulkChanging(queryClient: QueryClient, mutationKey: QueryKey): boolean {
-    return queryClient.isMutating({ mutationKey }) > 0;
-}
-
 // An answer that lands after a patch would undo it, so the fetches with data are cancelled first. A query on its
 // first load keeps loading, since a cancelled first load never restarts.
 export async function cancelLoaded(queryClient: QueryClient, queryKeys: readonly QueryKey[]): Promise<void> {
     const predicate = (query: Query) => query.state.data !== undefined;
     await Promise.all(queryKeys.map((queryKey) => queryClient.cancelQueries({ queryKey, predicate })));
+}
+
+// A fetch on its way would land over the patch, so only the queries the patch changes are cancelled, and every other
+// fetch still lands. A query on its first load has nothing to change, so it keeps loading.
+export async function cancelAndPatch<T>(
+    queryClient: QueryClient,
+    filters: QueryFilters,
+    patch: (data: T, query: Query) => T | undefined,
+): Promise<void> {
+    const changed = queryClient
+        .getQueryCache()
+        .findAll(filters)
+        .filter((query) => {
+            const data = queryClient.getQueryData<T>(query.queryKey);
+            return data !== undefined && patch(data, query) !== undefined;
+        });
+    await Promise.all(changed.map(({ queryKey }) => queryClient.cancelQueries({ queryKey, exact: true })));
+    patchCached(queryClient, filters, patch);
 }
 
 // Every write of a patch: a query that doesn't change isn't set. TanStack takes set data as fetched, fresh and no

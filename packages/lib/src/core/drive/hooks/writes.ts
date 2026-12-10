@@ -15,7 +15,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { toast } from 'sonner';
 import { AppError, BulkRefusalError, getErrorMessage, onMutationError } from '../../api-error';
 import { useAuth } from '../../auth';
-import { failedMessage, inTurns, patchCached } from '../../bulk';
+import { cancelAndPatch, failedMessage, inTurns } from '../../bulk';
 import { invalidateCollabDocument } from '../../collab/hooks/keys';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../reconcile-create';
 import type { UploadOptions } from '../upload';
@@ -66,13 +66,13 @@ export function useCreateFolder() {
             return response.data;
         },
         onSuccess: (folder, { ownerId, mountId, parentId }) => {
-            const parent = driveKeys.folder(ownerId, mountId, parentId);
-            patchCached<DrivePath[]>(queryClient, { queryKey: parent, exact: true }, (rows) =>
-                rows.some((row) => row.id === folder.id) ? undefined : [...rows, folder],
-            );
             invalidateDriveChanged(queryClient, user?.id ?? '', [
                 { type: SSEventType.DRIVE_FOLDER_CREATED, path: folder },
             ]);
+            const parent = driveKeys.folder(ownerId, mountId, parentId);
+            return cancelAndPatch<DrivePath[]>(queryClient, { queryKey: parent, exact: true }, (rows) =>
+                rows.some((row) => row.id === folder.id) ? undefined : [...rows, folder],
+            );
         },
         onError: toastUnlessNameTaken,
     });
@@ -199,8 +199,7 @@ export function useDeletePaths(): UseMutationResult<DrivePath[], unknown, readon
     });
 }
 
-// A move stays inside one drive, so the target folder is looked up in each item's own. The burst leaves the paths'
-// own detail alone, so a failed move refetches it at once.
+// A move stays inside one drive, so the target folder is looked up in each item's own.
 export function useMovePaths(): UseMutationResult<
     DrivePath[],
     unknown,
@@ -298,7 +297,7 @@ export function useCopyToMediaFolder(ownerId: string, mountId: string) {
     });
 }
 
-// A refused name shows until the listings refetch with the burst and the detail, which it leaves alone, at once.
+// The burst refetches the listings but not the path's own detail, so a refused rename refetches that at once.
 export function useRenamePath(): UseMutationResult<void, unknown, { path: DrivePath; newName: string }> {
     const queryClient = useQueryClient();
     const { user } = useAuth();

@@ -242,6 +242,19 @@ describe('a new message in an open room', () => {
         await unmount();
     });
 
+    test('a message in a room no one shows marks it stale, with no read', async () => {
+        const server = serve(60);
+        const { queryClient, unmount } = await openRoom(1);
+        await unmount();
+        server.reads.length = 0;
+
+        echo(queryClient);
+        await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+        expect(server.reads).toEqual([]);
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+
     // The sender's tab reads once for its post and once for its echo, and both may leave from the same anchor.
     test('two reads from the same anchor add each message once', async () => {
         const server = serve(60);

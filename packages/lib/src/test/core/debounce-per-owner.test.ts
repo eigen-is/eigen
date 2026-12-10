@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
+import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import { debouncePerOwner } from '../../core/debounce-per-owner';
 
 const OWNER = 'owner-1';
@@ -38,7 +38,7 @@ describe('debouncePerOwner', () => {
     test('a long trickle refetches at least once per max wait', () => {
         let refetches = 0;
         trickle(
-            debouncePerOwner(() => refetches++, 250, 1500),
+            debouncePerOwner(() => refetches++, 250, { maxWaitMs: 1500 }),
             100,
             5000,
         );
@@ -59,7 +59,7 @@ describe('debouncePerOwner', () => {
 
     test('each owner has a burst of its own', () => {
         const owners: string[] = [];
-        const run = debouncePerOwner((_client, ownerId) => owners.push(ownerId), 250, 1500);
+        const run = debouncePerOwner((_client, ownerId) => owners.push(ownerId), 250, { maxWaitMs: 1500 });
         const queryClient = new QueryClient();
         run(queryClient, OWNER);
         run(queryClient, 'owner-2');
@@ -67,5 +67,29 @@ describe('debouncePerOwner', () => {
         jest.advanceTimersByTime(250);
 
         expect(owners.sort()).toEqual([OWNER, 'owner-2']);
+    });
+
+    // A list read before this tab's write lands would bring back what the write patched.
+    test('a burst held by a write on its way runs once it is answered, with all it named', async () => {
+        const runs: string[][] = [];
+        const run = debouncePerOwner<string>((_client, _ownerId, named) => runs.push([...named]), 250, {
+            heldBy: (ownerId) => ['writes', ownerId],
+        });
+        const queryClient = new QueryClient();
+        const answer = Promise.withResolvers<void>();
+        const written = new MutationObserver(queryClient, {
+            mutationKey: ['writes', OWNER],
+            mutationFn: () => answer.promise,
+        }).mutate();
+        run(queryClient, OWNER, 'a');
+        jest.advanceTimersByTime(1000);
+        run(queryClient, OWNER, 'b');
+        jest.advanceTimersByTime(1000);
+        expect(runs).toEqual([]);
+
+        answer.resolve();
+        await written;
+        jest.advanceTimersByTime(250);
+        expect(runs).toEqual([['a', 'b']]);
     });
 });
