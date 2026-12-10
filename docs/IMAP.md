@@ -142,7 +142,7 @@ Loading a home attaches none. The watchers start when the home gets its first ev
 
 A folder outside the six reconciles when it is opened, and when a listing's once-a-minute reconcile comes due. So a message an IMAP client files into `Projects` shows up on a later listing (the sidebar refetches on its stale time and on every mail SSE event) or on open, not within milliseconds of the write.
 
-On macOS, Bun attaches each `fs.watch` synchronously, and the twelve Maildir watchers can block the event loop for 0.5 to 5 s at a Home's first mailbox list under load. The cost is per watcher, not per file, and Linux's inotify attaches cheaply. The `[loop] lag=` line names it when it happens ([SELF-HOSTING.md](SELF-HOSTING.md)).
+Bun attaches each `fs.watch` synchronously. On macOS the twelve Maildir watchers can block the event loop for 0.2 to 9 s when a Home gets its first event stream or mailbox list under load, whatever the folders hold, and closing them at shutdown blocks it for seconds too. On Linux they cost about 1 ms, and some 70 ms when the inbox's `cur/` holds 55,000 messages, since the cost there grows with the folder's files. The `[loop] lag=` line names it when it happens ([SELF-HOSTING.md](SELF-HOSTING.md)).
 
 ## A watcher checks that its directory is still the same one
 
