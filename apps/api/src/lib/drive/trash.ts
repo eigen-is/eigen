@@ -45,8 +45,8 @@ export async function restorePath(drive: Drive, mount: Mount, pathId: string, us
 
 // Returns false when the item is gone or no longer in trash by the time the delete holds its lock.
 export async function permanentlyDelete(drive: Drive, mount: Mount, item: DrivePath, user: User): Promise<boolean> {
-    // A folder's delete takes the items trashed on their own from inside it with it. Each of them gets
-    // the events and the notices of a delete of its own.
+    // A folder's delete takes the parts of a document trashed on their own from inside it. Each of them gets the
+    // events and the notices of a delete of its own.
     const roots = isContainerType(item.type) ? [item, ...(await mount.listTrashRootsInside(item.id))] : [item];
     const notices = await Promise.all(roots.map((root) => readDeleteNotice(mount, root, user)));
     // The delete takes the path that the members are read from. Everything here is in the trash, which only the

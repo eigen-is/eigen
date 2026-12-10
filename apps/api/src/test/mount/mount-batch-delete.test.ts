@@ -191,10 +191,11 @@ describe('Batch delete on S3', () => {
         expect(left.filter(Boolean)).toHaveLength(1500);
     });
 
-    test('a folder deleted for good takes the objects of what was trashed on its own from inside it', async () => {
+    test('a folder deleted for good takes the objects of a part trashed on its own from inside it', async () => {
         await openS3Mount();
         const { folderId, files } = await seedFolder(mount, 2, bucketDir);
         const [trashed, kept] = files;
+        mount.db.update(paths).set({ inDocument: true }).where(eq(paths.id, trashed.id)).run();
         await mount.trashPath(trashed.id);
 
         await mount.deletePath(folderId);

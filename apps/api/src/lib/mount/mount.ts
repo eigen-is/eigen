@@ -845,7 +845,7 @@ export class Mount {
     }
 
     // The foreign key cascades each delete, and a RETURNING lists only the deleted row, so the files below are read
-    // first. The items trashed from inside go too, as they could never go back; on `local` their keys sit in the trash.
+    // first. The parts trashed from inside go too, and on `local` their keys sit in the trash.
     private deleteSubtrees(folderIds: readonly string[]): { files: RemovedFile[]; trashKeys: string[] } {
         const removed = this.db.transaction((tx) => {
             const trashRoots = folderIds.flatMap((folderId) => trash.trashRootsInsideInTx(tx, folderId));

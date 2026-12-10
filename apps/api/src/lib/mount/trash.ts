@@ -241,15 +241,17 @@ export async function listTrashRootsInside(mount: Mount, folderId: string): Prom
     return mount.db.transaction((tx) => trashRootsInsideInTx(tx, folderId)).map((row) => mount.toDrivePath(row));
 }
 
-// The trash roots a folder's delete for good takes with it: the items trashed on their own from inside the folder,
-// and from inside those in turn, which could never go back once the folder is gone.
+// The parts of a document trashed on their own from inside a folder, and from inside those in turn, which its delete
+// for good takes along: a part cannot outlive its document. A plain item stays in the trash and restores to the root.
 export function trashRootsInsideInTx(tx: Tx<typeof schema>, folderId: string): (typeof paths.$inferSelect)[] {
     const found: (typeof paths.$inferSelect)[] = [];
     const collect = (id: string): void => {
         const rows = tx
             .select()
             .from(paths)
-            .where(sql`${paths.trashedFrom} = ${id} OR ${paths.trashedFrom} IN (${descendantIds(id)})`)
+            .where(
+                sql`${paths.inDocument} AND (${paths.trashedFrom} = ${id} OR ${paths.trashedFrom} IN (${descendantIds(id)}))`,
+            )
             .all();
         for (const row of rows) {
             found.push(row);
