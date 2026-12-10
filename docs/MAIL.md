@@ -177,7 +177,7 @@ Postfix rewrites a team's address into its members' addresses after the message 
 
 An internal-only team refuses mail from another server with 550 5.7.1. The `internal` check sits after `permit_mynetworks`, so the web app's mail passes, and the submission ports have their own restrictions without it. So everyone with a mailbox here can write to it, in the team or not.
 
-Accepted: a team whose expansion passes Postfix 3.7's limit of 1000 addresses (`virtual_alias_expansion_limit`; the 100 KB socketmap reply comes later) can't take mail: Postfix answers 4xx once the message is sent, and the sender's server tries again until it gives up and bounces it. A server with a thousand mailboxes outgrows this single box first. Reopen with a larger limit in `main.cf.template`, or Admin refusing an address on such a team.
+Accepted: a team whose expansion passes Postfix's default limit of 1000 addresses (`virtual_alias_expansion_limit`; the 100 KB socketmap reply comes later) can't take mail: Postfix answers 4xx once the message is sent, and the sender's server tries again until it gives up and bounces it. A server with a thousand mailboxes outgrows this single box first. Reopen with a larger limit in `main.cf.template`, or Admin refusing an address on such a team.
 
 Accepted: when one member's copy fails for good, the bounce to the outside sender names that member's address. It needs a malformed message or a member deleted mid-delivery, and a direct address bounces the same way. Reopen if members ask to stay unnamed.
 
