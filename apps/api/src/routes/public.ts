@@ -3,7 +3,7 @@
 // unauthenticated: do not add `auth: true` or `.use(betterAuth)`.
 
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
-import type { Person, PublicConfig } from '@workspace/lib/types/public';
+import type { InviteCheck, Person, PublicConfig } from '@workspace/lib/types/public';
 import { MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { provenSsoDomains } from '../lib/auth/sso';
@@ -58,7 +58,7 @@ export const publicRouter = new Elysia({ name: 'public' })
             }),
         },
     )
-    .get('/p/invite/:token', async ({ params }) => {
+    .get('/p/invite/:token', async ({ params }): Promise<InviteCheck> => {
         const entry = await validateInviteToken(params.token);
         if (!entry) return { valid: false };
         const config = getPublicConfig();
