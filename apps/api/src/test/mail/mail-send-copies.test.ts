@@ -22,12 +22,14 @@ beforeAll(async () => {
     ctx = await getTestContext();
 });
 
-// Capture every OutboundMail handed to sendMail; `fail` decides which copies are rejected.
-const startCapture = (fail: (m: mailer.OutboundMail) => boolean = () => false) => {
+// Capture every OutboundMail the send hands the mailer; `answer` is what the server made of each copy.
+const SENT: mailer.SendOutcome = { sent: true, refused: [] };
+const NOT_SENT: mailer.SendOutcome = { sent: false, refused: [] };
+const startCapture = (answer: (m: mailer.OutboundMail) => mailer.SendOutcome = () => SENT) => {
     sent = [];
-    spy = spyOn(mailer, 'sendMail').mockImplementation(async (m) => {
+    spy = spyOn(mailer, 'trySendMail').mockImplementation(async (m) => {
         sent.push(m);
-        return !fail(m);
+        return answer(m);
     });
 };
 afterEach(() => spy?.mockRestore());
@@ -259,7 +261,7 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
     });
 
     test('partial delivery failure still sends, reports failedRecipients, moves to Sent', async () => {
-        startCapture((m) => m.envelope?.to.includes('ext1@x.com') ?? false);
+        startCapture((m) => (m.envelope?.to.includes('ext1@x.com') ? NOT_SENT : SENT));
         const { draft, res } = await sendDraftWithRef('bob@test.eigen.is, ext1@x.com', { cc: 'ext2@y.com' });
         const body = await assertJson<SentMailResult>(res);
         expect(body.failedRecipients).toEqual(['ext1@x.com']);
@@ -272,8 +274,32 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
         expect(stored.isDraft).toBe(false);
     });
 
+    test('a recipient refused in a shared envelope is listed as failed and the send still counts as sent', async () => {
+        const refusesBbo = (m: mailer.OutboundMail) => ({
+            sent: true,
+            refused: (m.envelope?.to ?? [...m.to, ...(m.cc ?? [])].map((a) => a.address)).filter((a) =>
+                a.startsWith('bbo@'),
+            ),
+        });
+        startCapture(refusesBbo);
+        for (const cc of [undefined, 'ext1@x.com']) {
+            const { draft, res } = await sendDraftWithRef('bob@test.eigen.is, bbo@test.eigen.is', { cc });
+            expect((await assertJson<SentMailResult>(res)).failedRecipients).toEqual(['bbo@test.eigen.is']);
+            const stored = await assertJson<EmailDraft>(
+                await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/${draft.id}`),
+            );
+            expect(stored.isDraft).toBe(false);
+        }
+        // One send to everyone first, then the members' copy beside the guest's own.
+        expect(sent.map((m) => m.envelope?.to)).toEqual([
+            undefined,
+            ['bob@test.eigen.is', 'bbo@test.eigen.is'],
+            ['ext1@x.com'],
+        ]);
+    });
+
     test('total delivery failure keeps the draft in Drafts and 500s', async () => {
-        startCapture(() => true);
+        startCapture(() => NOT_SENT);
         const { draft, res } = await sendDraftWithRef('bob@test.eigen.is, ext1@x.com');
         expect(res.status).toBe(500);
 
@@ -283,6 +309,42 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
         );
         const stored = await assertJson<EmailDraft>(getRes);
         expect(stored.isDraft).toBe(true);
+    });
+
+    // Postfix refuses an unknown name on our domain at RCPT, so a typo leaves a send nobody takes.
+    describe('every recipient refused', () => {
+        const refusesAll = (m: mailer.OutboundMail) => ({
+            sent: false,
+            refused: m.envelope?.to ?? [...m.to, ...(m.cc ?? [])].map((a) => a.address),
+        });
+
+        const expectRefusal = async (draft: EmailDraft, res: Response, named: string) => {
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe(`Delivery to ${named} failed`);
+            const stored = await assertJson<EmailDraft>(
+                await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/${draft.id}`),
+            );
+            expect(stored.isDraft).toBe(true);
+        };
+
+        test('in one envelope names them and keeps the draft in Drafts', async () => {
+            startCapture(refusesAll);
+            const { draft, res } = await sendDraftWithRef('alcie@test.eigen.is', { refs: [] });
+            await expectRefusal(draft, res, 'alcie@test.eigen.is');
+        });
+
+        test("in every guest's own copy names them all and keeps the draft in Drafts", async () => {
+            startCapture(refusesAll);
+            const { draft, res } = await sendDraftWithRef('alcie@test.eigen.is, ext1@x.com');
+            expect(sent).toHaveLength(2);
+            await expectRefusal(draft, res, 'alcie@test.eigen.is, ext1@x.com');
+        });
+
+        test('beside a copy the server never took is a failure of ours, not a refusal', async () => {
+            startCapture((m) => (m.envelope?.to.includes('ext1@x.com') ? NOT_SENT : refusesAll(m)));
+            const { res } = await sendDraftWithRef('alcie@test.eigen.is, ext1@x.com');
+            expect(res.status).toBe(500);
+        });
     });
 
     // Bounded at the schema (maxItems) on both the draft PUT and the send POST, so the TypeBox
@@ -487,7 +549,7 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
 
     // A draft's file holds its references in a comment. What leaves is drawn afresh from the clean html, so a marker or a
     // second set of pills would show in every copy.
-    describe('what sendMail receives from a draft with links', () => {
+    describe('what the mailer receives from a draft with links', () => {
         const expectOneFreshSetOfPills = (mail: mailer.OutboundMail) => {
             expect(mail.html).not.toContain('eigen-refs');
             expect(mail.html?.match(/Open Release Notes/g)?.length).toBe(1);
@@ -625,7 +687,7 @@ describe.skipIf(isWindows)('Mail — per-recipient send copies', () => {
         });
 
         test('that fails to send leaves the message it answers unmarked', async () => {
-            startCapture(() => true);
+            startCapture(() => NOT_SENT);
             const originalId = await deliverOriginal('Unanswered');
             expect((await sendReply(originalId)).status).toBe(500);
 

@@ -175,7 +175,7 @@ describe('Occurrence edits of an invited series', () => {
     // Holds what Eigen mails; `to` waits for the mail to `address` whose subject starts with `subject`.
     async function catchMail() {
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         spy.mockClear();
         return {
             to: (address: string, subject: string) =>

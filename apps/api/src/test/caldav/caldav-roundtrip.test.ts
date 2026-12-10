@@ -345,7 +345,7 @@ describe('CalDAV round-trip fidelity', () => {
 
         test('an organized event tells its guests about the new title without rescheduling them', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
             spy.mockClear();
 
             const put = await putIcs(
@@ -978,7 +978,7 @@ describe('CalDAV round-trip fidelity', () => {
 
         test('the web route edits it and fans out to the guests as organizer', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
             spy.mockClear();
 
             const occ = await ownOccurrence();
@@ -1007,7 +1007,7 @@ describe('CalDAV round-trip fidelity', () => {
 
         test('a web edit keeps the ORGANIZER and the guests the client wrote', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
 
             const occ = await ownOccurrence();
             // The edit dialog posts the whole event.data back with its attendee list; EventDataSchema
@@ -1121,7 +1121,7 @@ describe('CalDAV round-trip fidelity', () => {
 
         test('a CalDAV PUT mails the guests nothing — invitations fan out from the web route only', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
             spy.mockClear();
 
             const uri = 'rt-organizer-silent.ics';
@@ -1168,7 +1168,7 @@ describe('CalDAV round-trip fidelity', () => {
 
         test('the web route deletes it without composing a decline', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
             spy.mockClear();
 
             const occ = await ownOccurrence();
@@ -1226,7 +1226,7 @@ describe('CalDAV round-trip fidelity', () => {
         // lines the store keeps for itself, whatever the stored resource carries.
         test('no outgoing iMIP message carries an X-EIGEN- line', async () => {
             const mailer = await import('../../lib/mailer/mailer');
-            const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
             spy.mockClear();
 
             const created = await assertJson<CalendarEvent>(

@@ -238,7 +238,7 @@ describe('inbound iMIP REQUEST', () => {
         const [copy] = await calendar.getEventsByUid(UID);
         const me = makeSyntheticUser(harness.user.id, harness.user.name, harness.user.email);
         const mailer = await import('../../lib/mailer/mailer');
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         sent.mockClear();
         try {
             await calendar.deleteEvent(copy.calendarId, copy.id, me);
@@ -1266,7 +1266,7 @@ describe('a copy of one moved date', () => {
         const [copy] = await calendar.getEventsByUid(DATE);
         const me = makeSyntheticUser(harness.user.id, harness.user.name, harness.user.email);
         const mailer = await import('../../lib/mailer/mailer');
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         sent.mockClear();
         const reply = () => findOrFail(sent.mock.calls, ([mail]) => mail.icalEvent?.method === 'REPLY')[0];
         return { calendar, copy, me, sent, reply };
