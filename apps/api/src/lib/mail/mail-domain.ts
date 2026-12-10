@@ -410,7 +410,8 @@ export class Mail {
             attachments,
         });
 
-        // Persist under the id baked into the EML header: a minted id leaves the wire Message-ID out of sync with the Sent EML.
+        // Persist under the id baked into the EML header: a minted id leaves the wire Message-ID out of sync with the
+        // Sent EML.
         const saved = await this.store.saveDraft(emlContent, newId);
         // saveDraft always writes the D flag. The guard carries that rule into the type.
         if (!isEmailDraft(saved)) throw new Error(`Draft '${saved.id}' was saved without the draft flag`);
@@ -495,7 +496,8 @@ export class Mail {
         const baseHtml = message.html || '';
         const baseText = message.text;
 
-        // Links count as content, so a ref-only send is legitimate and only an empty subject, body and ref list is refused.
+        // Links count as content, so a ref-only send is legitimate and only an empty subject, body and ref list is
+        // refused.
         if (!message.subject.trim() && !message.text.trim() && !message.html && !refs.length) {
             throw new ApiError(400, 'Cannot send email with empty subject and body');
         }

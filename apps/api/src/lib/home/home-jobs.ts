@@ -20,8 +20,8 @@ import type { Home, HomeSettings } from './home';
 
 export async function sizeHome(home: Home, teamIds: readonly string[]): Promise<HomeSizeResponse> {
     if (!home.countsStorage) return homeSize();
-    const served = home.drive.getMounts().find((mount) => mount.id === DEFAULT_MOUNT_ID);
-    return userHomeSize(home.homeDir, home.settings.get(), await home.dataSize(), teamIds, served?.totalSize);
+    const defaultMount = home.drive.getMounts().find((mount) => mount.id === DEFAULT_MOUNT_ID);
+    return userHomeSize(home.homeDir, home.settings.get(), await home.dataSize(), teamIds, defaultMount?.totalSize);
 }
 
 // Reads the home's files instead of opening the Home, since opening every user's home at once would take seconds.

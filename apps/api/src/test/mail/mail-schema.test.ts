@@ -150,7 +150,7 @@ describe('mail.db schema', () => {
         }
     });
 
-    test('a v7 home gets the size and sync indexes, its rows untouched', async () => {
+    test('a v7 home gets the size and sync indexes and loses the bare mailbox one, its rows untouched', async () => {
         const dbPath = join(TEST_DIR, 'mail-v7.db');
         const v7 = new ManagedDatabase(configAt(MAIL_DB_CONFIG, 7), dbPath, {});
         await v7.open(0);
@@ -174,11 +174,16 @@ describe('mail.db schema', () => {
         try {
             const names = raw
                 .query<{ name: string }, []>(
-                    "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_emails_size', 'idx_emails_reconcile')",
+                    "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_emails_%' ORDER BY name",
                 )
                 .all()
                 .map((row) => row.name);
-            expect(names.sort()).toEqual(['idx_emails_reconcile', 'idx_emails_size']);
+            expect(names).toEqual([
+                'idx_emails_mailbox_isRead',
+                'idx_emails_mailbox_receivedAt',
+                'idx_emails_reconcile',
+                'idx_emails_size',
+            ]);
         } finally {
             raw.close();
         }

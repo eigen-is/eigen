@@ -125,12 +125,8 @@ async function writeArchiveEnv(archive: string | undefined): Promise<void> {
     console.log(glyphLine('ok', `Took ${ENV_PATH} from ${name}`));
 }
 
-// A rollback keeps today's data when the build it goes back to opens it, and puts the update's backup back otherwise.
-// This checks, with that build and before the switch, that it opens that data. Every home of every kind gets the
-// verdict a restore ends on, and the server's versioned databases and users3.db are checked too. It skips the safety
-// copies and the folder a killed restore staged, which no home opens, and the container databases of an s3 mount,
-// which live in the bucket. Only a database that fails its check, or is newer than this build, exits CANNOT_OPEN: a
-// check that could not run says nothing of the data, so it must not send the rollback to the backup.
+// Whether the build a rollback goes back to opens today's data. Only a database that fails its check, or is newer
+// than this build, exits CANNOT_OPEN: a check that could not run says nothing of the data.
 async function checkData(flags: RestoreFlags): Promise<void> {
     const ui = await createUi(flags.yes === true);
     const changed = changedSince(flags.since);
@@ -185,10 +181,8 @@ async function checkData(flags: RestoreFlags): Promise<void> {
     }
 }
 
-// With --since, a time in ms, only what changed at or after it is checked. The rollback checks again once Eigen is
-// stopped, and only what changed after the first check began can need it. A write may be in the -wal alone. The test
-// is the ctime, which every write, rename and utimes moves to now. The mtime is not enough: a restore unpacks each
-// file with the mtime it has in the archive, and Restore this copy only renames the folder.
+// With --since, a time in ms, only what changed at or after it is checked. The ctime, as a restore writes back
+// each file's old mtime.
 function changedSince(since: string | undefined): (...paths: string[]) => boolean {
     if (since === undefined) return () => true;
     if (!/^\d+$/.test(since)) return refuseUsage(`--since takes a time in ms, not "${since}".`, RESTORE_USAGE);

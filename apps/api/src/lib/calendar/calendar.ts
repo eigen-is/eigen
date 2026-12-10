@@ -26,7 +26,13 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
-import type { DeleteResourceResult, ManagedDatabase, PutResourceResult, ResourcePreconditions } from '../core';
+import type {
+    DeleteResourceResult,
+    ManagedDatabase,
+    PutResourceResult,
+    ResourceBody,
+    ResourcePreconditions,
+} from '../core';
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
@@ -342,7 +348,7 @@ export class Calendar {
         return davStore.getDeletedResourcesSince(this, calendarId, sinceCtag);
     }
 
-    public async getResource(calendarId: string, uri: string): Promise<{ bytes: Uint8Array; etag: string } | null> {
+    public async getResource(calendarId: string, uri: string): Promise<ResourceBody | null> {
         return davStore.getResource(this, calendarId, uri);
     }
 

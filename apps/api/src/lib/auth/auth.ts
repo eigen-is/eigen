@@ -3,7 +3,7 @@
 // the default org or tearing down a deleted user's data, and import those modules lazily because they import this
 // file. It opens the one connection to that database as it loads, and holds the helpers that reach it directly.
 
-import { constants, Database } from 'bun:sqlite';
+import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
 import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
@@ -34,7 +34,7 @@ import {
     isMemberDomainAddress,
     isRoleAddress,
 } from '../config/server-config';
-import { ApiError } from '../core';
+import { ApiError, tuneConnection } from '../core';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -45,11 +45,7 @@ import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
 // an account exists nowhere else; foreign keys stay off, as authDeleteUserReferences expects.
 const authDatabase = new Database(getServerDataPath(SERVER_DATABASES.users));
-authDatabase.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
-authDatabase.run('PRAGMA busy_timeout = 5000;');
-authDatabase.run('PRAGMA journal_mode = WAL;');
-authDatabase.run('PRAGMA synchronous = FULL;');
-authDatabase.run('PRAGMA temp_store = MEMORY;');
+tuneConnection(authDatabase, 'FULL');
 ensureAuthSchemaColumns(authDatabase);
 const authDrizzleDb = drizzle(authDatabase, { schema: authSchema });
 
@@ -167,8 +163,8 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // An identity provider may send no name. A member starts without the SSO mark, whatever the provider
-                    // says of the address.
+                    // An identity provider may send no name. A member starts without the SSO mark, whatever the
+                    // provider says of the address.
                     const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
                     return { data: { name, emailVerified: false } };
                 },

@@ -10,7 +10,7 @@ import type { Person } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress, isRoleAddress } from '../config/server-config';
 import { ApiError } from '../core';
-import { getTeam, getTeamExists, getTeamMembers, getTeamMembershipsOf } from '../team/team';
+import { getTeam, getTeamExists, getTeamMemberIds, getTeamMembers } from '../team/team';
 import { isGuest } from './guest';
 import type { User } from './user';
 import {
@@ -67,11 +67,11 @@ export async function accountsAmong(refs: readonly Reference[], accountIds: read
         if (kind === 'team') teamIds.add(parseOwnerId(ref).id);
         else if (kind === 'email' || (kind === 'person' && among.has(ref))) people.push(ref);
     }
-    const [accounts, memberships] = await Promise.all([
+    const [accounts, members] = await Promise.all([
         people.length > 0 ? getUsersByIdOrEmail(people) : [],
-        teamIds.size > 0 ? getTeamMembershipsOf(accountIds) : [],
+        teamIds.size > 0 ? getTeamMemberIds([...teamIds]) : [],
     ]);
-    const found = new Set(memberships.filter((row) => teamIds.has(row.teamId)).map((row) => row.userId));
+    const found = new Set(members.filter((id) => among.has(id)));
     for (const account of accounts) {
         const named = isGuest(account) ? wanted.has(account.email) : wanted.has(account.id);
         if (named && among.has(account.id)) found.add(account.id);

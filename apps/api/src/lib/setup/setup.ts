@@ -234,8 +234,9 @@ function resetAuthDatabase(): void {
     const [{ n: existingUsers }] = db.query<{ n: number }, []>('SELECT count(*) AS n FROM "user"').all();
     if (existingUsers > 0) {
         const backupPath = getServerDataPath(buildSetupCopyName(new Date()));
-        // VACUUM INTO writes a rollback-mode file, which opens alone, unlike a WAL connection's serialize. It creates the
-        // file with the umask's mode and refuses one that exists, so it writes in a folder only the API's user can enter.
+        // VACUUM INTO writes a rollback-mode file, which opens alone, unlike a WAL connection's serialize. It creates
+        // the file with the umask's mode and refuses one that exists, so it writes in a folder only the API's user can
+        // enter.
         const staging = mkdtempSync(`${backupPath}-`);
         try {
             const staged = path.join(staging, 'users3.db');

@@ -15,6 +15,11 @@ import { cutDraftReferences } from './reference-links';
 // <form> DOMPurify would keep by default can post the reader's input anywhere.
 export const READER_SANITIZE_CONFIG = { FORCE_BODY: true, ADD_ATTR: ['target'], FORBID_TAGS: ['form'] };
 
+// Every surface that renders a message sanitizes here, a stricter one with its own config.
+export function sanitizeMailHtml(html: string, config: typeof READER_SANITIZE_CONFIG = READER_SANITIZE_CONFIG): string {
+    return timeSync('sanitize mail', () => DOMPurify.sanitize(html, config));
+}
+
 // A parse knows the bytes, not the file, so the received time is the store's to add.
 type ParsedEmail = Omit<Email, 'receivedAt'>;
 // Everything but the reader: `html: null` by type, so an unsanitized body cannot be served by mistake.
@@ -31,7 +36,7 @@ export function parseEmlBytes(messageId: string, mailbox: string, bytes: Buffer)
     return indexedEmailOf(messageId, mailbox, parseMail(bytes), bytes.length);
 }
 
-// For a caller that parsed the bytes already, such as a delivery that read its spam verdict first.
+// From bytes parsed already, so a parse is not run twice.
 export function indexedEmailOf(messageId: string, mailbox: string, parsedMail: ParsedMail, size: number): IndexedEmail {
     return { ...toEmail(messageId, mailbox, parsedMail, size), html: null };
 }
@@ -50,9 +55,7 @@ export async function parseEmlForReader(
     if (draft) parsedMail.html = draft.html;
     if (parsedMail.html) {
         const html = parsedMail.html;
-        parsedMail.html = timeSync('sanitize mail', () => DOMPurify.sanitize(html, READER_SANITIZE_CONFIG))
-            .replace(/\s+/g, ' ')
-            .trim();
+        parsedMail.html = sanitizeMailHtml(html).replace(/\s+/g, ' ').trim();
     }
     return { ...toEmail(messageId, mailbox, parsedMail, file.size), driveReferences: draft?.driveReferences };
 }

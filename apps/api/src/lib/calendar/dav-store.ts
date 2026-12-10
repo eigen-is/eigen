@@ -7,7 +7,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
 import { and, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-orm';
 import type ICAL from 'ical.js';
-import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
+import type { DeleteResourceResult, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { adoptAlarms, parseResource, restampResource, userStampsOf } from '../ical';
 import type { StoredOrganizer } from '../ical/ical-component';
@@ -148,11 +148,7 @@ export async function getDeletedResourcesSince(
 // --- Bytes ---
 
 // Body and validator are one row by construction: the etag was hashed from these very bytes at the write.
-export async function getResource(
-    calendar: Calendar,
-    calendarId: string,
-    uri: string,
-): Promise<{ bytes: Uint8Array; etag: string } | null> {
+export async function getResource(calendar: Calendar, calendarId: string, uri: string): Promise<ResourceBody | null> {
     const row = calendar.db
         .select({ ics: schema.resources.ics, etag: schema.resources.etag })
         .from(schema.resources)

@@ -32,9 +32,8 @@ export function ensureAuthSchemaColumns(db: Database): void {
     // better-auth keeps a member count per team, so it is seeded from the rows that exist.
     if (missing('team', 'member_count')) {
         db.run(`ALTER TABLE "team" ADD COLUMN "member_count" integer NOT NULL DEFAULT 0`);
-        db.run(
-            `UPDATE "team" SET "member_count" = (SELECT count(*) FROM "team_member" WHERE "team_member"."team_id" = "team"."id")`,
-        );
+        db.run(`UPDATE "team" SET "member_count" =
+            (SELECT count(*) FROM "team_member" WHERE "team_member"."team_id" = "team"."id")`);
     }
     // SQLite cannot add a UNIQUE column, so a unique index stands in. A row with a NULL key makes better-auth fall
     // back to the team and user pair.

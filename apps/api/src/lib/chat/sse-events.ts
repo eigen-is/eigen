@@ -26,9 +26,8 @@ export async function broadcastCommentIndexUpdated(
     containerId: string,
     members?: readonly EffectiveMember[],
 ): Promise<void> {
-    const readers = async () => {
-        const all = members ?? (await drive.getEffectiveMembers(mountId, containerId));
-        return loadedReaders(ownerId, readerRefs(all));
-    };
-    await broadcastToOwnerAndMembers(ownerId, readers(), buildCommentIndexUpdatedEvent(ownerId, mountId, containerId));
+    const readers = Promise.resolve(members ?? drive.getEffectiveMembers(mountId, containerId)).then((all) =>
+        loadedReaders(ownerId, readerRefs(all)),
+    );
+    await broadcastToOwnerAndMembers(ownerId, readers, buildCommentIndexUpdatedEvent(ownerId, mountId, containerId));
 }

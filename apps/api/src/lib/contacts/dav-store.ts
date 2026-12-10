@@ -5,7 +5,7 @@
 
 import { contactFullName } from '@workspace/lib/types/contact';
 import { eq, gt, inArray } from 'drizzle-orm';
-import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
+import type { DeleteResourceResult, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { writeUserProfile } from '../user/profile';
 import { mergeVCard, parseVCard, transcodeTo30 } from '../vcard';
@@ -65,7 +65,7 @@ export async function getDeletedCardsSince(contacts: Contacts, sinceCtag: number
 }
 
 // Body and validator are one row by construction: the etag was hashed from these very bytes at the write.
-export async function getCard(contacts: Contacts, uri: string): Promise<{ bytes: Uint8Array; etag: string } | null> {
+export async function getCard(contacts: Contacts, uri: string): Promise<ResourceBody | null> {
     const row = contacts.db
         .select({ vcard: schema.contacts.vcard, etag: schema.contacts.etag })
         .from(schema.contacts)
@@ -75,7 +75,7 @@ export async function getCard(contacts: Contacts, uri: string): Promise<{ bytes:
 }
 
 // getCard for many cards in one read, keyed by id. A card deleted since it was listed is missing.
-export function getCards(contacts: Contacts, ids: readonly string[]): Map<string, { bytes: Uint8Array; etag: string }> {
+export function getCards(contacts: Contacts, ids: readonly string[]): Map<string, ResourceBody> {
     const rows = contacts.db
         .select({ id: schema.contacts.id, vcard: schema.contacts.vcard, etag: schema.contacts.etag })
         .from(schema.contacts)
@@ -123,7 +123,8 @@ function resolveSelfLinkOnPut(
     return { eigenId, bytes, merged: false };
 }
 
-// Preconditions, UID rules, quota and the self-link are decided inside the lock, against the state the write overwrites.
+// Preconditions, UID rules, quota and the self-link are decided inside the lock, against the state the write
+// overwrites.
 export async function putCard(
     contacts: Contacts,
     uri: string,
@@ -180,10 +181,12 @@ export async function putCard(
         );
         const id = existing?.id ?? crypto.randomUUID();
         const projection = prepareCard(bytes, parsed, '', uid);
-        // A body the server rewrote is not the client's revision, so no validator goes back and the client re-reads (RFC 4918 § 9.7.2).
+        // A body the server rewrote is not the client's revision, so no validator goes back and the client re-reads
+        // (RFC 4918 § 9.7.2).
         const etag = stored === body && !merged ? projection.etag : null;
 
-        // Judged on the bytes by their hash: rewriting an unchanged card bumps the ctag and resyncs every client for nothing.
+        // Judged on the bytes by their hash: rewriting an unchanged card bumps the ctag and resyncs every client for
+        // nothing.
         if (existing && projection.etag === existing.etag) {
             return { ok: true, id, etag, created: false, unchanged: true };
         }
@@ -204,7 +207,8 @@ export async function putCard(
             throw e;
         }
 
-        // A self-card PUT renames the user org-wide; a DAV PUT stages no avatar, so the profile photo is the derived webp cache.
+        // A self-card PUT renames the user org-wide; a DAV PUT stages no avatar, so the profile photo is the derived
+        // webp cache.
         if (eigenId === contacts.home.user.id) {
             let avatarWebP: Buffer | null = null;
             if (avatarUrl) {
