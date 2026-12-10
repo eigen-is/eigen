@@ -1,11 +1,12 @@
 // The Drive query keys, each scoped to an owner but for a few that mean everything the user sees, and what the write
 // hooks and the drive SSE handler do to the cache. A write such as a rename patches every cached copy before it is
 // sent. Once answered, it and the stream's events share one burst per viewer (invalidateDriveChanged), which refetches
-// the listings they name once. An upload or a copy, for example, refreshes its folder at once (invalidateItemCreated).
+// every listing of their owners once. An upload or a copy, for example, refreshes its folder at once
+// (invalidateItemCreated).
 
-import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_MIME_FOLDER, mimeTypeOfSlug } from '@workspace/lib/types/drive';
+import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import type { SSEventDrive, SSEventTypeName } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { uniqBy } from 'es-toolkit';
@@ -21,9 +22,8 @@ export const driveKeys = {
     mounts: (ownerId: string) => [...driveKeys.owner(ownerId), 'mounts'] as const,
     root: (ownerId: string, mountId: string) => [...driveKeys.owner(ownerId), 'root', mountId] as const,
     folders: (ownerId: string) => [...driveKeys.owner(ownerId), 'folder'] as const,
-    mountFolders: (ownerId: string, mountId: string) => [...driveKeys.folders(ownerId), mountId] as const,
     folder: (ownerId: string, mountId: string, pathId: string) =>
-        [...driveKeys.mountFolders(ownerId, mountId), pathId] as const,
+        [...driveKeys.folders(ownerId), mountId, pathId] as const,
     mimeTypes: (ownerId: string) => [...driveKeys.owner(ownerId), 'mime'] as const,
     // The user's own and their teams' files of one type, so the key has no owner.
     mimeAllTypes: () => [...driveKeys.all, 'mimeAll'] as const,
@@ -76,8 +76,8 @@ const TRASH_EVENTS = new Set<SSEventTypeName>([
     SSEventType.DRIVE_FOLDER_DELETED,
 ]);
 
-// The stream and the write hooks share one burst per viewer, so a write and its own echo refetch each listing they
-// name once, which also puts back what a failed write had patched. No changes refetch only the viewer's lists.
+// The stream and the write hooks share one burst per viewer, so a write and its own echo refetch each listing of their
+// owners once, which also puts back what a failed write had patched. No changes refetch only the viewer's lists.
 export function invalidateDriveChanged(
     queryClient: QueryClient,
     viewerId: string,
@@ -90,10 +90,11 @@ export function invalidateDriveChanged(
 const driveChangedSoon = oncePerBurst<DriveChange>(
     (queryClient, viewerId, changes) => {
         for (const [ownerId, owned] of Map.groupBy(changes, (change) => change.path.ownerId)) {
-            invalidateListingsNamed(queryClient, ownerId, owned);
+            invalidateListings(queryClient, ownerId, owned);
             invalidateSearchOwner(queryClient, ownerId);
             invalidateFileHistory(queryClient, ownerId);
         }
+        if (changes.length > 0) queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
         invalidateTrash(
             queryClient,
             changes.filter((change) => TRASH_EVENTS.has(change.type)).map(({ path }) => path),
@@ -175,7 +176,7 @@ export function invalidateItemCreated(
     parentId: string | null | undefined,
     mimeType?: string | null,
 ): void {
-    invalidateListingsOf(queryClient, [{ ownerId, mountId, parentId, mimeType }]);
+    invalidateListingsOf(queryClient, { ownerId, mountId, parentId, mimeType });
     invalidateHomeSize(queryClient, ownerId);
 }
 
@@ -188,7 +189,7 @@ export function invalidateAclUpdated(queryClient: QueryClient, path: SSEventDriv
     invalidateCollabMount(queryClient, path.ownerId, path.mountId);
     // The document apps' lists read the mime queries and hand their rows to the share dialog, which would
     // otherwise reopen on the old ACL.
-    invalidateListingsOf(queryClient, [path]);
+    invalidateListingsOf(queryClient, path);
 }
 
 export function invalidateTrash(queryClient: QueryClient, drives: readonly Listed[]): void {
@@ -206,48 +207,18 @@ export function invalidateEffectiveMembers(queryClient: QueryClient, ownerId: st
     queryClient.invalidateQueries({ queryKey: driveKeys.effectiveMembersForOwner(ownerId) });
 }
 
-// A rename and a new folder change no size, so only their own folder lists them anew.
-const SIZE_KEEPING_EVENTS = new Set<SSEventTypeName>([
-    SSEventType.DRIVE_PATH_RENAMED,
-    SSEventType.DRIVE_FOLDER_CREATED,
-]);
-
-// The items below a folder send no events of their own, so these change the lists of every type.
-const FOLDER_CONTENT_EVENTS = new Set<SSEventTypeName>([
-    SSEventType.DRIVE_PATH_MOVED,
-    SSEventType.DRIVE_PATH_TRASHED,
-    SSEventType.DRIVE_PATH_RESTORED,
-    SSEventType.DRIVE_FOLDER_DELETED,
-]);
-
-// The listings one owner's changes name, each once. A folder row shows the size of all below it,
-// and a change names only its own folder, so a change of size refetches every folder listing of its drive.
-function invalidateListingsNamed(queryClient: QueryClient, ownerId: string, changes: readonly DriveChange[]): void {
-    const resized = new Set(
-        changes.filter((change) => !SIZE_KEEPING_EVENTS.has(change.type)).map((change) => change.path.mountId),
-    );
-    for (const mountId of resized) {
-        queryClient.invalidateQueries({ queryKey: driveKeys.mountFolders(ownerId, mountId) });
-    }
-    invalidateFolders(
-        queryClient,
-        changes.map(({ path }) => path).filter((path) => !resized.has(path.mountId)),
-    );
-    if (resized.size > 0) invalidateHomeSize(queryClient, ownerId);
-
-    const isFolder = (change: DriveChange) => change.path.mimeType === DRIVE_MIME_FOLDER;
-    const folderContent = changes.some((change) => isFolder(change) && FOLDER_CONTENT_EVENTS.has(change.type));
-    invalidateMimeLists(
-        queryClient,
-        ownerId,
-        folderContent ? undefined : new Set(changes.flatMap((change) => change.path.mimeType ?? [])),
-    );
+// Every listing of the owner, whatever the changes named: a folder row shows the size of all below it, and neither
+// the items below a folder nor a renamed file's old type send events of their own.
+function invalidateListings(queryClient: QueryClient, ownerId: string, changes: readonly DriveChange[]): void {
+    queryClient.invalidateQueries({ queryKey: driveKeys.folders(ownerId) });
+    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
+    invalidateHomeSize(queryClient, ownerId);
 
     // A breadcrumb holds every folder above its path and the path itself.
     const placed = changes.filter(
         (change) => change.type === SSEventType.DRIVE_PATH_RENAMED || change.type === SSEventType.DRIVE_PATH_MOVED,
     );
-    if (placed.some(isFolder)) {
+    if (placed.some((change) => change.path.mimeType === DRIVE_MIME_FOLDER)) {
         invalidateBreadcrumbs(queryClient, ownerId);
     } else {
         for (const { path } of placed) {
@@ -262,36 +233,11 @@ function invalidateBreadcrumbs(queryClient: QueryClient, ownerId: string): void 
     queryClient.invalidateQueries({ queryKey: driveKeys.breadcrumbs(ownerId) });
 }
 
-// The lists of a type, in the owner's drives and across owners, that show any of mimeTypes, or all of them without
-// it. A list's key ends in a MIME type prefix in its URL form, such as `image` or `application-eigendoc`.
-function invalidateMimeLists(queryClient: QueryClient, ownerId: string, mimeTypes?: ReadonlySet<string>): void {
-    const predicate =
-        mimeTypes &&
-        (({ queryKey }: Query): boolean => {
-            const slug = queryKey.at(-1);
-            return typeof slug === 'string' && [...mimeTypes].some((type) => type.startsWith(mimeTypeOfSlug(slug)));
-        });
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId), predicate });
-    queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes(), predicate });
-}
-
-// The listings that show the items: each one's folder, and the lists of a type when one has a type. Each goes
-// once however many of the items it shows, because every invalidation of an open listing starts its fetch.
-function invalidateListingsOf(queryClient: QueryClient, items: readonly Listed[]): void {
-    invalidateFolders(queryClient, items);
-    const typed = items.filter((item) => item.mimeType);
-    for (const ownerId of new Set(typed.map((item) => item.ownerId))) {
-        queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
-    }
-    if (typed.length > 0) queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
-}
-
-function invalidateFolders(queryClient: QueryClient, items: readonly Listed[]): void {
-    for (const { ownerId, mountId, parentId } of uniqBy(
-        items,
-        (item) => `${item.ownerId}/${item.mountId}/${item.parentId}`,
-    )) {
-        // A root has no folder.
-        if (parentId) queryClient.invalidateQueries({ queryKey: driveKeys.folder(ownerId, mountId, parentId) });
-    }
+// The listings that show an item: its folder, and the lists of its type when it has one.
+function invalidateListingsOf(queryClient: QueryClient, { ownerId, mountId, parentId, mimeType }: Listed): void {
+    // A root has no folder.
+    if (parentId) queryClient.invalidateQueries({ queryKey: driveKeys.folder(ownerId, mountId, parentId) });
+    if (!mimeType) return;
+    queryClient.invalidateQueries({ queryKey: driveKeys.mimeTypes(ownerId) });
+    queryClient.invalidateQueries({ queryKey: driveKeys.mimeAllTypes() });
 }

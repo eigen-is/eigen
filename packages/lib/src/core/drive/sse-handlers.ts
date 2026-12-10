@@ -1,6 +1,6 @@
 // Handles the drive events from the stream: each names one path. The handler refreshes that path's own
-// detail at once, and once per burst of events the listings they name, such as their folders and the lists
-// of their types, the owner's search results, and the viewer's lists of several owners' items, such as
+// detail at once, and once per burst of events every listing of the owners they name, such as their folders,
+// their lists of a type and their search results, and the viewer's lists of several owners' items, such as
 // Recent. handleSSEvent calls it for every event, and it ignores the events of the other domains.
 
 import type { QueryClient } from '@tanstack/react-query';

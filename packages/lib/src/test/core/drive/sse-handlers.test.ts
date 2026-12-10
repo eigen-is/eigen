@@ -8,6 +8,7 @@ import { collabKeys } from '../../../core/collab/hooks/keys';
 import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 import { driveKeys } from '../../../core/drive/hooks/keys';
 import { handleDriveSSEvent } from '../../../core/drive/sse-handlers';
+import { homeKeys } from '../../../core/home/hooks/keys';
 import { notificationKeys } from '../../../core/notification/hooks/keys';
 import { versionsKeys } from '../../../core/versioning/hooks/keys';
 import { invalidatedBy } from '../../invalidation';
@@ -153,8 +154,8 @@ describe('handleDriveSSEvent — DRIVE_FILE_UPLOADED (overwrite)', () => {
         const invalidated = invalidatedBy((queryClient) =>
             handleDriveSSEvent(driveEvent(SSEventType.DRIVE_FILE_UPLOADED), queryClient, VIEWER),
         );
-        // The drive's folder listings, the parent's among them, still refetch.
-        expect(hasKey(invalidated, driveKeys.mountFolders(OWNER, MOUNT))).toBe(true);
+        // The owner's folder listings, the parent's among them, still refetch.
+        expect(hasKey(invalidated, driveKeys.folders(OWNER))).toBe(true);
         // The file's OWN detail must be invalidated so an overwrite refreshes the open detail/preview.
         expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(true);
     });
@@ -164,7 +165,7 @@ describe('handleDriveSSEvent — DRIVE_FILE_UPLOADED (overwrite)', () => {
             handleDriveSSEvent(driveEvent(SSEventType.DRIVE_FILE_CREATED), queryClient, VIEWER),
         );
 
-        expect(hasKey(invalidated, driveKeys.mountFolders(OWNER, MOUNT))).toBe(true);
+        expect(hasKey(invalidated, driveKeys.folders(OWNER))).toBe(true);
         expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(false);
     });
 });
@@ -208,7 +209,7 @@ test('a steady stream of uploads refetches the listings once per max wait', () =
     } finally {
         jest.useRealTimers();
     }
-    const folders = JSON.stringify(driveKeys.mountFolders(OWNER, MOUNT));
+    const folders = JSON.stringify(driveKeys.folders(OWNER));
 
     expect(invalidated.filter((key) => JSON.stringify(key) === folders)).toHaveLength(2);
 });
@@ -402,7 +403,7 @@ function staleAfter(events: readonly SSEventDrive[], keys: readonly (readonly un
     jest.useFakeTimers();
     try {
         for (const event of events) handleDriveSSEvent(event, queryClient, VIEWER);
-        jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
+        jest.runAllTimers();
     } finally {
         jest.useRealTimers();
     }
@@ -413,102 +414,37 @@ function eventAt(type: SSEventDrive['type'], path: Partial<SSEventDrive['path']>
     return { type, path: { ...driveEvent(type).path, ...path }, ...(oldParentId && { oldParentId }) };
 }
 
-// A folder listing is the costly read, and most tabs show a folder the event never named.
-describe('a drive event refetches only the listings it names', () => {
-    const folderA = driveKeys.folder(OWNER, MOUNT, 'folder-a');
-    const folderB = driveKeys.folder(OWNER, MOUNT, 'folder-b');
-    const otherDrive = driveKeys.folder(OWNER, 'mount-2', 'folder-c');
+// An event names one path, but a folder row shows the size of all below it, and the items below a folder or a renamed
+// file's old type send no events of their own.
+describe('a drive event refetches every listing of its owner', () => {
+    const images = [driveKeys.mountMime(OWNER, MOUNT, 'image'), driveKeys.mimeAll('image')];
 
-    // Every folder row shows the size of all below it, so a change of bytes reaches the listings above.
-    test('an upload refetches the folders of its own drive and no other drive', () => {
-        const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, { parentId: 'folder-a' });
-        expect(staleAfter([upload], [folderA, folderB, otherDrive])).toEqual([true, true, false]);
+    test("a copied folder refetches the lists of a type, the drive's folders and the quota", () => {
+        const copy = eventAt(SSEventType.DRIVE_FOLDER_CREATED, { parentId: 'folder-a', mimeType: DRIVE_MIME_FOLDER });
+        const keys = [...images, driveKeys.folder(OWNER, MOUNT, 'folder-b'), homeKeys.size(OWNER)];
+        expect(staleAfter([copy], keys)).toEqual([true, true, true, true]);
     });
 
-    test.each([SSEventType.DRIVE_PATH_RENAMED, SSEventType.DRIVE_FOLDER_CREATED] as const)(
-        'a %s, which changes no size, refetches only its own folder',
-        (type) => {
-            const event = eventAt(type, { parentId: 'folder-a' });
-            expect(staleAfter([event], [folderA, folderB, otherDrive])).toEqual([true, false, false]);
-        },
-    );
-
-    test('an upload refetches the lists of its type and no other type', () => {
-        const lists = [
-            driveKeys.mountMime(OWNER, MOUNT, 'image'),
-            driveKeys.mimeAll('image'),
-            driveKeys.mountMime(OWNER, MOUNT, 'application-eigendoc'),
-            driveKeys.mimeAll('application-eigendoc'),
-        ];
-        const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, { mimeType: 'image/png' });
-        expect(staleAfter([upload], lists)).toEqual([true, true, false, false]);
+    test("a rename that changes a file's type refetches the lists of its old type", () => {
+        const retyped = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType: 'text/plain' });
+        expect(staleAfter([retyped], images)).toEqual([true, true]);
     });
+});
 
-    // The items below a folder send no events of their own.
-    test.each([
-        SSEventType.DRIVE_PATH_TRASHED,
-        SSEventType.DRIVE_PATH_RESTORED,
-        SSEventType.DRIVE_PATH_MOVED,
-        SSEventType.DRIVE_FOLDER_DELETED,
-    ] as const)('a folder %s refetches every list of a type', (type) => {
-        const lists = [driveKeys.mountMime(OWNER, MOUNT, 'image'), driveKeys.mimeAll('application-eigendoc')];
-        const event = eventAt(type, { mimeType: DRIVE_MIME_FOLDER }, PARENT);
-        expect(staleAfter([event], lists)).toEqual([true, true]);
-    });
+// A breadcrumb ends at its own path, so a file's rename reaches its own and nobody else's.
+test.each([
+    [DRIVE_MIME_FOLDER, [true, true]],
+    ['image/png', [true, false]],
+] as const)('a rename of a %s refetches the breadcrumbs %p', (mimeType, expected) => {
+    const own = driveKeys.breadcrumb(OWNER, MOUNT, PATH);
+    const other = driveKeys.breadcrumb(OWNER, MOUNT, 'doc-elsewhere');
+    const rename = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType });
+    expect(staleAfter([rename], [own, other])).toEqual([...expected]);
+});
 
-    test('a folder rename refetches no list of a type', () => {
-        const lists = [driveKeys.mountMime(OWNER, MOUNT, 'image'), driveKeys.mimeAll('application-eigendoc')];
-        const rename = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType: DRIVE_MIME_FOLDER });
-        expect(staleAfter([rename], lists)).toEqual([false, false]);
-    });
-
-    // A breadcrumb ends at its own path, so a file's rename reaches its own and nobody else's.
-    test.each([
-        [DRIVE_MIME_FOLDER, [true, true]],
-        ['image/png', [true, false]],
-    ] as const)('a rename of a %s refetches the breadcrumbs %p', (mimeType, expected) => {
-        const own = driveKeys.breadcrumb(OWNER, MOUNT, PATH);
-        const other = driveKeys.breadcrumb(OWNER, MOUNT, 'doc-elsewhere');
-        const rename = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType });
-        expect(staleAfter([rename], [own, other])).toEqual([...expected]);
-    });
-
-    // A rename keeps every size, so its own folder goes; an upload resizes its drive, so the drive's folders go.
-    test('a burst invalidates each listing it names once', () => {
-        const { queryClient, invalidated } = trackingClient();
-        jest.useFakeTimers();
-        try {
-            for (let i = 0; i < 10; i++) {
-                const parentId = i % 2 ? 'folder-a' : 'folder-b';
-                handleDriveSSEvent(
-                    eventAt(SSEventType.DRIVE_PATH_RENAMED, { id: `r-${i}`, parentId }),
-                    queryClient,
-                    VIEWER,
-                );
-                const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, { id: `u-${i}`, mountId: 'mount-2', parentId });
-                handleDriveSSEvent(upload, queryClient, VIEWER);
-            }
-            jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
-        } finally {
-            jest.useRealTimers();
-        }
-        const times = (key: readonly unknown[]) =>
-            invalidated.filter((seen) => JSON.stringify(seen) === JSON.stringify(key)).length;
-        expect(
-            [
-                folderA,
-                folderB,
-                driveKeys.mountFolders(OWNER, MOUNT),
-                driveKeys.mountFolders(OWNER, 'mount-2'),
-                driveKeys.folder(OWNER, 'mount-2', 'folder-a'),
-            ].map(times),
-        ).toEqual([1, 1, 0, 1, 0]);
-    });
-
-    test('an upload refetches no breadcrumb', () => {
-        const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, {});
-        expect(staleAfter([upload], [driveKeys.breadcrumb(OWNER, MOUNT, PATH)])).toEqual([false]);
-    });
+test('an upload refetches no breadcrumb', () => {
+    const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, {});
+    expect(staleAfter([upload], [driveKeys.breadcrumb(OWNER, MOUNT, PATH)])).toEqual([false]);
 });
 
 test('a burst of 500 uploads into one folder refetches it once', async () => {
