@@ -145,11 +145,13 @@ export const MAIL_DB_CONFIG: DatabaseConfig<typeof schema> = {
             `),
         },
         {
+            // The bare mailbox index goes: every read by mailbox finds it as the prefix of a wider one.
             version: 8,
             up: (db) =>
                 db.exec(`
                 CREATE INDEX IF NOT EXISTS idx_emails_size ON emails(size);
                 CREATE INDEX IF NOT EXISTS idx_emails_reconcile ON emails(mailbox, id, filename, size, receivedAt);
+                DROP INDEX IF EXISTS idx_emails_mailbox;
             `),
         },
     ],
