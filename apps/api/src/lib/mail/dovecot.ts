@@ -25,8 +25,7 @@ export async function kickImap(user: User): Promise<void> {
                 'Content-Type': 'application/json',
                 Authorization: `X-Dovecot-API ${Buffer.from(key).toString('base64')}`,
             },
-            // Dovecot names a session by the lower-cased login, and a stored address may keep upper case.
-            body: JSON.stringify([['kick', { mask: user.email.toLowerCase() }, 'kick']]),
+            body: JSON.stringify([['kick', { mask: user.email }, 'kick']]),
             signal: AbortSignal.timeout(KICK_TIMEOUT_MS),
         });
         const body = await res.text();

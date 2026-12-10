@@ -313,8 +313,8 @@ fi
 header "Probe 6 — mixed-case login still owns its lowercase address"
 ##############################################################################
 # The login/sender comparison must be case-insensitive, or every client that stores the address
-# capitalised breaks. If this one fails, the fix is a /i pattern in sender_login.regexp plus
-# lowercasing in eigen-checkpassword.
+# capitalised breaks. If this one fails, the fix is a /i pattern in sender_login.regexp; the
+# login is the stored address, which the IMAP kick needs as it is.
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
     probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$ALICE_EMAIL>" \
@@ -1380,7 +1380,7 @@ transcript_tail() { oneline "$(tail -c 300 "$1" 2>/dev/null || true)"; }
 header "Probe 28 — a password reset cuts off an open IMAP client on IDLE, and only that person's"
 ##############################################################################
 # Dovecot checks a password only at login, so the API kicks the person's sessions through doveadm. Bob logs in with his
-# address in upper case: Dovecot names the session in lower case, which the kick's mask must match.
+# address in upper case: the login helper names the session by his stored address, which the kick's mask is.
 if should_run 28; then
     bob_email="bob-kick-$RUN@$MAIL_DOMAIN"
     bob_password="probe-$RUN-bob-password"
