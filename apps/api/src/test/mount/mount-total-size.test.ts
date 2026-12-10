@@ -213,6 +213,24 @@ describe("a mount's total size", () => {
         }
     });
 
+    // An update that clears the folder sizes leaves the next read to compute them, the trashed ones included.
+    test('a mount whose folder sizes were cleared reads the summed file rows', async () => {
+        const { mount, root, close } = await openMount(createTestMountConfig('cleared', 'local-key'));
+        try {
+            const folder = await mount.createFolder(root, 'Folder');
+            await seedFile(mount, await mount.createFolder(folder, 'Inner'), 'a.txt', 'text/plain', 12, bytes(12));
+            const trashed = await mount.createFolder(root, 'Trashed');
+            await seedFile(mount, trashed, 'b.txt', 'text/plain', 30, bytes(30));
+            await mount.trashPath(trashed);
+            mount.db.run(sql`UPDATE paths SET size = NULL WHERE type != 'file'`);
+
+            expect(mount.totalSize).toBe(42);
+            expect(mount.totalSize).toBe(summed(mount));
+        } finally {
+            await close();
+        }
+    });
+
     test('a mount that opens again starts from the summed file rows', async () => {
         const config = createTestMountConfig('reopen', 'local-key');
         const first = await openMount(config);

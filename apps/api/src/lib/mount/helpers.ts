@@ -157,8 +157,8 @@ export function isSqliteFile(filePath: string): boolean {
     }
 }
 
-// The sum a Mount seeds its total size from, read from the file, so a home is sized without opening it. The open is
-// read-write because a read-only open of a WAL database nobody holds fails for want of its -shm file.
+// A drive's size read from the file, so a home is sized without opening it; a live Mount reads its folder sizes. The
+// open is read-write because a read-only open of a WAL database nobody holds fails for want of its -shm file.
 export function readMountTotalSize(metadataPath: string): number {
     if (!fs.existsSync(metadataPath)) return 0;
     const db = new Database(metadataPath, { readwrite: true, create: false });

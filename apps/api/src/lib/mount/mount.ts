@@ -94,9 +94,6 @@ export class Mount {
     private readonly baseDir: string;
     private readonly locks: FolderLocks;
     private readonly background = new Set<Promise<void>>();
-    // The bytes of every file row, trashed ones included, which the quota reads on every write. A write moves it only
-    // once its transaction commits, so a rollback leaves it as it was.
-    private fileBytes: number;
 
     // `holdHome` holds the Home open while the upload queue has a PUT on the wire. A mount that no Home serves, such
     // as a backup's read of a disabled mount, has none.
@@ -117,7 +114,6 @@ export class Mount {
         this.storage = storage;
         this.db = db;
         this.history = new FileHistory(db, ownerId, config.id);
-        this.fileBytes = sizes.sumFileSizes(this);
 
         // The destination key puts all uploads to one provider on one concurrency limiter, so a slow
         // bucket can't hold up uploads to another one.
@@ -194,7 +190,7 @@ export class Mount {
     }
 
     public get totalSize(): number {
-        return this.fileBytes;
+        return sizes.readTotalSize(this);
     }
 
     // ---- Lifecycle ----
@@ -654,7 +650,6 @@ export class Mount {
                         .run(),
                 );
             });
-            if (values.type === 'file') this.fileBytes += values.size ?? 0;
         } catch (e) {
             rethrowPathWriteError(e, values.name);
         }
@@ -756,15 +751,10 @@ export class Mount {
                 if (storageKey === null) return;
                 const deleted = this.db.transaction((tx) =>
                     sizes.shiftSizesAround(tx, pathId, () =>
-                        tx
-                            .delete(paths)
-                            .where(eq(paths.id, pathId))
-                            .returning({ size: paths.size, thumbnail: paths.thumbnail })
-                            .get(),
+                        tx.delete(paths).where(eq(paths.id, pathId)).returning({ thumbnail: paths.thumbnail }).get(),
                     ),
                 );
                 if (!deleted) return;
-                this.fileBytes -= deleted.size ?? 0;
                 await this.removeObjects([{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }]);
             });
         } else if (this.isPathBased && this.storage.deleteDir) {
@@ -847,11 +837,11 @@ export class Mount {
     // The foreign key cascades each delete, and a RETURNING lists only the deleted row, so the files below are read
     // first. The parts trashed from inside go too, and on `local` their keys sit in the trash.
     private deleteSubtrees(folderIds: readonly string[]): { files: RemovedFile[]; trashKeys: string[] } {
-        const removed = this.db.transaction((tx) => {
+        return this.db.transaction((tx) => {
             const trashRoots = folderIds.flatMap((folderId) => trash.trashRootsInsideInTx(tx, folderId));
             const files = [...folderIds, ...trashRoots.map((root) => root.id)].flatMap((topId) => {
                 const below = tx
-                    .select({ id: paths.id, file: paths.file, thumbnail: paths.thumbnail, size: paths.size })
+                    .select({ id: paths.id, file: paths.file, thumbnail: paths.thumbnail })
                     .from(paths)
                     .where(
                         and(
@@ -865,8 +855,6 @@ export class Mount {
             });
             return { files, trashKeys: trashRoots.map((root) => root.file) };
         });
-        for (const { size } of removed.files) this.fileBytes -= size ?? 0;
-        return removed;
     }
 
     // On `local` the bytes of a deleted subtree are its folders, its trash keys and each file's thumbnail. The caller
@@ -1133,12 +1121,7 @@ export class Mount {
     // ---- Sizes ----
 
     public getFileTotals(): Pick<MountInfo, 'totalSize' | 'fileCount'> {
-        return { totalSize: this.fileBytes, fileCount: sizes.countFiles(this) };
-    }
-
-    // For a write that sibling modules commit, such as a document's sync.
-    public addToTotalSize(bytes: number): void {
-        this.fileBytes += bytes;
+        return { totalSize: this.totalSize, fileCount: sizes.countFiles(this) };
     }
 }
 

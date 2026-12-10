@@ -51,7 +51,7 @@ export async function snapshotHomeHeld(
 }
 
 // The cap comes from the saved settings, so a home whose default mount is switched off still answers its size, files
-// included. Without a live total the drive is summed from its metadata.db, the query a mount seeds its total from.
+// included. Without a live mount the drive is summed from its metadata.db, which comes to what a live one reads.
 async function userHomeSize(
     homeDir: string,
     settings: HomeSettings,

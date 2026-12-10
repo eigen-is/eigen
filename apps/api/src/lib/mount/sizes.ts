@@ -2,22 +2,28 @@
 // paths row caches. A write that changes a row's size, its folder or whether it is live shifts the cached
 // size of every folder above the row in its own transaction, and a read of a folder with no cached size
 // computes it and stores it. Mount and its siblings call these for their writes, such as a move or a
-// trash, and Mount seeds the total its quota reads from the sum here.
+// trash, and the quota reads the drive's total from the root folder's size and the trash's.
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '../core';
 import type { Mount } from './mount';
 import type * as schema from './schema';
 import { paths } from './schema';
 
-// Trashed files count, as their bytes are still stored. An aggregate answers exactly one row.
-export function sumFileSizes(mount: Mount): number {
-    const [{ total }] = mount.db
-        .select({ total: sql<number>`COALESCE(SUM(${paths.size}), 0)` })
-        .from(paths)
-        .where(eq(paths.type, 'file'))
-        .all();
-    return total;
+// The bytes of every file, trashed ones included, as they are still stored. A trash root counts in no folder, so
+// each one adds its own size to the root folder's.
+export function readTotalSize(mount: Mount): number {
+    return mount.db.transaction((tx) => {
+        const root = tx.select({ id: paths.id }).from(paths).where(isNull(paths.parentId)).get();
+        const trashRoots = tx
+            .select({ id: paths.id, size: paths.size, type: paths.type })
+            .from(paths)
+            .where(isNotNull(paths.trashedFrom))
+            .all();
+        let total = root ? computeFolderSizeInTx(tx, root.id) : 0;
+        for (const row of trashRoots) total += sizeInTx(tx, row);
+        return total;
+    });
 }
 
 export function countFiles(mount: Mount): number {
@@ -45,20 +51,16 @@ export function setFileSize(
     pathId: string,
     values: { size: number; hash?: string | null; contentDirty?: number },
 ): typeof paths.$inferSelect | undefined {
-    const committed = mount.db.transaction((tx) => {
-        const before = tx.select({ size: paths.size }).from(paths).where(eq(paths.id, pathId)).get();
-        const row = shiftSizesAround(tx, pathId, () =>
+    return mount.db.transaction((tx) =>
+        shiftSizesAround(tx, pathId, () =>
             tx
                 .update(paths)
                 .set({ ...values, updatedAt: new Date() })
                 .where(eq(paths.id, pathId))
                 .returning()
                 .get(),
-        );
-        return row && { row, grown: values.size - (before?.size ?? 0) };
-    });
-    if (committed) mount.addToTotalSize(committed.grown);
-    return committed?.row;
+        ),
+    );
 }
 
 export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): number {
@@ -75,12 +77,14 @@ export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): 
         .all();
 
     let total = 0;
-    for (const child of children) {
-        total += child.size ?? (child.type === 'file' ? 0 : computeFolderSizeInTx(tx, child.id));
-    }
+    for (const child of children) total += sizeInTx(tx, child);
 
     tx.update(paths).set({ size: total }).where(eq(paths.id, folderId)).run();
     return total;
+}
+
+function sizeInTx(tx: Tx<typeof schema>, row: Pick<typeof paths.$inferSelect, 'id' | 'size' | 'type'>): number {
+    return row.size ?? (row.type === 'file' ? 0 : computeFolderSizeInTx(tx, row.id));
 }
 
 // A trash root counts in no folder, so the walk up ends at one. A folder with no cached size clears every folder

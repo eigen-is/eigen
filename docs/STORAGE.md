@@ -159,7 +159,7 @@ A folder row caches its recursive size in `paths.size`: a number is exact, and `
 
 A `NULL` stays `NULL`, as `NULL` plus anything is `NULL`. A folder with no cached size gives no number to shift by, and computing one would read its whole subtree inside the transaction, so its move or restore clears every folder it lands under. A trash root hangs under the mount root and counts in no folder ([SOFT-DELETE.md](SOFT-DELETE.md)). The walk up ends at one, so a write inside a trashed folder changes that folder's size and none above it.
 
-The read that hydrates a folder with no cached size (`toDrivePath`) computes its subtree bottom-up in one transaction and writes the totals back, reusing every descendant total already cached (`computeFolderSizeInTx`). So a GET can write, which matters for any read-replica idea, and every other listing or breadcrumb reads a column however big the folder is. The size of a folder is for display only: the quota reads the mount's running total of its file rows ([QUOTA.md](QUOTA.md#a-mounts-usage-is-a-running-total-in-memory)).
+The read that hydrates a folder with no cached size (`toDrivePath`) computes its subtree bottom-up in one transaction and writes the totals back, reusing every descendant total already cached (`computeFolderSizeInTx`). So a GET can write, which matters for any read-replica idea, and every other listing or breadcrumb reads a column however big the folder is. The quota reads the drive's total from the root folder's size and the trash roots' ([QUOTA.md](QUOTA.md#a-mounts-usage-is-read-from-its-folder-sizes)).
 
 ## Version snapshots live inside the container
 
