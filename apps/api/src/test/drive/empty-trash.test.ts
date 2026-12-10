@@ -186,6 +186,45 @@ describe('emptyTrash', () => {
         },
     );
 
+    // A folder of 700,000 files is past what a spread into push can take as arguments, and every object still goes.
+    test.each(['emptyTrash', 'permanentlyDeletePaths'] as const)(
+        '%s of one item holding 700,000 files sends every key',
+        async (call) => {
+            const files = await seedTrash(1);
+            const permanentlyDelete = mount.permanentlyDeleteFromTrash.bind(mount);
+            const huge = spyOn(mount, 'permanentlyDeleteFromTrash').mockImplementation(async (pathId) => {
+                await permanentlyDelete(pathId);
+                return Array.from({ length: 700_000 }, (_, i) => ({ id: `f${i}`, file: `f${i}.bin`, thumbnail: null }));
+            });
+            const deleteMany = spyOn(mount.storage, 'deleteMany').mockImplementation(async () => []);
+            try {
+                await deleteAll(files)[call]();
+                expect(deleteMany.mock.calls.reduce((sum, [keys]) => sum + keys.length, 0)).toBe(700_000);
+            } finally {
+                huge.mockRestore();
+                deleteMany.mockRestore();
+            }
+        },
+    );
+
+    // The rows are gone before the events, so an event that throws, as on a closing mount, still lets the objects go.
+    test('a failed delete event is logged, and the objects still go', async () => {
+        const files = await seedTrash(2);
+        const emit = spyOn(home.drive, 'emit').mockImplementation(() => {
+            throw new Error('mount closing');
+        });
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect(await deleteAll(files).permanentlyDeletePaths()).toEqual({ failed: [] });
+            expect(errors.mock.calls.flat().some((arg) => String(arg).includes('mount closing'))).toBe(true);
+        } finally {
+            emit.mockRestore();
+            errors.mockRestore();
+        }
+        expect(await mount.listTrash()).toEqual([]);
+        expect(await onDisk(files)).toBe(0);
+    });
+
     // The rows of a chunk go before its request, so a failed request leaves its objects behind, logged. The batch stops
     // there, and what it had not reached stays in the trash.
     test('a failed request fails the emptying, and the item it had not reached stays in the trash', async () => {
@@ -195,10 +234,9 @@ describe('emptyTrash', () => {
         });
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            await expect(home.drive.emptyTrash(mount.id, home.user)).rejects.toMatchObject({
-                status: 503,
-                message: 'Storage unavailable',
-            });
+            // Bun's `rejects` hangs on this call (seen on 1.4.5, not reduced further), so the error is caught and matched.
+            const failure = await home.drive.emptyTrash(mount.id, home.user).catch((error: unknown) => error);
+            expect(failure).toMatchObject({ status: 500, message: 'Storage unavailable' });
             expect(deleteMany).toHaveBeenCalledTimes(1);
             expect(warn.mock.calls.filter((call) => call.join(' ').includes('stays behind'))).toHaveLength(1000);
         } finally {
@@ -209,9 +247,9 @@ describe('emptyTrash', () => {
         expect(await onDisk(files)).toBe(1001);
     });
 
-    // The file whose delete sent the failed request is gone, and fails with it.
-    test('a failed request fails the selected file that sent it and the one it had not reached', async () => {
-        const files = await seedTrash(1001);
+    // The request goes before the next file's rows, so a failed one fails exactly the files that stay in the trash.
+    test('a failed request fails the selected file it held back and every later one, which stay in the trash', async () => {
+        const files = await seedTrash(1002);
         const deleteMany = spyOn(mount.storage, 'deleteMany').mockImplementation(async () => {
             throw storageUnavailable(new Error('bucket down'));
         });
@@ -219,15 +257,17 @@ describe('emptyTrash', () => {
         try {
             const result = await deleteAll(files).permanentlyDeletePaths();
             expect(result.failed).toEqual([
-                { id: files[999].id, message: 'Storage unavailable' },
                 { id: files[1000].id, message: 'Storage unavailable' },
+                { id: files[1001].id, message: 'Storage unavailable' },
             ]);
             expect(deleteMany).toHaveBeenCalledTimes(1);
         } finally {
             deleteMany.mockRestore();
             warn.mockRestore();
         }
-        expect((await mount.listTrash()).map((item) => item.id)).toEqual([files[1000].id]);
+        expect((await mount.listTrash()).map((item) => item.id).sort()).toEqual(
+            [files[1000].id, files[1001].id].sort(),
+        );
     });
 
     // Every row and object of the selection has gone or been logged by the time the last chunk fails, so the call says

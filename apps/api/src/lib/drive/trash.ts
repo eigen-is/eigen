@@ -65,25 +65,30 @@ export async function permanentlyDelete(
     const removed = await mount.permanentlyDeleteFromTrash(item.id);
     if (!removed) return null;
 
-    for (const [index, root] of roots.entries()) {
-        // A restore of an item trashed on its own can land first, and then the item stays.
-        if (root !== item && (await mount.getPath(root.id))) continue;
-        drive.emit(
-            isContainerType(root.type) ? SSEventType.DRIVE_FOLDER_DELETED : SSEventType.DRIVE_FILE_DELETED,
-            root,
-            { members },
-        );
-        const notice = notices[index];
-        if (notice.watcherIds.length > 0) {
-            await mount.history.notifyWatchers(notice.watcherIds, {
-                eventType: 'deleted',
-                actor: user,
-                itemName: root.name,
-                pathType: root.type,
-                tagPathId: root.id,
-                verifyAncestors: notice.verifyAncestors,
-            });
+    // The rows are gone, so a failed event, such as on a closing mount, is logged and the files still reach the caller.
+    try {
+        for (const [index, root] of roots.entries()) {
+            // A restore of an item trashed on its own can land first, and then the item stays.
+            if (root !== item && (await mount.getPath(root.id))) continue;
+            drive.emit(
+                isContainerType(root.type) ? SSEventType.DRIVE_FOLDER_DELETED : SSEventType.DRIVE_FILE_DELETED,
+                root,
+                { members },
+            );
+            const notice = notices[index];
+            if (notice.watcherIds.length > 0) {
+                await mount.history.notifyWatchers(notice.watcherIds, {
+                    eventType: 'deleted',
+                    actor: user,
+                    itemName: root.name,
+                    pathType: root.type,
+                    tagPathId: root.id,
+                    verifyAncestors: notice.verifyAncestors,
+                });
+            }
         }
+    } catch (error) {
+        console.error(`Failed to tell of the delete of ${item.id}:`, error);
     }
     return removed;
 }
