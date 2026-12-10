@@ -88,25 +88,6 @@ describe("A team's mail address", () => {
         });
     });
 
-    test("an orphaned row doesn't block a team from taking the address", async () => {
-        const address = fresh('orphan');
-        getAuthDrizzleDb()
-            .insert(mailAddress)
-            .values({ address, teamId: `gone${crypto.randomUUID()}` })
-            .run();
-        await assertJson<TeamAddress>(await putAddress(teamId, { address, internalOnly: false }));
-        expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, internalOnly: false });
-    });
-
-    test('a row an account holds is never cleared away as an orphan', async () => {
-        const address = fresh('held-by-account');
-        getAuthDrizzleDb().insert(mailAddress).values({ address, userId: ctx.bob.user.id }).run();
-        const res = await putAddress(teamId, { address, internalOnly: false });
-        expect(res.status).toBe(409);
-        const rows = getAuthDrizzleDb().select().from(mailAddress).where(eq(mailAddress.address, address)).all();
-        expect(rows).toEqual([{ address, teamId: null, userId: ctx.bob.user.id, internalOnly: false }]);
-    });
-
     test('a team may take support@', async () => {
         const address = 'support@test.eigen.is';
         await assertJson<TeamAddress>(await putAddress(teamId, { address, internalOnly: false }));

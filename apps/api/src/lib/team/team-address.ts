@@ -5,14 +5,15 @@
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { addressLocalPart, validateEmailAddress, validateTeamLocalPart } from '@workspace/lib/validation';
-import { and, eq, isNotNull, notExists } from 'drizzle-orm';
-import { mailAddress, team } from '../../../auth-schema';
+import { eq } from 'drizzle-orm';
+import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
 import { isInternalAddress } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { addressOwner } from '../user/address-owner';
 
 const IN_USE = 'This address is already in use';
+const NO_ADDRESS: TeamAddress = { address: null, internalOnly: false };
 
 export function getTeamAddress(teamId: string): TeamAddress {
     const row = getAuthDrizzleDb()
@@ -20,14 +21,14 @@ export function getTeamAddress(teamId: string): TeamAddress {
         .from(mailAddress)
         .where(eq(mailAddress.teamId, teamId))
         .get();
-    return row ?? { address: null, internalOnly: false };
+    return row ?? NO_ADDRESS;
 }
 
 export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promise<TeamAddress> {
     const db = getAuthDrizzleDb();
     if (wanted.address === null) {
         db.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
-        return { address: null, internalOnly: false };
+        return NO_ADDRESS;
     }
     const address = wanted.address.trim().toLowerCase();
     if (!validateEmailAddress(address) || !isInternalAddress(address)) {
@@ -39,16 +40,6 @@ export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promi
     if (owner.kind === 'user' || (owner.kind === 'team' && owner.teamId !== teamId)) throw new ApiError(409, IN_USE);
 
     db.transaction((tx) => {
-        // A row whose team is gone is free to addressOwner, but its primary key would block the insert.
-        tx.delete(mailAddress)
-            .where(
-                and(
-                    eq(mailAddress.address, address),
-                    isNotNull(mailAddress.teamId),
-                    notExists(tx.select({ id: team.id }).from(team).where(eq(team.id, mailAddress.teamId))),
-                ),
-            )
-            .run();
         // One address per team: a new one frees the old at once.
         tx.delete(mailAddress).where(eq(mailAddress.teamId, teamId)).run();
         const inserted = tx
@@ -57,7 +48,7 @@ export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promi
             .onConflictDoNothing()
             .returning({ address: mailAddress.address })
             .all();
-        // Another admin took it between the check and this write; the throw rolls both deletes back.
+        // Another admin took it between the check and this write; the throw rolls the delete back.
         if (inserted.length === 0) throw new ApiError(409, IN_USE);
     });
     return { address, internalOnly: wanted.internalOnly };
