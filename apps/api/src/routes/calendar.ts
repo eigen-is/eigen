@@ -35,7 +35,7 @@ import { getHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
-import { importFromDriveSchema, optionalEnum, wholeNumberParam } from './shared-schemas';
+import { importFromDriveSchema, integerParam, optionalEnum } from './shared-schemas';
 
 // Field bounds in front of the event ceiling. TEXT is for the ids and keys Eigen mints. Anything a CalDAV PUT
 // may store is capped at the ceiling itself, or an event a device wrote could not be edited here.
@@ -190,7 +190,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             return calendar.getEventsInRange(fromUnixSeconds(params.from), fromUnixSeconds(params.to));
         },
         {
-            params: t.Object({ ownerId: t.String(), from: wholeNumberParam, to: wholeNumberParam }),
+            params: t.Object({ ownerId: t.String(), from: integerParam, to: integerParam }),
             auth: true,
         },
     )
@@ -217,7 +217,7 @@ export const calendarRouter = new Elysia({ name: 'calendar' })
             return events;
         },
         {
-            params: t.Object({ ownerId: t.String(), calId: t.String(), from: wholeNumberParam, to: wholeNumberParam }),
+            params: t.Object({ ownerId: t.String(), calId: t.String(), from: integerParam, to: integerParam }),
             auth: true,
         },
     )

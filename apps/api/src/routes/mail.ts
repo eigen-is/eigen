@@ -47,7 +47,7 @@ import {
     VCARD_FORMAT,
 } from '../lib/preview/preview-cache';
 import { betterAuth } from './auth';
-import { attachmentReferenceSchema, bulkIdsSchema, importFromDriveSchema, wholeNumberParam } from './shared-schemas';
+import { attachmentReferenceSchema, bulkIdsSchema, importFromDriveSchema, integerParam } from './shared-schemas';
 
 const EmailAddressSchema = t.Object({
     address: t.Optional(t.String()),
@@ -86,7 +86,7 @@ void _mailDraftSchemaCheck;
 const AttachmentParamsSchema = t.Object({
     ownerId: t.String(),
     id: t.String(),
-    index: wholeNumberParam,
+    index: integerParam,
     fileName: t.String(),
 });
 

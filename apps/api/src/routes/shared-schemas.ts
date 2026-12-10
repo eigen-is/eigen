@@ -45,9 +45,9 @@ export function optionalEnum<const T extends readonly [string, ...string[]]>(val
 // caps at 255 bytes.
 export const idSchema = t.String({ maxLength: 255 });
 
-// A whole number in a URL path, such as a time or an index, which the handler converts. It stays a string, because
-// Elysia's coercion of a path param throws over a real Bun server (elysiajs/elysia#2045).
-export const wholeNumberParam = t.String({ pattern: '^\\d+$' });
+// An integer in a URL path, such as an index or a time, which the handler converts. A time before 1970 is negative. It
+// stays a string, because Elysia's coercion of a path param throws over a real Bun server (elysiajs/elysia#2045).
+export const integerParam = t.String({ pattern: '^-?\\d+$' });
 
 // The ids a bulk route acts on, in its body: always a list, even of one.
 export const bulkIdsSchema = t.Array(idSchema, { minItems: 1, maxItems: MAX_BULK_IDS });
