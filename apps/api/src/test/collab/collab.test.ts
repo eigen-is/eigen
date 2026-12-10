@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
@@ -8,7 +8,16 @@ import * as Y from 'yjs';
 
 import { getHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, driveGet, drivePost, firstMountId, getTestContext, present } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    driveGet,
+    drivePost,
+    eventually,
+    firstMountId,
+    getTestContext,
+    present,
+} from '../setup';
 
 // A socket stand-in a CollabDocument subscribes, broadcasts to and closes: it records every frame and the close.
 class SpyConn {
@@ -113,6 +122,49 @@ describe('Collab', () => {
             expect(collab2.doc.getMap('reopen-test').get('k')).toBe('v');
         });
 
+        test('a close that finds the document opened again leaves data.db to the new one, whose edits are saved', async () => {
+            const home = await getHome(ctx.alice.user.id);
+            const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
+            const created = await drivePost(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `folder/${root.id}/create/doc`,
+                { fileName: `Reopen While Loading ${crypto.randomUUID()}` },
+            );
+            // The first open waits on data.db, so the close waits on that open while a second open holds data.db.
+            const firstHold = Promise.withResolvers<void>();
+            const holdDatabase = home.drive.holdDatabase.bind(home.drive);
+            let holds = 0;
+            const spy = spyOn(home.drive, 'holdDatabase').mockImplementation(async (mountId, config, pathId) => {
+                if (holds++ === 0) await firstHold.promise;
+                return holdDatabase(mountId, config, pathId);
+            });
+            try {
+                const opening = home.drive.getCollabDocument(aliceMountId, created.id);
+                await eventually(async () => (holds === 1 ? true : undefined), 'the first open to wait on data.db');
+                const closing = home.drive.closeCollabDocument(aliceMountId, created.id);
+                const reopened = await home.drive.getCollabDocument(aliceMountId, created.id);
+                firstHold.resolve();
+                await opening;
+                await closing;
+
+                const edit = new Y.Doc();
+                edit.getMap('reopen-save').set('k', 'v');
+                reopened.handleMessage(makeSpyConn(), syncUpdateMessage(edit), true);
+            } finally {
+                spy.mockRestore();
+            }
+            await home.drive.closeCollabDocument(aliceMountId, created.id);
+
+            const loaded = await home.drive.getCollabDocument(aliceMountId, created.id);
+            try {
+                expect(loaded.doc.getMap('reopen-save').toJSON()).toEqual({ k: 'v' });
+            } finally {
+                await home.drive.closeCollabDocument(aliceMountId, created.id);
+            }
+        });
+
         test('an unsubscribe drops the sockets already closing too, so they hold the document open no longer', async () => {
             const home = await getHome(ctx.alice.user.id);
             const collab = await home.drive.getCollabDocument(aliceMountId, docId);
@@ -184,6 +236,42 @@ describe('Collab', () => {
             } finally {
                 collab.unsubscribe(originConn);
                 collab.unsubscribe(otherConn);
+            }
+        });
+    });
+
+    describe('a connection that leaves', () => {
+        test("takes its cursor off the other connections' screens", async () => {
+            const home = await getHome(ctx.alice.user.id);
+            const collab = await home.drive.getCollabDocument(aliceMountId, docId);
+            const leaver = makeSpyConn();
+            const peer = makeSpyConn();
+            collab.subscribe(home.user, leaver);
+            collab.subscribe(home.user, peer);
+            const leaverDoc = new Y.Doc();
+            const leaverAwareness = new awarenessProtocol.Awareness(leaverDoc);
+            leaverAwareness.setLocalState({ user: { name: 'leaver', userId: home.user.id } });
+            // The peer's screen: every awareness frame the server sends it, applied as its browser would.
+            const peerAwareness = new awarenessProtocol.Awareness(new Y.Doc());
+            const seen = () => {
+                for (const frame of peer.sent.splice(0)) {
+                    if (!(frame instanceof Uint8Array)) continue;
+                    const decoder = decoding.createDecoder(frame);
+                    if (decoding.readVarUint(decoder) !== 1) continue; // MESSAGE_AWARENESS
+                    awarenessProtocol.applyAwarenessUpdate(peerAwareness, decoding.readVarUint8Array(decoder), null);
+                }
+                return peerAwareness.getStates().has(leaverDoc.clientID);
+            };
+            try {
+                collab.handleMessage(leaver, awarenessMessage(leaverAwareness, leaverDoc.clientID), true);
+                expect(seen()).toBe(true);
+
+                collab.unsubscribe(leaver);
+                expect(seen()).toBe(false);
+            } finally {
+                collab.unsubscribe(peer);
+                leaverAwareness.destroy();
+                peerAwareness.destroy();
             }
         });
     });

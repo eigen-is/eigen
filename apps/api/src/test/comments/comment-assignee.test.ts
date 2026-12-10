@@ -21,6 +21,7 @@ import {
     authedRequest,
     createTeam,
     createTestGuest,
+    createTestUser,
     driveGet,
     drivePost,
     drivePut,
@@ -162,21 +163,16 @@ describe('Comment assignee', () => {
 
     test('a reader may not assign, and the stored assignee stays as it was', async () => {
         const chatName = await freshThread();
+        const reader = await createTestUser(`reader-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Reader');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
-            add: [{ id: ctx.charlie.user.email, read: true, write: false }],
+            add: [{ id: reader.email, read: true, write: false }],
         });
+        expect((await assignAsOwner(chatName, ctx.bob.user.email)).status).toBe(200);
 
-        const res = await patchAssignee(
-            ctx.charlie.user.sessionToken,
-            ctx.alice.user.id,
-            mountId,
-            docId,
-            chatName,
-            ctx.bob.user.email,
-        );
+        const res = await patchAssignee(reader.sessionToken, ctx.alice.user.id, mountId, docId, chatName, null);
 
         expect(res.status).toBe(403);
-        expect(await storedAssignee(chatName)).toBeNull();
+        expect(await storedAssignee(chatName)).toBe(testRef(ctx.bob.user.id));
     });
 
     test('assigning a non-member email → 400', async () => {
