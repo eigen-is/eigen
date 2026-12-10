@@ -167,7 +167,7 @@ A `NULL` stays `NULL`, as `NULL` plus anything is `NULL`. A folder with no cache
 
 The read that hydrates a folder with no cached size (`toDrivePath`) computes its subtree bottom-up in one transaction and writes the totals back, reusing every descendant total already cached (`computeFolderSizeInTx`). So a GET can write, which matters for any read-replica idea, and every other listing or breadcrumb reads a column however big the folder is. The quota reads the drive's total from the root folder's size and the trash roots' ([QUOTA.md](QUOTA.md#a-mounts-usage-is-read-from-its-folder-sizes)).
 
-Accepted: a document's sync and a version snapshot shift the cached sizes above them but send no drive event, so a folder's size in an open listing can lag until that listing's next refetch ([SSE.md](SSE.md#a-drive-event-refetches-the-listings-it-names)). Reopen if people report stale folder sizes.
+Accepted: a document's sync and a version snapshot shift the cached sizes above them but send no drive event, so a folder's size in an open listing can lag until that listing's next refetch ([SSE.md](SSE.md#a-drive-event-refetches-every-listing-of-its-owner)). Reopen if people report stale folder sizes.
 
 ## Version snapshots live inside the container
 
