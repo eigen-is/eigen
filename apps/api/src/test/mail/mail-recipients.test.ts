@@ -105,6 +105,10 @@ describe('canonicalizeRecipients', () => {
         const out = canonicalizeRecipients({ to: addr([{ name: '', address: 'dev@localhost' }]) });
         expect(out).toEqual([{ name: '', address: 'dev@localhost', field: 'to' }]);
     });
+    test('accepts exactly MAX_SEND_RECIPIENTS', () => {
+        const most = Array.from({ length: MAX_SEND_RECIPIENTS }, (_, i) => ({ name: '', address: `u${i}@x.com` }));
+        expect(canonicalizeRecipients({ to: addr(most) })).toHaveLength(MAX_SEND_RECIPIENTS);
+    });
     test('rejects more than MAX_SEND_RECIPIENTS with 400', () => {
         const many = Array.from({ length: MAX_SEND_RECIPIENTS + 1 }, (_, i) => ({ name: '', address: `u${i}@x.com` }));
         expect(() => canonicalizeRecipients({ to: addr(many) })).toThrow('at most');

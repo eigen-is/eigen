@@ -10,7 +10,7 @@ import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { fileNameOf, makeEml } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, eventually, findOrFail, getTestContext, present } from '../setup';
 
 let ctx: TestContext;
 let sent: mailer.OutboundMail[] = [];
@@ -554,6 +554,22 @@ describe('Mail — per-recipient send copies', () => {
 
         expect(sent.length).toBe(1);
         expect(sent[0].attachments?.map((a) => Buffer.byteLength(a.content))).toEqual([partBytes]);
+    });
+
+    test('a draft that names another member in From is saved and sent from its own account', async () => {
+        startCapture();
+        const mail = { subject: 'Spoofed From', to: addr('ext1@x.com'), text: 'hi', from: addr(ctx.bob.user.email) };
+        const draft = await assertJson<EmailDraft>(
+            await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/message/draft`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mail }),
+            }),
+        );
+        expect(present(draft.from, 'the saved From').value.map((a) => a.address)).toEqual([ctx.alice.user.email]);
+
+        expect((await sendMailBody({ ...mail, id: draft.id })).status).toBe(200);
+        expect(sent.map((m) => present(m.from, 'the sent From').address)).toEqual([ctx.alice.user.email]);
     });
 
     test('a replayed send answers 409 and mails nothing', async () => {

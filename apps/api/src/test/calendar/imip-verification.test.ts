@@ -104,6 +104,8 @@ describe('iMIP sender authentication (unit)', () => {
         expect(domainsAligned('mail.partner.com', 'partner.com')).toBe(true);
         expect(domainsAligned('partner.com', 'partner.com.evil.net')).toBe(false);
         expect(domainsAligned('partner.com', 'attacker.net')).toBe(false);
+        expect(domainsAligned('evilpartner.com', 'partner.com')).toBe(false);
+        expect(domainsAligned('partner.com', 'evilpartner.com')).toBe(false);
     });
 });
 

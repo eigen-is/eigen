@@ -289,14 +289,17 @@ describe('Mail — Drive Attachment Integration', () => {
             expect(res.status).toBe(400);
         });
 
+        // The message has one attachment, so index 1 is the first one past it.
         test('rejects out-of-range indexes with 404', async () => {
-            const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, messageId, {
-                indexes: [99],
-                targetOwnerId: ctx.alice.user.id,
-                targetMountId: mountId,
-                targetParentId: aliceRootId,
-            });
-            expect(res.status).toBe(404);
+            for (const index of [1, 99]) {
+                const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, messageId, {
+                    indexes: [index],
+                    targetOwnerId: ctx.alice.user.id,
+                    targetMountId: mountId,
+                    targetParentId: aliceRootId,
+                });
+                expect([index, res.status]).toEqual([index, 404]);
+            }
         });
 
         test('returns 413 when an attachment exceeds the target drive quota', async () => {

@@ -471,6 +471,20 @@ describe('Drive search', () => {
         expect(mailData.file).toEqual([]);
     });
 
+    // FTS5 reads a bare AND, OR, NOT or NEAR as an operator, so a query made of them fails unless each word is quoted.
+    test('a query of FTS operator words finds mail and files holding them', async () => {
+        await deliverMail('Zorblax plans and notes');
+        const id = await createFolder('zorblax plans and notes');
+
+        const res = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/search/${ctx.alice.user.id}?q=AND%20NOT%20zorblax`,
+        );
+        const data = await assertJson<SearchResponse>(res);
+        expect(data.mail.map((h) => h.subject)).toContain('Zorblax plans and notes');
+        expect(data.file.map((h) => h.id)).toContain(id);
+    });
+
     test('default (no sources) returns both mail and file arrays', async () => {
         await deliverMail('Wibblequix default sources mail');
         const id = await createFolder('wibblequix default sources folder');

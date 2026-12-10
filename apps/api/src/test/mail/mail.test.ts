@@ -13,6 +13,7 @@ import {
     deleteMessages,
     mailboxRows,
     mailRootOf,
+    makeEml,
     moveMessages,
     seedMaildirFolder,
     setMessageFlags,
@@ -136,6 +137,23 @@ describe('Mail', () => {
 
         expect(res.status).toBe(404);
         expect(await res.text()).toContain('Recipient');
+    });
+
+    // Caddy sets the header on every request it proxies, so it marks a caller from outside the host.
+    test('a proxied delivery is refused and files nothing', async () => {
+        const subject = `Forged ${crypto.randomUUID()}`;
+        const res = await ctx.app.handle(
+            new Request(`http://localhost/mail/deliver/${ctx.alice.user.email}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'message/rfc822', 'x-forwarded-for': '203.0.113.9' },
+                body: makeEml(subject, { to: ctx.alice.user.email }),
+            }),
+        );
+        expect(res.status).toBe(403);
+        const inbox = await mailboxRows(
+            await authedRequest(ctx.alice.user.sessionToken, `/mail/${ctx.alice.user.id}/mailbox/inbox`),
+        );
+        expect(inbox.filter((row) => row.subject === subject)).toEqual([]);
     });
 
     describe('Message Operations', () => {
