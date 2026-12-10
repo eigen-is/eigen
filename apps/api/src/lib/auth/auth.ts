@@ -175,7 +175,7 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    if (owner.kind === 'role' || (internal && reservedLocalPart(addressLocalPart(user.email)))) {
+                    if (internal && reservedLocalPart(addressLocalPart(user.email))) {
                         throw new APIError('BAD_REQUEST', {
                             message: 'This address is reserved',
                             code: SSO_REFUSALS.addressReserved,
