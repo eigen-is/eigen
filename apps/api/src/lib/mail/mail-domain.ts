@@ -45,8 +45,8 @@ import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
 import { parseMail, splitMime } from './mail-parser';
-import type { MailSearchOptions } from './mail-store';
-import type { MaildirStore, RenamedMessage } from './maildir-store';
+import type { MailSearchOptions, RenamedMessage } from './mail-store';
+import type { MaildirStore } from './maildir-store';
 import type { EmlAttachment } from './mailfile';
 import { createEmlContent } from './mailfile';
 import { createUniqueMessageId } from './mailutils';
@@ -87,9 +87,10 @@ export class Mail {
 
     public async init(): Promise<void> {
         const isNew = await this.store.init({
-            received: (email, isNewMessage) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
-                if (isNewMessage && email.fromShort && email.mailbox !== MAILBOX_JUNK) {
+            received: (emails, isNewMessage) => {
+                for (const email of emails) {
+                    this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
+                    if (!isNewMessage || !email.fromShort || email.mailbox === MAILBOX_JUNK) continue;
                     this.home.notifications.persist({
                         type: 'mail',
                         title: `New mail from ${email.fromShort}`,
@@ -104,24 +105,24 @@ export class Mail {
                 }
             },
             // Only the inbox's own rows change its unread count.
-            flagsChanged: (email) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
-                if (email.mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            flagsChanged: (emails) => {
+                for (const email of emails) this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
+                if (emails.some((email) => email.mailbox === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
-            moved: (email, fromMailbox) => {
-                this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
-                if (fromMailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            moved: (moved) => {
+                for (const { email } of moved) this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
+                if (moved.some(({ from }) => from === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
-            deleted: (messageId, mailbox) => {
-                this.home.broadcast(buildMailDeletedEvent(messageId));
-                if (mailbox === MAILBOX_INBOX) this.readNotificationOnceInboxRead();
+            deleted: (messages) => {
+                for (const { id } of messages) this.home.broadcast(buildMailDeletedEvent(id));
+                if (messages.some(({ mailbox }) => mailbox === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
         });
         // The folder watchers start only when somebody has the home open in a tab.
         if (!this.hasMailbox) return;
         if (isNew) {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
-            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, { skipReconcile: true });
+            if (welcome) await this.store.append(MAILBOX_INBOX, welcome, parseMail(welcome));
         }
         this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
         this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
@@ -144,7 +145,7 @@ export class Mail {
     }
 
     private readNotificationOnceInboxRead(): void {
-        if (this.store.unreadCount(MAILBOX_INBOX) === 0) this.home.notifications.markReadByTag(NEW_MAIL_TAG);
+        if (!this.store.hasUnread(MAILBOX_INBOX)) this.home.notifications.markReadByTag(NEW_MAIL_TAG);
     }
 
     public async size(): Promise<number> {
@@ -174,7 +175,7 @@ export class Mail {
             console.error('mail: a delivered message does not parse, so it goes to the inbox unread for spam', error);
         }
         const spam = isSpamFilterEnabled() && parsed?.spam === true;
-        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, {
+        const uniqueId = await this.store.append(spam ? MAILBOX_JUNK : MAILBOX_INBOX, message, parsed, {
             arrival: true,
             receivedAt,
         });
@@ -187,11 +188,14 @@ export class Mail {
 
     // No invitation runs on import: the file carries no DKIM verdict this server recorded.
     public async messageImport(bytes: Buffer): Promise<ImportMailResult> {
-        // The sync after the append parses the message anyway, so only the headers are split here.
+        // The parse is the one the store indexes. Only the split headers carry the time the last server stamped.
         let headers: PartHeaders;
+        let parsed: ParsedMail;
         try {
             headers = splitMime(bytes).headers;
+            parsed = parseMail(bytes);
         } catch {
+            // A delivery must keep mail it can't parse, but an import has a person to tell.
             throw new ApiError(400, NOT_AN_EMAIL_FILE);
         }
         // Any bytes parse as a body. Only an envelope header makes them a message.
@@ -204,7 +208,7 @@ export class Mail {
         const receivedAt = [headers.receivedDate, headers.date].find(
             (date) => date && date.getTime() >= 0 && date.getTime() <= Date.now(),
         );
-        const id = await this.store.append(MAILBOX_INBOX, bytes, { receivedAt });
+        const id = await this.store.append(MAILBOX_INBOX, bytes, parsed, { receivedAt });
         return { id };
     }
 
@@ -406,7 +410,8 @@ export class Mail {
             attachments,
         });
 
-        // Persist under the id baked into the EML header: a minted id leaves the wire Message-ID out of sync with the Sent EML.
+        // Persist under the id baked into the EML header: a minted id leaves the wire Message-ID out of sync with the
+        // Sent EML.
         const saved = await this.store.saveDraft(emlContent, newId);
         // saveDraft always writes the D flag. The guard carries that rule into the type.
         if (!isEmailDraft(saved)) throw new Error(`Draft '${saved.id}' was saved without the draft flag`);
@@ -491,7 +496,8 @@ export class Mail {
         const baseHtml = message.html || '';
         const baseText = message.text;
 
-        // Links count as content, so a ref-only send is legitimate and only an empty subject, body and ref list is refused.
+        // Links count as content, so a ref-only send is legitimate and only an empty subject, body and ref list is
+        // refused.
         if (!message.subject.trim() && !message.text.trim() && !message.html && !refs.length) {
             throw new ApiError(400, 'Cannot send email with empty subject and body');
         }

@@ -9,6 +9,8 @@ export const SHARED_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'shared',
     currentVersion: 3,
     schema,
+    // NORMAL: it only points at other owners' paths, so a lost commit hides a share until its next push, never data.
+    synchronous: 'NORMAL',
     migrations: [
         {
             version: 1,

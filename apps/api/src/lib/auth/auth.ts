@@ -1,7 +1,7 @@
 // The better-auth instance on the server-wide users database: password and SSO sign-in, sessions, two-factor codes,
 // app passwords and the organization with its teams. Its hooks keep Eigen in step, such as joining a new account to
 // the default org or tearing down a deleted user's data, and import those modules lazily because they import this
-// file. It also holds the helpers that reach that database directly, such as Eigen's own Drizzle handle on it.
+// file. It opens the one connection to that database as it loads, and holds the helpers that reach it directly.
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
@@ -34,7 +34,7 @@ import {
     isMemberDomainAddress,
     isRoleAddress,
 } from '../config/server-config';
-import { ApiError } from '../core';
+import { ApiError, tuneConnection } from '../core';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -42,12 +42,12 @@ import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
 import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
-// The columns better-auth needs are added before it first reads the database.
-{
-    const db = new Database(getServerDataPath(SERVER_DATABASES.users));
-    ensureAuthSchemaColumns(db);
-    db.close();
-}
+// One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
+// an account exists nowhere else; foreign keys stay off, as authDeleteUserReferences expects.
+const authDatabase = new Database(getServerDataPath(SERVER_DATABASES.users));
+tuneConnection(authDatabase, 'FULL');
+ensureAuthSchemaColumns(authDatabase);
+const authDrizzleDb = drizzle(authDatabase, { schema: authSchema });
 
 // Every app password is this many ASCII letters, from the plugin's generator with no prefix. So protocol auth can
 // tell one from an account password without a key lookup.
@@ -119,7 +119,7 @@ const eigenMembers = {
 } satisfies BetterAuthPlugin;
 
 export const auth = betterAuth({
-    database: drizzleAdapter(drizzle(getServerDataPath(SERVER_DATABASES.users)), {
+    database: drizzleAdapter(drizzle(authDatabase), {
         provider: 'sqlite',
         schema: authSchema,
     }),
@@ -163,8 +163,8 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // An identity provider may send no name. A member starts without the SSO mark, whatever the provider
-                    // says of the address.
+                    // An identity provider may send no name. A member starts without the SSO mark, whatever the
+                    // provider says of the address.
                     const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
                     return { data: { name, emailVerified: false } };
                 },
@@ -364,12 +364,7 @@ export function getTrustedOrigins(): string[] {
     return isProduction() ? [served] : [served, ...DEV_ORIGINS];
 }
 
-// A Drizzle handle of our own beside better-auth's. better-auth runs the lifecycle of the one it gets through
-// drizzleAdapter, so that one is not shared.
-let authDrizzleDb: ReturnType<typeof drizzle> | undefined;
-
-export function getAuthDrizzleDb(): ReturnType<typeof drizzle> {
-    authDrizzleDb ??= drizzle(getServerDataPath(SERVER_DATABASES.users), { schema: authSchema });
+export function getAuthDrizzleDb(): typeof authDrizzleDb {
     return authDrizzleDb;
 }
 

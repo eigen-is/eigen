@@ -2,15 +2,14 @@
 // and ends the setup state, once. Because a failed attempt can leave half a setup behind, it starts by clearing the
 // auth database, after a copy when it holds accounts. The setup route calls it after it has checked the setup link.
 
-import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { chmodSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import * as path from 'node:path';
 import type { S3Config } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { validateUsername } from '@workspace/lib/validation';
-import { auth } from '../auth/auth';
+import { auth, getAuthDrizzleDb } from '../auth/auth';
 import { ensureAuthSchemaColumns } from '../auth/auth-schema-columns';
-import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
+import { getServerDataPath } from '../config/paths';
 import { getMailDomain, isSetupRequired, updateServerConfig } from '../config/server-config';
 import { updateServerSettings } from '../config/server-settings';
 import { buildSetupCopyName } from '../config/setup-copies';
@@ -94,14 +93,7 @@ export async function completeSetup(input: SetupInput): Promise<SetupResult> {
 }
 
 function resetAuthDatabase(): void {
-    const dbPath = getServerDataPath(SERVER_DATABASES.users);
-    const dataDir = dirname(dbPath);
-
-    if (!existsSync(dataDir)) {
-        mkdirSync(dataDir, { recursive: true });
-    }
-
-    const db = new Database(dbPath);
+    const db = getAuthDrizzleDb().$client;
 
     db.run(`CREATE TABLE IF NOT EXISTS "user" (
         "id" text PRIMARY KEY NOT NULL,
@@ -242,8 +234,18 @@ function resetAuthDatabase(): void {
     const [{ n: existingUsers }] = db.query<{ n: number }, []>('SELECT count(*) AS n FROM "user"').all();
     if (existingUsers > 0) {
         const backupPath = getServerDataPath(buildSetupCopyName(new Date()));
-        // Its password hashes and sessions are for the API's user alone, as in users3.db.
-        writeFileSync(backupPath, db.serialize(), { mode: 0o600 });
+        // VACUUM INTO writes a rollback-mode file, which opens alone, unlike a WAL connection's serialize. It creates
+        // the file with the umask's mode and refuses one that exists, so it writes in a folder only the API's user can
+        // enter.
+        const staging = mkdtempSync(`${backupPath}-`);
+        try {
+            const staged = path.join(staging, 'users3.db');
+            db.run('VACUUM INTO ?', [staged]);
+            chmodSync(staged, 0o600);
+            renameSync(staged, backupPath);
+        } finally {
+            rmSync(staging, { recursive: true, force: true });
+        }
         console.warn(
             `[setup] users3.db already held ${existingUsers} user(s); backed up to ${backupPath} before clearing`,
         );
@@ -267,6 +269,4 @@ function resetAuthDatabase(): void {
     ]) {
         db.run(`DELETE FROM "${table}"`);
     }
-
-    db.close();
 }

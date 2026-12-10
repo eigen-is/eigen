@@ -18,12 +18,13 @@ import { isRestoreStagingName, parseSafetyCopyName } from './paths';
 
 export type ServerHome = Pick<ServerArchiveManifest['homes'][number], 'ownerId' | 'kind' | 'name'>;
 
-// The homes a whole-server archive takes, read from the users3.db its server member captured, so
-// the homes and the accounts in the archive are one moment. Guests are left out: their row stays
-// in users3.db and their home is disposable. A row whose folder is missing is skipped rather than
-// booted, which would create it empty. A folder no row claims is named as an orphan and not taken.
+// The homes a whole-server archive takes, read from the users3.db its server member captured, so the homes and the
+// accounts in the archive are one moment, or from the live one for an estimate. Guests are left out: their row stays
+// in users3.db and their home is disposable. A row whose folder is missing is skipped rather than booted, which would
+// create it empty. A folder no row claims is named as an orphan and not taken.
 export function enumerateHomes(usersDbPath: string): { homes: ServerHome[]; orphans: string[] } {
-    const sqlite = new Database(usersDbPath, { readonly: true });
+    // Read-write: the live users3.db is in WAL, and a read-only open fails while no connection holds it.
+    const sqlite = new Database(usersDbPath, { readwrite: true, create: false });
     try {
         const db = drizzle(sqlite);
         const users = db

@@ -243,6 +243,7 @@ describe('getHome teardown race', () => {
             name: 'broken-probe',
             currentVersion: 1,
             schema: {},
+            synchronous: 'NORMAL',
             migrations: [
                 {
                     version: 1,

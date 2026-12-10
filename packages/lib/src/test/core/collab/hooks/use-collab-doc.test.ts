@@ -48,6 +48,7 @@ class FakeProvider {
         public url: string,
         _room: string,
         public doc: Y.Doc,
+        public options: Record<string, unknown> = {},
     ) {
         this.bcChannel = url;
         FakeProvider.instances.push(this);
@@ -225,6 +226,13 @@ describe('useCollabDoc connection state', () => {
         act(() => h.provider.open());
         expect(h.state.offline).toBe(false);
         expect(h.state.synced).toBe(false);
+    });
+
+    // Each resync made the server walk the whole document, changed or not. A socket that falls behind is closed
+    // instead, and the reconnect's handshake heals it.
+    test('the provider asks for no periodic resync', () => {
+        active = mount(OPTIONS);
+        expect(active.provider.options['resyncInterval'] ?? -1).toBeLessThanOrEqual(0);
     });
 
     test('a socket that reconnects within the grace window never reports offline', () => {

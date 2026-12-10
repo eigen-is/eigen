@@ -99,6 +99,12 @@ export class LockManager {
         this.settle();
     }
 
+    // One pass for a request that reads the locks of many paths, such as a folder's listing.
+    public locksByPath(): ReadonlyMap<string, readonly Lock[]> {
+        this.gc();
+        return Map.groupBy(this.locks.values(), (lock) => lock.pathId);
+    }
+
     public listForPath(pathId: string): readonly Lock[] {
         this.gc();
         return [...this.locks.values()].filter((lock) => lock.pathId === pathId);

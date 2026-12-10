@@ -1,3 +1,7 @@
+// The schema of the server-wide waitlist.db, as versioned migrations: one row per address that asked for an invite,
+// with its invite and the account it became. The waitlist opens the file through the managed database at its first
+// use, which runs the migrations it lacks.
+
 import type { DatabaseConfig } from '../core/managed-database';
 import * as schema from './schema';
 
@@ -5,6 +9,8 @@ export const WAITLIST_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'waitlist',
     currentVersion: 1,
     schema,
+    // FULL: a sign-up lives only here, so an acknowledged one must survive a power loss.
+    synchronous: 'FULL',
     migrations: [
         {
             version: 1,

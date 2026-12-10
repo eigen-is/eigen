@@ -50,6 +50,7 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'sync-test-doc',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
     snapshot: { policy: DEFAULT_RETENTION, writesPerSnapshot: 1_000_000 }, // snapshot only when asked
 };
@@ -60,6 +61,7 @@ const docConfigNoSnap: DatabaseConfig<typeof docSchema> = {
     name: 'sync-test-doc-nosnap',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 

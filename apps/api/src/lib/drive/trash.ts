@@ -45,8 +45,8 @@ export async function restorePath(drive: Drive, mount: Mount, pathId: string, us
 
 // Returns false when the item is gone or no longer in trash by the time the delete holds its lock.
 export async function permanentlyDelete(drive: Drive, mount: Mount, item: DrivePath, user: User): Promise<boolean> {
-    // A folder's delete takes the items trashed on their own from inside it with it. Each of them gets
-    // the events and the notices of a delete of its own.
+    // A folder's delete takes the parts of a document trashed on their own from inside it. Each of them gets the
+    // events and the notices of a delete of its own.
     const roots = isContainerType(item.type) ? [item, ...(await mount.listTrashRootsInside(item.id))] : [item];
     const notices = await Promise.all(roots.map((root) => readDeleteNotice(mount, root, user)));
     // The delete takes the path that the members are read from. Everything here is in the trash, which only the
@@ -59,7 +59,7 @@ export async function permanentlyDelete(drive: Drive, mount: Mount, item: DriveP
     if (!(await mount.permanentlyDeleteFromTrash(item.id))) return false;
 
     for (const [index, root] of roots.entries()) {
-        // A restore can take the lock of an item trashed on its own first, and then the item stays.
+        // A restore of an item trashed on its own can land first, and then the item stays.
         if (root !== item && (await mount.getPath(root.id))) continue;
         drive.emit(
             isContainerType(root.type) ? SSEventType.DRIVE_FOLDER_DELETED : SSEventType.DRIVE_FILE_DELETED,
@@ -81,10 +81,8 @@ export async function permanentlyDelete(drive: Drive, mount: Mount, item: DriveP
     return true;
 }
 
-// A copy that failed part way is deleted for good. In the trash its bytes would still count against the
-// owner's space, and a writer from another drive can't empty that trash.
-// Someone can still have put their own path in the half-built folder, or shared a part of it. Then it
-// goes to the trash like any other path, so nothing of theirs is lost.
+// In the trash its bytes would count against an owner whose trash a writer from another drive can't empty. A
+// half-built folder someone put a path into, or shared, goes to the trash instead, so nothing of theirs is lost.
 export async function deleteFailedCopy(
     drive: Drive,
     mount: Mount,
@@ -120,17 +118,17 @@ async function holdsOnlyCopy(mount: Mount, item: DrivePath, createdIds: Readonly
 // Closes every collab document open at or below the path, then every database still open there, such as a
 // chat's data.db. The trash or the delete goes on either way, so a close that fails is only logged.
 async function closeOpenDocumentsUnder(drive: Drive, mount: Mount, pathId: string): Promise<void> {
-    const ids = [pathId, ...mount.collectDescendantIds(pathId)];
     const logFailure = (id: string) => (error: unknown) => console.error(`Failed to close ${id}:`, error);
-    for (const id of ids) {
+    for (const id of mount.idsAtOrUnder(pathId, drive.openCollabPathIds(mount.id))) {
         await drive.closeCollabDocument(mount.id, id, { skipFinalSnapshot: true }).catch(logFailure(id));
     }
-    for (const id of ids) await mount.closeDatabase(id, { skipFinalSnapshot: true }).catch(logFailure(id));
+    for (const id of mount.idsAtOrUnder(pathId, [...mount.documentDbs.keys()])) {
+        await mount.closeDatabase(id, { skipFinalSnapshot: true }).catch(logFailure(id));
+    }
 }
 
-// A deleted path gets no history row, because deleting the path deletes its rows too. The watchers only
-// get a notification. Who watches, and the folders it was trashed from, are read before the delete
-// removes them.
+// A deleted path's history rows go with it, so its watchers only get a notification, read before the delete removes
+// who watches and the folders the path was trashed from.
 async function readDeleteNotice(
     mount: Mount,
     item: DrivePath,
@@ -140,9 +138,8 @@ async function readDeleteNotice(
     const chain = [...(trashedFrom ? await mount.getBreadcrumb(trashedFrom) : []), item];
     return {
         watcherIds: mount.history.collectWatcherIds(trashedFrom ? [item.id, trashedFrom] : [item.id], user.id),
-        // The item joins the chain, so someone who watched a file shared with them directly still
-        // qualifies. The chain is checked as it was before the trash, because a path in the trash lets
-        // nobody but the owner in. The folder the item came from can be in the trash too.
+        // The item joins the chain for whoever it was shared with directly, and every link counts as live, as the trash
+        // lets only the owner in. The folder it came from can be in the trash too.
         verifyAncestors: chain.map((path) => ({ ...path, trashedAt: null })),
     };
 }

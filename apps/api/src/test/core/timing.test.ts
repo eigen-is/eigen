@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { time } from '../../utils/timing';
+import { time, timeSync } from '../../utils/timing';
 
 describe('time()', () => {
     let logs: string[];
@@ -58,5 +58,44 @@ describe('time()', () => {
     test('accepts a sync function that returns a promise', async () => {
         const result = await time('test.promise', () => Promise.resolve('ok'));
         expect(result).toBe('ok');
+    });
+});
+
+describe('timeSync()', () => {
+    let logs: string[];
+    let originalLog: typeof console.log;
+
+    beforeEach(() => {
+        logs = [];
+        originalLog = console.log;
+        console.log = (...args: unknown[]) => {
+            logs.push(args.map(String).join(' '));
+        };
+    });
+
+    afterEach(() => {
+        console.log = originalLog;
+    });
+
+    test('returns the value', () => {
+        expect(timeSync('test.syncValue', () => 7)).toBe(7);
+        expect(logs.filter((l) => l.startsWith('[timing] test.syncValue ')).length).toBe(0);
+    });
+
+    test('logs a [timing] line for a slow block', () => {
+        timeSync('test.syncSlow', () => Bun.sleepSync(120));
+        const own = logs.filter((l) => l.startsWith('[timing] test.syncSlow '));
+        expect(own.length).toBe(1);
+        expect(own[0]).toMatch(/^\[timing\] test\.syncSlow \d+\.\d+ms$/);
+    });
+
+    test('rethrows, and still logs a slow block', () => {
+        expect(() =>
+            timeSync('test.syncThrows', () => {
+                Bun.sleepSync(120);
+                throw new Error('boom');
+            }),
+        ).toThrow('boom');
+        expect(logs.filter((l) => l.startsWith('[timing] test.syncThrows ')).length).toBe(1);
     });
 });

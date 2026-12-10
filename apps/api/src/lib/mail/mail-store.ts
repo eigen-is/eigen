@@ -14,10 +14,14 @@ export type MailSearchOptions = {
 
 export type MailFlag = 'seen' | 'replied' | 'flagged' | 'draft' | 'trashed' | 'forwarded';
 
-// Each message as the list shows it after the change; a move also names the mailbox it left.
+// A message a move or a flag change renamed, as it is now, and the mailbox it was in.
+export type RenamedMessage = { email: EmailSummary; from: string };
+
+// A chunk of messages at a time, each as the list shows it after the change, so a sync of thousands asks once per
+// chunk what the change means, such as whether the inbox is read.
 export type MailStoreEvents = {
-    received: (email: EmailSummary, isNew: boolean) => void;
-    flagsChanged: (email: EmailSummary) => void;
-    moved: (email: EmailSummary, fromMailbox: string) => void;
-    deleted: (messageId: string, mailbox: string) => void;
+    received: (emails: readonly EmailSummary[], isNew: boolean) => void;
+    flagsChanged: (emails: readonly EmailSummary[]) => void;
+    moved: (moved: readonly RenamedMessage[]) => void;
+    deleted: (messages: readonly Pick<EmailSummary, 'id' | 'mailbox'>[]) => void;
 };

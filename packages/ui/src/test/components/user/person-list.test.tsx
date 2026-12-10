@@ -250,3 +250,102 @@ test('a search while scrolled down shows its results from the top', async () => 
     await act(async () => search('Person 1'));
     expect(list.scrollTop).toBe(0);
 });
+
+test('names sort letter by letter, ignoring case and accents, with the rest under # first', async () => {
+    const names = ['bob', 'Ωmega', 'Émile', 'alice', 'Zoë', 'ada', 'Bea', '42 Club'];
+    const { container } = await renderInDocument(
+        createElement(PersonList<Person>, {
+            items: names.map((name) => ({ id: name, name })),
+            searchQuery: '',
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        }),
+    );
+    const drawn = [...container.querySelectorAll('.eigen-list-item')].map((row) => row.textContent);
+    expect(drawn).toEqual(['42 Club', 'Ωmega', 'ada', 'alice', 'Bea', 'bob', 'Émile', 'Zoë']);
+});
+
+test('the numbers in names sort by value', async () => {
+    const { container } = await renderInDocument(
+        createElement(PersonList<Person>, {
+            items: ['Desk 10', 'Desk 2', 'Desk 1'].map((name) => ({ id: name, name })),
+            searchQuery: '',
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        }),
+    );
+    const drawn = [...container.querySelectorAll('.eigen-list-item')].map((row) => row.textContent);
+    expect(drawn).toEqual(['Desk 1', 'Desk 2', 'Desk 10']);
+});
+
+test('a search ignores accents on either side', async () => {
+    let search = (_query: string) => {};
+    function SearchedList() {
+        const [query, setQuery] = useState('');
+        search = setQuery;
+        return createElement(PersonList<Person>, {
+            items: ['Émile', 'Zoë', 'Ada'].map((name) => ({ id: name, name })),
+            searchQuery: query,
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        });
+    }
+    const { container } = await renderInDocument(createElement(SearchedList));
+    const drawn = () => [...container.querySelectorAll('.eigen-list-item')].map((row) => row.textContent);
+    await act(async () => search('emile'));
+    expect(drawn()).toEqual(['Émile']);
+    await act(async () => search('ZOË'));
+    expect(drawn()).toEqual(['Zoë']);
+    await act(async () => search('ádá'));
+    expect(drawn()).toEqual(['Ada']);
+});
+
+test('a search filters the sorted list without sorting it again', async () => {
+    let nameReads = 0;
+    const nameOf = (person: Person) => {
+        nameReads++;
+        return person.name;
+    };
+    const people = ['Grace', 'ada', 'Émile', 'Alan', 'bob'].map((name) => ({ id: name, name }));
+    let search = (_query: string) => {};
+    function SearchedList() {
+        const [query, setQuery] = useState('');
+        search = setQuery;
+        return createElement(PersonList<Person>, {
+            items: people,
+            searchQuery: query,
+            getId: (person) => person.id,
+            getName: nameOf,
+            getSearchFields: (person) => [person.name],
+            onRowClick: () => {},
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+        });
+    }
+    const { container } = await renderInDocument(createElement(SearchedList));
+    const readsAfterSort = nameReads;
+    await act(async () => search('a'));
+    await act(async () => search('al'));
+    expect(nameReads).toBe(readsAfterSort);
+    expect([...container.querySelectorAll('.eigen-list-item')].map((row) => row.textContent)).toEqual(['Alan']);
+    await act(async () => search(''));
+    expect([...container.querySelectorAll('.eigen-list-item')].map((row) => row.textContent)).toEqual([
+        'ada',
+        'Alan',
+        'bob',
+        'Émile',
+        'Grace',
+    ]);
+});

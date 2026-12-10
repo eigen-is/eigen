@@ -10,13 +10,15 @@ import { NO_ACCOUNTS } from '../user/update-accounts';
 import * as schema from './schema';
 
 // The schema every mount's metadata.db is migrated to.
-const CURRENT_VERSION = 13;
+const CURRENT_VERSION = 14;
 
 export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof schema> {
     return {
         name: 'mount-metadata',
         currentVersion: CURRENT_VERSION,
         schema,
+        // FULL: the Drive tree itself. A sync client that got a 201 and then finds the row gone deletes its local file.
+        synchronous: 'FULL',
         migrations: [
             {
                 version: 1,
@@ -334,9 +336,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 },
             },
             {
-                // Until 0.5.0 a history row named its actor twice, by account id and by address, and the people in its
-                // details by address. Each becomes one reference, and a row whose actor names no one goes. The table
-                // is built again, so the two columns go.
+                // Until 0.5.0 a history row named its actor by account id and by address, and its details' people by
+                // address. Each becomes one reference, a row whose actor names no one goes, and the two columns go.
                 version: 12,
                 up: (db) => {
                     db.exec(`
@@ -415,6 +416,26 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                     CREATE INDEX idx_paths_content_dirty ON paths(contentIndexedAt)
                         WHERE contentDirty = 1 AND trashedAt IS NULL;
                     UPDATE paths SET size = NULL WHERE type != 'file';
+                `),
+            },
+            {
+                // Few rows are shared, so the acl index answers which are; each row keeps whether a document holds it.
+                version: 14,
+                up: (db) =>
+                    db.exec(`
+                    CREATE INDEX IF NOT EXISTS idx_paths_acl ON paths(id) WHERE acl IS NOT NULL;
+                    ALTER TABLE paths ADD COLUMN inDocument INTEGER NOT NULL DEFAULT 0;
+                    WITH RECURSIVE parts(id) AS (
+                        SELECT part.id FROM paths part JOIN paths doc ON doc.id IN (part.parentId, part.trashedFrom)
+                        WHERE doc.type IN ('doc', 'stickies', 'slides', 'sheets', 'chat', 'vector')
+                        UNION
+                        SELECT part.id FROM paths part JOIN parts ON part.parentId = parts.id
+                        UNION
+                        SELECT part.id FROM paths part JOIN parts ON part.trashedFrom = parts.id
+                    )
+                    UPDATE paths SET inDocument = 1 WHERE id IN (SELECT id FROM parts);
+                    -- The lists of one type compare bytes.
+                    UPDATE paths SET mimeType = lower(mimeType) WHERE mimeType != lower(mimeType);
                 `),
             },
         ],

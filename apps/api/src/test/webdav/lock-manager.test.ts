@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { LOCK_DEFAULT_TTL_MS, LockManager, parseIfHeaderTokens } from '../../lib/drive/lock-manager';
 
 const exclusive = (overrides: Partial<Parameters<LockManager['acquire']>[0]> = {}) => ({
@@ -86,6 +86,27 @@ describe('LockManager', () => {
         m.acquire(exclusive({ ttlMs: 1 }));
         await new Promise((r) => setTimeout(r, 5));
         expect(m.listForPath('p1')).toHaveLength(0);
+    });
+
+    test('locksByPath groups the live locks by their path and leaves out the expired', () => {
+        const m = new LockManager(noHold);
+        const first = m.acquire(exclusive({ scope: 'shared' }));
+        const second = m.acquire(exclusive({ scope: 'shared', userId: 'u2' }));
+        const other = m.acquire(exclusive({ pathId: 'p2', ttlMs: 1_000 }));
+        expect(m.locksByPath()).toEqual(
+            new Map([
+                ['p1', [first, second]],
+                ['p2', [other]],
+            ]),
+        );
+
+        const later = spyOn(Date, 'now').mockReturnValue(other.expiresAt + 1);
+        try {
+            expect([...m.locksByPath().keys()]).toEqual(['p1']);
+            expect(m.listForPath('p2')).toHaveLength(0);
+        } finally {
+            later.mockRestore();
+        }
     });
 
     test('isWriteAllowed: no locks → true', () => {

@@ -19,6 +19,7 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'size-test-doc',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 
@@ -37,8 +38,7 @@ afterEach(async () => {
 afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 // Grow the file with rows, then delete them: the live db keeps the freed pages while a
-// VACUUM INTO copy drops them, so the two sizes must differ. One transaction: under Linux's
-// synchronous=FULL each of 2 000 commits fsyncs, which took this to 4 s of its 5 s on CI.
+// VACUUM INTO copy drops them, so the two sizes must differ. One transaction, so the 2 000 inserts are one commit.
 function bloatThenEmpty(db: BunSQLiteDatabase<typeof docSchema>): void {
     const padding = 'x'.repeat(400);
     db.transaction((tx) => {

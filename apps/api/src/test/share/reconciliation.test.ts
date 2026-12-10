@@ -315,12 +315,12 @@ describe('share reconciliation', () => {
         const { folder } = await aliceFolderAndRoot();
         const file = await aliceShares(folder.id, user.email);
         await addRegistryEntry(ctx.alice.user.id, testRef(user.email));
-        const openHome = getHomeModule.getHome;
+        const getHomeInTurn = getHomeModule.getHomeInTurn;
         const gate = Promise.withResolvers<void>();
         spies.push(
-            spyOn(getHomeModule, 'getHome').mockImplementation(async (ownerId) => {
+            spyOn(getHomeModule, 'getHomeInTurn').mockImplementation(async (ownerId) => {
                 if (ownerId === slow.user.id) await gate.promise;
-                return openHome(ownerId);
+                return getHomeInTurn(ownerId);
             }),
         );
 

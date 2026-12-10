@@ -5,6 +5,7 @@
 import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import { DRIVE_TYPE_FOLDER } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import { readerRefs } from '@workspace/lib/types/drive-access';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference } from '@workspace/lib/types/owner';
@@ -24,8 +25,7 @@ export async function ensureChatsFolder(drive: Drive, mountId: string, user: Use
     const existing = await drive.getChildByName(mountId, root.id, CHATS_FOLDER_NAME);
     if (existing) return existing.type === DRIVE_TYPE_FOLDER ? existing.id : root.id;
 
-    // Drive.createFolder tells other tabs about the new folder. Two first chats at once both try to
-    // create it, and the one that loses the race uses the folder of the winner.
+    // Two first chats at once both try to create it, and the one that loses the race uses the winner's folder.
     try {
         return (await drive.createFolder(mountId, root.id, CHATS_FOLDER_NAME, user)).id;
     } catch (err) {
@@ -71,7 +71,7 @@ export async function assignComment(
     if (value === stored) assignee = stored;
     else if (value !== null) {
         members = await drive.getEffectiveMembers(mountId, pathId);
-        const readers = members.filter((member) => member.read).map((member) => member.ref);
+        const readers = readerRefs(members);
         // Only a reader is matched, by reference or by the address a member holds today, so a refusal says nothing
         // of who has an account.
         const typed = emailReference(value);

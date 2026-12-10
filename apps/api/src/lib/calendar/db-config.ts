@@ -7,9 +7,9 @@ import * as schema from './schema';
 
 export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'calendar',
-    currentVersion: 3,
+    currentVersion: 4,
     schema,
-    // A calendar's bytes live here, so an acknowledged PUT must survive a power loss.
+    // FULL: a calendar's bytes live here, so an acknowledged PUT must survive a power loss.
     synchronous: 'FULL',
     migrations: [
         {
@@ -163,6 +163,15 @@ export const CALENDAR_DB_CONFIG: DatabaseConfig<typeof schema> = {
                 DELETE FROM resource_tombstones;
                 DELETE FROM shared_calendars;
                 UPDATE calendars SET shares = NULL, ctag = ctag + 1, syncGen = MAX(syncGen + 1, unixepoch());
+            `),
+        },
+        {
+            // A range read asks for a calendar's series, which sit among all its events, so these get their own index.
+            version: 4,
+            up: (db) =>
+                db.exec(`
+                CREATE INDEX IF NOT EXISTS idx_events_calendar_series ON events(calendarId, startTime)
+                    WHERE rrule IS NOT NULL AND parentEventId IS NULL;
             `),
         },
     ],

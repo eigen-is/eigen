@@ -2271,6 +2271,17 @@ describe('Drive', () => {
             expect(Array.isArray(data)).toBe(true);
         });
 
+        test('MIME filter reads its slug in any case', async () => {
+            for (const slug of ['Text', 'TEXT-Plain']) {
+                const res = await authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/mime/${slug}`,
+                );
+                const names = (await assertJson<DrivePath[]>(res)).map((path) => path.name);
+                expect(names).toContain('mime-test.txt');
+            }
+        });
+
         test('MIME filter handles empty results', async () => {
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,

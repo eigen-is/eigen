@@ -5,15 +5,16 @@
 
 import type { Reference } from '@workspace/lib/types/owner';
 import { CONTROL_CHARS } from '@workspace/lib/validation';
-import { and, eq, gt, inArray, or } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-orm';
 import type ICAL from 'ical.js';
-import type { DeleteResourceResult, PutResourceResult, ResourcePreconditions } from '../core';
+import type { DeleteResourceResult, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
 import { adoptAlarms, parseResource, restampResource, userStampsOf } from '../ical';
 import type { StoredOrganizer } from '../ical/ical-component';
 import { EIGEN, readStamp, uidOf } from '../ical/ical-parse';
 import { acceptStamp, stampForAddress } from '../user/references';
 import type { Calendar } from './calendar';
+import { seriesInWindow } from './occurrences';
 import {
     EVENT_MAX_BYTES,
     PURGED_RESOURCE,
@@ -80,23 +81,35 @@ export async function getResourcesByUris(
         .all();
 }
 
-// A resource the index cannot expand (stripped rule, RDATE) may still have occurrences in range, so it joins every
-// match.
+// One statement, without expanding a rule; a resource whose recurrence the index can't expand matches every window.
+// Each branch names the calendar, so SQLite reads each through its own index.
 export async function getResourcesInRange(
     calendar: Calendar,
     calendarId: string,
-    matched: string[],
+    from: Date,
+    to: Date,
 ): Promise<ResourceRow[]> {
-    const unindexed = eq(schema.resources.hasUnindexedRecurrence, true);
+    const reaching = calendar.db
+        .select({ id: schema.events.resourceId })
+        .from(schema.events)
+        .where(
+            or(
+                and(
+                    eq(schema.events.calendarId, calendarId),
+                    isNull(schema.events.rrule),
+                    lte(schema.events.startTime, to),
+                    gte(schema.events.endTime, from),
+                ),
+                seriesInWindow(calendarId, to),
+            ),
+        );
     return calendar.db
         .select(RESOURCE_ROW)
         .from(schema.resources)
         .where(
             and(
                 eq(schema.resources.calendarId, calendarId),
-                matched.length
-                    ? or(inArray(schema.resources.uri, matched.map(normalizeResourceUri)), unindexed)
-                    : unindexed,
+                or(eq(schema.resources.hasUnindexedRecurrence, true), inArray(schema.resources.id, reaching)),
             ),
         )
         .all();
@@ -135,11 +148,7 @@ export async function getDeletedResourcesSince(
 // --- Bytes ---
 
 // Body and validator are one row by construction: the etag was hashed from these very bytes at the write.
-export async function getResource(
-    calendar: Calendar,
-    calendarId: string,
-    uri: string,
-): Promise<{ bytes: Uint8Array; etag: string } | null> {
+export async function getResource(calendar: Calendar, calendarId: string, uri: string): Promise<ResourceBody | null> {
     const row = calendar.db
         .select({ ics: schema.resources.ics, etag: schema.resources.etag })
         .from(schema.resources)
