@@ -36,7 +36,7 @@ export function parseEmlBytes(messageId: string, mailbox: string, bytes: Buffer)
     return indexedEmailOf(messageId, mailbox, parseMail(bytes), bytes.length);
 }
 
-// For a caller that parsed the bytes already, such as a delivery that read its spam verdict first.
+// From bytes parsed already, so a parse is not run twice.
 export function indexedEmailOf(messageId: string, mailbox: string, parsedMail: ParsedMail, size: number): IndexedEmail {
     return { ...toEmail(messageId, mailbox, parsedMail, size), html: null };
 }

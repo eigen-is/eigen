@@ -63,21 +63,21 @@ export function tuneConnection(db: Database, synchronous: DatabaseConfig<SchemaT
 }
 
 export class ManagedDatabase<S extends SchemaType> {
-    private config: DatabaseConfig<S>;
-    private localPath: string;
-    private callbacks: SyncCallbacks;
+    private readonly config: DatabaseConfig<S>;
+    private readonly localPath: string;
+    private readonly callbacks: SyncCallbacks;
     private rawDb: Database | null = null;
     private drizzleDb: BunSQLiteDatabase<S> | null = null;
     // The connection's prepared statements by their SQL, least recently used first.
-    private statements = new Map<string, Statement>();
+    private readonly statements = new Map<string, Statement>();
     private syncTimer: Timer | null = null;
     private lastSyncedChanges = 0;
     private lastSnapshotChanges = 0;
     // A tick, a flush and a close run one at a time: two syncs would stage the same bytes and race their watermark,
     // and a close would tear the database down under the other. A callback runs under it, so it must not flush.
-    private lifecycleLock = new Semaphore(1);
+    private readonly lifecycleLock = new Semaphore(1);
     // An open of a file metadata.db has a row for, so a missing or empty one means lost data, not a new database.
-    private mustExist: boolean;
+    private readonly mustExist: boolean;
 
     public constructor(config: DatabaseConfig<S>, localPath: string, callbacks: SyncCallbacks = {}, mustExist = false) {
         this.config = config;

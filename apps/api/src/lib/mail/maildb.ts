@@ -66,13 +66,16 @@ const FILE_ROW = { ...SUMMARY, filename: schema.emails.filename };
 export class MailDB {
     // Unset until init, which a home that fails to open never finishes.
     private managedDb?: ManagedDatabase<typeof schema>;
-    private db!: BunSQLiteDatabase<typeof schema>;
 
     public constructor(private readonly home: Home) {}
 
+    private get db(): BunSQLiteDatabase<typeof schema> {
+        if (!this.managedDb) throw new Error('mail.db is not open');
+        return this.managedDb.db;
+    }
+
     public async init(): Promise<void> {
         this.managedDb = await this.home.getLocalDatabase(MAIL_DB_CONFIG, PATHS.MAIL.DB);
-        this.db = this.managedDb.db;
     }
 
     public async destruct(): Promise<void> {
@@ -107,7 +110,8 @@ export class MailDB {
     }
 
     // Upsert on the id, not a plain insert: a file whose id already has a row, such as a re-saved draft or one a crash
-    // left in two mailboxes, would otherwise roll the whole chunk back on every sync. The caller credits what it replaces.
+    // left in two mailboxes, would otherwise roll the whole chunk back on every sync. The caller credits what it
+    // replaces.
     public insertEmails(emails: readonly EmailFileRow[]): void {
         if (emails.length === 0) return;
         this.db.transaction((tx) => {
@@ -258,7 +262,8 @@ export class MailDB {
     public searchMail(opts: MailSearchOptions): EmailSummary[] {
         const match = sanitizeFtsQuery(opts.q);
 
-        // A structured filter narrows to candidate ids first and FTS ranks within them, for exact recall at any selectivity.
+        // A structured filter narrows to candidate ids first and FTS ranks within them, for exact recall at any
+        // selectivity.
         let candidateIds: string[] | undefined;
         if (opts.from || opts.to) {
             const conditions = [];
