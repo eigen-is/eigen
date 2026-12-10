@@ -7,9 +7,10 @@
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
-# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
-# reset cuts off that person's open IMAP session and nobody else's. After that, the addresses the API answers Postfix
-# for: a name nobody holds is refused at RCPT, and a team's address reaches each member once.
+# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a
+# password reset cuts off that person's open IMAP session and nobody else's. After that, the addresses the API answers
+# Postfix for: a name nobody holds is refused at RCPT, a team's address reaches each member once, and an internal-only
+# one refuses outside mail.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -242,7 +243,7 @@ fi
 
 # Login probes. Probe 1 is what proves the credentials and sets HAVE_LOGIN, so it is not optional
 # when one of these is selected: excluding it would skip every login probe and still print green.
-LOGIN_PROBES="2 3 4 5 6 10 11 15 18"
+LOGIN_PROBES="2 3 4 5 6 10 11 15 18 31"
 NEEDS_LOGIN=0
 for p in $LOGIN_PROBES; do
     if should_run "$p"; then NEEDS_LOGIN=1; fi
@@ -1514,16 +1515,18 @@ addressed_team() {
 }
 
 # The people and teams the team address probes share, made once a run, so any PROBES subset has them: Sales (Bob and
-# Carol) and Support (Bob) are open; Alice was in Sales and left. TEAMS is ready once all of it took.
+# Carol) and Support (Bob) are open, Billing (Carol) is internal only; Alice was in Sales and left. TEAMS is ready once
+# all of it took.
 BOB_EMAIL="bob@$MAIL_DOMAIN"
 CAROL_EMAIL="carol@$MAIL_DOMAIN"
 BOB_JAR="$SCRATCH/session-bob"
 CAROL_JAR="$SCRATCH/session-carol"
 SALES="sales-$RUN@$MAIL_DOMAIN"
 SUPPORT="support-$RUN@$MAIL_DOMAIN"
+BILLING="billing-$RUN@$MAIL_DOMAIN"
 TEAMS=''
 team_people() {
-    local sales support
+    local sales support billing
     if [ -n "$TEAMS" ]; then return 0; fi
     ORG_ID=$(curl -sk "$BASE/p/config" | grep -o '"orgId":"[^"]*"' | cut -d'"' -f4 || true)
     BOB_ID=$(person Bob "$BOB_EMAIL" "$BOB_JAR")
@@ -1532,8 +1535,11 @@ team_people() {
     api POST /auth/organization/remove-team-member \
         "{\"teamId\":\"$sales\",\"userId\":\"$ADMIN_ID\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
     support=$(addressed_team Support "$SUPPORT" false "$BOB_ID")
+    billing=$(addressed_team Billing "$BILLING" true "$CAROL_ID")
     TEAMS=failed
-    if [ -n "$BOB_ID" ] && [ -n "$CAROL_ID" ] && [ -n "$sales" ] && [ -n "$support" ]; then TEAMS=ready; fi
+    if [ -n "$BOB_ID" ] && [ -n "$CAROL_ID" ] && [ -n "$sales" ] && [ -n "$support" ] && [ -n "$billing" ]; then
+        TEAMS=ready
+    fi
 }
 
 ##############################################################################
@@ -1593,6 +1599,45 @@ if should_run 30; then
     fi
 else
     skip "probe 30 not selected"
+fi
+
+##############################################################################
+header "Probe 31 — an internal-only address refuses outside mail with 5.7.1, and a colleague outside the team reaches it"
+##############################################################################
+# Billing is internal only, with Carol alone. Another server gets 550 5.7.1 and the plain sentence for it, in a session
+# that still takes Alice. Alice, who is not in Billing, writes to it through the web app, whose mail comes from the
+# API's trusted network, and on 465 with her login; Carol gets both.
+if should_run 31 && [ "$HAVE_LOGIN" = 1 ]; then
+    deliver_mail
+    team_people
+    app_subject="team-internal-app-probe-$RUN"
+    smtp_subject="team-internal-smtp-probe-$RUN"
+    outside=$(outside_dialog '' "$BILLING" "$ALICE_EMAIL")
+    app_sent=$(api POST "/mail/$ADMIN_ID/message/send" "{\"mail\":{\"subject\":\"$app_subject\",\"text\":\"probe\",\"to\":{\"value\":[{\"address\":\"$BILLING\",\"name\":\"Billing\"}],\"text\":\"$BILLING\"}}}")
+    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
+    anvil_reserve 1
+    smtp_sent=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $auth\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$BILLING>\nDATA\nFrom: $ALICE_EMAIL\nTo: $BILLING\nSubject: $smtp_subject\n\nprobe\n.\nQUIT\n") || true
+    left_queue "$app_subject" || true
+    left_queue "$smtp_subject" || true
+    carol_app=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$app_subject")
+    carol_smtp=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$smtp_subject")
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$BILLING>: .*This address only takes mail from inside the organization"; then
+        fail "another server's RCPT TO:<$BILLING> was not refused with 550 5.7.1 and the sentence: $(oneline "$outside")"
+    elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 1 ]; then
+        fail "the same session did not take <$ALICE_EMAIL>: $(oneline "$outside")"
+    elif ! printf '%s' "$app_sent" | grep -qF "\"subject\":\"$app_subject\"" || printf '%s' "$app_sent" | grep -qF '"failedRecipients":["'; then
+        fail "the web app did not send Alice's mail to <$BILLING>: $(oneline "$app_sent" | cut -c1-300)"
+    elif ! printf '%s\n' "$smtp_sent" | grep -q '^250 2\.0\.0'; then
+        fail "Alice's mail to <$BILLING> on 465 was not queued: $(oneline "$smtp_sent")"
+    elif [ "$carol_app" != 1 ] || [ "$carol_smtp" != 1 ]; then
+        fail "Carol has $carol_app copies of the web app's mail and $carol_smtp of the one on 465, expected one each"
+    else
+        ok "another server gets 550 5.7.1 for <$BILLING>, and Alice, outside the team, reaches Carol there through the web app and on 465"
+    fi
+else
+    skip_login_probe 31
 fi
 
 ##############################################################################
