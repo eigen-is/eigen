@@ -640,7 +640,28 @@ describe('File events: collab edits, client posts, comments', () => {
     // A socket the document can send to and close. Without close(), the teardown's destruct throws before it lets go
     // of data.db, and the Home's close then waits out the holder deadline.
     function socket(): Parameters<CollabDocument['handleMessage']>[0] {
-        return { send() {}, close() {}, readyState: 1 } as unknown as Parameters<CollabDocument['handleMessage']>[0];
+        return {
+            data: undefined,
+            readyState: 1,
+            remoteAddress: '127.0.0.1',
+            subscriptions: [],
+            send: () => 0,
+            sendText: () => 0,
+            sendBinary: () => 0,
+            ping: () => 0,
+            pong: () => 0,
+            publish: () => 0,
+            publishText: () => 0,
+            publishBinary: () => 0,
+            close() {},
+            terminate() {},
+            subscribe() {},
+            unsubscribe() {},
+            isSubscribed: () => false,
+            cork() {
+                throw new Error('The document never corks a socket');
+            },
+        };
     }
 
     function syncUpdateMessage(doc: Y.Doc): Uint8Array {
