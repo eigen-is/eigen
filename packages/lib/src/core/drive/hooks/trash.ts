@@ -94,14 +94,20 @@ export function usePermanentlyDelete(): UseMutationResult<DrivePath[], unknown, 
     return useMutation({
         mutationKey: driveKeys.owner(viewerId),
         mutationFn: (paths) =>
-            sendByDrive('permanently deleted', paths, async (ids, { ownerId, mountId }) => {
-                const response = await driveApi({ ownerId })({ mountId }).trash.delete.post({ ids });
-                if (response.error) throw new AppError(response);
-                return response.data;
-            }),
+            sendByDrive(
+                'permanently deleted',
+                paths,
+                async (ids, { ownerId, mountId }) => {
+                    const response = await driveApi({ ownerId })({ mountId }).trash.delete.post({ ids });
+                    if (response.error) throw new AppError(response);
+                    return response.data;
+                },
+                (deleted) => {
+                    for (const path of deleted) forgetPath(queryClient, path.ownerId, path.mountId, path.id);
+                },
+            ),
         onMutate: (paths) => patchDrivePaths(queryClient, ownerKeys(paths, driveKeys.trash), paths, 'remove'),
-        onSettled: (_data, _error, paths) => {
-            for (const path of paths) forgetPath(queryClient, path.ownerId, path.mountId, path.id);
+        onSettled: (_data, _error, paths) =>
             invalidateDriveChanged(
                 queryClient,
                 viewerId,
@@ -112,8 +118,7 @@ export function usePermanentlyDelete(): UseMutationResult<DrivePath[], unknown, 
                             : SSEventType.DRIVE_FILE_DELETED,
                     path,
                 })),
-            );
-        },
+            ),
         onError: onMutationError,
     });
 }

@@ -176,20 +176,25 @@ export function useDeletePaths(): UseMutationResult<DrivePath[], unknown, readon
     return useMutation({
         mutationKey: driveKeys.owner(viewerId),
         mutationFn: (paths) =>
-            sendByDrive('deleted', paths, async (ids, { ownerId, mountId }) => {
-                const response = await driveApi({ ownerId })({ mountId }).path.delete.post({ ids });
-                if (response.error) throw new AppError(response);
-                return response.data;
-            }),
+            sendByDrive(
+                'deleted',
+                paths,
+                async (ids, { ownerId, mountId }) => {
+                    const response = await driveApi({ ownerId })({ mountId }).path.delete.post({ ids });
+                    if (response.error) throw new AppError(response);
+                    return response.data;
+                },
+                (deleted) => {
+                    for (const path of deleted) forgetPath(queryClient, path.ownerId, path.mountId, path.id);
+                },
+            ),
         onMutate: (paths) => patchDrivePaths(queryClient, listsShowing(viewerId, paths), paths, 'remove'),
-        onSettled: (_data, _error, paths) => {
-            for (const path of paths) forgetPath(queryClient, path.ownerId, path.mountId, path.id);
+        onSettled: (_data, _error, paths) =>
             invalidateDriveChanged(
                 queryClient,
                 viewerId,
                 paths.map((path) => ({ type: SSEventType.DRIVE_PATH_TRASHED, path })),
-            );
-        },
+            ),
         onError: onMutationError,
     });
 }
@@ -212,10 +217,10 @@ export function useMovePaths(): UseMutationResult<
                 if (response.error) throw new AppError(response);
                 return response.data;
             }),
-        onMutate: async ({ paths, targetParentId }) => {
-            await patchDrivePaths(queryClient, ownerKeys(paths, driveKeys.folders), paths, 'remove');
-            await patchDrivePaths(queryClient, [], paths, { parentId: targetParentId });
-        },
+        onMutate: ({ paths, targetParentId }) =>
+            patchDrivePaths(queryClient, ownerKeys(paths, driveKeys.folders), paths, 'remove', {
+                parentId: targetParentId,
+            }),
         onSettled: (_data, _error, { paths, targetParentId }) =>
             invalidateDriveChanged(
                 queryClient,

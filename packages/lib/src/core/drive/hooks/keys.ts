@@ -126,15 +126,17 @@ export function ownerKeys(paths: readonly DrivePath[], key: (ownerId: string) =>
     return [...new Set(paths.map((path) => path.ownerId))].map((ownerId) => key(ownerId));
 }
 
-// 'remove' takes the paths out of the lists, and fields set them on each row and on the paths' own detail. A fetch on
-// its way would undo the patch, so it is cancelled first.
+// 'remove' takes the paths out of the lists, and fields set them on each row. The paths' own detail gets the fields
+// too, or for a remove those of `detail`, such as a move's new parent. A fetch on its way would undo the patch, so it
+// is cancelled first.
 export async function patchDrivePaths(
     queryClient: QueryClient,
     lists: readonly QueryKey[],
     paths: readonly DrivePath[],
     patch: 'remove' | Partial<DrivePath>,
+    detail: Partial<DrivePath> | undefined = patch === 'remove' ? undefined : patch,
 ): Promise<void> {
-    const details = patch === 'remove' ? [] : paths.map((path) => driveKeys.path(path.ownerId, path.mountId, path.id));
+    const details = detail ? paths.map((path) => driveKeys.path(path.ownerId, path.mountId, path.id)) : [];
     await cancelLoaded(queryClient, [...lists, ...details]);
     const named = new Set(paths.map((path) => path.id));
     for (const queryKey of lists) {
@@ -144,10 +146,9 @@ export async function patchDrivePaths(
             return rows.map((row) => (named.has(row.id) ? { ...row, ...patch } : row));
         });
     }
-    if (patch === 'remove') return;
     for (const queryKey of details) {
         patchCached<DrivePath | null>(queryClient, { queryKey, exact: true }, (path) =>
-            path ? { ...path, ...patch } : undefined,
+            path ? { ...path, ...detail } : undefined,
         );
     }
 }

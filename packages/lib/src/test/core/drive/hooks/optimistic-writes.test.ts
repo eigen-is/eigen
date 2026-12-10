@@ -268,6 +268,58 @@ test('a trash where one item is refused brings that one back with one refetch', 
     await view.close();
 });
 
+// An open preview of a file the server kept must still show it.
+test.each([
+    ['trash', (writes: Writes) => writes.trash([A, B])],
+    ['permanent delete', (writes: Writes) => writes.destroy([A, B])],
+] as const)('a %s the server refuses for one item keeps that item’s detail', async (_, run) => {
+    const view = await open();
+    server.refused.add('a');
+    const { written } = await view.start(run);
+    await view.settle(written);
+    expect(view.detailName()).toBe('a.txt');
+    await view.close();
+});
+
+test('a moved row shows in its open destination folder after the burst', async () => {
+    const view = await open();
+    const archiveKey = driveKeys.folder(OWNER, MOUNT, 'archive');
+    let archive: DrivePath[] = [];
+    const unsubscribe = new QueryObserver(view.queryClient, {
+        queryKey: archiveKey,
+        queryFn: async () => archive,
+        staleTime: 60_000,
+    }).subscribe(() => {});
+    await view.act(() => Bun.sleep(10));
+    const { written } = await view.start((writes) => writes.move([A], 'archive'));
+    server.folder = [B, C];
+    archive = [{ ...A, parentId: 'archive' }];
+    await view.settle(written);
+    const shown = view.queryClient.getQueryData<DrivePath[]>(archiveKey) ?? [];
+    expect([view.folder(), shown.map((item) => item.name)]).toEqual([['b.txt', 'c.txt'], ['a.txt']]);
+    unsubscribe();
+    await view.close();
+});
+
+test('a renamed folder shows its new name in the breadcrumb below it after the burst', async () => {
+    const view = await open();
+    const folder = path('reports', { name: 'Reports', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
+    const crumbKey = driveKeys.breadcrumb(OWNER, MOUNT, 'a');
+    let crumbs = ['Reports', 'a.txt'];
+    const unsubscribe = new QueryObserver(view.queryClient, {
+        queryKey: crumbKey,
+        queryFn: async () => crumbs,
+        staleTime: 60_000,
+    }).subscribe(() => {});
+    await view.act(() => Bun.sleep(10));
+    const { written } = await view.start((writes) => writes.rename(folder, 'Minutes'));
+    crumbs = ['Minutes', 'a.txt'];
+    await view.settle(written);
+    expect(view.queryClient.getQueryData(crumbKey)).toEqual(['Minutes', 'a.txt']);
+    unsubscribe();
+    await view.close();
+});
+
 // The server's event about the write reaches the tab that made it too.
 test.each([
     ['before', true],
