@@ -82,9 +82,9 @@ describe('useUpdateACL', () => {
         ]);
     });
 
-    test("refreshes the path's permissions, and the sharer's own lists when the path is someone else's", async () => {
+    test("refreshes the owner's permissions, and the sharer's own lists when the path is someone else's", async () => {
         const invalidated = await updateACL(path(TEAM));
-        expect(hasKey(invalidated, driveKeys.permissions(TEAM, 'm2', 'doc'))).toBe(true);
+        expect(hasKey(invalidated, driveKeys.permissionsForOwner(TEAM))).toBe(true);
         expect(hasKey(invalidated, driveKeys.recent(VIEWER))).toBe(true);
     });
 

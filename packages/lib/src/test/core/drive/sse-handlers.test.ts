@@ -149,6 +149,21 @@ test('every ACL event refreshes the access of the open documents at and below th
     }
 });
 
+// A role change on a shared folder changes what a person may do with every file and chat below it.
+test.each([SSEventType.DRIVE_ACL_UPDATED, SSEventType.DRIVE_ACL_SHARED, SSEventType.DRIVE_ACL_UNSHARED] as const)(
+    '%s refreshes the permissions of the paths at and below the path',
+    (type) => {
+        const queryClient = new QueryClient();
+        const own = driveKeys.permissions(OWNER, MOUNT, PATH);
+        const below = driveKeys.permissions(OWNER, MOUNT, 'chat-below');
+        const otherOwner = driveKeys.permissions('owner-2', MOUNT, 'chat-elsewhere');
+        for (const key of [own, below, otherOwner]) queryClient.setQueryData(key, { canRead: true, canWrite: true });
+        handleDriveSSEvent(driveEvent(type), queryClient, VIEWER);
+        const invalidated = (key: readonly unknown[]) => queryClient.getQueryState(key)?.isInvalidated;
+        expect([invalidated(own), invalidated(below), invalidated(otherOwner)]).toEqual([true, true, false]);
+    },
+);
+
 describe('handleDriveSSEvent — DRIVE_FILE_UPLOADED (overwrite)', () => {
     test("invalidates the uploaded file's own path detail, not just the parent folder", () => {
         const invalidated = invalidatedBy((queryClient) =>

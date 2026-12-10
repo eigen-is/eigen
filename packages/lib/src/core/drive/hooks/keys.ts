@@ -35,8 +35,9 @@ export const driveKeys = {
     breadcrumbs: (ownerId: string) => [...driveKeys.owner(ownerId), 'breadcrumb'] as const,
     breadcrumb: (ownerId: string, mountId: string, pathId: string) =>
         [...driveKeys.breadcrumbs(ownerId), mountId, pathId] as const,
+    permissionsForOwner: (ownerId: string) => [...driveKeys.owner(ownerId), 'permissions'] as const,
     permissions: (ownerId: string, mountId: string, pathId: string) =>
-        [...driveKeys.owner(ownerId), 'permissions', mountId, pathId] as const,
+        [...driveKeys.permissionsForOwner(ownerId), mountId, pathId] as const,
     shared: (ownerId: string, to: 'by-me' | 'with-me') => [...driveKeys.owner(ownerId), 'shared', to] as const,
     textPreview: (ownerId: string, mountId: string, pathId: string, updatedAt?: Date) =>
         [...driveKeys.owner(ownerId), 'text-preview', mountId, pathId, updatedAt?.getTime()] as const,
@@ -183,7 +184,8 @@ export function invalidateItemCreated(
 export function invalidateAclUpdated(queryClient: QueryClient, path: SSEventDrive['path']): void {
     queryClient.invalidateQueries({ queryKey: driveKeys.shared(path.ownerId, 'by-me') });
     queryClient.invalidateQueries({ queryKey: driveKeys.shared(path.ownerId, 'with-me') });
-    queryClient.invalidateQueries({ queryKey: driveKeys.permissions(path.ownerId, path.mountId, path.id) });
+    // A folder's ACL decides what may be done with everything below it.
+    queryClient.invalidateQueries({ queryKey: driveKeys.permissionsForOwner(path.ownerId) });
     invalidatePath(queryClient, path.ownerId, path.mountId, path.id);
     invalidateBreadcrumbs(queryClient, path.ownerId);
     invalidateCollabMount(queryClient, path.ownerId, path.mountId);
