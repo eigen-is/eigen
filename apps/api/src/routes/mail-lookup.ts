@@ -15,7 +15,8 @@ const MAX_REQUEST_BYTES = 10_100;
 const LENGTH_PREFIX = /^(\d{1,5}):/;
 const COMMA = 0x2c;
 
-// Postfix drops a connection after 5 idle seconds, so a peer silent this long is gone, such as one that crashed.
+// Postfix drops a connection after 5 idle seconds, so a peer silent this long is gone, such as one that crashed. Bun
+// counts the timeout from when it was set, not from the last read, so each read sets it again.
 const IDLE_TIMEOUT_SECONDS = 60;
 
 // What arrived and is not yet a whole request, the replies the socket has not taken yet, and the lookups in order.
@@ -35,6 +36,7 @@ export const mailLookupSocket: SocketHandler<Connection> = {
         socket.timeout(IDLE_TIMEOUT_SECONDS);
     },
     data(socket, bytes) {
+        socket.timeout(IDLE_TIMEOUT_SECONDS);
         const connection = socket.data;
         connection.received = Buffer.concat([connection.received, bytes]);
         for (let frame = readFrame(connection.received); frame !== 'partial'; frame = readFrame(connection.received)) {
@@ -68,14 +70,11 @@ export const mailLookupSocket: SocketHandler<Connection> = {
     },
 };
 
-// Exits when the port is taken, because a throw here would leave the API serving the web app while every mail that
-// arrives waits for an answer.
 export function startMailLookup(): TCPSocketListener<Connection> {
     try {
         return Bun.listen({ hostname: '0.0.0.0', port: MAIL_LOOKUP_PORT, socket: mailLookupSocket });
     } catch (error) {
-        console.error(`[mail-lookup] Eigen does not start, because port ${MAIL_LOOKUP_PORT} can't be opened:`, error);
-        process.exit(1);
+        throw new Error(`Could not open the mail lookup port ${MAIL_LOOKUP_PORT}.`, { cause: error });
     }
 }
 

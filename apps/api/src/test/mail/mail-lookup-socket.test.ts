@@ -26,6 +26,8 @@ describe('the mail lookup socket', () => {
     let ctx: TestContext;
     let server: TCPSocketListener<unknown>;
     let afterServerRead = () => {};
+    // How often each read set the socket's idle timeout.
+    let timeoutsPerRead: number[] = [];
 
     // Writes each part only once the server has read the one before, so each arrives as a read of its own, and reads
     // until `count` replies came or the server closed the connection.
@@ -66,7 +68,10 @@ describe('the mail lookup socket', () => {
             socket: {
                 ...mailLookupSocket,
                 data(socket, bytes) {
+                    const timeout = spyOn(socket, 'timeout');
                     mailLookupSocket.data?.(socket, bytes);
+                    timeoutsPerRead.push(timeout.mock.calls.length);
+                    timeout.mockRestore();
                     afterServerRead();
                 },
             },
@@ -89,6 +94,14 @@ describe('the mail lookup socket', () => {
         const request = netstring(`mailbox ${ctx.bob.user.email}`);
         const { replies } = await exchange([request.slice(0, 2), request.slice(2, 9), request.slice(9)], 1);
         expect(replies).toEqual(['OK yes']);
+    });
+
+    // Bun counts a socket's timeout from when it was set, not from its last read, so a busy connection would end too.
+    test('counts its idle time again from each read', async () => {
+        timeoutsPerRead = [];
+        const request = netstring(`mailbox ${ctx.bob.user.email}`);
+        await exchange([request, request, request], 3);
+        expect(timeoutsPerRead).toEqual([1, 1, 1]);
     });
 
     // Far past Postfix's own limit, so the reply outgrows what the socket takes in one write and waits for a drain.
