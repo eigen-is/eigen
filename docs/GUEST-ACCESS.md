@@ -43,13 +43,13 @@ With open signup on, anyone can make the server mail a code to any address, up t
 
 ## Code requests are rate-limited per email and per IP
 
-`otp-rate-limit.ts` keeps an in-memory sliding window of an hour: 10 requests per email, 100 per IP. The per-IP cap leaves room for an office of guests behind one address. A successful sign-in hands its slots back (the email's bucket, and that email's entries in the IP bucket), so only requests that never prove the mailbox count. Over the cap the route answers 429.
+`otp-rate-limit.ts` keeps a sliding window of an hour per key (`WindowLimiter`, which forgets keys whose hits have aged out, so a spray of new addresses doesn't pile up in memory): 10 requests per email, 100 per IP. The per-IP cap leaves room for an office of guests behind one address. A successful sign-in hands back the email's slots, so only requests that never prove the mailbox count against it. The IP's slots only age out: `WindowLimiter` keeps when a slot was taken, not by which email, and clearing the whole IP would let one valid mailbox reset the count for codes mailed to strangers. Over a cap the route answers 429.
 
 The state is per process: a restart clears it, and a second API process would not share it. Eigen runs one API process.
 
 ## A code gets ten guesses and mints one session
 
-A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`), counted in memory before the async hash check so parallel guesses can't outrun the cap, and the next one burns the code with a 429. The code is consumed only on success, by a delete that reports whether it removed the row, so two concurrent requests with the right code mint one session. The worst case per email is 10 codes × 10 guesses an hour against a million codes.
+A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`), counted in memory per email, reset when a new code is issued, before the async hash check so parallel guesses can't outrun the cap, and the next one burns the code with a 429. The code is consumed only on success, by a delete that reports whether it removed the row, so two concurrent requests with the right code mint one session. The worst case per email is 10 codes × 10 guesses an hour against a million codes.
 
 ## Verification creates the guest and reconciles on every sign-in
 
