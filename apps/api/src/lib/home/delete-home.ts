@@ -18,8 +18,8 @@ export async function deleteHomeData(ownerId: string, homeDir: string): Promise<
     markHomeDeleting(ownerId);
     try {
         await evictHome(ownerId);
-        // Again past the evict, which a job may have started during. From here the mark keeps out an open, a restore
-        // and a safety-copy delete while the folders go.
+        // Again past the evict, which a job may have started during. From here the mark keeps out an open of the
+        // Home, the start of a backup, verify or restore of it, and a safety-copy delete while the folders go.
         requireHomeSlotFree(ownerId);
     } catch (error) {
         clearHomeDeleting(ownerId);

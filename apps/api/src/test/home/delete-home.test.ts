@@ -3,19 +3,10 @@ import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
 import { PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
-import { getBackupJob } from '../../lib/backup/jobs';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext, TestUser } from '../setup';
-import {
-    assertJson,
-    authedRequest,
-    createTestUser,
-    eventually,
-    getTestContext,
-    rejectionOf,
-    TEST_DATA_DIR,
-} from '../setup';
+import { authedRequest, createTestUser, eventually, getTestContext, rejectionOf, TEST_DATA_DIR } from '../setup';
 
 // Enough files that a delete of the folder spans many turns of the event loop, few enough to stay fast.
 const FILES = 3_000;
@@ -92,12 +83,7 @@ describe('Deleting a home', () => {
             const restore = await authedRequest(admin, `/admin/backup/safety/${user.id}/${copyName}/restore`, {
                 method: 'POST',
             });
-            const { jobId } = await assertJson<{ jobId: string }>(restore);
-            const job = await eventually(async () => {
-                const found = getBackupJob(jobId);
-                return found?.state === 'running' ? undefined : found;
-            }, 'the restore to end');
-            expect(job).toMatchObject({ state: 'failed', error: 'A deletion of this home is running' });
+            expect(restore.status).toBe(409);
 
             const copyDelete = await authedRequest(admin, `/admin/backup/safety/${user.id}/${copyName}`, {
                 method: 'DELETE',
