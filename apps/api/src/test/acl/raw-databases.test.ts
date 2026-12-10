@@ -22,6 +22,8 @@ import {
     driveUpload,
     firstMountId,
     getTestContext,
+    listenOnPort,
+    stopListening,
     TEST_PNG_BYTES,
 } from '../setup';
 import { webdavRequest } from '../webdav/setup';
@@ -106,7 +108,7 @@ beforeAll(async () => {
     ctx = await getTestContext();
     ({ alice, bob, charlie } = { alice: ctx.alice.user, bob: ctx.bob.user, charlie: ctx.charlie.user });
     mountId = await firstMountId(alice.sessionToken, alice.id);
-    port = ctx.app.listen(0).server?.port;
+    port = listenOnPort();
     await updateServerSettings({ sharing: { publicLinks: true } });
     const root = await driveGet(alice.sessionToken, alice.id, mountId, 'root');
     const token = alice.sessionToken;
@@ -162,9 +164,9 @@ beforeAll(async () => {
     fx = { folder, doc, picture, png, chatFolder, thread, attachment, versions, databases };
 }, 60_000);
 
-afterAll(() => {
+afterAll(async () => {
     for (const ws of sockets) ws.close();
-    ctx.app.stop();
+    await stopListening();
 });
 
 describe('a reader who is not live', () => {

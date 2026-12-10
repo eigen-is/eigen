@@ -4,7 +4,7 @@
 // A location with no folder id means the mount's root, which useResolvedDriveLocation fills in.
 
 import {
-    getDriveComparator,
+    sortDrivePaths,
     useBreadcrumb,
     useCreateFolder,
     useFolderContent,
@@ -69,7 +69,7 @@ export function DriveBrowser({
     const { data: folderContents = [] } = useFolderContent(ownerId, mountId, folderId);
     const { key: sortKey, dir: sortDir } = useDriveSort(sort);
     const sortedContents = useMemo(
-        () => [...folderContents].sort(getDriveComparator(sortKey, sortDir)),
+        () => sortDrivePaths(folderContents, sortKey, sortDir),
         [folderContents, sortKey, sortDir],
     );
     const { data: breadcrumbPaths = [] } = useBreadcrumb(ownerId, mountId, folderId);

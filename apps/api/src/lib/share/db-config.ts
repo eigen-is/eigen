@@ -14,6 +14,8 @@ export function shareRegistryDbConfig(shares: readonly RegistryRow[] | null): Da
         name: 'share-registry',
         currentVersion: 2,
         schema,
+        // FULL: the durable record of a share to a guest or a team, which nothing else can rebuild.
+        synchronous: 'FULL',
         migrations: [
             {
                 version: 1,

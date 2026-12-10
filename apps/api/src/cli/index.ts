@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { BACKUP_OPTIONS, BACKUP_USAGE, backup } from './backup';
 import { BOOTSTRAP_OPTIONS, BOOTSTRAP_USAGE, bootstrap } from './bootstrap';
 import { CONFIGURE_OPTIONS, CONFIGURE_USAGE, configure } from './configure';
+import { RESET_TWO_FACTOR_USAGE, resetTwoFactor } from './reset-2fa';
 import { RESET_PASSWORD_OPTIONS, RESET_PASSWORD_USAGE, resetPassword } from './reset-password';
 import { RESTART_NOTICE_OPTIONS, RESTART_NOTICE_USAGE, restartNotice } from './restart-notice';
 import { RESTORE_OPTIONS, RESTORE_USAGE, restore } from './restore';
@@ -53,6 +54,7 @@ const COMMANDS = new Map<string, (args: string[]) => Promise<void>>([
             return resetPassword(positionals[0], values);
         },
     ],
+    ['reset-2fa', (args) => resetTwoFactor(parseFlags(args, {}, RESET_TWO_FACTOR_USAGE, 1).positionals[0])],
     ['setup-link', setupLink],
     ['backup', (args) => backup(parseFlags(args, BACKUP_OPTIONS, BACKUP_USAGE).values)],
     [
@@ -73,6 +75,7 @@ Commands:
   configure        Ask the setup questions and write .env.production
   status           Report on the running server (run by ./eigen status)
   reset-password   Set a new password for an account and sign it out everywhere
+  reset-2fa        Turn off 2FA for an account that lost its authenticator and recovery codes
   setup-link       Print a fresh one-time setup link, or where to sign in once set up
   backup           Back up the whole server into backups/ while Eigen runs
   restore          Put a whole-server archive back (run by ./eigen restore)

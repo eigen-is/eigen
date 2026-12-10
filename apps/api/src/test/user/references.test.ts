@@ -4,7 +4,7 @@ import { parseReference } from '@workspace/lib/types/owner';
 import { getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { acceptReference, resolveReference, resolveReferences } from '../../lib/user/references';
+import { acceptReference, accountsAmong, resolveReference, resolveReferences } from '../../lib/user/references';
 import type { LyingReference } from '../lying-references';
 import { lyingReferences } from '../lying-references';
 import type { TestContext, TestUser } from '../setup';
@@ -150,6 +150,15 @@ describe('references', () => {
             expect(answer(leaver.id)).toEqual([]);
             expect(answer(defaultTeam)).toContain(ctx.bob.user.id);
             expect(many.size).toBe(asked.length - 1);
+        });
+    });
+
+    describe('accountsAmong', () => {
+        // More loaded Homes than any SQLite build binds in one statement, so the team is read by its id, not by theirs.
+        test("finds a team's members among more loaded homes than one query can bind", async () => {
+            const loaded = [...Array.from({ length: 500_001 }, (_, i) => `loaded-${i}`), ctx.bob.user.id];
+            const found = await accountsAmong([stored(defaultTeam)], loaded);
+            expect([...found]).toEqual([ctx.bob.user.id]);
         });
     });
 });

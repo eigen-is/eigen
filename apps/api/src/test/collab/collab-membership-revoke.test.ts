@@ -28,6 +28,8 @@ import {
     extractSessionToken,
     firstMountId,
     getTestContext,
+    listenOnPort,
+    stopListening,
 } from '../setup';
 
 // Read is checked when a collab socket opens and again on its 15 s keepalive, along with its session. So a socket that
@@ -52,7 +54,7 @@ beforeAll(async () => {
     if (!config) throw new Error('the server has no org');
     orgId = config.orgId;
     await post('/auth/organization/set-active', { organizationId: orgId });
-    port = ctx.app.listen(0).server?.port;
+    port = listenOnPort();
 });
 
 afterEach(() => {
@@ -61,8 +63,8 @@ afterEach(() => {
     intervals.mockClear();
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
     intervals.mockRestore();
 });
 

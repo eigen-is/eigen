@@ -736,16 +736,17 @@ describe('Upload of server archives', () => {
             expect(await new S3Storage({ ...bucket, prefix: '' }).list()).toEqual([]);
         });
 
-        test('the owner tests a destination, a blank secret standing for the saved one only on the same bucket and key', async () => {
+        test('the owner tests a destination, a blank secret standing for the saved one only on the same bucket, prefix and key', async () => {
             await updateServerSettings({ backups: { upload: { enabled: false, s3: bucket, keep: 30 } } });
             const check = ctx.alice.api.admin['server-backup'].destination.check;
-            const saved = await check.post({ ...bucket, prefix: 'weekly', secretAccessKey: '' });
+            const saved = await check.post({ ...bucket, region: 'eu-west-1', secretAccessKey: '' });
             expect(saved.error).toBeNull();
             expect(saved.data).toMatchObject({ ok: true });
             for (const changed of [
                 { accessKeyId: 'another-key' },
                 { endpoint: 'https://s3.elsewhere.example' },
                 { bucket: 'another-bucket' },
+                { prefix: 'weekly' },
             ]) {
                 expect((await check.post({ ...bucket, ...changed, secretAccessKey: '' })).status).toBe(400);
             }

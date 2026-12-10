@@ -76,7 +76,7 @@ On read, the server rewrites every whisper for the viewer: author and reader see
 - Everyone who posted before, plus the room's owner, gets `chat-message` or `comment-reply`, unless the mention already covered them. A whisper notifies its recipient only.
 - The container (or the standalone room) records a `commented` file event. Its watcher fan-out excludes the author and everyone the two steps before it reached, so nobody hears about one message twice ([FILE-HISTORY.md](FILE-HISTORY.md)).
 
-The post waits for the user lookups only. The message is stored before them, so a lookup that fails is logged and skips only that person's notification. The deliveries go out through the relay's `pushToHomes` after the post answers. Each one opens the recipient's home, one home at a time within a fan-out, and no fan-out waits for another ([ACL.md § Share Propagation](ACL.md#share-propagation)).
+The post waits for the user lookups only. The message is stored before them, so a lookup that fails is logged and skips only that person's notification. The deliveries go out through the relay's `pushToHomes` after the post answers. Each one opens the recipient's home, one home at a time within a fan-out. A delivery to a closed home waits for a build slot, not for another fan-out's deliveries ([ACL.md § Share Propagation](ACL.md#share-propagation)).
 
 The mention list in the message box opens on an `@` at the caret that starts a line or follows whitespace, a comma or a period, so typing an email never triggers it ([§ The message box](#the-message-box-stores-plain-text-and-shows-a-pill-for-each-person)). The tags these notifications carry, and how opening a thread marks them read, are in [NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#chat-and-comment-tags-name-the-thread).
 
@@ -90,7 +90,7 @@ Enter sends through ProseMirror's `handleKeyDown`, not a React key handler, beca
 
 ## Every change reaches each effective member over SSE
 
-A post, edit or delete sends a `chat:` event to the home that owns the room and to every effective member who may read it (`getEffectiveMembers`, then `broadcastToOwnerAndMembers`). Effective members include people who inherit access from a parent folder and the members of a team entry, who have no direct ACL row on the room. A change in a comment thread also sends `chat:comment-index-updated` for the container. The client handler only invalidates queries ([SSE.md](SSE.md)).
+A post, edit or delete sends a `chat:` event to the home that owns the room and to every effective member who may read it (`getEffectiveMembers`, then `loadedReaders` for those whose Home is loaded, then `broadcastToOwnerAndMembers`). Effective members include people who inherit access from a parent folder and the members of a team entry, who have no direct ACL row on the room. A change in a comment thread also sends `chat:comment-index-updated` for the container. The client handler only invalidates queries ([SSE.md](SSE.md)).
 
 ## Messages page backwards from the newest
 

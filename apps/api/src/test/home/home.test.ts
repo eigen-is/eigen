@@ -2,13 +2,13 @@ import { afterEach, beforeAll, describe, expect, mock, setSystemTime, spyOn, tes
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
-import type { MyTeam } from '@workspace/lib/types/settings';
+import type { HomeSizeResponse, MyTeam } from '@workspace/lib/types/settings';
 import { getUserHomePath } from '../../lib/config/paths';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
 import type { HomeSettings } from '../../lib/home/home';
-import { sizeHome } from '../../lib/home/home-jobs';
+import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -220,6 +220,32 @@ describe('Home init', () => {
 
         const reopened = await getHome(user.id);
         expect(reopened.drive.getMounts().map((mount) => mount.config.id)).not.toContain('default');
+    });
+
+    test('the size route answers the same for an open home as for the same home read cold', async () => {
+        const user = await createTestUser(`size-live-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Live');
+        const home = await getHome(user.id);
+        const root = await home.drive.getRootFolder('default');
+        if (!root) throw new Error('The default mount has no root folder');
+        const kept = Buffer.from('kept bytes');
+        await home.drive.createFileFromData('default', root.id, 'kept.txt', 'text/plain', kept, home.user);
+        const trashed = await home.drive.createFileFromData(
+            'default',
+            root.id,
+            'trashed.txt',
+            'text/plain',
+            Buffer.from('trashed bytes still count'),
+            home.user,
+        );
+        await home.drive.deletePath('default', trashed.id, home.user);
+
+        const live = await assertJson<HomeSizeResponse>(
+            await authedRequest(user.sessionToken, `/home/${user.id}/size`),
+        );
+        expect(live.drive.default.used).toBe(kept.length + trashed.size);
+        expect(live).toEqual(await sizeUserHome(user.id));
+        await evictHome(user.id);
+        expect(await sizeUserHome(user.id)).toEqual(live);
     });
 
     test('a user home whose default mount is off still answers its size, files included', async () => {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test';
+import type { CellRun } from '@workspace/lib/sheets/ops';
+import { Workbook } from '../../engine/book/workbook';
 import type { Context } from '../../index';
 import { collectMatches } from '../../state/modules/search-replace';
+import { LooksGrid } from '../engine/book/looks-grid';
+import { bookContext } from './factories/book-context';
 import type { SheetsContext } from './factories/context';
 import { contextFactory } from './factories/context';
 
@@ -90,5 +94,34 @@ describe('collectMatches', () => {
         const before = ctx.selections;
         collectMatches(ctx, 'cat', OPTS);
         expect(ctx.selections).toBe(before);
+    });
+
+    // A spread of that many arguments throws in V8 from about 125,000 and in Bun from about a million.
+    it('lists more matches than a call can take as arguments, row by row', () => {
+        const rows = 300_000;
+        const cells = [0, 1, 2, 3].map((column): CellRun => [column, 0, ...new Array<string>(rows).fill('x')]);
+        const book = new Workbook({
+            g: 0,
+            now: 45_000,
+            seed: 1,
+            computed: false,
+            formulas: [],
+            sheets: [
+                {
+                    id: 's1',
+                    fields: { name: 'Sheet1', order: 'a0' },
+                    cells,
+                    looks: [],
+                    bands: new LooksGrid().flat(true),
+                    rows: [],
+                    columns: [],
+                    records: {},
+                },
+            ],
+        });
+        const res = collectMatches(bookContext(book), 'x', OPTS);
+        expect(res).toHaveLength(4 * rows);
+        expect(res.slice(0, 5).map((m) => m.cellPosition)).toEqual(['A1', 'B1', 'C1', 'D1', 'A2']);
+        expect(res.at(-1)?.cellPosition).toBe(`D${rows}`);
     });
 });

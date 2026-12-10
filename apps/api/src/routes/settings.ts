@@ -1,7 +1,7 @@
-// The routes behind the Admin app's settings and users pages, such as the server settings, the S3
-// configuration, the server status, the list of users and guests with their roles and teams, a new
-// member, a member's role, a user's deletion or password reset, and the mark that lets a member sign
-// in with SSO. Every route needs an admin or the owner.
+// The routes behind the Admin app's settings and users pages, such as the server settings, the test and harden of an
+// S3 bucket, the server status, the list of users and guests with their roles and teams, a new
+// member, a member's role, a user's deletion, password reset or 2FA removal, and the mark that lets a
+// member sign in with SSO. Every route needs an admin or the owner.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -17,18 +17,19 @@ import type {
     HomeSizeResponse,
     S3CheckResult,
     S3HardenResult,
-    ServerSettings,
     ServerSettingsSaved,
+    ServerSettingsView,
 } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
+import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
-import { resolveBackupUpload, withoutBackupSecret } from '../lib/backup/upload';
+import { resolveBackupUpload } from '../lib/backup/upload';
 import { getOrgName } from '../lib/config/server-config';
 import {
     getS3Config,
     getServerSettings,
-    getServerSettingsForAdmin,
+    serverSettingsView,
     updateServerSettings,
 } from '../lib/config/server-settings';
 import type { ControlStatus } from '../lib/config/server-status';
@@ -41,13 +42,13 @@ import { getOrgRole, getUserById } from '../lib/user';
 import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
 import { deleteUserCompletely } from '../lib/user/delete-user';
 import { allowSso, createMember, setMemberRole } from '../lib/user/member';
+import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
     enumOf,
     optionalEnum,
     s3ConfigBody,
-    s3DestinationBody,
     s3HardenBody,
     senderAddressSchema,
     senderNameSchema,
@@ -55,6 +56,16 @@ import {
 } from './shared-schemas';
 
 const roleSchema = enumOf(['admin', 'member']);
+
+const savedDefaultBody = t.Optional(t.Literal('default'));
+
+// The backup bucket goes whole, but with uploads off it may be left half filled in.
+const backupS3Body = t.Object({
+    ...s3ConfigBody.properties,
+    endpoint: t.String(),
+    bucket: t.String(),
+    accessKeyId: t.String(),
+});
 
 // t.Integer is a union with a numeric string, whose default 422 dumps both branches; `error` replaces it.
 const backupKeepSchema = t.Integer({
@@ -81,7 +92,7 @@ const backupSettingsBody = t.Object({
     upload: t.Optional(
         t.Object({
             enabled: t.Optional(t.Boolean()),
-            s3: t.Optional(s3DestinationBody),
+            s3: t.Optional(backupS3Body),
             keep: t.Optional(backupKeepSchema),
         }),
     ),
@@ -92,10 +103,9 @@ export const settingsRouter = new Elysia({ name: 'settings' })
 
     .get(
         '/settings/server',
-        async ({ user }): Promise<ServerSettings> => {
+        async ({ user }): Promise<ServerSettingsView> => {
             await requireAdmin(user.id);
-            if ((await getOrgRole(user.id)) === 'owner') return withoutBackupSecret(getServerSettings());
-            return getServerSettingsForAdmin();
+            return serverSettingsView((await getOrgRole(user.id)) === 'owner');
         },
         { auth: true },
     )
@@ -104,18 +114,34 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/server',
         async ({ body, user }): Promise<ServerSettingsSaved> => {
             await requireOwner(user.id);
-            if (body.defaults?.mount?.storageType === 's3') {
-                const s3 = getS3Config();
+            const mount = body.defaults?.mount;
+            const s3Config = mount?.s3Config && toS3Config(mount.s3Config, getS3Config());
+            // New drives never default to a bucket the server can't reach, and no config is saved that doesn't connect.
+            if (mount?.storageType === 's3' || s3Config) {
+                const s3 = s3Config ?? getS3Config();
                 if (!s3) throw new ApiError(400, 'Cannot set storage type to S3 without a saved S3 configuration');
                 const s3Result = await checkS3Connection(s3);
-                if (!s3Result.ok) throw new ApiError(400, `Cannot set storage type to S3: ${s3Result.message}`);
+                if (!s3Result.ok) throw new ApiError(400, `S3 connection failed: ${s3Result.message}`);
             }
+            const defaults = s3Config && { mount: { ...mount, s3Config } };
             const mail = body.mail && { ...body.mail, ...storedSender(body.mail, getOrgName()) };
-            const destination = body.backups?.upload && (await resolveBackupUpload(body.backups.upload));
+            const upload = body.backups?.upload;
+            // A new default storage is checked against the backup bucket too: every upload refuses a bucket that holds data.
+            const destination =
+                (upload || s3Config) &&
+                (await resolveBackupUpload(
+                    { ...upload, s3: upload?.s3 && backupS3(upload.s3, upload.enabled) },
+                    s3Config,
+                ));
             const backups = destination && { ...body.backups, upload: destination.upload };
-            await updateServerSettings({ ...body, ...(mail && { mail }), ...(backups && { backups }) });
+            await updateServerSettings({
+                ...body,
+                ...(defaults && { defaults }),
+                ...(mail && { mail }),
+                ...(backups && { backups }),
+            });
             return {
-                ...withoutBackupSecret(getServerSettings()),
+                ...serverSettingsView(true),
                 ...(destination?.notice && { notice: destination.notice }),
                 ...(destination?.warning && { warning: destination.warning }),
             };
@@ -135,6 +161,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                         mount: t.Optional(
                             t.Object({
                                 storageType: optionalEnum(SERVER_STORAGE_TYPES),
+                                s3Config: t.Optional(s3ConfigBody),
                             }),
                         ),
                     }),
@@ -216,28 +243,6 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             }),
             auth: true,
         },
-    )
-
-    .get(
-        '/settings/s3config',
-        async ({ user }): Promise<S3Config | null> => {
-            await requireOwner(user.id);
-            return getS3Config() ?? null;
-        },
-        { auth: true },
-    )
-
-    .put(
-        '/settings/s3config',
-        async ({ body, user }): Promise<S3Config | null> => {
-            await requireOwner(user.id);
-            const s3Config = toS3Config(body);
-            const s3Result = await checkS3Connection(s3Config);
-            if (!s3Result.ok) throw new ApiError(400, `S3 connection failed: ${s3Result.message}`);
-            await updateServerSettings({ defaults: { mount: { s3Config } } });
-            return getS3Config() ?? null;
-        },
-        { body: s3ConfigBody, auth: true },
     )
 
     .get(
@@ -369,6 +374,27 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         { body: t.Object({ password: t.String() }), auth: true },
     )
 
+    .delete(
+        '/settings/user/:userId/two-factor',
+        async ({ params, user }): Promise<{ success: boolean }> => {
+            await requireAdmin(user.id);
+            const target = await getUserById(params.userId);
+            if (!target) throw new ApiError(404, 'User not found');
+            if (target.id === user.id) {
+                throw new ApiError(400, 'Turn off your own 2FA in Space, which asks for your password');
+            }
+            if ((await getOrgRole(target.id)) === 'owner') {
+                throw new ApiError(
+                    400,
+                    "The owner's 2FA comes off only in Space with the owner's password, or on the server with ./eigen reset-2fa",
+                );
+            }
+            removeTwoFactor(target, user);
+            return { success: true };
+        },
+        { auth: true },
+    )
+
     .put(
         '/settings/user/:userId/role',
         async ({ params, body, user }): Promise<{ success: boolean }> => {
@@ -388,16 +414,31 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         '/settings/s3check',
         async ({ body, user }): Promise<S3CheckResult> => {
             await requireAdmin(user.id);
-            return checkS3Connection(toS3Config(body));
+            return checkS3Connection(toS3Config(body, await ownersSavedDefault(body.saved, user.id)));
         },
-        { body: s3ConfigBody, auth: true },
+        { body: t.Object({ ...s3ConfigBody.properties, saved: savedDefaultBody }), auth: true },
     )
 
     .post(
         '/settings/s3harden',
         async ({ body, user }): Promise<S3HardenResult> => {
             await requireAdmin(user.id);
-            return hardenS3Bucket(toS3Config(body), body.noncurrentDays);
+            const s3Config = toS3Config(body, await ownersSavedDefault(body.saved, user.id));
+            return hardenS3Bucket(s3Config, body.noncurrentDays);
         },
-        { body: s3HardenBody, auth: true },
+        { body: t.Object({ ...s3HardenBody.properties, saved: savedDefaultBody }), auth: true },
     );
+
+// The default storage's config, whose secret a test or harden of it takes: the owner's alone.
+async function ownersSavedDefault(saved: 'default' | undefined, userId: string): Promise<S3Config | undefined> {
+    if (!saved) return undefined;
+    await requireOwner(userId);
+    return getS3Config();
+}
+
+// With uploads off and no bucket named, nothing will use the secret, so a blank one is stored as it is.
+function backupS3(body: Static<typeof backupS3Body>, enabled: boolean | undefined): S3Config {
+    const saved = getServerSettings().backups.upload;
+    if (!(enabled ?? saved.enabled) && !body.bucket) return { ...body, prefix: body.prefix ?? '' };
+    return toS3Config(body, saved.s3);
+}

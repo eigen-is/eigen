@@ -15,6 +15,7 @@ import { BACKUP_KEEP_MAX, BACKUP_LEVEL_NAMES } from '@workspace/lib/constants/ba
 import { formatTime } from '@workspace/lib/date';
 import type { BackupLevel } from '@workspace/lib/types/backup';
 import { BACKUP_LEVELS } from '@workspace/lib/types/backup';
+import type { S3ConfigView } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsSaved } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { canUploadServerArchive } from '@workspace/lib/validation';
@@ -45,7 +46,7 @@ type Backups = ServerSettings['backups'];
 type ServerBackupSectionProps = {
     value: Backups;
     onChange: (patch: DeepPartial<Backups>) => void;
-    secretSaved: boolean;
+    savedS3: S3ConfigView;
     // Upload as saved, which is what the Upload route goes by.
     uploadSaved: boolean;
     saveNotice: Pick<ServerSettingsSaved, 'notice' | 'warning'> | null;
@@ -57,7 +58,7 @@ type ServerBackupSectionProps = {
 export function ServerBackupSection({
     value,
     onChange,
-    secretSaved,
+    savedS3,
     uploadSaved,
     saveNotice,
     onDismissNotice,
@@ -149,7 +150,7 @@ export function ServerBackupSection({
                         value={upload.s3}
                         onChange={(s3) => onChange({ upload: { s3 } })}
                         onCheck={(config) => checkDestination.mutateAsync(config)}
-                        secretSaved={secretSaved}
+                        saved={savedS3}
                     />
                     <KeepInput
                         label="Backups to keep in the bucket"

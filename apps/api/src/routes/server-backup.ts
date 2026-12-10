@@ -11,10 +11,11 @@ import { requireOwner } from '../lib/auth/access';
 import { hasS3Mounts } from '../lib/backup/enumerate-homes';
 import { deleteServerArchive, listServerArchives } from '../lib/backup/server-archives';
 import { startServerBackup } from '../lib/backup/server-job';
-import { checkBackupDestination, withSavedSecret } from '../lib/backup/upload';
+import { checkBackupDestination } from '../lib/backup/upload';
 import { startArchiveUpload } from '../lib/backup/upload-job';
+import { getServerSettings } from '../lib/config/server-settings';
 import { betterAuth } from './auth';
-import { enumOf, s3DestinationBody } from './shared-schemas';
+import { enumOf, s3ConfigBody, toS3Config } from './shared-schemas';
 
 export const serverBackupRouter = new Elysia({ name: 'server-backup' })
     .use(betterAuth)
@@ -63,7 +64,7 @@ export const serverBackupRouter = new Elysia({ name: 'server-backup' })
         '/admin/server-backup/destination/check',
         async ({ body, user }): Promise<S3CheckResult> => {
             await requireOwner(user.id);
-            return checkBackupDestination(withSavedSecret(body));
+            return checkBackupDestination(toS3Config(body, getServerSettings().backups.upload.s3));
         },
-        { auth: true, body: s3DestinationBody },
+        { auth: true, body: s3ConfigBody },
     );

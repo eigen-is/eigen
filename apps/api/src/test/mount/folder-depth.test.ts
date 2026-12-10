@@ -65,6 +65,28 @@ describe('Folders nest at most 256 levels deep', () => {
         expect((await mount.getPath(a))!.parentId).toBe(levels[253]!);
     });
 
+    test('a subtree that ends at 256 levels moves beside or above where it is', async () => {
+        const level = (depth: number): string => levels[depth] ?? '';
+        const a = await threeDeep('AtTheLimit');
+        await mount.updatePath(a, { parentId: level(253) });
+        const beside = await mount.createFolder(level(252), 'Beside');
+        await mount.updatePath(a, { parentId: beside });
+        expect((await mount.getPath(a))?.parentId).toBe(beside);
+        const besideDeeper = await mount.createFolder(beside, 'Deeper');
+        await expect(mount.updatePath(a, { parentId: besideDeeper })).rejects.toMatchObject(TOO_DEEP);
+        await mount.updatePath(a, { parentId: level(100) });
+        expect((await mount.getPath(a))?.parentId).toBe(level(100));
+        await expect(mount.updatePath(a, { parentId: level(254) })).rejects.toMatchObject(TOO_DEEP);
+    });
+
+    test('a folder moved into itself or its own subtree is refused', async () => {
+        const a = await threeDeep('IntoItself');
+        const c = (await mount.resolvePath('/IntoItself/B/C'))?.id ?? '';
+        const intoItself = { status: 400, message: 'Cannot move a folder into itself or its own descendant' };
+        await expect(mount.updatePath(a, { parentId: c })).rejects.toMatchObject(intoItself);
+        await expect(mount.updatePath(a, { parentId: a })).rejects.toMatchObject(intoItself);
+    });
+
     test('a copy whose subtree would end past 256 levels is refused and leaves nothing behind', async () => {
         const a = await threeDeep('CopyMe');
         const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);

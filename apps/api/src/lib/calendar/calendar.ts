@@ -26,7 +26,13 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
-import type { DeleteResourceResult, ManagedDatabase, PutResourceResult, ResourcePreconditions } from '../core';
+import type {
+    DeleteResourceResult,
+    ManagedDatabase,
+    PutResourceResult,
+    ResourceBody,
+    ResourcePreconditions,
+} from '../core';
 import { ApiError, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
@@ -342,7 +348,7 @@ export class Calendar {
         return davStore.getDeletedResourcesSince(this, calendarId, sinceCtag);
     }
 
-    public async getResource(calendarId: string, uri: string): Promise<{ bytes: Uint8Array; etag: string } | null> {
+    public async getResource(calendarId: string, uri: string): Promise<ResourceBody | null> {
         return davStore.getResource(this, calendarId, uri);
     }
 
@@ -372,10 +378,8 @@ export class Calendar {
         return result;
     }
 
-    // Plus every resource the index cannot expand: a stripped rule or an RDATE still has occurrences to sync.
     public async getResourcesInRange(calendarId: string, from: Date, to: Date): Promise<ResourceRow[]> {
-        const matched = await occurrences.getResourceUrisInRange(this, calendarId, from, to);
-        return davStore.getResourcesInRange(this, calendarId, [...matched]);
+        return davStore.getResourcesInRange(this, calendarId, from, to);
     }
 
     // --- Events (reads) ---
@@ -422,8 +426,8 @@ export class Calendar {
     public announce(type: Parameters<typeof buildCalendarEvent>[0], calendarId: string): void {
         const sseEvent = buildCalendarEvent(type, this.home.user.id);
         this.home.broadcast(sseEvent);
-        const cal = this.calendarById(calendarId);
-        if (cal) notifySharedCalendarUsers(this.home, cal, sseEvent);
+        const calendar = this.calendarById(calendarId);
+        if (calendar) notifySharedCalendarUsers(this.home, calendar, sseEvent);
     }
 
     // --- Events (writes) ---

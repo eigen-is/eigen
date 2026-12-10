@@ -26,6 +26,7 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-two-queues-doc',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 

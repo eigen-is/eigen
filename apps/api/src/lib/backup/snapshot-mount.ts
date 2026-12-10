@@ -41,6 +41,8 @@ export function pruneUnreachableRows(mountId: string, metadataPath: string): str
         if (dropped.length === rows.length) throw new Error(`mount ${mountId}: the table has no root row`);
         db.run('PRAGMA foreign_keys = ON');
         db.run('DELETE FROM paths WHERE id IN (SELECT value FROM json_each(?))', [JSON.stringify(dropped)]);
+        // The folders above them still count their bytes, so every folder's size goes and the next read computes it.
+        db.run("UPDATE paths SET size = NULL WHERE type != 'file'");
         // Counted, not read from the delete's changes: Bun does not count rows the foreign-key cascade removed.
         const left = db.query<{ count: number }, []>('SELECT COUNT(*) AS count FROM paths').get()?.count ?? 0;
         const inside = rows.length - dropped.length - left;

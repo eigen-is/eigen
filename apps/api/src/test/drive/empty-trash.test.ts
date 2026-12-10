@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import { inArray } from 'drizzle-orm';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
@@ -23,13 +24,19 @@ describe('emptyTrash', () => {
     const createFile = async (parentId: string, name: string) =>
         (await home.drive.createFileFromData(mount.id, parentId, name, 'text/plain', Buffer.from(name), home.user)).id;
 
-    test('a child the folder delete took with it is skipped', async () => {
-        const folder = await home.drive.createFolder(mount.id, rootId, 'Folder', home.user);
-        const child = await createFile(folder.id, 'child.txt');
+    // A person's trash of a part of a document is refused, so the mount trashes it directly.
+    const trashedPart = async (parentId: string): Promise<{ document: string; part: string }> => {
+        const document = await mount.createFolder(parentId, 'Deck.eigendoc', 'doc');
+        const part = await createFile(await mount.createFolder(document, CONTAINER_MEDIA_FOLDER), 'part.png');
+        await mount.trashPath(part);
+        return { document, part };
+    };
+
+    test('a part the document delete took with it is skipped', async () => {
+        const { document: folder, part: child } = await trashedPart(rootId);
         const other = await createFile(rootId, 'other.txt');
         await home.drive.deletePath(mount.id, other, home.user);
-        await home.drive.deletePath(mount.id, child, home.user);
-        await home.drive.deletePath(mount.id, folder.id, home.user);
+        await home.drive.deletePath(mount.id, folder, home.user);
         // The trash lists the newest first, so the folder comes before its child and the other file.
         const earlier = new Date(Date.now() - 60 * 1000);
         await mount.db
@@ -37,7 +44,7 @@ describe('emptyTrash', () => {
             .set({ trashedAt: earlier })
             .where(inArray(paths.id, [child, other]));
 
-        // The child is gone by its turn, which is no failure, so nothing is logged.
+        // The part is gone by its turn, which is no failure, so nothing is logged.
         const errors = spyOn(console, 'error');
         try {
             await home.drive.emptyTrash(mount.id, home.user);
@@ -51,21 +58,19 @@ describe('emptyTrash', () => {
     });
 
     // The query asks the tree for the folders under it, so its size can't reach SQLite's variable cap.
-    test('a folder delete takes an item trashed on its own from a folder deep inside it', async () => {
+    test('a folder delete takes a part trashed on its own from a document deep inside it, and no plain item', async () => {
         const folder = await home.drive.createFolder(mount.id, rootId, 'Outer', home.user);
         const middle = await home.drive.createFolder(mount.id, folder.id, 'Middle', home.user);
-        const inner = await home.drive.createFolder(mount.id, middle.id, 'Inner', home.user);
-        const loner = await createFile(inner.id, 'loner.txt');
-        const outside = await createFile(rootId, 'outside.txt');
+        const { document, part } = await trashedPart(middle.id);
+        const loner = await createFile(middle.id, 'loner.txt');
         await home.drive.deletePath(mount.id, loner, home.user);
-        await home.drive.deletePath(mount.id, outside, home.user);
         await home.drive.deletePath(mount.id, folder.id, home.user);
 
         expect(await mount.permanentlyDeleteFromTrash(folder.id)).toBe(true);
 
-        expect(await mount.getPath(inner.id)).toBeNull();
-        expect(await mount.getPath(loner)).toBeNull();
-        expect((await mount.getPath(outside))?.trashedAt).toBeInstanceOf(Date);
+        expect(await mount.getPath(document)).toBeNull();
+        expect(await mount.getPath(part)).toBeNull();
+        expect((await mount.getPath(loner))?.trashedAt).toBeInstanceOf(Date);
     });
 
     test('an item restored before its turn is kept', async () => {

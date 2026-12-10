@@ -12,7 +12,11 @@ import type { Mount } from './mount';
 import { paths } from './schema';
 
 export function getTempPath(mount: Mount, pathId: string): string {
-    return path.join(mount.tmpDir, pathId.replace(/\//g, '_'));
+    return path.join(mount.tmpDir, tempName(pathId));
+}
+
+function tempName(pathId: string): string {
+    return pathId.replace(/\//g, '_');
 }
 
 // tempId is new for each call, such as a randomUUID, or two downloads of one file would overwrite each other. Only
@@ -70,7 +74,7 @@ export async function replaceTempFrom(mount: Mount, tempId: string, source: Stor
     let size: number;
     try {
         ({ size } = await writeTempWithHash(mount.getTempPath(sideId), source, { signal: mount.downloads.signal }));
-        await new LocalFilesystem(mount.tmpDir).rename(mount.getTempPath(sideId), mount.getTempPath(tempId));
+        await new LocalFilesystem(mount.tmpDir).rename(tempName(sideId), tempName(tempId));
     } catch (err) {
         await mount.cleanupTemp(sideId);
         throw err;

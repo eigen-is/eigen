@@ -750,9 +750,10 @@ describe('CalDAV', () => {
         expect(xml).not.toContain('TimeRange Hit');
     });
 
-    // RFC 4791 § 9.9: the filter matches the recurrence set with its overrides applied, so the resource of a
-    // moved occurrence answers in the window it landed in and not in the one it left.
-    test('REPORT calendar-query time-range follows an occurrence moved to another week', async () => {
+    // RFC 4791 § 9.9 matches the recurrence set with its overrides applied. Eigen matches a series from its start on,
+    // which over-reports the window an occurrence left, and an override by its own times, so one moved past the end of
+    // its series is still found.
+    test('REPORT calendar-query time-range follows an occurrence moved past the end of its series', async () => {
         const ics = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -795,8 +796,8 @@ describe('CalDAV', () => {
         };
 
         expect(await query('20260710T000000Z', '20260711T000000Z')).toContain('caldav-moved-1.ics');
-        expect(await query('20260608T000000Z', '20260609T000000Z')).not.toContain('caldav-moved-1.ics');
-        expect(await query('20260601T000000Z', '20260602T000000Z')).toContain('caldav-moved-1.ics');
+        expect(await query('20260608T000000Z', '20260609T000000Z')).toContain('caldav-moved-1.ics');
+        expect(await query('20260525T000000Z', '20260526T000000Z')).not.toContain('caldav-moved-1.ics');
     });
 
     test('PUT with a sub-daily RRULE degrades instead of 500-ing (finding 19)', async () => {

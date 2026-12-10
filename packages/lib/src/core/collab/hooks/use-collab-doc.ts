@@ -22,7 +22,7 @@ import { reloadReplacedHome } from '../../home/reload-replaced-home';
 import { useCollabDocumentInfo, useCollabStoredState } from './use-collab';
 
 // Sibling tabs sync over BroadcastChannel only once the server named its data epoch, on a channel of that epoch.
-const WS_PROVIDER_OPTIONS = { resyncInterval: 5000, disableBc: true } as const;
+const WS_PROVIDER_OPTIONS = { disableBc: true } as const;
 
 // How long to stay disconnected after a storage-unavailable close before trying again.
 const STORAGE_RETRY_MS = 5_000;

@@ -39,13 +39,13 @@ if (!Number.isFinite(count) || count <= 0) {
     process.exit(1);
 }
 
-// Resolve the target user (id + email + name) from the auth DB.
 const usersDbPath = path.join(DATA_ROOT, SERVER_DIR, SERVER_DATABASES.users);
 if (!existsSync(usersDbPath)) {
     console.error(`users3.db not found at ${usersDbPath}. Set EIGEN_DATA_ROOT or run from the repo.`);
     process.exit(1);
 }
-const db = new Database(usersDbPath, { readonly: true });
+// Read-write, because a WAL database no connection holds has no -shm, and a read-only open of it fails.
+const db = new Database(usersDbPath, { readwrite: true, create: false });
 type UserRow = Pick<User, 'id' | 'email' | 'name'>;
 const resolved = values.user
     ? db.query<UserRow, [string]>('SELECT id, email, name FROM user WHERE id = ?').get(values.user)
@@ -129,7 +129,6 @@ const rand = () => {
 };
 const pick = <T>(arr: readonly T[]) => arr[Math.floor(rand() * arr.length)];
 
-// Weighted mailbox chooser.
 const weightedMailboxes: string[] = [];
 for (const [mb, w] of Object.entries(WEIGHTS)) for (let i = 0; i < w; i++) weightedMailboxes.push(mb);
 

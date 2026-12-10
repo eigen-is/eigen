@@ -16,7 +16,7 @@ import { Semaphore } from '../../utils/semaphore';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { PATHS } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
-import type { ManagedDatabase, PutResourceResult, ResourcePreconditions } from '../core';
+import type { ManagedDatabase, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, computeResourceEtag, inChunks, LocalFilesystem, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
@@ -66,7 +66,8 @@ function isBlankAddress(a: Address): boolean {
     );
 }
 
-// A bare-date birthday keeps createVCard and toData in agreement, and the form's blank rows would reach DAV clients as empty EMAIL:/TEL:/ADR: lines.
+// A bare-date birthday keeps createVCard and toData in agreement, and the form's blank rows would reach DAV clients as
+// empty EMAIL:/TEL:/ADR: lines.
 function normalizeContactInput(contact: CreateContactInput): void {
     contact.birthday = normalizeBirthday(contact.birthday ?? '');
     contact.email = contact.email.filter((e) => e.trim() !== '');
@@ -85,7 +86,8 @@ export class Contacts {
     public writeLock = new Semaphore(1);
 
     // Running totals so size() answers from memory: a SUM per metered write makes an N-card device sync O(N²).
-    // Each delta is read inside the transaction that moves it and applied after: a rollback would otherwise leave it applied.
+    // Each delta is read inside the transaction that moves it and applied after: a rollback would otherwise leave it
+    // applied.
     public cardsBytes = 0;
     public avatarsBytes = 0;
 
@@ -154,7 +156,8 @@ export class Contacts {
                         labels: [],
                     });
                 }
-                // Latched only once a real owner exists, so a deliberate delete stays deleted while a later-configured owner still seeds once.
+                // Latched only once a real owner exists, so a deliberate delete stays deleted while a later-configured
+                // owner still seeds once.
                 this.db.update(schema.book).set({ ownerSeeded: 1 }).where(eq(schema.book.id, 1)).run();
             }
         }
@@ -240,7 +243,7 @@ export class Contacts {
         return avatar;
     }
 
-    // `creditBytes` is what the write replaces, so a rewrite is charged only its growth, as QUOTA.md's edit grace says.
+    // `creditBytes` is what the write replaces, so a rewrite is charged only its growth.
     public async enforceQuota(addBytes: number, creditBytes: number): Promise<void> {
         if (this.meteredIngest) await enforceHomeDataQuota(this.home.user.id, addBytes, creditBytes);
     }
@@ -303,7 +306,8 @@ export class Contacts {
             const id = crypto.randomUUID();
             const uri = `${id}.vcf`;
             const categories = labels.labelNamesFor(this, contact.labels ?? []);
-            // Throws when a staged avatar was swept: a create with a vanished upload must fail, not drop the photo silently.
+            // Throws when a staged avatar was swept: a create with a vanished upload must fail, not drop the photo
+            // silently.
             const staged = await avatars.resolveStagedAvatar(this, contact.avatar);
 
             const bytes = new TextEncoder().encode(
@@ -373,7 +377,8 @@ export class Contacts {
                 throw new ApiError(412, 'Contact was changed elsewhere');
             }
 
-            // A self-card edit renames the user org-wide; its photo is read before the write swaps the staged URL, and the profile written after the commit.
+            // A self-card edit renames the user org-wide; its photo is read before the write swaps the staged URL, and
+            // the profile written after the commit.
             const isSelf = row.eigenId === this.home.user.id;
             const selfName = contactFullName(contact);
             let selfAvatarBuffer: Buffer | null = null;
@@ -389,7 +394,8 @@ export class Contacts {
 
             const card = parseVCard(new TextDecoder().decode(row.vcard));
             const categories = labels.labelNamesFor(this, contact.labels ?? []);
-            // REST is a full replacement and the merge is value-keyed, so unchanged values keep their bytes; X-EIGEN-ID is not REST-owned.
+            // REST is a full replacement and the merge is value-keyed, so unchanged values keep their bytes; X-EIGEN-ID
+            // is not REST-owned.
             const edits: CardEdits = {
                 firstName: contact.firstName.trim(),
                 lastName: contact.lastName.trim(),
@@ -402,7 +408,8 @@ export class Contacts {
                 notes: contact.notes ?? '',
                 categories,
             };
-            // PHOTO is touched only when the avatar changed against the stored row: a silent strip would lose a photo the user meant to replace.
+            // PHOTO is touched only when the avatar changed against the stored row: a silent strip would lose a photo
+            // the user meant to replace.
             const avatarChanged = contact.avatar !== (row.data?.avatar ?? '');
             let staged: StagedAvatarPair | null = null;
             if (avatarChanged) {
@@ -436,7 +443,8 @@ export class Contacts {
                 },
             });
 
-            // Propagation is downstream of a settled mutation: reporting its failure hands back a stale etag, so the client's retry 412s on an edit that succeeded.
+            // Propagation is downstream of a settled mutation: reporting its failure hands back a stale etag, so the
+            // client's retry 412s on an edit that succeeded.
             if (isSelf) {
                 try {
                     await writeUserProfile(this.home.user.id, selfName, selfAvatarBuffer);
@@ -602,8 +610,12 @@ export class Contacts {
         return davStore.getDeletedCardsSince(this, sinceCtag);
     }
 
-    public async getCard(uri: string): Promise<{ bytes: Uint8Array; etag: string } | null> {
+    public async getCard(uri: string): Promise<ResourceBody | null> {
         return davStore.getCard(this, uri);
+    }
+
+    public async getCards(ids: readonly string[]): Promise<Map<string, ResourceBody>> {
+        return davStore.getCards(this, ids);
     }
 
     public async getCardMeta(uri: string): Promise<CardRow | null> {
@@ -612,7 +624,8 @@ export class Contacts {
 
     public async putCard(uri: string, body: string, options: PutCardOptions): Promise<PutResourceResult> {
         const result = await davStore.putCard(this, uri, body, options);
-        // Told once the write lock is released, from the id the write read inside it: a re-read could lose a racing delete.
+        // Told once the write lock is released, from the id the write read inside it: a re-read could lose a racing
+        // delete.
         if (result.ok && !result.unchanged) {
             this.announce(result.created ? SSEventType.CONTACT_CREATED : SSEventType.CONTACT_UPDATED, result.id);
         }

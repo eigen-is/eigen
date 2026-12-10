@@ -131,6 +131,7 @@ export const MARKER_DB_CONFIG: DatabaseConfig<typeof MARKER_SCHEMA> = {
     name: 'backup-marker-doc',
     currentVersion: 1,
     schema: MARKER_SCHEMA,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 

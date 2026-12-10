@@ -4,7 +4,7 @@ import { chmodSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { listArtifacts } from '../../lib/backup/artifacts';
 import { runHomeBackup, startBackupJob } from '../../lib/backup/jobs';
 import { restoreHome } from '../../lib/backup/restore';
@@ -15,6 +15,7 @@ import { getHome } from '../../lib/home/get-home';
 import { createMountConfig } from '../../lib/mount';
 import type { Mount } from '../../lib/mount/mount';
 import { paths } from '../../lib/mount/schema';
+import { readTotalSize } from '../../lib/mount/sizes';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { provisionDoc } from '../fault-storage-helpers';
@@ -234,6 +235,26 @@ describe('Backup of a home whose drive holds a name no path can hold', () => {
         expect(manifest.entries.map((entry) => entry.path).filter((path) => path.startsWith(data))).toEqual([
             `${data}/kept.txt`,
         ]);
+    });
+
+    test("a restore of that archive counts only the files it kept in the drive's total", async () => {
+        // The total read first caches the size of every folder, the root's with the left-out bytes in it.
+        const live = findOrFail(home.drive.getMounts(), (m) => m.id === mountId);
+        expect(readTotalSize(live)).toBeGreaterThan(0);
+        const job = await waitForJob(
+            startBackupJob('backup', user.id, undefined, (started, onProgress) =>
+                runHomeBackup(user.id, started, onProgress),
+            ).id,
+        );
+        expect(job.error).toBeUndefined();
+        await restoreHome(present(job.artifact, 'the archive'), user.id, `restore-unusable-${Date.now()}`);
+        const restored = findOrFail((await getHome(user.id)).drive.getMounts(), (m) => m.id === mountId);
+        const [{ bytes }] = restored.db
+            .select({ bytes: sql<number>`COALESCE(SUM(${paths.size}), 0)` })
+            .from(paths)
+            .where(eq(paths.type, 'file'))
+            .all();
+        expect(readTotalSize(restored)).toBe(bytes);
     });
 });
 

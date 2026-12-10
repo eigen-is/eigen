@@ -1,10 +1,11 @@
+import { constants, Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import { eq } from 'drizzle-orm';
 import { user as userScheme } from '../../../auth-schema';
-import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getAuthDrizzleDb, stageAuthDbCopy } from '../../lib/auth/auth';
 import { enumerateHomes } from '../../lib/backup/enumerate-homes';
 import { buildRestoreStagingDir, buildSafetyCopyName, buildServerFolderName } from '../../lib/backup/paths';
 import { snapshotServer } from '../../lib/backup/snapshot-server';
@@ -22,6 +23,7 @@ describe('Backup enumerateHomes', () => {
     let unbootedId: string;
     const orphan = `orphan${stamp}`;
     let foldersBesideHomes: string[];
+    let target: string;
     let result: ReturnType<typeof enumerateHomes>;
 
     beforeAll(async () => {
@@ -50,7 +52,7 @@ describe('Backup enumerateHomes', () => {
         ];
         for (const dir of foldersBesideHomes) mkdirSync(dir, { recursive: true });
 
-        const target = mkdtempSync(join(TEST_DATA_DIR, 'enumerate-'));
+        target = mkdtempSync(join(TEST_DATA_DIR, 'enumerate-'));
         await snapshotServer(target, at);
         result = enumerateHomes(join(target, buildServerFolderName(at), 'server', SERVER_DATABASES.users));
     });
@@ -85,5 +87,17 @@ describe('Backup enumerateHomes', () => {
         expect(result.orphans.some((orphanPath) => basename(orphanPath).startsWith('.'))).toBe(false);
         expect(result.orphans.some((orphanPath) => orphanPath.includes('-restore-'))).toBe(false);
         expect(result.homes.some((home) => home.ownerId.includes('-restore-'))).toBe(false);
+    });
+
+    test('reads a WAL users3.db that no connection holds', () => {
+        const usersDbPath = join(target, `wal-${SERVER_DATABASES.users}`);
+        stageAuthDbCopy(usersDbPath);
+        const db = new Database(usersDbPath);
+        db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
+        db.run('PRAGMA journal_mode = WAL;');
+        db.close();
+        expect(existsSync(`${usersDbPath}-shm`)).toBe(false);
+
+        expect(enumerateHomes(usersDbPath).homes).toContainEqual({ ownerId, kind: 'user', name: 'Enumerate Owner' });
     });
 });

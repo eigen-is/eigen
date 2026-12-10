@@ -1,7 +1,7 @@
-import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
+import { SQLiteBunSession } from 'drizzle-orm/bun-sqlite';
 import { openLocalDatabase } from '../../lib/core/managed-database';
 import { getHome } from '../../lib/home';
 import { MOUNT_DB_CONFIG } from '../../lib/mount/db-config';
@@ -17,12 +17,12 @@ describe('the dirty rows of the content reindex', () => {
     test('both reads of the work list go through the partial index', async () => {
         const user = await createTestUser('content-dirty-index@test.eigen.is', 'testpassword123', 'Dirty Index');
         const [mount] = (await getHome(user.id)).drive.getMounts();
-        const spy = spyOn(Database.prototype, 'prepare');
+        const spy = spyOn(SQLiteBunSession.prototype, 'prepareQuery');
         let seen: string[];
         try {
             getContentDirtyPaths(mount, 120, 10);
             earliestPendingReindexAt(mount, 120);
-            seen = spy.mock.calls.map(([query]) => query);
+            seen = spy.mock.calls.map(([query]) => query.sql);
         } finally {
             spy.mockRestore();
         }
@@ -52,7 +52,7 @@ describe('the dirty rows of the content reindex', () => {
 
         await (await openLocalDatabase(MOUNT_DB_CONFIG, filePath)).close();
 
-        expect(schemaVersionAt(filePath)).toBe(13);
+        expect(schemaVersionAt(filePath)).toBe(14);
         expect(readRows(filePath, `SELECT name FROM sqlite_master WHERE name = '${INDEX}'`)).toEqual([{ name: INDEX }]);
         expect(readRows(filePath, `SELECT id, contentDirty FROM paths ORDER BY id`)).toEqual([
             { id: 'notes', contentDirty: 1 },

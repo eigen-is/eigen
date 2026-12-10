@@ -7,7 +7,7 @@ import * as Y from 'yjs';
 import { getHome } from '../../lib/home';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, drivePost, getTestContext } from '../setup';
+import { authedRequest, drivePost, getTestContext, listenOnPort, stopListening } from '../setup';
 
 // A genuine Yjs sync-update frame (MESSAGE_SYNC=0 + messageYjsUpdate), the exact
 // shape the client sends and CollabDocument.handleMessage applies to the shared doc.
@@ -103,22 +103,19 @@ describe('Collab edited file-events', () => {
         });
         stickiesId = board.id;
 
-        const server = ctx.app.listen(0);
-        const listenPort = server.server?.port;
-        expect(listenPort).toBeDefined();
-        port = listenPort!;
+        port = listenOnPort();
         ws = await openCollabWs(port, ownerId, mountId, docId, token);
         stickiesWs = await openCollabWs(port, ownerId, mountId, stickiesId, token);
     });
 
-    afterAll(() => {
+    afterAll(async () => {
         try {
             ws?.close();
         } catch {}
         try {
             stickiesWs?.close();
         } catch {}
-        ctx.app.stop();
+        await stopListening();
     });
 
     test('a real Yjs update over the WS records exactly one edited row attributed to alice', async () => {

@@ -1,7 +1,13 @@
+// The CardDAV REPORT on the address book: an addressbook-multiget of named cards, an addressbook-query that
+// matches every card against a filter, and a sync-collection of what changed since a token. The CardDAV router
+// calls it for one owner's book, and the shared DAV code builds the rows and keeps the byte budget.
+
 import { VCARD_CONTENT_TYPE } from '@workspace/lib/constants/contact';
+import { CARD_BYTES_PER_CHUNK, CARDS_PER_CHUNK } from '../contacts/card-store';
 import type { Contacts } from '../contacts/contacts';
 import type { CardRow } from '../contacts/dav-store';
-import { normalizeResourceUri } from '../core';
+import type { ResourceBody } from '../core';
+import { inChunks, normalizeResourceUri } from '../core';
 import { MULTIGET_HREF_LIMIT, resolveMultigetHrefs } from '../dav/href';
 import { UnsupportedFilterError } from '../dav/report-request';
 import type { DataBudget } from '../dav/report-row';
@@ -20,13 +26,13 @@ import { parseCardReport } from './xml-parser';
 // Caps a query result set so a book of any size cannot assemble an unbounded response.
 const QUERY_RESULT_CAP = 1000;
 
-// REPORT on /dav/addressbooks/:ownerId/contacts/ — addressbook-multiget, addressbook-query, or sync-collection.
 export async function handleCardReport(contacts: Contacts, ownerId: string, body: Uint8Array): Promise<Response> {
     let report: CardReportRequest;
     try {
         report = parseCardReport(body);
     } catch (e) {
-        // RFC 6352 § 8.6 requires match-only responses, so an unevaluable filter is refused, never answered with a superset.
+        // RFC 6352 § 8.6 requires match-only responses, so an unevaluable filter is refused, never answered with a
+        // superset.
         if (e instanceof UnsupportedCollationError) return davError(403, '<CARD:supported-collation/>');
         if (e instanceof UnsupportedFilterError) return davError(403, '<CARD:supported-filter/>');
         throw e;
@@ -68,7 +74,7 @@ async function handleMultiget(
 ): Promise<Response> {
     if (report.hrefs.length > MULTIGET_HREF_LIMIT) return new Response('Too many hrefs', { status: 400 });
 
-    // Only the Unicode form is folded, so an NFD href and its NFC twin yield one row (the shared resolver's `keyOf`).
+    // Only the Unicode form is folded, so an NFD href and its NFC twin yield one row.
     return multistatusResponse(
         await multigetRows(
             resolveMultigetHrefs(report.hrefs, bookHref(ownerId), normalizeResourceUri),
@@ -79,7 +85,8 @@ async function handleMultiget(
     );
 }
 
-// Matching runs in-memory over the whole book (RFC 6352 § 8.6 is match-only); books are small and queries rare.
+// Matching runs in memory over the whole book (RFC 6352 § 8.6 is match-only), a chunk of cards per read with a
+// turn of the event loop between chunks.
 async function handleQuery(
     contacts: Contacts,
     ownerId: string,
@@ -89,25 +96,30 @@ async function handleQuery(
     // RFC 6352 § 8.6 requires a CARDDAV:filter in the report; a body without one is malformed.
     if (!report.filter) return new Response('Bad Request: addressbook-query requires a filter', { status: 400 });
 
-    // Matching stops at the cap, so the assembly is bounded too, not just the response (docs/CARDDAV.md § REPORTs answer from the database, within bounds).
+    // Matching stops at the cap, so the assembly is bounded too, not just the response.
     const cap = Math.min(report.limit ?? QUERY_RESULT_CAP, QUERY_RESULT_CAP);
-    const matched: { row: CardRow; served: { bytes: Uint8Array; etag: string } }[] = [];
-    for (const card of await contacts.listCards()) {
-        if (matched.length >= cap) {
-            if (cap === QUERY_RESULT_CAP) {
-                console.warn(`carddav: addressbook-query hit the ${QUERY_RESULT_CAP}-result cap, truncating`);
+    const matched: { row: CardRow; served: ResourceBody }[] = [];
+    const cards = await contacts.listCards();
+    const chunks = inChunks(cards, CARDS_PER_CHUNK, { max: CARD_BYTES_PER_CHUNK, of: (card) => card.size });
+    for await (const chunk of chunks) {
+        if (matched.length >= cap) break;
+        const stored = await contacts.getCards(chunk.map((card) => card.id));
+        for (const card of chunk) {
+            if (matched.length >= cap) break;
+            // Missing when it was deleted between the listing and this read.
+            const got = stored.get(card.id);
+            if (!got) continue;
+            let lines: VCardLine[];
+            try {
+                lines = parseVCardLines(new TextDecoder().decode(got.bytes));
+            } catch {
+                continue; // a stored card that won't parse can't match a filter
             }
-            break;
+            if (matchCard(lines, report.filter)) matched.push({ row: card, served: got });
         }
-        const got = await contacts.getCard(card.uri);
-        if (!got) continue; // deleted under us between the listing and this read
-        let lines: VCardLine[];
-        try {
-            lines = parseVCardLines(new TextDecoder().decode(got.bytes));
-        } catch {
-            continue; // a stored card that won't parse can't match a filter
-        }
-        if (matchCard(lines, report.filter)) matched.push({ row: card, served: got });
+    }
+    if (matched.length === QUERY_RESULT_CAP) {
+        console.warn(`carddav: addressbook-query hit the ${QUERY_RESULT_CAP}-result cap, truncating`);
     }
 
     const responses: string[] = [];
@@ -138,7 +150,7 @@ async function cardRow(
     partialProps: string[] | null,
     budget: DataBudget,
     vanished: (href: string) => string = notFoundRow,
-    read: () => Promise<{ bytes: Uint8Array; etag: string } | null> = () => contacts.getCard(card.uri),
+    read: () => Promise<ResourceBody | null> = () => contacts.getCard(card.uri),
 ): Promise<string> {
     return resourceDataRow({
         href: cardHref(ownerId, card.uri),

@@ -2,23 +2,42 @@
 // paths row caches. A write that changes a row's size, its folder or whether it is live shifts the cached
 // size of every folder above the row in its own transaction, and a read of a folder with no cached size
 // computes it and stores it. Mount and its siblings call these for their writes, such as a move or a
-// trash, and for Drive, such as for the quota.
+// trash, and the quota reads the drive's total from the root folder's size and the trash's.
 
-import type { MountInfo } from '@workspace/lib/types/mount';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from '../core';
 import type { Mount } from './mount';
 import type * as schema from './schema';
 import { paths } from './schema';
 
-// Trashed files count, as their bytes are still stored. An aggregate answers exactly one row.
-export async function getFileTotals(mount: Mount): Promise<Pick<MountInfo, 'totalSize' | 'fileCount'>> {
-    const [totals] = await mount.db
-        .select({ totalSize: sql<number>`COALESCE(SUM(${paths.size}), 0)`, fileCount: sql<number>`COUNT(*)` })
+// The bytes of every file, trashed ones included, as they are still stored. A trash root counts in no folder, so
+// each one adds its own size to the root folder's. Only the trash roots with no cached size are walked.
+export function readTotalSize(mount: Mount): number {
+    return mount.db.transaction((tx) => {
+        const root = tx.select({ id: paths.id }).from(paths).where(isNull(paths.parentId)).get();
+        const [{ cached }] = tx
+            .select({ cached: sql<number>`COALESCE(SUM(${paths.size}), 0)` })
+            .from(paths)
+            .where(and(isNotNull(paths.trashedFrom), isNotNull(paths.size)))
+            .all();
+        const uncached = tx
+            .select({ id: paths.id })
+            .from(paths)
+            .where(and(isNotNull(paths.trashedFrom), isNull(paths.size), ne(paths.type, 'file')))
+            .all();
+        let total = cached + (root ? computeFolderSizeInTx(tx, root.id) : 0);
+        for (const row of uncached) total += computeFolderSizeInTx(tx, row.id);
+        return total;
+    });
+}
+
+export function countFiles(mount: Mount): number {
+    const [{ count }] = mount.db
+        .select({ count: sql<number>`COUNT(*)` })
         .from(paths)
         .where(eq(paths.type, 'file'))
         .all();
-    return totals;
+    return count;
 }
 
 // Runs a write that changes the size of pathId's row, its folder or whether it is live. The size comes off every
@@ -63,12 +82,14 @@ export function computeFolderSizeInTx(tx: Tx<typeof schema>, folderId: string): 
         .all();
 
     let total = 0;
-    for (const child of children) {
-        total += child.size ?? (child.type === 'file' ? 0 : computeFolderSizeInTx(tx, child.id));
-    }
+    for (const child of children) total += sizeInTx(tx, child);
 
     tx.update(paths).set({ size: total }).where(eq(paths.id, folderId)).run();
     return total;
+}
+
+function sizeInTx(tx: Tx<typeof schema>, row: Pick<typeof paths.$inferSelect, 'id' | 'size' | 'type'>): number {
+    return row.size ?? (row.type === 'file' ? 0 : computeFolderSizeInTx(tx, row.id));
 }
 
 // A trash root counts in no folder, so the walk up ends at one. A folder with no cached size clears every folder

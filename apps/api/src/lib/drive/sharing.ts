@@ -6,6 +6,7 @@
 import { CHAT_MEMBER_KINDS } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
+    DriveACL,
     DriveAccessCheckResult,
     DriveAccessRecipient,
     EffectiveMember,
@@ -32,15 +33,10 @@ import {
 import { canReadByLink, grantsPublicRead, isTrashedChain } from './acl';
 import type { Drive } from './drive';
 
-// Takes the paths whose ACLs count, the breadcrumb first, so a caller that read one already reads no second. A
-// path in the trash is its owner's alone, so the ACLs of its chain let nobody else in until the restore.
+// Takes the paths whose ACLs count, the breadcrumb first, so a caller that read one already reads no second.
 export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
-    const allACL = isTrashedChain(crumbs) ? [] : crumbs.flatMap((crumb) => crumb.acl ?? []);
-
-    // Every member of a team has full access to the team's drive, so the team goes in as one more entry.
+    const allACL = accessFromCrumbs(owner, crumbs);
     const ownerRef = parseReference(owner.id);
-    if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
-
     const accounts = await resolveReferences(allACL.map((acl) => acl.id));
     // A team counts as its members and a member by id. An outside address counts before it has an account, as its guest
     // can sign in, and an own-domain address is nobody.
@@ -60,6 +56,23 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
         addEffectiveMember(members, referenceOfUser(owner), true, true);
     }
     return [...members.values()];
+}
+
+// The references that may read the path, a team as itself rather than as its members, for a caller that looks up only
+// some of the accounts behind them, such as an event that reaches only the loaded homes.
+export function readersFromCrumbs(owner: User, crumbs: readonly DrivePath[]): Reference[] {
+    return accessFromCrumbs(owner, crumbs)
+        .filter((acl) => acl.read)
+        .map((acl) => acl.id);
+}
+
+// A path in the trash is its owner's alone, so the ACLs of its chain let nobody else in until the restore. Every
+// member of a team has full access to the team's drive, so the team goes in as one more entry.
+function accessFromCrumbs(owner: User, crumbs: readonly DrivePath[]): DriveACL[] {
+    const allACL = isTrashedChain(crumbs) ? [] : crumbs.flatMap((crumb) => crumb.acl ?? []);
+    const ownerRef = parseReference(owner.id);
+    if (ownerRef?.kind === 'team') allACL.push({ id: ownerRef.ref, read: true, write: true });
+    return allACL;
 }
 
 // For the dialog that mails a link: who each address names, whether they can read the path already, and whether an
@@ -174,8 +187,8 @@ function addEffectiveMember(
 ): void {
     const existing = members.get(ref);
     if (existing) {
-        existing.read = existing.read || read;
-        existing.write = existing.write || write;
+        existing.read ||= read;
+        existing.write ||= write;
     } else {
         members.set(ref, { ref, read, write });
     }

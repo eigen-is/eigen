@@ -1,6 +1,7 @@
 // The Backup section of one home in the Admin app's user and team details: its archives and safety
 // copies, the job that runs now, and the buttons that back up, verify, restore and delete, and for the owner upload.
-// Guests never reach it: the admin user list leaves them out and guest homes have their own route.
+// A team's archive holds its mounts' secrets, so only the owner creates or downloads one. Guests never reach it: the
+// admin user list leaves them out and guest homes have their own route.
 
 import {
     useBackupArtifacts,
@@ -17,6 +18,7 @@ import {
 import { getBackupArtifactUrl } from '@workspace/lib/api';
 import { formatFileSize } from '@workspace/lib/format';
 import type { BackupArtifact, BackupSafetyCopy } from '@workspace/lib/types/backup';
+import { parseOwnerId } from '@workspace/lib/types/owner';
 import { BACKUP_ARTIFACT_EXTENSION, incompleteReason } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
@@ -98,6 +100,7 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
     const { data: jobs = [], isError: jobsFailed } = useBackupJobs(ownerId);
     const startBackup = useStartBackup(ownerId);
     const isOwner = useIsOrgOwner();
+    const opensArchives = isOwner || parseOwnerId(ownerId).type !== 'team';
     const uploadBackup = useUploadBackup();
     const verifyBackup = useVerifyBackup(ownerId);
     const restoreBackup = useRestoreBackup(ownerId);
@@ -128,15 +131,17 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
             label="Backup"
             action={
                 <div className="flex items-center gap-1">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={!!running || startBackup.isPending}
-                        onClick={() => startBackup.mutate()}
-                    >
-                        <Archive className="h-4 w-4 mr-1" />
-                        Create backup
-                    </Button>
+                    {opensArchives && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={!!running || startBackup.isPending}
+                            onClick={() => startBackup.mutate()}
+                        >
+                            <Archive className="h-4 w-4 mr-1" />
+                            Create backup
+                        </Button>
+                    )}
                     {isOwner && (
                         <>
                             <Button
@@ -193,6 +198,7 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
                                 key={artifact.name}
                                 artifact={artifact}
                                 busy={!!running}
+                                downloadable={opensArchives}
                                 onVerify={() => verifyBackup.mutate(artifact.name)}
                                 onRestore={() =>
                                     confirmDialog.openDialog({ kind: 'restore-artifact', name: artifact.name })
@@ -242,12 +248,13 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
 type ArtifactRowProps = {
     artifact: BackupArtifact;
     busy: boolean;
+    downloadable: boolean;
     onVerify: () => void;
     onRestore: () => void;
     onDelete: () => void;
 };
 
-function ArtifactRow({ artifact, busy, onVerify, onRestore, onDelete }: ArtifactRowProps) {
+function ArtifactRow({ artifact, busy, downloadable, onVerify, onRestore, onDelete }: ArtifactRowProps) {
     // A mount the home had turned off whose storage could not be read: the archive holds nothing for
     // it, and the row says so rather than letting the admin assume it is in there.
     const skipped = artifact.manifest?.mounts.filter((mount) => mount.skipped) ?? [];
@@ -263,12 +270,14 @@ function ArtifactRow({ artifact, busy, onVerify, onRestore, onDelete }: Artifact
             badges={<VerifyBadge verify={artifact.verify} />}
             actions={
                 <>
-                    <TooltipButton
-                        icon={Download}
-                        tooltipText="Download"
-                        className="h-7 w-7"
-                        onClick={() => window.open(getBackupArtifactUrl(artifact.name), '_blank')}
-                    />
+                    {downloadable && (
+                        <TooltipButton
+                            icon={Download}
+                            tooltipText="Download"
+                            className="h-7 w-7"
+                            onClick={() => window.open(getBackupArtifactUrl(artifact.name), '_blank')}
+                        />
+                    )}
                     <TooltipButton
                         icon={ShieldCheck}
                         tooltipText="Verify"

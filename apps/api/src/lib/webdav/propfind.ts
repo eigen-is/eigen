@@ -40,6 +40,10 @@ export async function handleResourcePropfind(args: {
 
     const baseHref = mountHref(ownerId, mountId);
     const isCollection = isContainerType(path.type);
+    const quota = isCollection ? await getMountQuotaState(ownerId, mountId) : undefined;
+    const children = isCollection && depth === '1' ? await drive.getFolderContents(mountId, path.id) : [];
+    // Taken after the reads, so a lock that changed while they ran shows as it is now.
+    const locks = drive.lockManager.locksByPath();
 
     const rowResponse = (href: string, rowPath: DrivePath, quotaUsed?: number, quotaAvailable?: number): string =>
         response(href, [
@@ -49,31 +53,20 @@ export async function handleResourcePropfind(args: {
                     isCollection: isContainerType(rowPath.type),
                     quotaUsed,
                     quotaAvailable,
-                    locks: drive.lockManager.listForPath(rowPath.id),
+                    locks: locks.get(rowPath.id) ?? [],
                 }),
                 ...deadPropsXml(rowPath),
             ]),
         ]);
 
-    const responses: string[] = [];
+    const selfHref = `${baseHref}${encodeHref(isCollection ? withTrailingSlash(pathStr) : pathStr)}`;
+    const responses = [rowResponse(selfHref, path, quota?.used, quota && Math.max(0, quota.max - quota.used))];
 
-    if (isCollection) {
-        const { used, max } = await getMountQuotaState(ownerId, mountId);
-        responses.push(
-            rowResponse(`${baseHref}${encodeHref(withTrailingSlash(pathStr))}`, path, used, Math.max(0, max - used)),
-        );
-    } else {
-        responses.push(rowResponse(`${baseHref}${encodeHref(pathStr)}`, path));
-    }
-
-    if (isCollection && depth === '1') {
-        const children = await drive.getFolderContents(mountId, path.id);
-        const parentHref = withTrailingSlash(pathStr);
-        for (const child of children) {
-            if (isHiddenName(child.name)) continue;
-            const childPath = `${parentHref}${child.name}${isContainerType(child.type) ? '/' : ''}`;
-            responses.push(rowResponse(`${baseHref}${encodeHref(childPath)}`, child));
-        }
+    const parentHref = withTrailingSlash(pathStr);
+    for (const child of children) {
+        if (isHiddenName(child.name)) continue;
+        const childPath = `${parentHref}${child.name}${isContainerType(child.type) ? '/' : ''}`;
+        responses.push(rowResponse(`${baseHref}${encodeHref(childPath)}`, child));
     }
 
     return buildXmlResponse(multistatus(responses));

@@ -36,6 +36,7 @@ const docConfig: DatabaseConfig<typeof docSchema> = {
     name: 'uq-chaos-doc',
     currentVersion: 1,
     schema: docSchema,
+    synchronous: 'NORMAL',
     migrations: [{ version: 1, up: (db) => db.exec('CREATE TABLE items (id INTEGER PRIMARY KEY, data TEXT)') }],
 };
 
@@ -484,7 +485,7 @@ describe('a cancel before the PUT starts', () => {
             return Object.assign(opened, {
                 exists: async () => {
                     const found = await exists();
-                    await queue.cancel(key);
+                    await queue.cancel([key]);
                     return found;
                 },
             });

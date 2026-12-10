@@ -281,6 +281,7 @@ describe('Backup safety copies of an s3 home', () => {
             exists: (key: string) => inner.exists(key),
             size: (key: string) => inner.size(key),
             delete: async () => false,
+            deleteMany: async (keys: readonly string[]) => [...keys],
         });
         try {
             await expect(deleteSafetyCopy(copyDir, homeDir)).rejects.toThrow('the safety copy was kept');

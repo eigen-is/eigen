@@ -33,7 +33,9 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    listenOnPort,
     rejectionOf,
+    stopListening,
 } from '../setup';
 
 // Opens are recorded after the response, so a test that expects no row first waits for a later open's row.
@@ -50,11 +52,11 @@ beforeAll(async () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ organizationId: orgId }),
     });
-    socketBase = `ws://localhost:${ctx.app.listen(0).server?.port}/ws/collab`;
+    socketBase = `ws://localhost:${listenOnPort()}/ws/collab`;
 });
 
-afterAll(() => {
-    ctx.app.stop();
+afterAll(async () => {
+    await stopListening();
 });
 
 afterEach(() => {

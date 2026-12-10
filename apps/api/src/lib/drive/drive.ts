@@ -92,8 +92,14 @@ import { listRecent, touchRecent } from './recent';
 import type { SharedDb } from './shared';
 import { getSharedDatabase } from './shared';
 import { listSharedOwnerIds, listSharedWithMe, receiveSharedPathChange } from './shared-with-me';
-import { checkAccessForEmails, emailCollaborators, inviteToChat, membersFromCrumbs } from './sharing';
-import { broadcastFileHistoryUpdated, broadcastToOwnerAndMembers, buildDriveEvent } from './sse-events';
+import {
+    checkAccessForEmails,
+    emailCollaborators,
+    inviteToChat,
+    membersFromCrumbs,
+    readersFromCrumbs,
+} from './sharing';
+import { broadcastFileHistoryUpdated, broadcastToOwnerAndMembers, buildDriveEvent, loadedReaders } from './sse-events';
 import { streamFilesToTemp } from './streaming';
 import { sweepCopy, sweepDocument } from './sweep';
 import { deleteFailedCopy, deleteForGood, deletePath, permanentlyDelete, restorePath } from './trash';
@@ -244,14 +250,14 @@ export class Drive {
                 name: mount.name,
                 storageType: mount.config.storageType,
                 isDefault: id === this.defaultMountId,
-                ...(await mount.getFileTotals()),
+                ...mount.getFileTotals(),
             });
         }
         return infos;
     }
 
-    public async size(mountId: string): Promise<number> {
-        return (await this.getMount(mountId).getFileTotals()).totalSize;
+    public size(mountId: string): number {
+        return this.getMount(mountId).totalSize;
     }
 
     private getMount(mountId: string): Mount {
@@ -630,7 +636,9 @@ export class Drive {
         const named = to.name !== undefined && path.type === DRIVE_TYPE_FILE ? Bun.file(to.name).type : UNKNOWN_TYPE;
         const retyped = named !== UNKNOWN_TYPE && named !== Bun.file(path.name).type;
         const updated = await mount.updatePath(path.id, { ...to, ...(retyped && { mimeType: named }) });
-        this.releaseLocksUnder(mount, path.id);
+        // A WebDAV client can't refresh or unlock a lock at the old URL, so each lock at or under the path would hold
+        // the home until it expires.
+        this.lockManager.releaseAllForPaths(this.lockedAtOrUnder(mount, path.id));
         if (retyped) {
             // The thumbnail and the search text depend on the type, so both are made again, as after an overwrite. The
             // thumbnail job downloads the bytes itself, so the rename never waits for them.
@@ -830,7 +838,6 @@ export class Drive {
         return eachPath(this, mountId, ids, 'live', (id) => this.deletePath(mountId, id, user));
     }
 
-    // A trash and the removal of a failed copy hold the item's ACL chain, and its WebDAV locks go with it.
     private async removePath(
         mountId: string,
         pathId: string,
@@ -840,15 +847,11 @@ export class Drive {
         return this.runInOrder(`acl:${mountId}:${pathId}`, async () => {
             const item = await mount.getActivePath(pathId);
             if (item.parentId === null) throw new ApiError(400, 'Cannot trash root folder');
+            // Read before, for a delete for good, whose rows are gone after; and after, for a lock taken meanwhile.
+            const locked = this.lockedAtOrUnder(mount, item.id);
             await remove(mount, item);
-            this.releaseLocksUnder(mount, item.id);
+            this.lockManager.releaseAllForPaths([...locked, ...this.lockedAtOrUnder(mount, item.id)]);
         });
-    }
-
-    // A path that leaves its URL, by a trash, a move or a rename, loses its WebDAV locks and those under it. The
-    // client can't refresh or unlock them at the old URL, so each would hold the home until it expires.
-    private releaseLocksUnder(mount: Mount, pathId: string): void {
-        this.lockManager.releaseAllForPaths([pathId, ...mount.collectDescendantIds(pathId)]);
     }
 
     public async restorePath(mountId: string, pathId: string, user: User): Promise<void> {
@@ -878,8 +881,8 @@ export class Drive {
         return eachPath(this, mountId, ids, 'trashed', (id) => this.permanentlyDelete(mountId, id, user));
     }
 
-    // The list can hold items that left the trash meanwhile, through a folder's delete or a restore that won an item's
-    // lock. permanentlyDelete returns false for such an item, and the loop moves on.
+    // The list can hold items that left the trash meanwhile, such as a part its document's delete took along, or one
+    // whose lock a restore won. permanentlyDelete returns false for such an item, and the loop moves on.
     public async emptyTrash(mountId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
         for (const item of await mount.listTrash()) {
@@ -895,9 +898,14 @@ export class Drive {
         return crumbs.slice(0, -1).map((crumb) => crumb.id);
     }
 
-    // A WebDAV LOCK on a folder, and a write that takes one along, reaches the locks on everything under it.
-    public async descendantIds(mountId: string, pathId: string): Promise<string[]> {
-        return this.getMount(mountId).collectDescendantIds(pathId);
+    // The locked paths below the path, not the path itself. A WebDAV LOCK on a folder, and a write that takes one
+    // along, reaches their locks.
+    public async lockedIdsUnder(mountId: string, pathId: string): Promise<string[]> {
+        return this.lockedAtOrUnder(this.getMount(mountId), pathId).filter((id) => id !== pathId);
+    }
+
+    private lockedAtOrUnder(mount: Mount, pathId: string): string[] {
+        return mount.idsAtOrUnder(pathId, [...this.lockManager.locksByPath().keys()]);
     }
 
     // ---- Access and sharing ----
@@ -988,21 +996,21 @@ export class Drive {
         return membersFromCrumbs(this.owner, crumbs);
     }
 
-    public async membersToTell(mountId: string, pathId: string): Promise<EffectiveMember[]> {
+    public async membersToTell(mountId: string, pathId: string): Promise<string[]> {
         const mount = this.getMount(mountId);
         return this.membersToTellOf(mount, await mount.getBreadcrumb(pathId));
     }
 
-    // A folder's change also reaches the sharees of the paths shared below it, as their Shared with me shows those
-    // where they live. An unshared path in a user's home has only its owner, so it costs no account lookup.
-    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<EffectiveMember[]> {
+    // The members besides the owner who hear of a change to the last crumb. A folder's change reaches the sharees below
+    // it too, as their Shared with me shows those paths; an unshared path in a user's home costs no account lookup.
+    public async membersToTellOf(mount: Mount, crumbs: readonly DrivePath[]): Promise<string[]> {
         const path = crumbs.at(-1);
         const sharedBelow = path?.type === DRIVE_TYPE_FOLDER ? await mount.getPathsWithACL(path.id) : [];
         const reached = [...crumbs, ...sharedBelow.filter((below) => !below.trashedAt)];
         const shared =
             parseOwnerId(this.owner.id).type === 'team' ||
             (!isTrashedChain(crumbs) && reached.some((crumb) => crumb.acl?.length));
-        return shared ? membersFromCrumbs(this.owner, reached) : [];
+        return shared ? loadedReaders(this.owner.id, readersFromCrumbs(this.owner, reached)) : [];
     }
 
     public async checkAccessForEmails(
@@ -1163,6 +1171,10 @@ export class Drive {
         return this.documents.has(mountId, pathId);
     }
 
+    public openCollabPathIds(mountId: string): string[] {
+        return this.documents.openPathIds(mountId);
+    }
+
     public async closeCollabDocument(
         mountId: string,
         pathId: string,
@@ -1222,7 +1234,7 @@ export class Drive {
             notified?: ReadonlySet<Reference>;
             dedupeWindowMs?: number;
             burst?: boolean;
-            members?: Promise<EffectiveMember[]>;
+            members?: Promise<readonly string[]>;
         },
     ): Promise<void> {
         const mount = this.getMount(mountId);
@@ -1256,7 +1268,7 @@ export class Drive {
     private broadcastHistoryUpdated(
         mountId: string,
         path: DrivePath,
-        members = this.membersToTell(mountId, path.id),
+        members: Promise<readonly string[]> = this.membersToTell(mountId, path.id),
     ): void {
         broadcastFileHistoryUpdated(this.owner.id, path, members).catch(() => {});
     }
@@ -1350,7 +1362,7 @@ export class Drive {
     public emit(
         type: SSEventDrive['type'],
         path: DrivePath,
-        options: { oldParentId?: string | null; members?: EffectiveMember[] | Promise<EffectiveMember[]> } = {},
+        options: { oldParentId?: string | null; members?: readonly string[] | Promise<readonly string[]> } = {},
     ): void {
         broadcastToOwnerAndMembers(
             this.owner.id,

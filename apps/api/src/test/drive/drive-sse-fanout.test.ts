@@ -6,7 +6,10 @@ import type { SSEvent, SSEventChat, SSEventDrive } from '@workspace/lib/types/ss
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getServerConfig } from '../../lib/config/server-config';
 import { broadcastToOwnerAndMembers, buildDriveEvent } from '../../lib/drive/sse-events';
+import { atHome, evictHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
+import * as teams from '../../lib/team/team';
+import * as references from '../../lib/user/references';
 import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -146,6 +149,74 @@ describe('a drive change on a team drive', () => {
             parentId: teamRoot.id,
             mimeType: file.mimeType,
         });
+    });
+
+    // Only a loaded home has a tab to tell, so the team's member ids are kept among the loaded homes, once for the
+    // drive event and the history event together.
+    test('reads the members among the loaded homes, once per change', async () => {
+        const bobSSE = await collectSSE(ctx.bob.user.id);
+        const wholeTeam = spyOn(teams, 'getTeamMembers');
+        const amongLoaded = spyOn(references, 'accountsAmong');
+        try {
+            const folder = await createFolder(
+                ctx.alice.user.sessionToken,
+                teamOwner,
+                teamMountId,
+                teamRoot.id,
+                'sse-team-once',
+            );
+            await bobSSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id));
+            await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, folder.id));
+            await relayed(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id), 'the folder event');
+            await relayed(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, folder.id), 'the history event');
+            expect(wholeTeam).not.toHaveBeenCalled();
+            expect(amongLoaded).toHaveBeenCalledTimes(1);
+        } finally {
+            wholeTeam.mockRestore();
+            amongLoaded.mockRestore();
+            bobSSE.stop();
+        }
+    });
+
+    // A move tells the members of the old place and of the new one, and on a team drive they are the same people.
+    test("reaches a member's stream once on a move", async () => {
+        const token = ctx.alice.user.sessionToken;
+        const moved = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-moved');
+        const target = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-target');
+        const bobSSE = await collectSSE(ctx.bob.user.id);
+        await driveMove(token, teamOwner, teamMountId, [moved.id], target.id);
+        const isMoved = driveEvent(SSEventType.DRIVE_PATH_MOVED, moved.id);
+        await bobSSE.next(isMoved);
+        await relayed(isMoved, 'the move event');
+        bobSSE.stop();
+
+        expect(bobSSE.events.filter(isMoved)).toHaveLength(1);
+    });
+
+    test('opens no home of a member that is not loaded, and reaches it once it is', async () => {
+        const away = await createTestUser(
+            `sse-fanout-away-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Away Member',
+        );
+        await addMember(ctx, teamId, away.id);
+        await homeRelay.drainHomeDeliveries();
+        await evictHome(away.id);
+        const bobSSE = await collectSSE(ctx.bob.user.id);
+        const token = ctx.alice.user.sessionToken;
+        const unheard = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-away');
+        await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, unheard.id));
+        await relayed(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, unheard.id), 'the history event');
+        bobSSE.stop();
+        expect(atHome(away.id)).toBe(false);
+
+        const awaySSE = await collectSSE(away.id);
+        const heard = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-back');
+        const isHeard = driveEvent(SSEventType.DRIVE_FOLDER_CREATED, heard.id);
+        await relayed(isHeard, 'the folder event');
+        awaySSE.stop();
+
+        expect(awaySSE.events.filter(isHeard)).toHaveLength(1);
     });
 });
 

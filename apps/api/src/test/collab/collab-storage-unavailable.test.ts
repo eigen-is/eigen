@@ -18,7 +18,7 @@ import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, getTestContext } from '../setup';
+import { authedRequest, getTestContext, listenOnPort, stopListening } from '../setup';
 
 // Any server-side (5xx) failure closes the collab WS with 1013 'storage-unavailable', unreachable storage
 // or a local one, a stored object that is gone with 4410 'storage-gone', every other failed open with 1008.
@@ -118,13 +118,11 @@ beforeAll(async () => {
     docId = doc.docId;
     await mount.storage.delete(doc.dataKey);
 
-    const listenPort = ctx.app.listen(0).server?.port;
-    expect(listenPort).toBeDefined();
-    port = listenPort!;
+    port = listenOnPort();
 });
 
 afterAll(async () => {
-    ctx.app.stop();
+    await stopListening();
     await removeFakeS3Mount(s3, openedDocIds);
     rmSync(TEST_DIR, { recursive: true, force: true });
 });

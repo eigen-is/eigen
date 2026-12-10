@@ -1,7 +1,8 @@
-// The limits Eigen puts on a storage request, which Bun's S3Client does not: a deadline on a metadata call, on a body
-// that stops delivering bytes and on a PUT, and a few retries of a read or a copy the provider shed. The storage
-// backends and a mount's reads go through here, such as storageRequest for a HEAD or a copy inside the bucket and
-// streamStorageFile for a body, and so do the writers that hash a body while they stream it to a temp file.
+// The limits Eigen puts on a storage request, which Bun's S3Client does not: a deadline on a metadata call, on a
+// body that stops delivering bytes and on a PUT, and a few retries of a read, a copy or a batch delete the provider
+// shed. The storage backends and a mount's reads go through here, such as storageRequest for a HEAD, a copy inside
+// the bucket or a batch delete and streamStorageFile for a body, and so do the writers that hash a body while they
+// stream it to a temp file.
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, storageUnavailable } from '../core/errors';
@@ -99,7 +100,7 @@ async function retryStorageRequest<T>(
     }
 }
 
-// A metadata read or a copy: every attempt inside one deadline, whose signal each attempt gets.
+// A metadata read, a copy or a batch delete: every attempt inside one deadline, whose signal each attempt gets.
 export function storageRequest<T>(
     op: string,
     key: string,

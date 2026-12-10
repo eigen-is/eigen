@@ -11,6 +11,7 @@ import type { ChatAttachment, ChatMessage, RoomMember } from '../../../types/cha
 import { isAttachmentReference } from '../../../types/chat';
 import type { DrivePath } from '../../../types/drive';
 import { isContainerType, stripEigenExtension } from '../../../types/drive';
+import { readerRefs } from '../../../types/drive-access';
 import { toAttachmentReference } from '../../../types/drive-reference';
 import type { Reference } from '../../../types/owner';
 import { useAuth, useMyReference } from '../../auth';
@@ -82,10 +83,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
 
     // A member shows once the lookup has answered for them, with the address it gives. Only a reader is in the chat.
     const { data: effectiveMembers } = useEffectiveMembers(ownerId, mountId, chatId);
-    const memberRefs = useMemo(
-        () => (effectiveMembers ?? []).filter((m) => m.read).map((m) => m.ref),
-        [effectiveMembers],
-    );
+    const memberRefs = useMemo(() => readerRefs(effectiveMembers ?? []), [effectiveMembers]);
     const people = usePeople(memberRefs);
     const roomMembers: RoomMember[] = useMemo(
         () =>

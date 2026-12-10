@@ -107,19 +107,12 @@ function MailRoute() {
     const listEmails = isSearching ? (searchData?.mail ?? []) : emails;
     const isListLoading = isSearching ? isSearchLoading : isEmailsLoading;
 
-    // Memoized, or the isRead remap makes a new array each render and useMailList sorts a large mailbox again.
-    const displayEmails = useMemo(() => {
-        const openId = selectedEmail?.id;
-        if (!openId || !listEmails.some((m) => m.id === openId)) return listEmails;
-        return listEmails.map((m) => (m.id === openId ? { ...m, isRead: true } : m));
-    }, [listEmails, selectedEmail?.id]);
-
     // The open message may be missing from the list, such as one opened from a notification.
-    const actions = useMailActions(selectedEmail ? [selectedEmail, ...displayEmails] : displayEmails);
+    const actions = useMailActions(selectedEmail ? [selectedEmail, ...listEmails] : listEmails);
 
     // The ordered rows, selection and cursor live here, not in EmailList, so the shortcuts act on the list shown.
     const { orderedEmails, selection, cursorIndex, setCursorIndex, setCursorById } = useMailList({
-        emails: displayEmails,
+        emails: listEmails,
         activeId: mailId,
     });
 

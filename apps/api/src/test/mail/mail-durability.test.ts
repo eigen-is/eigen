@@ -38,9 +38,8 @@ async function mailUser() {
         'testpassword123',
         'Durability',
     );
-    // The welcome mail is appended with skipReconcile; one listing indexes it, so new/ is empty below.
+    // The welcome mail is filed straight into cur/ with its row, so new/ is empty below.
     const home = await getHome(user.id);
-    await home.mail.mailboxGet(MAILBOX_INBOX);
     const box = (mailbox: string) => boxDir(user.id, mailbox);
     const inbox = (dir: string) => join(box(MAILBOX_INBOX), dir);
     const saveDraft = (subject: string, text: string, id?: string) =>
@@ -103,7 +102,7 @@ async function record(dirs: Record<string, string>, fn: () => Promise<void>): Pr
 }
 
 describe('Maildir write durability', () => {
-    test('a delivery fsyncs the message, then new/, then cur/ once the sync moves it', async () => {
+    test('a delivery fsyncs the message before the rename into cur/', async () => {
         const { home, inbox } = await mailUser();
         const dirs = { tmp: inbox('tmp'), new: inbox('new'), cur: inbox('cur') };
 
@@ -113,7 +112,7 @@ describe('Maildir write durability', () => {
 
         // Publishing out of tmp/ does not fsync the staging directory: nothing indexes a name there, and a
         // resurrected one is swept.
-        expect(events).toEqual(['file', 'rename', 'new', 'rename', 'cur']);
+        expect(events).toEqual(['file', 'rename', 'cur']);
         expect(readdirSync(dirs.tmp)).toEqual([]);
     });
 
@@ -337,7 +336,7 @@ describe('Maildir write durability', () => {
     });
 
     test('a delivery survives a directory fsync the file system refuses', async () => {
-        // The message is already in new/ when a directory fsync fails, so failing the delivery would make
+        // The message is already in cur/ when a directory fsync fails, so failing the delivery would make
         // the sending MTA retry a message that landed — every retry a duplicate.
         const { home } = await mailUser();
         const handleProto = await syncProto();
@@ -379,16 +378,19 @@ describe('Maildir write durability', () => {
     });
 
     test('a new/ rename that fails without an errno fails the sync instead of vanishing', async () => {
-        const { home } = await mailUser();
+        const { userId, home, box } = await mailUser();
+        // A folder with no rows yet, so its first open waits for the sync.
+        seedMaildirFolder(userId, 'Refused');
+        const body = eml('Code-less rename');
+        writeFileSync(join(box('Refused'), 'new', `${Date.now()}.M${counter++}P1Q1.host,S=${body.byteLength}`), body);
         const realRename = fsPromises.rename;
-        // Only the new/ → cur/ sweep; the delivery's own tmp/ → new/ rename still has to land.
         const spy = spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
             if (String(from).includes('/new/')) throw new Error('rename refused');
             return realRename(from, to);
         });
 
         try {
-            const error = await rejectionOf(home.mail.mailboxDeliver(eml('Code-less rename')));
+            const error = await rejectionOf(home.mail.mailboxGet('Refused'));
             expect(error.message).toContain('rename refused');
         } finally {
             spy.mockRestore();
