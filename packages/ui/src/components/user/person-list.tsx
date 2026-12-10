@@ -71,8 +71,8 @@ export function PersonList<T>({
     );
     const shown = useMemo(() => {
         if (!searchQuery) return sorted;
-        const query = searchQuery.toLowerCase();
-        return sorted.filter(({ item }) => getSearchFields(item).some((field) => field.toLowerCase().includes(query)));
+        const query = foldForSearch(searchQuery);
+        return sorted.filter(({ item }) => getSearchFields(item).some((field) => foldForSearch(field).includes(query)));
     }, [sorted, searchQuery, getSearchFields]);
     const visible = useMemo(() => shown.map(({ item }) => item), [shown]);
     const startsLetter = (index: number) => index === 0 || shown[index - 1].letter !== shown[index].letter;
@@ -183,6 +183,14 @@ export function PersonList<T>({
             )}
         </div>
     );
+}
+
+// Blind to case and accents, as the sort is, so "emile" finds "Émile".
+function foldForSearch(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase();
 }
 
 // A name's letter header: diacritics fold (É → E), and anything outside A–Z goes under #.
