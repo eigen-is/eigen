@@ -92,4 +92,30 @@ describe('debouncePerOwner', () => {
         jest.advanceTimersByTime(250);
         expect(runs).toEqual([['a', 'b']]);
     });
+
+    // An upload's own write holds one run, and its echoes keep coming. Once the write lands, the open folder must
+    // still fill every max wait, not only when the echoes pause.
+    test('after a held run, a trickle still refetches at least once per max wait', async () => {
+        let refetches = 0;
+        const run = debouncePerOwner(() => refetches++, 250, {
+            maxWaitMs: 1500,
+            heldBy: (ownerId) => ['writes', ownerId],
+        });
+        const queryClient = new QueryClient();
+        const answer = Promise.withResolvers<void>();
+        const written = new MutationObserver(queryClient, {
+            mutationKey: ['writes', OWNER],
+            mutationFn: () => answer.promise,
+        }).mutate();
+        run(queryClient, OWNER);
+        jest.advanceTimersByTime(250);
+        answer.resolve();
+        await written;
+        for (let at = 0; at < 6000; at += 100) {
+            run(queryClient, OWNER);
+            jest.advanceTimersByTime(100);
+        }
+
+        expect(refetches).toBeGreaterThanOrEqual(4);
+    });
 });
