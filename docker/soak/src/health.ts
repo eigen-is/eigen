@@ -1,8 +1,8 @@
 // The soak's health probe, a worker thread with an event loop of its own, so a busy worker loop never delays a
 // sample. Every 50 ms it times /health into the run's lag log. Every 30 s it logs, all from outside eigen-api's
 // process, its Bun's memory, threads and open fds, `docker stats` of the run's containers, the free disk and Postfix's
-// queue, and less often the database files' sizes and the data root's size. The run starts it beside the users and
-// ends it with them.
+// queue with its oldest row's age, and less often the database files' sizes and the data root's size. The run starts
+// it beside the users and ends it with them.
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
@@ -78,6 +78,9 @@ async function sample({ dir, stack }: Probe): Promise<void> {
             ...(api && { rss: api[0] * 1024, hwm: api[1] * 1024, threads: api[2], fds: api[3] }),
             diskFree: status.data?.diskFree,
             mailQueue: queue?.length,
+            // postqueue -j writes a JSON object per row, its arrival_time in Unix seconds.
+            mailQueueAgeS:
+                queue && Math.max(0, ...queue.map((line) => Math.round(t / 1000 - JSON.parse(line).arrival_time))),
             files:
                 files &&
                 Object.fromEntries(

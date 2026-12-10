@@ -183,7 +183,6 @@ test('a trend takes start, end and peak from every sample and the medians from t
         peak: 100,
         first: 12,
         last: 31,
-        lastLow: 30,
         rising: true,
     });
     const levelled = [10, 11, 12, 20, 21, 22, 30, 31, 31, 30].map((v, i) => ({ t: i, v }));
@@ -228,12 +227,22 @@ test('a WAL over the bar after the warm-up fails, one that shrinks once passes',
     expect(verdict(logs).reasons).toEqual([]);
 });
 
-test('a queue holding rows in every last-third sample fails, one empty once passes', () => {
+test('a mail queue that holds one deferred row through the last third passes while the row is young', () => {
     const logs = clean();
-    logs.health = healthRows(Array.from({ length: 10 }, () => ({ mailQueue: 3 })));
-    expect(verdict(logs).reasons).toEqual(['mail queue held rows in every sample of the last third']);
-    logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ mailQueue: i === 8 ? 0 : 3 })));
+    logs.health = healthRows(
+        Array.from({ length: 10 }, (_, i) =>
+            i < 5 ? { mailQueue: 0 } : { mailQueue: 1, mailQueueAgeS: (i - 5) * 30 },
+        ),
+    );
     expect(verdict(logs).reasons).toEqual([]);
+});
+
+test('a mail queue row older than the bar after the warm-up fails the run, one during the warm-up passes', () => {
+    const logs = clean();
+    logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ mailQueueAgeS: i === 0 ? 4000 : 0 })));
+    expect(verdict(logs).reasons).toEqual([]);
+    logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ mailQueue: 1, mailQueueAgeS: 1700 + i * 30 })));
+    expect(verdict(logs).reasons).toEqual(['mail queue held a row 1970 s old, over the 1800 s bar']);
 });
 
 test('each enabled domain needs enough acknowledged ops, and chaos may excuse only a share of them', () => {

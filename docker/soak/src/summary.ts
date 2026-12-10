@@ -1,7 +1,7 @@
 // The verdict of a soak run and its report. verdict() turns a run's logs into PASS or FAIL with the reasons, counting
 // what chaos may cause, reporting the /health gap without failing on it, and failing a health series, such as the
-// API's memory, only on a gross ratio; report() reads a run folder, writes its summary with the verdict on the first
-// line into it and prints it, at the end of a run or again from its logs.
+// API's memory, only on a gross ratio or bar; report() reads a run folder, writes its summary with the verdict on the
+// first line into it and prints it, at the end of a run or again from its logs.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,9 +26,9 @@ export type ChaosRow = {
 
 export type LagRow = { t: number; ms: number; err?: string };
 
-// One line of health.jsonl, in bytes or a count, its probes all from outside eigen-api's process. The database files
-// and the data root's size come only in some rows, and a probe that failed, such as during a restart, leaves its
-// field out.
+// One line of health.jsonl, in bytes, seconds or a count, its probes all from outside eigen-api's process. The
+// database files and the data root's size come only in some rows, and a probe that failed, such as during a restart,
+// leaves its field out.
 export type HealthRow = {
     t: number;
     stats: string;
@@ -38,6 +38,8 @@ export type HealthRow = {
     fds?: number;
     diskFree?: number;
     mailQueue?: number;
+    // The age of the mail queue's oldest row when sampled, 0 for an empty queue.
+    mailQueueAgeS?: number;
     files?: Record<string, number>;
     dataRoot?: number;
 };
@@ -66,8 +68,6 @@ type Trend = {
     peak: number;
     first: number;
     last: number;
-    // The last third's smallest sample.
-    lastLow: number;
     rising: boolean;
 };
 
@@ -84,6 +84,9 @@ type Verdict = {
 // The bars the 2-hour, 20-user baseline run checks.
 const GROWTH_BAR = 1.5;
 const WAL_BAR_BYTES = 64 * 2 ** 20;
+// Postfix retries a row the API deferred, as during a restart or kill, after up to queue_run_delay plus
+// minimal_backoff_time, about 10 min, and twice that if the API is down again then; an older row is stuck.
+const QUEUE_AGE_BAR_S = 30 * 60;
 // The work each domain the users pick must show: ops answered ok, and at most this share answered as chaos.
 export const MIN_ACKED_OPS = 20;
 const MAX_TOLERATED_SHARE = 0.5;
@@ -94,17 +97,17 @@ const sizeOf = (row: HealthRow, suffix: string): number | undefined =>
         .filter(([file]) => file.endsWith(suffix))
         .reduce((sum, [, bytes]) => sum + bytes, 0);
 
-// Memory and fds fail on growth, a queue on rows it never lets go of; the rest is reported only.
-const SERIES: { name: string; of: (row: HealthRow) => number | undefined; bytes?: true; rule?: 'grows' | 'queue' }[] = [
-    { name: 'API RSS', of: (row) => row.rss, bytes: true, rule: 'grows' },
-    { name: 'API open fds', of: (row) => row.fds, rule: 'grows' },
+// Memory and fds fail on growth; the rest is reported only.
+const SERIES: { name: string; of: (row: HealthRow) => number | undefined; bytes?: true; grows?: true }[] = [
+    { name: 'API RSS', of: (row) => row.rss, bytes: true, grows: true },
+    { name: 'API open fds', of: (row) => row.fds, grows: true },
     { name: 'API peak RSS', of: (row) => row.hwm, bytes: true },
     { name: 'API threads', of: (row) => row.threads },
     { name: 'SQLite .db', of: (row) => sizeOf(row, '.db'), bytes: true },
     { name: 'SQLite WAL', of: (row) => sizeOf(row, '.db-wal'), bytes: true },
     { name: 'data root', of: (row) => row.dataRoot, bytes: true },
     { name: 'free disk', of: (row) => row.diskFree, bytes: true },
-    { name: 'mail queue', of: (row) => row.mailQueue, rule: 'queue' },
+    { name: 'mail queue', of: (row) => row.mailQueue },
 ];
 
 // The samples after the warm-up fall in thirds by count; the last third still rises when its second half's median
@@ -121,7 +124,6 @@ export function trend(series: readonly { t: number; v: number }[], warmEnd: numb
         peak: Math.max(...all),
         first: median(after.slice(0, Math.floor(after.length / 3))),
         last: median(lastThird),
-        lastLow: Math.min(...lastThird),
         rising: half > 0 && median(lastThird.slice(-half)) > median(lastThird.slice(0, half)),
     };
 }
@@ -140,7 +142,7 @@ function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
     }
     const warmEnd = rows[0].t + logs.warmupShare * (rows[rows.length - 1].t - rows[0].t);
     const out: SeriesTrend[] = [];
-    for (const { name, of, bytes, rule } of SERIES) {
+    for (const { name, of, bytes, grows } of SERIES) {
         const series = rows.flatMap((row) => {
             const v = of(row);
             return v === undefined ? [] : [{ t: row.t, v }];
@@ -148,12 +150,14 @@ function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
         const t = trend(series, warmEnd);
         if (!t) continue;
         out.push({ name, bytes: bytes ?? false, trend: t });
-        if (rule === 'grows' && t.last > GROWTH_BAR * t.first && t.rising)
+        if (grows && t.last > GROWTH_BAR * t.first && t.rising)
             reasons.push(
                 `${name} grew ${(t.last / t.first).toFixed(2)} times from the first third to the last and still rises`,
             );
-        if (rule === 'queue' && t.lastLow > 0) reasons.push(`${name} held rows in every sample of the last third`);
     }
+    const queueAge = Math.max(...rows.map((row) => (row.t >= warmEnd ? (row.mailQueueAgeS ?? 0) : 0)));
+    if (queueAge > QUEUE_AGE_BAR_S)
+        reasons.push(`mail queue held a row ${queueAge} s old, over the ${QUEUE_AGE_BAR_S} s bar`);
     const sampled = rows.flatMap((row) => (row.t >= warmEnd && row.files ? [row.files] : []));
     const wals = new Set(sampled.flatMap((files) => Object.keys(files).filter((file) => file.endsWith('.db-wal'))));
     for (const wal of wals) {
