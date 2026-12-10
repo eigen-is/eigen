@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, chownSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { getBackupStagingDir, wipeBackupStagingDir } from '../../lib/backup/paths';
 import { snapshotHomeHeld } from '../../lib/home/home-jobs';
@@ -77,6 +77,8 @@ describe('Backup staging modes', () => {
     test('a setgid backups/ passes no setgid bit into staging', () => {
         const fullModeOf = (target: string): number => statSync(target).mode & 0o7777;
         mkdirSync(backupsDir, { recursive: true });
+        // A folder takes its parent's group, and chmod drops the setgid bit for a group the caller is not in.
+        chownSync(backupsDir, process.getuid?.() ?? -1, process.getgid?.() ?? -1);
         chmodSync(backupsDir, 0o2750);
         try {
             // What a mkdir in backups/ makes on Linux. macOS ignores the bit on a folder, so it is set by hand.

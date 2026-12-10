@@ -81,18 +81,32 @@ async function bytesInBucket(mount: Mount, storageKey: string): Promise<Uint8Arr
 describe('Backup restore of an s3 mount', () => {
     let userId: string;
     let token: string;
-    let mount: Mount;
     let artifact: string;
     let metadataPath: string;
-    let pngKey: string;
-    let textKey: string;
-    let dataDbKey: string;
-    let trashedKey: string;
-    let versionKey: string;
     let dataDbId: string;
     let pngId: string;
     let textId: string;
+    let trashedId: string;
+    let versionId: string;
     let thumbPath: string;
+
+    // Restore onto an empty bucket, the shape of a restore onto a fresh server: every object has to be re-uploaded
+    // from the archive, nothing may pass because it happened to still be there. Each restore rekeys every row.
+    async function restoreOntoEmptyBucket() {
+        rmSync(join(BACKING, MOUNT_ID), { recursive: true, force: true });
+        // Gone with the bucket, so only the archive can put it back.
+        rmSync(thumbPath, { force: true });
+
+        await restoreHome(artifact, userId, `restore-s3-${crypto.randomUUID()}`);
+
+        return {
+            trashedKey: keyOf(metadataPath, trashedId),
+            versionKey: keyOf(metadataPath, versionId),
+            pngKey: keyOf(metadataPath, pngId),
+            textKey: keyOf(metadataPath, textId),
+            dataDbKey: keyOf(metadataPath, dataDbId),
+        };
+    }
 
     beforeAll(async () => {
         await getTestContext();
@@ -104,7 +118,7 @@ describe('Backup restore of an s3 mount', () => {
 
         mkdirSync(BACKING, { recursive: true });
         const home = await getHome(userId);
-        ({ mount } = await createHomeFaultMount(home, MOUNT_ID, BACKING));
+        const { mount } = await createHomeFaultMount(home, MOUNT_ID, BACKING);
         await mount.init();
         registerFaultMount(home.drive, mount);
         metadataPath = join(home.homeDir, 'mounts', MOUNT_ID, 'metadata.db');
@@ -162,6 +176,8 @@ describe('Backup restore of an s3 mount', () => {
         dataDbId = present(await mount.getChildByName(doc.id, 'data.db'), 'the data.db of Bucket Doc').id;
         pngId = png.id;
         textId = text.id;
+        trashedId = binned.id;
+        versionId = savedVersion.id;
         expect(await bytesInBucket(mount, await mount.getStorageKey(png.id))).toEqual(TEST_PNG_BYTES);
 
         const staging = mkdtempSync(join(TEST_DATA_DIR, 'restore-s3-backup-'));
@@ -170,22 +186,8 @@ describe('Backup restore of an s3 mount', () => {
         artifact = freeArtifactName(userId, new Date());
         await packFolder(join(staging, buildHomeFolderName(userId)), join(getBackupsDir(), artifact));
         rmSync(staging, { recursive: true, force: true });
-
-        // Restore onto an empty bucket, the shape of a restore onto a fresh server: every object has
-        // to be re-uploaded from the archive, nothing may pass because it happened to still be there.
         unregisterFaultMount(home.drive, MOUNT_ID);
         await mount.closeAllDatabases();
-        rmSync(join(BACKING, MOUNT_ID), { recursive: true, force: true });
-        // Gone with the bucket, so only the archive can put it back.
-        rmSync(thumbPath, { force: true });
-
-        await restoreHome(artifact, userId, `restore-s3-${Date.now()}`);
-
-        trashedKey = keyOf(metadataPath, binned.id);
-        versionKey = keyOf(metadataPath, savedVersion.id);
-        pngKey = keyOf(metadataPath, png.id);
-        textKey = keyOf(metadataPath, text.id);
-        dataDbKey = keyOf(metadataPath, dataDbId);
     });
 
     afterAll(() => {
@@ -193,7 +195,8 @@ describe('Backup restore of an s3 mount', () => {
         rmSync(BACKING, { recursive: true, force: true });
     });
 
-    test('every file lands in staging with a pending upload', () => {
+    test('every file lands in staging with a pending upload', async () => {
+        const { trashedKey, versionKey, pngKey, textKey, dataDbKey } = await restoreOntoEmptyBucket();
         const pending = pendingUploadsOf(metadataPath);
         expect(pending.map((row) => row.storageKey).sort()).toEqual(fileKeysOf(metadataPath).sort());
         const stagingDir = join(TEST_DATA_DIR, 'home', userId, 'mounts', MOUNT_ID, 'staging');
@@ -215,6 +218,7 @@ describe('Backup restore of an s3 mount', () => {
     });
 
     test('the upload queue drains them to the bucket, plain files included', async () => {
+        const { trashedKey, versionKey, pngKey, textKey, dataDbKey } = await restoreOntoEmptyBucket();
         const home = await getHome(userId);
         // A fresh Mount over the restored metadata.db and the same bucket: init reconciles the
         // pending rows and the queue drains them, exactly as it does after a server restart.

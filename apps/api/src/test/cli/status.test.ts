@@ -331,6 +331,8 @@ describe('the Backup row', () => {
     test.skipIf(!runSlow)('--running gives up on a socket that takes the question and never answers', async () => {
         const hung = Bun.listen({ unix: join(TEST_DATA_DIR, 'hung.sock'), socket: { data: () => {} } });
         try {
+            // The run gives up at ten seconds; the rest is room for a loaded runner to start the CLI.
+            const started = Date.now();
             const { stdout, stderr, code } = await runCli(['status', '--running'], {
                 env: { NO_COLOR: '1', EIGEN_CONTROL_SOCKET: hung.unix },
             });
@@ -339,6 +341,7 @@ describe('the Backup row', () => {
             expect(stderr).toBe(
                 '■  Eigen is not answering.\n└  Wait a moment and try again, or run ./eigen logs eigen-api to see what it is doing.\n',
             );
+            expect(Date.now() - started).toBeLessThan(15_000);
         } finally {
             hung.stop(true);
         }

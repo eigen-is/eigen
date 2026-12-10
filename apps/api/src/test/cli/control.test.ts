@@ -665,15 +665,21 @@ describe('the restart notice on the control socket', () => {
         test.skipIf(!runSlow)('gives up on a socket that takes the call and never answers', async () => {
             const hung = Bun.listen({ unix: join(TEST_DATA_DIR, 'hung-notice.sock'), socket: { data: () => {} } });
             try {
+                // Each run gives up at ten seconds; the rest is room for a loaded runner to start the CLI.
+                const started = Date.now();
                 const runs = await Promise.all(
-                    [['--clear'], ['--in', '60', '--reason', 'update']].map((args) =>
-                        runCli(['restart-notice', ...args], undefined, { EIGEN_CONTROL_SOCKET: hung.unix }),
-                    ),
+                    [['--clear'], ['--in', '60', '--reason', 'update']].map(async (args) => {
+                        const run = await runCli(['restart-notice', ...args], undefined, {
+                            EIGEN_CONTROL_SOCKET: hung.unix,
+                        });
+                        return { ...run, took: Date.now() - started };
+                    }),
                 );
-                for (const { stdout, stderr, code } of runs) {
+                for (const { stdout, stderr, code, took } of runs) {
                     expect(code).toBe(1);
                     expect(stdout).toBe('');
                     expect(stderr).toContain('Eigen is not answering.');
+                    expect(took).toBeLessThan(15_000);
                 }
             } finally {
                 hung.stop(true);

@@ -50,6 +50,7 @@ import { clearHomeRestoring, evictHome, getHome, loadedHome, markHomeRestoring }
 import { createSSEStream } from '../../lib/home/sse-stream';
 import { createMountConfig } from '../../lib/mount';
 import { paths } from '../../lib/mount/schema';
+import * as trashModule from '../../lib/mount/trash';
 import { getEigenDb } from '../../lib/share/db';
 import * as registryModule from '../../lib/share/registry';
 import { shareRegistry } from '../../lib/share/schema';
@@ -414,6 +415,7 @@ describe('Backup restoreHome', () => {
     });
 
     test('puts the home back and keeps the changed state in .pre-restore', async () => {
+        const copiesBefore = safetyCopies(target.id, PRE_RESTORE_SUFFIX);
         // Change the home after the backup: trash the document, add a file, take delivery of a mail.
         expect(
             await assertJson<BulkResult>(await driveTrash(target.sessionToken, target.id, mountId, [docId])),
@@ -524,7 +526,7 @@ describe('Backup restoreHome', () => {
         );
         expect(new Uint8Array(restoredAnimated)).toEqual(animatedAvatarBytes);
 
-        const preRestores = safetyCopies(target.id, PRE_RESTORE_SUFFIX);
+        const preRestores = safetyCopies(target.id, PRE_RESTORE_SUFFIX).filter((name) => !copiesBefore.includes(name));
         expect(preRestores).toHaveLength(1);
         const [preRestore] = preRestores;
         expect(mailSubjectsIn(join(TEST_DATA_DIR, 'home', preRestore))).toContain('After the backup');
@@ -810,8 +812,9 @@ describe('Backup restoreHome', () => {
         const spy = spyOn(recoveryModule, 'dropRestoringMarker').mockImplementation(() => {
             throw new Error('failed by the test');
         });
+        const jobId = `restore-note-${Date.now()}`;
         try {
-            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-note-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, target.id, jobId));
             expect(error.message).toContain('failed by the test');
         } finally {
             spy.mockRestore();
@@ -819,6 +822,9 @@ describe('Backup restoreHome', () => {
 
         expect(getDataEpoch(target.id)).not.toBe(epoch);
         expect(await rootNames(target.sessionToken, target.id, mountId, rootId)).toEqual(before);
+        // The staging folder the note sits in stays for the next boot to clear, as it does here.
+        await recoveryModule.wipeRestoreStagingDir(join(TEST_DATA_DIR, 'home', target.id), jobId);
+        expect(restoreStagingFolders()).toEqual([]);
     });
 
     // A rollback that could not put the home back leaves it aside, and only the notes tell the next boot where. So the
@@ -1331,6 +1337,10 @@ describe('Backup restore of a team home', () => {
             new File([TEST_PNG_BYTES], 'after-the-team-backup.png', { type: 'image/png' }),
         );
         expect(await rootNames(token, ownerId, mountId, rootId)).toContain('after-the-team-backup.png');
+        const teamRoot = join(TEST_DATA_DIR, 'team');
+        const teamCopies = () =>
+            readdirSync(teamRoot).filter((name) => name.startsWith(`${ownerId.slice('team_'.length)}.`));
+        const copiesBefore = teamCopies();
 
         await restoreHome(artifact, ownerId, `restore-team-${Date.now()}`);
 
@@ -1342,9 +1352,7 @@ describe('Backup restore of a team home', () => {
         expect(new Uint8Array(await download.arrayBuffer())).toEqual(TEST_PNG_BYTES);
 
         // The state before it is beside the team home, under the team folder's own name.
-        const teamRoot = join(TEST_DATA_DIR, 'team');
-        const copies = readdirSync(teamRoot).filter((name) => name.startsWith(`${ownerId.slice('team_'.length)}.`));
-        expect(copies.length).toBe(1);
+        expect(teamCopies().filter((name) => !copiesBefore.includes(name))).toHaveLength(1);
     });
 
     // A member's stream is their own home's, which the restore never touched: the team's epoch rides along with it.
@@ -2018,6 +2026,14 @@ describe('Backup restore of one home judges, then takes the home', () => {
 
     test('a restore, and a restore of the copy it left, start the trash over', async () => {
         const homeDir = join(TEST_DATA_DIR, 'home', user.id);
+        // A home's first load purges expired trash, so the home is loaded, and any such purge over, before the date.
+        const purges = spyOn(trashModule, 'purgeTrash');
+        try {
+            await getHome(user.id);
+            await Promise.all(purges.mock.results.map((result) => result.value));
+        } finally {
+            purges.mockRestore();
+        }
         trashLongAgo(homeDir);
         const artifact = await backup(user.id, new Date(Date.now() + 120_000));
         const restoredAt = Math.floor(Date.now() / 1000);

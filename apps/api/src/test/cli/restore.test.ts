@@ -71,6 +71,7 @@ import {
     createTestUser,
     driveTrash,
     driveUpload,
+    eventually,
     findOrFail,
     getTestContext,
     openMountMetadata,
@@ -1299,12 +1300,23 @@ describe('restore --check-data, which a rollback runs first with the build it go
         const db = new Database(users);
         db.run('CREATE TABLE user (id TEXT PRIMARY KEY)');
         db.close();
-        // Long enough to outlast the start of the subprocess, short of the five seconds a writer is waited out.
-        const lock = await holdLock(users, 2000);
-        const checked = await restoreCli(dir, ['--check-data', '--yes']);
+        const lock = await holdLock(users);
+        // Written as the check prepares its quick_check of users3.db, which then waits on the lock until it goes.
+        const marker = join(dir, 'in-quick-check');
+        const checking = restoreCli(dir, ['--check-data', '--yes'], {
+            preamble: [
+                `import { Database } from 'bun:sqlite';`,
+                `import { writeFileSync } from 'node:fs';`,
+                `import { resolve } from 'node:path';`,
+                'const query = Database.prototype.query;',
+                `Database.prototype.query = function (sql) { if (sql === 'PRAGMA quick_check' && resolve(this.filename) === ${JSON.stringify(users)}) writeFileSync(${JSON.stringify(marker)}, ''); return query.call(this, sql); };`,
+            ],
+        });
+        await eventually(async () => existsSync(marker) || undefined, 'the check to reach users3.db');
+        expect(await lock.release()).toBe(0);
+        const checked = await checking;
         expect(checked.stderr).toBe('');
         expect(checked.code).toBe(0);
-        expect(await lock.exited).toBe(0);
     });
 });
 

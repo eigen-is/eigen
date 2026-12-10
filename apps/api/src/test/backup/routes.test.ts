@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import type { Dirent, ObjectEncodingOptions, PathLike } from 'node:fs';
 import * as fs from 'node:fs';
 import {
     existsSync,
@@ -10,6 +11,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from 'node:fs';
+import * as nodeFsPromises from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BackupArtifact, BackupJob, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -46,13 +48,17 @@ import {
 
 type TestUser = { id: string; email: string; sessionToken: string };
 type ArtifactList = { artifacts: BackupArtifact[]; safetyCopies: BackupSafetyCopy[] };
+// node:fs/promises seen through the one readdir shape a safety copy's walk calls, so a spy on it needs no cast.
+// Other callers pass other options, which the spy hands on to the real readdir as they came.
+type WalkedFs = {
+    readdir: (path: PathLike, options: ObjectEncodingOptions & { withFileTypes: true }) => Promise<Dirent[]>;
+};
 
 const PASSWORD = 'testpassword123';
 // The home every job in this file works on: its own user, because a restore replaces the folder
 // wholesale and the shared context users are still in use by the rest of the suite.
 const TARGET_EMAIL = `backup-routes-target-${crypto.randomUUID()}@test.eigen.is`;
 const GUEST_EMAIL = `backup-routes-guest-${crypto.randomUUID()}@test.eigen.is`;
-const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
 
 let ctx: TestContext;
 let target: TestUser;
@@ -676,17 +682,29 @@ describe('Backup routes', () => {
     // The walk gives up after a cap so a huge home is not re-walked on every poke, and what it reports is then a floor.
     // Saying so is the difference between "52.79 MB" and "at least 52.79 MB" for a 284 MB copy: the first is a number an
     // admin would act on.
-    // Fifty thousand entries take longer than a test's 5 s to write and remove, and the cap is not exported to lower.
-    // Symbolic links are the cheapest entry the walk counts; it sizes none of them.
-    test.skipIf(!runSlow)('a folder too big to walk reports its size as a floor', async () => {
+    test('a folder too big to walk reports its size as a floor', async () => {
         const copyName = `${target.id}${PRE_RESTORE_SUFFIX}20200808-030405`;
         const copyDir = join(TEST_DATA_DIR, 'home', copyName);
         mkdirSync(copyDir, { recursive: true });
-        for (let index = 0; index <= 50_000; index++) symlinkSync('nowhere', join(copyDir, `${index}.bin`));
-        const listed = (await listArtifacts(target.id)).safetyCopies.find((entry) => entry.name === copyName);
-        expect(listed?.truncated).toBe(true);
-        expect(listed?.bytes).toBe(0);
-        rmSync(copyDir, { recursive: true, force: true });
+        symlinkSync('nowhere', join(copyDir, 'only.bin'));
+        // One real symlink entry, handed out 50,001 times: one past the cap the walk counts to, and nothing it sizes.
+        const walkedFs: WalkedFs = nodeFsPromises;
+        const readdir = walkedFs.readdir;
+        const [link] = await readdir(copyDir, { withFileTypes: true });
+        const spy = spyOn(walkedFs, 'readdir').mockImplementation((dir, options) =>
+            dir === copyDir ? Promise.resolve(Array.from({ length: 50_001 }, () => link)) : readdir(dir, options),
+        );
+        try {
+            const listed = findOrFail(
+                (await listArtifacts(target.id)).safetyCopies,
+                (entry) => entry.name === copyName,
+                'the copy',
+            );
+            expect([listed.truncated, listed.bytes]).toEqual([true, 0]);
+        } finally {
+            spy.mockRestore();
+            rmSync(copyDir, { recursive: true, force: true });
+        }
     });
 
     test('a failed verify fails the backup job, keeps the artifact and tells the admin', async () => {
