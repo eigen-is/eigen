@@ -39,6 +39,12 @@ describe('A number in a URL path over a real port', () => {
         expect(await res.json()).toEqual([]);
     });
 
+    test('a calendar range before 1970 answers', async () => {
+        const res = await get(`/calendar/${user.id}/event-range/-46388678400/-46385999999`);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual([]);
+    });
+
     test('a mail part downloads and previews', async () => {
         const download = await get(`/mail/${user.id}/message/${messageId}/attachment/0/part.txt`);
         expect(download.status).toBe(200);
@@ -47,11 +53,11 @@ describe('A number in a URL path over a real port', () => {
         expect(preview.status).toBe(200);
     });
 
-    test('a range bound that is not a whole number is refused', async () => {
+    test('a range bound that is not an integer is refused', async () => {
         expect((await get(`/calendar/${user.id}/event-range/abc/1767312000`)).status).toBe(422);
     });
 
-    test('a part index that is not a whole number is refused', async () => {
+    test('a part index that is not an integer is refused', async () => {
         expect((await get(`/mail/${user.id}/message/${messageId}/attachment/1.5/part.txt`)).status).toBe(422);
     });
 });
