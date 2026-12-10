@@ -12,6 +12,7 @@ import { reconcileShares } from '../../lib/share';
 import { addRegistryEntry } from '../../lib/share/registry';
 import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
+import * as userRows from '../../lib/user/user';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -22,6 +23,7 @@ import {
     createTeam,
     createTestUser,
     driveGet,
+    eventually,
     extractSessionToken,
     findOrFail,
     firstMountId,
@@ -257,6 +259,25 @@ describe('share reconciliation', () => {
         expect(logged.some((line) => line.includes(`drive:acl-change to ${user.id}`))).toBe(true);
     });
 
+    // An owner whose account was deleted leaves registry entries behind, and their home can still list the paths.
+    test('a pull from an owner whose user row is gone pushes the newcomer nothing', async () => {
+        const { user } = await newcomer('gone');
+        const { folder } = await aliceFolderAndRoot();
+        await aliceShares(folder.id, user.email);
+        await addRegistryEntry(ctx.alice.user.id, testRef(user.email));
+        const receive = spyOn((await getHome(user.id)).drive, 'receiveSharedPathChange');
+        receive.mockClear();
+        const lookUp = userRows.getUserById;
+        const gone = spyOn(userRows, 'getUserById').mockImplementation(async (id) =>
+            id === ctx.alice.user.id ? null : lookUp(id),
+        );
+        spies.push(receive, gone);
+
+        await reconcileShares(user);
+
+        expect(receive.mock.calls).toEqual([]);
+    });
+
     test('a shared path arrives from the user who shared it, or from a team by its name', async () => {
         const orgId = getServerConfig()?.orgId;
         if (!orgId) throw new Error('the test server has no org');
@@ -324,7 +345,7 @@ describe('share reconciliation', () => {
             }),
         );
 
-        let pulledFirst: boolean;
+        let pulled = false;
         try {
             await alice.drive.updateACLDelta(
                 'default',
@@ -334,12 +355,15 @@ describe('share reconciliation', () => {
                 undefined,
                 alice.user,
             );
-            const pulling = reconcileShares(user);
-            pulledFirst = await Promise.race([pulling.then(() => true), Bun.sleep(2_000).then(() => false)]);
+            const pulling = reconcileShares(user).then(() => {
+                pulled = true;
+            });
+            // The delivery to the slow newcomer stays held until the pull is done, so a pull that waited for it fails.
+            await eventually(async () => pulled || undefined, 'the pull while the delivery is held');
+            await pulling;
         } finally {
             gate.resolve();
         }
-        expect(pulledFirst).toBe(true);
 
         await relay.drainHomeDeliveries();
         expect(await sharedWithMe(sessionToken, user.id)).toContain(file.id);

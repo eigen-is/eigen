@@ -44,6 +44,7 @@ import { allowSso, createMember, setMemberRole } from '../lib/user/member';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
+    enumOf,
     optionalEnum,
     s3ConfigBody,
     s3DestinationBody,
@@ -53,8 +54,7 @@ import {
     toS3Config,
 } from './shared-schemas';
 
-// A UnionEnum fills an omitted field with its first value by default, which here would make an admin.
-const roleSchema = t.UnionEnum(['admin', 'member'], { default: undefined });
+const roleSchema = enumOf(['admin', 'member']);
 
 // t.Integer is a union with a numeric string, whose default 422 dumps both branches; `error` replaces it.
 const backupKeepSchema = t.Integer({

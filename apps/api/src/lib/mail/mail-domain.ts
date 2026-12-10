@@ -28,6 +28,7 @@ import type {
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { addressDomain } from '@workspace/lib/validation';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { isDemo, isSpamFilterEnabled } from '../config/env';
@@ -324,8 +325,12 @@ export class Mail {
     // The verdict is read from our own MTA's header, so it holds only for mail this server delivered.
     private async actOnInvitation(parsed: ParsedMail): Promise<void> {
         if (!parsed.attachments.some(isCalendarPart)) return;
-        const from = parsed.from?.value?.[0]?.address?.toLowerCase() ?? null;
-        const verdict = verifyImipSender(parsed.authenticationResults, getMailDomain(), from?.split('@')[1] ?? null);
+        const from = parsed.from?.value?.[0]?.address;
+        const verdict = verifyImipSender(
+            parsed.authenticationResults,
+            getMailDomain(),
+            from ? addressDomain(from) : null,
+        );
         await processInboundImip(this.home, parsed, verdict);
     }
 

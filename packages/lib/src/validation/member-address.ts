@@ -9,7 +9,8 @@ export function memberAddress(typed: string, mailDomain: string): string {
 }
 
 export function addressLocalPart(address: string): string {
-    return address.slice(0, address.lastIndexOf('@'));
+    const at = address.lastIndexOf('@');
+    return at < 0 ? address : address.slice(0, at);
 }
 
 export function addressDomain(address: string): string {

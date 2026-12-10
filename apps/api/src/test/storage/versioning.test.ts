@@ -21,6 +21,7 @@ import {
     firstMountId,
     getTestContext,
     listVersions,
+    rejectionOf,
     restoreVersion,
 } from '../setup';
 
@@ -199,7 +200,9 @@ describe('versions HTTP routes', () => {
         const { getHome } = await import('../../lib/home');
         const home = await getHome(ownerId);
         const mount = (home.drive as unknown as { getMount(id: string): Mount }).getMount(aliceMountId);
-        expect((await mount.getChildByName(chat.id, 'data.db'))?.hash).not.toBeNull();
+        const restored = await mount.getChildByName(chat.id, 'data.db');
+        const restoredBytes = (await (await mount.readFile(restored?.id ?? ''))?.arrayBuffer()) ?? new ArrayBuffer(0);
+        expect(restored?.hash).toBe(new Bun.CryptoHasher('sha256').update(new Uint8Array(restoredBytes)).digest('hex'));
 
         await chatPost(token, ownerId, aliceMountId, `${chat.id}/messages`, { content: 'v2' });
         await home.drive.flushContainerDb(aliceMountId, chat.id);
@@ -241,7 +244,7 @@ describe('versions HTTP routes', () => {
         await flushContentReindex(home.drive);
         expect(home.drive.search({ q: 'grobblev2', limit: 20 }).some((h) => h.id === chat.id)).toBe(false);
         expect(home.drive.search({ q: 'grobblev1', limit: 20 }).some((h) => h.id === chat.id)).toBe(true);
-    }, 15_000);
+    });
 
     test('eigendoc: save + list returns parsed snapshot metadata', async () => {
         const token = ctx.alice.user.sessionToken;
@@ -279,9 +282,18 @@ describe('versions HTTP routes', () => {
         // A second save survives the first one's prune (the freshly-written one is
         // excluded) but puts both snapshots in slot 0 — the configuration that
         // would otherwise sacrifice `older` on the next snapshot.
-        await saveVersion(token, ownerId, aliceMountId, doc.id);
+        const newer = await saveVersion(token, ownerId, aliceMountId, doc.id);
 
-        await restoreVersion(token, ownerId, aliceMountId, doc.id, older.name);
+        const res = await authedRequest(
+            token,
+            `/drive/${ownerId}/${aliceMountId}/file/${doc.id}/versions/${encodeURIComponent(older.name)}/restore`,
+            { method: 'POST' },
+        );
+        expect(res.status).toBe(200);
+        // The pre-restore snapshot pruned the version the restore read, as the regression needs.
+        const names = (await listVersions(token, ownerId, aliceMountId, doc.id)).map((version) => version.name);
+        expect(names.includes(older.name)).toBe(false);
+        expect(names).toContain(newer.name);
     });
 
     test('eigendoc: restore applies snapshot to the live Y.Doc — no data.db swap', async () => {
@@ -468,7 +480,7 @@ describe('versions HTTP routes', () => {
         await mount.reindexQueue?.drain();
         await mount.closeDatabase(dataDb!.id);
         await mount.storage.delete(await mount.getStorageKey(dataDb!.id));
-        await expect(drive.getCollabDocument(aliceMountId, docPath.id)).rejects.toMatchObject({ status: 410 });
+        expect(await rejectionOf(drive.getCollabDocument(aliceMountId, docPath.id))).toMatchObject({ status: 410 });
 
         await restoreVersion(token, ownerId, aliceMountId, docPath.id, saved.name);
         const reopened = await drive.getCollabDocument(aliceMountId, docPath.id);

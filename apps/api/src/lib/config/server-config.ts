@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import type { PublicConfig } from '@workspace/lib/types/public';
 import type { DeepPartial } from '@workspace/lib/types/util';
-import { addressDomain, ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
+import { addressDomain, addressLocalPart, ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { JsonStore } from '../core/json-store';
 import { LocalFilesystem } from '../core/local-filesystem';
@@ -121,13 +121,13 @@ export function isMemberDomainAddress(address: string): boolean {
 }
 
 // Whether a proven sign-in provider's domain made this one a member domain, in lower case as stored.
-export function isMemberDomain(domain: string): boolean {
+function isMemberDomain(domain: string): boolean {
     return Object.hasOwn(store.get().memberDomains, domain);
 }
 
 // RFC 2142 role mailboxes on this server's mail domain: no user may claim them, mail to them goes to the admins.
 export function isRoleAddress(address: string): boolean {
-    return isInternalAddress(address) && ROLE_MAILBOX_LOCAL_PARTS.has(address.split('@')[0].toLowerCase());
+    return isInternalAddress(address) && ROLE_MAILBOX_LOCAL_PARTS.has(addressLocalPart(address).toLowerCase());
 }
 
 // The name the deployment shows, "Eigen" until setup gives the org one.

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -100,7 +100,7 @@ describe('Shared with me reads each row from its owner', () => {
 
     test('a revoke takes the file off the list and deletes the row', async () => {
         const file = await sharedWithBob();
-        expect(await listed(file.id)).toBeDefined();
+        expect((await listed(file.id))?.id).toBe(file.id);
         const remove = [ctx.bob.user.id];
         await alice.drive.updateACLDelta(MOUNT, file.id, { remove }, undefined, undefined, alice.user);
         expect(await listed(file.id)).toBeUndefined();
@@ -111,13 +111,13 @@ describe('Shared with me reads each row from its owner', () => {
         const file = await sharedWithBob();
         const row = await bobsRow(file.id);
         const bell = await bobsBell(file.name);
-        expect(row).toBeDefined();
+        expect(row?.pathId).toBe(file.id);
 
         await alice.drive.deletePath(MOUNT, file.id, alice.user);
         expect(await listed(file.id)).toBeUndefined();
 
         await alice.drive.restorePath(MOUNT, file.id, alice.user);
-        expect(await listed(file.id)).toBeDefined();
+        expect((await listed(file.id))?.id).toBe(file.id);
         expect(await bobsRow(file.id)).toEqual(row);
         expect(await bobsBell(file.name)).toEqual(bell);
     });
@@ -129,7 +129,7 @@ describe('Shared with me reads each row from its owner', () => {
         expect(await listed(file.id)).toBeUndefined();
 
         await alice.drive.restorePath(MOUNT, folder.id, alice.user);
-        expect(await listed(file.id)).toBeDefined();
+        expect((await listed(file.id))?.id).toBe(file.id);
     });
 
     test('a file deleted for good leaves the list', async () => {
@@ -143,8 +143,13 @@ describe('Shared with me reads each row from its owner', () => {
         const file = await sharedWithBob();
         const row = await bobsRow(file.id);
         expect(row?.sharedAt).toBeInstanceOf(Date);
-        await Bun.sleep(1100);
-        await shareWithBob(file.id, true);
+        // sharedAt counts whole seconds, so the second push comes two seconds later.
+        setSystemTime(new Date(Date.now() + 2_000));
+        try {
+            await shareWithBob(file.id, true);
+        } finally {
+            setSystemTime();
+        }
         expect(await bobsRow(file.id)).toEqual(row);
     });
 
@@ -158,7 +163,7 @@ describe('Shared with me reads each row from its owner', () => {
             .run();
         expect(await listed(file.id)).toBeUndefined();
         await shareWithBob(file.id);
-        expect(await listed(file.id)).toBeDefined();
+        expect((await listed(file.id))?.id).toBe(file.id);
     });
 
     test('the listing of one type holds only the shared paths of that type', async () => {
@@ -308,7 +313,7 @@ describe('Shared with me never lists what the user owns', () => {
         await drainHomeDeliveries();
         const sharedDb = await getSharedDatabase(charlie);
         const row = () => sharedDb.select().from(sharedPaths).where(eq(sharedPaths.pathId, file.id)).get();
-        expect(row()).toBeDefined();
+        expect(row()?.ownerId).toBe(owner);
         await addMember(ctx, teamId, ctx.charlie.user.id);
         await drainHomeDeliveries();
 

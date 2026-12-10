@@ -110,11 +110,13 @@ function Page() {
 
 const dialogTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
 
-test('with no providers the list says what one is, and its Add provider opens Add sign-in provider', async () => {
+test('with no providers the list says what one is, and its button opens Add sign-in provider', async () => {
     const page = await render(createElement(Page));
     expect(page.textContent).toContain('No sign-in providers yet');
     expect(page.textContent).toContain('such as authentik, Keycloak or Okta.');
-    await act(async () => [...page.querySelectorAll('button')].find((b) => b.textContent === 'Add provider')?.click());
+    await act(async () =>
+        [...page.querySelectorAll('button')].find((b) => b.textContent === 'Add sign-in provider')?.click(),
+    );
     expect(dialogTitle()).toBe('Add sign-in provider');
 });
 
