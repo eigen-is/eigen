@@ -10,7 +10,13 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
+
+### Security
+
+- **Team mounts** — only team admins can read a team mount's S3 secret. The fix in 0.3.3 missed the team's settings, where every member could still read it
+- **Default storage secret** — the server settings no longer send the default storage's S3 secret to the owner's browser, so a new team mount on that storage asks for it
 
 ## [0.5.1] - 2026-12-09
 

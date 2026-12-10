@@ -1,7 +1,7 @@
 // The server's settings, such as the storage quotas, the guest and landing page options and which emails go out,
 // kept in a JSON file in the server's data folder. They load once at startup, and routes and background jobs read
-// them through getServerSettings; the org owner changes them through the settings route, and an admin reads the part
-// that isn't the owner's. A value the file doesn't hold has its default here.
+// them through getServerSettings; the org owner changes them through the settings route, and a browser reads a view
+// without the S3 secrets. A value the file doesn't hold has its default here.
 
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
@@ -79,15 +79,25 @@ export function getServerSettings(): ServerSettings {
     return settingsStore.get();
 }
 
-// What an admin who is not the owner reads. The mount's S3 secret and the backups are the owner's, and the team
-// mount form needs only the rest of the S3 defaults.
-export function getServerSettingsForAdmin(): ServerSettings {
-    const settings = getServerSettings();
-    const { s3Config } = settings.defaults.mount;
-    const mount = s3Config
-        ? { ...settings.defaults.mount, s3Config: { ...s3Config, secretAccessKey: '' } }
-        : settings.defaults.mount;
-    return { ...settings, defaults: { mount }, backups: DEFAULT_BACKUPS };
+// What a browser reads, named group by group: no S3 secret reaches one, the owner's included, and the backups are
+// the owner's. The team mount form takes the rest of the default S3 config.
+export function serverSettingsView(owner: boolean): ServerSettings {
+    const { quotas, defaults, onboarding, guests, landing, notifications, mail, backups, sharing } =
+        getServerSettings();
+    const { storageType, s3Config } = defaults.mount;
+    return {
+        quotas,
+        defaults: { mount: { storageType, ...(s3Config && { s3Config: withoutSecret(s3Config) }) } },
+        onboarding,
+        guests,
+        landing,
+        notifications,
+        mail,
+        backups: owner
+            ? { schedule: backups.schedule, upload: { ...backups.upload, s3: withoutSecret(backups.upload.s3) } }
+            : DEFAULT_BACKUPS,
+        sharing,
+    };
 }
 
 export async function updateServerSettings(update: DeepPartial<ServerSettings>): Promise<void> {
@@ -105,6 +115,10 @@ export function getS3Config(): S3Config | undefined {
 // Never on a demo server, where anyone can upload.
 export function arePublicLinksEnabled(): boolean {
     return getServerSettings().sharing.publicLinks && !isDemo();
+}
+
+function withoutSecret(s3: S3Config): S3Config {
+    return { ...s3, secretAccessKey: '' };
 }
 
 await settingsStore.load();

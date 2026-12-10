@@ -81,15 +81,6 @@ export async function checkBackupDestination(config: S3Config): Promise<S3CheckR
     return aborts ? result : { ...result, warning: NO_ABORT_RULE };
 }
 
-// The backup bucket's secret reaches no browser, the owner's included: a copy there is one more to lose.
-export function withoutBackupSecret(settings: ServerSettings): ServerSettings {
-    const { upload } = settings.backups;
-    return {
-        ...settings,
-        backups: { ...settings.backups, upload: { ...upload, s3: { ...upload.s3, secretAccessKey: '' } } },
-    };
-}
-
 // A destination as the owner sends it lies over the saved one, the browser never having had the secret: a field left
 // out keeps its saved value, a blank secret the saved one where keepsSavedSecret allows it.
 export function withSavedSecret(s3: Partial<S3Config>): S3Config {
