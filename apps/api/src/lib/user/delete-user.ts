@@ -36,7 +36,7 @@ export async function deleteUserCompletely(userId: string): Promise<void> {
     if (!user) {
         throw new ApiError(404, 'User not found');
     }
-    // better-auth drops the sessions and the password before the hook can refuse, with no rollback.
+    // Before the hook, so a busy home refuses before its owner's mail apps are disconnected.
     requireHomeSlotFree(userId);
     await (await auth.$context).internalAdapter.deleteUser(userId);
 }
