@@ -63,14 +63,7 @@ type Tx = DatabaseTx<typeof schema>;
 const HIGHEST_CHAR = String.fromCodePoint(0x10ffff);
 
 // What a delete of a file's bytes needs of its row. `file` is the storage key, which on `local` is the name path.
-type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
-
-// The objects a run of deletes for good holds back, such as an emptied trash's, to send them a chunk a request, and
-// the error that stopped the run.
-export type ObjectBatch = { files: RemovedFile[]; error?: unknown };
-
-// A chunk of a batch is one DeleteObjects request on `s3`, which takes at most a thousand keys.
-const OBJECT_CHUNK = 1000;
+export type RemovedFile = Pick<typeof paths.$inferSelect, 'id' | 'file' | 'thumbnail'>;
 
 export class Mount {
     public readonly id: string;
@@ -738,66 +731,65 @@ export class Mount {
         return updated;
     }
 
-    // A stopped batch refuses before any row goes, so its run orphans no more objects than the chunk it was sending.
-    public async deletePath(pathId: string, batch?: ObjectBatch): Promise<void> {
-        if (batch?.error !== undefined) throw batch.error;
-        if (batch && this.downloads.signal.aborted) throw new ApiError(503, 'Mount is closing');
+    public async deletePath(pathId: string): Promise<void> {
+        await this.removeObjects(await this.deleteRows(pathId));
+    }
+
+    // Rows go before bytes, so a crash leaves only bytes no row owns. It answers the files whose objects are left to
+    // remove; on `local` a create can take a deleted name's key once its row is gone, so there the bytes go here, under
+    // the tree lock. A missing key, or no row deleted, means another delete of the row got there first.
+    public async deleteRows(pathId: string): Promise<RemovedFile[]> {
         const pathEntry = await this.getPath(pathId);
-        if (!pathEntry) return;
+        if (!pathEntry) return [];
         if (pathEntry.parentId === null) throw new ApiError(400, 'Cannot delete root folder');
 
         // A dirty database left open under the subtree would stage its dead key again on a later tick.
         await documentDb.closeCachedDbsUnder(this, pathId);
 
-        // Rows go before bytes, so a crash leaves only bytes no row owns. A missing key, or no row deleted, means
-        // another delete of the row got there first. On `local` a create can take the key once the row is gone, so its
-        // bytes go under the tree lock and never wait in a batch.
-        const held = this.isPathBased ? undefined : batch;
         if (pathEntry.type === 'file') {
-            // Exclusive, because on `local` a create of this name writes this same key once the row is gone.
-            await this.withTreeExclusive(async () => {
+            return this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
-                if (storageKey === null) return;
+                if (storageKey === null) return [];
                 const deleted = this.db.transaction((tx) =>
                     sizes.shiftSizesAround(tx, pathId, () =>
                         tx.delete(paths).where(eq(paths.id, pathId)).returning({ thumbnail: paths.thumbnail }).get(),
                     ),
                 );
-                if (!deleted) return;
-                await this.removeOrHold([{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }], held);
+                if (!deleted) return [];
+                const files = [{ id: pathId, file: storageKey, thumbnail: deleted.thumbnail }];
+                if (!this.isPathBased) return files;
+                await this.removeObjects(files);
+                return [];
             });
-        } else if (this.isPathBased && this.storage.deleteDir) {
+        }
+        if (this.isPathBased && this.storage.deleteDir) {
             await this.withTreeExclusive(async () => {
                 const storageKey = await this.findStorageKey(pathId);
                 if (storageKey === null) return;
                 const { files, trashKeys } = this.deleteSubtrees([pathId]);
                 await this.removeFolders(files, storageKey ? [storageKey, ...trashKeys] : trashKeys);
             });
-        } else {
-            // An id key does not depend on its folder, so every object goes after all the rows, as
-            // for a single file.
-            await this.removeOrHold(this.deleteSubtrees([pathId]).files, held);
+            return [];
         }
+        // An id key does not depend on its folder, so every object goes after all the rows, as for a single file.
+        return this.deleteSubtrees([pathId]).files;
     }
 
-    // Rows still go before bytes in a batch, and the bytes after each full chunk and at the end, so a crash orphans at
-    // most one chunk beside the item in hand.
-    public async withObjectBatch<T>(run: (batch: ObjectBatch) => Promise<T>): Promise<T> {
-        const batch: ObjectBatch = { files: [] };
-        let result: T;
-        try {
-            result = await run(batch);
-        } catch (error) {
-            // The rows of the held objects are gone either way. A failed send logs its keys, and the run's error wins.
-            await this.removeChunks(batch, 1).catch(() => {});
-            throw error;
-        }
-        await this.removeChunks(batch, 1);
-        return result;
-    }
-
-    public async removeFullChunks(batch: ObjectBatch): Promise<void> {
-        return this.removeChunks(batch, OBJECT_CHUNK);
+    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
+    // stops the delete between two requests, and a failed request keeps every key.
+    public async removeObjects(files: readonly RemovedFile[]): Promise<void> {
+        if (files.length === 0) return;
+        await this.removeThumbnails(files);
+        const keys = files.map((file) => file.file);
+        await this.uploadQueue?.cancel(keys);
+        let failure: unknown;
+        const kept = await this.storage.deleteMany(keys, this.downloads.signal).catch((error: unknown) => {
+            failure = error;
+            return keys;
+        });
+        const idOf = new Map(files.map((file) => [file.file, file.id]));
+        for (const key of kept) console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
+        if (failure !== undefined) throw failure;
     }
 
     // One synchronous transaction, so no trash or opposite move lands between the checks and the UPDATE. `name` is the
@@ -897,41 +889,6 @@ export class Mount {
         }
     }
 
-    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
-    // stops the delete between two requests.
-    private async removeObjects(files: readonly RemovedFile[]): Promise<void> {
-        if (files.length === 0) return;
-        await this.removeThumbnails(files);
-        const keys = files.map((file) => file.file);
-        await this.uploadQueue?.cancel(keys);
-        const kept = await this.storage.deleteMany(keys, this.downloads.signal);
-        const idOf = new Map(files.map((file) => [file.file, file.id]));
-        for (const key of kept) console.warn(`[Mount] deleted ${idOf.get(key)}, but its object ${key} stays behind`);
-    }
-
-    private async removeOrHold(files: readonly RemovedFile[], batch: ObjectBatch | undefined): Promise<void> {
-        if (!batch) return this.removeObjects(files);
-        for (const file of files) batch.files.push(file);
-    }
-
-    // A failed request or a mount close stops the batch and throws once. The keys it held stay behind, logged as a
-    // refused key is.
-    private async removeChunks(batch: ObjectBatch, min: number): Promise<void> {
-        while (batch.error === undefined && batch.files.length >= min) {
-            const files = batch.files.splice(0, OBJECT_CHUNK);
-            try {
-                if (this.downloads.signal.aborted) throw new ApiError(503, 'Mount is closing');
-                await this.removeObjects(files);
-            } catch (error) {
-                batch.error = error;
-                for (const file of [...files, ...batch.files.splice(0)]) {
-                    console.warn(`[Mount] deleted ${file.id}, but its object ${file.file} stays behind`);
-                }
-                throw error;
-            }
-        }
-    }
-
     private async removeThumbnails(files: readonly RemovedFile[]): Promise<void> {
         const named = files.filter((file) => file.thumbnail !== null);
         for await (const chunk of inChunks(named, DELETES_IN_FLIGHT)) {
@@ -961,8 +918,8 @@ export class Mount {
         return trash.restorePath(this, pathId);
     }
 
-    public async permanentlyDeleteFromTrash(pathId: string, batch?: ObjectBatch): Promise<boolean> {
-        return trash.permanentlyDeleteFromTrash(this, pathId, batch);
+    public async permanentlyDeleteFromTrash(pathId: string): Promise<RemovedFile[] | null> {
+        return trash.permanentlyDeleteFromTrash(this, pathId);
     }
 
     // ---- Copy ----

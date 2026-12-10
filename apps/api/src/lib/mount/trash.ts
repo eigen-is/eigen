@@ -18,7 +18,7 @@ import {
     renameThenWriteRow,
     rethrowPathWriteError,
 } from './helpers';
-import type { Mount, ObjectBatch } from './mount';
+import type { Mount, RemovedFile } from './mount';
 import { trashStorageKey } from './names';
 import type * as schema from './schema';
 import { paths } from './schema';
@@ -220,18 +220,18 @@ export async function purgeTrash(mount: Mount, maxAgeDays: number): Promise<void
     for (const row of expired) {
         // A mount close aborts its downloads and then waits for this loop, so the loop stops here.
         if (mount.downloads.signal.aborted) return;
-        await permanentlyDeleteFromTrash(mount, row.id);
+        await mount.removeObjects((await permanentlyDeleteFromTrash(mount, row.id)) ?? []);
     }
 }
 
-// Runs under the item's path lock, which trash and restore take too, and reads the row inside it. So a
-// restore that got the lock first is never undone. It returns false when the item is gone or not in trash.
-export async function permanentlyDeleteFromTrash(mount: Mount, pathId: string, batch?: ObjectBatch): Promise<boolean> {
+// Runs under the item's path lock, which trash and restore take too, and reads the row inside it. So a restore that
+// got the lock first is never undone. It answers the files whose objects are the caller's to remove, or null when the
+// item is gone or not in trash.
+export async function permanentlyDeleteFromTrash(mount: Mount, pathId: string): Promise<RemovedFile[] | null> {
     return mount.withPathLock(pathId, async () => {
         const row = await mount.db.select({ trashedAt: paths.trashedAt }).from(paths).where(eq(paths.id, pathId)).get();
-        if (!row?.trashedAt) return false;
-        await mount.deletePath(pathId, batch);
-        return true;
+        if (!row?.trashedAt) return null;
+        return mount.deleteRows(pathId);
     });
 }
 

@@ -6,7 +6,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isContainerType } from '@workspace/lib/types/drive';
 import { SSEventType } from '@workspace/lib/types/sse';
-import type { Mount, ObjectBatch } from '../mount';
+import type { Mount, RemovedFile } from '../mount';
 import type { User } from '../user';
 import type { Drive } from './drive';
 import { broadcastFileHistoryUpdated } from './sse-events';
@@ -43,14 +43,14 @@ export async function restorePath(drive: Drive, mount: Mount, pathId: string, us
     await drive.recordFileEvent(mount.id, pathId, user, { eventType: 'restored' }, { members });
 }
 
-// Returns false when the item is gone or no longer in trash by the time the delete holds its lock.
+// Answers the files whose objects are the caller's to remove, or null when the item is gone or no longer in trash by
+// the time the delete holds its lock.
 export async function permanentlyDelete(
     drive: Drive,
     mount: Mount,
     item: DrivePath,
     user: User,
-    batch?: ObjectBatch,
-): Promise<boolean> {
+): Promise<RemovedFile[] | null> {
     // A folder's delete takes the parts of a document trashed on their own from inside it. Each of them gets the
     // events and the notices of a delete of its own.
     const roots = isContainerType(item.type) ? [item, ...(await mount.listTrashRootsInside(item.id))] : [item];
@@ -62,7 +62,8 @@ export async function permanentlyDelete(
         return [];
     });
 
-    if (!(await mount.permanentlyDeleteFromTrash(item.id, batch))) return false;
+    const removed = await mount.permanentlyDeleteFromTrash(item.id);
+    if (!removed) return null;
 
     for (const [index, root] of roots.entries()) {
         // A restore of an item trashed on its own can land first, and then the item stays.
@@ -84,9 +85,7 @@ export async function permanentlyDelete(
             });
         }
     }
-    // After the events, so a failed request costs no item its events.
-    if (batch) await mount.removeFullChunks(batch);
-    return true;
+    return removed;
 }
 
 // In the trash its bytes would count against an owner whose trash a writer from another drive can't empty. A
