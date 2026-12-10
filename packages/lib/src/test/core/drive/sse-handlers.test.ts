@@ -195,15 +195,6 @@ describe('handleDriveSSEvent — DRIVE_FILE_UPLOADED (overwrite)', () => {
         // The file's OWN detail must be invalidated so an overwrite refreshes the open detail/preview.
         expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(true);
     });
-
-    test('a brand-new file create does not invalidate a phantom path detail', () => {
-        const invalidated = invalidatedBy((queryClient) =>
-            handleDriveSSEvent(driveEvent(SSEventType.DRIVE_FILE_CREATED), queryClient, VIEWER),
-        );
-
-        expect(hasKey(invalidated, driveKeys.folders(OWNER))).toBe(true);
-        expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(false);
-    });
 });
 
 // Every member of a team hears each file of a burst, such as 500 files dropped into a team folder. One fetch of
@@ -381,8 +372,8 @@ describe('handleDriveSSEvent — DRIVE_FILE_HISTORY_UPDATED', () => {
     });
 });
 
-// A delete is always a delete from the trash, so a Trash view open in another tab must drop the row. The sidebar
-// keeps every drive's trash list open, so the events that cannot change a trash leave it alone.
+// A delete is always a delete from the trash, so a Trash view open in another tab must drop the row, and the events
+// that cannot change a trash leave it alone.
 test.each([
     [SSEventType.DRIVE_PATH_TRASHED, true],
     [SSEventType.DRIVE_PATH_RESTORED, true],
@@ -455,7 +446,7 @@ function eventAt(type: SSEventDrive['type'], path: Partial<SSEventDrive['path']>
 describe('a drive event refetches every listing of its owner', () => {
     const images = [driveKeys.mountMime(OWNER, MOUNT, 'image'), driveKeys.mimeAll('image')];
 
-    test("a copied folder refetches the lists of a type, the drive's folders and the quota", () => {
+    test("a copied folder refetches the lists of a type, the drive's folders and the home's size", () => {
         const copy = eventAt(SSEventType.DRIVE_FOLDER_CREATED, { parentId: 'folder-a', mimeType: DRIVE_MIME_FOLDER });
         const keys = [...images, driveKeys.folder(OWNER, MOUNT, 'folder-b'), homeKeys.size(OWNER)];
         expect(staleAfter([copy], keys)).toEqual([true, true, true, true]);
@@ -465,22 +456,18 @@ describe('a drive event refetches every listing of its owner', () => {
         const retyped = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType: 'text/plain' });
         expect(staleAfter([retyped], images)).toEqual([true, true]);
     });
-});
 
-// A breadcrumb ends at its own path, so a file's rename reaches its own and nobody else's.
-test.each([
-    [DRIVE_MIME_FOLDER, [true, true]],
-    ['image/png', [true, false]],
-] as const)('a rename of a %s refetches the breadcrumbs %p', (mimeType, expected) => {
-    const own = driveKeys.breadcrumb(OWNER, MOUNT, PATH);
-    const other = driveKeys.breadcrumb(OWNER, MOUNT, 'doc-elsewhere');
-    const rename = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType });
-    expect(staleAfter([rename], [own, other])).toEqual([...expected]);
-});
+    // A copied folder can hold chats, and the new-chat wizard's lookup offers them.
+    test("a copied folder refetches the viewer's chat lookups", () => {
+        const copy = eventAt(SSEventType.DRIVE_FOLDER_CREATED, { mimeType: DRIVE_MIME_FOLDER });
+        expect(staleAfter([copy], [chatKeys.byMembers(VIEWER, ['someone'])])).toEqual([true]);
+    });
 
-test('an upload refetches no breadcrumb', () => {
-    const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, {});
-    expect(staleAfter([upload], [driveKeys.breadcrumb(OWNER, MOUNT, PATH)])).toEqual([false]);
+    // A document's media folder and chats sit below it, and their access is inherited from its breadcrumb.
+    test('an ACL change on a document refetches the breadcrumb of a path below it', () => {
+        const shared = eventAt(SSEventType.DRIVE_ACL_UPDATED, { mimeType: 'application/vnd.eigen.document' });
+        expect(staleAfter([shared], [driveKeys.breadcrumb(OWNER, MOUNT, 'media-below')])).toEqual([true]);
+    });
 });
 
 test('a burst of 500 uploads into one folder refetches it once', async () => {

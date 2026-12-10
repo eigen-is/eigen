@@ -89,7 +89,7 @@ export function useEmailCollaborators(ownerId: string, mountId: string) {
 export function useCheckPermissions(ownerId: string, mountId: string, pathId: string | undefined) {
     return useQuery({
         queryKey: driveKeys.permissions(ownerId, mountId, pathId || ''),
-        queryFn: pathId && ownerId && mountId ? () => fetchPathPermissions({ ownerId, mountId, pathId }) : skipToken,
+        queryFn: pathId ? () => fetchPathPermissions({ ownerId, mountId, pathId }) : skipToken,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
@@ -105,16 +105,13 @@ export async function fetchPathPermissions({ ownerId, mountId, pathId }: DrivePa
 export function useEffectiveMembers(ownerId: string, mountId: string, pathId: string | undefined) {
     return useQuery({
         queryKey: driveKeys.effectiveMembers(ownerId, mountId, pathId || ''),
-        queryFn:
-            pathId && ownerId && mountId
-                ? async () => {
-                      const response = await driveApi({ ownerId })({ mountId })
-                          .path({ pathId })
-                          ['effective-members'].get();
-                      if (response.error) throw new AppError(response);
-                      return response.data;
-                  }
-                : skipToken,
+        queryFn: pathId
+            ? async () => {
+                  const response = await driveApi({ ownerId })({ mountId }).path({ pathId })['effective-members'].get();
+                  if (response.error) throw new AppError(response);
+                  return response.data;
+              }
+            : skipToken,
         staleTime: STALE_TIME.FIVE_MINUTES,
     });
 }
