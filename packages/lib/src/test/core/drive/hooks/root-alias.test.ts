@@ -48,12 +48,13 @@ function gate(): Gate {
 }
 
 // Each request waits until the test opens its gate, so the test sees which requests run side by side and which
-// answers first. rootLookup answers the root's own request, when a test needs it to fail.
+// answers first. rootLookup and listingLookup answer the two requests, when a test needs one to fail.
 const server = {
     requested: [] as string[],
     listing: gate(),
     root: gate(),
     rootLookup: (): Response => Response.json(ROOT),
+    listingLookup: (): Response => Response.json(LISTING),
     open: () => {
         server.listing.open();
         server.root.open();
@@ -65,19 +66,20 @@ beforeEach(() => {
     server.listing = gate();
     server.root = gate();
     server.rootLookup = () => Response.json(ROOT);
+    server.listingLookup = () => Response.json(LISTING);
     g.fetch = async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : String(input));
         server.requested.push(url.pathname);
         if (url.pathname.includes('/folder/')) {
             await server.listing.opened;
-            return Response.json(LISTING);
+            return server.listingLookup();
         }
         await server.root.opened;
         return server.rootLookup();
     };
 });
 
-// The folder page as far as the alias goes: its listing, and the alias that moves it to the root's id.
+// The folder page as far as the alias goes: the alias that moves it to the root's id, else the folder's listing.
 async function mountPage(
     pathId: string,
     seed?: (queryClient: QueryClient, folderKey: (id: string) => readonly string[]) => void,
@@ -92,13 +94,17 @@ async function mountPage(
         movedTo: null,
         error: null,
     };
-    function Page() {
-        useFolderContent(OWNER, MOUNT, page.pathId);
-        page.error = useRootAlias(OWNER, MOUNT, page.pathId, (root) => {
+    function Alias() {
+        page.error = useRootAlias(OWNER, MOUNT, (root) => {
             page.movedTo = root;
         });
         return null;
     }
+    function Folder() {
+        useFolderContent(OWNER, MOUNT, page.pathId);
+        return null;
+    }
+    const Page = () => (page.pathId === 'root' ? createElement(Alias) : createElement(Folder));
     const root = createRoot(document.createElement('div'));
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const folderKey = (id: string) => driveKeys.folder(OWNER, MOUNT, id);
@@ -184,11 +190,11 @@ describe('useRootAlias', () => {
         await unmount();
     });
 
-    test('a real folder id asks for no root', async () => {
-        const { unmount } = await mountPage('f1');
+    test("a failed listing is the page's error, though the root came in", async () => {
+        server.listingLookup = () => Response.json({ message: 'No read permission' }, { status: 403 });
+        const { page, unmount } = await mountPage('root');
         server.open();
-        await waitUntil(() => server.requested.length === 1, 'the listing');
-        expect(server.requested).toEqual([`/drive/${OWNER}/${MOUNT}/folder/f1`]);
+        await waitUntil(() => page.error instanceof Error, 'the error');
         await unmount();
     });
 });

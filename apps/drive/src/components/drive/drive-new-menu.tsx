@@ -6,7 +6,7 @@
 import { useMatch, useNavigate } from '@tanstack/react-router';
 import { useCanWriteFolder, usePathInfo, useRootFolder } from '@workspace/lib/drive';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
-import { EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';
+import { DRIVE_ROOT_ALIAS, EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';
 import { DriveCreateEigenDoc, useDriveUploadFiles } from '@workspace/ui/components/drive';
 import { getCreateMenuItems } from '@workspace/ui/components/drive/create-menu';
 import { DriveCreateFolder } from '@workspace/ui/components/drive/drive-create-folder';
@@ -39,8 +39,8 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
     const currentOwnerId = routeMatch?.params.ownerId;
     const currentMountId = routeMatch?.params.mountId;
 
-    // The "root" alias is no path id, so on it New goes into the root of the URL's owner and mount.
-    const isAlias = currentPathId === 'root';
+    // The root alias is no path id, so on it New goes into the root of the URL's owner and mount.
+    const isAlias = currentPathId === DRIVE_ROOT_ALIAS;
     const { data: urlRoot } = useRootFolder(currentOwnerId ?? '', isAlias ? currentMountId : '');
     const { data: currentPath } = usePathInfo(
         currentOwnerId ?? '',
