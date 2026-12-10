@@ -62,17 +62,6 @@ export function below(area: Area, id: string): string[] {
     return found;
 }
 
-// below() and the trash roots that left a folder in it, which a delete for good takes along.
-function takenAlong(area: Area, id: string): string[] {
-    const found = below(area, id);
-    for (let i = 0; i < found.length; i++) {
-        for (const item of Object.values(area.items)) {
-            if (item.trashedFrom === found[i] && !found.includes(item.id)) found.push(...below(area, item.id));
-        }
-    }
-    return found;
-}
-
 export function trash(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
         const item = area.items[id];
@@ -105,10 +94,12 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
     }
 }
 
+// The server takes along only the document parts trashed from inside, and no soak item is one, so a plain item
+// trashed from inside stays in the trash.
 export function purge(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
         if (failed.includes(id)) continue;
-        for (const gone of takenAlong(area, id)) area.items[gone].state = 'gone';
+        for (const gone of below(area, id)) area.items[gone].state = 'gone';
     }
     for (const item of Object.values(area.items)) if (item.mayHaveMoved) item.mayBeGone = true;
 }
@@ -116,7 +107,7 @@ export function purge(area: Area, ids: readonly string[], failed: readonly strin
 // `gone` for a delete for good, `moved` for a move or a restore that may have landed elsewhere.
 export function unsure(area: Area, ids: readonly string[], risk?: 'gone' | 'moved'): void {
     for (const id of ids) {
-        for (const under of takenAlong(area, id)) {
+        for (const under of below(area, id)) {
             area.items[under].uncertain = true;
             if (risk === 'gone') area.items[under].mayBeGone = true;
             if (risk === 'moved') area.items[under].mayHaveMoved = true;

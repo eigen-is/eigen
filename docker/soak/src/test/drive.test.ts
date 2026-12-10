@@ -263,21 +263,24 @@ test('a restore whose folder is in the trash or gone lands at the mount root', (
     expect(state(a, 'f2')).toBe('trashed M from R');
 });
 
-test('a delete for good takes the subtree and the roots trashed from inside it', () => {
+test('a delete for good takes the subtree, and a plain item trashed from inside stays and restores to the root', () => {
     const a = area();
     trash(a, ['f3'], []);
     trash(a, ['A'], []);
     purge(a, ['A'], []);
-    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].state).toBe('gone');
+    for (const id of ['A', 'f1', 'B']) expect(a.items[id].state).toBe('gone');
+    expect(state(a, 'f3')).toBe('trashed M from B');
     expect(state(a, 'f2')).toBe('live R');
+    restore(a, ['f3'], []);
+    expect(state(a, 'f3')).toBe('live M');
 });
 
-test('an unanswered op makes its targets, their subtrees and their trash roots uncertain', () => {
+test('an unanswered op makes its targets and their subtrees uncertain, not a root trashed from inside', () => {
     const a = area();
     trash(a, ['f3'], []);
     unsure(a, ['A']);
-    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].uncertain).toBe(true);
-    expect(a.items.f2.uncertain).toBeUndefined();
+    for (const id of ['A', 'f1', 'B']) expect(a.items[id].uncertain).toBe(true);
+    for (const id of ['f2', 'f3']) expect(a.items[id].uncertain).toBeUndefined();
     expect(certainLive(a).map((item) => item.id)).toEqual(['f2']);
 });
 
