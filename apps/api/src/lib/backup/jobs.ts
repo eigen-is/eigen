@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { homeBackupUnverifiedTag } from '@workspace/lib/notification/tags';
 import type { BackupJob, BackupProgress } from '@workspace/lib/types/backup';
 import { ApiError } from '../core';
+import { isHomeDeleting } from '../home/get-home';
 import { snapshotHomeHeld } from '../home/home-jobs';
 import { broadcastToHomes } from '../home/home-relay';
 import { getOrgAdmins, getOrgOwner } from '../user';
@@ -49,7 +50,7 @@ export function startBackupJob(
     startedBy: string | undefined,
     run: (job: BackupJob, onProgress: BackupProgress, signal: AbortSignal) => Promise<string>,
 ): BackupJob {
-    if (holdsSlot(kind)) requireHomeSlotFree(ownerId, kind);
+    if (holdsSlot(kind)) requireHomeFree(ownerId, kind);
 
     const job: BackupJob = {
         id: crypto.randomUUID(),
@@ -105,7 +106,7 @@ export function requireHomeSlotFree(ownerId: string, starting?: BackupJob['kind'
 // The safety-copy delete takes the slot too: a restore swapping the folder under it would turn its answer into deleting
 // live keys. It sets no restoring mark, since a delete is no outage.
 export async function withHomeSlot(ownerId: string, run: () => Promise<void>): Promise<void> {
-    requireHomeSlotFree(ownerId);
+    requireHomeFree(ownerId);
     const release = holdSlot(ownerId, 'safety-copy delete');
     try {
         await run();
@@ -213,6 +214,13 @@ export async function runArtifactVerify(
     } finally {
         await wipeBackupStagingDir(job.id);
     }
+}
+
+// A deletion of the home holds no slot while it removes the folders, so its mark refuses here too: a job or a
+// safety-copy delete must not open or remove files inside a tree that is going.
+function requireHomeFree(ownerId: string, starting?: BackupJob['kind']): void {
+    if (isHomeDeleting(ownerId)) throw new ApiError(409, 'A deletion of this home is running');
+    requireHomeSlotFree(ownerId, starting);
 }
 
 // An upload reads a finished archive and touches no home, so it holds no slot: an hour of it must not keep
