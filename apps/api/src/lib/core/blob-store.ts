@@ -46,7 +46,8 @@ export function readBlobTableSize(dbPath: string, table: string, column: string)
 // The two conditional headers both DAV write paths evaluate.
 export type ResourcePreconditions = { ifMatch: string | null; ifNoneMatch: string | null };
 
-// Judged inside the write lock against the row a PUT overwrites, so the loser of two racing If-Match PUTs sees the winner's etag.
+// Judged inside the write lock against the row a PUT overwrites, so the loser of two racing If-Match PUTs sees the
+// winner's etag.
 export function failsPreconditions(pre: ResourcePreconditions, storedEtag: string | undefined): boolean {
     const current = storedEtag === undefined ? null : `"${storedEtag}"`;
     return (
@@ -62,7 +63,8 @@ export function computeResourceEtag(bytes: Uint8Array): string {
     return new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 }
 
-// The terms both DAV protocols carry a precondition element for: bytes that do not parse, a broken object, a foreign component.
+// The terms both DAV protocols carry a precondition element for: bytes that do not parse, a broken object, a foreign
+// component.
 export type InvalidReason = 'data' | 'object' | 'component';
 
 // A null etag is a write not stored verbatim, which has no validator to hand back (RFC 4791 § 5.3.4). The id is read

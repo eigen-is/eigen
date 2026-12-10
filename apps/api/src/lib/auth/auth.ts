@@ -163,8 +163,8 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // An identity provider may send no name. A member starts without the SSO mark, whatever the provider
-                    // says of the address.
+                    // An identity provider may send no name. A member starts without the SSO mark, whatever the
+                    // provider says of the address.
                     const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
                     return { data: { name, emailVerified: false } };
                 },

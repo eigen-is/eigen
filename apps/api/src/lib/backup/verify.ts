@@ -1,7 +1,7 @@
 // Checks that an unpacked backup can be restored before anyone relies on it. It compares the folder's sizes and hashes
 // with its manifest, asks SQLite about every database and reads its schema stamp, and decodes a sample of the
-// documents. The result is a record of failures, which a restore refuses on and the backup pane shows. A backup job runs
-// it on its staging folder, and a restore on the archive it just unpacked.
+// documents. The result is a record of failures, which a restore refuses on and the backup pane shows. A backup job
+// runs it on its staging folder, and a restore on the archive it just unpacked.
 
 import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';

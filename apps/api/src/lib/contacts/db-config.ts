@@ -48,7 +48,8 @@ export const CONTACTS_DB_CONFIG: DatabaseConfig<typeof schema> = {
             `),
         },
         {
-            // v1 rows are DROPPED, not migrated: the vCard files became the source of truth (v5 moves them into the rows).
+            // v1 rows are DROPPED, not migrated: the vCard files became the source of truth (v5 moves them into the
+            // rows).
             version: 2,
             up: (db) =>
                 db.exec(`
@@ -132,7 +133,8 @@ export const CONTACTS_DB_CONFIG: DatabaseConfig<typeof schema> = {
             },
         },
         {
-            // Recovery journals init drains: a card write cut between the file rename and its index commit, and a half-applied label rename.
+            // Recovery journals init drains: a card write cut between the file rename and its index commit, and a
+            // half-applied label rename.
             version: 4,
             up: (db) =>
                 db.exec(`

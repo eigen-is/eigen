@@ -43,7 +43,8 @@ import {
 
 // The Maildir spec's own age: a `tmp/` file older than this is a crash leftover, never an in-flight write.
 const STALE_MAILDIR_TEMP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
-// Every mail SSE event re-lists the mailboxes, so a non-standard folder's listing-kicked reconcile is throttled to this.
+// Every mail SSE event re-lists the mailboxes, so a non-standard folder's listing-kicked reconcile is throttled to
+// this.
 const BACKGROUND_RECONCILE_INTERVAL_MS = 60 * 1000;
 // Sibling of the Maildir tree (not inside it) so Dovecot IMAP doesn't see it as a folder.
 const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';
@@ -64,7 +65,8 @@ export async function readMailTotalSize(homeFs: LocalFilesystem): Promise<number
     return readMailIndexSize(homeFs.absolutePath(PATHS.MAIL.DB)) + (await readDraftStagingSize(homeFs));
 }
 
-// Dovecot spells non-ASCII folder names in modified UTF-7 (`Ärger` is `.&AMQ-rger`), so the rule bans path breakage, not characters.
+// Dovecot spells non-ASCII folder names in modified UTF-7 (`Ärger` is `.&AMQ-rger`), so the rule bans path breakage,
+// not characters.
 const MAILBOX_SEGMENT_MAX_CHARS = 200;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 
@@ -114,7 +116,8 @@ export class MaildirStore {
     private readonly storeLock = new Semaphore(1);
     // Keyed by watched directory, so a list can tell whether its folder still has both watchers.
     private readonly watchers = new Map<string, FSWatcher>();
-    // size() answers from memory: the quota gate calls it on every metered write, and a walk per call makes an N-card sync O(N²).
+    // size() answers from memory: the quota gate calls it on every metered write, and a walk per call makes an N-card
+    // sync O(N²).
     private indexBytes = 0;
     private stagedBytes = 0;
 
@@ -166,13 +169,15 @@ export class MaildirStore {
         }
     }
 
-    // True when it attached a watcher: a subdir missing last time is retried, and only the caller that attached reconciles.
+    // True when it attached a watcher: a subdir missing last time is retried, and only the caller that attached
+    // reconciles.
     private async watchMailbox(mailbox: string): Promise<boolean> {
         let attached = false;
         for (const subdir of [PATHS.MAIL.CUR, PATHS.MAIL.NEW]) {
             const dir = path.join(this.mailboxDir(mailbox), subdir);
             if (this.watchers.has(dir)) continue;
-            // Read before the watch attaches, so a dir replaced in between costs a spare re-attach, never a dead watcher.
+            // Read before the watch attaches, so a dir replaced in between costs a spare re-attach, never a dead
+            // watcher.
             const identity = await this.dirIdentity(dir);
             // A listing still in flight during teardown would re-attach what unwatch() just closed.
             if (identity === null || this.home.closing || this.watchers.has(dir)) continue;
@@ -182,7 +187,8 @@ export class MaildirStore {
                     this.reconcileMailbox(mailbox, changed).catch((err) =>
                         console.error('maildir: mailbox sync failed', err),
                     );
-                    // inotify leaves a removed dir's handle dead without an error, and a dir recreated since is another dir.
+                    // inotify leaves a removed dir's handle dead without an error, and a dir recreated since is another
+                    // dir.
                     this.dirIdentity(dir)
                         .then(async (current) => {
                             if (current === identity || this.watchers.get(dir) !== watcher) return;
@@ -225,7 +231,8 @@ export class MaildirStore {
         return this.indexBytes + this.stagedBytes;
     }
 
-    // The staging dir holds one compose session at most, so a re-walk is free and, unlike a running delta, cannot drift.
+    // The staging dir holds one compose session at most, so a re-walk is free and, unlike a running delta, cannot
+    // drift.
     private async recountStaged(): Promise<void> {
         this.stagedBytes = await readDraftStagingSize(this.home.fs);
     }
@@ -262,8 +269,8 @@ export class MaildirStore {
         if (!(await this.mailboxExists(mailbox))) {
             throw new ApiError(404, `Mailbox '${mailbox}' not found`);
         }
-        // An open with no rows, or a row without a received time, waits for its sync; otherwise the index answers at once
-        // and the sync's events carry what changed. A watched folder and a later page start no sync.
+        // An open with no rows, or a row without a received time, waits for its sync; otherwise the index answers at
+        // once and the sync's events carry what changed. A watched folder and a later page start no sync.
         if (!this.db.hasEmails({ mailbox }) || this.db.hasRowsWithoutReceivedAt(mailbox)) {
             await this.reconcileMailbox(mailbox);
         } else if (!opts.before && !this.isWatched(mailbox)) {
@@ -343,14 +350,16 @@ export class MaildirStore {
         // Parsed off the lock: these bytes are exactly what parseEml would read back from the delivered file.
         const parsed = parseEmlBytes(messageId, MAILBOX_DRAFTS, bytes);
 
-        // The file write and the row stay one step, or a watcher sync ingests the draft first and fires a spurious received.
+        // The file write and the row stay one step, or a watcher sync ingests the draft first and fires a spurious
+        // received.
         return this.storeLock.run(async () => {
             const replaced = this.db.getFileRows([messageId]).at(0);
             // A stale tab or a replayed send names a message that has left Drafts: saving it would take it out of Sent.
             if (replaced && !replaced.isDraft) throw new ApiError(409, 'This message is no longer a draft');
 
-            // Straight into cur/: Eigen placed it there itself, with the flags already in the name. Dovecot keys a UID on the
-            // name before the `:`, so the stamp makes every save a new message to IMAP, even one that keeps the byte size.
+            // Straight into cur/: Eigen placed it there itself, with the flags already in the name. Dovecot keys a UID
+            // on the name before the `:`, so the stamp makes every save a new message to IMAP, even one that keeps the
+            // byte size.
             const filename = buildMaildirFilename(
                 `${messageId},M=${crypto.randomUUID()}`,
                 { draft: true, seen: true },
@@ -416,8 +425,8 @@ export class MaildirStore {
         );
     }
 
-    // Renames each message's file to where `destination` says, or skips it when that says nothing. A file an IMAP client
-    // already renamed to the target is renamed onto itself, so its stale row is still written.
+    // Renames each message's file to where `destination` says, or skips it when that says nothing. A file an IMAP
+    // client already renamed to the target is renamed onto itself, so its stale row is still written.
     private async renameFiles(
         messageIds: readonly string[],
         destination: (
@@ -443,9 +452,9 @@ export class MaildirStore {
         return { changed: changed.map(({ email, from }) => ({ email, from })), failed };
     }
 
-    // The caller holds the lock. Each chunk fsyncs the folders of the files it changed before it writes their rows, so at
-    // every yield the rows name the files on disk. A file an IMAP client renamed is found by its id. `change` gets the
-    // file's name as found and as the index has it.
+    // The caller holds the lock. Each chunk fsyncs the folders of the files it changed before it writes their rows, so
+    // at every yield the rows name the files on disk. A file an IMAP client renamed is found by its id. `change` gets
+    // the file's name as found and as the index has it.
     private async changeFiles<Row>(
         messageIds: readonly string[],
         change: (
@@ -751,8 +760,8 @@ export class MaildirStore {
         await this.recountStaged();
     }
 
-    // A crash between a staged write and its rename strands a `tmp/` file, and standalone mode has no Dovecot to sweep it.
-    // An attachment staged for a draft nobody saved goes the same way.
+    // A crash between a staged write and its rename strands a `tmp/` file, and standalone mode has no Dovecot to sweep
+    // it. An attachment staged for a draft nobody saved goes the same way.
     public async cleanupStaleTemps(): Promise<void> {
         for (const mailbox of await this.listMailboxPaths()) {
             const tmpDir = path.join(this.mailboxDir(mailbox), PATHS.MAIL.TMP);
@@ -840,7 +849,8 @@ export class MaildirStore {
             if (fileName.startsWith('.')) continue;
             const src = path.join(newPath, fileName);
             const curName = fileName.includes(':') ? fileName : `${fileName}:2,`;
-            // A folder an IMAP client deletes meanwhile must not come back as a bare cur/, so it is made only to take a file.
+            // A folder an IMAP client deletes meanwhile must not come back as a bare cur/, so it is made only to take a
+            // file.
             if (!moved) await this.storage.mkdir(curPath);
             try {
                 await this.storage.rename(src, path.join(curPath, curName));

@@ -7,7 +7,7 @@ import { getAuthDrizzleDb } from '../auth/auth';
 
 export async function getTeam(teamId: string): Promise<Pick<typeof team.$inferSelect, 'id' | 'name'> | undefined> {
     const db = getAuthDrizzleDb();
-    return await db.select({ id: team.id, name: team.name }).from(team).where(eq(team.id, teamId)).get();
+    return db.select({ id: team.id, name: team.name }).from(team).where(eq(team.id, teamId)).get();
 }
 
 export async function getTeamExists(teamId: string): Promise<boolean> {

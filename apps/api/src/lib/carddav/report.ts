@@ -31,7 +31,8 @@ export async function handleCardReport(contacts: Contacts, ownerId: string, body
     try {
         report = parseCardReport(body);
     } catch (e) {
-        // RFC 6352 § 8.6 requires match-only responses, so an unevaluable filter is refused, never answered with a superset.
+        // RFC 6352 § 8.6 requires match-only responses, so an unevaluable filter is refused, never answered with a
+        // superset.
         if (e instanceof UnsupportedCollationError) return davError(403, '<CARD:supported-collation/>');
         if (e instanceof UnsupportedFilterError) return davError(403, '<CARD:supported-filter/>');
         throw e;

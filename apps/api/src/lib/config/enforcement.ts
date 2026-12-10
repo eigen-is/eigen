@@ -35,7 +35,8 @@ export async function enforceMountQuota(
     }
 }
 
-// The most one uploaded file may take: the per-file cap or the room left, so a full mount is refused before any bytes move.
+// The most one uploaded file may take: the per-file cap or the room left, so a full mount is refused before any bytes
+// move.
 export async function getUploadMaxSize(ownerId: string, mountId: string): Promise<number> {
     const room = await getMountRoom(ownerId, mountId);
     if (room <= 0) throw insufficientStorage();
@@ -44,7 +45,8 @@ export async function getUploadMaxSize(ownerId: string, mountId: string): Promis
 
 const MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024;
 
-// Resolves no mount, so a team Home (which has none) meters its calendar here too; every part answers from an in-memory byte counter, so a device sync costs no query per write.
+// Resolves no mount, so a team Home (which has none) meters its calendar here too; every part answers from an in-memory
+// byte counter, so a device sync costs no query per write.
 async function getHomeDataQuotaState(ownerId: string): Promise<{ used: number; max: number }> {
     const home = await getHome(ownerId); // ownerId-routed: this is the Home whose bytes are being charged
     const { teamIds } = await getMemberships(ownerId);
@@ -72,7 +74,8 @@ export async function enforceAvatarUpload(userId: string, fileSize: number): Pro
     }
 }
 
-// How a user at a full budget still edits and cleans up: a rewrite growing by at most the grace passes, and every such edit together overshoots by at most the headroom.
+// How a user at a full budget still edits and cleans up: a rewrite growing by at most the grace passes, and every such
+// edit together overshoots by at most the headroom.
 const HOME_DATA_EDIT_GRACE_BYTES = 1024;
 const HOME_DATA_EDIT_HEADROOM_BYTES = 1024 * 1024;
 
