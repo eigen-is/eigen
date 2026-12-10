@@ -64,9 +64,8 @@ export class DbProvider {
         }
     }
 
-    // Never throws. It runs inside the cleanup of a Yjs transaction, and a throw there leaves that cleanup unfinished,
-    // so every later update would be neither saved nor sent. An update whose row fails still counts, so the next
-    // snapshot fills the gap with the whole state.
+    // Never throws: it runs in a Yjs transaction's cleanup, which a throw leaves unfinished for every later update. A
+    // row that fails still counts, so the next snapshot fills the gap.
     public storeUpdate(update: Uint8Array): void {
         this.updatesSinceSnapshot++;
         this.bytesSinceSnapshot += update.byteLength;
@@ -103,16 +102,16 @@ export class DbProvider {
         }
     }
 
-    // The state and the newest row are read together, so the snapshot holds exactly the rows up to that one. With no
-    // row, only an update whose row failed needs a snapshot.
+    // Read with the state in one turn, so the snapshot holds exactly the rows up to the newest. The count covers every
+    // row since the snapshot, loaded or new, and every failed one.
     private capture(): Fold | null {
+        if (this.updatesSinceSnapshot === 0) return null;
         const lastUpdate = this.db
             .select({ id: schema.docUpdates.id })
             .from(schema.docUpdates)
             .orderBy(desc(schema.docUpdates.id))
             .limit(1)
             .get();
-        if (!lastUpdate && this.updatesSinceSnapshot === 0) return null;
         return {
             state: Y.encodeStateAsUpdate(this.doc),
             lastUpdateId: lastUpdate?.id ?? 0,
