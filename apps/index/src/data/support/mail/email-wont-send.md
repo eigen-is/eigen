@@ -6,7 +6,7 @@ category: Troubleshooting
 tags: [mail, sending, attachments, errors, troubleshooting]
 related: [mail/compose-and-send, mail/attach-files]
 order: 200
-updated: 2026-11-25
+updated: 2026-12-10
 ---
 
 When you click **Send** and the message doesn't go, Mail tells you why. Some checks happen before the message leaves your screen, and some come back from the mail server as a short message at the bottom of the window. This page covers the usual causes and what to do about each one.
@@ -27,13 +27,13 @@ If you fill in the body but leave the subject blank, Mail doesn't block you. It 
 
 ## The message could not be sent
 
-If the recipient's address is fine but the mail server can't deliver the message, you'll see **Failed to send email** at the bottom of the window. This usually means the server refused or couldn't hand off the message, for example because the recipient's address doesn't exist or their mail system rejected it.
+If the mail server turns down every recipient for good, a message at the bottom of the window names them, such as **Delivery to alcie@example.com failed**. An address on your own organization's domain that doesn't exist, often a typo, is turned down like this the moment you send. If the server can't take the message at all, or asks to try again later, you'll see **Failed to send email** instead.
 
-Your message stays safe in **Drafts**. Open it from the **Drafts** folder in the sidebar, check the addresses for typos, and send again. If it keeps failing for everyone you write to, the problem is likely with mail delivery on the server rather than with your message, so contact whoever runs your Eigen server.
+Your message stays safe in **Drafts**. Check the addresses for typos and send again, or open it later from the **Drafts** folder in the sidebar. If **Failed to send email** keeps coming back for everyone you write to, the problem is likely with mail delivery on the server rather than with your message, so contact whoever runs your Eigen server.
 
 ## It reached some people but not others
 
-A message can reach some of its recipients and not others. When that happens it still counts as sent: it moves to **Sent** and leaves your **Drafts**. A message at the bottom of the window names the addresses that were turned down, such as **Delivery to alice@example.com failed**.
+A message can reach some of its recipients and not others. When that happens it still counts as sent: it moves to **Sent** and leaves your **Drafts**. A message at the bottom of the window names the addresses that were turned down, such as **Delivery to alice@example.com failed**. An address on your own organization's domain that doesn't exist, often a typo, is named there too, the moment you send.
 
 Check those addresses for typos. Because the message has already left Drafts, open it in **Sent** and forward it to the people who missed it.
 

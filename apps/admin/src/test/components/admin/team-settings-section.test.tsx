@@ -1,10 +1,14 @@
-// Team settings, opened with Edit, keeps the page contract and saves its name, calendar access and settings through
-// one save, then goes back to the view. An empty name and a quota below the minimum are refused under their fields and
-// nothing is written, the empty name only once Save was pressed, a name put back to the saved one is left out of the save, and Cancel, or Save with nothing
-// changed, goes back unsaved.
+// Team settings, opened with Edit, keeps the page contract and saves its mail address, name, calendar access and
+// settings through one save, then goes back to the view. An empty name and a quota below the minimum are refused under
+// their fields and nothing is written, the empty name only once Save was pressed, a name put back to the saved one is
+// left out of the save, and Cancel, or Save with nothing changed, goes back unsaved. The mail address shows only with
+// hosted mail on, is left out of the save while unchanged, and a taken one is refused under its field. A saved address
+// that reaches no member with a mailbox here says that its mail goes to the admins.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { AppError } from '@workspace/lib/api-error';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import type { OrgTeam } from '@workspace/lib/types/admin';
+import type { TeamAddress, TeamSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -14,21 +18,39 @@ installHappyDom();
 const TEAM: OrgTeam = { id: 't'.repeat(32), name: 'Design', createdAt: new Date() };
 const mutation = { mutate: () => {}, isPending: false };
 const save = mock(async (_parts: object) => {});
-afterEach(() => save.mockClear());
+// The hook's own test pins which failure of its write is a taken address; here it is this one.
+const TAKEN = 'This address is already in use';
+const takenAddress = new AppError({ status: 409, error: { status: 409, value: TAKEN } });
+const NO_ADDRESS: TeamSettingsView & TeamAddress = { calendar: { enabled: false }, address: null, internalOnly: false };
+let teamSettings = NO_ADDRESS;
+let teamMembers: { userId: string; ref: string; email: string; name: string }[] = [];
+let mailEnabled = true;
+afterEach(() => {
+    save.mockClear();
+    teamSettings = NO_ADDRESS;
+    teamMembers = [];
+    mailEnabled = true;
+});
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
-    useTeamSettings: () => ({ data: { calendar: { enabled: false } } }),
+    useTeamSettings: () => ({ data: teamSettings }),
+    useTeamMembers: () => ({ data: teamMembers }),
     useSaveTeamSettings: () => ({ mutateAsync: save, isPending: false }),
+    isTeamAddressTaken: (error: unknown) => error === takenAddress,
     useUploadTeamAvatar: () => mutation,
     useRemoveTeamAvatar: () => mutation,
 }));
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => ({ data: [] }) }));
 const realPublic = { ...(await import('@workspace/lib/public')) };
-mock.module('@workspace/lib/public', () => ({ ...realPublic, useHomeDataLabel: () => 'Mail, Contacts & Calendar' }));
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    useHomeDataLabel: () => 'Mail, Contacts & Calendar',
+    usePublicConfig: () => ({ data: { mailEnabled, mailDomain: 'test.eigen.is' } }),
+}));
 // The avatars read the address book, which this test has no server for.
 const realUser = { ...(await import('@workspace/ui/components/user')) };
 mock.module('@workspace/ui/components/user', () => ({ ...realUser, UserAvatar: () => null }));
@@ -55,9 +77,13 @@ function EditedSection() {
     return createElement(TeamSettingsSection, { team: TEAM, organizationId: 'org-1' });
 }
 
-async function openForm() {
+function Section() {
+    return createElement(TeamSettingsSection, { team: TEAM, organizationId: 'org-1' });
+}
+
+async function renderPage(component: () => ReturnType<typeof createElement>) {
     const root = router.createRootRoute({ component: router.Outlet });
-    const page = router.createRoute({ getParentRoute: () => root, path: '/', component: EditedSection });
+    const page = router.createRoute({ getParentRoute: () => root, path: '/', component });
     const memory = router.createRouter({
         routeTree: root.addChildren([page]),
         history: router.createMemoryHistory({ initialEntries: ['/'] }),
@@ -65,6 +91,8 @@ async function openForm() {
     await memory.load();
     await renderInDocument(createElement(router.RouterProvider, { router: memory }));
 }
+
+const openForm = () => renderPage(EditedSection);
 
 const click = (label: string) => act(async () => button(label)?.click());
 
@@ -91,7 +119,9 @@ test('a new name is saved trimmed with the settings, and the form goes back to t
     await openForm();
     await type('Team name', ' Studio ');
     await click('Save');
-    expect(save.mock.calls).toEqual([[{ name: 'Studio', calendar: undefined, settings: SETTINGS }]]);
+    expect(save.mock.calls).toEqual([
+        [{ address: undefined, name: 'Studio', calendar: undefined, settings: SETTINGS }],
+    ]);
     expect(button('Edit')).toBeDefined();
 });
 
@@ -104,6 +134,7 @@ test('a name put back to the saved one is left out of the save', async () => {
     expect(save.mock.calls).toEqual([
         [
             {
+                address: undefined,
                 name: undefined,
                 calendar: undefined,
                 settings: { ...SETTINGS, memberOverrides: { homeDataMaxMB: 500, defaultMountMaxSizeMB: undefined } },
@@ -148,4 +179,106 @@ test('Save with nothing changed goes back to the view and writes nothing', async
     await click('Save');
     expect(save).not.toHaveBeenCalled();
     expect(button('Edit')).toBeDefined();
+});
+
+const INTERNAL_ONLY_HINT =
+    'Everyone with a mailbox on this server can still write to it, in the team or not. Mail from outside is refused.';
+
+const toggle = (label: string) => act(async () => field(label).click());
+
+test('the mail address is off until its switch shows the address and Internal only', async () => {
+    await openForm();
+    expect(field('Mail address').getAttribute('aria-checked')).toBe('false');
+    expect(() => field('Address')).toThrow();
+    await toggle('Mail address');
+    expect(field('Address')).toBeDefined();
+    expect(field('Internal only').getAttribute('aria-checked')).toBe('false');
+    expect(document.body.textContent).toContain(INTERNAL_ONLY_HINT);
+});
+
+test('an address turned on is saved on the mail domain, internal only when switched so', async () => {
+    await openForm();
+    await toggle('Mail address');
+    await type('Address', ' Sales ');
+    await toggle('Internal only');
+    await click('Save');
+    expect(save.mock.calls).toEqual([
+        [
+            {
+                address: { address: 'sales@test.eigen.is', internalOnly: true },
+                name: undefined,
+                calendar: undefined,
+                settings: SETTINGS,
+            },
+        ],
+    ]);
+});
+
+test('an address turned on and left empty is refused under its field, and nothing is written', async () => {
+    await openForm();
+    await toggle('Mail address');
+    await click('Save');
+    expect(save).not.toHaveBeenCalled();
+    const address = field('Address');
+    expect(document.getElementById(address.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Add an address');
+    expect(document.activeElement).toBe(address);
+});
+
+test('a taken address is shown under its field, and the form stays', async () => {
+    save.mockImplementationOnce(async () => {
+        throw takenAddress;
+    });
+    await openForm();
+    await toggle('Mail address');
+    await type('Address', 'sales');
+    await click('Save');
+    const address = field('Address');
+    expect(address.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(address.getAttribute('aria-describedby') ?? '')?.textContent).toBe(TAKEN);
+    expect(button('Edit')).toBeUndefined();
+    await type('Address', 'billing');
+    expect(document.body.textContent).not.toContain(TAKEN);
+});
+
+test('an address turned off is saved as none, which frees it', async () => {
+    teamSettings = { ...NO_ADDRESS, address: 'sales@test.eigen.is', internalOnly: true };
+    await openForm();
+    expect(field('Address')).toHaveProperty('value', 'sales');
+    await toggle('Mail address');
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: null, internalOnly: false } });
+});
+
+test('with hosted mail off there is no mail address switch', async () => {
+    mailEnabled = false;
+    await openForm();
+    expect(() => field('Mail address')).toThrow();
+});
+
+const NO_MEMBER_NOTE =
+    "No member has a mailbox on this server, so mail to this address goes to the organization's admins.";
+const SALES = { ...NO_ADDRESS, address: 'sales@test.eigen.is' };
+
+test('an address that reaches no member with a mailbox here says its mail goes to the admins', async () => {
+    teamSettings = SALES;
+    teamMembers = [{ userId: 'guest', ref: 'guest', email: 'guest@example.com', name: 'Guest' }];
+    await renderPage(Section);
+    expect(document.body.textContent).toContain(NO_MEMBER_NOTE);
+});
+
+test('one member with a mailbox here, in any case, hides the note', async () => {
+    teamSettings = SALES;
+    teamMembers = [
+        { userId: 'guest', ref: 'guest', email: 'guest@example.com', name: 'Guest' },
+        { userId: 'ada', ref: 'ada', email: 'Ada@Test.Eigen.is', name: 'Ada' },
+    ];
+    await renderPage(Section);
+    expect(document.body.textContent).toContain('sales@test.eigen.is');
+    expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
+});
+
+test('a team without an address has no note, members or not', async () => {
+    await renderPage(Section);
+    expect(document.body.textContent).toContain('Mail address');
+    expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
 });

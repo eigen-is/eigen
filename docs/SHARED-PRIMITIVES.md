@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2625 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2629 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -749,7 +749,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (512)
+## Types (513)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1033,6 +1033,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SsoDnsStep` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `SsoProvider` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `SsoProviderInput` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
+| `TeamAddress` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamQuotaOverrides` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1266,7 +1267,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1395)
+## Utilities & constants (1398)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2054,6 +2055,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
 | `countCalls` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
 | `addedSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -2247,6 +2249,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PERSON_REFUSALS` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `PRE_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `readMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
+| `reservedLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `resolveWebLink` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `RESTART_MESSAGE_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `RESTART_NOTICE_EXPIRY_MS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
@@ -2258,6 +2261,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `validateEmailTarget` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `validatePasswordStrength` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
+| `validateTeamLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |

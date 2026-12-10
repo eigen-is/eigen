@@ -75,7 +75,7 @@ async function rowsTagged(user: TestUser, tag: string): Promise<Notification[]> 
 
 async function catchMail() {
     const mailer = await import('../../lib/mailer/mailer');
-    const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+    const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
     spy.mockClear();
     return {
         spy,
@@ -124,9 +124,9 @@ describe('An access request on a team drive', () => {
         const { spy, to } = await catchMail();
         let aliceFailed = false;
         spy.mockImplementation(async (mail) => {
-            if (aliceFailed || !mail.to.some((t) => t.address === ctx.alice.user.email)) return true;
+            if (aliceFailed || !mail.to.some((t) => t.address === ctx.alice.user.email)) return [];
             aliceFailed = true;
-            return false;
+            return null;
         });
         const doc = await createTeamDoc('team-request-retry');
         await requestAccess(doc.id, ctx.bob.user);

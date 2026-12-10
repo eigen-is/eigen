@@ -264,6 +264,28 @@ describe('Delete user', () => {
         expect(res.status).toBe(404);
     });
 
+    test('deleting a user removes the address rows that name them', async () => {
+        const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
+        const { mailAddress } = await import('../../../auth-schema');
+        const db = getAuthDrizzleDb();
+        const signUp = await auth.api.signUpEmail({
+            body: {
+                email: `aliased-${crypto.randomUUID()}@test.eigen.is`,
+                password: 'testpassword123',
+                name: 'Aliased',
+            },
+        });
+        const userId = signUp.user.id;
+        db.insert(mailAddress)
+            .values({ address: `alias-${crypto.randomUUID()}@test.eigen.is`, userId })
+            .run();
+
+        expect(
+            (await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${userId}`, { method: 'DELETE' })).status,
+        ).toBe(200);
+        expect(db.select().from(mailAddress).where(eq(mailAddress.userId, userId)).all()).toEqual([]);
+    });
+
     test('deleting a user removes org and team membership rows', async () => {
         const { auth, getAuthDrizzleDb } = await import('../../lib/auth/auth');
         const { member, teamMember } = await import('../../../auth-schema');

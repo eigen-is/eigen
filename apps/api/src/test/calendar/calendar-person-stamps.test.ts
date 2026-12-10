@@ -208,7 +208,7 @@ describe('the organizer whose address changed', () => {
     test('is named by the address they hold today in the mail and the invitation a save sends', async () => {
         const { sam, samsUrl, event, moved } = await movedOrganizer('sam');
 
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         try {
             const res = await authedRequest(sam.sessionToken, `${samsUrl}/${event.id}`, {
                 method: 'PUT',
@@ -241,7 +241,7 @@ describe('the organizer whose address changed', () => {
     test('is named by the address they hold today in the cancellation a delete sends', async () => {
         const { sam, samsUrl, event, moved } = await movedOrganizer('sam-cancel');
 
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         try {
             const res = await authedRequest(sam.sessionToken, `${samsUrl}/${event.id}`, { method: 'DELETE' });
             expect(res.ok).toBe(true);

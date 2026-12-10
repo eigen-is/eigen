@@ -520,7 +520,7 @@ describe('Team calendar administration', () => {
         });
         const bob = makeSyntheticUser(ctx.bob.user.id, 'Bob', ctx.bob.user.email);
 
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         sent.mockClear();
         await teamHome.calendar.deleteEvent(adminTeamCalId, event.id, bob);
         const cancel = await eventually(async () => sent.mock.calls[0]?.[0], 'the cancellation');
@@ -535,7 +535,7 @@ describe('Team calendar administration', () => {
         const teamHome = await getHome(teamOwnerId(adminTeamId));
         const alice = makeSyntheticUser(ctx.alice.user.id, 'Alice', ctx.alice.user.email);
         const bob = makeSyntheticUser(ctx.bob.user.id, 'Bob', ctx.bob.user.email);
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         try {
             const event = await teamHome.calendar.createEvent(
                 adminTeamCalId,

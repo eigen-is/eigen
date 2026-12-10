@@ -488,7 +488,7 @@ describe('ACL Bubbling', () => {
             });
 
             const mailer = await import('../../lib/mailer/mailer');
-            const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+            const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
             try {
                 const res = await invite(guestToken, ctx.alice.user.id, aliceMountId, chat.id, 'outsider@external.com');
                 expect(res.status).toBe(403);

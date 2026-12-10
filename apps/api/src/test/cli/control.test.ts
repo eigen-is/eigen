@@ -229,7 +229,7 @@ describe('POST /reset-two-factor', () => {
     });
 
     test('the mail says it was removed from the command line', async () => {
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         try {
             const max = await createTestUser('max-2fa@test.eigen.is', OLD_PASSWORD, 'Max Reset');
             turnOnTwoFactor(max.id);

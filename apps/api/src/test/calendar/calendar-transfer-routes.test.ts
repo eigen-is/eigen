@@ -249,7 +249,7 @@ describe('Calendar transfer routes', () => {
         ).toEqual(['Demo', 'Kickoff', 'Retro']);
 
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         spy.mockClear();
 
         const kickoff = findOrFail(listed, (e) => e.uid === `plain-1-${stamp}@other`);
@@ -374,7 +374,7 @@ describe('Calendar transfer routes', () => {
         expect(stored.data?.reminders?.length).toBe(alarmCount);
 
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const spy = spyOn(mailer, 'sendMail').mockResolvedValue([]);
         spy.mockClear();
 
         const edited = await authedRequest(
