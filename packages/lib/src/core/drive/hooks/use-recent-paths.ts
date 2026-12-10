@@ -1,7 +1,7 @@
 // The files and folders that recently involved the signed-in user, wherever they live, for lists such as Drive's
-// Recent page and the command palette. The server records each open and each notification about a file and reads every owner
-// in the list at once, so the hook only reads it, and refetches no sooner than a minute after the last read.
-// A guest has no list, and the caller decides when to read, such as only while the palette is open.
+// Recent page and the command palette. The server records each open and each notification about a file and reads
+// every owner in the list at once, so the hook only reads it, and refetches no sooner than a minute after the last
+// read. A guest has no list.
 
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useQuery } from '@tanstack/react-query';
@@ -14,7 +14,7 @@ import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { driveKeys } from './keys';
 
 // Always the signed-in user's own list, so the hook reads useAuth itself.
-export function useRecentPaths(enabled: boolean): UseQueryResult<RecentPath[]> {
+export function useRecentPaths(): UseQueryResult<RecentPath[]> {
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const ownerId = user?.id ?? '';
@@ -25,7 +25,7 @@ export function useRecentPaths(enabled: boolean): UseQueryResult<RecentPath[]> {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        enabled: enabled && !!ownerId && !isGuest,
+        enabled: !!ownerId && !isGuest,
         staleTime: STALE_TIME.ONE_MINUTE,
     });
 }

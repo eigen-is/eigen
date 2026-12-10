@@ -2,15 +2,12 @@
 // merged, each as a row that opens the person in the contacts app.
 
 import { getContactsAppUrl } from '@workspace/lib/api';
-import type { CommandContext, PaletteResult } from '@workspace/lib/types/command-palette';
+import type { PaletteResult } from '@workspace/lib/types/command-palette';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { User } from 'lucide-react';
 import { useMemo } from 'react';
-import { useContactSuggestions } from '../../contacts';
 
-export function useContactResults(_ctx: CommandContext, input: string, open: boolean): PaletteResult[] {
-    const { suggestions } = useContactSuggestions(input, false, [], open);
-
+export function useContactResults(suggestions: readonly ContactSuggestion[]): PaletteResult[] {
     return useMemo(() => suggestions.map((s, i) => suggestionToResult(s, -i)), [suggestions]);
 }
 

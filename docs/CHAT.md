@@ -102,6 +102,8 @@ A refetch of the room reloads every loaded page in turn, ten reads with ten page
 
 The sender reads too, rather than put its post's answer in the cache: the answer is the stored row, not the sentence the viewer reads, and another member's message stored just before it would be skipped, since its echo may come after the sender's. The event carries no message id, which would only spare the sender one empty read. The room reloads instead when the after read can't stand for the rest: a full page back may leave a gap, an empty room has no message to anchor on, a read of the room still in flight would land over the append with the pages it started from, and an anchor the server doesn't know answers 404, because an empty answer would read as nothing new. A read that fails, such as one whose connection drops halfway through the body, reloads too, and `appendNewMessages` never rejects: the post's success waits on it, so a throw would show a stored message as failed and invite a resend. An older page of an unknown id stays empty, as paging back simply stops there. Edits and deletes are rare and keep the refetch.
 
+Accepted: once appends grow a room's only page past 50 messages, the list takes it for a full page, and one older-page read comes back empty.
+
 ## A deleted message keeps its row and loses its content
 
 Delete sets `deletedAt`, empties the content and deletes the message's attachments for good from the room's `media/` folder, through the mount, like the message itself. The list hides a deleted row entirely, with no tombstone.

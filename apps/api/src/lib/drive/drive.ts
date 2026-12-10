@@ -16,6 +16,7 @@ import type {
 } from '@workspace/lib/types/drive';
 import {
     canHaveLink,
+    DRIVE_ROOT_ALIAS,
     DRIVE_TYPE_CHAT,
     DRIVE_TYPE_FILE,
     DRIVE_TYPE_FOLDER,
@@ -286,11 +287,10 @@ export class Drive {
         return { mount, path };
     }
 
-    // "root" names the mount's root, so a client can list it without asking for the root's id first. The root is
-    // never trashed, so it needs no active check.
+    // The root is never trashed, so it needs no active check.
     public async getFolderContents(mountId: string, pathId: string): Promise<DrivePath[]> {
         const mount = this.getMount(mountId);
-        const folder = pathId === 'root' ? await mount.getRootFolder() : await mount.getActivePath(pathId);
+        const folder = pathId === DRIVE_ROOT_ALIAS ? await mount.getRootFolder() : await mount.getActivePath(pathId);
         if (!isContainerType(folder.type)) {
             throw new ApiError(404, 'Folder not found');
         }

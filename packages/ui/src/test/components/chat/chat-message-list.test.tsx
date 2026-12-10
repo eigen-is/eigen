@@ -374,3 +374,34 @@ test("each author shows by reference, and only the viewer's own message offers E
     expect(shown('leaver')).toEqual({ text: 'Piet Bakker (deleted)', edit: false, remove: false });
     expect(shown('old-mine')).toEqual({ text: 'me@acme.com', edit: false, remove: false });
 });
+
+// A page of older messages that lands while the list sits at the top fires no scroll event, so the list asks again.
+test('an older page that lands at the top asks for the next one', async () => {
+    const older: ChatMessage = { ...MINE, id: 'm0', content: 'Earlier', createdAt: new Date('2026-11-02T08:00:00Z') };
+    const asked = { count: 0 };
+    const page = { land: () => {} };
+    function Host() {
+        const [state, setState] = useState({ messages: [MINE], fetching: false });
+        page.land = () => setState({ messages: [older, MINE], fetching: false });
+        return createElement(ChatMessageList, {
+            messages: state.messages,
+            isLoading: false,
+            viewer: ME,
+            roomMembers: [],
+            hasOlderMessages: true,
+            isFetchingOlderMessages: state.fetching,
+            onLoadMore: () => {
+                asked.count++;
+                setState((prev) => ({ ...prev, fetching: true }));
+            },
+        });
+    }
+    const { container } = await renderInDocument(
+        createElement(PreviewContext.Provider, { value: NO_PREVIEW }, createElement(Host)),
+    );
+    const scroller = container.querySelector('.overflow-y-auto');
+    await act(async () => scroller?.dispatchEvent(new Event('scroll')));
+    expect(asked.count).toBe(1);
+    await act(async () => page.land());
+    expect(asked.count).toBe(2);
+});

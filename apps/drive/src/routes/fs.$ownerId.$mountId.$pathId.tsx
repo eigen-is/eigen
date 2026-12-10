@@ -1,5 +1,5 @@
 // Drive's folder page: the folder the URL names, with the item ?pid= selects open beside the list. It moves the
-// "root" alias to the real root of the URL's owner and mount, sends a viewer who may open only the selected item to
+// root alias to the real root of the URL's owner and mount, sends a viewer who may open only the selected item to
 // that item's share link, offers a request for access when the folder is closed to the viewer, and opens the share
 // dialog that ?sharePathId= asks for, with the person ?shareRef= names waiting in it. A public link opens it without
 // a login, read-only and with no share dialog.
@@ -17,10 +17,11 @@ import {
     useWritesByName,
     validateDriveSearch,
 } from '@workspace/lib/drive';
+import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import type { DriveSearchParams } from '@workspace/lib/types/drive-view';
 import { parseReference } from '@workspace/lib/types/owner';
 import { DriveAccessDialog } from '@workspace/ui/components/drive/drive-access-dialog';
-import { browseCapabilities } from '@workspace/ui/components/drive/drive-capabilities';
+import { browseCapabilities, DRIVE_CAPABILITIES } from '@workspace/ui/components/drive/drive-capabilities';
 import { DriveLayout } from '@workspace/ui/components/drive/drive-layout';
 import { useDriveListRoute } from '@workspace/ui/components/drive/use-drive-list-route';
 import { LoadingState, RequestAccessView } from '@workspace/ui/components/layout/app';
@@ -28,7 +29,7 @@ import { guardLinkRoute } from '@workspace/ui/components/layout/pages';
 import { useEffect } from 'react';
 
 export const Route = createFileRoute('/fs/$ownerId/$mountId/$pathId')({
-    beforeLoad: (match) => guardLinkRoute(match, match.params.pathId === 'root' ? null : match.params),
+    beforeLoad: (match) => guardLinkRoute(match, match.params.pathId === DRIVE_ROOT_ALIAS ? null : match.params),
     component: FolderRoute,
     validateSearch: (search: Record<string, unknown>): DriveSearchParams => ({
         ...validateDriveSearch(search),
@@ -38,30 +39,51 @@ export const Route = createFileRoute('/fs/$ownerId/$mountId/$pathId')({
 });
 
 function FolderRoute() {
-    const { ownerId, mountId, pathId } = Route.useParams();
-    const { pid, sharePathId, shareRef } = Route.useSearch();
-    const navigate = useNavigate();
-    const { user } = useAuth();
-    const unreadChatIds = useUnreadChatIds(user?.id ?? '');
+    const { pathId } = Route.useParams();
+    return pathId === DRIVE_ROOT_ALIAS ? <RootAliasPage /> : <FolderPage />;
+}
 
+// The alias names no folder to ask the owner for, so a root the viewer may not read shows the error, not a request.
+function RootAliasPage() {
+    const { ownerId, mountId } = Route.useParams();
+    const navigate = useNavigate();
     // A replace, so back never lands on the alias, which would move forward again.
-    const rootError = useRootAlias(ownerId, mountId, pathId, (root) =>
+    const error = useRootAlias(ownerId, mountId, (root) =>
         navigate({
             to: Route.fullPath,
             params: { ownerId: root.ownerId, mountId: root.mountId, pathId: root.id },
             replace: true,
         }),
     );
-    // The alias is no path id, so the reads of the folder as a path wait for the real one.
-    const folderId = pathId === 'root' ? '' : pathId;
+    if (!error) return <LoadingState />;
+    return (
+        <DriveLayout
+            ownerId={ownerId}
+            mountId={mountId}
+            folderContents={[]}
+            isLoading={false}
+            error={error}
+            onRowSelect={() => {}}
+            onRowActivate={() => {}}
+            capabilities={DRIVE_CAPABILITIES.readOnly}
+        />
+    );
+}
+
+function FolderPage() {
+    const { ownerId, mountId, pathId } = Route.useParams();
+    const { pid, sharePathId, shareRef } = Route.useSearch();
+    const navigate = useNavigate();
+    const { user } = useAuth();
+    const unreadChatIds = useUnreadChatIds(user?.id ?? '');
+
     const {
         data: folderContents = [],
         isLoading: isFolderContentLoading,
-        error: listingError,
+        error: folderContentError,
     } = useFolderContent(ownerId, mountId, pathId);
-    const folderContentError = listingError ?? rootError;
     const { data: selectedPath = null, isLoading: isSelectedPathLoading } = usePathInfo(ownerId, mountId, pid);
-    const { data: currentPath = null } = usePathInfo(ownerId, mountId, folderId);
+    const { data: currentPath = null } = usePathInfo(ownerId, mountId, pathId);
     const { data: shareTargetPath = null } = usePathInfo(ownerId, mountId, sharePathId);
     const shareDialogOpen = !!sharePathId && !!shareTargetPath;
 
@@ -75,7 +97,7 @@ function FolderRoute() {
     // One capability set for menus, detail column and quick look.
     const capabilities = browseCapabilities(
         useCanWriteFolder(ownerId, mountId, pathId),
-        useWritesByName(ownerId, mountId, folderId),
+        useWritesByName(ownerId, mountId, pathId),
     );
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose, onAfterAction } = useDriveListRoute({
@@ -111,12 +133,7 @@ function FolderRoute() {
         }
     };
 
-    if (pathId === 'root' && !folderContentError) {
-        return <LoadingState />;
-    }
-
-    // The alias names no folder to ask the owner for, so a closed root shows the error the list shows.
-    if (isForbidden && folderId) {
+    if (isForbidden) {
         if (isSelectedPathLoading || selectedPath) return <LoadingState />;
         return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={pathId} />;
     }

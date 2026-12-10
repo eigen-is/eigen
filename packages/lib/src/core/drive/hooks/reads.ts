@@ -11,6 +11,7 @@ import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { EML_MAX_BYTES } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -49,38 +50,33 @@ export function useResolvedDriveLocation(value: DriveLocationValue): DriveLocati
     return value.folderId ? value : { ...value, folderId: rootFolder?.id ?? '' };
 }
 
-// "root" in a Drive URL names the root of the URL's owner and mount. Its listing is fetched under that alias beside
-// the root, and once both are in it moves under the root's id for onRoot to show there, so that page fetches nothing
-// again. A root already listed moves at once. The root lookup's error comes back, for the page to show.
-export function useRootAlias(
-    ownerId: string,
-    mountId: string,
-    pathId: string,
-    onRoot: (root: DrivePath) => void,
-): Error | null {
+// The root alias in a Drive URL names the root of the URL's owner and mount. Once the root and the alias's listing
+// have answered, the listing moves under the root's id and onRoot shows that page; a failed read is returned.
+export function useRootAlias(ownerId: string, mountId: string, onRoot: (root: DrivePath) => void): Error | null {
     const queryClient = useQueryClient();
-    const isAlias = pathId === 'root';
-    const { data: root, error } = useRootFolder(ownerId, isAlias ? mountId : '');
-    const { data: listing, dataUpdatedAt, isPending } = useFolderContent(ownerId, mountId, pathId);
+    const { data: root, error: rootError } = useRootFolder(ownerId, mountId);
+    const {
+        data: listing,
+        dataUpdatedAt,
+        isPending,
+        error: listingError,
+    } = useFolderContent(ownerId, mountId, DRIVE_ROOT_ALIAS);
     const moveToRoot = useEffectEvent(onRoot);
 
     useEffect(() => {
-        if (!isAlias || !root) return;
+        if (!root) return;
         const rootKey = driveKeys.folder(ownerId, mountId, root.id);
-        const listedAt = queryClient.getQueryState(rootKey)?.dataUpdatedAt ?? 0;
-        // A drive event names the root by its id, so one that came while the alias was in flight staled nothing. The
-        // copy keeps the listing's own age rather than a fresh one, and never replaces a newer listing.
-        if (listing && dataUpdatedAt > listedAt) {
+        // The copy keeps the listing's own age, so it never replaces a newer listing of the root.
+        if (listing && dataUpdatedAt > (queryClient.getQueryState(rootKey)?.dataUpdatedAt ?? 0)) {
             queryClient.setQueryData(rootKey, listing, { updatedAt: dataUpdatedAt });
-        } else if (isPending && !queryClient.getQueryData(rootKey)) return;
+        }
+        if (isPending && !queryClient.getQueryData(rootKey)) return;
         moveToRoot(root);
-    }, [queryClient, ownerId, mountId, isAlias, root, listing, dataUpdatedAt, isPending]);
+    }, [queryClient, ownerId, mountId, root, listing, dataUpdatedAt, isPending]);
 
-    return error;
+    return listingError ?? rootError;
 }
 
-// The alias's listing lives only while its page shows it: stream events name a folder by its id, so a kept copy
-// under "root" would go stale.
 export function folderContentQueryConfig(ownerId: string, mountId: string, pathId: string) {
     return {
         queryKey: driveKeys.folder(ownerId, mountId, pathId),
@@ -93,7 +89,8 @@ export function folderContentQueryConfig(ownerId: string, mountId: string, pathI
         enabled: !!pathId && !!ownerId && !!mountId,
         retry: 1,
         staleTime: STALE_TIME.FIVE_MINUTES,
-        ...(pathId === 'root' && { gcTime: 0 }),
+        // Stream events name a folder by its id, so a kept copy of the alias's listing would go stale.
+        ...(pathId === DRIVE_ROOT_ALIAS && { gcTime: 0 }),
     };
 }
 

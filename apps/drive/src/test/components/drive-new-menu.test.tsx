@@ -1,4 +1,5 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -8,12 +9,18 @@ window.happyDOM.setViewport({ width: 1440, height: 900 });
 
 const ME = 'newmenuviewer'.padEnd(32, '0');
 const SHARER = 'new-menu-sharer';
+const TEAM = 'team_newmenuteam';
 
 // The page's data, stubbed: one object per hook, so the effects that depend on them settle.
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const root = {
     data: drivePath({ id: 'my-root', ownerId: ME, name: 'My Drive', type: 'folder', mimeType: 'inode/directory' }),
 };
+const teamRoot = {
+    data: drivePath({ id: 'team-root', ownerId: TEAM, name: 'Team', type: 'folder', mimeType: 'inode/directory' }),
+};
+// Whether the team's root has loaded; until then its query has no data, as while the alias resolves or after it failed.
+const teamRootLoaded = { value: false };
 const sharedFolder = {
     data: drivePath({ id: 'shared', ownerId: SHARER, name: 'Shared', type: 'folder', mimeType: 'inode/directory' }),
     isLoading: false,
@@ -23,17 +30,30 @@ const permissions = { canWrite: false };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
+const realUiDrive = { ...(await import('@workspace/ui/components/drive')) };
+// The folder New uploads into, as the menu hands it to the upload hook.
+const uploads: { target: DrivePath | null } = { target: null };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    useRootFolder: () => root,
+    useRootFolder: (ownerId: string) =>
+        ownerId !== TEAM ? root : teamRootLoaded.value ? teamRoot : { data: undefined },
+    useRootAlias: () => null,
     useFolderContent: () => folderContent,
     usePathInfo: () => sharedFolder,
-    useCanWriteFolder: (ownerId: string) => ownerId === ME || permissions.canWrite,
+    useCanWriteFolder: (ownerId: string) => ownerId === ME || ownerId === TEAM || permissions.canWrite,
+}));
+mock.module('@workspace/ui/components/drive', () => ({
+    ...realUiDrive,
+    useDriveUploadFiles: (folder: DrivePath | null, onAfterAction?: () => void) => {
+        uploads.target = folder;
+        return realUiDrive.useDriveUploadFiles(folder, onAfterAction);
+    },
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);
+    mock.module('@workspace/ui/components/drive', () => realUiDrive);
 });
 
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
@@ -53,11 +73,15 @@ const auth = {
 let unmount = async () => {};
 afterEach(() => unmount());
 
-async function newButton(ownerId: string, canWrite: boolean): Promise<HTMLButtonElement | undefined> {
+async function newButton(
+    ownerId: string,
+    canWrite: boolean,
+    pathId: string = 'shared',
+): Promise<HTMLButtonElement | undefined> {
     permissions.canWrite = canWrite;
     const router = createRouter({
         routeTree,
-        history: createMemoryHistory({ initialEntries: [`/fs/${ownerId}/default/shared`] }),
+        history: createMemoryHistory({ initialEntries: [`/fs/${ownerId}/default/${pathId}`] }),
         context: { auth },
     });
     await router.load();
@@ -84,4 +108,15 @@ test('New stays in a shared folder the viewer may edit', async () => {
 
 test("New stays in the viewer's own folder", async () => {
     expect((await newButton(ME, false))?.disabled).toBe(false);
+});
+
+test("New on a team's root alias waits for the team's root, and never targets the viewer's own", async () => {
+    teamRootLoaded.value = false;
+    expect((await newButton(TEAM, false, 'root'))?.disabled).toBe(true);
+    expect(uploads.target?.ownerId).not.toBe(ME);
+    await unmount();
+
+    teamRootLoaded.value = true;
+    expect((await newButton(TEAM, false, 'root'))?.disabled).toBe(false);
+    expect(uploads.target?.id).toBe('team-root');
 });
