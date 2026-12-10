@@ -9,6 +9,7 @@ import type { Area } from '../drive-beliefs';
 import {
     addItem,
     certainLive,
+    copiesIn,
     move,
     nameFits,
     newArea,
@@ -329,4 +330,20 @@ test('a copy or a restore may take a free name beside the one it asked for', () 
     expect(nameFits('a', 'a (13)', true)).toBe(true);
     expect(nameFits('a.bin', 'b (2).bin', true)).toBe(false);
     expect(nameFits('a (4).bin', 'a (5).bin', true)).toBe(true);
+});
+
+test('a copied folder adopts a restored item under the free name the server gave it, its own name first', () => {
+    const a = area();
+    Object.assign(a.items.f1, { name: 'x.bin', free: true });
+    Object.assign(a.items.f3, { name: 'x (2).bin' });
+    const sources = [a.items.f1, a.items.f3];
+    const listing = [
+        { id: 'c1', type: 'file', name: 'x (2).bin' },
+        { id: 'c2', type: 'file', name: 'x (3).bin' },
+    ];
+    const found = copiesIn(sources, listing);
+    expect(found.get('f1')?.id).toBe('c2');
+    expect(found.get('f3')?.id).toBe('c1');
+    expect(copiesIn([a.items.f1], [{ id: 'c1', type: 'file', name: 'x (2).bin' }]).get('f1')?.id).toBe('c1');
+    expect(copiesIn([a.items.f3], [{ id: 'c2', type: 'file', name: 'x (3).bin' }]).size).toBe(0);
 });

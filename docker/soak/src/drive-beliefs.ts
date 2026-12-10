@@ -141,3 +141,26 @@ export function nameFits(name: string, actual: string, free: boolean): boolean {
         /^ \(\d+\)$/.test(actual.slice(base.length, actual.length - ext.length))
     );
 }
+
+// Each source's copy in the listing of a copied folder: its own name first, then a free name beside it that no other
+// source took, as a source restored under a free name is copied under that name.
+export function copiesIn<P extends { type: string; name: string }>(
+    sources: readonly Item[],
+    listing: readonly P[],
+): Map<string, P> {
+    const found = new Map<string, P>();
+    const left = new Set(listing);
+    for (const exact of [true, false]) {
+        for (const source of sources) {
+            if (found.has(source.id)) continue;
+            const fits = (path: P) =>
+                path.type === source.type &&
+                (exact ? path.name === source.name : nameFits(source.name, path.name, source.free ?? false));
+            const made = [...left].find(fits);
+            if (made === undefined) continue;
+            found.set(source.id, made);
+            left.delete(made);
+        }
+    }
+    return found;
+}
