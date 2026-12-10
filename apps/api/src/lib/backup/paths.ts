@@ -70,8 +70,9 @@ export function wipeBackupStaging(): void {
     fs.rmSync(getStagingRoot(), { recursive: true, force: true });
 }
 
-// A per-home restore unpacks its archive into a folder beside the home it replaces, so its swap renames on one disk.
-// The leading dot keeps that folder apart from every home, since an owner id has no dot (BACKUP_OWNER_ID).
+// A per-home restore unpacks its archive into a folder beside the home it replaces, so its swap renames on one disk, and
+// a home deletion renames each folder to such a name before it removes it. The leading dot keeps them apart from every
+// home, since an owner id has no dot (BACKUP_OWNER_ID), and the boot removes any one left.
 const RESTORE_STAGING_PREFIX = '.restore-';
 
 export function buildRestoreStagingDir(homeDir: string, jobId: string): string {

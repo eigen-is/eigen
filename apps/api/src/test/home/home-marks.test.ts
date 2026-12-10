@@ -6,8 +6,7 @@ import { createTestUser, getTestContext } from '../setup';
 
 // A deletion marks its home before it removes the folder, and keeps the mark until better-auth has deleted the
 // owner's row. A restore that took the home in that window would install a folder the deletion is removing, for an
-// owner about to be gone. Its job is refused at the start, and markHomeRestoring, which every restore takes the home
-// through, refuses it again.
+// owner about to be gone. Every restore takes the home through markHomeRestoring, so that is where it is refused.
 describe('A restore while the home is being deleted', () => {
     let owner: TestUser;
 
