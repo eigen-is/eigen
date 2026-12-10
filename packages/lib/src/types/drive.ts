@@ -176,9 +176,10 @@ export function getEigenDocInfoByMime(mimeOrSlug: string): EigenDocTypeInfo | un
     return undefined;
 }
 
-// The MIME type, or the prefix of one such as `image`, that a URL carries with a dash for its first slash.
+// The MIME type, or the prefix of one such as `image`, that a URL carries with a dash for its first slash. Lowercased,
+// as a type is stored so and its listing compares bytes.
 export function mimeTypeOfSlug(slug: string): string {
-    return slug.replace('-', '/');
+    return slug.toLowerCase().replace('-', '/');
 }
 
 // The stored name of an Eigen document. Every place that creates one, such as Drive.create or a create hook in the
