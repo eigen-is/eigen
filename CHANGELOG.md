@@ -13,20 +13,21 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner
 - **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files
-- **Deleting on S3 storage** — emptying the Trash or deleting a big folder for good removes its files a thousand at a time, instead of one request per file
+- **Deleting on S3 storage** — deleting a big folder for good removes its files a thousand at a time, instead of one request per file
 - **Team drives in large organizations** — a change in a team drive no longer reads the whole team. Uploading 1,000 files to a team of 10,000 people no longer takes over a minute
 - **Large documents** — typing in a very large document in Docs, Sheets, Slides, Stickies or Vector no longer stalls now and then, and an open tab no longer makes the server go through the whole document every 5 seconds
 - **Large calendars** — the month view of all calendars, and a calendar app syncing a month, answer faster. Importing a calendar file of thousands of events no longer holds up the server for everyone else
-- **Search in Contacts** — typing in the search of a large address book no longer lags
-- **First use after the update** — each account's Drive, mail and calendar build new indexes once, in about a second, or about 10 seconds for a mailbox of 100,000 messages. That mailbox's data grows about 9%
+- **Sorting in Drive and Contacts** — the numbers in a name sort by value, so "File 2" comes before "File 10", as in Google Drive
+- **Search in Contacts** — typing in the search of a large address book no longer lags, and a search ignores accents, so "emile" finds "Émile"
+- **First use after the update** — each account's Drive, mail and calendar build new indexes once, in about a second, up to about 10 seconds from a cold disk for a mailbox of 100,000 messages. That mailbox's data grows about 9%
 - **Server log** — a line starting `[loop] lag=` names the request or document that held up the server for more than 50 ms
 
 ### Fixed
 
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and every match in view is highlighted, not only the first 200
-- **Memory in Sheets** — editing a large sheet full of text formulas no longer adds to the tab's memory with every edit
+- **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
+- **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 
 ### Security
 
