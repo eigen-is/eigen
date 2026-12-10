@@ -605,6 +605,8 @@ export class Drive {
             await this.removePath(mountId, pathId, (_, source) => deleteForGood(this, mount, source));
             return kept;
         }
+        // A move to where the path already is keeps its URL, so its locks stay and nothing is written or told.
+        if (destParentId === path.parentId && safeName === path.name) return path;
         const to = {
             ...(destParentId !== path.parentId && { parentId: destParentId }),
             ...(safeName !== path.name && { name: safeName }),

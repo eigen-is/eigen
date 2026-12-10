@@ -1,11 +1,13 @@
-// A sliding window per key: a key is full once `max` of its hits fall inside the window. Process-local,
-// fine while Eigen runs as one API process. A key is pruned only when touched, so a spray across
-// thousands of keys would leave a dead one each; past SWEEP_ABOVE_KEYS a recorded hit drops them all.
+// A sliding window per key: a key is full once `max` of its hits fall inside the window. Process-local, fine while
+// Eigen runs as one API process. Callers such as the protocol sign-in and OTP limits key it by address or account.
+// A key drops its aged-out hits when touched, and once the limiter holds many keys a hit sweeps every aged-out one.
 
 const SWEEP_ABOVE_KEYS = 2000;
 
 export class WindowLimiter {
     private readonly hits = new Map<string, number[]>();
+    // Twice the keys a sweep left, so a spray of fresh keys pays for a walk over them only now and then.
+    private sweepAbove = SWEEP_ABOVE_KEYS;
 
     public constructor(
         private readonly windowMs: number,
@@ -19,9 +21,10 @@ export class WindowLimiter {
     public record(key: string): void {
         const now = Date.now();
         this.hits.set(key, [...this.fresh(key, now), now]);
-        if (this.hits.size <= SWEEP_ABOVE_KEYS) return;
+        if (this.hits.size <= this.sweepAbove) return;
         // Hits go in oldest-first, so the last one dates the whole key.
         for (const [k, times] of this.hits) if (now - times[times.length - 1] >= this.windowMs) this.hits.delete(k);
+        this.sweepAbove = Math.max(SWEEP_ABOVE_KEYS, 2 * this.hits.size);
     }
 
     // Records a hit when the key has room; false when it is full.

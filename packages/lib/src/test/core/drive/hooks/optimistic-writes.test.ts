@@ -394,7 +394,7 @@ test('a move the server refuses puts the row back in its source folder', async (
     await view.close();
 });
 
-// Another open listing, such as a team's folder or a document's media folder, read through `rows`.
+// Another open listing, such as a team's folder, read through `rows`.
 function openListing(
     view: Awaited<ReturnType<typeof open>>,
     queryKey: readonly unknown[],
@@ -411,7 +411,6 @@ function openListing(
     }).subscribe(() => {});
     return {
         reads: () => reads,
-        shown: () => (view.queryClient.getQueryData<DrivePath[]>(queryKey) ?? []).map((item) => item.id),
         unsubscribe,
     };
 }
@@ -426,44 +425,5 @@ test('one burst carrying the events of two owners refetches both owners’ listi
     await advance(BURST_MS);
     expect([server.folderReads, team.reads()]).toEqual([1, 2]);
     team.unsubscribe();
-    await view.close();
-});
-
-// The rename's burst names only its own folder, so a cancelled refetch of the other would never come back.
-test('a rename leaves the refetch of another open folder on its way, so its answer still shows', async () => {
-    const view = await open();
-    const otherKey = driveKeys.folder(OWNER, MOUNT, 'folder-g');
-    let served = [path('x', { parentId: 'folder-g' })];
-    let gate = Promise.resolve();
-    const other = openListing(view, otherKey, async () => {
-        const rows = served;
-        await gate;
-        return rows;
-    });
-    await advance(0);
-    const { promise, resolve } = Promise.withResolvers<void>();
-    gate = promise;
-    served = [...served, path('upload', { parentId: 'folder-g' })];
-    await act(async () => {
-        void view.queryClient.invalidateQueries({ queryKey: otherKey });
-    });
-    const { written } = await view.start((writes) => writes.rename(A, 'Minutes.txt'));
-    resolve();
-    await view.settle(written);
-    expect(other.shown()).toEqual(['x', 'upload']);
-    other.unsubscribe();
-    await view.close();
-});
-
-// What was below a trashed folder left the lists of a type when it was trashed, and the stream's echo names the folder.
-test('a permanent delete of a folder refetches no list of a type by itself', async () => {
-    const view = await open();
-    const images = openListing(view, driveKeys.mountMime(OWNER, MOUNT, 'image'), async () => []);
-    await advance(0);
-    const folder = { ...NEW_FOLDER, trashedAt: new Date(0) };
-    const { written } = await view.start((writes) => writes.destroy([folder]));
-    await view.settle(written);
-    expect(images.reads()).toBe(1);
-    images.unsubscribe();
     await view.close();
 });

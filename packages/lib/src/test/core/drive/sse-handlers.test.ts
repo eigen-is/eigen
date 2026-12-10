@@ -8,6 +8,7 @@ import { collabKeys } from '../../../core/collab/hooks/keys';
 import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 import { driveKeys } from '../../../core/drive/hooks/keys';
 import { handleDriveSSEvent } from '../../../core/drive/sse-handlers';
+import { homeKeys } from '../../../core/home/hooks/keys';
 import { notificationKeys } from '../../../core/notification/hooks/keys';
 import { versionsKeys } from '../../../core/versioning/hooks/keys';
 import { invalidatedBy } from '../../invalidation';
@@ -63,12 +64,12 @@ describe('handleDriveSSEvent — DRIVE_ACL_UPDATED', () => {
 
         handleDriveSSEvent(driveEvent(SSEventType.DRIVE_ACL_UPDATED), queryClient, VIEWER);
         expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(true);
+        await Bun.sleep(400);
         // The share dialog in mime-filtered views reads its ACL from the listing row —
         // the mime prefix must be invalidated or the dialog reopens stale.
         expect(hasKey(invalidated, driveKeys.mimeTypes(OWNER))).toBe(true);
         // Assignment pickers read effective members — a new/removed collaborator must reach them once the burst
         // ends, not after the 5-min staleTime. Owner-broad prefix (ancestor ACL affects descendants).
-        await Bun.sleep(400);
         expect(hasKey(invalidated, [...driveKeys.owner(OWNER), 'effective-members'])).toBe(true);
     });
 
@@ -94,10 +95,11 @@ describe('handleDriveSSEvent — DRIVE_ACL_SHARED / DRIVE_ACL_UNSHARED', () => {
     });
 
     // The viewer's lists of one type span their teams and what others shared with them, so a share adds a row there.
-    test("refreshes the viewer's lists of one type", () => {
+    test("refreshes the viewer's lists of one type", async () => {
         for (const type of [SSEventType.DRIVE_ACL_SHARED, SSEventType.DRIVE_ACL_UNSHARED] as const) {
             const { queryClient, invalidated } = trackingClient();
             handleDriveSSEvent(driveEvent(type), queryClient, VIEWER);
+            await Bun.sleep(400);
             expect(hasKey(invalidated, driveKeys.mimeAllTypes())).toBe(true);
         }
     });
@@ -130,22 +132,57 @@ test('a burst of ACL events refreshes the viewer lists once', async () => {
 });
 
 // An open document reads its canRead/canWrite from its info query, so an owner who makes a writer a viewer, on the
-// document or on a folder above it, reaches the open tab now. A role change on an existing share is DRIVE_ACL_UPDATED.
-test('every ACL event refreshes the access of the open documents at and below the path', () => {
-    for (const type of [
-        SSEventType.DRIVE_ACL_UPDATED,
-        SSEventType.DRIVE_ACL_SHARED,
-        SSEventType.DRIVE_ACL_UNSHARED,
-    ] as const) {
-        const queryClient = new QueryClient();
-        const own = collabKeys.document(OWNER, MOUNT, PATH);
-        const below = collabKeys.document(OWNER, MOUNT, 'doc-below');
-        const elsewhere = collabKeys.document(OWNER, 'mount-2', 'doc-elsewhere');
-        for (const key of [own, below, elsewhere]) queryClient.setQueryData(key, { canWrite: true });
-        handleDriveSSEvent(driveEvent(type), queryClient, VIEWER);
-        const invalidated = (key: readonly unknown[]) => queryClient.getQueryState(key)?.isInvalidated;
-        expect([invalidated(own), invalidated(below), invalidated(elsewhere)]).toEqual([true, true, false]);
+// document or on a folder above it, reaches the open tab once the burst ends. A role change on an existing share is
+// DRIVE_ACL_UPDATED.
+test.each([SSEventType.DRIVE_ACL_UPDATED, SSEventType.DRIVE_ACL_SHARED, SSEventType.DRIVE_ACL_UNSHARED] as const)(
+    '%s refreshes the access of the open documents at and below the path',
+    (type) => {
+        const keys = [
+            collabKeys.document(OWNER, MOUNT, PATH),
+            collabKeys.document(OWNER, MOUNT, 'doc-below'),
+            collabKeys.document(OWNER, 'mount-2', 'doc-elsewhere'),
+        ];
+        expect(staleAfter([driveEvent(type)], keys)).toEqual([true, true, false]);
+    },
+);
+
+// A role change on a shared folder changes what a person may do with every file and chat below it.
+test.each([SSEventType.DRIVE_ACL_UPDATED, SSEventType.DRIVE_ACL_SHARED, SSEventType.DRIVE_ACL_UNSHARED] as const)(
+    '%s refreshes the permissions of the paths at and below the path',
+    (type) => {
+        const keys = [
+            driveKeys.permissions(OWNER, MOUNT, PATH),
+            driveKeys.permissions(OWNER, MOUNT, 'chat-below'),
+            driveKeys.permissions('owner-2', MOUNT, 'chat-elsewhere'),
+        ];
+        expect(staleAfter([driveEvent(type)], keys)).toEqual([true, true, false]);
+    },
+);
+
+// A mail that names 30 files grants access to each, so every tab hears 30 ACL events, and each reaches every
+// permission and list of a type of the owner.
+test('a burst of ACL events refetches an open permission and type list once', async () => {
+    const queryClient = new QueryClient();
+    const keys = [driveKeys.permissions(OWNER, MOUNT, 'chat-below'), driveKeys.mountMime(OWNER, MOUNT, 'image')];
+    const fetches = keys.map(() => 0);
+    const unsubscribes = keys.map((queryKey, i) =>
+        new QueryObserver(queryClient, {
+            queryKey,
+            queryFn: async () => {
+                fetches[i]++;
+                return [];
+            },
+            staleTime: 60_000,
+        }).subscribe(() => {}),
+    );
+    await Bun.sleep(10);
+    fetches.fill(0);
+    for (let i = 0; i < 30; i++) {
+        handleDriveSSEvent(eventAt(SSEventType.DRIVE_ACL_UPDATED, { id: `file-${i}` }), queryClient, VIEWER);
     }
+    await Bun.sleep(400);
+    for (const unsubscribe of unsubscribes) unsubscribe();
+    expect(fetches).toEqual([1, 1]);
 });
 
 describe('handleDriveSSEvent — DRIVE_FILE_UPLOADED (overwrite)', () => {
@@ -153,19 +190,10 @@ describe('handleDriveSSEvent — DRIVE_FILE_UPLOADED (overwrite)', () => {
         const invalidated = invalidatedBy((queryClient) =>
             handleDriveSSEvent(driveEvent(SSEventType.DRIVE_FILE_UPLOADED), queryClient, VIEWER),
         );
-        // The drive's folder listings, the parent's among them, still refetch.
-        expect(hasKey(invalidated, driveKeys.mountFolders(OWNER, MOUNT))).toBe(true);
+        // The owner's folder listings, the parent's among them, still refetch.
+        expect(hasKey(invalidated, driveKeys.folders(OWNER))).toBe(true);
         // The file's OWN detail must be invalidated so an overwrite refreshes the open detail/preview.
         expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(true);
-    });
-
-    test('a brand-new file create does not invalidate a phantom path detail', () => {
-        const invalidated = invalidatedBy((queryClient) =>
-            handleDriveSSEvent(driveEvent(SSEventType.DRIVE_FILE_CREATED), queryClient, VIEWER),
-        );
-
-        expect(hasKey(invalidated, driveKeys.mountFolders(OWNER, MOUNT))).toBe(true);
-        expect(hasKey(invalidated, driveKeys.path(OWNER, MOUNT, PATH))).toBe(false);
     });
 });
 
@@ -208,7 +236,7 @@ test('a steady stream of uploads refetches the listings once per max wait', () =
     } finally {
         jest.useRealTimers();
     }
-    const folders = JSON.stringify(driveKeys.mountFolders(OWNER, MOUNT));
+    const folders = JSON.stringify(driveKeys.folders(OWNER));
 
     expect(invalidated.filter((key) => JSON.stringify(key) === folders)).toHaveLength(2);
 });
@@ -344,8 +372,8 @@ describe('handleDriveSSEvent — DRIVE_FILE_HISTORY_UPDATED', () => {
     });
 });
 
-// A delete is always a delete from the trash, so a Trash view open in another tab must drop the row. The sidebar
-// keeps every drive's trash list open, so the events that cannot change a trash leave it alone.
+// A delete is always a delete from the trash, so a Trash view open in another tab must drop the row, and the events
+// that cannot change a trash leave it alone.
 test.each([
     [SSEventType.DRIVE_PATH_TRASHED, true],
     [SSEventType.DRIVE_PATH_RESTORED, true],
@@ -402,7 +430,7 @@ function staleAfter(events: readonly SSEventDrive[], keys: readonly (readonly un
     jest.useFakeTimers();
     try {
         for (const event of events) handleDriveSSEvent(event, queryClient, VIEWER);
-        jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
+        jest.runAllTimers();
     } finally {
         jest.useRealTimers();
     }
@@ -413,101 +441,32 @@ function eventAt(type: SSEventDrive['type'], path: Partial<SSEventDrive['path']>
     return { type, path: { ...driveEvent(type).path, ...path }, ...(oldParentId && { oldParentId }) };
 }
 
-// A folder listing is the costly read, and most tabs show a folder the event never named.
-describe('a drive event refetches only the listings it names', () => {
-    const folderA = driveKeys.folder(OWNER, MOUNT, 'folder-a');
-    const folderB = driveKeys.folder(OWNER, MOUNT, 'folder-b');
-    const otherDrive = driveKeys.folder(OWNER, 'mount-2', 'folder-c');
+// An event names one path, but a folder row shows the size of all below it, and the items below a folder or a renamed
+// file's old type send no events of their own.
+describe('a drive event refetches every listing of its owner', () => {
+    const images = [driveKeys.mountMime(OWNER, MOUNT, 'image'), driveKeys.mimeAll('image')];
 
-    // Every folder row shows the size of all below it, so a change of bytes reaches the listings above.
-    test('an upload refetches the folders of its own drive and no other drive', () => {
-        const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, { parentId: 'folder-a' });
-        expect(staleAfter([upload], [folderA, folderB, otherDrive])).toEqual([true, true, false]);
+    test("a copied folder refetches the lists of a type, the drive's folders and the home's size", () => {
+        const copy = eventAt(SSEventType.DRIVE_FOLDER_CREATED, { parentId: 'folder-a', mimeType: DRIVE_MIME_FOLDER });
+        const keys = [...images, driveKeys.folder(OWNER, MOUNT, 'folder-b'), homeKeys.size(OWNER)];
+        expect(staleAfter([copy], keys)).toEqual([true, true, true, true]);
     });
 
-    test.each([SSEventType.DRIVE_PATH_RENAMED, SSEventType.DRIVE_FOLDER_CREATED] as const)(
-        'a %s, which changes no size, refetches only its own folder',
-        (type) => {
-            const event = eventAt(type, { parentId: 'folder-a' });
-            expect(staleAfter([event], [folderA, folderB, otherDrive])).toEqual([true, false, false]);
-        },
-    );
-
-    test('an upload refetches the lists of its type and no other type', () => {
-        const lists = [
-            driveKeys.mountMime(OWNER, MOUNT, 'image'),
-            driveKeys.mimeAll('image'),
-            driveKeys.mountMime(OWNER, MOUNT, 'application-eigendoc'),
-            driveKeys.mimeAll('application-eigendoc'),
-        ];
-        const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, { mimeType: 'image/png' });
-        expect(staleAfter([upload], lists)).toEqual([true, true, false, false]);
+    test("a rename that changes a file's type refetches the lists of its old type", () => {
+        const retyped = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType: 'text/plain' });
+        expect(staleAfter([retyped], images)).toEqual([true, true]);
     });
 
-    // The items below a folder send no events of their own.
-    test.each([
-        SSEventType.DRIVE_PATH_TRASHED,
-        SSEventType.DRIVE_PATH_RESTORED,
-        SSEventType.DRIVE_PATH_MOVED,
-        SSEventType.DRIVE_FOLDER_DELETED,
-    ] as const)('a folder %s refetches every list of a type', (type) => {
-        const lists = [driveKeys.mountMime(OWNER, MOUNT, 'image'), driveKeys.mimeAll('application-eigendoc')];
-        const event = eventAt(type, { mimeType: DRIVE_MIME_FOLDER }, PARENT);
-        expect(staleAfter([event], lists)).toEqual([true, true]);
+    // A copied folder can hold chats, and the new-chat wizard's lookup offers them.
+    test("a copied folder refetches the viewer's chat lookups", () => {
+        const copy = eventAt(SSEventType.DRIVE_FOLDER_CREATED, { mimeType: DRIVE_MIME_FOLDER });
+        expect(staleAfter([copy], [chatKeys.byMembers(VIEWER, ['someone'])])).toEqual([true]);
     });
 
-    test('a folder rename refetches no list of a type', () => {
-        const lists = [driveKeys.mountMime(OWNER, MOUNT, 'image'), driveKeys.mimeAll('application-eigendoc')];
-        const rename = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType: DRIVE_MIME_FOLDER });
-        expect(staleAfter([rename], lists)).toEqual([false, false]);
-    });
-
-    // A breadcrumb ends at its own path, so a file's rename reaches its own and nobody else's.
-    test.each([
-        [DRIVE_MIME_FOLDER, [true, true]],
-        ['image/png', [true, false]],
-    ] as const)('a rename of a %s refetches the breadcrumbs %p', (mimeType, expected) => {
-        const own = driveKeys.breadcrumb(OWNER, MOUNT, PATH);
-        const other = driveKeys.breadcrumb(OWNER, MOUNT, 'doc-elsewhere');
-        const rename = eventAt(SSEventType.DRIVE_PATH_RENAMED, { mimeType });
-        expect(staleAfter([rename], [own, other])).toEqual([...expected]);
-    });
-
-    // A rename keeps every size, so its own folder goes; an upload resizes its drive, so the drive's folders go.
-    test('a burst invalidates each listing it names once', () => {
-        const { queryClient, invalidated } = trackingClient();
-        jest.useFakeTimers();
-        try {
-            for (let i = 0; i < 10; i++) {
-                const parentId = i % 2 ? 'folder-a' : 'folder-b';
-                handleDriveSSEvent(
-                    eventAt(SSEventType.DRIVE_PATH_RENAMED, { id: `r-${i}`, parentId }),
-                    queryClient,
-                    VIEWER,
-                );
-                const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, { id: `u-${i}`, mountId: 'mount-2', parentId });
-                handleDriveSSEvent(upload, queryClient, VIEWER);
-            }
-            jest.advanceTimersByTime(BURST_MAX_WAIT_MS);
-        } finally {
-            jest.useRealTimers();
-        }
-        const times = (key: readonly unknown[]) =>
-            invalidated.filter((seen) => JSON.stringify(seen) === JSON.stringify(key)).length;
-        expect(
-            [
-                folderA,
-                folderB,
-                driveKeys.mountFolders(OWNER, MOUNT),
-                driveKeys.mountFolders(OWNER, 'mount-2'),
-                driveKeys.folder(OWNER, 'mount-2', 'folder-a'),
-            ].map(times),
-        ).toEqual([1, 1, 0, 1, 0]);
-    });
-
-    test('an upload refetches no breadcrumb', () => {
-        const upload = eventAt(SSEventType.DRIVE_FILE_UPLOADED, {});
-        expect(staleAfter([upload], [driveKeys.breadcrumb(OWNER, MOUNT, PATH)])).toEqual([false]);
+    // A document's media folder and chats sit below it, and their access is inherited from its breadcrumb.
+    test('an ACL change on a document refetches the breadcrumb of a path below it', () => {
+        const shared = eventAt(SSEventType.DRIVE_ACL_UPDATED, { mimeType: 'application/vnd.eigen.document' });
+        expect(staleAfter([shared], [driveKeys.breadcrumb(OWNER, MOUNT, 'media-below')])).toEqual([true]);
     });
 });
 

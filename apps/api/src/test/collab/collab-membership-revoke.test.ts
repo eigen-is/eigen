@@ -1,6 +1,11 @@
 import type { Mock } from 'bun:test';
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON } from '@workspace/lib/constants/collab';
+import {
+    COLLAB_ACCESS_LOST_CLOSE,
+    COLLAB_ACCESS_LOST_REASON,
+    COLLAB_STORAGE_UNAVAILABLE_CLOSE,
+    COLLAB_STORAGE_UNAVAILABLE_REASON,
+} from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
@@ -681,6 +686,36 @@ describe('the tick', () => {
             expect(await socket.closed).toEqual(REVOKED);
         } finally {
             canRead.mockRestore();
+            errors.mockRestore();
+        }
+    });
+});
+
+// The tab reconnects on the retry close, and its handshake sends the dropped update again.
+describe('a frame whose handling throws', () => {
+    test('closes the socket with the retry code', async () => {
+        const owner = await newUser('writer');
+        const { mountId, docId } = await newDoc(owner);
+        const socket = await openSocket(owner, owner.id, mountId, docId);
+        const canWrite = spyOn(Drive.prototype, 'canWrite').mockImplementationOnce(() => {
+            throw new Error('a mount that fails');
+        });
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const edit = new Y.Doc();
+            edit.getMap('probe').set('edit', 'dropped');
+            const encoder = encoding.createEncoder();
+            encoding.writeVarUint(encoder, MESSAGE_SYNC);
+            syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
+            socket.ws.send(encoding.toUint8Array(encoder));
+
+            expect(await socket.closed).toEqual({
+                code: COLLAB_STORAGE_UNAVAILABLE_CLOSE,
+                reason: COLLAB_STORAGE_UNAVAILABLE_REASON,
+            });
+            expect(errors).toHaveBeenCalled();
+        } finally {
+            canWrite.mockRestore();
             errors.mockRestore();
         }
     });

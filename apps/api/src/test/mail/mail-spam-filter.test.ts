@@ -587,3 +587,26 @@ describe('Junk empties 30 days after a message landed there', () => {
         expect(await subjectsIn('junk')).not.toContain('Last summer');
     });
 });
+
+describe('Closing a home', () => {
+    // A home deletion removes the folder once the close is done, so upkeep still reading it would log a missing file.
+    test('waits for the Junk expiry its open started', async () => {
+        await evictHome(user.id);
+        const { promise: held, resolve: release } = Promise.withResolvers<void>();
+        const expiry = spyOn(MaildirStore.prototype, 'expireJunk').mockImplementation(() => held);
+        try {
+            await getHome(user.id);
+            let closed = false;
+            const closing = evictHome(user.id).then(() => {
+                closed = true;
+            });
+            for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+            expect(closed).toBe(false);
+            release();
+            await closing;
+        } finally {
+            release();
+            expiry.mockRestore();
+        }
+    });
+});

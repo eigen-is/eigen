@@ -3,7 +3,9 @@
 // as a user's or a team's, so a throw keeps the owner.
 
 import * as fs from 'node:fs';
+import * as fsp from 'node:fs/promises';
 import { requireHomeSlotFree } from '../backup/jobs';
+import { buildRestoreStagingDir } from '../backup/paths';
 import { collectHomeObjects, deleteBucketObjects, forgetSafetyCopySize } from '../backup/safety-copy';
 import { clearHomeDeleting, evictHome, markHomeDeleting } from './get-home';
 
@@ -18,7 +20,7 @@ export async function deleteHomeData(ownerId: string, homeDir: string): Promise<
     markHomeDeleting(ownerId);
     try {
         await evictHome(ownerId);
-        // Again past the await: nothing awaits between this check and the deletes, so no job can take the slot in between.
+        // Again past the await: nothing awaits from here to the renames, so no job can take the slot in between.
         requireHomeSlotFree(ownerId);
     } catch (error) {
         clearHomeDeleting(ownerId);
@@ -28,10 +30,15 @@ export async function deleteHomeData(ownerId: string, homeDir: string): Promise<
     // The bucket objects go in the background: a bucket that refuses must not keep the owner.
     const { folders, buckets } = collectHomeObjects(homeDir);
     const objectCount = buckets.reduce((sum, bucket) => sum + bucket.keys.size, 0);
-    for (const folder of folders) {
-        fs.rmSync(folder, { recursive: true, force: true });
+    // Renamed under a restore staging name first, which every scan of the homes skips and a boot removes, so no
+    // reader can open a file inside a tree while its long removal runs.
+    const aside = folders.map((folder) => {
+        const renamed = buildRestoreStagingDir(folder, crypto.randomUUID());
+        fs.renameSync(folder, renamed);
         forgetSafetyCopySize(folder);
-    }
+        return renamed;
+    });
+    for (const folder of aside) await fsp.rm(folder, { recursive: true, force: true });
     // Nothing records these keys once the folders are gone: a restart mid-way leaves the operator this number.
     if (objectCount > 0) console.log(`[delete-home] deleting ${objectCount} bucket objects of ${ownerId}`);
     deleteBucketObjects(buckets)
