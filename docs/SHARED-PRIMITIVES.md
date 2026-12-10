@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2629 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2630 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (342)
+## Components (343)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -254,6 +254,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LinkTextField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
 | `MailOffState` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/mail-off-state.tsx |
 | `MessageView` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/message-view.tsx |
+| `MailDomainInput` | `@workspace/ui/components/mail-domain-input` | packages/ui/src/components/mail-domain-input.tsx |
 | `ColorPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `ColorPickerButton` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-button.tsx |
 | `ColorPickerMenuItem` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-menu-item.tsx |

@@ -21,8 +21,8 @@ import {
 import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@workspace/ui/components/input-group';
 import { LoadingState } from '@workspace/ui/components/layout/app';
+import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { useId, useState } from 'react';
@@ -174,21 +174,15 @@ function CreateUserFields({
                     {domains.ssoDomains.length > 0 ? 'Username or email' : 'Username'}
                 </FieldLabel>
                 <FieldContent>
-                    <InputGroup>
-                        <InputGroupInput
-                            id={`${id}-username`}
-                            value={user.username}
-                            onChange={(e) => onChange({ username: e.target.value })}
-                            autoComplete="off"
-                            aria-invalid={!!problem || undefined}
-                            aria-describedby={problem ? `${id}-username-error` : undefined}
-                        />
-                        {!user.username.includes('@') && (
-                            <InputGroupAddon align="inline-end">
-                                <InputGroupText>@{domains.mailDomain}</InputGroupText>
-                            </InputGroupAddon>
-                        )}
-                    </InputGroup>
+                    <MailDomainInput
+                        id={`${id}-username`}
+                        value={user.username}
+                        onChange={(e) => onChange({ username: e.target.value })}
+                        mailDomain={domains.mailDomain}
+                        autoComplete="off"
+                        aria-invalid={!!problem || undefined}
+                        aria-describedby={problem ? `${id}-username-error` : undefined}
+                    />
                     {problem && <FieldError id={`${id}-username-error`}>{problem}</FieldError>}
                 </FieldContent>
             </Field>
