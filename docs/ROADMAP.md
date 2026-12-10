@@ -41,7 +41,7 @@ Once the tables above are done. The help-center row goes last, so its articles c
 
 | Item | Status in code | Effort | Frozen-format | Notes |
 |---|---|---|---|---|
-| **Data integrity + verified backups** ([proposal](proposals/PROPOSAL_DATA_INTEGRITY.md)) | Backups verify what they pack, and a corrupt snapshot fails its load. Seam A is only a SQLite header probe when the upload queue drains (`apps/api/src/lib/mount/upload-queue.ts`). Not started: seams C/E/G, the size verify, `lib/integrity/`, the scheduled sweep with its orphaned-container scan, alerts, and phase ④, live storage migration between local and S3. | M | Yes, low: additive `paths.integrityCheckedAt` column | Spec: [PROPOSAL_BACKUP_RESTORE.md](proposals/PROPOSAL_BACKUP_RESTORE.md). |
+| **Data integrity + verified backups** ([proposal](proposals/PROPOSAL_DATA_INTEGRITY.md)) | Backups verify what they pack, and a corrupt snapshot fails its load. Seam A is only a SQLite header probe when the upload queue drains (`apps/api/src/lib/mount/upload-queue.ts`). Not started: seams C/E/G, the size verify, `lib/integrity/`, the scheduled sweep with its scan for orphaned containers and for bucket objects no row names, alerts, and phase ④, live storage migration between local and S3. | M | Yes, low: additive `paths.integrityCheckedAt` column | Spec: [PROPOSAL_BACKUP_RESTORE.md](proposals/PROPOSAL_BACKUP_RESTORE.md). |
 
 ## P1: High value-per-effort, start next
 
