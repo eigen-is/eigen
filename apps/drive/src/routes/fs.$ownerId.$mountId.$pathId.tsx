@@ -13,7 +13,7 @@ import {
     useCanWriteFolder,
     useFolderContent,
     usePathInfo,
-    useRootAlias,
+    useRootFolder,
     useWritesByName,
     validateDriveSearch,
 } from '@workspace/lib/drive';
@@ -43,26 +43,31 @@ function FolderRoute() {
     return pathId === DRIVE_ROOT_ALIAS ? <RootAliasPage /> : <FolderPage />;
 }
 
-// The alias names no folder to ask the owner for, so a root the viewer may not read shows the error, not a request.
+// The alias names no folder to ask the owner for, so a root the viewer may not read, which the server answers as
+// none, shows the error, not a request.
 function RootAliasPage() {
     const { ownerId, mountId } = Route.useParams();
     const navigate = useNavigate();
+    const { data: root, error } = useRootFolder(ownerId, mountId);
+
     // A replace, so back never lands on the alias, which would move forward again.
-    const error = useRootAlias(ownerId, mountId, (root) =>
+    useEffect(() => {
+        if (!root) return;
         navigate({
             to: Route.fullPath,
             params: { ownerId: root.ownerId, mountId: root.mountId, pathId: root.id },
             replace: true,
-        }),
-    );
-    if (!error) return <LoadingState />;
+        });
+    }, [root, navigate]);
+
+    if (root !== null && !error) return <LoadingState />;
     return (
         <DriveLayout
             ownerId={ownerId}
             mountId={mountId}
             folderContents={[]}
             isLoading={false}
-            error={error}
+            error={error ?? new Error('No read permission')}
             onRowSelect={() => {}}
             onRowActivate={() => {}}
             capabilities={DRIVE_CAPABILITIES.readOnly}

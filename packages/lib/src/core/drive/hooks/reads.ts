@@ -3,7 +3,7 @@
 // them. Views across the apps, such as Drive's folder view and a document app's index, read through them.
 
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { driveApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
@@ -11,10 +11,9 @@ import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
 import { EML_MAX_BYTES } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppError, retryWhenTransformBusy } from '../../api-error';
 import { driveKeys } from './keys';
 
@@ -50,33 +49,6 @@ export function useResolvedDriveLocation(value: DriveLocationValue): DriveLocati
     return value.folderId ? value : { ...value, folderId: rootFolder?.id ?? '' };
 }
 
-// The root alias in a Drive URL names the root of the URL's owner and mount. Once the root and the alias's listing
-// have answered, the listing moves under the root's id and onRoot shows that page; a failed read is returned.
-export function useRootAlias(ownerId: string, mountId: string, onRoot: (root: DrivePath) => void): Error | null {
-    const queryClient = useQueryClient();
-    const { data: root, error: rootError } = useRootFolder(ownerId, mountId);
-    const {
-        data: listing,
-        dataUpdatedAt,
-        isPending,
-        error: listingError,
-    } = useFolderContent(ownerId, mountId, DRIVE_ROOT_ALIAS);
-    const moveToRoot = useEffectEvent(onRoot);
-
-    useEffect(() => {
-        if (!root) return;
-        const rootKey = driveKeys.folder(ownerId, mountId, root.id);
-        // The copy keeps the listing's own age, so it never replaces a newer listing of the root.
-        if (listing && dataUpdatedAt > (queryClient.getQueryState(rootKey)?.dataUpdatedAt ?? 0)) {
-            queryClient.setQueryData(rootKey, listing, { updatedAt: dataUpdatedAt });
-        }
-        if (isPending && !queryClient.getQueryData(rootKey)) return;
-        moveToRoot(root);
-    }, [queryClient, ownerId, mountId, root, listing, dataUpdatedAt, isPending]);
-
-    return listingError ?? rootError;
-}
-
 export function folderContentQueryConfig(ownerId: string, mountId: string, pathId: string) {
     return {
         queryKey: driveKeys.folder(ownerId, mountId, pathId),
@@ -89,8 +61,6 @@ export function folderContentQueryConfig(ownerId: string, mountId: string, pathI
         enabled: !!pathId && !!ownerId && !!mountId,
         retry: 1,
         staleTime: STALE_TIME.FIVE_MINUTES,
-        // Stream events name a folder by its id, so a kept copy of the alias's listing would go stale.
-        ...(pathId === DRIVE_ROOT_ALIAS && { gcTime: 0 }),
     };
 }
 

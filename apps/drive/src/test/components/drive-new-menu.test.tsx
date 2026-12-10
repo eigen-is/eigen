@@ -38,9 +38,10 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useRootFolder: (ownerId: string) =>
         ownerId !== TEAM ? root : teamRootLoaded.value ? teamRoot : { data: undefined },
-    useRootAlias: () => null,
     useFolderContent: () => folderContent,
-    usePathInfo: () => sharedFolder,
+    // The alias page moves to the team root's id once it loads, and the menu then reads that path.
+    usePathInfo: (_ownerId: string, _mountId: string, pathId?: string) =>
+        pathId === 'team-root' ? teamRoot : sharedFolder,
     useCanWriteFolder: (ownerId: string) => ownerId === ME || ownerId === TEAM || permissions.canWrite,
 }));
 mock.module('@workspace/ui/components/drive', () => ({

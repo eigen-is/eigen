@@ -283,28 +283,25 @@ test('a visitor lands on login at once for a URL that names no item', async () =
     expect(permissionReads()).toEqual([]);
 });
 
-test("a signed-in user's root alias lands on the root of the URL's owner, listed once", async () => {
+test("a signed-in user's root alias lands on the root of the URL's owner", async () => {
     session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
     const { router } = await open(`/fs/${OWNER}/default/root`);
     expect(router.state.location.pathname).toBe(`/fs/${OWNER}/default/alice-root`);
-    expect(requested).toContain(`/drive/${OWNER}/default/folder/root`);
-    expect(requested).not.toContain(`/drive/${OWNER}/default/folder/alice-root`);
-    // The alias names no path, so nothing asks the server for one called "root".
-    expect(requested.filter((pathname) => pathname.includes('/path/root'))).toEqual([]);
+    expect(requested).toContain(`/drive/${OWNER}/default/root`);
+    expect(requested).toContain(`/drive/${OWNER}/default/folder/alice-root`);
+    // The alias names no path, so nothing asks the server for a folder or a path called "root".
+    expect(requested.filter((pathname) => /\/(folder|path)\/root/.test(pathname))).toEqual([]);
 });
 
 test('a signed-in user who may not read the root of the URL is told it failed, not offered a request', async () => {
     session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
-    // The server lists the root to a reader only, and tells anyone else the root is none.
-    refuse = (pathname) => {
-        if (pathname === `/drive/${OWNER}/default/root`) return Response.json(null);
-        if (pathname === `/drive/${OWNER}/default/folder/root`) {
-            return Response.json({ message: 'No read permission' }, { status: 403 });
-        }
-    };
-    const { container } = await open(`/fs/${OWNER}/default/root`);
+    // The server tells anyone who may not read the root that there is none.
+    refuse = (pathname) => (pathname === `/drive/${OWNER}/default/root` ? Response.json(null) : undefined);
+    const { container, router } = await open(`/fs/${OWNER}/default/root`);
     await waitUntil(() => !!container.textContent?.includes('null vector'), 'the error');
     expect(container.textContent).not.toContain('Request access');
+    expect(router.state.location.pathname).toBe(`/fs/${OWNER}/default/root`);
+    expect(requested.filter((pathname) => pathname.includes('/folder/'))).toEqual([]);
 });
 
 test('a signed-in user still reads the history and the watch state of the open item', async () => {
