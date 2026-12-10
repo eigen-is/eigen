@@ -2,11 +2,10 @@
 // holds it ask here, such as the hook that creates an account, a per-home restore, a team's address, a share, an
 // event's guest and the stamp an event gives an address.
 
-import { addressLocalPart, ROLE_MAILBOX_LOCAL_PARTS } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { isInternalAddress } from '../config/server-config';
+import { isInternalAddress, isRoleAddress } from '../config/server-config';
 import type { User } from './user';
 import { getUserByEmail } from './user';
 
@@ -31,5 +30,5 @@ export async function addressOwner(address: string): Promise<AddressOwner> {
     }
     const user = await getUserByEmail(lower);
     if (user) return { kind: 'user', user };
-    return internal && ROLE_MAILBOX_LOCAL_PARTS.has(addressLocalPart(lower)) ? { kind: 'role' } : { kind: 'free' };
+    return isRoleAddress(lower) ? { kind: 'role' } : { kind: 'free' };
 }
