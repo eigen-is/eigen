@@ -1,7 +1,17 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import {
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    statSync,
+    unlinkSync,
+    utimesSync,
+    writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -15,6 +25,7 @@ import { MailDB } from '../../lib/mail/maildb';
 import { getMailIDfromFileName } from '../../lib/mail/mailutils';
 import {
     boxDir,
+    changeUntilHeard,
     fileNameOf,
     fileUntilIndexed,
     mailRootOf,
@@ -757,17 +768,25 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
         try {
             const id = await mail.mailboxDeliver(Buffer.from(makeEml('Changed by another client')));
             const file = join(boxDir(user.id, MAILBOX_INBOX), 'cur', fileNameOf(user.id, MAILBOX_INBOX, id));
+            const flagged = `${file}F`;
+            const eml = readFileSync(file);
 
-            const flagged = tab.next(
+            // Each round names the message's own file in cur/ again, and nothing else, so a dropped event costs a round.
+            renameSync(file, flagged);
+            await changeUntilHeard(
+                tab,
+                () => writeFileSync(flagged, eml),
                 (event) =>
                     event.type === SSEventType.MAIL_FLAGS_CHANGED && event.email.id === id && event.email.isFlagged,
             );
-            renameSync(file, `${file}F`);
-            await flagged;
-
-            const deleted = tab.next((event) => event.type === SSEventType.MAIL_DELETED && event.messageId === id);
-            unlinkSync(`${file}F`);
-            await deleted;
+            await changeUntilHeard(
+                tab,
+                () => {
+                    writeFileSync(flagged, eml);
+                    unlinkSync(flagged);
+                },
+                (event) => event.type === SSEventType.MAIL_DELETED && event.messageId === id,
+            );
             expect(mail.messageGetSummary(id)).toBeUndefined();
         } finally {
             tab.stop();
@@ -778,20 +797,18 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
         const user = await createTestUser(`mailstat-${Date.now()}@test.eigen.is`, 'testpassword123', 'Stat');
         await initHome(user);
         const tab = await watchedTab(user, [MAILBOX_INBOX]);
-        const id = `${Date.now()}.unreadable`;
+        // No file in new/ stats, so whichever filed file's event comes through meets the failing check.
         const stat = LocalFilesystem.prototype.stat;
         const denied = spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (
             this: LocalFilesystem,
             filePath: string,
         ) {
-            return filePath.includes(id)
+            return basename(dirname(filePath)) === 'new'
                 ? Promise.reject(new Error('EACCES: permission denied'))
                 : stat.call(this, filePath);
         });
         try {
-            const indexed = tab.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id);
-            seedMaildirFile(user.id, MAILBOX_INBOX, id, makeEml('Behind a failing stat'));
-            await indexed;
+            await fileUntilIndexed(tab, user.id, MAILBOX_INBOX);
         } finally {
             denied.mockRestore();
             tab.stop();
