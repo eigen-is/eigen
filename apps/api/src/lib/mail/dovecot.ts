@@ -30,21 +30,16 @@ export async function kickImap(user: User): Promise<void> {
             signal: AbortSignal.timeout(KICK_TIMEOUT_MS),
         });
         const body = await res.text();
-        if (!res.ok || !isKicked(parseJson(body))) {
+        // doveadm answers each command with ["doveadmResponse", result, tag] or ["error", { exitCode }, tag].
+        const reply = parseJson(body);
+        const [type, result]: unknown[] = Array.isArray(reply) && Array.isArray(reply[0]) ? reply[0] : [];
+        const kicked =
+            type === 'doveadmResponse' ||
+            (type === 'error' && isRecord(result) && result['exitCode'] === NO_SESSION_EXIT_CODE);
+        if (!res.ok || !kicked) {
             console.error(`dovecot: ending the IMAP sessions of user ${user.id} failed: ${res.status} ${body}`);
         }
     } catch (error) {
         console.error(`dovecot: ending the IMAP sessions of user ${user.id} failed:`, error);
     }
-}
-
-// doveadm answers each command with ["doveadmResponse", result, tag] or ["error", { exitCode }, tag].
-function isKicked(reply: unknown): boolean {
-    const answer: unknown = Array.isArray(reply) ? reply[0] : undefined;
-    if (!Array.isArray(answer)) return false;
-    const [type, result] = answer;
-    return (
-        type === 'doveadmResponse' ||
-        (type === 'error' && isRecord(result) && result['exitCode'] === NO_SESSION_EXIT_CODE)
-    );
 }
