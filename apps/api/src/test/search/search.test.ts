@@ -51,15 +51,18 @@ describe('mail.db FTS5 schema', () => {
             const tbl = raw
                 .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' AND name='emails_fts'")
                 .get();
-            expect(tbl?.name).toBe('emails_fts');
+            expect(tbl).toEqual({ name: 'emails_fts' });
 
-            const counts = raw
-                .query<{ emails: number; fts: number }, []>(
-                    'SELECT (SELECT COUNT(*) FROM emails) AS emails, (SELECT COUNT(*) FROM emails_fts) AS fts',
-                )
-                .get();
-            expect(counts?.emails).toBeGreaterThan(0);
-            expect(counts?.fts).toBe(counts?.emails);
+            const counts = present(
+                raw
+                    .query<{ emails: number; fts: number }, []>(
+                        'SELECT (SELECT COUNT(*) FROM emails) AS emails, (SELECT COUNT(*) FROM emails_fts) AS fts',
+                    )
+                    .get(),
+                'the row counts',
+            );
+            expect(counts.emails).toBeGreaterThan(0);
+            expect(counts.fts).toBe(counts.emails);
         } finally {
             raw.close();
         }
@@ -372,15 +375,18 @@ describe('Drive search', () => {
             const tbl = raw
                 .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' AND name='paths_fts'")
                 .get();
-            expect(tbl?.name).toBe('paths_fts');
+            expect(tbl).toEqual({ name: 'paths_fts' });
 
-            const counts = raw
-                .query<{ total: number; indexed: number }, []>(
-                    'SELECT (SELECT COUNT(*) FROM paths) AS total, (SELECT COUNT(*) FROM paths_fts) AS indexed',
-                )
-                .get();
-            expect(counts?.total).toBeGreaterThan(0);
-            expect(counts?.indexed).toBe(counts?.total);
+            const counts = present(
+                raw
+                    .query<{ total: number; indexed: number }, []>(
+                        'SELECT (SELECT COUNT(*) FROM paths) AS total, (SELECT COUNT(*) FROM paths_fts) AS indexed',
+                    )
+                    .get(),
+                'the row counts',
+            );
+            expect(counts.total).toBeGreaterThan(0);
+            expect(counts.indexed).toBe(counts.total);
         } finally {
             raw.close();
         }

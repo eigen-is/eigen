@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
-import type { AddressObject } from '@workspace/lib/types/mail';
+import type { AddressObject, EmailAddress } from '@workspace/lib/types/mail';
 import {
     getServerConfig,
     isInternalAddress,
@@ -8,7 +8,7 @@ import {
     updateServerConfig,
 } from '../../lib/config/server-config';
 import { canonicalizeRecipients } from '../../lib/mail/recipients';
-import { ensureServer, newDomain } from '../setup';
+import { ensureServer, newDomain, present } from '../setup';
 
 // isInternalAddress reads the configured mail domain, written by the setup wizard.
 beforeAll(async () => {
@@ -50,12 +50,12 @@ describe('member domains', () => {
     test('two adds at once both land', async () => {
         const [first, second] = [newDomain(), newDomain()];
         await Promise.all([first, second].map((d) => updateServerConfig({ memberDomains: { [d]: true } })));
-        expect(Object.keys(getServerConfig()?.memberDomains ?? {})).toEqual(expect.arrayContaining([first, second]));
+        const { memberDomains } = present(getServerConfig(), 'the server config');
+        expect(Object.keys(memberDomains)).toEqual(expect.arrayContaining([first, second]));
     });
 });
 
-const addr = (value: { name?: string; address?: string; group?: unknown }[]) =>
-    ({ value, html: '', text: '' }) as AddressObject;
+const addr = (value: EmailAddress[]): AddressObject => ({ value, text: '' });
 
 describe('canonicalizeRecipients', () => {
     test('flattens nested RFC 2822 groups', () => {

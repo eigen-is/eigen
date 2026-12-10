@@ -7,7 +7,15 @@ import { getHome } from '../../lib/home';
 import { MaildirStore } from '../../lib/mail/maildir-store';
 import { mailboxRows, mailRootOf } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, uploadDraftAttachment } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    findOrFail,
+    getTestContext,
+    putDraft,
+    rejectionOf,
+    uploadDraftAttachment,
+} from '../setup';
 
 const named = (parts: EmailDraft['attachments']) => parts.map((a) => ({ filename: a.filename ?? '', size: a.size }));
 
@@ -628,9 +636,7 @@ describe('Mail — Draft Attachments', () => {
         const file = new File(['staged'], 'staged.txt', { type: 'text/plain' });
         const { tempId } = await uploadDraftAttachment(ctx.alice.user.sessionToken, ctx.alice.user.id, file);
         const staged = join(mailRootOf(ctx.alice.user.id), 'draft-attachments', tempId);
-        const { store } = (await getHome(ctx.alice.user.id)).mail as unknown as {
-            store: { cleanupStaleTemps: () => Promise<void> };
-        };
+        const store = new MaildirStore(await getHome(ctx.alice.user.id));
 
         await store.cleanupStaleTemps();
         expect(existsSync(staged)).toBe(true);
@@ -673,7 +679,7 @@ describe('Mail — Draft Attachments', () => {
                 'partial.txt',
                 'text/plain',
             );
-            await expect(staged).rejects.toThrow('write failed');
+            expect((await rejectionOf(staged)).message).toBe('write failed');
         } finally {
             spy.mockRestore();
             await sink?.end();

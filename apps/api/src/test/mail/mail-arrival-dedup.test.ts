@@ -16,7 +16,15 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, collectSSE, createTestUser, eventually, getTestContext } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    collectSSE,
+    createTestUser,
+    eventually,
+    findOrFail,
+    getTestContext,
+} from '../setup';
 
 let ctx: TestContext;
 
@@ -30,7 +38,7 @@ async function deliverEmail(to: string, from: string, subject: string, body: str
         new Request(`http://localhost/mail/deliver/${to}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
-            body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
+            body: eml,
         }),
     );
     if (res.status !== 200) throw new Error(`Delivery failed: ${res.status}`);
@@ -53,63 +61,75 @@ describe('Mail-arrival notification dedupe', () => {
 });
 
 describe('Mail-arrival notification read state', () => {
-    let user: TestUser;
+    // A user of its own per test: reading every unread message, the welcome mail included, is what each test acts on.
+    function newUser(): Promise<TestUser> {
+        return createTestUser(`mail-read-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Mail Read');
+    }
 
-    beforeAll(async () => {
-        user = await createTestUser(`mail-read-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Read');
-    });
-
-    async function unreadInbox(): Promise<EmailSummary[]> {
+    async function unreadInbox(user: TestUser): Promise<EmailSummary[]> {
         const rows = await mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/inbox`));
         return rows.filter((m) => !m.isRead);
     }
 
-    async function mailNewIsRead(): Promise<boolean | undefined> {
+    async function mailNewIsRead(user: TestUser): Promise<boolean | undefined> {
         const rows = await assertJson<Notification[]>(
             await authedRequest(user.sessionToken, `/notifications/${user.id}`),
         );
         return rows.find((n) => n.tag === 'mail:new')?.read;
     }
 
-    async function markRead(id: string): Promise<void> {
+    async function markRead(user: TestUser, id: string): Promise<void> {
         const res = await setMessageFlags(user.sessionToken, user.id, [id], { read: true });
         expect(res.status).toBe(200);
     }
 
-    test('reading the last unread inbox message through the route reads the notification', async () => {
-        await deliverEmail(user.email, 'one@external.com', 'First', 'one');
-        const [last, ...rest] = await unreadInbox();
-        expect(await mailNewIsRead()).toBe(false);
+    // Every other unread message read first, so the delivered one is the last unread one.
+    async function lastUnread(user: TestUser, subject: string): Promise<EmailSummary> {
+        const unread = await unreadInbox(user);
+        const last = findOrFail(unread, (m) => m.subject === subject);
+        for (const m of unread) if (m.id !== last.id) await markRead(user, m.id);
+        return last;
+    }
 
-        for (const m of rest) await markRead(m.id);
-        expect(await mailNewIsRead()).toBe(false);
-        await markRead(last!.id);
-        expect(await mailNewIsRead()).toBe(true);
+    test('reading the last unread inbox message through the route reads the notification', async () => {
+        const user = await newUser();
+        await deliverEmail(user.email, 'one@external.com', 'First', 'one');
+        expect(await mailNewIsRead(user)).toBe(false);
+        const last = await lastUnread(user, 'First');
+        expect(await mailNewIsRead(user)).toBe(false);
+
+        await markRead(user, last.id);
+        expect(await mailNewIsRead(user)).toBe(true);
     });
 
     test('a Seen flag set by an IMAP client on the last unread message reads the notification', async () => {
+        const user = await newUser();
         await deliverEmail(user.email, 'two@external.com', 'Second', 'two');
-        const [mail] = await unreadInbox();
-        expect(await mailNewIsRead()).toBe(false);
+        const mail = await lastUnread(user, 'Second');
+        expect(await mailNewIsRead(user)).toBe(false);
 
         const cur = join(boxDir(user.id, MAILBOX_INBOX), 'cur');
-        const file = fileNameOf(user.id, MAILBOX_INBOX, mail!.id);
+        const file = fileNameOf(user.id, MAILBOX_INBOX, mail.id);
         renameSync(join(cur, file), join(cur, `${file}S`));
-        await eventually(async () => ((await unreadInbox()).length === 0 ? true : undefined), 'the Seen flag indexed');
-        expect(await mailNewIsRead()).toBe(true);
+        await eventually(
+            async () => ((await unreadInbox(user)).length === 0 ? true : undefined),
+            'the Seen flag indexed',
+        );
+        expect(await mailNewIsRead(user)).toBe(true);
     });
 
     test('moving or deleting the last unread inbox message unread reads the notification', async () => {
+        const user = await newUser();
         for (const remove of [
             (id: string) => moveMessages(user.sessionToken, user.id, [id], 'Trash'),
             (id: string) => deleteMessages(user.sessionToken, user.id, [id]),
         ]) {
             await deliverEmail(user.email, 'three@external.com', 'Third', 'three');
-            const [mail] = await unreadInbox();
-            expect(await mailNewIsRead()).toBe(false);
+            const mail = await lastUnread(user, 'Third');
+            expect(await mailNewIsRead(user)).toBe(false);
 
-            expect((await remove(mail!.id)).status).toBe(200);
-            expect(await mailNewIsRead()).toBe(true);
+            expect((await remove(mail.id)).status).toBe(200);
+            expect(await mailNewIsRead(user)).toBe(true);
         }
     });
 });

@@ -13,6 +13,7 @@ import {
     driveUpload,
     findOrFail,
     getTestContext,
+    present,
     setMaxUploadSizeMB,
 } from '../setup';
 
@@ -411,7 +412,7 @@ describe('Mail — Drive Attachment Integration', () => {
             );
             const saved = await assertJson<EmailDraft>(putRes);
             expect(saved.driveReferences).toBeArrayOfSize(1);
-            expect(saved.driveReferences![0].id).toBe('doc-123');
+            expect(present(saved.driveReferences, 'the saved references')[0].id).toBe('doc-123');
 
             const getRes = await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -419,8 +420,9 @@ describe('Mail — Drive Attachment Integration', () => {
             );
             const reloaded = await assertJson<EmailDraft>(getRes);
             expect(reloaded.driveReferences).toBeArrayOfSize(1);
-            expect(reloaded.driveReferences![0].id).toBe('doc-123');
-            expect(reloaded.driveReferences![0].name).toBe('Quarterly Plan.eigendoc');
+            const [reference] = present(reloaded.driveReferences, 'the read references');
+            expect(reference.id).toBe('doc-123');
+            expect(reference.name).toBe('Quarterly Plan.eigendoc');
         });
 
         test('sends a draft with driveReferences and bakes them into the Sent copy HTML', async () => {

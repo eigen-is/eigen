@@ -22,6 +22,7 @@ import {
     drivePut,
     firstMountId,
     getTestContext,
+    present,
 } from '../setup';
 
 let ctx: TestContext;
@@ -228,7 +229,7 @@ describe('Mail — grant access to references at send', () => {
     //     doc the entry must read `team_*`, so reconciliation delivers the team's shared paths.
     test('public team doc: the registry entry is sourced from the path owner, not the sender', async () => {
         const token = ctx.alice.user.sessionToken;
-        const orgId = getServerConfig()!.orgId;
+        const orgId = present(getServerConfig(), 'the server config').orgId;
         await authedRequest(token, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

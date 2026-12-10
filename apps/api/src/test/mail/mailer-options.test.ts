@@ -82,7 +82,7 @@ describe('renderAttachmentLinksText', () => {
 
 describe('draftToOutboundMail', () => {
     test('flattens groups, threads reply headers, pins messageId', () => {
-        const draft = {
+        const draft: EmailDraft = {
             id: 'draft-1',
             subject: 's',
             text: 't',
@@ -90,7 +90,23 @@ describe('draftToOutboundMail', () => {
             inReplyTo: '<parent@x.com>',
             references: '<r1@x.com>',
             attachments: [],
-        } as unknown as EmailDraft;
+            html: null,
+            fromShort: '',
+            fromAddress: '',
+            toShort: '',
+            toAddress: '',
+            recipientsAll: '',
+            textShort: '',
+            date: new Date(0),
+            receivedAt: new Date(0),
+            isRead: true,
+            isFlagged: false,
+            isDraft: true,
+            isReplied: false,
+            hasAttachments: false,
+            mailbox: 'Drafts',
+            size: 0,
+        };
         const out = draftToOutboundMail(draft, 'me@localhost');
         expect(out.to).toEqual([{ name: 'A', address: 'a@x.com' }]);
         expect(out.inReplyTo).toBe('<parent@x.com>');

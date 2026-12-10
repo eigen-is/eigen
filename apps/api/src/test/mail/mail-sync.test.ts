@@ -135,9 +135,10 @@ describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', (
         // blocking on them.
         const settled = await eventually(async () => {
             const rows = await listBox(token, userId, box, 500);
-            return rows.length > 1 ? rows : undefined;
+            return rows.length === BURST + 1 ? rows : undefined;
         }, 'the background sync to index the burst');
-        expect(settled.length).toBe(BURST + 1);
+        const burst = Array.from({ length: BURST }, (_, i) => `Burst ${i}`);
+        expect(settled.map((row) => row.subject).sort()).toEqual(['Seed', ...burst].sort());
     });
 
     test('cold-index correctness: batched insert produces the same counts/flags/FTS as the old per-row path', async () => {

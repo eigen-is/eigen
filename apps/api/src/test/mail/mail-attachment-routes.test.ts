@@ -15,6 +15,7 @@ import {
     findOrFail,
     getTestContext,
     putDraft,
+    rejectionOf,
     uploadDraftAttachment,
 } from '../setup';
 
@@ -415,7 +416,7 @@ describe('Mail attachment routes', () => {
 
     test('a negative index is refused by the domain method, never dereferenced', async () => {
         const home = await getHome(ctx.alice.user.id);
-        await expect(home.mail.messageGetAttachment(messageId, -1)).rejects.toThrow(/not found/);
+        expect((await rejectionOf(home.mail.messageGetAttachment(messageId, -1))).message).toMatch(/not found/);
     });
 
     test('a negative index is refused at the schema boundary on both routes', async () => {

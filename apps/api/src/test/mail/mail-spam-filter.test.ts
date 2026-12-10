@@ -79,7 +79,7 @@ async function deliver(raw: string): Promise<string> {
         new Request(`http://localhost/mail/deliver/${user.email}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
-            body: new TextEncoder().encode(raw).buffer as ArrayBuffer,
+            body: raw,
         }),
     );
     expect(res.status).toBe(200);
@@ -540,19 +540,18 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         ['a 204 (not learned)', async () => new Response(null, { status: 204 }), 0],
     ] as const) {
         test(`${name} leaves the move done`, async () => {
-            // Only the first learn gets this answer. The move learns its messages one after the other, so once the
-            // second one posts, the first has handled its answer.
+            // Only the first learn gets this answer. The move learns its messages one after the other, in no set
+            // order, so once both have posted, the first has handled its answer.
             let answered = 0;
             controller = () => (answered++ === 0 ? answer() : Promise.resolve(new Response(null, { status: 200 })));
             const error = spyOn(console, 'error');
             try {
-                const { id } = await deliverToInbox(`Answer ${name}`);
-                const { id: nextId } = await deliverToInbox(`After ${name}`);
-                expect((await moveMessages(user.sessionToken, user.id, [id, nextId], MAILBOX_JUNK)).status).toBe(200);
-                await learned(`After ${name}`);
-                expect([...learnsOf(`Answer ${name}`), ...learnsOf(`After ${name}`)]).toEqual(
-                    learns.filter((l) => /\r\nSubject: (Answer|After) /.test(l.body.toString())),
-                );
+                const subjects = [`Answer ${name}`, `After ${name}`];
+                const ids: string[] = [];
+                for (const subject of subjects) ids.push((await deliverToInbox(subject)).id);
+                expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_JUNK)).status).toBe(200);
+                for (const subject of subjects) await learned(subject);
+                expect(subjects.map((subject) => learnsOf(subject).length)).toEqual([1, 1]);
                 expect(await subjectsIn('junk')).toContain(`Answer ${name}`);
                 const failures = error.mock.calls.filter((call) => String(call[0]).startsWith('rspamd'));
                 expect(failures.length).toBe(errors);
