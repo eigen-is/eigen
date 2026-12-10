@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, storage, s3, settings, backup]
 related: [admin/storage-quotas, admin/server-settings]
 order: 70
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 When Eigen stores files in an S3 bucket, it writes the whole file again on every save. If the bucket has no versioning, the previous copy is replaced and nothing can bring it back. The **Bucket safety** panel tells you where the bucket stands and can set it right for you.
@@ -22,7 +22,7 @@ Only the server owner can reach these settings.
 
 The same **S3 configuration** form, with the same panel, appears when you give a team its own storage. Open the team from **Teams** in the sidebar, then click **Add** in the **Mounts** section to reach **Add mount**, or **Mount settings** on a mount that is already there to reach **Edit mount**.
 
-Once saved, the **Secret access key** is never shown again. Leave it empty to keep the saved one, in **Settings** and in **Edit mount** alike, as long as the endpoint, the bucket and the access key ID stay the same.
+Once saved, the **Secret access key** is never shown again. Leave it empty to keep the saved one, in **Settings** and in **Edit mount** alike, as long as the endpoint, the bucket, the prefix and the access key ID stay the same.
 
 ## What the panel tells you
 

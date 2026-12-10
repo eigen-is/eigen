@@ -56,13 +56,18 @@ export function toS3Draft({ endpoint, bucket, prefix, accessKeyId, region }: S3C
     return { endpoint, bucket, prefix, accessKeyId, region, secretAccessKey: '' };
 }
 
-// A blank secret keeps the saved one only for the same key, endpoint and bucket: elsewhere, the server would act with
-// that credential on a bucket or host the caller picked. `saved` is the stored config, or its view in a browser.
+// A blank secret keeps the saved one only for the same key, endpoint, bucket and prefix: elsewhere, the server would act
+// with that credential on a bucket, host or folder the caller picked. `saved` is the stored config, or its view.
 export function keepsSavedSecret(
     next: S3Config,
-    saved: Pick<S3Config, 'endpoint' | 'bucket' | 'accessKeyId'>,
+    saved: Pick<S3Config, 'endpoint' | 'bucket' | 'prefix' | 'accessKeyId'>,
 ): boolean {
-    return next.accessKeyId === saved.accessKeyId && next.endpoint === saved.endpoint && next.bucket === saved.bucket;
+    return (
+        next.accessKeyId === saved.accessKeyId &&
+        next.endpoint === saved.endpoint &&
+        next.bucket === saved.bucket &&
+        next.prefix === saved.prefix
+    );
 }
 
 export type MountConfig = {

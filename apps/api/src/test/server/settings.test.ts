@@ -509,7 +509,7 @@ describe('Team Mount Management', () => {
         expect((await storedMount(added.id))?.s3Config?.secretAccessKey).toBe('secret-example');
     });
 
-    test('a blank secret keeps the stored one for the same key, endpoint and bucket, and is refused for another', async () => {
+    test('a blank secret keeps the stored one for the same key, endpoint, bucket and prefix, and is refused for another', async () => {
         const id = Object.entries(await storedMounts()).find(([, mount]) => mount.name === 'Keeps S3')?.[0] ?? '';
         const put = (s3Config: S3Config) =>
             authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/mount/${id}`, {
@@ -520,15 +520,18 @@ describe('Team Mount Management', () => {
         const same = {
             endpoint: 'https://s3.example.com',
             bucket: 'eigen-test',
-            prefix: 'moved',
+            prefix: '',
             accessKeyId: 'AKIAEXAMPLE',
             secretAccessKey: '',
+            region: 'eu-west-1',
         };
 
         expect((await put(same)).status).toBe(200);
         expect((await storedMount(id))?.s3Config).toEqual({ ...same, secretAccessKey: 'secret-example' });
-        expect((await put({ ...same, bucket: 'elsewhere' })).status).toBe(400);
-        expect((await storedMount(id))?.s3Config?.bucket).toBe('eigen-test');
+        for (const moved of [{ bucket: 'elsewhere' }, { prefix: 'moved' }]) {
+            expect((await put({ ...same, ...moved })).status).toBe(400);
+        }
+        expect((await storedMount(id))?.s3Config).toEqual({ ...same, secretAccessKey: 'secret-example' });
     });
 
     test('a mount added without a storage type takes the server default', async () => {
@@ -583,14 +586,17 @@ describe('Team Mount Management', () => {
             expect(harden.mock.calls.at(-1)).toEqual([stored, 30]);
         });
 
-        test('refuse a blank secret for another bucket, and an unknown mount', async () => {
+        test('refuse a blank secret for another bucket or prefix, and an unknown mount', async () => {
             const id = await keepsId();
-            const elsewhere = { ...(await storedMount(id))?.s3Config, bucket: 'elsewhere', secretAccessKey: '' };
+            const stored = { ...(await storedMount(id))?.s3Config, secretAccessKey: '' };
+            const elsewhere = { ...stored, bucket: 'elsewhere' };
             check.mockClear();
             harden.mockClear();
 
             for (const action of ['s3check', 's3harden'] as const) {
                 expect((await post(ctx.alice.user.sessionToken, id, action, elsewhere)).status).toBe(400);
+                const moved = { ...stored, prefix: 'moved' };
+                expect((await post(ctx.alice.user.sessionToken, id, action, moved)).status).toBe(400);
                 const typed = { ...elsewhere, secretAccessKey: 'typed' };
                 expect((await post(ctx.alice.user.sessionToken, 'nonexistent', action, typed)).status).toBe(404);
             }
@@ -612,8 +618,9 @@ describe('Team Mount Management', () => {
         expect(keeps?.s3Config).toEqual({
             endpoint: 'https://s3.example.com',
             bucket: 'eigen-test',
-            prefix: 'moved',
+            prefix: '',
             accessKeyId: 'AKIAEXAMPLE',
+            region: 'eu-west-1',
             secretSaved: true,
         });
     });
@@ -1083,7 +1090,7 @@ describe('S3 Config Persistence', () => {
         }
     });
 
-    test('a blank secret keeps the stored one for the same key, endpoint and bucket, and is refused for another', async () => {
+    test('a blank secret keeps the stored one for the same key, endpoint, bucket and prefix, and is refused for another', async () => {
         const spy = spyOn(s3Storage, 'checkS3Connection').mockResolvedValue({ ok: true, message: 'ok' });
         const put = (body: S3Config) =>
             authedRequest(ctx.alice.user.sessionToken, '/settings/s3config', {
@@ -1101,10 +1108,13 @@ describe('S3 Config Persistence', () => {
 
         try {
             await updateServerSettings({ defaults: { mount: { s3Config: stored } } });
-            expect((await put({ ...stored, prefix: 'moved', secretAccessKey: '' })).status).toBe(200);
-            expect(getServerSettings().defaults.mount.s3Config).toEqual({ ...stored, prefix: 'moved' });
-            expect((await put({ ...stored, bucket: 'elsewhere', secretAccessKey: '' })).status).toBe(400);
-            expect(getServerSettings().defaults.mount.s3Config?.bucket).toBe('eigen-test');
+            expect((await put({ ...stored, region: 'eu-west-1', secretAccessKey: '' })).status).toBe(200);
+            const kept = { ...stored, region: 'eu-west-1' };
+            expect(getServerSettings().defaults.mount.s3Config).toEqual(kept);
+            for (const moved of [{ bucket: 'elsewhere' }, { prefix: 'moved' }]) {
+                expect((await put({ ...stored, ...moved, secretAccessKey: '' })).status).toBe(400);
+            }
+            expect(getServerSettings().defaults.mount.s3Config).toEqual(kept);
         } finally {
             spy.mockRestore();
         }

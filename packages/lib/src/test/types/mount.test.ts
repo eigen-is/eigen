@@ -11,14 +11,15 @@ const SAVED: S3Config = {
 };
 
 describe('keepsSavedSecret', () => {
-    test('keeps it for the same key, endpoint and bucket, whatever the prefix or region', () => {
-        expect(keepsSavedSecret({ ...SAVED, secretAccessKey: '', prefix: 'nightly', region: 'eu' }, SAVED)).toBe(true);
+    test('keeps it for the same key, endpoint, bucket and prefix, whatever the region', () => {
+        expect(keepsSavedSecret({ ...SAVED, secretAccessKey: '', region: 'eu' }, SAVED)).toBe(true);
     });
 
-    test('never sends it to another key, endpoint or bucket', () => {
+    test('never sends it to another key, endpoint, bucket or prefix', () => {
         expect(keepsSavedSecret({ ...SAVED, accessKeyId: 'AKIA2' }, SAVED)).toBe(false);
         expect(keepsSavedSecret({ ...SAVED, endpoint: 'https://evil.example.com' }, SAVED)).toBe(false);
         expect(keepsSavedSecret({ ...SAVED, bucket: 'other' }, SAVED)).toBe(false);
+        expect(keepsSavedSecret({ ...SAVED, prefix: 'nightly' }, SAVED)).toBe(false);
     });
 });
 

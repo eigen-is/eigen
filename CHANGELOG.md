@@ -16,7 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Security
 
 - **Team mounts** — team members can no longer read a team mount's S3 secret in the team's settings, which the fix in 0.3.3 missed
-- **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it. A new team mount asks for its secret
+- **S3 secrets** — a saved S3 secret is never shown again, in **Settings** or in a team's **Edit mount**. Leave the field empty to keep it while the bucket and prefix stay the same. A new team mount asks for its secret
 
 ## [0.5.1] - 2026-12-09
 

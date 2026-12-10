@@ -204,23 +204,24 @@ describe('owner-only settings', () => {
             expect(getServerSettings().backups.upload.s3).toEqual(destination);
         });
 
-        test('a blank secret keeps the stored one while the key, endpoint and bucket stay', async () => {
+        test('a blank secret keeps the stored one while the key, endpoint, bucket and prefix stay', async () => {
             await updateServerSettings({ backups: { upload: { s3: destination } } });
             const saved = await assertJson<ServerSettingsSaved>(
                 await putBackups(ctx.alice.user.sessionToken, {
-                    upload: { s3: { ...destination, prefix: 'weekly', secretAccessKey: '' }, keep: 12 },
+                    upload: { s3: { ...destination, region: 'eu-west-1', secretAccessKey: '' }, keep: 12 },
                 }),
             );
             expect(saved.backups.upload.keep).toBe(12);
-            expect(getServerSettings().backups.upload.s3).toEqual({ ...destination, prefix: 'weekly' });
+            expect(getServerSettings().backups.upload.s3).toEqual({ ...destination, region: 'eu-west-1' });
         });
 
-        test('a blank secret beside another key id, endpoint or bucket is refused, and nothing is saved', async () => {
-            await updateServerSettings({ backups: { upload: { s3: destination } } });
+        test('a blank secret beside another key id, endpoint, bucket or prefix is refused, and nothing is saved', async () => {
+            await updateServerSettings({ backups: { upload: { s3: { ...destination, region: undefined } } } });
             for (const changed of [
                 { accessKeyId: 'another-key' },
                 { endpoint: 'https://s3.elsewhere.example' },
                 { bucket: 'another-bucket' },
+                { prefix: 'weekly' },
             ]) {
                 const res = await putBackups(ctx.alice.user.sessionToken, {
                     upload: { s3: { ...destination, ...changed, secretAccessKey: '' } },

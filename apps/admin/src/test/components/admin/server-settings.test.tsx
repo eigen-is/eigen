@@ -207,8 +207,8 @@ test('the default storage shows its secret as saved, and saves and tests the buc
     expect(secret.value).toBe('');
     expect(secret.placeholder).toBe('Saved. Leave empty to keep it');
 
-    await type('Prefix', 'drives');
-    const blank = { ...shown, prefix: 'drives', secretAccessKey: '' };
+    await type('Region', 'eu-west-1');
+    const blank = { ...shown, region: 'eu-west-1', secretAccessKey: '' };
     await act(async () => button('Test connection')?.click());
     expect(check.mock.calls).toEqual([[{ ...blank, saved: 'default' }]]);
     await act(async () => button('Save')?.click());

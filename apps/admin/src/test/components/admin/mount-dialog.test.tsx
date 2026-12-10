@@ -324,13 +324,22 @@ test('Edit mount on a bucket shows its S3 fields, the warning and the secret as 
     expect(s3Field('my-bucket').value).toBe(bucket.bucket);
     expect(secretField().value).toBe('');
     expect(secretField().placeholder).toBe('Saved. Leave empty to keep it');
-    await type(s3Field('optional/path'), 'old');
+    await type(s3Field('eu-west-1'), 'eu');
     await click(button('Save'));
     await settle();
     expect(updateMount.mutateAsync.mock.calls).toEqual([
-        [{ mountId: 'archive', maxSizeMB: 2000, name: 'Archive', s3Config: { ...blank, prefix: 'old' } }],
+        [{ mountId: 'archive', maxSizeMB: 2000, name: 'Archive', s3Config: { ...blank, region: 'eu' } }],
     ]);
     expect(dialog()).toBeNull();
+});
+
+test('Edit mount moved to another prefix asks for the secret again', async () => {
+    await openEdit('Archive');
+    await type(s3Field('optional/path'), 'old');
+    await click(button('Save'));
+    await settle();
+    expect(updateMount.mutateAsync).not.toHaveBeenCalled();
+    expect(secretField().getAttribute('aria-invalid')).toBe('true');
 });
 
 test('Edit mount tests and hardens the bucket through the mount, which holds the secret', async () => {

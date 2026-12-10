@@ -5,7 +5,7 @@ type: reference
 tags: [admin, settings, quotas, storage, notifications, mail, backup]
 related: [admin/get-started, admin/storage-quotas, self-hosting/back-up-and-restore]
 order: 80
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, backups, and notifications. Only the owner sees it in the sidebar.
@@ -84,7 +84,7 @@ When you select **S3 bucket**, an **S3 configuration** form appears. Fill in all
 | **Access key ID** | Your S3 access key ID |
 | **Secret access key** | Your S3 secret access key |
 
-The **Secret access key** is never shown again once saved: leave it empty to keep the saved one. Change the endpoint, the bucket or the access key ID, and Eigen asks for it again.
+The **Secret access key** is never shown again once saved: leave it empty to keep the saved one. Change the endpoint, the bucket, the prefix or the access key ID, and Eigen asks for it again.
 
 <div class="eigen-callout">
 
