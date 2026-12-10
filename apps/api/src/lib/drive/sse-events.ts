@@ -23,9 +23,8 @@ export function buildDriveEvent(
     };
 }
 
-// The ids of the members besides the owner whom an event about a path reaches: the accounts behind its readers, a
-// team's members included, whose homes are loaded. A home that is not loaded has no tab to tell, so only those
-// accounts are looked up, and a team as big as the org costs what its loaded homes cost.
+// Only accounts whose home is loaded have a tab to tell, so only those are looked up, and a team as big as the org
+// costs what its loaded homes cost.
 export async function loadedReaders(ownerId: string, readers: readonly Reference[]): Promise<string[]> {
     const ids = await accountsAmong(readers, loadedOwners());
     ids.delete(ownerId);

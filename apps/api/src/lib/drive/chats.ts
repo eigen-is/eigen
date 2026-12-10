@@ -25,8 +25,7 @@ export async function ensureChatsFolder(drive: Drive, mountId: string, user: Use
     const existing = await drive.getChildByName(mountId, root.id, CHATS_FOLDER_NAME);
     if (existing) return existing.type === DRIVE_TYPE_FOLDER ? existing.id : root.id;
 
-    // Drive.createFolder tells other tabs about the new folder. Two first chats at once both try to
-    // create it, and the one that loses the race uses the folder of the winner.
+    // Two first chats at once both try to create it, and the one that loses the race uses the winner's folder.
     try {
         return (await drive.createFolder(mountId, root.id, CHATS_FOLDER_NAME, user)).id;
     } catch (err) {

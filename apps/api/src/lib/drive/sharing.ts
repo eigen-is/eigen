@@ -187,8 +187,8 @@ function addEffectiveMember(
 ): void {
     const existing = members.get(ref);
     if (existing) {
-        existing.read = existing.read || read;
-        existing.write = existing.write || write;
+        existing.read ||= read;
+        existing.write ||= write;
     } else {
         members.set(ref, { ref, read, write });
     }
