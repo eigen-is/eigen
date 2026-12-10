@@ -35,7 +35,7 @@ import {
 import { ARCHIVE_MANIFEST_FILE, getBackupsDir, SERVER_ARCHIVE_SERVER_MEMBER } from '../../lib/backup/paths';
 import { stageBytesNeeded } from '../../lib/backup/restore-server';
 import { startServerBackup } from '../../lib/backup/server-job';
-import { lockDataDir } from '../../lib/config/data-lock';
+import { DATA_LOCK_FILE, lockDataDir } from '../../lib/config/data-lock';
 import {
     GUEST_HOMES_DIR,
     homeDirUnder,
@@ -1095,6 +1095,26 @@ describe('restore --stage and --swap', () => {
         } finally {
             other.close();
         }
+    });
+
+    // The API holds the data lock while it runs, so a swap would replace data/ under its open databases.
+    test('a swap while Eigen holds data/ is refused before anything moves', async () => {
+        const dir = install();
+        expect((await stage(dir, basename(fullArchive))).code).toBe(0);
+        const api = present(lockDataDir(join(dir, 'data/server', DATA_LOCK_FILE)), 'the data lock');
+        try {
+            const result = await swap(dir);
+            expect(result.code).toBe(1);
+            expect(result.stderr).toBe(
+                '■  data/ is in use by Eigen or by another restore.\n└  Wait for it to finish, then run ./eigen restore again.\n',
+            );
+            expect(readFileSync(join(dir, 'data/home/old/notes.txt'), 'utf8')).toBe('kept aside\n');
+            expect(existsSync(join(dir, SWAP_MARKER))).toBe(false);
+            expect(asideDirs(dir)).toEqual([]);
+        } finally {
+            api.close();
+        }
+        expect((await swap(dir)).code).toBe(0);
     });
 
     test('a second swap while one runs is refused before anything moves', async () => {

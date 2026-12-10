@@ -1355,6 +1355,27 @@ describe('Backup restore of a team home', () => {
         expect(teamCopies().filter((name) => !copiesBefore.includes(name))).toHaveLength(1);
     });
 
+    // The folder inside says this team and the manifest says another: one team's archive renamed for this one.
+    test("another team's archive under this team's name is refused before the home is taken", async () => {
+        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const otherId = teamOwnerId(await createTeam(ctx, orgId, `Restore Other Team ${crypto.randomUUID()}`));
+        const staging = mkdtempSync(join(TEST_DATA_DIR, 'restore-other-team-'));
+        await snapshotHome(await getHome(otherId), staging);
+        const folder = join(staging, buildHomeFolderName(ownerId));
+        nodeFs.renameSync(join(staging, buildHomeFolderName(otherId)), folder);
+        const name = freeArtifactName(ownerId, new Date());
+        await packFolder(folder, join(getBackupsDir(), name));
+        rmSync(staging, { recursive: true, force: true });
+        const before = await untakenState(ownerId);
+        try {
+            const error = await rejectionOf(restoreHome(name, ownerId, `restore-other-team-${crypto.randomUUID()}`));
+            expect(error.message).toBe(`${name} is a backup of another home (${otherId})`);
+            await expectNotTaken(ownerId, before);
+        } finally {
+            rmSync(join(getBackupsDir(), name), { force: true });
+        }
+    });
+
     // A member's stream is their own home's, which the restore never touched: the team's epoch rides along with it.
     test("a member's stream announces the team's new epoch, and a non-member's never names the team", async () => {
         jest.useFakeTimers();

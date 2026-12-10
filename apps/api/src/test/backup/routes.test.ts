@@ -443,6 +443,20 @@ describe('Backup routes', () => {
         expect((await listArtifacts(target.id)).safetyCopies.some((entry) => entry.name === copy.name)).toBe(false);
     });
 
+    // An admin may act on this home and not on the other: a copy's name must be this home's own.
+    test("a safety copy of another home is refused under this home's name, and stays", async () => {
+        const otherCopy = `${ctx.bob.user.id}${PRE_RESTORE_SUFFIX}20200909-090909`;
+        const otherDir = join(TEST_DATA_DIR, 'home', otherCopy);
+        mkdirSync(otherDir, { recursive: true });
+        try {
+            const res = await adminRequest(`/admin/backup/safety/${target.id}/${otherCopy}`, { method: 'DELETE' });
+            expect([res.status, await res.text()]).toEqual([400, 'Not a safety copy of this home']);
+            expect(existsSync(otherDir)).toBe(true);
+        } finally {
+            rmSync(otherDir, { recursive: true, force: true });
+        }
+    });
+
     test('restores a pre-restore safety copy, and refuses one while another job runs', async () => {
         await driveUpload(
             target.sessionToken,
