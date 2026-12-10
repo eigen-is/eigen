@@ -90,11 +90,17 @@ Enter sends through ProseMirror's `handleKeyDown`, not a React key handler, beca
 
 ## Every change reaches each effective member over SSE
 
-A post, edit or delete sends a `chat:` event to the home that owns the room and to every effective member who may read it (`getEffectiveMembers`, then `loadedReaders` for those whose Home is loaded, then `broadcastToOwnerAndMembers`). Effective members include people who inherit access from a parent folder and the members of a team entry, who have no direct ACL row on the room. A change in a comment thread also sends `chat:comment-index-updated` for the container. The client handler only invalidates queries ([SSE.md](SSE.md)).
+A post, edit or delete sends a `chat:` event to the home that owns the room and to every effective member who may read it (`getEffectiveMembers`, then `loadedReaders` for those whose Home is loaded, then `broadcastToOwnerAndMembers`). Effective members include people who inherit access from a parent folder and the members of a team entry, who have no direct ACL row on the room. A change in a comment thread also sends `chat:comment-index-updated` for the container. The client handler reads only the new messages after a post ([§ A new message reads only what came after](#a-new-message-reads-only-what-came-after)), and refetches the room after an edit or a delete ([SSE.md](SSE.md)).
 
 ## Messages page backwards from the newest
 
 `useMessages` loads 50 messages per page, newest page first, with the oldest loaded message's id as the `before` cursor (the server pages on `(createdAt, rowid)`, because `createdAt` is whole seconds), and `useChatRoom` reverses the pages into reading order. The list asks for more when you scroll near the top. It scrolls to a new message only when you were already near the bottom, so reading history is never interrupted.
+
+## A new message reads only what came after
+
+A refetch of the room reloads every loaded page in turn, ten reads with ten pages loaded, and the sender's tab hears of its message twice, from its post and from the echo. So a `chat:message-posted` event and the sender's own post both call `appendNewMessages`, which asks for `after=<the newest loaded message's id>` and appends the answer to the newest page, skipping ids it already holds. The `after` read answers the messages newer than that id on the same `(createdAt, rowid)` keyset, oldest first, at most `limit`, through `getMessagesForUser`, so a whisper is redacted for each viewer exactly as on the page read. It records no open on the Recent page, as an older page doesn't: both are reads of a room that is already open, and an open is one write per read.
+
+The sender reads too, rather than put its post's answer in the cache: the answer is the stored row, not the sentence the viewer reads, and another member's message stored just before it would be skipped, since its echo may come after the sender's. The event carries no message id, which would only spare the sender one empty read. The room reloads instead when the after read can't stand for the rest: a full page back may leave a gap, an empty room has no message to anchor on, a read of the room still in flight would land over the append with the pages it started from, and an anchor the server doesn't know answers 404, because an empty answer would read as nothing new. A read that fails, such as one whose connection drops halfway through the body, reloads too, and `appendNewMessages` never rejects: the post's success waits on it, so a throw would show a stored message as failed and invite a resend. An older page of an unknown id stays empty, as paging back simply stops there. Edits and deletes are rare and keep the refetch.
 
 ## A deleted message keeps its row and loses its content
 
