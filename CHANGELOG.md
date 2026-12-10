@@ -25,7 +25,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Opening Drive** — a link to a folder starts loading its files at once, without first waiting for your own drive
 - **Trash in Drive** — the sidebar no longer shows how many items the Trash holds, so opening Drive no longer downloads the whole trash
 - **Emptying the trash on S3 storage** — Empty trash and Delete forever remove files a thousand at a time. Emptying 2,500 files takes 3 storage requests, not 2,500
-- **Notifications** — marking one read, dismissing it and marking all read show at once. Opening a chat with 30 unread notifications reloads the bell once, not 30 times
 - **New chat messages** — a new message loads only that message, not every page of the chat you scrolled through
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
