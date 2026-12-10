@@ -159,8 +159,8 @@ export class UploadQueue {
         this.drain().catch((err) => console.error(`[sync] drain failed for ${this.label}:`, err));
     }
 
-    // A permanent delete calls it, so a queued PUT can't bring back an object it removed. A PUT on the wire is flagged,
-    // so the object it lands is deleted again.
+    // Runs before a delete, so a queued PUT can't bring back an object it removes. A PUT on the wire is flagged, so the
+    // object it lands is deleted again.
     public async cancel(storageKeys: readonly string[]): Promise<void> {
         for (const storageKey of storageKeys) {
             const put = this.putting.get(storageKey);

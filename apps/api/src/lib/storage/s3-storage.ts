@@ -154,8 +154,7 @@ const S3_DELETE_BATCH = 1000;
 
 const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
-// SigV4-signed path-style request to the bucket, or to one of its objects when `key` is given. Exported for the
-// live-S3 suite, which creates and drops its own throwaway buckets rather than mutating a shared one's configuration.
+// A SigV4-signed path-style request to the bucket, or to one of its objects when `key` is given.
 export async function signedS3Request(
     config: S3Config,
     {

@@ -336,9 +336,8 @@ export function mountDbConfig(accounts: UpdateAccounts): DatabaseConfig<typeof s
                 },
             },
             {
-                // Until 0.5.0 a history row named its actor twice, by account id and by address, and the people in its
-                // details by address. Each becomes one reference, and a row whose actor names no one goes. The table
-                // is built again, so the two columns go.
+                // Until 0.5.0 a history row named its actor by account id and by address, and its details' people by
+                // address. Each becomes one reference, a row whose actor names no one goes, and the two columns go.
                 version: 12,
                 up: (db) => {
                     db.exec(`

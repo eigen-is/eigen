@@ -37,9 +37,8 @@ export const paths = sqliteTable('paths', {
     contentIndexedAt: integer('contentIndexedAt', { mode: 'timestamp' }),
 });
 
-// The write-behind upload queue of an S3 mount, one row per storage key that still owes an upload. `stagingPath` is a
-// file name in the mount's staging folder, so a moved data folder still works, and the times are plain milliseconds.
-// `isDatabase` is false for a plain file a restore staged, which has no SQLite header to check before the upload.
+// One row per storage key an S3 mount still owes an upload. `stagingPath` is a bare file name, so a moved data folder
+// still works, times are milliseconds, and a plain file a restore staged has no SQLite header to check (`isDatabase`).
 export const pendingUploads = sqliteTable('pending_uploads', {
     storageKey: text('storageKey').primaryKey(),
     stagingPath: text('stagingPath').notNull(),
