@@ -1,12 +1,12 @@
 // The New button at the top of the Drive sidebar: a menu that creates a folder or a document, or uploads files, into
-// the folder the user has open, else the drive root. The app shell draws it. It is greyed out in a folder the user
-// may only view, and after a new folder or an upload the view moves to the folder it went into.
+// the folder the user has open, else their own drive root. The app shell draws it. It is greyed out in a folder the
+// user may only view and until that folder has loaded, and after a new folder or an upload the view moves to the
+// folder it went into.
 
 import { useMatch, useNavigate } from '@tanstack/react-router';
-import { useCanWriteFolder, usePathInfo } from '@workspace/lib/drive';
+import { useCanWriteFolder, usePathInfo, useRootFolder } from '@workspace/lib/drive';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';
-import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { DriveCreateEigenDoc, useDriveUploadFiles } from '@workspace/ui/components/drive';
 import { getCreateMenuItems } from '@workspace/ui/components/drive/create-menu';
 import { DriveCreateFolder } from '@workspace/ui/components/drive/drive-create-folder';
@@ -39,17 +39,18 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
     const currentOwnerId = routeMatch?.params.ownerId;
     const currentMountId = routeMatch?.params.mountId;
 
-    // The "root" alias is no path id: until the page moves to the real root, New goes into the viewer's own.
+    // The "root" alias is no path id, so on it New goes into the root of the URL's owner and mount.
+    const isAlias = currentPathId === 'root';
+    const { data: urlRoot } = useRootFolder(currentOwnerId ?? '', isAlias ? currentMountId : '');
     const { data: currentPath } = usePathInfo(
-        currentOwnerId || rootPath?.ownerId || '',
-        currentMountId || rootPath?.mountId || DEFAULT_MOUNT_ID,
-        currentPathId === 'root' ? undefined : currentPathId || rootPath?.id,
+        currentOwnerId ?? '',
+        currentMountId ?? '',
+        isAlias ? undefined : currentPathId,
     );
 
-    const targetPath = currentPath || rootPath;
-    // Off a folder page New goes into the viewer's own root.
+    const targetPath = (routeMatch ? (isAlias ? urlRoot : currentPath) : rootPath) ?? null;
     const canWriteFolder = useCanWriteFolder(currentOwnerId ?? '', currentMountId ?? '', currentPathId ?? '');
-    const canCreate = !routeMatch || canWriteFolder;
+    const canCreate = !!targetPath && (!routeMatch || canWriteFolder);
 
     const handleAfterAction = () => {
         if (!targetPath) return;
