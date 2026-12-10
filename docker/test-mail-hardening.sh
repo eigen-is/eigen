@@ -9,8 +9,8 @@
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
 # still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a
 # password reset cuts off that person's open IMAP session and nobody else's. After that, the addresses the API answers
-# Postfix for: a name nobody holds is refused at RCPT, a team's address reaches each member once, and an internal-only
-# one refuses outside mail.
+# Postfix for: a name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one
+# refuses outside mail, and while the API is down new mail waits at RCPT and queued mail still moves.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -20,8 +20,9 @@
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
 #         alice@eigen.test through the setup wizard's API and logs in as her.
 #
-# Probes 8, 13, 16, 17 to 20, 22 and 23 set `defer_transports` and seed queue files, probes 19, 20, 22, 23 and 24 change
-# rspamd and Postfix for a moment, and probe 21 restarts Valkey; the scratch stack goes away afterwards.
+# Probes 8, 13, 16, 17 to 20, 22, 23 and 33 set `defer_transports` and seed queue files, probes 19, 20, 22, 23 and 24
+# change rspamd and Postfix for a moment, probe 21 restarts Valkey and probe 33 stops eigen-api for a while; the scratch
+# stack goes away afterwards.
 #
 # Up to probe 23 no message is delivered: the submission dialogs stop at RCPT TO, and the messages the other probes
 # queue stay parked by `defer_transports`. From probe 24 on the probes drop that queue, deliver for real and read the
@@ -243,7 +244,7 @@ fi
 
 # Login probes. Probe 1 is what proves the credentials and sets HAVE_LOGIN, so it is not optional
 # when one of these is selected: excluding it would skip every login probe and still print green.
-LOGIN_PROBES="2 3 4 5 6 10 11 15 18 31"
+LOGIN_PROBES="2 3 4 5 6 10 11 15 18 31 33"
 NEEDS_LOGIN=0
 for p in $LOGIN_PROBES; do
     if should_run "$p"; then NEEDS_LOGIN=1; fi
@@ -1671,6 +1672,96 @@ if should_run 32; then
     fi
 else
     skip "probe 32 not selected"
+fi
+
+##############################################################################
+header "Probe 33 — while the API is down, new mail waits at RCPT and queued mail still moves"
+##############################################################################
+# With eigen-api stopped Postfix can't ask who is behind an address, so another server's RCPT to Alice and a login's
+# RCPT to an outside address both get 451, and the sender tries again. The login signs in before the stop, since
+# signing in asks the API too. A message queued and held before the stop, then released, is routed with no lookup:
+# it waits for its parked transport, not for the resolver. Once the API is back, Alice's mail is taken and lands.
+# held_submission <marker file>: Alice signs in on 465 and sends her envelope once the file exists.
+held_submission() {
+    {
+        printf 'EHLO %s\n' "$HELO_NAME"
+        printf 'AUTH PLAIN %s\n' "$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")"
+        for _ in $(seq 1 120); do
+            [ -f "$1" ] && break
+            sleep 1
+        done
+        printf 'MAIL FROM:<%s>\nRCPT TO:<%s>\nQUIT\n' "$ALICE_EMAIL" "$RCPT_PROBE"
+    } | openssl s_client -connect "localhost:$PORT_SMTPS" -quiet -crlf 2>/dev/null || true
+}
+
+# queued_for <recipient>: Postfix's JSON line for the message it has for that recipient, or nothing.
+queued_for() { dc exec -T postfix postqueue -j | tr -d '\r' | grep -F "\"$1\"" | head -n 1 || true; }
+
+# postfix_log_since <line count>: Postfix's log after that many lines.
+postfix_log_since() { dc logs --no-color --no-log-prefix postfix 2>&1 | tail -n +"$(($1 + 1))" || true; }
+
+if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
+    held_rcpt="held-$RUN@example.com"
+    back_subject="api-back-probe-$RUN"
+    marker="$SCRATCH/api-stopped"
+    park_mail
+    dc exec -T -e FROM="postmaster@$MAIL_DOMAIN" -e TO="$held_rcpt" postfix sh -c \
+        'printf "From: %s\nTo: %s\nSubject: held probe\n\nprobe\n" "$FROM" "$TO" | sendmail -f "$FROM" "$TO"' \
+        >/dev/null 2>&1 || true
+    held=''
+    for _ in $(seq 1 30); do
+        held=$(queued_for "$held_rcpt")
+        printf '%s' "$held" | grep -q '"queue_name": *"deferred"' && break
+        sleep 1
+    done
+    held_id=$(printf '%s' "$held" | sed -n 's/.*"queue_id": *"\([^"]*\)".*/\1/p')
+    dc exec -T -e ID="$held_id" postfix sh -c 'postsuper -h "$ID"' >/dev/null 2>&1 || true
+    held=$(queued_for "$held_rcpt")
+    rm -f "$marker"
+    anvil_reserve 1
+    held_submission "$marker" >"$SCRATCH/held-submission.txt" &
+    submission=$!
+    sleep 3
+    log_mark=$(dc logs --no-color --no-log-prefix postfix 2>&1 | wc -l | tr -d ' ')
+    dc stop eigen-api >/dev/null 2>&1 || true
+    touch "$marker"
+    wait "$submission" || true
+    submitted=$(tr -d '\r' <"$SCRATCH/held-submission.txt")
+    down=$(outside_dialog '' "$ALICE_EMAIL")
+    # The reload starts a queue manager that has no route of the message cached from before the stop, and its first scan
+    # of the deferred queue takes the message, whose file is touched to make it due now. A flush would not do: postqueue
+    # -f and -i unblock defer_transports, so the message would leave instead of waiting for its transport.
+    dc exec -T -e ID="$held_id" postfix sh -c \
+        'postsuper -H "$ID" && touch "$(find /var/spool/postfix/deferred -name "$ID")" && postfix reload' >/dev/null 2>&1 || true
+    routed=''
+    for _ in $(seq 1 30); do
+        routed=$(postfix_log_since "$log_mark" | grep -F "$held_id: to=<$held_rcpt>" || true)
+        [ -n "$routed" ] && break
+        sleep 1
+    done
+    resolver_failures=$(postfix_log_since "$log_mark" | grep -cE 'virtual_alias_domains lookup failure|address resolver failure' || true)
+    dc start eigen-api >/dev/null 2>&1 || true
+    wait_api || true
+    deliver_mail
+    back=$(outside_dialog "$back_subject" "$ALICE_EMAIL")
+    back_id=$(delivered_within INBOX "$back_subject" 60)
+    if [ -z "$held_id" ] || ! printf '%s' "$held" | grep -q '"queue_name": *"hold"'; then
+        fail "the message for <$held_rcpt> was not held in the queue: $(oneline "$held")"
+    elif ! printf '%s\n' "$submitted" | grep -q '^235'; then
+        fail "Alice's sign-in on 465 before the stop failed: $(oneline "$submitted")"
+    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$RCPT_PROBE>"; then
+        fail "with the API down, Alice's RCPT TO:<$RCPT_PROBE> on 465 did not get 451 4.3.0: $(oneline "$submitted")"
+    elif ! printf '%s\n' "$down" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>" || printf '%s\n' "$down" | grep -q '^5'; then
+        fail "with the API down, another server's RCPT TO:<$ALICE_EMAIL> did not get 451 4.3.0 alone: $(oneline "$down")"
+    elif ! printf '%s\n' "$routed" | grep -q 'status=deferred' || [ "$resolver_failures" != 0 ]; then
+        fail "the held message, released with the API down, did not wait for its transport alone ($resolver_failures resolver failures): $(oneline "$routed")"
+    elif ! printf '%s\n' "$back" | grep -q '^250 2\.1\.5' || [ -z "$back_id" ]; then
+        fail "with the API back, another server's mail to <$ALICE_EMAIL> was not taken and delivered: $(oneline "$back")"
+    else
+        ok "with the API down, port 25 and 465 answer 451 at RCPT and a released message is routed with no lookup; with it back, Alice's mail lands"
+    fi
+else
+    skip_login_probe 33
 fi
 
 ##############################################################################
