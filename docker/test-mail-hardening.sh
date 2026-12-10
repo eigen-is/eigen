@@ -1316,18 +1316,20 @@ else
 fi
 
 # outside_dialog <subject> <recipient…>: another server's message on port 25, To the first recipient and Cc the rest,
-# printing every reply. Without a subject it stops after RCPT TO.
+# printing every reply. A recipient may carry RCPT parameters after a space ("bob@x NOTIFY=NEVER"), which the headers
+# leave out. Without a subject it stops after RCPT TO.
 outside_dialog() {
-    local subject="$1" dialog rcpt cc
+    local subject="$1" dialog rcpt address to='' cc=''
     shift
     dialog="EHLO $HELO_NAME\nMAIL FROM:<$SENDER_FOREIGN>\n"
-    for rcpt in "$@"; do dialog+="RCPT TO:<$rcpt>\n"; done
+    for rcpt in "$@"; do
+        address="${rcpt%% *}"
+        dialog+="RCPT TO:<$address>${rcpt#"$address"}\n"
+        if [ -z "$to" ]; then to="$address"; else cc+=", $address"; fi
+    done
     if [ -n "$subject" ]; then
-        dialog+="DATA\nFrom: $SENDER_FOREIGN\nTo: $1\n"
-        if [ $# -gt 1 ]; then
-            cc=$(printf ', %s' "${@:2}")
-            dialog+="Cc: ${cc#, }\n"
-        fi
+        dialog+="DATA\nFrom: $SENDER_FOREIGN\nTo: $to\n"
+        if [ -n "$cc" ]; then dialog+="Cc: ${cc#, }\n"; fi
         dialog+="Subject: $subject\n\nprobe\n.\n"
     fi
     smtp25 "${dialog}QUIT\n" 30 || true
@@ -1519,33 +1521,45 @@ else
 fi
 
 ##############################################################################
-header "Probe 32 — one copy for a member on Cc of a team mail and for a member of two teams"
+header "Probe 32 — one copy for a member on Cc of a team mail and for a member of two teams, however the sender asks"
 ##############################################################################
-# Bob is in Sales and Support, Carol in Sales alone. Postfix drops a recipient it already has, by the final address
-# alone, so Bob gets one copy of a mail to Sales with him on Cc, and one of a mail to Sales and Support.
+# Bob is in Sales and Support, Carol in Sales alone. Cleanup drops a recipient it already has; with
+# enable_original_recipient = no it compares the final address alone, ignoring case and the sender's DSN ORCPT and
+# NOTIFY (cleanup_out_recipient.c, been_here_fixed on a BH_FLAG_FOLD table). So each of them gets one copy of a mail to
+# Sales with Bob on Cc, also as Bob@ and with each RCPT carrying its own ORCPT and NOTIFY, and of a mail to Sales and
+# Support, also with their own ORCPT and NOTIFY. Port 25 offers DSN, so another server may well send those.
 if should_run 32; then
     deliver_mail
     team_people
-    cc_subject="team-cc-probe-$RUN"
-    two_subject="team-two-probe-$RUN"
-    cc_sent=$(outside_dialog "$cc_subject" "$SALES" "$BOB_EMAIL")
-    two_sent=$(outside_dialog "$two_subject" "$SALES" "$SUPPORT")
-    left_queue "$cc_subject" || true
-    left_queue "$two_subject" || true
-    bob_cc=$(copies_within "$BOB_JAR" "$BOB_ID" "$cc_subject")
-    carol_cc=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$cc_subject")
-    bob_two=$(copies_within "$BOB_JAR" "$BOB_ID" "$two_subject")
-    carol_two=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$two_subject")
+    cased_bob="B${BOB_EMAIL#b}"
+    cc="team-cc-probe-$RUN"
+    cased="team-cased-probe-$RUN"
+    dsn_cc="team-dsn-cc-probe-$RUN"
+    two="team-two-probe-$RUN"
+    dsn_two="team-dsn-two-probe-$RUN"
+    sent=$(
+        outside_dialog "$cc" "$SALES" "$BOB_EMAIL"
+        outside_dialog "$cased" "$SALES" "$cased_bob"
+        outside_dialog "$dsn_cc" "$SALES NOTIFY=FAILURE ORCPT=rfc822;$SALES" \
+            "$BOB_EMAIL NOTIFY=FAILURE,DELAY ORCPT=rfc822;$BOB_EMAIL"
+        outside_dialog "$two" "$SALES" "$SUPPORT"
+        outside_dialog "$dsn_two" "$SALES NOTIFY=NEVER ORCPT=rfc822;$SALES" "$SUPPORT NOTIFY=FAILURE ORCPT=rfc822;$SUPPORT"
+    )
+    wrong=''
+    for subject in "$cc" "$cased" "$dsn_cc" "$two" "$dsn_two"; do
+        left_queue "$subject" || true
+        bob=$(copies_within "$BOB_JAR" "$BOB_ID" "$subject")
+        carol=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$subject")
+        if [ "$bob" != 1 ] || [ "$carol" != 1 ]; then wrong+="$subject: Bob $bob, Carol $carol; "; fi
+    done
     if [ "$TEAMS" != ready ]; then
         fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
-    elif [ "$(printf '%s\n%s\n' "$cc_sent" "$two_sent" | grep -c '^250 2\.1\.5' || true)" != 4 ]; then
-        fail "another server's four recipients were not all taken: $(oneline "$cc_sent $two_sent")"
-    elif [ "$bob_cc" != 1 ] || [ "$carol_cc" != 1 ]; then
-        fail "with Bob on Cc of a mail to Sales, Bob has $bob_cc copies and Carol $carol_cc, expected one each"
-    elif [ "$bob_two" != 1 ] || [ "$carol_two" != 1 ]; then
-        fail "of a mail to Sales and Support, Bob has $bob_two copies and Carol $carol_two, expected one each"
+    elif [ "$(printf '%s\n' "$sent" | grep -c '^250 2\.1\.5' || true)" != 10 ]; then
+        fail "another server's ten recipients were not all taken: $(oneline "$sent")"
+    elif [ -n "$wrong" ]; then
+        fail "expected one copy each for Bob and Carol, found ${wrong%; }"
     else
-        ok "Bob got one copy of a mail to Sales with him on Cc and one of a mail to Sales and Support, and Carol one of each"
+        ok "Bob and Carol got one copy each of a mail to Sales with Bob on Cc, also as <$cased_bob> and with DSN ORCPT and NOTIFY, and of one to Sales and Support, also with them"
     fi
 else
     skip "probe 32 not selected"
