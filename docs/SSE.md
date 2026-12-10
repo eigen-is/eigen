@@ -74,6 +74,8 @@ Only a query on screen refetches, but the one on screen is rarely the one an eve
 
 A list's key holds a MIME type prefix in its URL form, such as `image`, so a PNG refetches the list of All images. Accepted: a rename that changes a file's type across lists, such as a `.png` named `.txt`, leaves the old list showing it until that list refetches, because the event carries only the new type. Accepted: the breadcrumbs inside a document, such as its media folder's, keep the document's old name after a rename, because only a plain folder's rename refetches every breadcrumb. `packages/lib/src/test/core/drive/sse-handlers.test.ts` pins each row.
 
+Accepted: a document's sync and a version snapshot change the sizes of the folders above them but send no drive event, so a folder's size in an open listing can lag until that listing's next refetch. An event per sync would refetch every folder of the drive in every member's tab while someone types. Reopen if people report stale folder sizes.
+
 ## A breadcrumb has its own key, so a folder's change reaches what is below it
 
 A breadcrumb holds the name and the ACL of every folder above its path and of the path itself. So `driveKeys.breadcrumb` sits under the owner's `driveKeys.breadcrumbs` prefix, not under the path's own detail, and a folder's rename or move and any ACL change invalidate the whole prefix (`invalidateBreadcrumbs`): an open document shows the new name of a folder above it. A file's rename or move refetches only its own breadcrumb, and a save or an overwrite, which changes no name, leaves the breadcrumbs alone.
