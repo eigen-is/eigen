@@ -1,14 +1,14 @@
 // The API server, which the entry point loads once this process holds its data folder. It runs the recoveries a
 // restart needs and the update pass of Eigen 0.5.0, then starts the HTTP server and what runs beside it, such as the
-// control socket, the scheduled jobs and the event-loop lag sampler. On SIGTERM or SIGINT it stops them in order, the
-// homes last, and only then gives up the data folder's lock.
+// control socket, the socket the bundled Postfix looks addresses up on, the scheduled jobs and the event-loop lag
+// sampler. On SIGTERM or SIGINT it stops them in order, the homes last, and only then gives up the data folder's lock.
 
 import { MAX_REQUEST_BODY_BYTES } from '@workspace/lib/constants/mount';
 import { app } from './app';
 import { releaseInstanceLock } from './instance-lock';
 import { drainBackupJobs } from './lib/backup/jobs';
 import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from './lib/backup/recovery';
-import { isProduction } from './lib/config/env';
+import { isBundledMailServer, isProduction } from './lib/config/env';
 import { assertMailDomainUnchanged, isSetupRequired } from './lib/config/server-config';
 import { documentTransformRunner } from './lib/document/transform/runner';
 import { shutdownAllHomes } from './lib/home';
@@ -19,6 +19,7 @@ import { registerScheduledJobs } from './lib/scheduler/jobs';
 import { stopAllSchedules } from './lib/scheduler/scheduler';
 import { createSetupLink } from './lib/setup/setup-token';
 import { startControlSocket } from './routes/control';
+import { startMailLookup } from './routes/mail-lookup';
 import { startLoopLagSampler } from './utils/loop-lag';
 import { settlesWithin } from './utils/timing';
 
@@ -61,6 +62,8 @@ console.log(`🦊 Elysia is running at ${app.server?.hostname}:${app.server?.por
 
 const controlSocket = startControlSocket();
 
+const mailLookup = isBundledMailServer() ? startMailLookup() : null;
+
 // `bun run dev` has no ./eigen setup to print the link.
 if (!isProduction() && isSetupRequired()) console.log(`Finish the setup at ${createSetupLink().setupUrl}`);
 
@@ -73,6 +76,8 @@ async function gracefulShutdown(signal: string) {
     stopAllSchedules();
     server.stop();
     controlSocket.stop();
+    // Postfix's next lookup then fails and it tells the sender to retry, rather than getting an answer from a closing home.
+    mailLookup?.stop(true);
     // The transforms stop before the mounts and databases close below: a job holds no database, but its result must not
     // land during the teardown.
     await documentTransformRunner.close();
