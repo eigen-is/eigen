@@ -146,15 +146,19 @@ export const chatRouter = new Elysia({ name: 'chat' })
         async ({ params, query, user }): Promise<ChatMessage[]> => {
             const drive = await getSharedDrive(params.ownerId, user);
             const chat = await drive.getChat(params.mountId, params.chatId);
+            const { before, after, limit = 50 } = query;
+            if (before && after) throw new ApiError(400, 'A read takes before or after, not both');
             const viewer = callerOf(user, await getMemberships(user.id));
-            const messages = await chat.getMessagesForUser(viewer, query.limit ?? 50, query.before || undefined);
-            // An older page is of a chat already open, and a comment thread opens with its document.
-            if (!query.before && !chat.containerPath) recordOpened(user, chat.path);
+            const cursor = after ? { after } : before ? { before } : undefined;
+            const messages = await chat.getMessagesForUser(viewer, limit, cursor);
+            // An older or a newer page is of a chat already open, and a comment thread opens with its document.
+            if (!cursor && !chat.containerPath) recordOpened(user, chat.path);
             return messages;
         },
         {
             query: t.Object({
                 before: t.Optional(t.String()),
+                after: t.Optional(t.String({ minLength: 1, maxLength: 64 })),
                 limit: t.Optional(t.Integer({ minimum: 1, maximum: 200 })),
             }),
             auth: true,

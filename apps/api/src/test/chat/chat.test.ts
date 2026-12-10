@@ -11,6 +11,7 @@ import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
 import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home';
+import * as homeRelay from '../../lib/home/home-relay';
 import * as references from '../../lib/user/references';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
@@ -331,6 +332,96 @@ describe('Chat', () => {
             seen = [...rows.map((m) => m.content), ...seen];
         }
         expect(seen).toEqual(sent);
+    });
+
+    // A message event makes an open room read only what came after its newest message, so that read masks and orders
+    // exactly as the page read does, and it is no new open on the Recent page.
+    describe('Reading only what came after a message', () => {
+        let chatId: string;
+        let sent: ChatMessage[];
+        const read = (user: TestUser, query: string) =>
+            authedRequest(user.sessionToken, `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages${query}`);
+        const messagesOf = (user: TestUser, query: string) =>
+            chatGet<ChatMessage[]>(user.sessionToken, ctx.alice.user.id, aliceMountId, `${chatId}/messages${query}`);
+
+        beforeAll(async () => {
+            const { sessionToken: token, id: ownerId } = ctx.alice.user;
+            const chat = await drivePost<DrivePath>(token, ownerId, aliceMountId, `folder/${aliceRootId}/create/chat`, {
+                fileName: 'After Test Chat',
+            });
+            chatId = chat.id;
+            await authedRequest(token, `/drive/${ownerId}/${aliceMountId}/path/${chatId}/acl`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    add: [
+                        { id: ctx.bob.user.email, read: true, write: true },
+                        { id: ctx.charlie.user.email, read: true, write: true },
+                    ],
+                }),
+            });
+            const post = (body: Record<string, unknown>) =>
+                chatPost<ChatMessage>(token, ownerId, aliceMountId, `${chatId}/messages`, body);
+            sent = [
+                await post({ content: 'first' }),
+                await post({ content: 'for Bob only', type: 'whisper', whisperTo: ctx.bob.user.id }),
+                await post({ content: 'second' }),
+                await post({ content: 'third' }),
+            ];
+            // One second for all, so the order past the anchor rests on the rowid tiebreak.
+            const { mount, path } = await (await getHome(ownerId)).drive.resolveFile(aliceMountId, chatId);
+            const dataDb = await mount.getChildByName(path.id, 'data.db');
+            if (!dataDb) throw new Error('chat has no data.db');
+            await mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDb.id, async (managedDb) => {
+                managedDb.db
+                    .update(messages)
+                    .set({ createdAt: new Date('2026-10-05T12:00:00Z') })
+                    .run();
+            });
+        });
+
+        test('answers only the newer messages, oldest first, at most the limit', async () => {
+            const after = async (query: string) => (await messagesOf(ctx.alice.user, query)).map((m) => m.id);
+            expect(await after(`?after=${sent[0].id}`)).toEqual(sent.slice(1).map((m) => m.id));
+            expect(await after(`?after=${sent[0].id}&limit=2`)).toEqual([sent[1].id, sent[2].id]);
+            expect(await after(`?after=${sent[3].id}`)).toEqual([]);
+        });
+
+        test('masks a whisper exactly as the page read does, for its author, its reader and a third member', async () => {
+            for (const user of [ctx.charlie.user, ctx.bob.user, ctx.alice.user]) {
+                const page = await messagesOf(user, '');
+                expect(await messagesOf(user, `?after=${sent[0].id}`)).toEqual(page.slice(1));
+            }
+            const charlie = await messagesOf(ctx.charlie.user, `?after=${sent[0].id}`);
+            const whisper = findOrFail(charlie, (m) => m.id === sent[1].id);
+            expect(whisper.content).toBe(
+                `whispers to ${formatMention(testRef(ctx.bob.user.id))}: [a few hushed words]`,
+            );
+            expect(whisper.whisperTo).toBeNull();
+        });
+
+        test('is no open on the Recent page, as the first page is', async () => {
+            const pushes = spyOn(homeRelay, 'pushToHomes');
+            const opens = () =>
+                pushes.mock.calls.filter(
+                    ([, message]) => message.type === 'drive:recent-open' && message.pathId === chatId,
+                );
+            expect((await read(ctx.charlie.user, `?after=${sent[0].id}`)).status).toBe(200);
+            expect(opens()).toEqual([]);
+            expect((await read(ctx.charlie.user, '')).status).toBe(200);
+            expect(opens()).toHaveLength(1);
+            pushes.mockRestore();
+        });
+
+        // An empty answer would read as nothing new, so a room whose anchor is gone hears so and reloads instead.
+        test('an unknown message answers 404', async () => {
+            expect((await read(ctx.alice.user, '?after=no-such-message')).status).toBe(404);
+        });
+
+        test('takes no empty id, and not both cursors at once', async () => {
+            expect((await read(ctx.alice.user, '?after=')).status).toBe(422);
+            expect((await read(ctx.alice.user, `?after=${sent[0].id}&before=${sent[3].id}`)).status).toBe(400);
+        });
     });
 
     describe('Whisper Visibility', () => {
