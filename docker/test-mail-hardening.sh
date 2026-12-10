@@ -310,15 +310,16 @@ else
 fi
 
 ##############################################################################
-header "Probe 6 — mixed-case login still owns its lowercase address"
+header "Probe 6 — a capitalised login and sender still own the lowercase address"
 ##############################################################################
-# The login/sender comparison must be case-insensitive, or every client that stores the address
-# capitalised breaks. If this one fails, the fix is a /i pattern in sender_login.regexp; the
-# login is the stored address, which the IMAP kick needs as it is.
+# Postfix's SASL login is the stored address Dovecot names the session by, whatever case the
+# client typed, so the case that varies is the sender's. The login/sender comparison must be
+# case-insensitive, or every client that stores the address capitalised breaks. If this one
+# fails, the fix is a /i pattern in sender_login.regexp.
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
-    probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$ALICE_EMAIL>" \
-        "$MIXED_LOGIN" "$ALICE_PASSWORD" "$ALICE_EMAIL" accept
+    probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$MIXED_LOGIN>" \
+        "$MIXED_LOGIN" "$ALICE_PASSWORD" "$MIXED_LOGIN" accept
 else
     skip_login_probe 6
 fi
