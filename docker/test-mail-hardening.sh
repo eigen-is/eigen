@@ -8,7 +8,8 @@
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
 # still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
-# reset cuts off that person's open IMAP session and nobody else's.
+# reset cuts off that person's open IMAP session and nobody else's. After that, the addresses the API answers Postfix
+# for: a name nobody holds is refused at RCPT, and a team's address reaches each member once.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -22,8 +23,8 @@
 # rspamd and Postfix for a moment, and probe 21 restarts Valkey; the scratch stack goes away afterwards.
 #
 # Up to probe 23 no message is delivered: the submission dialogs stop at RCPT TO, and the messages the other probes
-# queue stay parked by `defer_transports`. Probes 24 to 26 drop that queue, deliver to Alice for real and read her mail
-# and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound, and the key to a file that
+# queue stay parked by `defer_transports`. From probe 24 on the probes drop that queue, deliver for real and read the
+# mail and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound, and the key to a file that
 # OpenDKIM reads.
 #
 # Runtime is about 8 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
@@ -329,9 +330,8 @@ header "Probe 7 — inbound port 25 never rejects a foreign sender"
 ##############################################################################
 # The sender/login rule lives on the submission services only. If it ever leaks into main.cf,
 # every message from the internet is refused, so this probe is the canary: a 553 here is the
-# failure. The recipient uses Postfix's own mydomain, which may differ from MAIL_DOMAIN, so a 550
-# unknown-user reply is fine. Sender restrictions run before
-# recipient restrictions, so a leak would show up as a 553 first either way.
+# failure. No one holds probe@ on Postfix's own mydomain, so the recipient reply expected is 550 5.1.1.
+# Sender restrictions run before recipient restrictions, so a leak would show up as a 553 first either way.
 if should_run 7; then
     postfix_domain=$(dc exec -T postfix postconf -h mydomain | tr -d '\r' || true)
     transcript=$(smtp25 "EHLO $HELO_NAME\nMAIL FROM:<$SENDER_FOREIGN>\nRCPT TO:<probe@$postfix_domain>\nQUIT\n") || true
@@ -1434,6 +1434,198 @@ if should_run 28; then
     fi
 else
     skip "probe 28 not selected"
+fi
+
+# outside_dialog <subject> <recipient…>: another server's message on port 25, To the first recipient and Cc the rest,
+# printing every reply. Without a subject it stops after RCPT TO.
+outside_dialog() {
+    local subject="$1" dialog rcpt cc
+    shift
+    dialog="EHLO $HELO_NAME\nMAIL FROM:<$SENDER_FOREIGN>\n"
+    for rcpt in "$@"; do dialog+="RCPT TO:<$rcpt>\n"; done
+    if [ -n "$subject" ]; then
+        dialog+="DATA\nFrom: $SENDER_FOREIGN\nTo: $1\n"
+        if [ $# -gt 1 ]; then
+            cc=$(printf ', %s' "${@:2}")
+            dialog+="Cc: ${cc#, }\n"
+        fi
+        dialog+="Subject: $subject\n\nprobe\n.\n"
+    fi
+    smtp25 "${dialog}QUIT\n" 30 || true
+}
+
+# left_queue <subject>: waits up to 60 s until no copy of that message is left in Postfix's queue, so every recipient
+# has had its delivery.
+left_queue() {
+    for _ in $(seq 1 60); do
+        [ -z "$(queued_headers "$1")" ] && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# copies_of <cookie jar> <owner ID> <subject>: how many messages with that subject the person has in the Inbox and Junk.
+copies_of() {
+    local box found count=0
+    for box in INBOX Junk; do
+        found=$(curl -sk -b "$1" -H 'Origin: https://localhost' "$BASE/mail/$2/mailbox/$box" |
+            grep -o "\"subject\":\"$3\"" | grep -c . || true)
+        count=$((count + ${found:-0}))
+    done
+    printf '%s' "$count"
+}
+
+# copies_within <cookie jar> <owner ID> <subject>: the person's copies once there is one, or 0 after 30 seconds.
+copies_within() {
+    local count=0
+    for _ in $(seq 1 30); do
+        count=$(copies_of "$1" "$2" "$3")
+        [ "$count" != 0 ] && break
+        sleep 1
+    done
+    printf '%s' "$count"
+}
+
+# person <name> <address> <cookie jar>: Alice makes the member as Admin's users page does, and the member signs in into
+# that jar; prints the member's ID.
+person() {
+    local id
+    id=$(api POST /settings/users \
+        "{\"email\":\"$2\",\"password\":\"$ALICE_PASSWORD\",\"name\":\"$1\",\"role\":\"member\"}" | first_id)
+    curl -sk -c "$3" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+        -d "{\"email\":\"$2\",\"password\":\"$ALICE_PASSWORD\"}" "$BASE/auth/sign-in/email" || true
+    printf '%s' "$id"
+}
+
+# addressed_team <name> <address> <internal only: true|false> <member ID…>: Alice makes the team with those members and
+# gives it the address; prints the team's ID once the address took.
+addressed_team() {
+    local name="$1" address="$2" internal="$3" id member
+    shift 3
+    id=$(api POST /auth/organization/create-team "{\"name\":\"$name\",\"organizationId\":\"$ORG_ID\"}" | first_id)
+    for member in "$@"; do
+        api POST /auth/organization/add-team-member \
+            "{\"teamId\":\"$id\",\"userId\":\"$member\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
+    done
+    if api PUT "/team/team_$id/address" "{\"address\":\"$address\",\"internalOnly\":$internal}" |
+        grep -qF "\"address\":\"$address\""; then
+        printf '%s' "$id"
+    fi
+}
+
+# The people and teams the team address probes share, made once a run, so any PROBES subset has them: Sales (Bob and
+# Carol) and Support (Bob) are open; Alice was in Sales and left. TEAMS is ready once all of it took.
+BOB_EMAIL="bob@$MAIL_DOMAIN"
+CAROL_EMAIL="carol@$MAIL_DOMAIN"
+BOB_JAR="$SCRATCH/session-bob"
+CAROL_JAR="$SCRATCH/session-carol"
+SALES="sales-$RUN@$MAIL_DOMAIN"
+SUPPORT="support-$RUN@$MAIL_DOMAIN"
+TEAMS=''
+team_people() {
+    local sales support
+    if [ -n "$TEAMS" ]; then return 0; fi
+    ORG_ID=$(curl -sk "$BASE/p/config" | grep -o '"orgId":"[^"]*"' | cut -d'"' -f4 || true)
+    BOB_ID=$(person Bob "$BOB_EMAIL" "$BOB_JAR")
+    CAROL_ID=$(person Carol "$CAROL_EMAIL" "$CAROL_JAR")
+    sales=$(addressed_team Sales "$SALES" false "$BOB_ID" "$CAROL_ID" "$ADMIN_ID")
+    api POST /auth/organization/remove-team-member \
+        "{\"teamId\":\"$sales\",\"userId\":\"$ADMIN_ID\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
+    support=$(addressed_team Support "$SUPPORT" false "$BOB_ID")
+    TEAMS=failed
+    if [ -n "$BOB_ID" ] && [ -n "$CAROL_ID" ] && [ -n "$sales" ] && [ -n "$support" ]; then TEAMS=ready; fi
+}
+
+##############################################################################
+header "Probe 29 — a name nobody holds on the mail domain is refused at RCPT, and the API's lookup port is not published"
+##############################################################################
+# Postfix asks the API about each recipient on the mail domain, so another server and the API itself get 550 5.1.1 for a
+# name nobody holds, in a session that still takes Alice and postmaster@. eigen-api publishes no port, the lookup's
+# included, and virtual_alias_domains is empty, so the queue never asks the API about a domain.
+if should_run 29; then
+    nobody="nobody-$RUN@$MAIL_DOMAIN"
+    outside=$(outside_dialog '' "$nobody" "$ALICE_EMAIL" "postmaster@$MAIL_DOMAIN")
+    from_api=$(smtp25_from_api "EHLO $HELO_NAME\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$nobody>\nQUIT\n")
+    published=$(docker inspect --format '{{range $port, $bound := .NetworkSettings.Ports}}{{if $bound}}{{$port}} {{end}}{{end}}' \
+        "$(dc ps -q eigen-api | tr -d '\r')" 2>/dev/null || echo unknown)
+    alias_domains=$(dc exec -T postfix postconf -h virtual_alias_domains | tr -d '\r' || echo unknown)
+    if ! printf '%s\n' "$outside" | grep -q "^550 5\.1\.1 <$nobody>"; then
+        fail "another server's RCPT TO:<$nobody> was not refused with 550 5.1.1: $(oneline "$outside")"
+    elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 2 ]; then
+        fail "the same session did not take both <$ALICE_EMAIL> and <postmaster@$MAIL_DOMAIN>: $(oneline "$outside")"
+    elif ! printf '%s\n' "$from_api" | grep -q "^550 5\.1\.1 <$nobody>"; then
+        fail "the API's own RCPT TO:<$nobody> was not refused with 550 5.1.1: $(oneline "$from_api")"
+    elif [ -n "$published" ]; then
+        fail "eigen-api publishes '$published' on the host, expected no port"
+    elif [ -n "$alias_domains" ]; then
+        fail "virtual_alias_domains is '$alias_domains', expected empty"
+    else
+        ok "<$nobody> gets 550 5.1.1 from another server and from the API, Alice and postmaster@ are taken, eigen-api publishes no port, and virtual_alias_domains is empty"
+    fi
+else
+    skip "probe 29 not selected"
+fi
+
+##############################################################################
+header "Probe 30 — another server reaches an open team address, and each member gets one copy"
+##############################################################################
+# Postfix expands Sales to its members with a mailbox here, Bob and Carol, so each gets the message once; Alice, who left
+# the team, gets none.
+if should_run 30; then
+    deliver_mail
+    team_people
+    subject="team-open-probe-$RUN"
+    sent=$(outside_dialog "$subject" "$SALES")
+    left_queue "$subject" || true
+    bob=$(copies_within "$BOB_JAR" "$BOB_ID" "$subject")
+    carol=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$subject")
+    alice=$(copies_of "$JAR" "$ADMIN_ID" "$subject")
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif ! printf '%s\n' "$sent" | grep -q '^250 2\.1\.5'; then
+        fail "another server's RCPT TO:<$SALES> was not taken: $(oneline "$sent")"
+    elif [ "$bob" != 1 ] || [ "$carol" != 1 ]; then
+        fail "expected one copy each for Bob and Carol, found $bob and $carol: $(oneline "$sent")"
+    elif [ "$alice" != 0 ]; then
+        fail "Alice, who left Sales, got $alice copies"
+    else
+        ok "a message from another server to <$SALES> reached Bob and Carol once each, and not Alice, who left the team"
+    fi
+else
+    skip "probe 30 not selected"
+fi
+
+##############################################################################
+header "Probe 32 — one copy for a member on Cc of a team mail and for a member of two teams"
+##############################################################################
+# Bob is in Sales and Support, Carol in Sales alone. Postfix drops a recipient it already has, by the final address
+# alone, so Bob gets one copy of a mail to Sales with him on Cc, and one of a mail to Sales and Support.
+if should_run 32; then
+    deliver_mail
+    team_people
+    cc_subject="team-cc-probe-$RUN"
+    two_subject="team-two-probe-$RUN"
+    cc_sent=$(outside_dialog "$cc_subject" "$SALES" "$BOB_EMAIL")
+    two_sent=$(outside_dialog "$two_subject" "$SALES" "$SUPPORT")
+    left_queue "$cc_subject" || true
+    left_queue "$two_subject" || true
+    bob_cc=$(copies_within "$BOB_JAR" "$BOB_ID" "$cc_subject")
+    carol_cc=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$cc_subject")
+    bob_two=$(copies_within "$BOB_JAR" "$BOB_ID" "$two_subject")
+    carol_two=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$two_subject")
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif [ "$(printf '%s\n%s\n' "$cc_sent" "$two_sent" | grep -c '^250 2\.1\.5' || true)" != 4 ]; then
+        fail "another server's four recipients were not all taken: $(oneline "$cc_sent $two_sent")"
+    elif [ "$bob_cc" != 1 ] || [ "$carol_cc" != 1 ]; then
+        fail "with Bob on Cc of a mail to Sales, Bob has $bob_cc copies and Carol $carol_cc, expected one each"
+    elif [ "$bob_two" != 1 ] || [ "$carol_two" != 1 ]; then
+        fail "of a mail to Sales and Support, Bob has $bob_two copies and Carol $carol_two, expected one each"
+    else
+        ok "Bob got one copy of a mail to Sales with him on Cc and one of a mail to Sales and Support, and Carol one of each"
+    fi
+else
+    skip "probe 32 not selected"
 fi
 
 ##############################################################################
