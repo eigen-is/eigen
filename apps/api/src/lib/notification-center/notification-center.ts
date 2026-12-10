@@ -1,7 +1,7 @@
 // The notifications of a user's Home, kept in their own SQLite database. Other code adds one, such as an access
 // request or a calendar invitation, and the user lists, reads and removes them in the app. A repeat with the same
 // tag always replaces the older notification, instead of piling up. One that asks to coalesce and comes within a
-// short time of it raises no new live alert.
+// short time of it raises no new live alert, only a refresh of the bell.
 
 import type { Notification, NotificationPersistInput } from '@workspace/lib/types/notification';
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
@@ -68,9 +68,8 @@ export class NotificationCenter {
             })
             .run();
 
-        if (!prior || now.getTime() - prior.createdAt.getTime() >= COALESCE_WINDOW_MS) {
-            this.home.broadcast(buildNotificationCreatedEvent(input));
-        }
+        const coalesced = prior && now.getTime() - prior.createdAt.getTime() < COALESCE_WINDOW_MS;
+        this.home.broadcast(coalesced ? buildNotificationChangedEvent() : buildNotificationCreatedEvent(input));
         return row;
     }
 

@@ -339,6 +339,27 @@ describe('SSE', () => {
             expect(released).toBe(true);
         });
 
+        // Bun stops pulling once a stalled socket's buffer is full, so a tab that stops reading, such as a sleeping
+        // laptop's, would have the stream queue every event until the socket times out.
+        test('a stream nobody reads drops its backlog and lets go of its Home', async () => {
+            const home = await newHome('stalled');
+            const hold = home.hold.bind(home);
+            let released = false;
+            spyOn(home, 'hold').mockImplementation((onClosing) => {
+                const release = hold(onClosing);
+                return () => {
+                    released = true;
+                    release();
+                };
+            });
+            const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
+            for (let i = 0; i < 100_000; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
+
+            expect(released).toBe(true);
+            await expect(reader.read()).rejects.toThrow();
+            await home.close();
+        });
+
         test('a stream opened on a closing Home fails with a 503 and leaves nothing running', async () => {
             const home = await newHome('closing');
             const closing = home.close();
