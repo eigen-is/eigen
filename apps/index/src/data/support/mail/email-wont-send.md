@@ -27,7 +27,7 @@ If you fill in the body but leave the subject blank, Mail doesn't block you. It 
 
 ## The message could not be sent
 
-If the mail server turns down every recipient for good, a message at the bottom of the window names them, such as **Delivery to alcie@example.com failed**. An address on your own organization's domain that doesn't exist, often a typo, is turned down like this the moment you send. If the server can't take the message at all, or asks to try again later, you'll see **Failed to send email** instead.
+If the mail server turns down every recipient for good, a message at the bottom of the window names them, such as **Delivery to alice@example.com failed**. An address on your own organization's domain that doesn't exist, often a typo, is turned down like this the moment you send. If the server can't take the message at all, or asks to try again later, you'll see **Failed to send email** instead.
 
 Your message stays safe in **Drafts**. Check the addresses for typos and send again, or open it later from the **Drafts** folder in the sidebar. If **Failed to send email** keeps coming back for everyone you write to, the problem is likely with mail delivery on the server rather than with your message, so contact whoever runs your Eigen server.
 

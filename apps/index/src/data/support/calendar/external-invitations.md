@@ -5,7 +5,7 @@ type: faq
 tags: [calendar, invitations, external, imip, rsvp]
 related: [calendar/invite-people, calendar/respond-to-invitation, calendar/create-event]
 order: 70
-updated: 2026-12-07
+updated: 2026-12-10
 ---
 
 Eigen can exchange calendar invitations with people who use other calendar apps, such as Google Calendar, Apple Calendar, or Outlook. This works through standard invitation emails: when you invite an external guest, they receive an email they can accept or decline in their own app. When someone outside Eigen invites you, the invitation arrives in Mail and the event is added to your calendar automatically, as long as your Eigen hosts your email.
@@ -24,7 +24,7 @@ If you later update the event, Eigen sends an updated invitation email automatic
 - **Everyone else** gets the invitation email, and later the update and cancellation emails. They answer from their own calendar app.
 - **A guest whose Eigen account was deleted** gets nothing, not even when someone new now has their old address.
 
-If your Eigen hosts your organization's email, an address on your organization's email domain is always someone on your Eigen. When nobody ever had an account for such an address, Calendar won't save the event with it and tells you why. For a person, ask an admin to create the account. An address like postmaster@ is for mail only and can't be a guest. If your organization's email lives somewhere else, such an address gets the invitation email like any other guest.
+If your Eigen hosts your organization's email, an address on your organization's email domain is someone on your Eigen, or a team's address. A team's address can't be a guest: Calendar says "This is a team's address. Invite its members instead." When nobody ever had an account for such an address, Calendar won't save the event with it and tells you why. For a person, ask an admin to create the account. An address like postmaster@ is for mail only and can't be a guest. If your organization's email lives somewhere else, such an address gets the invitation email like any other guest.
 
 ## What does an external guest see?
 

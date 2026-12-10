@@ -61,7 +61,7 @@ An account marked **no organization** has no **Teams** section.
 2. Click **Edit** at the top of the detail panel.
 3. Change the **Team name** if needed. A team needs a name: an empty one shows **Add a name** under the field, and nothing is saved.
 4. Under **Calendar**, turn the team calendar on or off, and set how much access members have: **Can edit**, **Can view**, or **Free/busy**.
-5. If your server hosts its own mail, **Mail address** gives the team an address of its own. See [Give a team a mail address](#give-a-team-a-mail-address).
+5. If your server hosts its own mail, **Email address** gives the team an address of its own. See [Give a team a mail address](#give-a-team-a-mail-address).
 6. **Notify members** is on for a new team. While it is on, every member gets a notification, and an email if your server sends them, when someone asks for access to a file on the team's Drive. Turn it off and nobody is told. Every new user joins the team named after your organization, so a request on its Drive reaches everyone.
 7. Under **Quota overrides**, you can raise the storage limits of this team's members: **Mail, Contacts & Calendar (MB)** (**Contacts & Calendar (MB)** on a server without mailboxes), and **Default mount (MB)** for each member's own Drive. The team's own Drive keeps its own limit. Leave the fields empty to use the server defaults.
 8. Click **Save**, or press Enter. A message says the team settings are saved. If the server refuses a change, the form stays open with your changes, so you can click **Save** again. **Cancel** closes the form without saving, and if you leave the page with unsaved changes, Eigen asks first.
@@ -72,12 +72,12 @@ A team can have its own address on your organization's mail domain, such as `sup
 
 1. On the **Teams** page, click the team in the list.
 2. Click **Edit** at the top of the detail panel.
-3. Turn on **Mail address**.
+3. Turn on **Email address**.
 4. In **Address**, type the part before the @. Your mail domain shows after the field.
-5. To keep out mail from other servers, turn on **Internal only**. Everyone with a mailbox on this server can still write to the address, in the team or not. Mail from outside is refused, and the sender's mail server tells them so.
+5. To keep out mail from other servers, turn on **Internal only**. Only people with a mailbox on this server can then send to the address, in the team or not. Mail from outside is refused, and the sender's mail server tells them so.
 6. Click **Save**.
 
-The detail panel shows the address next to **Mail address**, with **(Internal only)** when that is on. To give the address up, edit the team and turn **Mail address** off. Mail sent to it is then refused.
+The detail panel shows the address next to **Email address**, with **(Internal only)** when that is on. To give the address up, edit the team and turn **Email address** off. Mail sent to it is then refused.
 
 Each member gets one copy, even when a message also went to them directly or to another of their teams. Members whose address isn't on your mail domain get no copy. When no member has a mailbox on this server, the mail goes to your organization's admins instead, so it still reaches someone. The detail panel then says **No member has a mailbox on this server, so mail to this address goes to the organization's admins.**
 
