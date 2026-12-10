@@ -3,6 +3,7 @@
 // and 401s the rest, as the API does. Every request the pages make is one of those routes; a signed-in user's pages,
 // a guest's included, still make the rest.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
@@ -45,6 +46,13 @@ const report = drivePath({
 });
 const readme = drivePath({ ...link, id: 'readme', name: 'readme.txt', mimeType: 'text/plain', parentId: 'alice-root' });
 const root = drivePath({ id: 'bob-root', name: 'Drive', ownerId: BOB, type: 'folder', mimeType: DRIVE_MIME_FOLDER });
+const aliceRoot = drivePath({
+    id: 'alice-root',
+    name: 'Drive',
+    ownerId: OWNER,
+    type: 'folder',
+    mimeType: DRIVE_MIME_FOLDER,
+});
 const paths = new Map<string, DrivePath>([pub, sub, note, photo, report, readme].map((path) => [path.id, path]));
 const chains = new Map<string, DrivePath[]>([
     ['pub', [pub]],
@@ -73,7 +81,7 @@ function serve(pathname: string): Response {
     if (pathname.endsWith('/history') || pathname.endsWith('/my-teams')) return Response.json([]);
     if (pathname.endsWith('/shared/with-me')) return Response.json([report]);
     if (pathname.endsWith('/unread-count')) return Response.json({ count: 0 });
-    if (pathname.endsWith('/root')) return Response.json(root);
+    if (pathname.endsWith('/root')) return Response.json(pathname.startsWith(`/drive/${OWNER}/`) ? aliceRoot : root);
     return Response.json({ message: 'Not found' }, { status: 404 });
 }
 
@@ -81,13 +89,16 @@ function serve(pathname: string): Response {
 const g = globalThis as any;
 const realFetch = g.fetch;
 const requested: string[] = [];
+// A test that needs the server to refuse a route answers it here first.
+let refuse: (pathname: string) => Response | undefined = () => undefined;
 beforeEach(() => {
     requested.length = 0;
+    refuse = () => undefined;
     g.fetch = async (input: string | URL | Request) => {
         const pathname = new URL(typeof input === 'object' && 'url' in input ? input.url : input).pathname;
         requested.push(pathname);
         if (pathname.includes('/path/offline/')) throw new TypeError('Failed to fetch');
-        return serve(pathname);
+        return refuse(pathname) ?? serve(pathname);
     };
 });
 
@@ -270,6 +281,30 @@ test('a visitor lands on login at once for a URL that names no item', async () =
         await unmount();
     }
     expect(permissionReads()).toEqual([]);
+});
+
+test("a signed-in user's root alias lands on the root of the URL's owner, listed once", async () => {
+    session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
+    const { router } = await open(`/fs/${OWNER}/default/root`);
+    expect(router.state.location.pathname).toBe(`/fs/${OWNER}/default/alice-root`);
+    expect(requested).toContain(`/drive/${OWNER}/default/folder/root`);
+    expect(requested).not.toContain(`/drive/${OWNER}/default/folder/alice-root`);
+    // The alias names no path, so nothing asks the server for one called "root".
+    expect(requested.filter((pathname) => pathname.includes('/path/root'))).toEqual([]);
+});
+
+test('a signed-in user who may not read the root of the URL is told it failed, not offered a request', async () => {
+    session.user = { id: BOB, email: 'bob@test.eigen.is', name: 'Bob' };
+    // The server lists the root to a reader only, and tells anyone else the root is none.
+    refuse = (pathname) => {
+        if (pathname === `/drive/${OWNER}/default/root`) return Response.json(null);
+        if (pathname === `/drive/${OWNER}/default/folder/root`) {
+            return Response.json({ message: 'No read permission' }, { status: 403 });
+        }
+    };
+    const { container } = await open(`/fs/${OWNER}/default/root`);
+    await waitUntil(() => !!container.textContent?.includes('null vector'), 'the error');
+    expect(container.textContent).not.toContain('Request access');
 });
 
 test('a signed-in user still reads the history and the watch state of the open item', async () => {

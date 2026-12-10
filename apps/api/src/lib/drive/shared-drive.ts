@@ -180,13 +180,15 @@ export class SharedDrive {
         return this.drive.resolveFile(mountId, pathId);
     }
 
-    // A reader who is not live can't read a container's raw databases, so its listing leaves them out.
+    // A reader who is not live can't read a container's raw databases, so its listing leaves them out. The "root"
+    // alias is resolved first, so the check runs on the root's own chain.
     public async getFolderContents(mountId: string, pathId: string): Promise<DrivePath[]> {
-        const chain = await this.drive.breadCrumb(mountId, pathId);
+        const folderId = pathId === 'root' ? (await this.drive.getRootFolder(mountId)).id : pathId;
+        const chain = await this.drive.breadCrumb(mountId, folderId);
         const caller = callerOf(this.user, await getMemberships(this.user.id));
         const access = readerAccess(chain, caller, this.drive.publicLinks);
         if (!access.canRead) throw new ApiError(403, 'No read permission');
-        const children = await this.drive.getFolderContents(mountId, pathId);
+        const children = await this.drive.getFolderContents(mountId, folderId);
         return access.live ? children : children.filter((child) => !isRawDatabase([...chain, child]));
     }
 
