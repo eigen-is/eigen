@@ -1,7 +1,8 @@
 // The Signed-in browsers list: each browser with its address and the days it signed in and was last used, this
 // browser marked and without a sign-out. The intro points apps with an app password to Integrations. Another browser
 // signs out at once, since signing in again brings it back, and its button can't be pressed twice; all the others ask
-// first, with a red yes, since that ends access on browsers that may be in use. The note says what else a lost device
+// first, with a red yes, since that ends access on browsers that may be in use, and so does every browser, which then
+// goes home as the top bar's Sign out does. The note says what else a lost device
 // needs: its app passwords deleted, then a password change for an account that has a password, the login system for
 // one without.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
@@ -44,6 +45,7 @@ const signOut: { mutate: typeof signOutBrowser; isPending: boolean; variables?: 
     isPending: false,
 };
 const signOutOthers = { mutateAsync: mock(async () => ({ status: true })) };
+const signOutEvery = { mutateAsync: mock(async () => ({ status: true })) };
 afterEach(() => {
     browsers = { data: [HERE, PHONE], isError: false };
     hasPassword = true;
@@ -51,6 +53,7 @@ afterEach(() => {
     signOut.isPending = false;
     signOut.variables = undefined;
     signOutOthers.mutateAsync.mockClear();
+    signOutEvery.mutateAsync.mockClear();
 });
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
@@ -60,6 +63,7 @@ mock.module('@workspace/lib/auth', () => ({
     useSignedInBrowsers: () => browsers,
     useSignOutBrowser: () => signOut,
     useSignOutOtherBrowsers: () => signOutOthers,
+    useSignOutEveryBrowser: () => signOutEvery,
     useHasPassword: () => ({ data: hasPassword }),
 }));
 afterAll(() => mock.module('@workspace/lib/auth', () => realAuth));
@@ -71,13 +75,20 @@ const { SignedInBrowsers } = await import('../../../components/space/signed-in-b
 let unmount = async () => {};
 afterEach(() => unmount());
 
-// In a memory router, since the intro and the note link to other pages of Space.
+// In a memory router at the page's own path, since the intro and the note link to other pages of Space, and signing
+// out of every browser goes home.
+let memory: ReturnType<typeof router.createRouter>;
 async function renderList() {
     const root = router.createRootRoute({ component: router.Outlet });
-    const page = router.createRoute({ getParentRoute: () => root, path: '/', component: SignedInBrowsers });
-    const memory = router.createRouter({
-        routeTree: root.addChildren([page]),
-        history: router.createMemoryHistory({ initialEntries: ['/'] }),
+    const home = router.createRoute({ getParentRoute: () => root, path: '/', component: () => null });
+    const page = router.createRoute({
+        getParentRoute: () => root,
+        path: '/security/browsers',
+        component: SignedInBrowsers,
+    });
+    memory = router.createRouter({
+        routeTree: root.addChildren([home, page]),
+        history: router.createMemoryHistory({ initialEntries: ['/security/browsers'] }),
     });
     await memory.load();
     let container: HTMLElement;
@@ -147,6 +158,28 @@ test('with only this browser there is nothing else to sign out', async () => {
     browsers = { data: [HERE], isError: false };
     const list = await renderList();
     expect(button(list, 'Sign out all other browsers')).toBeUndefined();
+});
+
+test('Sign out of every browser asks first, in red, and Cancel sends nothing', async () => {
+    const list = await renderList();
+    await act(async () => button(list, 'Sign out of every browser')?.click());
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out of every browser');
+    expect(prompt()?.textContent).toContain(
+        'Every browser, this one included, is signed out. Apps that use an app password stay signed in.',
+    );
+    expect(button(prompt() ?? document, 'Sign out')?.getAttribute('data-variant')).toBe('destructive');
+    await act(async () => button(prompt() ?? document, 'Cancel')?.click());
+    expect(signOutEvery.mutateAsync).not.toHaveBeenCalled();
+    expect(memory.state.location.pathname).toBe('/security/browsers');
+});
+
+test('signing out of every browser sends once and goes home, with only this browser too', async () => {
+    browsers = { data: [HERE], isError: false };
+    const list = await renderList();
+    await act(async () => button(list, 'Sign out of every browser')?.click());
+    await act(async () => button(prompt() ?? document, 'Sign out')?.click());
+    expect(signOutEvery.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(memory.state.location.pathname).toBe('/');
 });
 
 test('the intro sends apps with an app password to Integrations', async () => {

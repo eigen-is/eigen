@@ -1,10 +1,17 @@
 // The list on Space's Signed-in browsers page: each browser signed in to the account, with its address and day of
-// sign-in and its last day of use, a sign-out for each other one and one for all of them, which asks first. Apps that
-// sign in with an app password aren't listed, so the intro points to Integrations, and a note says what else a lost
-// device needs.
+// sign-in and its last day of use, a sign-out for each other one, and one for all the others and one for every browser,
+// which ask first. Signing out every browser ends this one too, so the page then goes where the top bar's Sign out
+// goes. Apps that sign in with an app password aren't listed, so the intro points to Integrations, and a note says
+// what else a lost device needs.
 
-import { Link } from '@tanstack/react-router';
-import { useHasPassword, useSignedInBrowsers, useSignOutBrowser, useSignOutOtherBrowsers } from '@workspace/lib/auth';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
+import {
+    useHasPassword,
+    useSignedInBrowsers,
+    useSignOutBrowser,
+    useSignOutEveryBrowser,
+    useSignOutOtherBrowsers,
+} from '@workspace/lib/auth';
 import { formatDate } from '@workspace/lib/date';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Badge } from '@workspace/ui/components/badge';
@@ -21,7 +28,11 @@ export function SignedInBrowsers() {
     const { data: hasPassword } = useHasPassword();
     const signOut = useSignOutBrowser();
     const signOutOthers = useSignOutOtherBrowsers();
+    const signOutEvery = useSignOutEveryBrowser();
+    const router = useRouter();
+    const navigate = useNavigate();
     const [confirmOthers, setConfirmOthers] = useState(false);
+    const [confirmEvery, setConfirmEvery] = useState(false);
 
     if (!data) return isError ? <ErrorState message="Failed to load your signed-in browsers." /> : <LoadingState />;
 
@@ -74,11 +85,16 @@ export function SignedInBrowsers() {
                 </TableBody>
             </Table>
 
-            {data.some((session) => !session.current) && (
-                <Button variant="outline" onClick={() => setConfirmOthers(true)}>
-                    Sign out all other browsers
+            <div className="flex flex-wrap gap-2">
+                {data.some((session) => !session.current) && (
+                    <Button variant="outline" onClick={() => setConfirmOthers(true)}>
+                        Sign out all other browsers
+                    </Button>
+                )}
+                <Button variant="outline" onClick={() => setConfirmEvery(true)}>
+                    Sign out of every browser
                 </Button>
-            )}
+            </div>
 
             {hasPassword !== undefined && (
                 <Alert>
@@ -103,6 +119,20 @@ export function SignedInBrowsers() {
                 description="Every other browser is signed out. Apps that use an app password stay signed in."
                 onConfirm={async () => {
                     await signOutOthers.mutateAsync();
+                }}
+                confirmText="Sign out"
+                destructive
+            />
+
+            <ConfirmDialog
+                open={confirmEvery}
+                onOpenChange={setConfirmEvery}
+                title="Sign out of every browser"
+                description="Every browser, this one included, is signed out. Apps that use an app password stay signed in."
+                onConfirm={async () => {
+                    await signOutEvery.mutateAsync();
+                    await router.invalidate();
+                    await navigate({ to: '/' });
                 }}
                 confirmText="Sign out"
                 destructive

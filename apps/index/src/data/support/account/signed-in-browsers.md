@@ -1,6 +1,6 @@
 ---
 title: "See and sign out your browsers"
-description: "See every browser signed in to your Eigen account, and sign out one you don't recognize or all of them but this one."
+description: "See every browser signed in to your Eigen account, and sign out one you don't recognize, all of them but this one, or every one."
 type: how-to
 tags: [account, security, sessions, browsers, devices]
 related: [account/change-password, connect/app-passwords, account/two-factor]
@@ -32,6 +32,14 @@ It's signed out straight away and leaves the list. To use that browser again, si
 3. Click **Sign out** to confirm.
 
 Every other browser is signed out. Apps that use an app password stay signed in.
+
+## Sign out of every browser
+
+1. Open [**Signed-in browsers**](/space/security/browsers) in Space.
+2. Click **Sign out of every browser**.
+3. Click **Sign out** to confirm.
+
+Every browser is signed out, the one you're using included, and you land on the sign-in page. Apps that use an app password stay signed in.
 
 ## If you lose a device
 
