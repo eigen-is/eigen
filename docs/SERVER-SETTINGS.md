@@ -128,7 +128,7 @@ Accepted: a trusted sign-in that read 2FA as on, then spans both a removal and a
 
 ## S3 becomes the default only while it connects
 
-`PUT /settings/server` runs `checkS3Connection` once on the default S3 config it saves, or on the saved one when it sets `storageType: 's3'` alone, and refuses `'s3'` with none saved. So new drives never default to a bucket the server cannot reach, and switching to S3 and entering its config is one Save. A team mount's own S3 config gets the same check when it is added or changed (`TeamHome.addMount`, `updateMount`). An endpoint on a private address is allowed: MinIO on the LAN is a real setup, and first-run setup is a window in which only the trusted operator acts.
+`PUT /settings/server` runs `checkS3Connection` once on the default S3 config it saves, or on the saved one when it sets `storageType: 's3'` alone, and refuses `'s3'` with none saved. So new drives never default to a bucket the server cannot reach, and switching to S3 and entering its config is one Save. The Server settings page keeps a bucket typed before a switch away from S3, so it is still there on the way back, but sends it only while S3 is picked: the route would check and store any config it gets. A team mount's own S3 config gets the same check when it is added or changed (`TeamHome.addMount`, `updateMount`). An endpoint on a private address is allowed: MinIO on the LAN is a real setup, and first-run setup is a window in which only the trusted operator acts.
 
 ## The settings page asks before it drops changes
 
