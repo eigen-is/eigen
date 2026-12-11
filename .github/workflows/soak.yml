@@ -35,7 +35,7 @@ jobs:
     steps:
       - name: Duration
         env:
-          DURATION: ${{ inputs.duration || 120 }}
+          DURATION: ${{ inputs.duration || 30 }}
         run: |
           if ! [[ $DURATION =~ ^[0-9]+$ ]] || [ "$DURATION" -lt 1 ] || [ "$DURATION" -gt 300 ]; then
             echo "::error::duration '$DURATION' must be a whole number of minutes from 1 to 300"
