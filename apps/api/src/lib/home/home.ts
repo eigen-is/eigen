@@ -51,7 +51,7 @@ export abstract class Home {
     private _closing = false;
     // Runs once the close is done, to drop this home from the cache.
     private readonly onClosed: (() => void) | undefined;
-    // What the holders asked to run when the close starts, such as ending an event stream.
+    // What the holders asked to run when they must end, such as ending an event stream.
     private readonly holderCloseCallbacks = new Set<() => void>();
     // The open of each database file under the home, in flight or done.
     private readonly managedDatabases = new Map<string, Promise<ManagedDatabase<SchemaType>>>();
@@ -157,15 +157,8 @@ export abstract class Home {
             this._closing = true;
             clearTimeout(this.idleTimer);
             // Before the parts close, so a holder such as an event stream ends and its client reconnects to the
-            // next home. One holder that fails must not stop the close or the other holders.
-            for (const callback of this.holderCloseCallbacks) {
-                try {
-                    callback();
-                } catch (err) {
-                    console.error(`[Home] A holder failed to end for ${this.user.id}:`, err);
-                }
-            }
-            this.holderCloseCallbacks.clear();
+            // next home.
+            this.endHolders();
             this.closePromise = this.runClose();
         }
         return this.closePromise;
@@ -192,6 +185,19 @@ export abstract class Home {
         );
         this.managedDatabases.clear();
         this.onClosed?.();
+    }
+
+    // Runs the holders' close callbacks and leaves the home open, so streams and sockets can end while running requests
+    // still use the home. One holder that fails must not stop the others.
+    public endHolders(): void {
+        for (const callback of this.holderCloseCallbacks) {
+            try {
+                callback();
+            } catch (err) {
+                console.error(`[Home] A holder failed to end for ${this.user.id}:`, err);
+            }
+        }
+        this.holderCloseCallbacks.clear();
     }
 
     // A request reaches the Home through getHome, which calls this. Reading a part is no request, so work

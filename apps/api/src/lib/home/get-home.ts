@@ -58,6 +58,12 @@ export function broadcastToLoadedHomes(event: SSEvent): void {
     for (const ownerId of homeFactories.keys()) loadedHome(ownerId)?.broadcast(event);
 }
 
+// Ends what never ends by itself, such as an event stream or a collab socket, and leaves every home open, so a wait for
+// the open connections waits only for requests.
+export function endHoldersOfLoadedHomes(): void {
+    for (const ownerId of homeFactories.keys()) loadedHome(ownerId)?.endHolders();
+}
+
 // The mark is the lock: a second restore of one home would move a folder aside that the first one is
 // still writing, and whichever finished first would unlock the home for both.
 export function markHomeRestoring(ownerId: string): void {
