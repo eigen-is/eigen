@@ -37,6 +37,19 @@ export function markPaint(ctx: Context, color: string, side: number): ShapePaint
     };
 }
 
+// An area's fill under its top edge, with no outline: its hatch is as wide as the series line, which roughjs derives from
+// the stroke width. An unfilled look has no fill to paint.
+export function areaPaint(ctx: Context, color: string): ShapePaint | null {
+    const { seriesFillStyle, seriesStrokeWidth } = ctx.look;
+    if (seriesFillStyle === 'none') return null;
+    return {
+        fill: solidFill(color, seriesFillStyle),
+        strokeColor: TRANSPARENT_COLOR,
+        strokeWidth: seriesStrokeWidth,
+        strokeStyle: 'solid',
+    };
+}
+
 export function rectangle(
     ctx: Context,
     key: string,

@@ -1114,7 +1114,7 @@ describe('area', () => {
         expect(rects(placed('column', 'onTicks'), 'bar')).toEqual(rects(layout('column', nameless, { data }), 'bar'));
     });
 
-    test('the end names keep inside the plot, the end points moving in only as far as the names need', () => {
+    test('upright end names keep inside the plot, the end points moving in only as far as the names need', () => {
         const short = layout('area', bare, { data });
         const [left, right] = ends(short);
         const xs = scene(one(short, 'line', '0:0')).map((p) => p.x);
@@ -1127,9 +1127,24 @@ describe('area', () => {
         expect(xs[0] - left).toBeLessThan((right - left) / 8);
         expect(names[0].left).toBeGreaterThanOrEqual(left - 0.01);
         expect(names[1].right).toBeLessThanOrEqual(right + 0.01);
-        const long = { ...data, categories: ['A very long first name', 'B', 'C', 'A very long last name'] };
-        const centers = scene(one(layout('line', bare, { data: long }), 'line', '0:0')).map((p) => p.x);
-        expect(scene(one(layout('area', bare, { data: long }), 'line', '0:0')).map((p) => p.x)).toEqual(centers);
+    });
+
+    test('turned names take no room at the ends, so the area still reaches the plot ends', () => {
+        const categories = Array.from({ length: 12 }, (_, i) => `A long category name ${i + 1}`);
+        const many = {
+            categories,
+            series: [
+                series(
+                    'S1',
+                    categories.map((_, i) => i + 1),
+                ),
+            ],
+        };
+        const out = layout('area', bare, { data: many });
+        expect(out.labels.some((placed) => placed.rotate !== 0)).toBe(true);
+        const [left, right] = ends(out);
+        const xs = scene(one(out, 'line', '0:0')).map((p) => p.x);
+        expect([xs[0], xs[11]]).toEqual([near(left), near(right)]);
     });
 
     test('stacked: one signed running sum, each layer filling from the one below to its own top, layers may cross', () => {
