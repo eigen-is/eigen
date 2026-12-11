@@ -5,6 +5,7 @@
 // may write in a folder.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveAccessItem, InheritedAccessItem } from '@workspace/lib/types/drive-access';
 import { holdsByName } from '@workspace/lib/types/drive-access';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
@@ -86,11 +87,11 @@ export function useIsEffectiveOwner(ownerId: string): boolean {
     return useIsEffectiveOwnerOf()(ownerId);
 }
 
-// An owner writes without asking the server; anyone else as the folder's share allows. The "root" alias names no
+// An owner writes without asking the server; anyone else as the folder's share allows. The root alias names no
 // folder to ask about until it resolves.
 export function useCanWriteFolder(ownerId: string, mountId: string, pathId: string): boolean {
     const isOwner = useIsEffectiveOwner(ownerId);
-    const askServer = !isOwner && pathId !== 'root';
+    const askServer = !isOwner && pathId !== DRIVE_ROOT_ALIAS;
     const { data: permissions } = useCheckPermissions(ownerId, mountId, askServer ? pathId : undefined);
     return isOwner || permissions?.canWrite === true;
 }

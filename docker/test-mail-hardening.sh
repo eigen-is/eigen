@@ -7,7 +7,10 @@
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
-# still reaches the calendar with rspamd running.
+# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
+# reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
+# name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
+# mail, and while the API is down new mail waits at RCPT and queued mail still moves.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -17,12 +20,13 @@
 # Needs:  docker, openssl, nc, curl, git. The install is fresh, so the script creates the admin
 #         alice@eigen.test through the setup wizard's API and logs in as her.
 #
-# Probes 8, 13, 16, 17 to 20, 22 and 23 set `defer_transports` and seed queue files, probes 19, 20, 22, 23 and 24 change
-# rspamd and Postfix for a moment, and probe 21 restarts Valkey; the scratch stack goes away afterwards.
+# Probes 8, 13, 16, 17 to 20, 22, 23 and 33 set `defer_transports` and seed queue files, probes 19, 20, 22, 23 and 24
+# change rspamd and Postfix for a moment, probe 21 restarts Valkey and probe 33 stops eigen-api for a while; the scratch
+# stack goes away afterwards.
 #
 # Up to probe 23 no message is delivered: the submission dialogs stop at RCPT TO, and the messages the other probes
-# queue stay parked by `defer_transports`. Probes 24 to 26 drop that queue, deliver to Alice for real and read her mail
-# and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound, and the key to a file that
+# queue stay parked by `defer_transports`. From probe 24 on the probes drop that queue, deliver for real and read the
+# mail and calendar through the API; probe 26 adds a test domain and its DKIM key to Unbound, and the key to a file that
 # OpenDKIM reads.
 #
 # Runtime is about 8 minutes: probe 10 paces itself under Postfix's anvil AUTH cap and probe 8 waits
@@ -240,7 +244,7 @@ fi
 
 # Login probes. Probe 1 is what proves the credentials and sets HAVE_LOGIN, so it is not optional
 # when one of these is selected: excluding it would skip every login probe and still print green.
-LOGIN_PROBES="2 3 4 5 6 10 11 15 18"
+LOGIN_PROBES="2 3 4 5 6 10 11 15 18 31 33"
 NEEDS_LOGIN=0
 for p in $LOGIN_PROBES; do
     if should_run "$p"; then NEEDS_LOGIN=1; fi
@@ -309,15 +313,16 @@ else
 fi
 
 ##############################################################################
-header "Probe 6 — mixed-case login still owns its lowercase address"
+header "Probe 6 — a capitalised login and sender still own the lowercase address"
 ##############################################################################
-# The login/sender comparison must be case-insensitive, or every client that stores the address
-# capitalised breaks. If this one fails, the fix is a /i pattern in sender_login.regexp plus
-# lowercasing in eigen-checkpassword.
+# Postfix's SASL login is the stored address Dovecot names the session by, whatever case the
+# client typed, so the case that varies is the sender's. The login/sender comparison must be
+# case-insensitive, or every client that stores the address capitalised breaks. If this one
+# fails, the fix is a /i pattern in sender_login.regexp.
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
-    probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$ALICE_EMAIL>" \
-        "$MIXED_LOGIN" "$ALICE_PASSWORD" "$ALICE_EMAIL" accept
+    probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$MIXED_LOGIN>" \
+        "$MIXED_LOGIN" "$ALICE_PASSWORD" "$MIXED_LOGIN" accept
 else
     skip_login_probe 6
 fi
@@ -327,9 +332,8 @@ header "Probe 7 — inbound port 25 never rejects a foreign sender"
 ##############################################################################
 # The sender/login rule lives on the submission services only. If it ever leaks into main.cf,
 # every message from the internet is refused, so this probe is the canary: a 553 here is the
-# failure. The recipient uses Postfix's own mydomain, which may differ from MAIL_DOMAIN, so a 550
-# unknown-user reply is fine. Sender restrictions run before
-# recipient restrictions, so a leak would show up as a 553 first either way.
+# failure. No one holds probe@ on Postfix's own mydomain, so the recipient reply expected is 550 5.1.1.
+# Sender restrictions run before recipient restrictions, so a leak would show up as a 553 first either way.
 if should_run 7; then
     postfix_domain=$(dc exec -T postfix postconf -h mydomain | tr -d '\r' || true)
     transcript=$(smtp25 "EHLO $HELO_NAME\nMAIL FROM:<$SENDER_FOREIGN>\nRCPT TO:<probe@$postfix_domain>\nQUIT\n") || true
@@ -1033,10 +1037,11 @@ deliver_mail() {
     dc exec -T postfix sh -c 'postsuper -d ALL; postconf -e defer_transports= && postfix reload' >/dev/null 2>&1 || true
 }
 
-# mail_id <mailbox> <subject>: the ID of Alice's message with that subject in that mailbox, as the API lists it.
+# mail_id <mailbox> <subject>: the ID of Alice's message with that subject in that mailbox, as the API lists it. Any
+# string fields between the two are skipped, so a field added to or dropped from the row does not hide the message.
 mail_id() {
     api GET "/mail/$ADMIN_ID/mailbox/$1" |
-        grep -o "\"id\":\"[^\"]*\",\"filename\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
+        grep -o "\"id\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
 }
 
 # delivered_within <mailbox> <subject> <seconds>: its ID once it is there, or nothing.
@@ -1221,7 +1226,7 @@ header "Probe 26 — a DKIM-signed invitation from another domain reaches the ca
 # Normal signed mail, not a forgery test. The scratch install's Unbound serves a test domain and its key as local data,
 # the way the sender's DNS would, and rspamd, which resolves through Unbound, finds the signature good (R_DKIM_ALLOW).
 # OpenDKIM resolves keys itself, not through Unbound, so it reads the same key from a file (TestPublicKeys), which makes
-# it take every key from there; no probe comes after this one. The message must reach the Inbox with exactly
+# it take every key from there; no later probe reads a DKIM result. The message must reach the Inbox with exactly
 # one Authentication-Results, OpenDKIM's dkim=pass with our authserv-id, none from rspamd, and become an event in
 # Alice's calendar.
 if should_run 26; then
@@ -1310,6 +1315,468 @@ process.stdout.write(message.join("\r\n").replaceAll("\r\n", "\n"));
     fi
 else
     skip "probe 26 not selected"
+fi
+
+# doveadm_call <Authorization or empty> <commands>: doveadm's answer to eigen-api, the body, a space, the HTTP status.
+# curl sends no header whose value is empty.
+doveadm_call() {
+    dc exec -T -e AUTH="$1" -e COMMANDS="$2" eigen-api sh -c 'curl -s -w " %{http_code}" -H "Authorization: $AUTH" \
+        -H "Content-Type: application/json" -d "$COMMANDS" http://dovecot:8080/doveadm/v1' | tr -d '\r' || true
+}
+
+##############################################################################
+header "Probe 27 — doveadm's API answers only the key setup wrote, on no host port"
+##############################################################################
+# The API ends a person's IMAP sessions through it. The Docker network is not private, so the key is the only lock, and
+# it allows kick alone. A kick that finds no session ends with doveadm's exit code 68, which the API takes as success.
+if should_run 27; then
+    key=$(env_of DOVEADM_API_KEY)
+    right="X-Dovecot-API $(printf '%s' "$key" | base64 | tr -d '\n')"
+    kick="[[\"kick\",{\"mask\":\"nobody-$RUN@$MAIL_DOMAIN\"},\"t\"]]"
+    kicked=$(doveadm_call "$right" "$kick")
+    wrong=$(doveadm_call "X-Dovecot-API $(printf 'wrong-key' | base64 | tr -d '\n')" "$kick")
+    bare=$(doveadm_call '' "$kick")
+    basic=$(doveadm_call "Basic $(printf 'doveadm:anything' | base64 | tr -d '\n')" "$kick")
+    who=$(doveadm_call "$right" '[["who",{},"t"]]')
+    published=$(dc port dovecot 8080 2>/dev/null || true)
+    if [ -z "$key" ]; then
+        fail "setup wrote no DOVEADM_API_KEY to .env.production"
+    elif [ "${kicked##* }" != 200 ] || ! printf '%s' "$kicked" | grep -q '"exitCode":68'; then
+        fail "the right key's kick of nobody answered '$kicked', expected 200 with exit code 68"
+    elif [ "${wrong##* }" != 401 ] || [ "${bare##* }" != 401 ]; then
+        fail "a wrong key got '$wrong' and no key '$bare' from doveadm, expected 401"
+    elif [ "${basic##* }" != 401 ]; then
+        fail "Basic doveadm:anything got '$basic' from doveadm, expected 401"
+    elif ! printf '%s' "$who" | grep -q '"type":"unAuthorized"'; then
+        fail "who with the right key answered '$who', expected unAuthorized: the key allows more than kick"
+    elif printf '%s' "$published" | grep -q ':[1-9]'; then
+        fail "doveadm's port 8080 is published on the host: $published"
+    else
+        ok "doveadm kicks with DOVEADM_API_KEY (exit code 68 for no session), refuses a wrong key, none and Basic (401) and who with the key, and port 8080 is on no host port"
+    fi
+else
+    skip "probe 27 not selected"
+fi
+
+# imap_idle <login> <password> <transcript>: a client that logs in over 993, selects the INBOX and idles, in the
+# background. IDLE_WRITER and IDLE_CLIENT are the pids of its writer and its openssl. A fifo, since macOS's bash 3.2
+# has no coproc.
+imap_idle() {
+    rm -f "$3.in"
+    mkfifo "$3.in"
+    {
+        printf 'a1 LOGIN "%s" "%s"\n' "$1" "$2"
+        sleep 2
+        printf 'a2 SELECT INBOX\n'
+        sleep 1
+        printf 'a3 IDLE\n'
+        sleep 120
+    } >"$3.in" 2>/dev/null &
+    IDLE_WRITER=$!
+    openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf <"$3.in" >"$3" 2>/dev/null &
+    IDLE_CLIENT=$!
+}
+
+# The last 300 characters of a transcript, on one line.
+transcript_tail() { oneline "$(tail -c 300 "$1" 2>/dev/null || true)"; }
+
+##############################################################################
+header "Probe 28 — a password reset cuts off an open IMAP client on IDLE, and only that person's"
+##############################################################################
+# Dovecot checks a password only at login, so the API kicks the person's sessions through doveadm. Bob logs in with his
+# address in upper case: the login helper names the session by his stored address, which the kick's mask is.
+if should_run 28; then
+    bob_email="bob-kick-$RUN@$MAIL_DOMAIN"
+    bob_password="probe-$RUN-bob-password"
+    bob_id=$(api POST /settings/users \
+        "{\"name\":\"Bob Kick\",\"email\":\"$bob_email\",\"password\":\"$bob_password\",\"role\":\"member\"}" | first_id)
+    imap_idle "$(printf '%s' "$bob_email" | tr '[:lower:]' '[:upper:]')" "$bob_password" "$SCRATCH/imap-bob"
+    bob_writer=$IDLE_WRITER bob_client=$IDLE_CLIENT
+    imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice"
+    alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
+    idling=no
+    for _ in $(seq 1 15); do
+        if grep -qs '^+ idling' "$SCRATCH/imap-bob" && grep -qs '^+ idling' "$SCRATCH/imap-alice"; then
+            idling=yes
+            break
+        fi
+        sleep 1
+    done
+    reset='' bob_cut=no alice_on=no relogin=''
+    if [ "$idling" = yes ]; then
+        reset=$(api PUT "/settings/user/$bob_id/password" "{\"password\":\"probe-$RUN-bob-new-password\"}")
+        for _ in $(seq 1 10); do
+            if ! kill -0 "$bob_client" 2>/dev/null; then
+                bob_cut=yes
+                break
+            fi
+            sleep 1
+        done
+        if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
+        relogin=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$bob_email" "$bob_password" |
+            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+    fi
+    for writer in "$bob_writer" "$alice_writer"; do
+        pkill -P "$writer" 2>/dev/null || true
+        kill "$writer" 2>/dev/null || true
+    done
+    kill "$bob_client" "$alice_client" 2>/dev/null || true
+    wait "$bob_writer" "$alice_writer" "$bob_client" "$alice_client" 2>/dev/null || true
+    if [ -z "$bob_id" ]; then
+        fail "creating $bob_email in Admin gave no id"
+    elif [ "$idling" != yes ]; then
+        fail "the IMAP clients never reached IDLE in 15 s: Bob: $(transcript_tail "$SCRATCH/imap-bob") Alice: $(transcript_tail "$SCRATCH/imap-alice")"
+    elif [ "$bob_cut" != yes ]; then
+        fail "Bob's IMAP client was still connected 10 s after his password reset ($(oneline "$reset")): $(transcript_tail "$SCRATCH/imap-bob")"
+    elif [ "$alice_on" != yes ]; then
+        fail "Bob's password reset also cut off Alice's IMAP client: $(transcript_tail "$SCRATCH/imap-alice")"
+    elif ! printf '%s\n' "$relogin" | grep -q '^a1 NO'; then
+        fail "Bob's old password still logs in over IMAP after the reset: $(oneline "$relogin")"
+    else
+        ok "a password reset cut off Bob's IMAP client on IDLE ($(grep '^\* BYE' "$SCRATCH/imap-bob" | tr -d '\r' || true)), Alice's stayed, and his old password gets NO"
+    fi
+else
+    skip "probe 28 not selected"
+fi
+
+# outside_dialog <subject> <recipient…>: another server's message on port 25, To the first recipient and Cc the rest,
+# printing every reply. A recipient may carry RCPT parameters after a space ("bob@x NOTIFY=NEVER"), which the headers
+# leave out. Without a subject it stops after RCPT TO.
+outside_dialog() {
+    local subject="$1" dialog rcpt address to='' cc=''
+    shift
+    dialog="EHLO $HELO_NAME\nMAIL FROM:<$SENDER_FOREIGN>\n"
+    for rcpt in "$@"; do
+        address="${rcpt%% *}"
+        dialog+="RCPT TO:<$address>${rcpt#"$address"}\n"
+        if [ -z "$to" ]; then to="$address"; else cc+=", $address"; fi
+    done
+    if [ -n "$subject" ]; then
+        dialog+="DATA\nFrom: $SENDER_FOREIGN\nTo: $to\n"
+        if [ -n "$cc" ]; then dialog+="Cc: ${cc#, }\n"; fi
+        dialog+="Subject: $subject\n\nprobe\n.\n"
+    fi
+    smtp25 "${dialog}QUIT\n" 30 || true
+}
+
+# left_queue <subject>: waits up to 60 s until no copy of that message is left in Postfix's queue, so every recipient
+# has had its delivery.
+left_queue() {
+    for _ in $(seq 1 60); do
+        [ -z "$(queued_headers "$1")" ] && return 0
+        sleep 1
+    done
+    return 1
+}
+
+# copies_of <cookie jar> <owner ID> <subject>: how many messages with that subject the person has in the Inbox and Junk.
+copies_of() {
+    local box found count=0
+    for box in INBOX Junk; do
+        found=$(curl -sk -b "$1" -H 'Origin: https://localhost' "$BASE/mail/$2/mailbox/$box" |
+            grep -o "\"subject\":\"$3\"" | grep -c . || true)
+        count=$((count + ${found:-0}))
+    done
+    printf '%s' "$count"
+}
+
+# copies_within <cookie jar> <owner ID> <subject>: the person's copies once there is one, or 0 after 30 seconds.
+copies_within() {
+    local count=0
+    for _ in $(seq 1 30); do
+        count=$(copies_of "$1" "$2" "$3")
+        [ "$count" != 0 ] && break
+        sleep 1
+    done
+    printf '%s' "$count"
+}
+
+# person <name> <address> <cookie jar>: Alice makes the member as Admin's users page does, and the member signs in into
+# that jar; prints the member's ID.
+person() {
+    local id
+    id=$(api POST /settings/users \
+        "{\"email\":\"$2\",\"password\":\"$ALICE_PASSWORD\",\"name\":\"$1\",\"role\":\"member\"}" | first_id)
+    curl -sk -c "$3" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+        -d "{\"email\":\"$2\",\"password\":\"$ALICE_PASSWORD\"}" "$BASE/auth/sign-in/email" || true
+    printf '%s' "$id"
+}
+
+# addressed_team <name> <address> <internal only: true|false> <member ID…>: Alice makes the team with those members and
+# gives it the address; prints the team's ID once the address took.
+addressed_team() {
+    local name="$1" address="$2" internal="$3" id member
+    shift 3
+    id=$(api POST /auth/organization/create-team "{\"name\":\"$name\",\"organizationId\":\"$ORG_ID\"}" | first_id)
+    for member in "$@"; do
+        api POST /auth/organization/add-team-member \
+            "{\"teamId\":\"$id\",\"userId\":\"$member\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
+    done
+    if api PUT "/team/team_$id/address" "{\"address\":\"$address\",\"internalOnly\":$internal}" |
+        grep -qF "\"address\":\"$address\""; then
+        printf '%s' "$id"
+    fi
+}
+
+# The people and teams the team address probes share, made once a run, so any PROBES subset has them: Sales (Bob and
+# Carol) and Support (Bob) are open, Billing (Carol) is internal only; Alice was in Sales and left. TEAMS is ready once
+# all of it took.
+BOB_EMAIL="bob@$MAIL_DOMAIN"
+CAROL_EMAIL="carol@$MAIL_DOMAIN"
+BOB_JAR="$SCRATCH/session-bob"
+CAROL_JAR="$SCRATCH/session-carol"
+SALES="sales-$RUN@$MAIL_DOMAIN"
+SUPPORT="support-$RUN@$MAIL_DOMAIN"
+BILLING="billing-$RUN@$MAIL_DOMAIN"
+TEAMS=''
+team_people() {
+    local sales support billing
+    if [ -n "$TEAMS" ]; then return 0; fi
+    ORG_ID=$(curl -sk "$BASE/p/config" | grep -o '"orgId":"[^"]*"' | cut -d'"' -f4 || true)
+    BOB_ID=$(person Bob "$BOB_EMAIL" "$BOB_JAR")
+    CAROL_ID=$(person Carol "$CAROL_EMAIL" "$CAROL_JAR")
+    sales=$(addressed_team Sales "$SALES" false "$BOB_ID" "$CAROL_ID" "$ADMIN_ID")
+    api POST /auth/organization/remove-team-member \
+        "{\"teamId\":\"$sales\",\"userId\":\"$ADMIN_ID\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
+    support=$(addressed_team Support "$SUPPORT" false "$BOB_ID")
+    billing=$(addressed_team Billing "$BILLING" true "$CAROL_ID")
+    TEAMS=failed
+    if [ -n "$BOB_ID" ] && [ -n "$CAROL_ID" ] && [ -n "$sales" ] && [ -n "$support" ] && [ -n "$billing" ]; then
+        TEAMS=ready
+    fi
+}
+
+##############################################################################
+header "Probe 29 — a name nobody holds on the mail domain is refused at RCPT, and the API's lookup port is not published"
+##############################################################################
+# Postfix asks the API about each recipient on the mail domain, so another server and the API itself get 550 5.1.1 for a
+# name nobody holds, in a session that still takes Alice and postmaster@. eigen-api publishes no port, the lookup's
+# included, and virtual_alias_domains is empty, so the queue never asks the API about a domain.
+if should_run 29; then
+    nobody="nobody-$RUN@$MAIL_DOMAIN"
+    outside=$(outside_dialog '' "$nobody" "$ALICE_EMAIL" "postmaster@$MAIL_DOMAIN")
+    from_api=$(smtp25_from_api "EHLO $HELO_NAME\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$nobody>\nQUIT\n")
+    published=$(docker inspect --format '{{range $port, $bound := .NetworkSettings.Ports}}{{if $bound}}{{$port}} {{end}}{{end}}' \
+        "$(dc ps -q eigen-api | tr -d '\r')" 2>/dev/null || echo unknown)
+    alias_domains=$(dc exec -T postfix postconf -h virtual_alias_domains | tr -d '\r' || echo unknown)
+    if ! printf '%s\n' "$outside" | grep -q "^550 5\.1\.1 <$nobody>"; then
+        fail "another server's RCPT TO:<$nobody> was not refused with 550 5.1.1: $(oneline "$outside")"
+    elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 2 ]; then
+        fail "the same session did not take both <$ALICE_EMAIL> and <postmaster@$MAIL_DOMAIN>: $(oneline "$outside")"
+    elif ! printf '%s\n' "$from_api" | grep -q "^550 5\.1\.1 <$nobody>"; then
+        fail "the API's own RCPT TO:<$nobody> was not refused with 550 5.1.1: $(oneline "$from_api")"
+    elif [ -n "$published" ]; then
+        fail "eigen-api publishes '$published' on the host, expected no port"
+    elif [ -n "$alias_domains" ]; then
+        fail "virtual_alias_domains is '$alias_domains', expected empty"
+    else
+        ok "<$nobody> gets 550 5.1.1 from another server and from the API, Alice and postmaster@ are taken, eigen-api publishes no port, and virtual_alias_domains is empty"
+    fi
+else
+    skip "probe 29 not selected"
+fi
+
+##############################################################################
+header "Probe 30 — another server reaches an open team address, and each member gets one copy"
+##############################################################################
+# Postfix expands Sales to its members with a mailbox here, Bob and Carol, so each gets the message once; Alice, who left
+# the team, gets none.
+if should_run 30; then
+    deliver_mail
+    team_people
+    subject="team-open-probe-$RUN"
+    sent=$(outside_dialog "$subject" "$SALES")
+    left_queue "$subject" || true
+    bob=$(copies_within "$BOB_JAR" "$BOB_ID" "$subject")
+    carol=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$subject")
+    alice=$(copies_of "$JAR" "$ADMIN_ID" "$subject")
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif ! printf '%s\n' "$sent" | grep -q '^250 2\.1\.5'; then
+        fail "another server's RCPT TO:<$SALES> was not taken: $(oneline "$sent")"
+    elif [ "$bob" != 1 ] || [ "$carol" != 1 ]; then
+        fail "expected one copy each for Bob and Carol, found $bob and $carol: $(oneline "$sent")"
+    elif [ "$alice" != 0 ]; then
+        fail "Alice, who left Sales, got $alice copies"
+    else
+        ok "a message from another server to <$SALES> reached Bob and Carol once each, and not Alice, who left the team"
+    fi
+else
+    skip "probe 30 not selected"
+fi
+
+##############################################################################
+header "Probe 31 — an internal-only address refuses outside mail with 5.7.1, and a colleague outside the team reaches it"
+##############################################################################
+# Billing is internal only, with Carol alone. Another server gets 550 5.7.1 and the plain sentence for it, in a session
+# that still takes Alice. Alice, who is not in Billing, writes to it through the web app, whose mail comes from the
+# API's trusted network, and on 465 with her login; Carol gets both.
+if should_run 31 && [ "$HAVE_LOGIN" = 1 ]; then
+    deliver_mail
+    team_people
+    app_subject="team-internal-app-probe-$RUN"
+    smtp_subject="team-internal-smtp-probe-$RUN"
+    outside=$(outside_dialog '' "$BILLING" "$ALICE_EMAIL")
+    app_sent=$(api POST "/mail/$ADMIN_ID/message/send" "{\"mail\":{\"subject\":\"$app_subject\",\"text\":\"probe\",\"to\":{\"value\":[{\"address\":\"$BILLING\",\"name\":\"Billing\"}],\"text\":\"$BILLING\"}}}")
+    auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
+    anvil_reserve 1
+    smtp_sent=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $auth\nMAIL FROM:<$ALICE_EMAIL>\nRCPT TO:<$BILLING>\nDATA\nFrom: $ALICE_EMAIL\nTo: $BILLING\nSubject: $smtp_subject\n\nprobe\n.\nQUIT\n") || true
+    left_queue "$app_subject" || true
+    left_queue "$smtp_subject" || true
+    carol_app=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$app_subject")
+    carol_smtp=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$smtp_subject")
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$BILLING>: .*This address only takes mail from inside the organization"; then
+        fail "another server's RCPT TO:<$BILLING> was not refused with 550 5.7.1 and the sentence: $(oneline "$outside")"
+    elif [ "$(printf '%s\n' "$outside" | grep -c '^250 2\.1\.5' || true)" != 1 ]; then
+        fail "the same session did not take <$ALICE_EMAIL>: $(oneline "$outside")"
+    elif ! printf '%s' "$app_sent" | grep -qF "\"subject\":\"$app_subject\"" || printf '%s' "$app_sent" | grep -qF '"failedRecipients":["'; then
+        fail "the web app did not send Alice's mail to <$BILLING>: $(oneline "$app_sent" | cut -c1-300)"
+    elif ! printf '%s\n' "$smtp_sent" | grep -q '^250 2\.0\.0'; then
+        fail "Alice's mail to <$BILLING> on 465 was not queued: $(oneline "$smtp_sent")"
+    elif [ "$carol_app" != 1 ] || [ "$carol_smtp" != 1 ]; then
+        fail "Carol has $carol_app copies of the web app's mail and $carol_smtp of the one on 465, expected one each"
+    else
+        ok "another server gets 550 5.7.1 for <$BILLING>, and Alice, outside the team, reaches Carol there through the web app and on 465"
+    fi
+else
+    skip_login_probe 31
+fi
+
+##############################################################################
+header "Probe 32 — one copy for a member on Cc of a team mail and for a member of two teams, however the sender asks"
+##############################################################################
+# Bob is in Sales and Support, Carol in Sales alone. Cleanup drops a recipient it already has; with
+# enable_original_recipient = no it compares the final address alone, ignoring case and the sender's DSN ORCPT and
+# NOTIFY (cleanup_out_recipient.c, been_here_fixed on a BH_FLAG_FOLD table). So each of them gets one copy of a mail to
+# Sales with Bob on Cc, also as Bob@ and with each RCPT carrying its own ORCPT and NOTIFY, and of a mail to Sales and
+# Support, also with their own ORCPT and NOTIFY. Port 25 offers DSN, so another server may well send those.
+if should_run 32; then
+    deliver_mail
+    team_people
+    cased_bob="B${BOB_EMAIL#b}"
+    cc="team-cc-probe-$RUN"
+    cased="team-cased-probe-$RUN"
+    dsn_cc="team-dsn-cc-probe-$RUN"
+    two="team-two-probe-$RUN"
+    dsn_two="team-dsn-two-probe-$RUN"
+    sent=$(
+        outside_dialog "$cc" "$SALES" "$BOB_EMAIL"
+        outside_dialog "$cased" "$SALES" "$cased_bob"
+        outside_dialog "$dsn_cc" "$SALES NOTIFY=FAILURE ORCPT=rfc822;$SALES" \
+            "$BOB_EMAIL NOTIFY=FAILURE,DELAY ORCPT=rfc822;$BOB_EMAIL"
+        outside_dialog "$two" "$SALES" "$SUPPORT"
+        outside_dialog "$dsn_two" "$SALES NOTIFY=NEVER ORCPT=rfc822;$SALES" "$SUPPORT NOTIFY=FAILURE ORCPT=rfc822;$SUPPORT"
+    )
+    wrong=''
+    for subject in "$cc" "$cased" "$dsn_cc" "$two" "$dsn_two"; do
+        left_queue "$subject" || true
+        bob=$(copies_within "$BOB_JAR" "$BOB_ID" "$subject")
+        carol=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$subject")
+        if [ "$bob" != 1 ] || [ "$carol" != 1 ]; then wrong+="$subject: Bob $bob, Carol $carol; "; fi
+    done
+    if [ "$TEAMS" != ready ]; then
+        fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
+    elif [ "$(printf '%s\n' "$sent" | grep -c '^250 2\.1\.5' || true)" != 10 ]; then
+        fail "another server's ten recipients were not all taken: $(oneline "$sent")"
+    elif [ -n "$wrong" ]; then
+        fail "expected one copy each for Bob and Carol, found ${wrong%; }"
+    else
+        ok "Bob and Carol got one copy each of a mail to Sales with Bob on Cc, also as <$cased_bob> and with DSN ORCPT and NOTIFY, and of one to Sales and Support, also with them"
+    fi
+else
+    skip "probe 32 not selected"
+fi
+
+##############################################################################
+header "Probe 33 — while the API is down, new mail waits at RCPT and queued mail still moves"
+##############################################################################
+# With eigen-api stopped Postfix can't ask who is behind an address, so another server's RCPT to Alice and a login's
+# RCPT to an outside address both get 451, and the sender tries again. The login signs in before the stop, since
+# signing in asks the API too. A message queued and held before the stop, then released, is routed with no lookup:
+# it waits for its parked transport, not for the resolver. Once the API is back, Alice's mail is taken and lands.
+# held_submission <marker file>: Alice signs in on 465 and sends her envelope once the file exists.
+held_submission() {
+    {
+        printf 'EHLO %s\n' "$HELO_NAME"
+        printf 'AUTH PLAIN %s\n' "$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")"
+        for _ in $(seq 1 120); do
+            [ -f "$1" ] && break
+            sleep 1
+        done
+        printf 'MAIL FROM:<%s>\nRCPT TO:<%s>\nQUIT\n' "$ALICE_EMAIL" "$RCPT_PROBE"
+    } | openssl s_client -connect "localhost:$PORT_SMTPS" -quiet -crlf 2>/dev/null || true
+}
+
+# queued_for <recipient>: Postfix's JSON line for the message it has for that recipient, or nothing.
+queued_for() { dc exec -T postfix postqueue -j | tr -d '\r' | grep -F "\"$1\"" | head -n 1 || true; }
+
+# postfix_log_since <line count>: Postfix's log after that many lines.
+postfix_log_since() { dc logs --no-color --no-log-prefix postfix 2>&1 | tail -n +"$(($1 + 1))" || true; }
+
+if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
+    held_rcpt="held-$RUN@example.com"
+    back_subject="api-back-probe-$RUN"
+    marker="$SCRATCH/api-stopped"
+    park_mail
+    dc exec -T -e FROM="postmaster@$MAIL_DOMAIN" -e TO="$held_rcpt" postfix sh -c \
+        'printf "From: %s\nTo: %s\nSubject: held probe\n\nprobe\n" "$FROM" "$TO" | sendmail -f "$FROM" "$TO"' \
+        >/dev/null 2>&1 || true
+    held=''
+    for _ in $(seq 1 30); do
+        held=$(queued_for "$held_rcpt")
+        printf '%s' "$held" | grep -q '"queue_name": *"deferred"' && break
+        sleep 1
+    done
+    held_id=$(printf '%s' "$held" | sed -n 's/.*"queue_id": *"\([^"]*\)".*/\1/p')
+    dc exec -T -e ID="$held_id" postfix sh -c 'postsuper -h "$ID"' >/dev/null 2>&1 || true
+    held=$(queued_for "$held_rcpt")
+    rm -f "$marker"
+    anvil_reserve 1
+    held_submission "$marker" >"$SCRATCH/held-submission.txt" &
+    submission=$!
+    sleep 3
+    log_mark=$(dc logs --no-color --no-log-prefix postfix 2>&1 | wc -l | tr -d ' ')
+    dc stop eigen-api >/dev/null 2>&1 || true
+    touch "$marker"
+    wait "$submission" || true
+    submitted=$(tr -d '\r' <"$SCRATCH/held-submission.txt")
+    down=$(outside_dialog '' "$ALICE_EMAIL")
+    # The reload starts a queue manager that has no route of the message cached from before the stop, and its first scan
+    # of the deferred queue takes the message, whose file is touched to make it due now. A flush would not do: postqueue
+    # -f and -i unblock defer_transports, so the message would leave instead of waiting for its transport.
+    dc exec -T -e ID="$held_id" postfix sh -c \
+        'postsuper -H "$ID" && touch "$(find /var/spool/postfix/deferred -name "$ID")" && postfix reload' >/dev/null 2>&1 || true
+    routed=''
+    for _ in $(seq 1 30); do
+        routed=$(postfix_log_since "$log_mark" | grep -F "$held_id: to=<$held_rcpt>" || true)
+        [ -n "$routed" ] && break
+        sleep 1
+    done
+    resolver_failures=$(postfix_log_since "$log_mark" | grep -cE 'virtual_alias_domains lookup failure|address resolver failure' || true)
+    dc start eigen-api >/dev/null 2>&1 || true
+    wait_api || true
+    deliver_mail
+    back=$(outside_dialog "$back_subject" "$ALICE_EMAIL")
+    back_id=$(delivered_within INBOX "$back_subject" 60)
+    if [ -z "$held_id" ] || ! printf '%s' "$held" | grep -q '"queue_name": *"hold"'; then
+        fail "the message for <$held_rcpt> was not held in the queue: $(oneline "$held")"
+    elif ! printf '%s\n' "$submitted" | grep -q '^235'; then
+        fail "Alice's sign-in on 465 before the stop failed: $(oneline "$submitted")"
+    elif ! printf '%s\n' "$submitted" | grep -q "^451 4\.3\.0 <$RCPT_PROBE>"; then
+        fail "with the API down, Alice's RCPT TO:<$RCPT_PROBE> on 465 did not get 451 4.3.0: $(oneline "$submitted")"
+    elif ! printf '%s\n' "$down" | grep -q "^451 4\.3\.0 <$ALICE_EMAIL>" || printf '%s\n' "$down" | grep -q '^5'; then
+        fail "with the API down, another server's RCPT TO:<$ALICE_EMAIL> did not get 451 4.3.0 alone: $(oneline "$down")"
+    elif ! printf '%s\n' "$routed" | grep -q 'status=deferred' || [ "$resolver_failures" != 0 ]; then
+        fail "the held message, released with the API down, did not wait for its transport alone ($resolver_failures resolver failures): $(oneline "$routed")"
+    elif ! printf '%s\n' "$back" | grep -q '^250 2\.1\.5' || [ -z "$back_id" ]; then
+        fail "with the API back, another server's mail to <$ALICE_EMAIL> was not taken and delivered: $(oneline "$back")"
+    else
+        ok "with the API down, port 25 and 465 answer 451 at RCPT and a released message is routed with no lookup; with it back, Alice's mail lands"
+    fi
+else
+    skip_login_probe 33
 fi
 
 ##############################################################################

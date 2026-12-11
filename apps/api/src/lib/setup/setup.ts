@@ -253,6 +253,7 @@ function resetAuthDatabase(): void {
 
     // Children before parents so the deletes hold regardless of FK enforcement.
     for (const table of [
+        'mail_address',
         'team_member',
         'team',
         'member',

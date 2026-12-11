@@ -1,7 +1,7 @@
 // getHome is the way in to every owner's data. It builds the owner's Home on first use, keeps it in a cache, and hands
 // every later caller that same Home until it closes. Every request passes through here, so this is where a Home hears
 // of its requests. It keeps a home shut while a restore replaces its folder or a deletion removes it, and every home
-// while the shutdown runs. getHomeInTurn, for one home reaching into another, builds under a server-wide cap. It also
+// once the shutdown starts. getHomeInTurn, for one home reaching into another, builds under a server-wide cap. It also
 // walks the loaded homes, such as to hand them a restart notice.
 
 import { parseOwnerId } from '@workspace/lib/types/owner';
@@ -14,7 +14,7 @@ import { getOrgExists } from '../org';
 import { getTeam } from '../team';
 import { getUserById, isGuest } from '../user';
 import { GuestHome } from './guest-home';
-import type { Home } from './home';
+import { Home } from './home';
 import { getSyntheticOrgUser, OrgHome } from './org-home';
 import { getSyntheticTeamUser, TeamHome } from './team-home';
 import { UserHome } from './user-home';
@@ -34,8 +34,7 @@ const restoringHomes = new Set<string>();
 // and the members' sessions outlive the folder, and a request in that window must not build a new home over it.
 const deletingHomes = new Set<string>();
 
-// While shutdownAllHomes runs, openHome refuses every home, so nothing, such as a tab that reconnects its event
-// stream, builds one again over the databases the shutdown closes. The process ends right after it.
+// The shutdown's second phase, from shutdownAllHomes on: openHome refuses every home, as the databases are closing.
 let shuttingDown = false;
 
 // Whether the cache holds a home for the owner, being built, built or closing. Never opens one.
@@ -56,6 +55,13 @@ export function loadedOwnerIds(): string[] {
 // A server-wide event, such as a restart notice. It reads no home's data and opens none.
 export function broadcastToLoadedHomes(event: SSEvent): void {
     for (const ownerId of homeFactories.keys()) loadedHome(ownerId)?.broadcast(event);
+}
+
+// The shutdown's first step: ends what never ends by itself, such as an event stream or a collab socket, and leaves
+// every home open, so a wait for the open connections waits only for requests.
+export function beginShutdown(): void {
+    Home.beginShutdown();
+    for (const ownerId of homeFactories.keys()) loadedHome(ownerId)?.endHolders();
 }
 
 // The mark is the lock: a second restore of one home would move a folder aside that the first one is
@@ -210,9 +216,8 @@ export async function evictHome(ownerId: string): Promise<void> {
     await home?.close();
 }
 
-// Closes every home that is open now. A test file's teardown calls it too, and the next file opens homes again.
+// Closes every home that is open now, and opens none after: the process ends next.
 export async function shutdownAllHomes(): Promise<void> {
     shuttingDown = true;
     await Promise.allSettled([...homeFactories.values()].map(async (factory) => (await factory()).close()));
-    shuttingDown = false;
 }

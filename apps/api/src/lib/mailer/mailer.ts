@@ -1,8 +1,8 @@
-// Sends the email Eigen itself sends, such as share notices, invites, sign-in codes and mail from the mail app.
-// sendMail goes through the bundled Postfix when this server hosts mail, else through the operator's SMTP
-// relay, and only logs the message in demo mode or in dev without a mail host. It also writes the From header:
-// a person on the mail domain sends as themselves, anyone else goes out "via" the organization.
-// composeRfc822 builds the same bytes without sending them, for delivery straight into a local mailbox.
+// Sends the email Eigen itself sends, such as share notices, invites, sign-in codes and mail from the mail app, through
+// the bundled Postfix when this server hosts mail, else through the operator's SMTP relay; in demo mode, or in dev
+// without a mail host, it only logs. sendMail answers whether the server took the message for anyone; trySendMail also
+// names the recipients it refused. It writes the From header: a person on the mail domain sends as themselves, anyone
+// else "via" the organization. composeRfc822 builds the same bytes unsent.
 
 import { DEFAULT_RELAY_PORT, defaultSenderAddress } from '@workspace/lib/constants/mail';
 import type { ImipMethod } from '@workspace/lib/types/calendar';
@@ -53,6 +53,9 @@ export type OutboundMail = {
     // Recipients of this copy alone; the envelope sender follows the resolved From.
     envelope?: { to: string[] };
 };
+
+// Whether the server took the message for anyone, and the recipients it refused; unsent, only those refused for good.
+export type SendOutcome = { sent: boolean; refused: string[] };
 
 function systemSender(): OutboundAddress {
     const { senderName, senderAddress } = getServerSettings().mail;
@@ -160,26 +163,46 @@ export function buildMailOptions(message: OutboundMail): Mail.Options {
     return options;
 }
 
-// Throws the transport's error, where sendMail logs it; for a caller that hands the relay's answer back.
-export async function sendMailOrThrow(message: OutboundMail): Promise<void> {
-    await createTransport().sendMail(buildMailOptions(message));
+// Throws the transport's error, where sendMail logs it; for a caller that hands the relay's answer back. A server
+// that refuses only some recipients still takes the message for the rest, so that is no error.
+export async function sendMailOrThrow(message: OutboundMail): Promise<string[]> {
+    const info = await createTransport().sendMail(buildMailOptions(message));
+    return info.rejected ?? [];
 }
 
 export async function sendMail(message: OutboundMail): Promise<boolean> {
+    return (await trySendMail(message)).sent;
+}
+
+// Unsent with no one refused, the server was not reached, failed otherwise or refused someone only for now: nothing the
+// sender fixes by changing an address.
+export async function trySendMail(message: OutboundMail): Promise<SendOutcome> {
     // A demo box has no MTA, nor has dev without a mail host, and a real send would throw on every share or invite.
     if ((!isProduction() && !smtpHost()) || isDemo()) {
         const { from } = buildMailOptions(message);
         console.log('[DEV] Skipping email:', { from, to: message.to, subject: message.subject });
-        return true;
+        return { sent: true, refused: [] };
     }
     try {
-        await sendMailOrThrow(message);
-        return true;
+        const refused = await sendMailOrThrow(message);
+        if (refused.length) console.error(`[mailer] "${message.subject}" was refused for ${refused.join(', ')}`);
+        return { sent: true, refused };
     } catch (error) {
-        // nodemailer puts the server's own reply, like "553 5.7.1 Sender address rejected", on `response`.
+        // nodemailer puts the server's own reply, like "553 5.7.1 Sender address rejected", on `response`. When the
+        // server refused every recipient, it lists them on `rejected` and the reply for each on `rejectedErrors`.
         const reason = error instanceof Error && 'response' in error ? error.response : error;
         console.error(`[mailer] Sending "${message.subject}" failed:`, reason);
-        return false;
+        if (!(error instanceof Error && 'rejected' in error && Array.isArray(error.rejected))) {
+            return { sent: false, refused: [] };
+        }
+        // A refusal for now, such as greylisting or a lookup while the API restarts, says nothing about the address.
+        const refusals: unknown[] =
+            'rejectedErrors' in error && Array.isArray(error.rejectedErrors) ? error.rejectedErrors : [];
+        const forGood = refusals.every(
+            (refusal) => refusal instanceof Error && 'permanent' in refusal && refusal.permanent === true,
+        );
+        const refused = error.rejected.filter((address): address is string => typeof address === 'string');
+        return { sent: false, refused: forGood ? refused : [] };
     }
 }
 

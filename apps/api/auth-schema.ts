@@ -1,6 +1,7 @@
 // The tables of users3.db as Drizzle reads them: better-auth's, with the tables and columns its plugins add, such as
-// the sign-in providers, and Eigen's own list of former members. better-auth gets them through its adapter and Eigen's
-// lookups query them directly. Setup and the start's schema check create them, since this database has no migrations.
+// the sign-in providers, and Eigen's own tables, the former members and the mail addresses. better-auth gets them
+// through its adapter and Eigen's lookups query them directly. Setup and the start's schema check create them, since
+// this database has no migrations.
 
 import type { OrgRole } from '@workspace/lib/types/admin';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -175,4 +176,13 @@ export const ssoProvider = sqliteTable('sso_provider', {
     organizationId: text('organization_id'),
     domain: text('domain').notNull().unique(),
     domainVerified: integer('domain_verified', { mode: 'boolean' }),
+});
+
+// Eigen's own table: an address on the mail domain beyond a user's own and the role addresses, and who owns it. A row
+// names a team or a user, never both, and its address is in lower case, which the table's CHECKs hold.
+export const mailAddress = sqliteTable('mail_address', {
+    address: text('address').primaryKey(),
+    teamId: text('team_id').references(() => team.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    internalOnly: integer('internal_only', { mode: 'boolean' }).notNull().default(false),
 });

@@ -12,13 +12,13 @@ import { toast } from 'sonner';
 import { formatChatPreview } from '../chat/format-preview';
 import { contactKeys } from '../contacts/hooks/keys';
 import { CHAT_TEXT_NOTIFICATION_TYPES } from './describe';
-import { invalidateNotifications } from './hooks/keys';
+import { invalidateNotificationsSoon } from './hooks/keys';
 import { isClickableNotification, resolveNotificationLink } from './resolve-link';
 
 export function handleNotificationSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
     switch (event.type) {
         case SSEventType.NOTIFICATION_CREATED: {
-            invalidateNotifications(queryClient, userId);
+            invalidateNotificationsSoon(queryClient, userId);
             const { notificationType, tag } = event;
             // A chat toast carries the raw message text. It names each person as the caches already know them, and
             // this scope doesn't know who the viewer is, so an emote aimed at them names them, not "you".
@@ -50,7 +50,7 @@ export function handleNotificationSSEvent(event: SSEvent, queryClient: QueryClie
         }
 
         case SSEventType.NOTIFICATION_CHANGED:
-            invalidateNotifications(queryClient, userId);
+            invalidateNotificationsSoon(queryClient, userId);
             break;
     }
 }

@@ -1,13 +1,14 @@
-// Deleting a user. teardownUserData removes what Eigen keeps for an account outside better-auth's user row, such
-// as the home folder, its bucket objects, the avatar, the share registry rows and the org memberships. better-auth's
-// user.delete.before hook runs it, so every way to delete an account tears down the same data once, whoever
-// starts it, such as an admin or the inactive-guest sweep.
+// Deleting a user. teardownUserData ends their open IMAP sessions and removes what Eigen keeps for an account outside
+// better-auth's user row, such as the home folder, its bucket objects, the avatar, the share registry rows and the org
+// memberships. better-auth's user.delete.before hook runs it, so every way to delete an account tears down the same
+// data once, whoever starts it, such as an admin or the inactive-guest sweep.
 
 import { auth, authDeleteUserReferences } from '../auth/auth';
 import { requireHomeSlotFree } from '../backup/jobs';
 import { getGuestHomePath, getUserHomePath } from '../config/paths';
 import { ApiError } from '../core';
 import { deleteHomeData } from '../home/delete-home';
+import { kickImap } from '../mail/dovecot';
 import { removeEntriesFromSource } from '../share/registry';
 import { isGuest } from './guest';
 import { writeAvatar } from './profile';
@@ -17,6 +18,8 @@ import { getUserById } from './user';
 // A throw here stops better-auth from deleting the row.
 export async function teardownUserData(user: User): Promise<void> {
     const homePath = isGuest(user) ? getGuestHomePath(user.id) : getUserHomePath(user.id);
+    // Before the home goes, or an open IMAP session could write a deleted user's Maildir again.
+    await kickImap(user);
     await deleteHomeData(user.id, homePath);
     await writeAvatar(user.id, null);
 
@@ -33,7 +36,7 @@ export async function deleteUserCompletely(userId: string): Promise<void> {
     if (!user) {
         throw new ApiError(404, 'User not found');
     }
-    // better-auth drops the sessions and the password before the hook can refuse, with no rollback.
+    // Before the hook, so a busy home refuses before its owner's mail apps are disconnected.
     requireHomeSlotFree(userId);
     await (await auth.$context).internalAdapter.deleteUser(userId);
 }

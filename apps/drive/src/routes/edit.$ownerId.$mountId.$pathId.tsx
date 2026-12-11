@@ -4,7 +4,7 @@
 
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { useBreadcrumb, usePathInfo } from '@workspace/lib/drive';
-import { sharedChainHead } from '@workspace/lib/types/drive';
+import { DRIVE_ROOT_ALIAS, sharedChainHead } from '@workspace/lib/types/drive';
 import { NativeFileEditor } from '../components/editor/native-file-editor';
 
 export const Route = createFileRoute('/edit/$ownerId/$mountId/$pathId')({
@@ -34,7 +34,7 @@ function EditRoute() {
         } else {
             navigate({
                 to: '/fs/$ownerId/$mountId/$pathId',
-                params: { ownerId, mountId, pathId: path.parentId ?? 'root' },
+                params: { ownerId, mountId, pathId: path.parentId ?? DRIVE_ROOT_ALIAS },
             });
         }
     };

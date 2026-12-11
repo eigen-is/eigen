@@ -8,9 +8,11 @@ import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
 import { emailReference, parseOwnerId, parseReference, referenceKind, referenceOf } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
-import { isHostedAddress, isMemberDomainAddress, isRoleAddress } from '../config/server-config';
+import { isHostedAddress, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMemberIds, getTeamMembers } from '../team/team';
+import type { AddressOwner } from './address-owner';
+import { addressOwner } from './address-owner';
 import { isGuest } from './guest';
 import type { User } from './user';
 import {
@@ -69,9 +71,9 @@ export async function accountsAmong(refs: readonly Reference[], accountIds: read
     }
     const [accounts, members] = await Promise.all([
         people.length > 0 ? getUsersByIdOrEmail(people) : [],
-        teamIds.size > 0 ? getTeamMemberIds([...teamIds]) : [],
+        teamIds.size > 0 ? getTeamMemberIds([...teamIds], accountIds) : [],
     ]);
-    const found = new Set(members.filter((id) => among.has(id)));
+    const found = new Set(members);
     for (const account of accounts) {
         const named = isGuest(account) ? wanted.has(account.email) : wanted.has(account.id);
         if (named && among.has(account.id)) found.add(account.id);
@@ -138,7 +140,10 @@ export async function lookUpReference(value: string): Promise<Person> {
 // nobody, and so is a value that is no address.
 export async function referenceForAddress(address: string): Promise<Reference | null> {
     const email = emailReference(address);
-    return email ? referenceForEmail(email) : null;
+    if (!email) return null;
+    if (!isMemberDomainAddress(email)) return email;
+    const member = await getUserByEmail(email);
+    return member && !isGuest(member) ? referenceOfUser(member) : null;
 }
 
 // An account as an event line names it: by its stamp, and by its address on a line with none.
@@ -152,19 +157,25 @@ export function referenceOfUser(user: User): Reference {
 }
 
 // The stamp an address added to an event takes: the member who holds it now, else the member who held it last before
-// their account was deleted, so its next holder is never stamped. Null for an address no member held.
+// their account was deleted, so its next holder is never stamped. Null for a team's address and one no member held.
 export async function stampForAddress(address: string): Promise<Reference | null> {
-    const holder = await getUserByEmail(address);
-    if (holder) return isGuest(holder) ? null : referenceOfUser(holder);
-    return getFormerMemberIdByEmail(address);
+    return stampForOwner(await addressOwner(address), address);
 }
 
-// The stamp a guest the web form adds takes. An address whose mailbox this server hosts and that no member ever held
-// is refused: no mail goes there and no calendar would get the copy.
+// The stamp a guest the web form adds takes. A team's address is refused, and so is one whose mailbox this server
+// hosts and that no member ever held: no mail goes there and no calendar would get the copy.
 export async function stampForGuest(address: string): Promise<Reference | undefined> {
-    const stamp = await stampForAddress(address);
+    const owner = await addressOwner(address);
+    if (owner.kind === 'team') throw new ApiError(400, PERSON_REFUSALS.teamAddressGuest);
+    const stamp = await stampForOwner(owner, address);
     if (stamp || !isHostedAddress(address)) return stamp ?? undefined;
-    throw new ApiError(400, isRoleAddress(address) ? PERSON_REFUSALS.roleAddress : PERSON_REFUSALS.noAccountYetGuest);
+    throw new ApiError(400, owner.kind === 'role' ? PERSON_REFUSALS.roleAddress : PERSON_REFUSALS.noAccountYetGuest);
+}
+
+async function stampForOwner(owner: AddressOwner, address: string): Promise<Reference | null> {
+    if (owner.kind === 'user') return isGuest(owner.user) ? null : referenceOfUser(owner.user);
+    if (owner.kind === 'team') return null;
+    return getFormerMemberIdByEmail(address);
 }
 
 // A person stamp an event line may carry: the member who holds its address today, or a deleted member who held it, so
@@ -184,9 +195,14 @@ export async function acceptReference(value: string, allowed: readonly Reference
     if (value.includes('@')) {
         const email = emailReference(value);
         if (!email) throw new ApiError(400, PERSON_REFUSALS.invalidAddress);
-        if (isMemberDomainAddress(email) && isRoleAddress(email)) throw new ApiError(400, PERSON_REFUSALS.roleAddress);
-        const ref = await referenceForEmail(email);
-        if (!ref) throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
+        const owner = await addressOwner(email);
+        if (owner.kind === 'role') throw new ApiError(400, PERSON_REFUSALS.roleAddress);
+        if (owner.kind === 'team') throw new ApiError(400, PERSON_REFUSALS.teamAddress);
+        let ref: Reference = email;
+        if (isMemberDomainAddress(email)) {
+            if (owner.kind !== 'user' || isGuest(owner.user)) throw new ApiError(400, PERSON_REFUSALS.noAccountYet);
+            ref = referenceOfUser(owner.user);
+        }
         if (!allowed.includes(referenceKind(ref))) throw new ApiError(400, PERSON_REFUSALS.notAllowedHere);
         return ref;
     }
@@ -200,10 +216,4 @@ export async function acceptReference(value: string, allowed: readonly Reference
         throw new ApiError(400, PERSON_REFUSALS.noTeam);
     }
     return parsed.ref;
-}
-
-async function referenceForEmail(address: Reference): Promise<Reference | null> {
-    if (!isMemberDomainAddress(address)) return address;
-    const member = await getUserByEmail(address);
-    return member && !isGuest(member) ? referenceOfUser(member) : null;
 }

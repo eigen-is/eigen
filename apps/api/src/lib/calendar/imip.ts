@@ -1,21 +1,22 @@
 // iMIP, the way calendar invitations travel by email. Calendar saves, such as an organizer inviting guests or a guest
 // answering, mail through it: an invitation, a cancellation or an RSVP reply, with the calendar file attached. Mail,
-// such as delivery, hands it each calendar part that arrives, acted on only when our MTA verified the sender, and only
-// for a message's first events.
+// such as delivery, hands it each calendar part that arrives, acted on only when our MTA verified the sender, only
+// when it is for the recipient and only for a message's first events.
 
-import { formatEventWhen, normalizeTimezone, rruleToText } from '@workspace/lib/calendar/calendar-utils';
+import { formatEventWhen, isAttendee, normalizeTimezone, rruleToText } from '@workspace/lib/calendar/calendar-utils';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Attendee, ImipMethod, Organizer } from '@workspace/lib/types/calendar';
+import type { Attendee, CalendarPerson, ImipMethod, Organizer } from '@workspace/lib/types/calendar';
 import type { AddressObject, Attachment, CalendarInvite } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { parseReference } from '@workspace/lib/types/owner';
 import type { Home } from '../home';
 import { parseIcs, serializeEventForImip } from '../ical';
 import type { EventToBuild } from '../ical/ical-component';
+import type { ParsedEvent } from '../ical/ical-parse';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
 import { EMAIL_MUTED, EMAIL_TEXT, renderEigenEmail } from '../mailer/mail-template';
 import type { OutboundICalEvent, OutboundMail } from '../mailer/mailer';
-import { referenceForAddress } from '../user/references';
+import { calendarPersonOf, referenceForAddress } from '../user/references';
 
 // Above this a body is a mailed calendar export, not a scheduling message.
 const IMIP_MAX_EVENTS = 50;
@@ -129,16 +130,23 @@ export function composeRsvpReply(
 }
 
 // Null for a part nobody can read, too large or unparseable: the mail widget renders that as an explicit error state.
-export function summarizeCalendarInvite(attachment: Attachment): CalendarInvite | null {
+export function summarizeCalendarInvite(attachment: Attachment, recipient: CalendarPerson): CalendarInvite | null {
     const cal = extractCalendarAttachment({ attachments: [attachment] });
     if (!cal) return null;
     try {
-        const { events, method } = parseIcs(cal.ics);
+        const { events, method: parsedMethod } = parseIcs(cal.ics);
         const event = events[0];
         if (!event) return null;
         const organizer = event.data?.organizer;
+        const method = parsedMethod ?? cal.method ?? 'REQUEST';
+        const series = events.filter((e) => e.uid === event.uid);
         return {
-            method: method ?? cal.method ?? 'REQUEST',
+            method,
+            // Delivery judges a REQUEST per series and a CANCEL one occurrence at a time; the card says the same.
+            forRecipient:
+                method === 'CANCEL'
+                    ? series.some((e) => isForRecipient(method, [e], recipient))
+                    : isForRecipient(method, series, recipient),
             uid: event.uid,
             summary: event.title,
             startTime: event.startTime,
@@ -181,6 +189,7 @@ export async function processInboundImip(
     }
 
     const sentBy = (email: string | undefined): email is string => email?.toLowerCase() === sender;
+    const recipient = calendarPersonOf(home.user);
 
     const calendar = home.calendar;
 
@@ -200,6 +209,7 @@ export async function processInboundImip(
     if (method === 'REQUEST') {
         // A mail may carry several series, and each is one REQUEST: its master and occurrences take one decision.
         for (const [uid, requested] of Map.groupBy(acted, (parsed) => parsed.uid)) {
+            if (!isForRecipient(method, requested, recipient)) continue;
             await calendar.receiveRequest(requested, {
                 organizerEmail: sender,
                 organizerEventId: uid,
@@ -219,7 +229,7 @@ export async function processInboundImip(
     for (const parsed of ordered) {
         const { recurrenceDate } = parsed;
         if (method === 'CANCEL') {
-            if (!sentBy(parsed.data?.organizer?.email)) continue;
+            if (!sentBy(parsed.data?.organizer?.email) || !isForRecipient(method, [parsed], recipient)) continue;
             if (recurrenceDate) {
                 await calendar.cancelInvitationOccurrence(parsed.uid, mailbox.ref, { ...parsed, recurrenceDate });
             } else {
@@ -245,6 +255,13 @@ export async function processInboundImip(
             }
         }
     }
+}
+
+// RFC 5546 lets a CANCEL list nobody, and then it is for everyone it reached.
+function isForRecipient(method: ImipMethod, events: readonly ParsedEvent[], recipient: CalendarPerson): boolean {
+    const listed = events.flatMap((e) => e.data?.attendees ?? []);
+    if (method === 'REPLY' || (method === 'CANCEL' && listed.length === 0)) return true;
+    return listed.some((a) => isAttendee(a, recipient));
 }
 
 function withOrganizer(event: EventToBuild, organizer: Organizer): EventToBuild {

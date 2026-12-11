@@ -21,6 +21,8 @@ export type AddressObject = {
 // A text/calendar attachment, summarized by the API when the message is read.
 export type CalendarInvite = {
     method: ImipMethod;
+    // The message lists the reader as an attendee, or is a CANCEL that lists nobody, so delivery acts on it for them.
+    forRecipient: boolean;
     uid: string;
     summary: string;
     startTime: Date;

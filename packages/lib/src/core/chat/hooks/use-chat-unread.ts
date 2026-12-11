@@ -2,11 +2,11 @@
 // thread, a comment list asks which of its cards do, and an open chat or comment card marks its own notifications
 // read while it is on screen.
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Notification } from '@workspace/lib/types/notification';
 import { useCallback, useEffect, useMemo } from 'react';
-import type { Notification } from '../../../types/notification';
 import { notificationApi } from '../../api';
-import { notificationKeys } from '../../notification/hooks/keys';
+import { invalidateNotificationsSoon, notificationKeys, patchNotifications } from '../../notification/hooks/keys';
 import { useNotifications } from '../../notification/hooks/use-notifications';
 import { chatThreadKey, parseChatNotificationThread } from '../../notification/tags';
 
@@ -47,8 +47,7 @@ export function useUnreadCommentChatNames(userId: string, containerPathId: strin
     }, [notifications, containerPathId]);
 }
 
-// Auto-mark a single thread's notifications as read when it is being viewed. A comment card passes the
-// container's pathId with its own chat name — the pair its notifications are tagged with.
+// A comment card passes the container's pathId with its own chat name, the pair its notifications are tagged with.
 export function useAutoMarkChatRead(userId: string, pathId: string, chatName?: string): void {
     const { data: notifications = [] } = useNotifications(userId);
     const markChatRead = useMarkChatRead(userId);
@@ -61,33 +60,27 @@ export function useAutoMarkChatRead(userId: string, pathId: string, chatName?: s
     }, [pathId, chatName, hasUnread, markChatRead]);
 }
 
+// Marked before the requests go, so the open thread doesn't mark the same rows again while they are sent. A failed read
+// gets no toast, as the user never asked for it, and the bell's refetch shows its row unread again.
 function useMarkChatRead(userId: string): (pathId: string, chatName?: string) => void {
     const queryClient = useQueryClient();
+    const { mutate } = useMutation({
+        mutationKey: notificationKeys.owner(userId),
+        mutationFn: async (ids: readonly string[]) => {
+            const api = notificationApi({ ownerId: userId });
+            await Promise.allSettled(ids.map((id) => api({ id }).read.patch()));
+        },
+        onMutate: (ids) => patchNotifications(queryClient, userId, ids, 'read'),
+        onSettled: () => invalidateNotificationsSoon(queryClient, userId),
+    });
 
     return useCallback(
         (pathId: string, chatName?: string) => {
             const notifications = queryClient.getQueryData<Notification[]>(notificationKeys.list(userId)) ?? [];
             const key = chatThreadKey({ pathId, chatName });
             const toMark = notifications.filter((n) => isUnreadForThread(n, key));
-            if (toMark.length === 0) return;
-
-            // Optimistically mark as read in cache — prevents loops and flicker
-            const toMarkIds = new Set(toMark.map((m) => m.id));
-            queryClient.setQueryData<Notification[]>(
-                notificationKeys.list(userId),
-                (old) => old?.map((n) => (toMarkIds.has(n.id) ? { ...n, read: true } : n)) ?? [],
-            );
-            queryClient.setQueryData<number>(notificationKeys.unreadCount(userId), (old) =>
-                Math.max(0, (old ?? 0) - toMark.length),
-            );
-
-            // Fire PATCHes directly — no TanStack mutation, no double-invalidation
-            for (const n of toMark) {
-                notificationApi({ ownerId: userId })({ id: n.id })
-                    .read.patch()
-                    .catch(() => queryClient.invalidateQueries({ queryKey: notificationKeys.owner(userId) }));
-            }
+            if (toMark.length > 0) mutate(toMark.map((n) => n.id));
         },
-        [userId, queryClient],
+        [userId, queryClient, mutate],
     );
 }

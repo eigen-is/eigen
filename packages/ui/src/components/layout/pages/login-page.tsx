@@ -39,7 +39,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '../../form';
 import { FormShell } from '../../form-shell';
 import { Input } from '../../input';
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '../../input-group';
+import { MailDomainInput } from '../../mail-domain-input';
 import { Separator } from '../../separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
 import { useApp } from '../app/layout-context';
@@ -63,14 +63,14 @@ const guestCodeSchema = z.object({
 
 export function LoginPage({ email: initialEmail, sso = true }: { email?: string; sso?: boolean } = {}) {
     const { appName } = useApp();
-    const { data: config, isPending: isConfigPending } = usePublicConfig();
+    const { data: config } = usePublicConfig();
     const { error, clearError } = useReturnedSsoError();
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
     const demoMode = useDemoMode();
 
     // Empty until the config answers, so a demo box never flashes the password form.
     let formContent: ReactNode = null;
-    if (!isConfigPending) {
+    if (config) {
         if (demoMode) {
             formContent = (
                 <Button asChild className="w-full">
@@ -104,7 +104,11 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                         </TabsTrigger>
                     </TabsList>
                     <TabsContent value="signin">
-                        <MemberSignIn ssoDomains={sso ? (config?.ssoDomains ?? []) : []} onSsoStart={clearError} />
+                        <MemberSignIn
+                            mailDomain={config.mailDomain}
+                            ssoDomains={sso ? config.ssoDomains : []}
+                            onSsoStart={clearError}
+                        />
                     </TabsContent>
                     <TabsContent value="guest">
                         <GuestLoginForm initialEmail={initialEmail} />
@@ -126,7 +130,7 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                             <Ket />
                         </span>
                     </CardTitle>
-                    {!isConfigPending && (
+                    {config && (
                         <CardDescription>
                             {demoMode ? 'Explore a shared demo workspace.' : 'Sign in to access your account'}
                         </CardDescription>
@@ -149,14 +153,22 @@ function focusPanelField(event: MouseEvent<HTMLButtonElement>) {
 
 // The password form, and below it a way in by SSO on a server that has it. With one SSO domain the button goes to its
 // provider at once and, as no form submits, clears a failed sign-in's words itself; with several the work email finds it.
-function MemberSignIn({ ssoDomains, onSsoStart }: { ssoDomains: readonly string[]; onSsoStart: () => void }) {
+function MemberSignIn({
+    mailDomain,
+    ssoDomains,
+    onSsoStart,
+}: {
+    mailDomain: string;
+    ssoDomains: readonly string[];
+    onSsoStart: () => void;
+}) {
     const ssoSignIn = useSsoSignIn();
     const [askWorkEmail, setAskWorkEmail] = useState(false);
 
     if (askWorkEmail) return <WorkEmailForm onBack={() => setAskWorkEmail(false)} />;
     return (
         <>
-            <PasswordLoginForm />
+            <PasswordLoginForm mailDomain={mailDomain} />
             {ssoDomains.length > 0 && (
                 <>
                     <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
@@ -225,12 +237,10 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
     );
 }
 
-function PasswordLoginForm() {
+function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
     const { isAuthenticated } = useAuth();
     const signIn = usePasswordSignIn();
     const router = useRouter();
-    const { data: config } = usePublicConfig();
-    const loginDomain = config?.mailDomain ?? window.location.hostname;
 
     const form = useForm<z.infer<typeof loginFormSchema>>({
         resolver: zodResolver(loginFormSchema),
@@ -240,7 +250,7 @@ function PasswordLoginForm() {
     const onSubmit = async ({ email, password }: z.infer<typeof loginFormSchema>) => {
         try {
             // A full address is a member on another domain, such as an SSO domain, who was given a password.
-            await signIn.mutateAsync({ email: memberAddress(email, loginDomain), password });
+            await signIn.mutateAsync({ email: memberAddress(email, mailDomain), password });
         } catch (error) {
             if (!isRefusedCredentials(error)) throw error;
             form.setError('password', { message: getErrorMessage(error) }, { shouldFocus: true });
@@ -260,16 +270,14 @@ function PasswordLoginForm() {
                 render={({ field }) => (
                     <FormItem>
                         <FormLabel>Username</FormLabel>
-                        <InputGroup>
-                            <FormControl>
-                                <InputGroupInput placeholder="username" autoFocus {...field} />
-                            </FormControl>
-                            {!field.value.includes('@') && (
-                                <InputGroupAddon align="inline-end">
-                                    <InputGroupText>@{loginDomain}</InputGroupText>
-                                </InputGroupAddon>
-                            )}
-                        </InputGroup>
+                        <FormControl>
+                            <MailDomainInput
+                                mailDomain={field.value.includes('@') ? null : mailDomain}
+                                placeholder="username"
+                                autoFocus
+                                {...field}
+                            />
+                        </FormControl>
                         <FormMessage />
                     </FormItem>
                 )}
