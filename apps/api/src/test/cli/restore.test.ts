@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import {
     chmodSync,
     chownSync,
@@ -43,6 +43,7 @@ import {
     PATHS,
     SERVER_DATABASES,
     SERVER_DIR,
+    SERVER_FILES,
     SERVER_RUNTIME_FILES,
 } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
@@ -50,6 +51,7 @@ import { getHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
 import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
 import type { Mount } from '../../lib/mount/mount';
+import { writeSecurityLog } from '../../lib/security-log/security-log';
 import type { RealShapeHome } from '../backup/backup-test-helpers';
 import {
     expectRealShape,
@@ -121,6 +123,8 @@ function install(env = RELEASE_ENV): string {
     writeFileSync(join(dir, 'data/home/old/notes.txt'), 'kept aside\n');
     mkdirSync(join(dir, 'data/server'), { recursive: true });
     writeFileSync(join(dir, 'data/server', SERVER_RUNTIME_FILES.epoch), 'epoch-before');
+    mkdirSync(join(dir, 'data/server', SERVER_FILES.securityLog));
+    writeFileSync(join(dir, 'data/server', SERVER_FILES.securityLog, `${LOG_DAY}.jsonl`), REPLACED_LINE);
     mkdirSync(join(dir, '.eigen'));
     return dir;
 }
@@ -412,6 +416,9 @@ let s3Fault: FaultStorage;
 let stagedUploadName: string;
 let stagedUploadKey: string;
 let fullArchive: string;
+// The archive's day of the security log, and the line the restore replaces.
+const LOG_DAY = '2026-11-02';
+const REPLACED_LINE = '{"kind":"started","version":"replaced"}\n';
 let fullS3Archive: string;
 let realShape: RealShapeHome;
 
@@ -483,6 +490,10 @@ beforeAll(async () => {
     mkdirSync(certs, { recursive: true });
     writeFileSync(join(certs, 'cert.pem'), 'archived certificate');
     writeFileSync(join(certs, 'key.pem'), TLS_KEY);
+    // A day of the security log, as the archive will hold it.
+    setSystemTime(new Date(`${LOG_DAY}T09:00:00Z`));
+    writeSecurityLog({ kind: 'started', version: 'archived' });
+    setSystemTime();
     try {
         fullArchive = await backup('full');
         fullS3Archive = await backup('full-s3');
@@ -503,7 +514,7 @@ afterAll(async () => {
 
 describe('restore --stage and --swap', () => {
     test(
-        'a Full archive onto an empty data dir brings back every home, the server databases, env, DKIM and TLS, and keeps the old data aside',
+        'a Full archive onto an empty data dir brings back every home, the server databases and log, env, DKIM and TLS, and keeps the old data aside',
         async () => {
             const dir = install();
             const { manifest } = await readServerManifest(fullArchive);
@@ -540,6 +551,12 @@ describe('restore --stage and --swap', () => {
             expect(existsSync(join(dir, aside, '.restoring'))).toBe(false);
             expect(existsSync(join(dir, SWAP_MARKER))).toBe(false);
             expect(statSync(join(dir, '.env.production')).mode & 0o777).toBe(0o600);
+
+            // The security log comes back as the archive holds it, and the one it replaced stays aside.
+            const logDay = join('server', SERVER_FILES.securityLog, `${LOG_DAY}.jsonl`);
+            expect(readFileSync(join(dir, 'data', logDay), 'utf8')).toContain('"version":"archived"');
+            expect(readFileSync(join(dir, 'data', logDay), 'utf8')).not.toContain('"version":"replaced"');
+            expect(readFileSync(join(dir, aside, logDay), 'utf8')).toBe(REPLACED_LINE);
         },
         JOB_TIMEOUT_MS,
     );
