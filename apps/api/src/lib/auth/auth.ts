@@ -5,6 +5,7 @@
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
+import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -35,6 +36,7 @@ import {
     isMemberDomainAddress,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
+import { kickImap } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -208,15 +210,7 @@ export const auth = betterAuth({
                     if (user['twoFactorEnabled'] !== true) return;
                     const userId = ctx?.context.session?.user.id;
                     if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
-                    getAuthDrizzleDb()
-                        .delete(authSchema.verification)
-                        .where(
-                            and(
-                                like(authSchema.verification.identifier, 'trust-device-%'),
-                                eq(authSchema.verification.value, userId),
-                            ),
-                        )
-                        .run();
+                    forgetTrustedDevices(userId);
                 },
             },
             delete: {
@@ -251,6 +245,18 @@ export const auth = betterAuth({
             // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
             const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
             if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
+        }),
+        // Dovecot checks a password only at login, so these end the IMAP sessions a retired password opened: the old
+        // one, an app password, or the account password once 2FA is on. A verify-totp also passes with 2FA already on.
+        after: createAuthMiddleware(async (ctx) => {
+            const signedIn = ctx.context.session?.user;
+            if (!signedIn || isAPIError(ctx.context.returned)) return;
+            const turnsOnTwoFactor = ctx.path === '/two-factor/verify-totp' && signedIn['twoFactorEnabled'] !== true;
+            const endsAppPassword =
+                ctx.path === '/api-key/delete' || (ctx.path === '/api-key/update' && ctx.body?.enabled === false);
+            if (!turnsOnTwoFactor && !endsAppPassword && ctx.path !== '/change-password') return;
+            const user = await getUserById(signedIn.id);
+            if (user) await kickImap(user);
         }),
     },
     user: {
@@ -394,6 +400,16 @@ export function authDeleteUserReferences(userId: string): void {
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
     db.delete(authSchema.mailAddress).where(eq(authSchema.mailAddress.userId, userId)).run();
+}
+
+// Every browser the user ticked Trust this device in asks for the 2FA code again.
+export function forgetTrustedDevices(userId: string): void {
+    getAuthDrizzleDb()
+        .delete(authSchema.verification)
+        .where(
+            and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
+        )
+        .run();
 }
 
 // The server backup's copy, through the handle the server writes with.

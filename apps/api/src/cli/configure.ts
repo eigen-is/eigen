@@ -1,7 +1,8 @@
 // The setup questions of ./eigen setup, and the .env.production they write: the web address, the mail domain,
-// the web server, mail, the spam filter and the relay, and a Docker subnet no other network uses. A rerun asks again
-// with the current answers as defaults and keeps every key it does not know. With --backfill, as an update runs it, it
-// only adds what a new release needs. --demo makes the server a public demo, which hosts and sends no mail.
+// the web server, mail, the spam filter and the relay, a Docker subnet no other network uses, and the secrets the
+// services share, such as rspamd's password. A rerun asks again with the current answers as defaults and keeps every
+// key it does not know. With --backfill, as an update runs it, it only adds what a new release needs. --demo makes
+// the server a public demo, which hosts and sends no mail.
 
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -558,6 +559,9 @@ export function configureEntries(
     // rspamd refuses to start without a password for its controller. Made with or without the spam filter, so the filter
     // turned on later finds one.
     if (!entries.get('RSPAMD_PASSWORD')) entries.set('RSPAMD_PASSWORD', randomBytes(24).toString('base64url'));
+    // Dovecot's doveadm API takes it, and the API sends it to end a person's IMAP sessions. Made with or without mail,
+    // so mail turned on later finds one.
+    if (!entries.get('DOVEADM_API_KEY')) entries.set('DOVEADM_API_KEY', randomBytes(24).toString('base64url'));
     if (answers.demo) entries.set('EIGEN_DEMO', '1');
 
     entries.set('API_URL', `https://${answers.domain}`);
