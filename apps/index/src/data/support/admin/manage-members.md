@@ -1,8 +1,8 @@
 ---
 title: "Add and manage members"
-description: "Create a new user account, change a member's role, reset their password, remove their two-factor authentication, allow single sign-on, or remove them from your Eigen server."
+description: "Create a new user account, change a member's role, reset their password, remove their two-factor authentication, sign them out everywhere, allow single sign-on, or remove them from your Eigen server."
 type: how-to
-tags: [admin, members, users, roles, password, two-factor]
+tags: [admin, members, users, roles, password, two-factor, sessions]
 related: [admin/teams, admin/guests]
 order: 20
 updated: 2026-12-11
@@ -58,9 +58,27 @@ The **2FA** column on the [**Users**](/admin/users) page shows a check for every
 
 The person now signs in with their password alone and can set up 2FA again. They stay signed in where they are, and their [app passwords](/support/connect/app-passwords) keep working. Until they set up 2FA again, their mail, calendar, and file apps also accept their account password. Eigen sends them an email that says who removed it and when.
 
-If the lost phone was also signed in to Eigen, [reset their password](#reset-a-members-password) as well, which signs them out everywhere.
+If the lost phone was also signed in to Eigen, [reset their password](#reset-a-members-password) as well, which signs them out everywhere. If their password wasn't saved on the phone, [sign them out everywhere](#sign-a-member-out-everywhere) instead, which keeps their password.
 
 Any admin can remove 2FA for a member, but not for another admin or the owner. Everyone turns their own 2FA off in Space, which asks for their password: see [Turn off two-factor authentication](/support/account/two-factor#turn-off-two-factor-authentication). An admin or owner who is locked out gets help from whoever runs the server, who removes it with `./eigen reset-2fa` and their address: see [Reset a password from the server](/support/self-hosting/reset-a-password#remove-two-factor-authentication).
+
+## Sign a member out everywhere
+
+When a member loses a phone or laptop, or leaves, you can end everything they're signed in with, without giving them a new password.
+
+1. Click the member's name to open their detail panel.
+2. Click the sign-out icon in the toolbar to open **Sign out [name] everywhere**. It shows for everyone but the owner and yourself.
+3. Click **Sign out everywhere**.
+
+The person is signed out in every browser, their [app passwords](/support/connect/app-passwords) stop working, and mail apps that are connected are disconnected. Every browser where they ticked **Trust this device** asks for their 2FA code again. Their password, 2FA and single sign-on stay as they are.
+
+What still lets them back in depends on how they sign in, and the confirmation says so:
+
+- **With a password and no 2FA**: their password still works, in a browser and in their mail, calendar and file apps, until you [reset it](#reset-a-members-password).
+- **With a password and 2FA**: they can sign back in with their password and 2FA code. Their mail, calendar and file apps stay out until they make a new app password.
+- **With SSO**: your login system lets them back in until you remove them there.
+
+You can sign out a [guest](/support/admin/guests) the same way. They sign in again with a code by email. Everyone signs out their own browsers in Space: see [See and sign out your browsers](/support/account/signed-in-browsers).
 
 ## Allow single sign-on
 

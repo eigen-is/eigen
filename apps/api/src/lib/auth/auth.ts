@@ -5,6 +5,7 @@
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
+import { BASE_ERROR_CODES } from '@better-auth/core/error';
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
@@ -14,15 +15,9 @@ import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart 
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import {
-    APIError,
-    createAuthEndpoint,
-    createAuthMiddleware,
-    freshSessionMiddleware,
-    getSessionFromCtx,
-} from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
@@ -34,6 +29,7 @@ import {
     getServerConfig,
     isInternalAddress,
     isMemberDomainAddress,
+    isSetupRequired,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
 import { kickImap } from '../mail/dovecot';
@@ -54,6 +50,9 @@ const authDrizzleDb = drizzle(authDatabase, { schema: authSchema });
 // Every app password is this many ASCII letters, from the plugin's generator with no prefix. So protocol auth can
 // tell one from an account password without a key lookup.
 export const APP_PASSWORD_LENGTH = 64;
+
+// How recently an account without a password must have signed in to make an app password, which never expires.
+export const APP_PASSWORD_FRESH_MS = 24 * 60 * 60 * 1000;
 
 // The prefix of the TXT record that proves a provider's domain.
 export const DNS_RECORD_PREFIX = 'eigen';
@@ -241,10 +240,11 @@ export const auth = betterAuth({
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
             if (ctx.path !== '/api-key/create') return;
-            // An app password never expires, so an account without a password needs a session that signed in lately.
-            // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
-            const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
-            if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
+            const signedIn = await getSessionFromCtx(ctx);
+            if (!signedIn || hasPassword(getLogins(signedIn.user.id))) return;
+            if (Date.now() - signedIn.session.createdAt.getTime() >= APP_PASSWORD_FRESH_MS) {
+                throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
+            }
         }),
         // Dovecot checks a password only at login, so these end the IMAP sessions a retired password opened: the old
         // one, an app password, or the account password once 2FA is on. A verify-totp also passes with 2FA already on.
@@ -263,6 +263,10 @@ export const auth = betterAuth({
         validateUserInfo: validateSsoLogin,
         // Only the guest marker: an Eigen write sets 'guest', and no request can set it.
         additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
+    },
+    session: {
+        // Space lists the signed-in browsers from a session of any age.
+        freshAge: 0,
     },
     emailAndPassword: {
         enabled: true,
@@ -410,6 +414,27 @@ export function forgetTrustedDevices(userId: string): void {
             and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
         )
         .run();
+}
+
+// better-auth never deletes an expired session, and its revoke-other-sessions reads only the account's first 100
+// rows, expired included, so a live session past them would stay signed in. The daily job sweeps them.
+export function deleteExpiredSessions(): void {
+    // The auth tables only exist once setup has run.
+    if (isSetupRequired()) return;
+    const deleted = getAuthDrizzleDb()
+        .delete(authSchema.session)
+        .where(lt(authSchema.session.expiresAt, new Date()))
+        .returning({ id: authSchema.session.id })
+        .all();
+    if (deleted.length > 0) console.log(`[session-cleanup] deleted=${deleted.length}`);
+}
+
+// Signs the user out of every browser and app: the sessions, the app passwords and the trusted browsers go. An open
+// IMAP session outlives them, so each caller kicks it once its own steps are done.
+export async function deleteSignIns(userId: string): Promise<void> {
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
+    getAuthDrizzleDb().delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+    forgetTrustedDevices(userId);
 }
 
 // The server backup's copy, through the handle the server writes with.

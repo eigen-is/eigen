@@ -195,7 +195,7 @@ A menu row shows `formatForDisplay` of the constant its key handler binds, such 
 
 ## A row that deletes is red and last
 
-**A row that deletes, trashes or removes is `variant="destructive"`**, red with its icon, alone in the last group. Google draws none of these red and puts Delete mid-menu; Eigen follows iOS and Material, so the one row that loses work is the one a user finds last and sees coloured. Move to trash is red too, even though Trash restores it. Log out is last but plain, since it loses nothing. A share dialog's role Remove is a `SelectItem` with the same variant.
+**A row that deletes, trashes or removes is `variant="destructive"`**, red with its icon, alone in the last group. Google draws none of these red and puts Delete mid-menu; Eigen follows iOS and Material, so the one row that loses work is the one a user finds last and sees coloured. Move to trash is red too, even though Trash restores it. Sign out is last but plain, since it loses nothing. A share dialog's role Remove is a `SelectItem` with the same variant.
 
 A properties panel has no Delete button. An object's Delete is its menu's last row, the Delete key and Edit › Delete, so a misclick in the panel loses nothing.
 
@@ -206,6 +206,8 @@ A properties panel has no Delete button. An object's Delete is its menu's last r
 **An icon-only button is `TooltipButton` as it comes: `ghost`, in the text color, a soft background on hover and its tooltip as its name.** It is 32px in toolbars, dialog footers and panel rows, and 28px in dense rows and properties panels. A row of bordered boxes competes with the one action that has a label, and the icon already says what it does.
 
 A button with text keeps an edge, `outline`, or is filled when it is the main action, so Cancel, Save and Share with team still read as buttons beside flat icons.
+
+On a page or a card, its action buttons sit at the bottom right (`flex justify-end`), like a dialog footer's, as on Space's Two-factor, Download home and Mail signature.
 
 An icon that deletes is flat too, and not red. The red is on the Delete of the confirmation it opens (a `ConfirmDialog` with `destructive`), and on a delete button that has words, which is `variant="destructive"`. A real primary action stays filled, such as chat's Send, and the list and grid switch keeps its edge because it is one control with two options.
 

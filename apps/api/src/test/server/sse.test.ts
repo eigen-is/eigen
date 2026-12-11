@@ -7,7 +7,15 @@ import { createSSEStream, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import type { TestContext } from '../setup';
-import { authedRequest, collectSSE, createTestUser, getTestContext, sessionIdOf } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    collectSSE,
+    createTestUser,
+    findOrFail,
+    getTestContext,
+    sessionIdOf,
+} from '../setup';
 
 describe('SSE', () => {
     let ctx: TestContext;
@@ -483,6 +491,36 @@ describe('SSE', () => {
 
             expect(await ends(firstStream)).toBe(true);
             expect(await ends(secondStream)).toBe(true);
+        });
+
+        // Pins existing behaviour, on the clock: Space's Signed-in browsers signs a browser out from another one.
+        test("signing a browser out from another ends that browser's stream within the 15-second keepalive", async () => {
+            const email = `sse-revoke-${crypto.randomUUID()}@test.eigen.is`;
+            const phone = await createTestUser(email, 'pw-12345678', 'S');
+            const desk = await createTestUser(email, 'pw-12345678', 'S');
+            const phoneId = await sessionIdOf(phone.sessionToken);
+            const listed = await authedRequest(desk.sessionToken, '/auth/list-sessions');
+            const { token } = findOrFail(
+                await assertJson<{ id: string; token: string }[]>(listed),
+                (row) => row.id === phoneId,
+            );
+            jest.useFakeTimers();
+            try {
+                const body = (await authedRequest(phone.sessionToken, `/sse/${phone.id}/events`)).body;
+                if (!body) throw new Error('the stream has no body');
+                const stream = body.getReader();
+                await readOpeningFrames(stream);
+                const revoked = await authedRequest(desk.sessionToken, '/auth/revoke-session', {
+                    ...authPost(),
+                    body: JSON.stringify({ token }),
+                });
+                expect(revoked.status).toBe(200);
+                jest.advanceTimersByTime(15_000);
+                jest.useRealTimers();
+                expect(await ends(stream)).toBe(true);
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         test('a password change that keeps the sessions ends nothing', async () => {

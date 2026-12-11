@@ -34,7 +34,7 @@ The hourly wipe heals every auth tamper. Three kinds still hurt within the hour,
 
 - Api key create, update and delete. A key is a working IMAP, CalDAV and WebDAV credential.
 - Enabling 2FA, which would lock the persona out of the pool.
-- The persona's sessions, which other visitors share: listing them shows their IP addresses and browsers, and revoking one or all signs them out.
+- The persona's sessions, which other visitors share: listing them shows their IP addresses and browsers, and revoking one or all signs them out. Space leaves Signed-in browsers out of its nav on a demo server, so nobody meets the refusal.
 
 Creating or leaving an organization needs no demo guard. `allowUserToCreateOrganization` is off, and `getOrgRole` reads the role in the default org only, so the owner of a second org never passes `requireAdmin` (`apps/api/src/test/home/org-privesc.test.ts`).
 

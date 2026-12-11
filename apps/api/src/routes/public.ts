@@ -71,8 +71,14 @@ export const publicRouter = new Elysia({ name: 'public' })
     })
     .post(
         '/p/invite/:token/register',
-        async ({ params, body, set }) => {
-            const session = await registerFromInvite(params.token, body.name, body.username, body.password);
+        async ({ params, body, request, set }) => {
+            const session = await registerFromInvite(
+                params.token,
+                body.name,
+                body.username,
+                body.password,
+                request.headers,
+            );
             const setCookie = session.headers.get('set-cookie');
             if (setCookie) set.headers['set-cookie'] = setCookie;
             return { success: true };

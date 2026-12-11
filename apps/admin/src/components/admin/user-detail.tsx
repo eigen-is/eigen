@@ -1,8 +1,9 @@
 // The detail of one account, shown beside the list on the Admin app's users and guests pages: its role, SSO and 2FA
 // state and activity, then its teams, storage and backups as sections, and a danger zone that deletes it. A role change
-// waits for its own Save, and leaving with one unsaved asks first. The toolbar resets a password and removes a
-// member's 2FA; an admin's or the owner's comes off only with their own password. The owner's backups and password
-// are the owner's alone, and the owner's account has no delete.
+// waits for its own Save, and leaving with one unsaved asks first. The toolbar resets a password, signs someone else
+// out everywhere, since Space does one's own, and removes a member's 2FA; an admin's or the owner's comes off only with
+// their own password. The owner's backups and password are the owner's alone, Admin never signs the owner out, and the
+// owner's account has no delete.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useDeleteUser, useSetMemberRole } from '@workspace/lib/admin';
@@ -21,7 +22,7 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { KeyRound, ShieldOff } from 'lucide-react';
+import { KeyRound, LogOut, ShieldOff } from 'lucide-react';
 import { useId, useState } from 'react';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
@@ -29,6 +30,7 @@ import { MakeAdminDialog } from './make-admin-dialog';
 import { RemoveTwoFactorDialog } from './remove-two-factor-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
 import { RoleSelect } from './role-select';
+import { SignOutEverywhereDialog } from './sign-out-everywhere-dialog';
 import { UserTeamsSection } from './user-teams-section';
 
 type UserDetailToolbarProps = {
@@ -40,6 +42,7 @@ type UserDetailToolbarProps = {
 export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
     const { user: me } = useAuth();
     const [showResetPassword, setShowResetPassword] = useState(false);
+    const [showSignOutEverywhere, setShowSignOutEverywhere] = useState(false);
     const [showRemoveTwoFactor, setShowRemoveTwoFactor] = useState(false);
 
     return (
@@ -52,6 +55,21 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                         onClick={() => setShowResetPassword(true)}
                     />
                     <ResetPasswordDialog open={showResetPassword} onOpenChange={setShowResetPassword} user={user} />
+                </>
+            )}
+            {user.role !== 'owner' && user.id !== me?.id && (
+                <>
+                    <TooltipButton
+                        icon={LogOut}
+                        tooltipText="Sign out everywhere"
+                        onClick={() => setShowSignOutEverywhere(true)}
+                    />
+                    <SignOutEverywhereDialog
+                        open={showSignOutEverywhere}
+                        onOpenChange={setShowSignOutEverywhere}
+                        user={user}
+                        guest={guest}
+                    />
                 </>
             )}
             {user.twoFactor === 'on' && user.role === 'member' && (

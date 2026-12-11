@@ -12,6 +12,7 @@ const realAuthClientModule = { ...(await import('../../../../core/auth/hooks/use
 const realAuthContextModule = { ...(await import('../../../../core/auth/auth-context')) };
 const realApiModule = { ...(await import('../../../../core/api')) };
 const realPublicModule = { ...(await import('../../../../core/public/hooks/use-public')) };
+const realSonner = { ...(await import('sonner')) };
 
 type ListMembersQuery = { organizationId: string; limit?: number; offset?: number };
 const PAGE = 100;
@@ -53,6 +54,7 @@ const OK: Reply = { data: { success: true }, error: null, status: 200 };
 // The API's answers to the next write of each kind, which a test may make a refusal.
 let passwordReply = OK;
 let twoFactorReply = OK;
+let signInsReply = OK;
 let markReply = OK;
 let roleReply = OK;
 let createReply: Reply = { data: { id: 'new-user' }, error: null, status: 200 };
@@ -78,6 +80,12 @@ mock.module('../../../../core/api', () => ({
                     return twoFactorReply;
                 },
             },
+            'sign-ins': {
+                delete: async () => {
+                    authCalls.push(['sign-ins', { userId }]);
+                    return signInsReply;
+                },
+            },
         }),
         users: {
             post: async (body: unknown) => {
@@ -94,7 +102,14 @@ mock.module('../../../../core/api', () => ({
     },
 }));
 
+const toasts: string[] = [];
+mock.module('sonner', () => ({
+    ...realSonner,
+    toast: { ...realSonner.toast, success: (message: string) => toasts.push(message) },
+}));
+
 afterAll(() => {
+    mock.module('sonner', () => realSonner);
     mock.module('../../../../core/auth/hooks/use-auth-client', () => realAuthClientModule);
     mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
     mock.module('../../../../core/api', () => realApiModule);
@@ -105,8 +120,15 @@ const { act } = await import('react');
 const { QueryClient } = await import('@tanstack/react-query');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { wasToasted } = await import('../../../../core/api-error');
-const { useAllowSso, useCreateUser, useMembers, useRemoveTwoFactor, useResetUserPassword, useSetMemberRole } =
-    await import('../../../../core/admin/hooks/use-members');
+const {
+    useAllowSso,
+    useCreateUser,
+    useMembers,
+    useRemoveTwoFactor,
+    useResetUserPassword,
+    useSetMemberRole,
+    useSignOutEverywhere,
+} = await import('../../../../core/admin/hooks/use-members');
 
 // Renders useMembers and waits until its read has settled.
 async function readMembers(): Promise<ReturnType<typeof useMembers> | null> {
@@ -251,6 +273,19 @@ test("Remove 2FA removes exactly this user's and reads the users list again howe
     );
     const failed = await mutate(useRemoveTwoFactor, 'u1');
     twoFactorReply = OK;
+    expect(failed.failure).toMatchObject({ status: 400 });
+    expect(wasToasted(failed.failure)).toBe(true);
+    for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+});
+
+test('Sign out everywhere signs out exactly this user, says so, and reads the users list again however it ends', async () => {
+    toasts.length = 0;
+    const done = await mutate(useSignOutEverywhere, 'u1');
+    expect(authCalls).toEqual([['sign-ins', { userId: 'u1' }]]);
+    expect(toasts).toEqual(['Signed out everywhere']);
+    signInsReply = refusal(400, 'Only the owner signs out their own devices, in Space');
+    const failed = await mutate(useSignOutEverywhere, 'u1');
+    signInsReply = OK;
     expect(failed.failure).toMatchObject({ status: 400 });
     expect(wasToasted(failed.failure)).toBe(true);
     for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
