@@ -242,7 +242,7 @@ export function readUserStamp(prop: ICAL.Property): Reference | undefined {
 function readOrganizerStamp(prop: ICAL.Property): Reference | undefined {
     const value = prop.getFirstParameter(EIGEN.user);
     const parsed = typeof value === 'string' ? parseReference(value) : null;
-    return parsed?.kind === 'team' ? parsed.ref : readUserStamp(prop);
+    return parsed?.kind === 'team' || parsed?.kind === 'person' ? parsed.ref : undefined;
 }
 
 export function readStamp(vevent: ICAL.Component, name: EigenName): string | null {
