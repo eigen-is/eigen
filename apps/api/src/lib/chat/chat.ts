@@ -108,22 +108,22 @@ export class ChatRoom {
         }
         const reader = type === 'whisper' ? (members.find((member) => member.ref === whisperTo)?.ref ?? null) : null;
 
-        const id = crypto.randomUUID();
-        const now = new Date();
-        const attachmentData = attachments && attachments.length > 0 ? attachments : null;
+        const message: ChatMessage = {
+            id: crypto.randomUUID(),
+            author: actor,
+            type,
+            content,
+            attachments: attachments && attachments.length > 0 ? attachments : null,
+            whisperTo: reader,
+            replyTo: replyTo ?? null,
+            editedAt: null,
+            deletedAt: null,
+            createdAt: new Date(),
+        };
 
         // The participants are read in the same call, so a post opens data.db once.
         const participantRows = await this.withDb(async (db) => {
-            await db.insert(schema.messages).values({
-                id,
-                author: actor,
-                type,
-                content,
-                attachments: attachmentData,
-                whisperTo: reader,
-                replyTo: replyTo ?? null,
-                createdAt: now,
-            });
+            await db.insert(schema.messages).values(message);
             if (type !== 'message' && type !== 'emote') return [];
             return db
                 .selectDistinct({ author: schema.messages.author })
@@ -132,24 +132,10 @@ export class ChatRoom {
                 .all();
         });
 
-        const message: ChatMessage = {
-            id,
-            author: actor,
-            type,
-            content,
-            attachments: attachmentData,
-            whisperTo: reader,
-            replyTo: replyTo ?? null,
-            editedAt: null,
-            deletedAt: null,
-            createdAt: now,
-        };
-
         // A system message notifies nobody, and its event reaches only the owner's tabs. No route can post
         // one, so no other tab misses such an event.
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_POSTED, type === 'system' ? [] : members);
 
-        // A comment thread inside a document keeps the document's comment index up to date.
         if (type !== 'whisper') {
             await this.updateCommentIndex(async (index) => {
                 await index.ensureComment(this.path.name);
@@ -218,8 +204,6 @@ export class ChatRoom {
                 );
             }
 
-            // A whisper notifies its reader only. A message or an emote notifies the earlier
-            // participants and the owner.
             const activity: NotificationPersistInput = this.containerPath
                 ? {
                       type: 'comment-reply',
@@ -248,7 +232,7 @@ export class ChatRoom {
                 participants.delete(actor);
 
                 // Someone who wrote here once and has no access now is no participant, and nor is an address left
-                // in old data, which no member holds. The watcher fan-out below skips everyone reached.
+                // in old data, which no member holds.
                 const reached = await Promise.all(
                     [...participants].map(async (ref) => {
                         if (mentioned.has(ref) || !memberRefs.has(ref)) return [];
@@ -260,8 +244,7 @@ export class ChatRoom {
                 notify(reached.flat(), activity);
             }
 
-            // A whisper is private to its reader, so it never reaches the history. The watchers skip everyone the
-            // notifications above reached, so nobody hears of one message twice.
+            // A whisper is private to its reader, so it never reaches the history.
             if (type !== 'whisper') {
                 await this.drive.recordFileEvent(
                     targetPath.mountId,
@@ -360,13 +343,9 @@ export class ChatRoom {
             return existing;
         });
 
-        const updated = { ...existing, content, editedAt: now };
-
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_EDITED, members);
-
         await this.updateCommentIndex((index) => index.updateActivity(this.path.name, existing.author, false), members);
-
-        return updated;
+        return { ...existing, content, editedAt: now };
     }
 
     public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
@@ -402,8 +381,8 @@ export class ChatRoom {
         }
     }
 
-    // Sends the event to the tabs of the owner and of everyone with access, through the folders above, a
-    // team or the document's ACL. Nobody waits for it, so a failure is logged and never breaks the change.
+    // Sends the event to the tabs of the owner and of every effective member. Nobody waits for it, so a failure is
+    // logged and never breaks the change.
     private broadcastMessageEvent(type: SSEventChat['type'], members: readonly EffectiveMember[]): void {
         const event = buildChatEvent(type, {
             chatId: this.path.id,
@@ -440,7 +419,6 @@ export class ChatRoom {
                 await index.setRecentText(this.path.name, recentText);
             });
 
-            // Nobody waits for it, the same as for the message event.
             broadcastCommentIndexUpdated(
                 this.drive,
                 this.path.ownerId,
