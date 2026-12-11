@@ -56,6 +56,10 @@ const MONTHS = [
     'december',
 ];
 
+// A bit for each letter that stands first, and for each that stands second, in a month's name.
+const MONTH_FIRSTS = MONTHS.reduce((bits, name) => bits | (1 << (name.charCodeAt(0) - LOWER_A)), 0);
+const MONTH_SECONDS = MONTHS.reduce((bits, name) => bits | (1 << (name.charCodeAt(1) - LOWER_A)), 0);
+
 // The number, or undefined for text that is none, the empty string included. A date without a year is none here.
 export function parseNumber(text: string): number | undefined {
     const end = contentEnd(text);
@@ -210,7 +214,8 @@ function readDateTime(text: string, start: number, end: number, thisYear: number
 }
 
 // A date of three parts, in digits with / or - between them or with the month by name, or of two: a month and a
-// year of four digits, which is its first day, or a month and a day of `thisYear`.
+// year of four digits, or that year and a month by name, which is its first day, or a month and a day of
+// `thisYear`. A year of four digits comes first or last. A month by name may touch its digits, as in 2026JANUARY1.
 function readDate(text: string, from: number, to: number, thisYear: number | undefined): number | undefined {
     const named = !isDigit(text.charCodeAt(from));
     const firstEnd = named ? lettersEnd(text, from, to) : digitsEnd(text, from, to);
@@ -221,42 +226,47 @@ function readDate(text: string, from: number, to: number, thisYear: number | und
     const secondNamed = !isDigit(text.charCodeAt(secondAt));
     const secondEnd = secondNamed ? lettersEnd(text, secondAt, to) : digitsEnd(text, secondAt, to);
     if (firstEnd === from || secondEnd === secondAt || (named && secondNamed)) return undefined;
-    if (!marked && (markAt === firstEnd || !(named || secondNamed))) return undefined;
+    if (!(marked || named || secondNamed)) return undefined;
+    if (named ? !mayBeMonth(text, from, firstEnd) : secondNamed && !mayBeMonth(text, secondAt, secondEnd)) {
+        return undefined;
+    }
+    const yearFirst = !named && firstEnd - from === 4;
+    // A month by name that touches its digits or follows its year takes the year only as four digits, as written,
+    // so that a code such as 12Dec3 stays text.
+    const tight = (!marked && markAt === firstEnd) || (yearFirst && secondNamed);
+    const yearless = secondEnd === to && !(secondNamed ? yearFirst : to - secondAt === 4);
+    let year = yearless ? thisYear : 0;
+    if (year === undefined) return undefined;
     const first = named ? monthNamed(text, from, firstEnd) : toWhole(text, from, firstEnd);
     const second = secondNamed ? monthNamed(text, secondAt, secondEnd) : toWhole(text, secondAt, secondEnd);
-    let year = first;
-    let month = second;
-    let day = 1;
-    if (secondEnd === to) {
-        if (!secondNamed && to - secondAt === 4) {
-            year = second;
-            month = first;
-        } else {
-            if (thisYear === undefined) return undefined;
-            year = thisYear;
-            month = secondNamed ? second : first;
-            day = secondNamed ? first : second;
-            // After a month, a day that month does not have that year is a year of two digits and its first
-            // day, as Excel reads 2/29 in a year without a leap day: February 2029. 29-Feb is no date then.
-            if (!secondNamed && month >= 1 && month <= 12 && day < 100 && day > daysInMonth(year, month)) {
-                year = day;
-                day = 1;
-            }
-        }
-    } else {
-        const nextAt = named ? secondEnd : spacesEnd(text, secondEnd);
-        const thirdAt = named || marked ? spacesEnd(text, nextAt + 1) : nextAt;
-        if (named || marked ? text.charCodeAt(nextAt) !== (named ? COMMA : between) : nextAt === secondEnd) {
-            return undefined;
-        }
-        if (thirdAt >= to || digitsEnd(text, thirdAt, to) !== to) return undefined;
-        day = toWhole(text, thirdAt, to);
-        if (named || secondNamed || firstEnd - from !== 4) {
-            if (to - thirdAt > 4 || (named && to - thirdAt !== 4)) return undefined;
+    let month = secondNamed ? second : first;
+    let day = secondNamed ? first : second;
+    if (yearless) {
+        // After a month, a day that month does not have that year is a year of two digits and its first
+        // day, as Excel reads 2/29 in a year without a leap day: February 2029. 29-Feb is no date then.
+        if (!secondNamed && month >= 1 && month <= 12 && day < 100 && day > daysInMonth(year, month)) {
             year = day;
-            month = secondNamed ? second : first;
-            day = secondNamed ? first : second;
+            day = 1;
         }
+    } else if (secondEnd === to) {
+        year = day;
+        day = 1;
+        if (tight && year < 1000) return undefined;
+    } else {
+        // After a month by name and its day a comma may stand; digits repeat the mark that came first.
+        const repeated = marked && !named;
+        const nextAt = spacesEnd(text, named && text.charCodeAt(secondEnd) === COMMA ? secondEnd + 1 : secondEnd);
+        if (repeated && text.charCodeAt(nextAt) !== between) return undefined;
+        const thirdAt = repeated ? spacesEnd(text, nextAt + 1) : nextAt;
+        if (thirdAt >= to || digitsEnd(text, thirdAt, to) !== to) return undefined;
+        year = toWhole(text, thirdAt, to);
+        if (yearFirst) {
+            day = year;
+            year = first;
+            month = second;
+        } else if (to - thirdAt > 4 || (named && to - thirdAt !== 4)) return undefined;
+        const dayDigits = yearFirst ? to - thirdAt : named ? secondEnd - secondAt : firstEnd - from;
+        if ((tight || thirdAt === secondEnd) && (year < 1000 || dayDigits > 2)) return undefined;
     }
     if (year < 100) year += year < YEAR_PIVOT ? 2000 : 1900;
     if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return undefined;
@@ -312,6 +322,15 @@ function monthNamed(text: string, from: number, to: number): number {
         if (at === to) return month;
     }
     return 0;
+}
+
+// Whether letters may be a month's name, by their count and their first two letters, so that text such as SKU1234
+// is refused before the slower reading of the names.
+function mayBeMonth(text: string, from: number, to: number): boolean {
+    if (to - from < 3) return false;
+    const first = (text.charCodeAt(from) | 32) - LOWER_A;
+    const second = (text.charCodeAt(from + 1) | 32) - LOWER_A;
+    return ((MONTH_FIRSTS >> first) & (MONTH_SECONDS >> second) & 1) === 1;
 }
 
 // 0 to 9 for a digit, Arabic-Indic ones included, and -1 for anything else.

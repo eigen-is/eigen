@@ -245,6 +245,7 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 - No 255-character limit on criteria, lookup keys, `CODE`, `UNICODE`, `REPT`, `HYPERLINK` and number formats.
 - `&` and `CONCATENATE` past 32,767 characters are `#VALUE!`, where Excel cuts the text.
 - Text lengths count UTF-16 code units, so an emoji is 2 where Excel for the web counts 1 (`src/values/characters.ts`).
+- A date text also reads as Google Sheets reads it: a month by name may touch its digits and follow a year of four digits, and the comma after its day may go, so `2026JANUARY1` and `January 1 2026` are dates where Excel refuses them (`readDate` in `src/values/parse-number.ts`). Where a month by name touches its digits or follows its year, the year is four digits as written, so `12Dec3` stays text. As in Google, this holds wherever text is read as a number, such as a criterion of `COUNTIF`, arithmetic on text and `TEXT`.
 - A 1×1 array is a single value: `TYPE({"a"})` is 2 where Excel says 64.
 - An exact `MATCH` finds what `=` calls equal: over `=0.1+0.2` in D1, `MATCH(0.3,D1,0)` is 1, where Excel answers `#N/A`.
 - An approximate search halves the list and assumes it is sorted. On unsorted data Excel walks cell by cell in places and can land elsewhere, but its walk reads every cell of a long run. The 47 rows that differ are `PICKED` in `src/test/functions/search-order.test.ts`.
