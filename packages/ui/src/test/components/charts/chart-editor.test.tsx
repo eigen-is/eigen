@@ -229,6 +229,12 @@ function withAxis(spec: ChartSpec, id: 'x' | 'y', patch: Partial<ChartAxis>): Ch
     return { ...spec, axes: { ...spec.axes, [id]: { ...spec.axes[id], ...patch } } };
 }
 
+// The sample with its category axis's direction stored, Excel's maxMin as true.
+function directed(row: Row, reversed: boolean | null): ChartSpec {
+    const spec = sample(row);
+    return withAxis(spec, 'x', { scale: { ...spec.axes.x.scale, reversed } });
+}
+
 // The sample with its own type's stacking and its value axis's bounds.
 function bounded(row: Row, scale: Partial<ChartAxis['scale']>, stacking: ChartStacking = 'none'): ChartSpec {
     const spec = sample(row);
@@ -253,20 +259,18 @@ describe('ChartEditor', () => {
         expect(editor.changes).toEqual([ofType(sample('column'), 'pie')]);
     });
 
-    test("a switch between bar and any other type sets the category axis back to Google's direction, in the same change", async () => {
-        const reversed = (row: Row, on = true): ChartSpec => {
-            const spec = sample(row);
-            return withAxis(spec, 'x', { scale: { ...spec.axes.x.scale, reversed: on } });
-        };
-        const bar = await mount(reversed('bar'));
+    // The stored direction is Excel's, so an Excel bar, minMax and running up, turns into a column running left to right.
+    test('a switch between bar and column writes no direction, and the box shows the direction it draws', async () => {
+        const bar = await mount(directed('bar', false));
+        expect(bar.box('Reverse axis order').getAttribute('aria-checked')).toBe('true');
         await bar.choose('Type', 'Column');
-        expect(bar.changes).toEqual([ofType(reversed('bar', false), 'column')]);
-        const column = await mount(reversed('column'));
-        await column.choose('Type', 'Bar');
-        expect(column.last().axes.x.scale.reversed).toBe(false);
-        const line = await mount(reversed('column'));
-        await line.choose('Type', 'Line');
-        expect(line.changes).toEqual([ofType(reversed('column'), 'line')]);
+        expect(bar.changes).toEqual([ofType(directed('bar', false), 'column')]);
+        expect(bar.box('Reverse axis order').getAttribute('aria-checked')).toBe('false');
+        for (const reversed of [true, false, null]) {
+            const column = await mount(directed('column', reversed));
+            await column.choose('Type', 'Bar');
+            expect(column.changes).toEqual([ofType(directed('column', reversed), 'bar')]);
+        }
     });
 
     test('Bar and Column turn one column chart, its stacking with it; a switch to area carries it, to line does not', async () => {
@@ -468,11 +472,15 @@ describe('ChartEditor', () => {
             'Data labels',
         ]);
         await column.click('Horizontal axis: Reverse axis order');
-        const { x } = sample('column').axes;
-        expect(column.changes).toEqual([withAxis(sample('column'), 'x', { scale: { ...x.scale, reversed: true } })]);
+        expect(column.changes).toEqual([directed('column', true)]);
+        await column.click('Horizontal axis: Reverse axis order');
+        expect(column.last()).toEqual(sample('column'));
+        // A bar chart runs down its side, so reversing it is Excel's minMax, up from the bottom.
         const bar = await mount(sample('bar'));
         await bar.click('Vertical axis: Reverse axis order');
-        expect(bar.last().axes.x.scale.reversed).toBe(true);
+        expect(bar.changes).toEqual([directed('bar', false)]);
+        await bar.click('Vertical axis: Reverse axis order');
+        expect(bar.last()).toEqual(sample('bar'));
         expect(bar.boxLabels().filter((label) => label === 'Reverse axis order')).toHaveLength(1);
     });
 

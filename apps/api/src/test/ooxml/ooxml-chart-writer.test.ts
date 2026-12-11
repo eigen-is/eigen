@@ -100,6 +100,11 @@ const RANGE_SERIES: RangeChartSeries[] = [
 const RANGE_STYLES: ChartSpec['series'] = { 's-2': styled('#112233') };
 
 const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes;
+// The category axis's direction over the defaults, Excel's maxMin as true.
+const directed = (reversed: boolean | null): SpecOver => {
+    const { x } = DEFAULT_AXES;
+    return { axes: { x: { ...x, scale: { ...x.scale, reversed } } } };
+};
 const DEFAULT_PLOTS = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).plots;
 // The stacking of the row's type, which a column or an area has.
 const stacked = (row: ChartRow, stacking: ChartStacking): Pick<ChartSpec, 'plots'> => ({
@@ -239,18 +244,31 @@ describe('writeChart with range data', () => {
         expect(fills).toEqual([chartColor(0), '#112233', chartColor(2)].map((color) => color.slice(1).toUpperCase()));
     });
 
-    // CHARTS.md: c:orientation is maxMin when horizontal !== reversed, and the value axis crosses at that end.
-    test("the category axis runs as Google's unless reversed, the value axis staying at its start", () => {
+    // CHARTS.md: c:orientation is the stored direction, null the orientation's own, and the value axis crosses at
+    // the end the category axis starts.
+    test("the category axis runs as stored, else as Google's, the value axis staying at its start", () => {
         const orientation = (spec: ChartSpec) => {
             const chart = root(writeChart(spec, { ranges, look: FLAT_CHART_LOOK, frame: FRAME }));
             return [val(find(chart, 'catAx')[0], 'orientation'), val(find(chart, 'valAx')[0], 'crosses')];
         };
         expect(orientation(rangeSpec('column'))).toEqual(['minMax', 'autoZero']);
         expect(orientation(rangeSpec('bar'))).toEqual(['maxMin', 'max']);
-        const { x } = DEFAULT_AXES;
-        const reversed = { axes: { x: { ...x, scale: { ...x.scale, reversed: true } } } };
-        expect(orientation(rangeSpec('column', reversed))).toEqual(['maxMin', 'max']);
-        expect(orientation(rangeSpec('bar', reversed))).toEqual(['minMax', 'autoZero']);
+        for (const row of ['column', 'bar'] as const) {
+            expect(orientation(rangeSpec(row, directed(true)))).toEqual(['maxMin', 'max']);
+            expect(orientation(rangeSpec(row, directed(false)))).toEqual(['minMax', 'autoZero']);
+        }
+    });
+
+    test("a bar or column chart's direction reads back as stored, its own direction as null", () => {
+        for (const [row, own] of [
+            ['column', false],
+            ['bar', true],
+        ] as const) {
+            for (const reversed of [true, false, null]) {
+                const spec = rangeSpec(row, directed(reversed));
+                expect(throughRanges(spec)).toEqual(reversed === own ? rangeSpec(row) : spec);
+            }
+        }
     });
 
     test("refs name the workbook's sheets, quoted only where the name needs it, and a sheet it doesn't write is #REF!", () => {

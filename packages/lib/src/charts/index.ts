@@ -8,6 +8,7 @@ export {
     chartMarkers,
     chartPlacement,
     chartPointColor,
+    chartReversed,
     chartSeriesStyle,
     chartStacking,
     DEFAULT_CHART_FONT,

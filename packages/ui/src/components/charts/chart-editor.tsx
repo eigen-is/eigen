@@ -7,6 +7,7 @@ import {
     chartColor,
     chartLegendPosition,
     chartPointColor,
+    chartReversed,
     chartSeriesStyle,
     chartStacking,
     isHorizontalChart,
@@ -157,8 +158,10 @@ export function ChartEditor({
             <PropertyCheckbox
                 label="Reverse axis order"
                 aria-label={`${axis}: Reverse axis order`}
-                checked={x.scale.reversed}
-                onCheckedChange={(reversed) => onChange([set(['axes', 'x', 'scale', 'reversed'], reversed)])}
+                checked={chartReversed(spec)}
+                onCheckedChange={(reversed) =>
+                    onChange([set(['axes', 'x', 'scale', 'reversed'], reversed ? !valueHorizontal : null)])
+                }
             />
         </>
     );
@@ -199,16 +202,14 @@ export function ChartEditor({
         </>
     );
 
-    // Excel's bar chart reads reversed by default, so its direction would turn the chart upright right to left. A
-    // switch between column and area keeps the stacking, and one into or out of a 100% stack sets min and max back to
-    // automatic, as the Stacking row does.
+    // A switch between column and area keeps the stacking, and one into or out of a 100% stack sets min and max back
+    // to automatic, as the Stacking row does.
     const setPreset = (next: ChartPreset) => {
         const carried = isStackingChartType(type) && isStackingChartType(next.type);
         const nextStacking = carried ? stacking : chartStacking(spec, next.type);
         onChange([
             ...(next.type === type ? [] : [set(['chart', 'type'], next.type)]),
             ...(next.orientation === spec.chart.orientation ? [] : [set(['chart', 'orientation'], next.orientation)]),
-            ...(isHorizontalChart(next) === valueHorizontal ? [] : [set(['axes', 'x', 'scale', 'reversed'], false)]),
             ...(carried && chartStacking(spec, next.type) !== stacking
                 ? [set(['plots', next.type, 'stacking'], stacking)]
                 : []),

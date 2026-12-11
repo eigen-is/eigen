@@ -213,9 +213,8 @@ function chartSpec(
     const direction = (axis: XmlElement | undefined) => val(child(child(axis, 'scaling'), 'orientation'));
     if (valueAxes.length > 1 || categoryAxes.length > 1 || child(scaling, 'logBase')) unsupported();
     if (direction(valueAxis) === 'maxMin') unsupported();
-    // Excel's minMax category axis runs from the origin, which is up a bar chart's side, while Google's runs down it.
-    // The spec turns the whole axis rather than the data, since Excel's turns each category's series with it.
-    const reversed = horizontal !== (direction(categoryAxis) === 'maxMin');
+    // The spec keeps Excel's direction, null where it is the orientation's own: a bar chart's maxMin, down its side.
+    const maxMin = direction(categoryAxis) === 'maxMin';
     // A deleted axis, or one whose tick labels are none, shows no labels.
     const visible = (axis: XmlElement | undefined) =>
         isOnElement(child(axis, 'delete')) !== true && val(child(axis, 'tickLblPos')) !== 'none';
@@ -313,7 +312,7 @@ function chartSpec(
                 visible: visible(categoryAxis),
                 scale: {
                     ...x.scale,
-                    reversed,
+                    reversed: maxMin === horizontal ? null : maxMin,
                     placement: placement && placement !== chartPlacement(defaults) ? placement : null,
                 },
             },

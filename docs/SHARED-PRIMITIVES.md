@@ -1526,6 +1526,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartPlacement` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointIndex` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
+| `chartReversed` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSearchText` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
 | `chartSeriesStyle` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |

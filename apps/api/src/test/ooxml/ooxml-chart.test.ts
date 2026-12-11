@@ -97,7 +97,7 @@ const colors = (read: ChartSpec) => read.data.series.map(({ id }) => read.series
 
 describe('a bar chart', () => {
     test('a clustered column chart reads as a column spec with inline data', () => {
-        const scale = { min: null, max: null, reversed: false, placement: null };
+        const scale = { min: null, max: null, reversed: null, placement: null };
         expect(spec(space(bar() + AXES))).toEqual({
             chart: { type: 'column', orientation: 'vertical', blanks: 'gap', fontFamily: 'Inter' },
             title: { text: '' },
@@ -148,44 +148,44 @@ describe('a bar chart', () => {
     });
 
     // Excel's minMax category axis runs up from the origin, a bar chart's from the bottom, where Google's runs down.
-    test("a horizontal bar chart's category axis is reversed, its data in the file's order", () => {
+    test("a bar chart's direction reads as Excel's, null where it is the bar's own top down, its data in order", () => {
         const minMax = spec(space(bar(TWO_SERIES, { dir: 'bar' }) + AXES));
-        expect(minMax.axes.x.scale.reversed).toBe(true);
+        expect(minMax.axes.x.scale.reversed).toBe(false);
         expect(minMax.data).toMatchObject({
             categories: CATEGORIES,
             series: [{ values: [1, 2, 3] }, { values: [4.5, 5, 6] }],
         });
-        expect(spec(space(bar(TWO_SERIES, { dir: 'bar' }))).axes.x.scale.reversed).toBe(true);
+        expect(spec(space(bar(TWO_SERIES, { dir: 'bar' }))).axes.x.scale.reversed).toBe(false);
         const maxMin = spec(space(bar(TWO_SERIES, { dir: 'bar' }) + AXES.replace('minMax', 'maxMin')));
-        expect(maxMin.axes.x.scale.reversed).toBe(false);
+        expect(maxMin.axes.x.scale.reversed).toBeNull();
         expect(maxMin.data).toMatchObject({ categories: CATEGORIES });
     });
 
-    test('a reversed category axis on a column or line chart is reversed, its data in order', () => {
+    test("a column or line chart's maxMin axis reads true and its minMax null, its data in order", () => {
         const column = spec(space(bar() + AXES.replace('minMax', 'maxMin')));
         expect(column.axes.x.scale.reversed).toBe(true);
         expect(column.data).toMatchObject({
             categories: CATEGORIES,
             series: [{ values: [1, 2, 3] }, { values: [4.5, 5, 6] }],
         });
-        expect(spec(space(bar() + AXES)).axes.x.scale.reversed).toBe(false);
+        expect(spec(space(bar() + AXES)).axes.x.scale.reversed).toBeNull();
         const line = `<c:lineChart><c:grouping val="standard"/>${ser({ idx: 0, name: 'L', values: [1, 2, 3] })}</c:lineChart>`;
         const reversed = spec(space(line + AXES.replace('minMax', 'maxMin')));
         expect(reversed).toMatchObject({ chart: { type: 'line' }, axes: { x: { scale: { reversed: true } } } });
         expect(reversed.data).toMatchObject({ categories: CATEGORIES, series: [{ values: [1, 2, 3] }] });
-        expect(spec(space(line + AXES)).axes.x.scale.reversed).toBe(false);
+        expect(spec(space(line + AXES)).axes.x.scale.reversed).toBeNull();
     });
 
     // python-pptx's sample (fixtures/charts/SOURCES.md): Office draws Category 1 at the bottom and, in each band,
     // Series 1 lowest. A reversed axis turns the bands with it; turning the data turned only the categories.
-    test('a real clustered bar chart reads reversed, with its series and categories in order', async () => {
+    test('a real clustered bar chart reads minMax, with its series and categories in order', async () => {
         const xml = await Bun.file(
             join(import.meta.dir, '../fixtures/charts/python-pptx-cht-chart-type-chart7.xml'),
         ).text();
         const read = spec(xml);
         expect(read).toMatchObject({
             chart: { type: 'column', orientation: 'horizontal' },
-            axes: { x: { scale: { reversed: true }, visible: false } },
+            axes: { x: { scale: { reversed: false }, visible: false } },
         });
         expect(read.data).toMatchObject({
             categories: ['Category 1', 'Category 2', 'Category 3', 'Category 4'],
@@ -993,9 +993,9 @@ describe('range data for a workbook', () => {
         }
     });
 
-    test('a horizontal bar chart over ranges reads, its axis reversed', () => {
+    test('a horizontal bar chart over ranges reads, its axis minMax', () => {
         const flipped = byRange(space(bar(TWO_SERIES, { dir: 'bar' }) + AXES));
-        expect(flipped.axes.x.scale.reversed).toBe(true);
+        expect(flipped.axes.x.scale.reversed).toBe(false);
         expect(flipped.data.categories).toEqual({ sheetId: 's1', row: [1, 3], column: [0, 0] });
     });
 

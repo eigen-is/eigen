@@ -23,6 +23,13 @@ export function defaultsOf(row: ChartRow, data: ChartSpec['data']): ChartSpec {
     return { ...defaults, chart: { ...defaults.chart, orientation } };
 }
 
+// The sample of a Type menu row with its category axis's direction stored, Excel's maxMin as true.
+export function directedChartParts(row: ChartRow, reversed: boolean | null) {
+    const spec = sampleChartSpec(presetOf(row));
+    const { x } = spec.axes;
+    return newChartSpecParts({ ...spec, axes: { ...spec.axes, x: { ...x, scale: { ...x.scale, reversed } } } });
+}
+
 const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes;
 
 // The spec with data labels on the series the ids name.

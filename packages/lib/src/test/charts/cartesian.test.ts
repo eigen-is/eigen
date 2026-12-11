@@ -505,12 +505,14 @@ describe('axes', () => {
         expect(bar(out, 0, 0).y).toBeLessThan(bar(out, 1, 0).y);
     });
 
-    test('a reversed bar chart runs up from the bottom, each first series lowest in its band, as Excel draws one', () => {
-        const out = layout(BAR, axes({ x: { scale: { reversed: true } } }), { data });
+    test("a bar chart stored minMax runs up from the bottom, each first series lowest in its band, as Excel's", () => {
+        const out = layout(BAR, axes({ x: { scale: { reversed: false } } }), { data });
         expect(bar(out, 0, 0).y).toBeGreaterThan(bar(out, 0, 3).y);
         expect(bar(out, 0, 0).y).toBeGreaterThan(bar(out, 1, 0).y);
         const name = (text: string) => out.labels.find((label) => label.text === text)?.y ?? Number.NaN;
         expect(name('A')).toBeGreaterThan(name('D'));
+        const maxMin = layout(BAR, axes({ x: { scale: { reversed: true } } }), { data });
+        expect(maxMin).toEqual(layout(BAR, axes({}), { data }));
     });
 
     test('a reversed column or line chart runs right to left', () => {
@@ -525,9 +527,10 @@ describe('axes', () => {
     });
 
     test('hidden and reversed axes stay inside the box at every size', () => {
-        for (const type of CHART_TYPES) {
+        for (const type of [...CHART_TYPES, BAR]) {
             for (const [width, height] of SIZES) {
-                const spec = axes({ x: { visible: false, scale: { reversed: true } }, y: { visible: false } });
+                const reversed = type !== BAR;
+                const spec = axes({ x: { visible: false, scale: { reversed } }, y: { visible: false } });
                 const out = layout(type, spec, { width, height });
                 for (const n of numbersIn(out)) expect(Number.isFinite(n)).toBe(true);
                 for (const shape of out.shapes) expect(within(shapeBounds(shape), width, height)).toBe(true);

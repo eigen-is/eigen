@@ -11,7 +11,7 @@ import type { Point } from '../vector/geometry';
 import type { VectorLinearElement } from '../vector/types';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
-import { chartMarkers, chartPlacement, chartStacking, isHorizontalChart } from './defaults';
+import { chartMarkers, chartPlacement, chartReversed, chartStacking, isHorizontalChart } from './defaults';
 import { fit, hideCrowded, keepUntouched, label, labelBox, measure } from './labels';
 import type { Band, ChartTickFormat, ValueAxis } from './scales';
 import { bandScale, MAX_TICK_COUNT, runningSums, shares, valueAxis, valueExtent } from './scales';
@@ -92,7 +92,7 @@ export function layoutCartesian(
     const count = categories.length;
     const showNames = x.visible;
     const showTicks = y.visible;
-    const reversed = x.scale.reversed;
+    const reversed = chartReversed(spec);
     let plot: Frame;
     let band: Band;
     // The plot grown by the room its data labels reserve, which a label may not leave.

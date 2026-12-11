@@ -388,13 +388,13 @@ function markShapeXml(color: string, { width, style }: Marks): string {
     return `<c:spPr>${fill}${lineXml(width, style === 'solid' ? TRANSPARENT_COLOR : color)}</c:spPr>`;
 }
 
-// x, the category axis, then y, the value axis. A bar chart lies on its side. The category axis runs maxMin when
-// horizontal !== reversed, and then the value axis crosses it at that end, so the value axis stays where Eigen draws
+// x, the category axis, then y, the value axis. A bar chart lies on its side, and its own direction is maxMin, down
+// its side. A maxMin category axis has the value axis cross it at that end, so the value axis stays where Eigen draws
 // it.
 function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number): string {
     const { x: categoryAxis, y: valueAxis } = spec.axes;
     const sideways = isHorizontalChart(spec.chart);
-    const maxMin = sideways !== categoryAxis.scale.reversed;
+    const maxMin = categoryAxis.scale.reversed ?? sideways;
     const stroke = (opacity = 1) => lineXml(width, look.axisColor, { opacity });
     const deleted = (visible: boolean) => `<c:delete val="${visible ? 0 : 1}"/>`;
     const noTicks = '<c:majorTickMark val="none"/><c:minorTickMark val="none"/>';

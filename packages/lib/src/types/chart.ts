@@ -42,15 +42,16 @@ type ChartAxisId = (typeof CHART_AXIS_IDS)[number];
 type ChartAxisKind = (typeof CHART_AXIS_KINDS)[number];
 
 // `visible` false draws no labels and no axis line, as Excel's c:delete; the title and gridlines are their own.
-// `reversed` turns the whole axis, so the series in a category's band turn with it. A null `kind` or `placement` is the
-// chart type's, so a Type switch brings its own.
+// `reversed` is Excel's direction, true from the far end (maxMin), and turns the whole axis, so the series in a
+// category's band turn with it. A null `kind`, `reversed` or `placement` is the chart's own, so a Type or orientation
+// switch brings its own.
 export type ChartAxis = {
     kind: ChartAxisKind | null;
     title: { text: string };
     visible: boolean;
     gridlines: { visible: boolean };
     labels: { format: string | null };
-    scale: { min: number | null; max: number | null; reversed: boolean; placement: ChartPlacement | null };
+    scale: { min: number | null; max: number | null; reversed: boolean | null; placement: ChartPlacement | null };
 };
 
 type ChartStackingPlot = { stacking: ChartStacking };

@@ -24,7 +24,7 @@ import { sanitizeSceneHtml } from '../../../lib/export/sanitize';
 import { writePptx } from '../../../lib/export/slides/pptx/to-pptx';
 import { readPptx } from '../../../lib/import/slides/from-pptx';
 import { seriesIdsByPlace } from '../../../scripts/office-audit';
-import { axesOf, presetOf, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
+import { axesOf, directedChartParts, presetOf, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
 import { box, buildPptx, cxn, dspSp, PIXEL_PNG, para, scheme, smartArt, solid, sp, textBox } from '../../fixtures/pptx';
 
 // A deck exported to .pptx and read back: what the writer states, the reader reads the same.
@@ -405,7 +405,17 @@ describe('charts exported and read back', () => {
         sampleChartParts('pie', 'Source Serif 4'),
         stacked('bar', 'none'),
         stacked('column', 'stacked'),
-    ].map((parts, i) => ({ type: 'chart', x: 40 + i * 300, y: 100, width: 280, height: 200, angle: 0, ...parts }));
+        directedChartParts('bar', false),
+        directedChartParts('column', true),
+    ].map((parts, i) => ({
+        type: 'chart',
+        x: 40 + (i % 6) * 300,
+        y: i < 6 ? 100 : 700,
+        width: 280,
+        height: 200,
+        angle: 0,
+        ...parts,
+    }));
     // A look of its own, every field a chart part paints off the Slides default.
     CHARTS.push({
         ...CHARTS[0],

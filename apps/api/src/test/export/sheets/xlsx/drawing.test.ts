@@ -216,14 +216,23 @@ describe('drawingOf', () => {
         expect(read && seriesIdsByPlace(read)).toEqual(area);
     });
 
-    test('a bar and a column chart, stacked or not, read back as themselves, a bar as a column on its side', () => {
+    test('a bar and a column chart, stacked or not, either way round, read back as themselves', () => {
         const spec = readChartSpec(RANGED).spec;
         if (!spec) throw new Error('the fixture reads');
-        for (const orientation of ['vertical', 'horizontal'] as const) {
-            for (const stacking of ['none', 'stacked'] as const) {
+        const { x } = spec.axes;
+        // A bar chart's own direction is maxMin, top down, and a column chart's minMax; the other reads back as stored.
+        for (const [orientation, against] of [
+            ['vertical', true],
+            ['horizontal', false],
+        ] as const) {
+            for (const [stacking, reversed] of [
+                ['none', null],
+                ['stacked', against],
+            ] as const) {
                 const turned = {
                     ...spec,
                     chart: { ...spec.chart, orientation },
+                    axes: { ...spec.axes, x: { ...x, scale: { ...x.scale, reversed } } },
                     plots: { ...spec.plots, column: { stacking } },
                 };
                 const { sheets, lost } = roundTrip([

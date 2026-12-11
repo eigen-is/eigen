@@ -6,6 +6,7 @@ import {
     chartMarkers,
     chartPlacement,
     chartPointColor,
+    chartReversed,
     chartSeriesStyle,
     chartStacking,
     DEFAULT_CHART_SERIES_STYLE,
@@ -18,7 +19,7 @@ import {
     sampleChartSpec,
 } from '../../charts';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '../../constants/colors';
-import type { ChartPlots } from '../../types/chart';
+import type { ChartPlots, ChartType } from '../../types/chart';
 import { CHART_SPEC_PARTS, CHART_TYPES } from '../../types/chart';
 import { isColorToken } from '../../vector/fill';
 import { chart } from './spec-fixtures';
@@ -142,6 +143,28 @@ describe('chartPlacement', () => {
     });
 });
 
+describe('chartReversed', () => {
+    // Excel's sense: true runs the category axis from its far end, false from the origin, null the orientation's way.
+    const at = (orientation: 'vertical' | 'horizontal', reversed: boolean | null, type: ChartType = 'column') => {
+        const spec = sampleChartSpec({ type, orientation });
+        const { x } = spec.axes;
+        return chartReversed({ ...spec, axes: { ...spec.axes, x: { ...x, scale: { ...x.scale, reversed } } } });
+    };
+
+    test("null runs Google's way: a column chart left to right, a bar chart top down", () => {
+        expect([at('vertical', null), at('horizontal', null)]).toEqual([false, false]);
+    });
+
+    test("a stored direction is Excel's: maxMin runs a column chart right to left and a bar chart top down", () => {
+        expect([at('vertical', true), at('vertical', false)]).toEqual([true, false]);
+        expect([at('horizontal', true), at('horizontal', false)]).toEqual([false, true]);
+    });
+
+    test('a line keeps its direction whatever orientation it is given', () => {
+        expect([at('horizontal', null, 'line'), at('horizontal', true, 'line')]).toEqual([false, true]);
+    });
+});
+
 describe('a default that depends on the type', () => {
     const switched = (stored: ReturnType<typeof readChartSpec>['stored'], type: string) =>
         readChartSpec(newChartSpecParts(parseOrThrow(applyChartSpecChange(stored, [set(['chart', 'type'], type)]))));
@@ -162,6 +185,16 @@ describe('a default that depends on the type', () => {
         const picked = applyChartSpecChange(pie.stored, [set(['legend', 'position'], 'bottom')]);
         const keeps = switched(switched(picked, 'column').stored, 'pie');
         expect(keeps.spec && chartLegendPosition(keeps.spec)).toBe('bottom');
+    });
+
+    test('an Excel bar set upright by the orientation alone is a column chart running left to right', () => {
+        const bar = sampleChartSpec({ type: 'column', orientation: 'horizontal' });
+        const { x } = bar.axes;
+        const excel = { ...bar, axes: { ...bar.axes, x: { ...x, scale: { ...x.scale, reversed: false } } } };
+        expect(chartReversed(excel)).toBe(true);
+        const { stored } = readChartSpec(newChartSpecParts(excel));
+        const upright = parseOrThrow(applyChartSpecChange(stored, [set(['chart', 'orientation'], 'vertical')]));
+        expect(chartReversed(upright)).toBe(false);
     });
 
     test('a series draws no markers unless it asks, and keeps a stored choice', () => {

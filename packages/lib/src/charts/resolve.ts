@@ -145,6 +145,7 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     const max = finiteOr(prop(scale, 'max'), defaults.scale.max);
     const ordered = min === null || max === null || min < max;
     const format = prop(optionalRecord(prop(axis, 'labels')), 'format');
+    const reversed = prop(scale, 'reversed');
     return {
         kind: CHART_AXIS_KINDS.find((kind) => kind === prop(axis, 'kind')) ?? defaults.kind,
         title: { text: labelText(str(prop(optionalRecord(prop(axis, 'title')), 'text'), defaults.title.text)) },
@@ -156,7 +157,7 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
         scale: {
             min: ordered ? min : null,
             max: ordered ? max : null,
-            reversed: bool(prop(scale, 'reversed'), defaults.scale.reversed),
+            reversed: typeof reversed === 'boolean' ? reversed : defaults.scale.reversed,
             placement:
                 CHART_PLACEMENTS.find((option) => option === prop(scale, 'placement')) ?? defaults.scale.placement,
         },

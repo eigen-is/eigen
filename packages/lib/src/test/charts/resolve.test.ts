@@ -194,10 +194,13 @@ describe('parseChartSpec', () => {
 
     test('a hidden or reversed axis reads back as stored', () => {
         const { x, y } = chart().axes;
-        const spec = chart({
-            axes: { x: { ...x, visible: false, scale: { ...x.scale, reversed: true } }, y: { ...y, visible: false } },
-        });
-        expect(parseChartSpec(JSON.stringify(spec))).toEqual(spec);
+        for (const reversed of [true, false, null]) {
+            const spec = chart({
+                axes: { x: { ...x, visible: false, scale: { ...x.scale, reversed } }, y: { ...y, visible: false } },
+            });
+            expect(parseChartSpec(JSON.stringify(spec))).toEqual(spec);
+        }
+        expect(chart().axes.x.scale.reversed).toBeNull();
     });
 
     test('the font is one of the Eigen fonts, and reads Inter when missing or anything else', () => {

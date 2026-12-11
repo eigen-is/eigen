@@ -19,7 +19,7 @@ import type { ImportedMedia } from '../../../lib/import/image-types';
 import { M_NS, parseOoxml, W_NS } from '../../../lib/ooxml/ooxml';
 import { openZip } from '../../../lib/ooxml/zip';
 import { seriesIdsByPlace } from '../../../scripts/office-audit';
-import { axesOf, presetOf, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
+import { axesOf, directedChartParts, presetOf, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../fixtures/golden-documents';
 import type { DocxParts } from '../../fixtures/golden-docx';
 import { importDocxBody, marksOfType, nodesOfType } from '../../fixtures/golden-docx';
@@ -203,6 +203,8 @@ describe('a chart', () => {
         ['bar', stacked('bar', 'none')],
         ['stacked bar', stacked('bar', 'stacked')],
         ['stacked column', stacked('column', 'stacked')],
+        ['bar running up from the bottom', directedChartParts('bar', false)],
+        ['column running right to left', directedChartParts('column', true)],
         ['100% stacked column', stacked('column', 'percent')],
         ['100% stacked column with labels on one series', stacked('column', 'percent', ['s-2'])],
         ['line', sampleChartParts('line')],

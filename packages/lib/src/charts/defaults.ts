@@ -33,7 +33,7 @@ const DEFAULT_AXES: ChartSpec['axes'] = {
         visible: true,
         gridlines: { visible: false },
         labels: { format: null },
-        scale: { min: null, max: null, reversed: false, placement: null },
+        scale: { min: null, max: null, reversed: null, placement: null },
     },
     y: {
         kind: null,
@@ -41,7 +41,7 @@ const DEFAULT_AXES: ChartSpec['axes'] = {
         visible: true,
         gridlines: { visible: true },
         labels: { format: null },
-        scale: { min: null, max: null, reversed: false, placement: null },
+        scale: { min: null, max: null, reversed: null, placement: null },
     },
 };
 
@@ -132,6 +132,13 @@ export function chartStacking(spec: Pick<ChartSpec, 'plots'>, type: ChartType): 
 // Only a column chart lies on its side: a line, an area or a pie keeps the orientation it is given and draws upright.
 export function isHorizontalChart({ type, orientation }: ChartPreset): boolean {
     return type === 'column' && orientation === 'horizontal';
+}
+
+// Whether the categories run against the orientation's own way, Google's: left to right, and down a bar chart's side.
+// The stored direction is Excel's, whose minMax runs from the origin, up a bar chart's side.
+export function chartReversed(spec: Pick<ChartSpec, 'chart' | 'axes'>): boolean {
+    const horizontal = isHorizontalChart(spec.chart);
+    return (spec.axes.x.scale.reversed ?? horizontal) !== horizontal;
 }
 
 // A pie names its slices beside them, so it has no legend unless the chart asks for one.
