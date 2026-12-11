@@ -365,6 +365,16 @@ describe('an area chart', () => {
         expect(colors(faded)).toEqual(['#11223391', '#112233']);
     });
 
+    test("only a filled series' alpha is the fill opacity; with none filled, or no series, it is the default", () => {
+        const line = (alpha: number) =>
+            `<c:spPr><a:noFill/><a:ln><a:solidFill><a:srgbClr val="112233"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill></a:ln></c:spPr>`;
+        const unfilled = { idx: 0, name: 'S0', values: [1, 2, 3], extra: line(40000) };
+        const filled = { idx: 1, name: 'S1', values: [1, 2, 3], extra: fill('112233', '<a:alpha val="70000"/>') };
+        expect(spec(space(area([unfilled, filled]) + AXES)).plots.area.fillOpacity).toBe(70);
+        expect(spec(space(area([unfilled]) + AXES)).plots.area.fillOpacity).toBe(30);
+        expect(spec(space(area([]) + AXES)).plots.area.fillOpacity).toBe(30);
+    });
+
     test("c:crossBetween sets where the points sit, stored only where it is not the type's own", () => {
         const placement = (plot: string, between: string) =>
             spec(space(plot + crossing(between))).axes.x.scale.placement;
@@ -382,6 +392,9 @@ describe('an area chart', () => {
         expect(blanks(area(THREE), '')).toBe('zero');
         expect(blanks(area(THREE), '<c:dispBlanksAs val="span"/>')).toBe('span');
         expect(blanks(bar(), '<c:dispBlanksAs val="gap"/>')).toBe('gap');
+        // An unknown value reads as a gap first, which an area then draws as zero.
+        expect(blanks(area(THREE), '<c:dispBlanksAs val="nonsense"/>')).toBe('zero');
+        expect(blanks(bar(), '<c:dispBlanksAs val="nonsense"/>')).toBe('gap');
     });
 
     test('an area series has no markers or smooth line, whatever it holds', () => {

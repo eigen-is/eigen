@@ -244,7 +244,13 @@ function chartSpec(
         const fill = type === 'line' ? shape && xmlChild(shape, A_NS, 'ln') : shape;
         return fillColor(fill) ?? accent(nonNegativeInt(val(child(ser, 'idx'))) ?? 0);
     };
-    const fills = area ? areaFills(series.map(seriesColor)) : { opacity: 1, colors: series.map(seriesColor) };
+    const filled = (ser: XmlElement) => {
+        const shape = child(ser, 'spPr');
+        return !(shape && xmlChild(shape, A_NS, 'noFill'));
+    };
+    const fills = area
+        ? areaFills(series.map((ser) => ({ color: seriesColor(ser), filled: filled(ser) })))
+        : { opacity: undefined, colors: series.map(seriesColor) };
     // A series shows its values as its own c:dLbls says, else as its group's. A point's own c:dLbl is not read, and a
     // pie keeps the labels it always draws.
     const shows = (labels: XmlElement | undefined) =>
@@ -275,9 +281,10 @@ function chartSpec(
             ? xmlTrimmedText(child(cacheOf(child(first, 'val')), 'formatCode'))
             : undefined
         : xmlAttr(numFmt, '', 'formatCode');
-    const blanks = child(chart, 'dispBlanksAs');
+    const dispBlanksAs = child(chart, 'dispBlanksAs');
     // A CT_DispBlanksAs element without a val means zero.
-    const blanksAs = blanks ? (val(blanks) ?? 'zero') : 'gap';
+    const blanks =
+        CHART_BLANKS.find((option) => option === (dispBlanksAs ? (val(dispBlanksAs) ?? 'zero') : 'gap')) ?? 'gap';
     const defaults = defaultChartSpec(type, { source: 'inline', categories: [], series: [] });
     const { x, y } = defaults.axes;
     // Stored only where it is not the type's own, so a later Type switch moves the points with the type.
@@ -286,7 +293,7 @@ function chartSpec(
         chart: {
             type,
             // A blank in Excel's area drops to zero whatever the file says.
-            blanks: CHART_BLANKS.find((option) => option === (area && blanksAs === 'gap' ? 'zero' : blanksAs)) ?? 'gap',
+            blanks: area && blanks === 'gap' ? 'zero' : blanks,
             fontFamily,
         },
         legend: { position: legendPosition(child(chart, 'legend')) },
@@ -320,7 +327,9 @@ function chartSpec(
         plots: {
             ...defaults.plots,
             [type]: { stacking },
-            area: area ? { stacking, fillOpacity: Math.round(fills.opacity * 100) } : defaults.plots.area,
+            area: area
+                ? { stacking, fillOpacity: fills.opacity ?? defaults.plots.area.fillOpacity }
+                : defaults.plots.area,
         },
         series: Object.fromEntries(series.map((ser, i) => [ids[i], style(ser, i)])),
     };
@@ -412,16 +421,21 @@ function chartSpec(
     };
 }
 
-// An area draws its fill at its plot's fill opacity, which is the most opaque series' fill alpha. Each colour keeps
-// its own alpha relative to that one, so series a file fades apart, as Google Sheets writes them, still draw apart.
-function areaFills(colors: readonly string[]): { opacity: number; colors: string[] } {
+// An area draws its fill at its plot's fill opacity in percent, which is the most opaque filled series' fill alpha, and
+// none when no series is filled. Each colour keeps its own alpha relative to that one, so series a file fades apart, as
+// Google Sheets writes them, still draw apart.
+function areaFills(series: readonly { color: string; filled: boolean }[]): {
+    opacity: number | undefined;
+    colors: string[];
+} {
     const alphaOf = (color: string) => (color.length === 9 ? Number.parseInt(color.slice(7), 16) / 255 : 1);
-    const opacity = Math.max(0, ...colors.map(alphaOf));
-    const relative = (color: string) => {
-        const share = opacity > 0 ? Math.round((alphaOf(color) / opacity) * 255) : 255;
+    const votes = series.filter(({ filled }) => filled).map(({ color }) => alphaOf(color));
+    const opacity = votes.length > 0 ? Math.max(...votes) : undefined;
+    const relative = ({ color }: { color: string }) => {
+        const share = opacity ? Math.round((alphaOf(color) / opacity) * 255) : 255;
         return share < 255 ? `${color.slice(0, 7)}${share.toString(16).padStart(2, '0')}` : color.slice(0, 7);
     };
-    return { opacity, colors: colors.map(relative) };
+    return { opacity: opacity === undefined ? undefined : Math.round(opacity * 100), colors: series.map(relative) };
 }
 
 // A series' id: Office's c16:uniqueId without its GUID's braces, when it is a valid series id no earlier series took.

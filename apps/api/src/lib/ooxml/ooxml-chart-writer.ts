@@ -77,14 +77,12 @@ export function chartGraphicXml(rId: string): string {
     return `<a:graphic><a:graphicData uri="${C_NS}"><c:chart xmlns:c="${C_NS}" xmlns:r="${R_NS}" r:id="${rId}"/></a:graphicData></a:graphic>`;
 }
 
-// Whether the part draws the chart plainer than Eigen does. writeChart paints a sketch, a hatch and a dashed or dotted
-// line plain, and a gradient background as one color, and an area series has no place for markers or a smooth line.
-// A host whose frame turns or fades the chart passes that as `layer`, since no chart part carries either.
-export function chartSimplified(spec: ChartSpec, look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
+// Whether the part draws the look plainer than Eigen does. writeChart paints a sketch, a hatch and a dashed or dotted
+// line plain, and a gradient background as one color. A host whose frame turns or fades the chart passes that as
+// `layer`, since no chart part carries either.
+export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
     const background = parseFill(look.fill);
     return (
-        (spec.chart.type === 'area' &&
-            Object.values(spec.series).some((style) => style.marker.visible || style.line.smooth)) ||
         look.roughness > 0 ||
         look.axisStyle !== 'solid' ||
         (look.strokeStyle !== 'solid' && isBordered(look)) ||

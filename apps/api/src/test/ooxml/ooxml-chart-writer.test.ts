@@ -31,7 +31,12 @@ import { IDENTITY_COLOR_MAP } from '../../lib/ooxml/drawingml';
 import { A_NS, C_NS, EMU_PER_PX, parseOoxml, R_NS } from '../../lib/ooxml/ooxml';
 import type { ChartHost } from '../../lib/ooxml/ooxml-chart';
 import { readChart, readChartPartLook } from '../../lib/ooxml/ooxml-chart';
-import { chartGraphicXml, chartSimplified, embeddedChartBook, writeChart } from '../../lib/ooxml/ooxml-chart-writer';
+import {
+    chartGraphicXml,
+    chartLookSimplified,
+    embeddedChartBook,
+    writeChart,
+} from '../../lib/ooxml/ooxml-chart-writer';
 import { seriesIdsByPlace } from '../../scripts/office-audit';
 import { axesOf } from '../fixtures/chart-parts';
 import { refsAgainst } from '../fixtures/chart-workbook';
@@ -789,17 +794,15 @@ describe('the look', () => {
             { fill: hatched },
             { fill: gradient },
         ];
-        for (const over of simplified)
-            expect([over, chartSimplified(sampleChartSpec('column'), { ...LOOK, ...over })]).toEqual([over, true]);
+        for (const over of simplified) expect([over, chartLookSimplified({ ...LOOK, ...over })]).toEqual([over, true]);
         const plain: Partial<ChartLook>[] = [
             {},
             { seriesFillStyle: 'none' },
             { strokeStyle: 'dashed', strokeColor: TRANSPARENT_COLOR },
             { fill: serializeFill({ type: 'solid', color: TRANSPARENT_COLOR, style: 'cross-hatch' }) },
         ];
-        for (const over of plain)
-            expect([over, chartSimplified(sampleChartSpec('column'), { ...LOOK, ...over })]).toEqual([over, false]);
-        expect(chartSimplified(sampleChartSpec('column'), LOOK, { angle: 30, opacity: 100 })).toBe(true);
+        for (const over of plain) expect([over, chartLookSimplified({ ...LOOK, ...over })]).toEqual([over, false]);
+        expect(chartLookSimplified(LOOK, { angle: 30, opacity: 100 })).toBe(true);
     });
 });
 
@@ -825,6 +828,15 @@ describe('an area chart', () => {
         expect(throughRanges(span)).toEqual(span);
         const gap = areaSpec({ chart: { blanks: 'gap' } });
         expect(throughRanges(gap)).toEqual({ ...gap, chart: { ...gap.chart, blanks: 'zero' } });
+    });
+
+    test("an unfilled area writes no fill, so its fill opacity reads back as the default, not its line's alpha", () => {
+        const unfilled = { ...FLAT_CHART_LOOK, seriesFillStyle: 'none' } as const;
+        for (const fillOpacity of [30, 55]) {
+            const spec = areaSpec({ plots: { ...areaSpec().plots, area: { stacking: 'none', fillOpacity } } });
+            const back = read(writeChart(spec, { ranges, look: unfilled, frame: FRAME }), { ranges: ids });
+            expect(back.plots.area.fillOpacity).toBe(30);
+        }
     });
 
     test("c:crossBetween states where the points sit, midCat for an area's own, and reads back as the spec says", () => {
@@ -857,7 +869,7 @@ describe('an area chart', () => {
         expect(find(xml, 'dLblPos')).toHaveLength(0);
     });
 
-    test('an area series writes no marker and no smooth line, which the schema has no place for, and counts as simplified', () => {
+    test('an area series writes no marker and no smooth line, which the schema has no place for', () => {
         const spec = areaSpec({
             series: { 's-1': styled(null, { marker: { visible: true }, line: { smooth: true } }) },
         });
@@ -871,12 +883,6 @@ describe('an area chart', () => {
             'cat',
             'val',
         ]);
-        expect(chartSimplified(spec, FLAT_CHART_LOOK)).toBe(true);
-        expect(chartSimplified(areaSpec(), FLAT_CHART_LOOK)).toBe(false);
-        const line = rangeSpec('line', {
-            series: { 's-1': styled(null, { marker: { visible: true }, line: { smooth: true } }) },
-        });
-        expect(chartSimplified(line, FLAT_CHART_LOOK)).toBe(false);
     });
 });
 
