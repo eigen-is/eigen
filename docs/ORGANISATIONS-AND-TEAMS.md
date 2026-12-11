@@ -84,6 +84,8 @@ Accepted: a team has one address, so a new one frees the old at once, and an out
 
 Accepted: an org that runs `sales@` as a shared account can't turn it into a team address, since an account's address can't change and deleting the account deletes its mailbox. The admin moves the mail out over IMAP first and then deletes the account. Reopen with the ROADMAP row for turning such an account into a team address.
 
+Accepted: while hosted mail is off, Admin hides a team's address, so an address saved before can be cleared only through `PUT /team/:ownerId/address` with `address: null`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
+
 ## A notification to a team goes to its members
 
 No one signs in as a team, so a notification addressed to a team id goes to every member except the actor, and so does its email. Only an access request on a team-owned path is addressed to a team ([GUEST-ACCESS.md](GUEST-ACCESS.md#an-access-request-notifies-the-owner-and-never-reveals-the-path)). The team's `notifyMembers` setting (missing means on) turns both off, from the admin team detail page. The default team holds every new user, so a request on its drive reaches nearly everyone, and an admin who finds that too loud switches it off there.
