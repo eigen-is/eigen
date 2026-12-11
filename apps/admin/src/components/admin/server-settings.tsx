@@ -142,14 +142,14 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
         const { landing, defaults, backups, ...rest } = draft;
         // An S3 config goes whole, as the card holds it, so the server can tell a kept secret from a moved one. The
         // draft keeps a bucket typed before a switch away from S3, but the server would check and store it.
-        const defaultS3 = current.defaults.mount.storageType === 's3' && defaults?.mount?.s3Config;
+        const sendsS3 = current.defaults.mount.storageType === 's3' && defaults?.mount?.s3Config !== undefined;
         const settingsBody = {
             ...rest,
             landing: landing && { ...landing, links: landing.links && normalizeLinks(landing.links) },
             defaults: defaults?.mount && {
                 mount: {
                     storageType: defaults.mount.storageType,
-                    s3Config: defaultS3 ? current.defaults.mount.s3Config : undefined,
+                    s3Config: sendsS3 ? current.defaults.mount.s3Config : undefined,
                 },
             },
             backups: backups && {
