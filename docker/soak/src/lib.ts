@@ -371,9 +371,11 @@ export async function judge(
 ): Promise<OpClass> {
     const { status } = answer;
     const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false };
-    const content = access !== 'none' || hasContent(await bodyOf(answer));
-    const cls = classify(status, span, run.windows, access, content);
-    record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : await said(answer) });
+    const body = access === 'none' ? await bodyOf(answer) : undefined;
+    const cls = classify(status, span, run.windows, access, access !== 'none' || hasContent(body));
+    // A LEAK names what leaked; Eden's answer to a 2xx holds it in its data, not its error.
+    const detail = cls === 'LEAK' && body !== undefined ? body.slice(0, 300) : await said(answer);
+    record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : detail });
     return cls;
 }
 

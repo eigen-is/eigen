@@ -147,6 +147,9 @@ test('judge reads the body of a 2xx the grantee may no longer see: content is a 
     expect(await judge(run, user, op, { status: 404, error: 'Not found' }, 'race')).toBe('ACCESS_RACE');
     const rows = lines<OpRow>(join(run.dir, 'ops-w0.jsonl'));
     expect(rows.map((row) => row.cls)).toEqual([...classes, 'ACCESS_RACE']);
+    // A LEAK row names what leaked, from a raw body or from Eden's data.
+    expect(rows[0].detail).toBe('{"name":"x"}');
+    expect(rows[3].detail).toBe('{"name":"x"}');
 });
 
 test('every final check runs, then every domain revokes its grants, then the sweep reads the canaries', async () => {
