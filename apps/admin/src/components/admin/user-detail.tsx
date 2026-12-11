@@ -57,7 +57,7 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                     <ResetPasswordDialog open={showResetPassword} onOpenChange={setShowResetPassword} user={user} />
                 </>
             )}
-            {canSignOutEverywhere(user, me?.id) && (
+            {user.role !== 'owner' && user.id !== me?.id && (
                 <>
                     <TooltipButton
                         icon={LogOut}
@@ -250,8 +250,4 @@ function SsoState({ user }: { user: AdminUserRow }) {
 
 function canManagePasswordAndBackups(user: AdminUserRow, myId: string | undefined): boolean {
     return user.role !== 'owner' || user.id === myId;
-}
-
-function canSignOutEverywhere(user: AdminUserRow, myId: string | undefined): boolean {
-    return user.role !== 'owner' && user.id !== myId;
 }

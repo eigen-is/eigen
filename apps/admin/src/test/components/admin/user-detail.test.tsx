@@ -10,8 +10,7 @@
 // person signs in with, that their apps take the password, and the mail. Its question stays in sight when 2FA goes off
 // behind it, so it can't come back by itself when 2FA is on again. Sign out everywhere shows for anyone but the owner
 // and yourself, guests included, and asks first in red. Its question names what still lets the person back in: their
-// password, in a browser and in apps; SSO too for a member who may use it; only SSO for a member without a password;
-// and an emailed code for a guest.
+// password while 2FA is off, the login system only for a member who may use SSO, and an emailed code for a guest.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -405,11 +404,10 @@ test('Sign out everywhere shows for anyone but the owner and yourself', async ()
     expect(signOutButton(await renderToolbar(account(OWNER, 'owner')))).toBeNull();
 });
 
-const PASSWORD_TEXT =
-    'Ada is signed out in every browser and their app passwords stop working. Their password still works, in a browser and in a mail, calendar or file app; only a password reset stops that.';
-const TWO_FACTOR_TEXT =
-    'Ada is signed out in every browser, their app passwords stop working, and browsers they trusted ask for the 2FA code again. They can sign back in with their password and 2FA code; their mail, calendar and file apps stay out until they make a new app password.';
-const SSO_TEXT = 'With SSO they can also sign back in through your login system until you remove them there.';
+const LEAD = 'Ada is signed out in every browser and their app passwords stop working.';
+const PASSWORD =
+    ' Their password still works, in a browser and in their mail, calendar and file apps, until you reset it.';
+const SSO = ' Your login system lets them back in until you remove them there.';
 
 test('Sign out everywhere asks first in red and says the password still works', async () => {
     me = { id: 'admin-1' };
@@ -419,7 +417,7 @@ test('Sign out everywhere asks first in red and says the password still works', 
     expect(signOutEverywhere).not.toHaveBeenCalled();
     expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out Ada everywhere');
     expect(prompt()?.querySelector('strong')?.textContent).toBe('Ada');
-    expect(prompt()?.textContent).toContain(PASSWORD_TEXT);
+    expect(prompt()?.textContent).toContain(LEAD + PASSWORD);
     expect(prompt()?.textContent).not.toContain('login system');
     expect(promptButton('Sign out everywhere')?.getAttribute('data-variant')).toBe('destructive');
     await act(async () => promptButton('Sign out everywhere')?.click());
@@ -427,40 +425,28 @@ test('Sign out everywhere asks first in red and says the password still works', 
     expect(prompt()).toBeNull();
 });
 
-test('a member with 2FA is told their apps stay out until a new app password', async () => {
-    me = { id: 'admin-1' };
-    const toolbar = await renderToolbar({ ...account(USER, 'member'), twoFactor: 'on' });
+async function signOutText(user: AdminUserRow, guest?: boolean) {
+    const toolbar = await renderToolbar(user, guest);
     await act(async () => signOutButton(toolbar)?.click());
-    expect(prompt()?.textContent).toContain(TWO_FACTOR_TEXT);
-    expect(prompt()?.textContent).not.toContain('password reset');
-});
+    const text = prompt()?.querySelector('[data-slot="dialog-description"]')?.textContent;
+    await unmount();
+    return text;
+}
 
-test("a guest's question says they sign in again with a code", async () => {
+test('the question says what still lets them back in, for every way they sign in', async () => {
     me = { id: 'admin-1' };
-    const toolbar = await renderToolbar(account(USER, null), true);
-    await act(async () => signOutButton(toolbar)?.click());
-    expect(prompt()?.textContent).toContain(
+    const member = account(USER, 'member');
+    expect(await signOutText({ ...member, twoFactor: 'on' })).toBe(
+        'Ada is signed out in every browser, their app passwords stop working and trusted browsers ask for the 2FA code again. Their mail, calendar and file apps stay out until they make a new app password.',
+    );
+    expect(await signOutText(account(USER, null), true)).toBe(
         'Ada is signed out in every browser and signs in again with a code by email.',
     );
-    expect(prompt()?.textContent).not.toContain('password');
-});
-
-test('a member who may use SSO is told it lets them back in too, beside the password', async () => {
-    me = { id: 'admin-1' };
     for (const sso of ['linked', 'allowed'] as const) {
-        const toolbar = await renderToolbar({ ...account(USER, 'member'), sso });
-        await act(async () => signOutButton(toolbar)?.click());
-        expect(prompt()?.textContent).toContain(`${PASSWORD_TEXT} ${SSO_TEXT}`);
-        await unmount();
+        expect(await signOutText({ ...member, sso })).toBe(LEAD + PASSWORD + SSO);
+        expect(await signOutText({ ...member, sso, twoFactor: 'sso' })).toBe(LEAD + SSO);
     }
-});
-
-test('a member without a password is told only SSO lets them back in', async () => {
-    me = { id: 'admin-1' };
-    const toolbar = await renderToolbar({ ...account(USER, 'member'), sso: 'linked', twoFactor: 'sso' });
-    await act(async () => signOutButton(toolbar)?.click());
-    expect(prompt()?.textContent).toContain(
-        'Ada is signed out in every browser and their app passwords stop working. They can sign back in through your login system until you remove them there.',
-    );
-    expect(prompt()?.textContent).not.toContain('password reset');
+    expect(await signOutText({ ...member, sso: 'eligible' })).toBe(LEAD + PASSWORD);
+    // A member without a password whose domain is no longer proven has no SSO state, so nothing promises it.
+    expect(await signOutText({ ...member, twoFactor: 'sso' })).toBe(LEAD);
 });

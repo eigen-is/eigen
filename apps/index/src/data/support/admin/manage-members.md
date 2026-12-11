@@ -74,10 +74,9 @@ The person is signed out in every browser, their [app passwords](/support/connec
 
 What still lets them back in depends on how they sign in, and the confirmation says so:
 
-- **With a password and no 2FA**: their password still works, in a browser and in a mail, calendar or file app. Only a [password reset](#reset-a-members-password) stops that.
+- **With a password and no 2FA**: their password still works, in a browser and in their mail, calendar and file apps, until you [reset it](#reset-a-members-password).
 - **With a password and 2FA**: they can sign back in with their password and 2FA code. Their mail, calendar and file apps stay out until they make a new app password.
-- **With a password and SSO**: as above, and they can also sign back in through your login system until you remove them there.
-- **With SSO only**: they can sign back in through your login system until you remove them there.
+- **With SSO**: your login system lets them back in until you remove them there.
 
 You can sign out a [guest](/support/admin/guests) the same way. They sign in again with a code by email. Everyone signs out their own devices in Space: see [See and sign out your devices](/support/account/signed-in-devices).
 
