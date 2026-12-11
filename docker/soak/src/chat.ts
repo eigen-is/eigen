@@ -4,6 +4,7 @@
 // answer, and never stored when refused. The final check pages every room as its owner and finds every acknowledged
 // marker, one missing a LOST_EDIT; then every member leaves its room, which gets a canary for the sweep.
 
+import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { Client } from './client';
 import { must, said } from './client';
@@ -13,9 +14,11 @@ import {
     endChange,
     expectedAccess,
     judge,
+    levelIn,
     persisted,
     record,
     say,
+    settleGrant,
     startChange,
     teamDrive,
     UNCERTAIN,
@@ -114,13 +117,17 @@ export function makeChat(run: Run): Domain {
         await judge(run, user, op, answer, accessOf(room, op));
     }
 
-    // The search goes before the change, so the owner's last change, logged last, has ended well before it.
+    // A change without a clear answer is settled first by the room's ACL, whose entry makes the member. The search
+    // goes before the next change, so the owner's last change, logged last, has ended well before it.
     async function toggleMember(user: User): Promise<void> {
         const room = memberRoom((r) => r.owner === user.i);
         const member = run.users[room.member];
+        const at = { ownerId: room.ownerId, mountId: room.mountId, pathId: room.chatId };
+        const memberIn = (acl: readonly DriveACL[] | null) => (levelIn(acl, member.id) === 'none' ? 'none' : 'member');
+        const settled = () => settleGrant(run, user, spec('read members', false), at, room.access, memberIn);
+        if (room.access.at(-1)?.level === 'unknown' && !(await settled())) return;
         await findByMember(user, room, member);
-        const { level } = room.access[room.access.length - 1];
-        const removing = level === 'unknown' ? user.tools.rand() < 0.5 : level === 'member';
+        const removing = room.access.at(-1)?.level === 'member';
         const op = spec(removing ? 'remove member' : 'invite member', false);
         const change = startChange(room.access, removing ? 'none' : 'member');
         const answer = removing

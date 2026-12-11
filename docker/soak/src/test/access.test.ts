@@ -5,7 +5,18 @@ import { join } from 'node:path';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
 import type { AccessChange, Domain, OpClass, OpRow, Run, User, Window } from '../lib';
-import { classify, endChange, expectedAccess, judge, lines, readKnobs, startChange, tools } from '../lib';
+import {
+    classify,
+    endChange,
+    expectedAccess,
+    judge,
+    levelIn,
+    lines,
+    readKnobs,
+    settleGrant,
+    startChange,
+    tools,
+} from '../lib';
 import { checkDomains } from '../run';
 
 type Drive = 'rw' | 'r';
@@ -189,4 +200,20 @@ test('every final check runs, then every domain revokes its grants, then the swe
         'mail canaries',
         'calendar canaries',
     ]);
+});
+
+test('a read of the stored ACL settles an unclear change itself, so nothing races once it answered', async () => {
+    const eigen = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ id: 'S', acl: [] }) });
+    const { run, user } = runWith(`http://127.0.0.1:${eigen.port}`);
+    const sent = Date.now() - 1000;
+    run.windows.push({ kind: 'kill', start: sent - 10, back: sent + 10, end: Date.now() + 3_600_000 });
+    const log: AccessChange<Drive>[] = [granted, { from: sent, to: sent + 5, level: 'unknown' }];
+    const op = { domain: 'drive', op: 'grant read', from: Date.now() };
+    const at = { ownerId: 'u0', mountId: 'default', pathId: 'S' };
+    const settled = await settleGrant(run, user, op, at, log, (acl) => levelIn(acl, 'u1'));
+    eigen.stop(true);
+    expect(settled).toBe(true);
+    expect(log.map((change) => change.level)).toEqual(['rw', 'none']);
+    const after = Date.now() + 1;
+    expect(expectedAccess(log, { from: after, to: after + 10 }, run.windows)).toBe('none');
 });

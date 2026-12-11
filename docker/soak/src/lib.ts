@@ -352,18 +352,23 @@ export async function changeGrant(
     return change;
 }
 
-// After a change with no clear answer, the stored ACL says which level holds, logged as a change of its own.
-export async function settleGrant(
+// After a change with no clear answer, the stored ACL says which level it left: the change takes that level and
+// ends with this read's answer, so it no longer races what comes after.
+export async function settleGrant<L extends string>(
     run: Run,
     owner: User,
     op: OpSpec,
     at: PathAt,
-    grantee: Client,
-    log: AccessChange<ShareLevel>[],
+    log: AccessChange<L>[],
+    levelOf: (acl: readonly DriveACL[] | null) => L | 'none',
 ): Promise<boolean> {
     const answer = await pathOf(owner, at).get();
     if ((await judge(run, owner, op, answer)) !== 'ok' || answer.data === null) return false;
-    log.push({ from: op.from, to: Date.now(), level: levelIn(answer.data.acl, grantee.id) });
+    const level = levelOf(answer.data.acl);
+    for (const change of log.filter((c) => c.level === 'unknown')) {
+        change.level = level;
+        change.to = Date.now();
+    }
     return true;
 }
 

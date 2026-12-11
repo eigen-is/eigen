@@ -25,6 +25,7 @@ import {
     DRIVE_TYPE_STICKIES,
     DRIVE_TYPE_VECTOR,
 } from '@workspace/lib/types/drive';
+import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { generateKeyBetween } from '@workspace/lib/vector/fractional-index';
 import { SLIDES_STYLE_DEFAULTS, VECTOR_STYLE_DEFAULTS } from '@workspace/lib/vector/kinds/kind';
@@ -43,6 +44,7 @@ import {
     expectedAccess,
     inChaos,
     judge,
+    levelIn,
     ownRoot,
     persisted,
     poll,
@@ -271,7 +273,8 @@ export function makeDocuments(run: Run): Domain {
         if (!b.grant) return;
         const { access } = b.grant;
         const grantee = run.users[b.grant.grantee];
-        const settled = () => settleGrant(run, user, spec(b, 'grant read'), b.at, grantee, access);
+        const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
+        const settled = () => settleGrant(run, user, spec(b, 'grant read'), b.at, access, levelOf);
         if (access.at(-1)?.level === 'unknown' && !(await settled())) return;
         const now = Date.now();
         if (expectedAccess(access, { from: now, to: now }, run.windows) !== 'rw') {

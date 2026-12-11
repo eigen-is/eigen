@@ -8,6 +8,7 @@
 
 import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
+import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { Client, Stack } from './client';
@@ -39,6 +40,7 @@ import {
     expectedAccess,
     inContainer,
     judge,
+    levelIn,
     neighbours,
     ownRoot,
     persisted,
@@ -367,7 +369,8 @@ export function makeDrive(run: Run): Domain {
     async function changeShare(user: User): Promise<void> {
         const area = user.tools.pick(sharesOf(user));
         const grantee = userOf(area);
-        const settled = () => settleGrant(run, user, spec(area, 'grant read'), rootOf(area), grantee, area.access);
+        const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
+        const settled = () => settleGrant(run, user, spec(area, 'grant read'), rootOf(area), area.access, levelOf);
         if (area.access.at(-1)?.level === 'unknown' && !(await settled())) return;
         const now = Date.now();
         const current = expectedAccess(area.access, { from: now, to: now }, run.windows);

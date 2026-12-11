@@ -199,3 +199,23 @@ test('the revoke takes every member out of its room and leaves a canary there fo
     expect(canary.paths).toEqual(['/chat/u0/default/c0/messages?limit=1&before=m1']);
     expect(run.saved().access.at(-1).level).toBe('none');
 });
+
+test('after a change without a clear answer the owner reads the room ACL first, which settles it', async () => {
+    const unclear: AccessChange<'member'>[] = [
+        { from: 1, to: 2, level: 'member' },
+        { from: 3, to: 4, level: 'unknown' },
+    ];
+    const run = await chatRun(unclear, (s) => {
+        if (s.path === '/drive/u0/default/path/c0') return Response.json({ id: 'c0', acl: [] });
+        if (s.path.endsWith('/by-members')) return Response.json({ matches: [] });
+        return Response.json({ alreadyHasAccess: false, targetPathId: 'c0' });
+    });
+    await run.op('member', 0);
+    run.stop();
+    expect(run.seen.map((s) => `${s.method} ${s.path}`)).toEqual([
+        'GET /drive/u0/default/path/c0',
+        'GET /chat/u0/rooms/by-members',
+        'POST /chat/u0/default/c0/invite',
+    ]);
+    expect(run.saved().access.map((c: AccessChange<'member'>) => c.level)).toEqual(['member', 'none', 'member']);
+});
