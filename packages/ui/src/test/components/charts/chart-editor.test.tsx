@@ -249,8 +249,10 @@ describe('ChartEditor', () => {
     test("offers Google's types in its Insert order, the area after the line, and writes the one chosen", async () => {
         const editor = await mount(sample('column'));
         expect(await editor.options('Type')).toEqual(['Bar', 'Column', 'Line', 'Area', 'Pie']);
+        expect(editor.row('Type').querySelector('svg.lucide-chart-column')).not.toBeNull();
         await editor.choose('Type', 'Area');
         expect(editor.last().chart.type).toBe('area');
+        expect(editor.row('Type').querySelector('svg.lucide-chart-area')).not.toBeNull();
     });
 
     test('a switch to pie leaves its slices on the palette', async () => {
