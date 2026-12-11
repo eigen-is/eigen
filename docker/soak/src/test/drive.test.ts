@@ -6,8 +6,6 @@ import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
 import { referenceOf } from '@workspace/lib/types/owner';
 import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
-import type { Stack } from '../client';
-import { ipOf, makeClient } from '../client';
 import { makeDrive } from '../drive';
 import type { Area } from '../drive-beliefs';
 import {
@@ -28,8 +26,9 @@ import {
     unsure,
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
-import type { Run, User, Window } from '../lib';
-import { grantDelta, levelIn, readKnobs, rng, sha256, tools } from '../lib';
+import type { Window } from '../lib';
+import { grantDelta, levelIn, sha256 } from '../lib';
+import { fakeRun } from './fake';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -453,24 +452,9 @@ test('an item the owner moves out of a share leaves its beliefs with its subtree
 });
 
 // u0's share S to u1 against a fake Eigen whose folders, as a mount's, refuse a second of one name with a 409.
-async function shareRun() {
+function shareRun() {
     const names = new Set<string>();
     let made = 0;
-    const eigen = Bun.serve({
-        port: 0,
-        hostname: '127.0.0.1',
-        fetch: async (request) => {
-            const { pathname } = new URL(request.url);
-            if (pathname.includes('/folder/')) {
-                const { folderName }: { folderName: string } = await request.json();
-                if (names.has(folderName)) return new Response('Conflict', { status: 409 });
-                names.add(folderName);
-                return Response.json({ id: `d${++made}`, name: folderName });
-            }
-            if (pathname.includes('/file/')) return Response.json([{ id: `f${++made}`, name: 'canary.txt' }]);
-            return Response.json({ success: true });
-        },
-    });
     const dir = mkdtempSync(join(root, 'run-'));
     const share = newArea({
         kind: 'share',
@@ -484,35 +468,22 @@ async function shareRun() {
     });
     share.access.push({ from: 1, to: 2, level: 'rw' });
     writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas: [share], canaries: [] }));
-    const stack: Stack = {
-        run: 'test',
-        project: 'test',
-        base: `http://127.0.0.1:${eigen.port}`,
-        origin: 'http://localhost',
-        api: '',
-        minio: '',
-        postfix: '',
-        dovecot: '',
-        imapsPort: 0,
-        adminEmail: '',
-        adminPassword: '',
-        s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '', region: '' },
-    };
-    const user = (i: number): User => ({
-        ...makeClient({ dir, stack, name: `u${i}`, ip: ipOf(i), ratePerMin: 600 }),
-        id: `u${i}`,
-        email: `u${i}@eigen.test`,
-        password: 'pw',
-        i,
-        tools: tools(rng(i + 1)),
+    const { run, stop } = fakeRun(dir, async (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.includes('/folder/')) {
+            const { folderName }: { folderName: string } = await request.json();
+            if (names.has(folderName)) return new Response('Conflict', { status: 409 });
+            names.add(folderName);
+            return Response.json({ id: `d${++made}`, name: folderName });
+        }
+        if (pathname.includes('/file/')) return Response.json([{ id: `f${++made}`, name: 'canary.txt' }]);
+        return Response.json({ success: true });
     });
-    const users = [user(0), user(1)];
-    const run: Run = { dir, stack, knobs: readKnobs(), admin: users[0], outsider: users[1], users, windows: [] };
-    return { drive: makeDrive(run), stop: () => eigen.stop(true) };
+    return { drive: makeDrive(run), stop };
 }
 
 test('the revoke runs again on a kept stack, each time with a canary of its own in the share', async () => {
-    const { drive, stop } = await shareRun();
+    const { drive, stop } = shareRun();
     await drive.revokeAll?.();
     await drive.revokeAll?.();
     stop();
