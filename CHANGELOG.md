@@ -45,6 +45,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Repeated notifications** — a repeat of a notification you already read shows as unread in the bell at once, where it stayed read until the bell refreshed
 - **Storage used** — the storage figure updates every 5 seconds during a long upload or mail sync, where it waited until that stopped
 - **Server memory** — a tab that stops reading its live updates, such as a sleeping laptop's, is dropped after 30,000 waiting updates and catches up when it reconnects, where the server kept queueing them
+- **Restarting or updating the server** — what someone is doing at that moment, such as moving mail or uploading a file, finishes first if it takes under 10 seconds, where it could fail with an error
 - **Guest sign-in codes** — the limits on asking for a code no longer keep every email address and internet address in server memory for good. A guest's sign-in no longer gives back their network's share of its 100 requests an hour
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mail apps after a sign-out** — a password reset or change, a deleted app password or turning on 2FA disconnects connected mail apps, so one that lost its way in can't keep reading. Thanks to [Tobias Sattler](https://github.com/seitsu)

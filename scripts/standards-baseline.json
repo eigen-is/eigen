@@ -233,6 +233,7 @@
     "apps/api/src/test/server/seed-demo.test.ts": 1,
     "apps/api/src/test/server/server-files.test.ts": 1,
     "apps/api/src/test/server/setup-token.test.ts": 5,
+    "apps/api/src/test/server/shutdown-drain.test.ts": 2,
     "apps/api/src/test/shared/sharp-resize.test.ts": 2,
     "apps/api/src/test/storage/docdb-open-close-race.test.ts": 15,
     "apps/api/src/test/storage/sync-resilience.test.ts": 2,
