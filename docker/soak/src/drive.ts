@@ -499,9 +499,10 @@ export function makeDrive(run: Run): Domain {
         return (await must(`mkdir ${name}`, folder.post({ folderName: name }))).id;
     }
 
+    // The token in the folder's name too, so a final check run again on a kept stack adds one beside it.
     async function canary(user: User, at: Pick<Area, 'owner' | 'mount'>, parent: string, label: string) {
         const token = canaryToken(user);
-        const folder = await makeFolder(user, at, parent, `${label}-canary`);
+        const folder = await makeFolder(user, at, parent, `${label} canary ${token}`);
         const text = `The soak's canary ${token}. No one but its owner may read it.`;
         const file = new File([text], `canary ${token}.txt`);
         const [row] = await must('canary upload', uploadFiles(user, at, folder, [file]));
