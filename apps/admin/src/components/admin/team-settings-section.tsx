@@ -262,12 +262,18 @@ function TeamSettingsForm({
                 <div className="space-y-4">
                     <SwitchRow
                         label="Calendar"
+                        description="A calendar the whole team shares."
                         checked={draft.calendarEnabled}
                         onChange={(calendarEnabled) => update({ calendarEnabled })}
                     />
                     {draft.calendarEnabled && (
-                        <div className="flex items-center justify-between">
-                            <Label htmlFor={`${id}-member-access`}>Member access</Label>
+                        <div className="flex items-start justify-between gap-4">
+                            <div className="space-y-0.5">
+                                <Label htmlFor={`${id}-member-access`}>Member access</Label>
+                                <p className="text-xs text-muted-foreground">
+                                    What members can do in the team calendar.
+                                </p>
+                            </div>
                             <Select
                                 value={draft.calendarPermission}
                                 onValueChange={(value) =>
@@ -309,6 +315,7 @@ function TeamSettingsForm({
 
                 <SwitchRow
                     label="Notify members"
+                    description="Tell every member when someone asks for access to a file on the team's Drive."
                     checked={draft.notifyMembers}
                     onChange={(notifyMembers) => update({ notifyMembers })}
                 />

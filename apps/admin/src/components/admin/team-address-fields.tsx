@@ -32,6 +32,7 @@ export function TeamAddressFields({
         <div className="space-y-4">
             <SwitchRow
                 label="Email address"
+                description="Mail to this address goes to every member."
                 checked={draft.addressEnabled}
                 onChange={(addressEnabled) => onChange({ addressEnabled })}
             />
