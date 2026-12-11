@@ -95,6 +95,13 @@ export function pxToColumnWidth(px: number, digit: number): number {
     return Math.trunc((px * 256) / digit) / 256;
 }
 
+// Google Sheets writes a column's pixels plus one over its own digit, whatever the font: 8 px, or 7 px in its older
+// files, which name its 100 px default column 14.43 rather than 12.63.
+export function googleColumnWidthToPx(width: number, defaultColWidth: number): number {
+    const digit = defaultColWidth === 14.43 ? 7 : 8;
+    return Math.max(Math.round(width * digit) - 1, 0);
+}
+
 // Excel's limits on the characters of a formula and of a number format, and of a string a formula quotes, such as a
 // list validation's literal.
 export const MAX_FORMULA_LENGTH = 8192;

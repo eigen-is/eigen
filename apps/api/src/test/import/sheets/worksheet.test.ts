@@ -23,6 +23,7 @@ function read(before: string, after = '', options: { digitWidth?: number; normal
     let cells = 0;
     const worksheet = readWorksheet(parseOoxml(sheetXml({ before, after })) ?? undefined, {
         digitWidth: options.digitWidth ?? 8,
+        google: false,
         normalSize: options.normalSize ?? 11,
         rels: RELS,
         palette: [],
@@ -85,6 +86,7 @@ describe('columns', () => {
         expect(
             readWorksheet(undefined, {
                 digitWidth: 7,
+                google: false,
                 normalSize: 11,
                 rels: RELS,
                 palette: [],
