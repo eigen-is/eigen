@@ -73,7 +73,7 @@ export async function requestOtp(email: string, ip: string): Promise<void> {
     if (!ok) throw new ApiError(500, 'Failed to send verification code');
 }
 
-export async function verifyOtpAndSignIn(email: string, otp: string): Promise<Response> {
+export async function verifyOtpAndSignIn(email: string, otp: string, ip: string): Promise<Response> {
     const db = getAuthDrizzleDb();
     const identifier = `guest-otp:${email}`;
 
@@ -102,7 +102,7 @@ export async function verifyOtpAndSignIn(email: string, otp: string): Promise<Re
         .returning({ id: verification.id })
         .all();
     if (consumed.length === 0) throw new ApiError(400, 'Invalid code');
-    refundOtpRequests(email);
+    refundOtpRequests(email, ip);
 
     const existingUser = await getUserByEmail(email);
     if (existingUser && !isGuest(existingUser)) throw new ApiError(400, MEMBER_ADDRESS);

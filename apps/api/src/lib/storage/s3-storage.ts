@@ -22,6 +22,7 @@ import {
     xmlText,
 } from '../core';
 import { errnoOf, storageRequest, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
+import { deleteEach } from './delete-each';
 import type { StorageBackend } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
@@ -105,8 +106,7 @@ export async function hardenS3Bucket(config: S3Config, noncurrentDays: number): 
             }
         }
 
-        // Re-read only the half a PUT actually changed; the other half's pre-read is still what the
-        // bucket says.
+        // Re-read only the half a PUT changed; the other half's pre-read is still what the bucket says.
         const [versioningAfter, lifecycleAfter] = await Promise.all([
             applied.versioning ? checkS3Versioning(config) : versioning,
             applied.lifecycle ? checkS3Lifecycle(config) : lifecycle,
@@ -438,16 +438,20 @@ export class S3Storage implements StorageBackend {
         }
     }
 
-    // DeleteObjects, a thousand keys a request, one request after another.
-    public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
-        return runInChunks(keys, S3_DELETE_BATCH, signal, (batch) => this.deleteBatch(batch));
+    // DeleteObjects, a thousand keys a request, one request after another. A key XML can't carry would go over the
+    // wire as another key, so it gets a DELETE of its own.
+    public async deleteMany(keys: readonly string[]): Promise<string[]> {
+        const carried = (key: string) => stripNonXmlChars(this.getKey(key)) === this.getKey(key);
+        const kept = await runInChunks(keys.filter(carried), S3_DELETE_BATCH, (batch) => this.deleteBatch(batch));
+        const alone = keys.filter((key) => !carried(key));
+        return [...kept, ...(await deleteEach(this, alone))];
     }
 
     // A 200 still names each key it could not delete in an Error, as the key went over the wire, and Quiet leaves the
     // deleted ones out. A missing bucket is everything gone, as for delete(); a throttle or a 5xx is sent again.
     private async deleteBatch(keys: readonly string[]): Promise<string[]> {
         try {
-            const sent = new Map(keys.map((key) => [stripNonXmlChars(this.getKey(key)), key]));
+            const sent = new Map(keys.map((key) => [this.getKey(key), key]));
             const objects = [...sent.keys()].map((key) => `<Object><Key>${escapeXml(key)}</Key></Object>`);
             const body = `<Delete><Quiet>true</Quiet>${objects.join('')}</Delete>`;
             const deleteOnce = async (signal: AbortSignal): Promise<XmlElement[]> => {

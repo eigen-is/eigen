@@ -76,14 +76,15 @@ async function gracefulShutdown(signal: string) {
     // Stops listening. The requests already running go on, and it settles once the last connection has closed.
     const stopped = server.stop();
     controlSocket.stop();
-    // Postfix's next lookup then fails and it tells the sender to retry, rather than getting an answer from a closing home.
-    mailLookup?.stop(true);
     // An event stream or a collab socket never ends by itself, so it ends here and the wait is for the requests. They
     // finish first, because a request can wait on a transform or start a backup job or a delivery.
     beginShutdown();
     if (!(await settlesWithin(stopped, SHUTDOWN_REQUEST_BOUND_MS))) {
         console.warn(`[shutdown] gave up waiting for requests after ${SHUTDOWN_REQUEST_BOUND_MS} ms`);
     }
+    // Postfix asks for every recipient of a message, so the lookup answers until a Send still running is done. After
+    // that Postfix's next lookup fails and it tells the sender to retry.
+    mailLookup?.stop(true);
     // The transforms stop before the mounts and databases close below: a job holds no database, but its result must not
     // land during the teardown.
     await documentTransformRunner.close();

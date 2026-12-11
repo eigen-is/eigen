@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
-import { account, twoFactor, user as userSchema } from '../../../auth-schema';
+import { account, member, twoFactor, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import * as mailer from '../../lib/mailer/mailer';
@@ -82,14 +82,32 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         expect(await asksForCode(laptop, ida.email)).toBe(true);
     });
 
-    test("an admin may remove another admin's", async () => {
+    // Else an admin could remove a peer admin's 2FA, set their password and sign in as them.
+    test("another admin's is not an admin's to remove, nor the owner's", async () => {
         sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         const eve = await createTestUser(address('eve'), PASSWORD, 'Eve');
         setOrgRole(eve.id, 'admin');
         turnOnTwoFactor(eve.id);
-        const res = await removeAs(admin.sessionToken, eve.id);
-        expect(res.status).toBe(200);
-        expect(twoFactorState(eve.id)).toEqual({ enabled: false, secrets: 0 });
+        for (const remover of [admin, ctx.alice.user]) {
+            const res = await removeAs(remover.sessionToken, eve.id);
+            expect(res.status).toBe(400);
+            expect(await res.text()).toContain(
+                "An admin's or the owner's 2FA comes off only in Space with their own password, or on the server with ./eigen reset-2fa",
+            );
+        }
+        expect(twoFactorState(eve.id)).toEqual({ enabled: true, secrets: 1 });
+        expect(sent).not.toHaveBeenCalled();
+    });
+
+    test("an account outside the org is not an admin's to remove", async () => {
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const otto = await createTestUser(address('otto'), PASSWORD, 'Otto');
+        getAuthDrizzleDb().delete(member).where(eq(member.userId, otto.id)).run();
+        turnOnTwoFactor(otto.id);
+        const res = await removeAs(admin.sessionToken, otto.id);
+        expect(res.status).toBe(400);
+        expect(twoFactorState(otto.id)).toEqual({ enabled: true, secrets: 1 });
+        expect(sent).not.toHaveBeenCalled();
     });
 
     test('tells the person who removed it, by address, and when, in a mail with no link', async () => {
@@ -169,7 +187,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
             const byAdmin = await removeAs(admin.sessionToken, owner.id);
             expect(byAdmin.status).toBe(400);
             expect(await byAdmin.text()).toContain(
-                "The owner's 2FA comes off only in Space with the owner's password, or on the server with ./eigen reset-2fa",
+                "An admin's or the owner's 2FA comes off only in Space with their own password, or on the server with ./eigen reset-2fa",
             );
             expect((await removeAs(owner.sessionToken, owner.id)).status).toBe(400);
             expect(twoFactorState(owner.id)).toEqual({ enabled: true, secrets: 1 });

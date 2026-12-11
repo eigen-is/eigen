@@ -34,8 +34,13 @@ export class WindowLimiter {
         return true;
     }
 
-    public release(key: string): void {
-        this.hits.delete(key);
+    // Takes back up to `count` of the key's hits, the oldest first, and says how many it took.
+    public release(key: string, count = Number.POSITIVE_INFINITY): number {
+        const fresh = this.fresh(key, Date.now());
+        const kept = fresh.slice(count);
+        if (kept.length > 0) this.hits.set(key, kept);
+        else this.hits.delete(key);
+        return fresh.length - kept.length;
     }
 
     private fresh(key: string, now: number): number[] {

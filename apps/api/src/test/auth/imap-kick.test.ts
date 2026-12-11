@@ -10,10 +10,11 @@ import { getUserHomePath } from '../../lib/config/paths';
 import { getHome } from '../../lib/home';
 import { kickImap } from '../../lib/mail/dovecot';
 import { getUserById } from '../../lib/user';
+import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getLogins, isSsoLogin } from '../../lib/user/member';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestUser, getTestContext, present, signsIn } from '../setup';
+import { authedRequest, createTestGuest, createTestUser, getTestContext, present, signsIn } from '../setup';
 import {
     cookiesOf,
     PASSWORD,
@@ -258,6 +259,13 @@ describe('ending access kicks IMAP after the change', () => {
         expect(kicks.map((kick) => kick.seen)).toEqual([true]);
         expect(kicks[0]?.body).toEqual([['kick', { mask: jo.email }, 'kick']]);
         expect(existsSync(homePath)).toBe(false);
+    });
+
+    test('deleting a guest kicks nothing, since a guest has no mailbox here', async () => {
+        const guest = await createTestGuest('kick-guest');
+        await deleteUserCompletely(guest.id);
+        expect(await getUserById(guest.id)).toBeNull();
+        expect(kicks).toEqual([]);
     });
 
     test('what leaves IMAP as it was kicks nothing', async () => {

@@ -9,12 +9,15 @@ import { requestOtp, verifyOtpAndSignIn } from '../lib/auth/guest-auth';
 export const guestAuthRouter = new Elysia({ name: 'guest-auth' })
     .post(
         '/guest-auth/request-otp',
-        async ({ body, request, server }) => {
+        async ({ body, request, server }): Promise<{ success: boolean }> => {
             await requestOtp(body.email.toLowerCase().trim(), clientIpKey(request, server));
             return { success: true };
         },
         { body: t.Object({ email: t.String({ maxLength: MAX_EMAIL_LENGTH }) }) },
     )
-    .post('/guest-auth/verify-otp', async ({ body }) => verifyOtpAndSignIn(body.email.toLowerCase().trim(), body.otp), {
-        body: t.Object({ email: t.String({ maxLength: MAX_EMAIL_LENGTH }), otp: t.String() }),
-    });
+    .post(
+        '/guest-auth/verify-otp',
+        async ({ body, request, server }): Promise<Response> =>
+            verifyOtpAndSignIn(body.email.toLowerCase().trim(), body.otp, clientIpKey(request, server)),
+        { body: t.Object({ email: t.String({ maxLength: MAX_EMAIL_LENGTH }), otp: t.String() }) },
+    );
