@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { COLLAB_ACCESS_LOST_CLOSE } from '@workspace/lib/constants/collab';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { SheetContent } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
@@ -11,7 +12,9 @@ import {
     compareDocument,
     DOCUMENT_TYPES,
     markersIn,
+    REVOKED_CLOSE_MS,
     readDocument,
+    revokedClose,
     sheetsBatch,
     uncertainOf,
     writeMarker,
@@ -128,4 +131,13 @@ test('an acknowledged marker missing is a LOST_EDIT, an uncertain one is tolerat
     const uncertain = uncertainOf(b);
     expect(uncertain).toEqual([{ what: 'uncertain', detail: 'team sheets dm1x2' }]);
     expect(uncertain.every(isTolerated)).toBe(true);
+});
+
+test("an ex-grantee's open tab must close as access lost within the keepalive and its slack of the revoke", () => {
+    expect(revokedClose({ code: COLLAB_ACCESS_LOST_CLOSE, at: 1000 }, 1000)).toBeNull();
+    expect(revokedClose({ code: COLLAB_ACCESS_LOST_CLOSE, at: 900 }, 1000)).toBeNull();
+    expect(revokedClose({ code: COLLAB_ACCESS_LOST_CLOSE, at: 1000 + REVOKED_CLOSE_MS }, 1000)).toBeNull();
+    expect(revokedClose({ code: COLLAB_ACCESS_LOST_CLOSE, at: 1001 + REVOKED_CLOSE_MS }, 1000)).toContain('after');
+    expect(revokedClose({ code: 1006, at: 2000 }, 1000)).toContain('1006');
+    expect(revokedClose(null, 1000)).toContain('open');
 });
