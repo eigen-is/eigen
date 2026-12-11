@@ -196,7 +196,7 @@ These are decided, and each is said once. A row repeats a choice only where it i
 | `UNICHAR` | as Excel | |
 | `UNICODE` | differs | No 255-character limit. Half of an emoji, as `MID` cuts it, is that half's code: `UNICODE(MID("😀a",1,1))` is 55357, Excel 128512. |
 | `UPPER` | as Excel | |
-| `VALUE` | differs | No 255-character limit (`VALUE(REPT("1",300))` is a number, Excel `#VALUE!`). Not read as numbers: a percent sign in front (`VALUE("%12")`, Excel 0.12) and a two-digit year after a month name (`VALUE("June 5, 26")`, Excel 46178). |
+| `VALUE` | differs | No 255-character limit (`VALUE(REPT("1",300))` is a number, Excel `#VALUE!`). Not read as numbers: a percent sign in front (`VALUE("%12")`, Excel 0.12) and a two-digit year after a month name (`VALUE("June 5, 26")`, Excel 46178). Read as dates: Google's date texts, as in `DATEVALUE` (`VALUE("2026-January-1")` is 46023, Excel `#VALUE!`). |
 
 ## Date and time
 
@@ -206,7 +206,7 @@ Every function of this family that reads a date follows the day line, so in Janu
 | --- | --- | --- |
 | `DATE` | differs | The day line: `DATE(1900,1,1)` is 2, Excel 1. A year from 1000 to 1899 is that year: `DATE(1899,12,31)` is 1, where Excel reads the year as 3799. |
 | `DATEDIF` | differs | The day line. |
-| `DATEVALUE` | differs | The day line: `DATEVALUE("1/1/1900")` is 2, Excel 1; `"2/29/1900"` is `#VALUE!`, Excel 60; a date before 1900 is a date, Excel `#VALUE!`. |
+| `DATEVALUE` | differs | The day line: `DATEVALUE("1/1/1900")` is 2, Excel 1; `"2/29/1900"` is `#VALUE!`, Excel 60; a date before 1900 is a date, Excel `#VALUE!`. Google's date texts are dates, where Excel answers `#VALUE!`: a month by name touching its digits, a year of four digits before a month by name, and no comma after the day, so `DATEVALUE("2026JANUARY1")` and `DATEVALUE("January 1 2026")` are 1 January 2026. |
 | `DAY` | differs | The day line: `DAY(1)` is 31, Excel 1. |
 | `DAYS` | differs | The day line: `DAYS(-1,1)` is -2, Excel `#NUM!`. |
 | `DAYS360` | differs | The day line. |
