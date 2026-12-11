@@ -6,8 +6,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Team mail addresses** — an admin gives a team an address under **Email address** in its settings, and each member with a mailbox on the server gets one copy of its mail. **Internal only** refuses mail from other servers. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for someone who lost their authenticator and codes, never the owner or yourself, and emails them. A locked-out owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Team mail addresses** — an admin gives a team an address under **Email address** in its settings, and each member with a mailbox on the server gets one copy of its mail. **Internal only** refuses mail from other servers. A document you link in a mail to it and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for a member who lost their authenticator and codes, never an admin or the owner, and emails them. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Changed
 
@@ -38,6 +38,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place
+- **Calendar before 1970** — a day, week or month before 1970 shows its events, where Calendar showed none
 - **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
 - **Damaged documents** — a document in Docs, Sheets, Slides, Stickies or Vector with part of its saved data unreadable no longer opens without that part, which its next save deleted. It offers its versions instead, and a restore keeps the damaged state as a version
 - **Edits that stopped saving** — when the server fails to handle an edit, the tab reconnects and sends it again, where that edit and every later one from the tab went unsaved. An edit the server failed to store is kept when the document closes
@@ -46,7 +47,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Storage used** — the storage figure updates every 5 seconds during a long upload or mail sync, where it waited until that stopped
 - **Server memory** — a tab that stops reading its live updates, such as a sleeping laptop's, is dropped after 30,000 waiting updates and catches up when it reconnects, where the server kept queueing them
 - **Restarting or updating the server** — what someone is doing at that moment, such as moving mail or uploading a file, finishes first if it takes under 10 seconds, where it could fail with an error
-- **Guest sign-in codes** — the limits on asking for a code no longer keep every email address and internet address in server memory for good. A guest's sign-in no longer gives back their network's share of its 100 requests an hour
+- **Guest sign-in codes** — the limits on asking for a code no longer keep every email address and internet address in server memory for good
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mail apps after a sign-out** — a password reset or change, a deleted app password or turning on 2FA disconnects connected mail apps, so one that lost its way in can't keep reading. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Trusted browsers after a password reset** — every browser ticked **Trust this device** asks for the 2FA code again. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -54,7 +55,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
+- **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
+- **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
 
 ### Security
 

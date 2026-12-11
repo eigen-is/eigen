@@ -129,8 +129,10 @@ In WAL mode NORMAL loses nothing when the process crashes. A power loss can roll
 | FULL | a chat's `data.db`, a document's `comments.db` | A message, a resolve or an assignment exists nowhere else, and no client sends it again, so each post pays the sync. |
 | FULL | `users3.db` | Its accounts, passwords and app passwords exist nowhere else. |
 | NORMAL | mail | An index of the Maildir files, which the next sync fills again. |
-| NORMAL | a collab document's `data.db` | Every editor holds the Yjs document and sends its updates again when it reconnects. |
+| NORMAL | a collab document's `data.db` | Each edit is a commit, and FULL would hold the event loop for a disk sync on every keystroke of every editor. An editor still connected sends its updates again when it reconnects. |
 | NORMAL | `shared.db` | It only points at other owners' paths: a lost row hides a share until the next push for its path. |
+
+Accepted: a power loss can roll back a collab document's last 30 seconds of edits when the editor who made them closed the tab in that time and no other open tab holds them. The file stays whole, any open tab heals the rest through the two-way sync handshake, and the price of FULL is paid on every keystroke. Reopen if the browser keeps its own copy of a document, or edits reach the database in batches.
 
 ## A container database has one slot per `pathId`
 

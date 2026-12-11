@@ -1,7 +1,8 @@
 // The sign-in page keeps the page rules on its four forms: username and password, an SSO work email, a guest's email
 // and the code the guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal
 // reads under its field while a rate limit, a server error or no connection is a toast, a failed SSO sign-in's fixed
-// words show above the form until the next try, and each form still sends exactly what it sent before.
+// words show above the form until the next try, and each form still sends exactly what it sent before. A config read
+// that fails says so in the card, with a way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';
@@ -18,6 +19,9 @@ const ssoSignIn = mock((_start: { domain: string } | { email: string }) => new P
 let ssoDomains: string[] = [];
 // Whether the visitor has a session, as a password sign-in that went through gives one.
 let signedIn = false;
+// Whether /p/config failed to answer, and the read again that Try again asks for.
+let configFailed = false;
+const refetchConfig = mock(() => {});
 
 const toasts: string[] = [];
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -35,7 +39,12 @@ mock.module('@workspace/lib/auth', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { mailDomain: 'tuimel.example', demoMode: false, ssoDomains }, isPending: false }),
+    usePublicConfig: () => ({
+        data: configFailed ? undefined : { mailDomain: 'tuimel.example', demoMode: false, ssoDomains },
+        isError: configFailed,
+        isFetching: false,
+        refetch: refetchConfig,
+    }),
     useDemoMode: () => false,
 }));
 afterAll(() => {
@@ -75,6 +84,8 @@ afterEach(() => {
     ssoSignIn.mockImplementation(() => new Promise<never>(() => {}));
     ssoDomains = [];
     signedIn = false;
+    configFailed = false;
+    refetchConfig.mockClear();
 });
 afterAll(() => fetchSpy.mockRestore());
 
@@ -171,6 +182,15 @@ function AtWorkEmailStep() {
     useEffect(() => button(SSO_BUTTON).click(), []);
     return <LoginPage />;
 }
+
+test("a config read that fails says the server can't be reached, and Try again reads it again", async () => {
+    configFailed = true;
+    await renderPage(<LoginPage />);
+    expect(document.body.textContent).toContain("Can't reach the server.");
+    expect(buttonOrNull('Sign in')).toBeNull();
+    await act(async () => button('Try again').click());
+    expect(refetchConfig).toHaveBeenCalledTimes(1);
+});
 
 test('a server without SSO shows no SSO button', async () => {
     await renderPage(<LoginPage />);

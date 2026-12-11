@@ -5,7 +5,14 @@
 
 import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
-import { emailReference, parseOwnerId, parseReference, referenceKind, referenceOf } from '@workspace/lib/types/owner';
+import {
+    emailReference,
+    parseOwnerId,
+    parseReference,
+    referenceKind,
+    referenceOf,
+    teamOwnerId,
+} from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress } from '../config/server-config';
@@ -18,7 +25,6 @@ import type { User } from './user';
 import {
     getFormerMemberIdByEmail,
     getFormerMemberName,
-    getUserByEmail,
     getUserById,
     getUsersByIdOrEmail,
     isFormerHolder,
@@ -42,17 +48,11 @@ export async function resolveReferences(refs: readonly Reference[]): Promise<Map
     );
     const resolved = await Promise.all(
         unique.map(async (ref): Promise<[Reference, User[]]> => {
-            const account = accounts.get(ref);
-            switch (referenceKind(ref)) {
-                case 'person':
-                    return [ref, account && !isGuest(account) ? [account] : []];
-                case 'team':
-                    return [ref, (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user)];
-                case 'email':
-                    return [ref, account && isGuest(account) ? [account] : []];
-                default:
-                    return [ref, []];
+            if (referenceKind(ref) === 'team') {
+                return [ref, (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user)];
             }
+            const account = accounts.get(ref);
+            return [ref, account && referenceOfUser(account) === ref ? [account] : []];
         }),
     );
     return new Map(resolved);
@@ -61,10 +61,10 @@ export async function resolveReferences(refs: readonly Reference[]): Promise<Map
 // Which of the given accounts stand behind any of the references now, as resolveReferences counts them.
 export async function accountsAmong(refs: readonly Reference[], accountIds: readonly string[]): Promise<Set<string>> {
     const among = new Set(accountIds);
-    const wanted = new Set<string>(refs);
+    const wanted = new Set(refs);
     const teamIds = new Set<string>();
     const people: Reference[] = [];
-    for (const ref of new Set(refs)) {
+    for (const ref of wanted) {
         const kind = referenceKind(ref);
         if (kind === 'team') teamIds.add(parseOwnerId(ref).id);
         else if (kind === 'email' || (kind === 'person' && among.has(ref))) people.push(ref);
@@ -75,8 +75,7 @@ export async function accountsAmong(refs: readonly Reference[], accountIds: read
     ]);
     const found = new Set(members);
     for (const account of accounts) {
-        const named = isGuest(account) ? wanted.has(account.email) : wanted.has(account.id);
-        if (named && among.has(account.id)) found.add(account.id);
+        if (wanted.has(referenceOfUser(account)) && among.has(account.id)) found.add(account.id);
     }
     return found;
 }
@@ -136,14 +135,15 @@ export async function lookUpReference(value: string): Promise<Person> {
     }
 }
 
-// The border where an address can't be refused, such as a mail recipient: an own-domain address no member holds is
-// nobody, and so is a value that is no address.
+// The border where an address can't be refused, such as a mail recipient: a team's address is the team, and an
+// own-domain address no member holds is nobody, as is a value that is no address.
 export async function referenceForAddress(address: string): Promise<Reference | null> {
     const email = emailReference(address);
     if (!email) return null;
     if (!isMemberDomainAddress(email)) return email;
-    const member = await getUserByEmail(email);
-    return member && !isGuest(member) ? referenceOfUser(member) : null;
+    const owner = await addressOwner(email);
+    if (owner.kind === 'team') return teamOwnerId(owner.teamId);
+    return owner.kind === 'user' && !isGuest(owner.user) ? referenceOfUser(owner.user) : null;
 }
 
 // An account as an event line names it: by its stamp, and by its address on a line with none.

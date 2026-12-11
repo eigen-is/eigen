@@ -1,8 +1,8 @@
 // The sign-in page every app shows a visitor with no session: a member signs in with username and password, or by SSO
 // on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
-// sign-in hook. A refusal of what was typed shows under the field it is about, in the server's own words where it gave
-// some; a rate limit, a server error or no connection is the hook's toast. A failed SSO sign-in comes back with a code,
-// which the page shows in fixed words above the form until the next try.
+// sign-in hook. A refusal of what was typed shows under its field, in the server's words where it gave some; a rate
+// limit, a server error or no connection is the hook's toast. A failed SSO sign-in comes back with a code, shown above
+// the form until the next try, and a config read that fails says the server can't be reached, with a retry button.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from '@tanstack/react-router';
@@ -42,6 +42,7 @@ import { Input } from '../../input';
 import { MailDomainInput } from '../../mail-domain-input';
 import { Separator } from '../../separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
+import { ErrorState } from '../app/error-state';
 import { useApp } from '../app/layout-context';
 
 const loginFormSchema = z.object({
@@ -63,14 +64,14 @@ const guestCodeSchema = z.object({
 
 export function LoginPage({ email: initialEmail, sso = true }: { email?: string; sso?: boolean } = {}) {
     const { appName } = useApp();
-    const { data: config, isPending: isConfigPending } = usePublicConfig();
+    const { data: config, isError, isFetching, refetch } = usePublicConfig();
     const { error, clearError } = useReturnedSsoError();
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
     const demoMode = useDemoMode();
 
-    // Empty until the config answers, so a demo box never flashes the password form.
+    // Empty while the config loads, so a demo box never flashes the password form.
     let formContent: ReactNode = null;
-    if (!isConfigPending) {
+    if (config) {
         if (demoMode) {
             formContent = (
                 <Button asChild className="w-full">
@@ -104,7 +105,11 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                         </TabsTrigger>
                     </TabsList>
                     <TabsContent value="signin">
-                        <MemberSignIn ssoDomains={sso ? (config?.ssoDomains ?? []) : []} onSsoStart={clearError} />
+                        <MemberSignIn
+                            mailDomain={config.mailDomain}
+                            ssoDomains={sso ? config.ssoDomains : []}
+                            onSsoStart={clearError}
+                        />
                     </TabsContent>
                     <TabsContent value="guest">
                         <GuestLoginForm initialEmail={initialEmail} />
@@ -112,6 +117,17 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                 </Tabs>
             );
         }
+    } else if (isError) {
+        formContent = (
+            <ErrorState
+                message="Can't reach the server."
+                action={
+                    <Button pending={isFetching} onClick={() => refetch()}>
+                        Try again
+                    </Button>
+                }
+            />
+        );
     }
 
     return (
@@ -126,7 +142,7 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                             <Ket />
                         </span>
                     </CardTitle>
-                    {!isConfigPending && (
+                    {config && (
                         <CardDescription>
                             {demoMode ? 'Explore a shared demo workspace.' : 'Sign in to access your account'}
                         </CardDescription>
@@ -139,24 +155,31 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
     );
 }
 
-// A press on a tab mounts its panel, whose autoFocus field then loses the focus to the tab the browser focuses for the
-// press. The click that follows may never reach the tab, since the card centers on the new panel's height and moves
-// away from the pointer, so the press itself hands the focus on, a task later. The click does it for Enter and Space.
+// The browser focuses a pressed tab after the new panel's field took the focus, so the press hands it back a task
+// later: the click may miss once the card re-centers on the panel. The click covers Enter and Space.
 function focusPanelField(event: MouseEvent<HTMLButtonElement>) {
     const panelId = event.currentTarget.getAttribute('aria-controls') ?? '';
     setTimeout(() => document.getElementById(panelId)?.querySelector('input')?.focus());
 }
 
-// The password form, and below it a way in by SSO on a server that has it. With one SSO domain the button goes to its
-// provider at once and, as no form submits, clears a failed sign-in's words itself; with several the work email finds it.
-function MemberSignIn({ ssoDomains, onSsoStart }: { ssoDomains: readonly string[]; onSsoStart: () => void }) {
+// The password form, and SSO below it on a server that has it. One SSO domain's button goes to its provider at once
+// and, as no form submits, clears a failed sign-in's words itself; with several the work email finds the provider.
+function MemberSignIn({
+    mailDomain,
+    ssoDomains,
+    onSsoStart,
+}: {
+    mailDomain: string;
+    ssoDomains: readonly string[];
+    onSsoStart: () => void;
+}) {
     const ssoSignIn = useSsoSignIn();
     const [askWorkEmail, setAskWorkEmail] = useState(false);
 
     if (askWorkEmail) return <WorkEmailForm onBack={() => setAskWorkEmail(false)} />;
     return (
         <>
-            <PasswordLoginForm />
+            <PasswordLoginForm mailDomain={mailDomain} />
             {ssoDomains.length > 0 && (
                 <>
                     <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
@@ -225,12 +248,10 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
     );
 }
 
-function PasswordLoginForm() {
+function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
     const { isAuthenticated } = useAuth();
     const signIn = usePasswordSignIn();
     const router = useRouter();
-    const { data: config } = usePublicConfig();
-    const loginDomain = config?.mailDomain ?? window.location.hostname;
 
     const form = useForm<z.infer<typeof loginFormSchema>>({
         resolver: zodResolver(loginFormSchema),
@@ -240,7 +261,7 @@ function PasswordLoginForm() {
     const onSubmit = async ({ email, password }: z.infer<typeof loginFormSchema>) => {
         try {
             // A full address is a member on another domain, such as an SSO domain, who was given a password.
-            await signIn.mutateAsync({ email: memberAddress(email, loginDomain), password });
+            await signIn.mutateAsync({ email: memberAddress(email, mailDomain), password });
         } catch (error) {
             if (!isRefusedCredentials(error)) throw error;
             form.setError('password', { message: getErrorMessage(error) }, { shouldFocus: true });
@@ -262,7 +283,7 @@ function PasswordLoginForm() {
                         <FormLabel>Username</FormLabel>
                         <FormControl>
                             <MailDomainInput
-                                mailDomain={field.value.includes('@') ? null : loginDomain}
+                                mailDomain={field.value.includes('@') ? null : mailDomain}
                                 placeholder="username"
                                 autoFocus
                                 {...field}

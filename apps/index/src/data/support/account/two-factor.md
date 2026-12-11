@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
 related: [account/change-password]
 order: 30
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still cannot sign in without that code.
@@ -55,9 +55,9 @@ If you do not have your authenticator app to hand, click **Use a backup code ins
 
 ## If you lose your authenticator and your recovery codes
 
-Ask an admin of your Eigen server to remove 2FA from your account. An admin can't remove their own in Admin, so as an admin, ask another admin. You then sign in with your password alone, and Eigen sends you an email that says who removed it and when. Set up 2FA again as described above, so your account is protected again.
+Ask an admin of your Eigen server to remove 2FA from your account. You then sign in with your password alone, and Eigen sends you an email that says who removed it and when. Set up 2FA again as described above, so your account is protected again.
 
-If you are the owner of the server, no admin can do this for you. Whoever runs the server removes it with a command: see [Reset a password from the server](/support/self-hosting/reset-a-password#remove-two-factor-authentication).
+If you are an admin or the owner, no admin can do this for you. Ask whoever runs the server, who removes it with a command: see [Reset a password from the server](/support/self-hosting/reset-a-password#remove-two-factor-authentication).
 
 ## Turn off two-factor authentication
 
