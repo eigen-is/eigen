@@ -7,7 +7,7 @@
 import type { Client } from './client';
 import { said } from './client';
 import type { CanaryToken, Domain, Problem, Run } from './lib';
-import { neighbours, poll, searchFor } from './lib';
+import { hasContent, neighbours, poll, searchFor } from './lib';
 
 const REFUSED = new Set([401, 403, 404]);
 
@@ -45,10 +45,9 @@ export async function sweep(run: Run, domains: readonly Domain[]): Promise<Probl
             const answer = await client.fetch(path);
             if (REFUSED.has(answer.status)) continue;
             const body = answer.status === 0 ? 'no answer' : (await answer.text()).trim();
-            // A read of another owner's path may answer 200 with no body; only one with content is a leak.
             if (answer.status < 200 || answer.status >= 300) {
                 odd(`${who} got ${answer.status} on ${path}: ${body.slice(0, 200)}`);
-            } else if (!['', 'null', '[]'].includes(body)) {
+            } else if (hasContent(body)) {
                 leak(`${who} got ${answer.status} on ${path}: ${body.slice(0, 200)}`);
             }
         }

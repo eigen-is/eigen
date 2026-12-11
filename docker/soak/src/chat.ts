@@ -98,7 +98,7 @@ export function makeChat(run: Run): Domain {
 
     return {
         name: 'chat',
-        weight: 5,
+        weight: 10,
         seed,
         ops: [
             { name: 'post', weight: 85, run: post },
