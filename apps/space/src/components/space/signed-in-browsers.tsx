@@ -13,7 +13,6 @@ import {
     useSignOutOtherBrowsers,
 } from '@workspace/lib/auth';
 import { formatDate } from '@workspace/lib/date';
-import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -97,19 +96,21 @@ export function SignedInBrowsers() {
             </div>
 
             {hasPassword !== undefined && (
-                <Alert>
-                    <AlertDescription>
-                        Lost a device? Sign it out here and delete any app password it used, then{' '}
-                        {hasPassword ? (
-                            <Link to="/security/password" className="text-link hover:underline">
-                                change your password
-                            </Link>
-                        ) : (
-                            "sign out of your organization's login system, or ask your admin to"
-                        )}
-                        .
-                    </AlertDescription>
-                </Alert>
+                <p className="text-sm text-muted-foreground">
+                    Lost a device? Sign it out here and delete any{' '}
+                    <Link to="/services" className="text-link hover:underline">
+                        app password
+                    </Link>{' '}
+                    it used, then{' '}
+                    {hasPassword ? (
+                        <Link to="/security/password" className="text-link hover:underline">
+                            change your password
+                        </Link>
+                    ) : (
+                        "sign out of your organization's login system, or ask your admin to"
+                    )}
+                    .
+                </p>
             )}
 
             <ConfirmDialog

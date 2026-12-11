@@ -103,6 +103,8 @@ const button = (scope: ParentNode, label: string) =>
         (b) => b.textContent === label || b.getAttribute('aria-label') === label,
     );
 const prompt = () => document.querySelector('[role="dialog"]');
+const noteIn = (scope: ParentNode) =>
+    [...scope.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Lost a device?'));
 
 test('each row shows its browser, address and days, and this browser is marked with no sign-out', async () => {
     const list = await renderList();
@@ -190,28 +192,31 @@ test('the intro sends apps with an app password to Integrations', async () => {
     expect(intro?.querySelector('a')?.getAttribute('href')).toBe('/services');
 });
 
-test('the note says to delete its app passwords, then change the password, or sign out of the login system without one', async () => {
-    const note = (scope: ParentNode) => scope.querySelector('[role="alert"]');
+test('the note, a plain paragraph, says to delete its app passwords, then change the password, or sign out of the login system without one', async () => {
     const links = (scope: ParentNode) =>
-        [...(note(scope)?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')]);
+        [...(noteIn(scope)?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')]);
     const withPassword = await renderList();
-    expect(note(withPassword)?.textContent).toBe(
+    expect(noteIn(withPassword)?.textContent).toBe(
         'Lost a device? Sign it out here and delete any app password it used, then change your password.',
     );
-    expect(links(withPassword)).toEqual([['change your password', '/security/password']]);
+    expect(links(withPassword)).toEqual([
+        ['app password', '/services'],
+        ['change your password', '/security/password'],
+    ]);
+    expect(withPassword.querySelector('[role="alert"]')).toBeNull();
     await unmount();
     hasPassword = false;
     const without = await renderList();
-    expect(note(without)?.textContent).toBe(
+    expect(noteIn(without)?.textContent).toBe(
         "Lost a device? Sign it out here and delete any app password it used, then sign out of your organization's login system, or ask your admin to.",
     );
-    expect(links(without)).toEqual([]);
+    expect(links(without)).toEqual([['app password', '/services']]);
 });
 
 test('no note shows while it is still unknown whether the account has a password', async () => {
     hasPassword = undefined;
     const list = await renderList();
-    expect(list.querySelector('[role="alert"]')).toBeNull();
+    expect(noteIn(list)).toBeUndefined();
 });
 
 test('a failed load says so', async () => {
