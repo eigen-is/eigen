@@ -7,6 +7,7 @@ import { parseA1Range } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
+import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
 import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../core/xml';
@@ -55,10 +56,8 @@ export type Worksheet = {
 export function readWorksheet(rest: XmlElement | undefined, context: WorksheetContext): Worksheet {
     const format = rest && xmlChild(rest, SML_NS, 'sheetFormatPr');
     const sheetWidth = Number.parseFloat((format && xmlAttr(format, '', 'defaultColWidth')) ?? '');
-    const toPx = (width: number) =>
-        context.google ? googleColumnWidthToPx(width, sheetWidth) : columnWidthToPx(width, context.digitWidth);
     const worksheet: Worksheet = {
-        fields: readDefaults(format, toPx, context),
+        fields: readDefaults(format, sheetWidth, context),
         columns: [],
         looks: [],
         merges: [],
@@ -69,7 +68,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     const properties = xmlChild(rest, SML_NS, 'sheetPr');
     const color = resolveColor(properties && xmlChild(properties, SML_NS, 'tabColor'), context.palette);
     if (color) fields.color = color;
-    readColumns(rest, toPx, context, worksheet);
+    readColumns(rest, sheetWidth, context, worksheet);
     worksheet.merges = readMerges(rest, context);
     readHyperlinks(rest, context, worksheet.links);
     const views = xmlChild(rest, SML_NS, 'sheetViews');
@@ -97,25 +96,25 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
 // follows the Normal font, its 15 pt at Calibri 11 in proportion to the size, up to its tallest row.
 function readDefaults(
     format: XmlElement | undefined,
-    toPx: (width: number) => number,
-    { digitWidth, normalSize }: Pick<WorksheetContext, 'digitWidth' | 'normalSize'>,
+    sheetWidth: number,
+    context: WorksheetContext,
 ): Worksheet['fields'] {
     const number = (name: string) => Number.parseFloat((format && xmlAttr(format, '', name)) ?? '');
-    const width = number('defaultColWidth');
     const base = number('baseColWidth');
     const points = number('defaultRowHeight');
-    const fitted = Math.min((DEFAULT_ROW_HEIGHT_PT * normalSize) / DEFAULT_FONT_SIZE_PT, MAX_ROW_HEIGHT_PT);
+    const fitted = (DEFAULT_ROW_HEIGHT_PT * context.normalSize) / DEFAULT_FONT_SIZE_PT;
+    const padded = Math.ceil(((base >= 0 ? base : DEFAULT_BASE_COL_WIDTH) * context.digitWidth + 5) / 8) * 8;
     return {
         defaultColWidth:
-            width > 0 ? toPx(width) : Math.ceil(((base >= 0 ? base : DEFAULT_BASE_COL_WIDTH) * digitWidth + 5) / 8) * 8,
-        defaultRowHeight: Math.round(ptToPx(points > 0 ? points : fitted)),
+            sheetWidth > 0 ? columnPx(sheetWidth, sheetWidth, context) : Math.min(padded, MAX_LINE_SIZE.column),
+        defaultRowHeight: Math.round(ptToPx(Math.min(points > 0 ? points : fitted, MAX_ROW_HEIGHT_PT))),
     };
 }
 
 // By min, each column takes the first <col> that reaches it. A <col> without a width keeps the sheet's default width.
 function readColumns(
     rest: XmlElement,
-    toPx: (width: number) => number,
+    sheetWidth: number,
     context: WorksheetContext,
     { columns, looks }: Worksheet,
 ): void {
@@ -131,7 +130,7 @@ function readColumns(
         next = Math.max(next, to + 1);
         if (from > to) continue;
         const width = Number.parseFloat(xmlAttr(col, '', 'width') ?? '');
-        const drawn = width > 0 ? toPx(width) : 0;
+        const drawn = width > 0 ? columnPx(width, sheetWidth, context) : 0;
         // A custom width that draws no pixel is a column Excel draws as none, as the editor draws a hidden one.
         const none = drawn === 0 && (width > 0 || isOn(xmlAttr(col, '', 'customWidth')) === true);
         const hidden = isOn(xmlAttr(col, '', 'hidden')) === true || none;
@@ -142,6 +141,12 @@ function readColumns(
         if (drawn > 0 || hidden)
             columns.push([[from - 1, to - 1], { ...(drawn > 0 && { size: drawn }), ...(hidden && { hidden: 1 }) }]);
     }
+}
+
+// No column is wider than a person may set, whatever width a file names.
+function columnPx(width: number, sheetWidth: number, { google, digitWidth }: WorksheetContext): number {
+    const px = google ? googleColumnWidthToPx(width, sheetWidth) : columnWidthToPx(width, digitWidth);
+    return Math.min(px, MAX_LINE_SIZE.column);
 }
 
 // A merge's cells are charged from its area before any is visited. One over a cell an earlier merge holds is dropped,

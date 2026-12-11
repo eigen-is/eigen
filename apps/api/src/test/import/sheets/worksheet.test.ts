@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
+import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
 import { readWorksheet } from '../../../lib/import/sheets/worksheet';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
 import type { Relationship } from '../../../lib/ooxml/opc';
+import { MAX_ROW_HEIGHT_PT } from '../../../lib/ooxml/spreadsheetml';
 import { cellAt, formulaAt, importedSheets, lineAt } from '../../fixtures/imported-sheets';
 import { sheetXml, xlsxFixture } from '../../fixtures/xlsx';
 
@@ -18,12 +21,16 @@ const RELS = new Map<string, Relationship>([
 // Three looks a column's style may name, by their cellXfs index.
 const LOOKS = [0, 1, 2].map((index) => ({ attrs: { fs: 10 + index }, font: {}, isDate: false }));
 
-function read(before: string, after = '', options: { digitWidth?: number; normalSize?: number; budget?: number } = {}) {
+function read(
+    before: string,
+    after = '',
+    options: { digitWidth?: number; google?: boolean; normalSize?: number; budget?: number } = {},
+) {
     const charged: [number, number][] = [];
     let cells = 0;
     const worksheet = readWorksheet(parseOoxml(sheetXml({ before, after })) ?? undefined, {
         digitWidth: options.digitWidth ?? 8,
-        google: false,
+        google: options.google ?? false,
         normalSize: options.normalSize ?? 11,
         rels: RELS,
         palette: [],
@@ -123,6 +130,24 @@ describe('columns', () => {
             digitWidth: 7,
         });
         expect(fields).toMatchObject({ defaultColWidth: 64, defaultRowHeight: 20 });
+    });
+
+    test('a width past what a person may set, however written, is the widest column, by either rule', () => {
+        for (const google of [false, true]) {
+            const { columns, fields } = read(
+                '<sheetFormatPr defaultColWidth="1e400"/><cols><col min="1" max="1" width="1e400"/><col min="2" max="2" width="5000"/></cols>',
+                '',
+                { google },
+            );
+            expect(columns).toEqual([
+                [[0, 0], { size: MAX_LINE_SIZE.column }],
+                [[1, 1], { size: MAX_LINE_SIZE.column }],
+            ]);
+            expect(fields.defaultColWidth).toBe(MAX_LINE_SIZE.column);
+        }
+        const { fields } = read('<sheetFormatPr baseColWidth="1e400" defaultRowHeight="1e400"/>');
+        expect(fields.defaultColWidth).toBe(MAX_LINE_SIZE.column);
+        expect(fields.defaultRowHeight).toBe(Math.round(ptToPx(MAX_ROW_HEIGHT_PT)));
     });
 
     // A <col> without a width is 9 characters.
