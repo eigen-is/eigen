@@ -12,10 +12,11 @@ import {
     parseChartSpec,
     sampleChartSpec,
 } from '../../charts';
+import { chartFamily } from '../../charts/defaults';
 import { EIGEN_FONT_NAMES } from '../../constants/fonts';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '../../sheets';
 import type { InlineChartData, StoredChartSpec } from '../../types/chart';
-import { CHART_STACKINGS, chartFamily } from '../../types/chart';
+import { CHART_STACKINGS } from '../../types/chart';
 import { chart, inlineData, rangeData, stored } from './spec-fixtures';
 
 describe('chartSearchText', () => {

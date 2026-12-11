@@ -26,12 +26,11 @@ import {
     CHART_PLACEMENTS,
     CHART_STACKINGS,
     CHART_TYPES,
-    chartFamily,
     LEGEND_POSITIONS,
 } from '../types/chart';
 import { bool, color, fontFamily, oneOf, str } from '../vector/kinds/read-fields';
 import { prop } from '../vector/types';
-import { DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
+import { chartFamily, DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
 import {
     chartPointIndex,
     isChartSeriesId,

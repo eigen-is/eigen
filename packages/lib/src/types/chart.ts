@@ -30,14 +30,6 @@ type ChartBlanks = (typeof CHART_BLANKS)[number];
 export type ChartStacking = (typeof CHART_STACKINGS)[number];
 export type ChartPlacement = (typeof CHART_PLACEMENTS)[number];
 
-// The types that share one plot, on one pair of axes. Every other type stands alone, so a series of another family
-// draws in the chart's type.
-const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
-
-export function chartFamily(type: ChartType): 'cartesian' | ChartType {
-    return CARTESIAN_CHART_TYPES.has(type) ? 'cartesian' : type;
-}
-
 // Sheets only. Zero-based, inclusive, row[0] <= row[1] and column[0] <= column[1].
 export type CellRangeRef = { sheetId: string; row: [number, number]; column: [number, number] };
 

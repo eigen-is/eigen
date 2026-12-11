@@ -2211,7 +2211,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CHART_SPEC_PARTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_STACKINGS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_TYPES` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
-| `chartFamily` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `isChartSpecPartKey` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `LEGEND_POSITIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `commentMapName` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |

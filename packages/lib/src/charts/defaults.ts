@@ -1,7 +1,8 @@
 // What a chart reads when it says nothing: Google's defaults for every field, the palette that colors a series or
-// slice with no color of its own, and Insert → Chart's sample. The reader fills a missing or invalid field from
-// defaultChartSpec. A default that depends on the type is null there and resolved here when read, such as the legend's
-// position, so a Type switch brings its own. The layout, the editors and the importers look those up here.
+// slice with no color of its own, Insert → Chart's sample, and the facts about each type, such as which stack. The
+// reader fills a missing or invalid field from defaultChartSpec. A default that depends on the type or orientation is
+// null there and resolved here when read, such as the legend's position, so a switch brings its own. The layout, the
+// editors and the importers look those up here.
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '../constants/colors';
 import { DOCUMENT_FONT } from '../constants/fonts';
@@ -109,6 +110,14 @@ export function sampleChartSpec({ type, orientation }: ChartPreset, fontFamily =
 // color-blind reader too. A series or slice whose color is null draws in the one at its index.
 export function chartColor(index: number): string {
     return EIGEN_ACCENT_COLORS_SHUFFLED[index % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
+}
+
+// The types that share one plot, on one pair of axes. Every other type stands alone, so a series of another family
+// draws in the chart's type.
+const CARTESIAN_CHART_TYPES: ReadonlySet<ChartType> = new Set(['column', 'line', 'area']);
+
+export function chartFamily(type: ChartType): 'cartesian' | ChartType {
+    return CARTESIAN_CHART_TYPES.has(type) ? 'cartesian' : type;
 }
 
 // Column and area charts stack their series by their plot's stacking: the types whose plot has one.
