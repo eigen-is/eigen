@@ -4,6 +4,9 @@ name: Soak
 # fires a schedule only from the workflow file on the default branch, main, which moves only for a release: the nightly
 # starts once a release carries this file. A manual run works from develop at once.
 on:
+  # One test run on GitHub from the ci-soak branch, before this workflow lands anywhere.
+  push:
+    branches: [ci-soak]
   schedule:
     # 02:17 UTC: night in Europe, done before the working day, and off the hour, when GitHub's schedules queue up.
     - cron: "17 2 * * *"
