@@ -2731,6 +2731,14 @@ describe('docx writer — figures', () => {
         expect('spec' in read && seriesIdsByPlace(read.spec)).toEqual(seriesIdsByPlace(sample));
     });
 
+    test('an area chart is a Word area chart that reads back as its spec, its gap as zero', async () => {
+        const sample = sampleChartSpec('area');
+        const zip = await unzip(doc(p(chartNode(sampleChartParts('area')))));
+        const read = readChart(await part(zip, 'word/charts/chart1.xml'), { theme: CHART_THEME, data: 'cache' });
+        const blanks = { ...sample.chart, blanks: 'zero' } as const;
+        expect('spec' in read && seriesIdsByPlace(read.spec)).toEqual(seriesIdsByPlace({ ...sample, chart: blanks }));
+    });
+
     test('a chart whose look no chart part paints is counted once, a flat one not', () => {
         const hatched = serializeFill({ type: 'solid', color: '#ff0000', style: 'hachure' });
         const flat = chartNode(PARTS_OF_COLUMN);

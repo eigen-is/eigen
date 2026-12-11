@@ -9,6 +9,7 @@ import { gradientStops } from '@workspace/lib/background';
 import {
     chartColor,
     chartLabel,
+    chartPlacement,
     DEFAULT_CHART_FONT,
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
@@ -22,6 +23,7 @@ import { bundledFont } from '@workspace/lib/constants/fonts';
 import type {
     CellRangeRef,
     ChartLook,
+    ChartPlacement,
     ChartPoint,
     ChartSeriesStyle,
     ChartSpec,
@@ -75,6 +77,8 @@ const TYPE_BY_GROUP = new Map<string, ChartType>([
     ['line3DChart', 'line'],
     ['pieChart', 'pie'],
     ['pie3DChart', 'pie'],
+    ['areaChart', 'area'],
+    ['area3DChart', 'area'],
 ]);
 
 // The groups a line chart is drawn from. Their series are lines, with a width of their own and no fill.
@@ -85,6 +89,12 @@ export const STACKING_BY_GROUPING: ReadonlyMap<string, ChartStacking> = new Map<
     ['standard', 'none'],
     ['stacked', 'stacked'],
     ['percentStacked', 'percent'],
+]);
+
+// A value axis's c:crossBetween: midCat puts the categories' points on the ticks.
+export const PLACEMENT_BY_CROSS_BETWEEN: ReadonlyMap<string, ChartPlacement> = new Map<string, ChartPlacement>([
+    ['between', 'between'],
+    ['midCat', 'onTicks'],
 ]);
 
 export const LEGEND_BY_POSITION: ReadonlyMap<string, LegendPosition> = new Map<string, LegendPosition>([
@@ -227,12 +237,14 @@ function chartSpec(
     // Eigen's writer writes an automatic color as the palette's color at its place, so that color reads back as
     // automatic.
     const automatic = (color: string, index: number) => (color === chartColor(index) ? null : color);
+    const area = type === 'area';
     const markers = type === 'line' && isOnElement(child(group, 'marker')) !== false;
     const seriesColor = (ser: XmlElement) => {
         const shape = child(ser, 'spPr');
         const fill = type === 'line' ? shape && xmlChild(shape, A_NS, 'ln') : shape;
         return fillColor(fill) ?? accent(nonNegativeInt(val(child(ser, 'idx'))) ?? 0);
     };
+    const fills = area ? areaFills(series.map(seriesColor)) : { opacity: 1, colors: series.map(seriesColor) };
     // A series shows its values as its own c:dLbls says, else as its group's. A point's own c:dLbl is not read, and a
     // pie keeps the labels it always draws.
     const shows = (labels: XmlElement | undefined) =>
@@ -246,7 +258,7 @@ function chartSpec(
     };
     const style = (ser: XmlElement, index: number): ChartSeriesStyle => ({
         ...DEFAULT_CHART_SERIES_STYLE,
-        color: automatic(seriesColor(ser), index),
+        color: automatic(fills.colors[index], index),
         line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
         marker: { visible: markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none' },
         labels: { visible: labeled(ser) },
@@ -264,13 +276,17 @@ function chartSpec(
             : undefined
         : xmlAttr(numFmt, '', 'formatCode');
     const blanks = child(chart, 'dispBlanksAs');
+    // A CT_DispBlanksAs element without a val means zero.
+    const blanksAs = blanks ? (val(blanks) ?? 'zero') : 'gap';
     const defaults = defaultChartSpec(type, { source: 'inline', categories: [], series: [] });
     const { x, y } = defaults.axes;
+    // Stored only where it is not the type's own, so a later Type switch moves the points with the type.
+    const placement = PLACEMENT_BY_CROSS_BETWEEN.get(val(child(valueAxis, 'crossBetween')) ?? '');
     const presentation: Omit<ChartSpec, 'title' | 'points' | 'data'> = {
         chart: {
             type,
-            // A CT_DispBlanksAs element without a val means zero.
-            blanks: CHART_BLANKS.find((option) => option === (blanks ? (val(blanks) ?? 'zero') : 'gap')) ?? 'gap',
+            // A blank in Excel's area drops to zero whatever the file says.
+            blanks: CHART_BLANKS.find((option) => option === (area && blanksAs === 'gap' ? 'zero' : blanksAs)) ?? 'gap',
             fontFamily,
         },
         legend: { position: legendPosition(child(chart, 'legend')) },
@@ -279,7 +295,11 @@ function chartSpec(
                 ...x,
                 title: { text: axisTitle(categoryAxis) },
                 visible: visible(categoryAxis),
-                scale: { ...x.scale, reversed },
+                scale: {
+                    ...x.scale,
+                    reversed,
+                    placement: placement && placement !== chartPlacement(defaults) ? placement : null,
+                },
             },
             y: {
                 ...y,
@@ -297,7 +317,11 @@ function chartSpec(
                 },
             },
         },
-        plots: { ...defaults.plots, [type]: { stacking } },
+        plots: {
+            ...defaults.plots,
+            [type]: { stacking },
+            area: area ? { stacking, fillOpacity: Math.round(fills.opacity * 100) } : defaults.plots.area,
+        },
         series: Object.fromEntries(series.map((ser, i) => [ids[i], style(ser, i)])),
     };
     // A pie's slices are its first series' points. Each takes its c:dPt's color, else the palette's or the series'
@@ -386,6 +410,18 @@ function chartSpec(
             }),
         },
     };
+}
+
+// An area draws its fill at its plot's fill opacity, which is the most opaque series' fill alpha. Each colour keeps
+// its own alpha relative to that one, so series a file fades apart, as Google Sheets writes them, still draw apart.
+function areaFills(colors: readonly string[]): { opacity: number; colors: string[] } {
+    const alphaOf = (color: string) => (color.length === 9 ? Number.parseInt(color.slice(7), 16) / 255 : 1);
+    const opacity = Math.max(0, ...colors.map(alphaOf));
+    const relative = (color: string) => {
+        const share = opacity > 0 ? Math.round((alphaOf(color) / opacity) * 255) : 255;
+        return share < 255 ? `${color.slice(0, 7)}${share.toString(16).padStart(2, '0')}` : color.slice(0, 7);
+    };
+    return { opacity, colors: colors.map(relative) };
 }
 
 // A series' id: Office's c16:uniqueId without its GUID's braces, when it is a valid series id no earlier series took.

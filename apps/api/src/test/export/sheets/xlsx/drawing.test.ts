@@ -198,6 +198,24 @@ describe('drawingOf', () => {
         );
     });
 
+    test('a stacked area chart reads back as itself, its fill opacity and its points on the ticks', () => {
+        const spec = readChartSpec(RANGED).spec;
+        if (!spec) throw new Error('the fixture reads');
+        const area = {
+            ...spec,
+            chart: { ...spec.chart, type: 'area', blanks: 'zero' },
+            plots: { ...spec.plots, area: { stacking: 'stacked', fillOpacity: 45 } },
+        } as const;
+        const { sheets, lost } = roundTrip([
+            summary({ charts: [{ ...RANGED, ...newChartSpecParts(area) }] }),
+            MY_DATA_SPEC,
+        ]);
+        expect(lost).toEqual([]);
+        const [back] = Object.values(sheets[0].records.chart ?? {});
+        const read = readChartSpec(back).spec;
+        expect(read && seriesIdsByPlace(read)).toEqual(area);
+    });
+
     test('a 100% stacked chart with data labels reads back with its labels, its axis a share', () => {
         const spec = readChartSpec(RANGED).spec;
         if (!spec) throw new Error('the fixture reads');

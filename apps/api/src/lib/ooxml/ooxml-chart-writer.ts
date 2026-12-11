@@ -11,6 +11,7 @@ import {
     CHART_TITLE_SCALE,
     chartColor,
     chartFontSize,
+    chartPlacement,
     chartPointColor,
     chartSeriesStyle,
     GRIDLINE_OPACITY,
@@ -32,7 +33,7 @@ import type { Book } from '@workspace/sheet/engine';
 import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
-import { LEGEND_BY_POSITION, STACKING_BY_GROUPING } from './ooxml-chart';
+import { LEGEND_BY_POSITION, PLACEMENT_BY_CROSS_BETWEEN, STACKING_BY_GROUPING } from './ooxml-chart';
 
 // The chart's own box in px, which Eigen lays it out in, and how many EMU one of those px is in the file. Text sizes
 // and line widths scale by it, so a chart drawn smaller or larger than its box keeps Eigen's proportions.
@@ -68,6 +69,7 @@ const PERCENT_AXIS_FORMAT = '0%';
 // clustered rather than standard, r rather than tr.
 const GROUPING_BY_STACKING = turned(STACKING_BY_GROUPING);
 const POSITION_BY_LEGEND = turned(LEGEND_BY_POSITION);
+const CROSS_BETWEEN_BY_PLACEMENT = turned(PLACEMENT_BY_CROSS_BETWEEN);
 
 // A frame's graphic, showing the chart part its relationship names. c:chart declares its own prefixes, as Office
 // writes it, so no host part has to.
@@ -75,12 +77,14 @@ export function chartGraphicXml(rId: string): string {
     return `<a:graphic><a:graphicData uri="${C_NS}"><c:chart xmlns:c="${C_NS}" xmlns:r="${R_NS}" r:id="${rId}"/></a:graphicData></a:graphic>`;
 }
 
-// Whether the part draws the look plainer than Eigen does. writeChart paints a sketch, a hatch and a dashed or dotted
-// line plain, and a gradient background as one color. A host whose frame turns or fades the chart passes that as
-// `layer`, since no chart part carries either.
-export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
+// Whether the part draws the chart plainer than Eigen does. writeChart paints a sketch, a hatch and a dashed or dotted
+// line plain, and a gradient background as one color, and an area series has no place for markers or a smooth line.
+// A host whose frame turns or fades the chart passes that as `layer`, since no chart part carries either.
+export function chartSimplified(spec: ChartSpec, look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
     const background = parseFill(look.fill);
     return (
+        (spec.chart.type === 'area' &&
+            Object.values(spec.series).some((style) => style.marker.visible || style.line.smooth)) ||
         look.roughness > 0 ||
         look.axisStyle !== 'solid' ||
         (look.strokeStyle !== 'solid' && isBordered(look)) ||
@@ -297,6 +301,11 @@ function groupXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
         return `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/>${axes}</c:lineChart>`;
     }
     const { stacking } = spec.plots[type];
+    if (type === 'area') {
+        // The reader's first spelling of 'none' is a bar's clustered, which an area can't be.
+        const grouping = stacking === 'none' ? 'standard' : GROUPING_BY_STACKING.get(stacking);
+        return `<c:areaChart><c:grouping val="${grouping}"/><c:varyColors val="0"/>${series}${axes}</c:areaChart>`;
+    }
     const stacked = stacking !== 'none';
     // Office's gap between categories is a share of one bar's width, so the bars side by side and the gap make up the
     // category. This gap leaves the bars the share Eigen draws them at, up to the widest gap ST_GapAmount allows.
@@ -326,6 +335,13 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
                 const line = `<c:spPr>${lineXml(marks.width, color, { round: true })}</c:spPr>`;
                 return `<c:ser>${head}${line}${marker}${labels}${source.data}<c:smooth val="${style.line.smooth ? 1 : 0}"/></c:ser>`;
             }
+            if (type === 'area') {
+                // Office outlines the whole polygon, floor and ends too, so the line is drawn only for an unfilled one.
+                const unfilled = marks.style === 'none';
+                const fill = unfilled ? '<a:noFill/>' : solidFillXml(color, spec.plots.area.fillOpacity / 100);
+                const shape = `<c:spPr>${fill}${lineXml(marks.width, unfilled ? color : TRANSPARENT_COLOR)}</c:spPr>`;
+                return `<c:ser>${head}${shape}${labels}${source.data}</c:ser>`;
+            }
             if (type === 'pie') {
                 const points = i === 0 ? slicesXml(spec, id, source.points, marks) : '';
                 return `<c:ser>${head}${markShapeXml(color, marks)}${points}${PIE_LABELS}${source.data}</c:ser>`;
@@ -336,8 +352,8 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
 }
 
 // A labeled series' values, where Eigen draws them: past a bar's end, in a stacked segment's middle, above a point.
-// The position is stated because Office's default differs by kind. So is the values' format, which Eigen draws every
-// label in, since Office would otherwise read each cell's own.
+// The position is stated because Office's default differs by kind, except on an area, which Excel holds to the center.
+// So is the values' format, which Eigen draws every label in, since Office would otherwise read each cell's own.
 function labelsXml(spec: ChartSpec): string {
     const { type } = spec.chart;
     const { format } = spec.axes.y.labels;
@@ -345,7 +361,8 @@ function labelsXml(spec: ChartSpec): string {
     return [
         '<c:dLbls>',
         format === null ? '' : `<c:numFmt formatCode="${escapeXml(format)}" sourceLinked="0"/>`,
-        `<c:dLblPos val="${position}"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/>`,
+        type === 'area' ? '' : `<c:dLblPos val="${position}"/>`,
+        '<c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/>',
         '<c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>',
     ].join('');
 }
@@ -403,7 +420,8 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
         axisTitleXml(valueAxis.title.text, !sideways, size),
         `<c:numFmt formatCode="${escapeXml(format)}" sourceLinked="${linked ? 1 : 0}"/>${noTicks}`,
         `<c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:crossAx val="${CATEGORY_AXIS}"/>`,
-        `<c:crosses val="${maxMin ? 'max' : 'autoZero'}"/><c:crossBetween val="between"/></c:valAx>`,
+        `<c:crosses val="${maxMin ? 'max' : 'autoZero'}"/>`,
+        `<c:crossBetween val="${CROSS_BETWEEN_BY_PLACEMENT.get(chartPlacement(spec))}"/></c:valAx>`,
     ].join('');
 }
 

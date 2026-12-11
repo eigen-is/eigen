@@ -240,7 +240,7 @@ describe('suggestChartSpec', () => {
             visible: true,
             gridlines: { visible: true },
             labels: { format: null },
-            scale: { min: null, max: null, reversed: false },
+            scale: { min: null, max: null, reversed: false, placement: null },
         });
     });
 
