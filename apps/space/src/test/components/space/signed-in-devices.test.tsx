@@ -1,7 +1,8 @@
 // The Signed-in devices list: each device with its browser, address and the days it signed in and was last used, this
-// device marked and without a sign-out. Another device signs out at once, since signing in again brings it back; all
-// the others ask first, with a red yes, since that ends access on devices that may be in use. The note says what else
-// a lost device needs: a password change for an account that has a password, the login system for one without.
+// device marked and without a sign-out. Another device signs out at once, since signing in again brings it back, and
+// its button can't be pressed twice; all the others ask first, with a red yes, since that ends access on devices that
+// may be in use. The note says what else a lost device needs: its app passwords deleted, then a password change for an
+// account that has a password, the login system for one without.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -36,12 +37,18 @@ const PHONE: Device = {
 
 let devices: { data?: Device[]; isError: boolean } = { data: [HERE, PHONE], isError: false };
 let hasPassword: boolean | undefined = true;
-const signOut = { mutate: mock((_token: string) => {}) };
+const signOutDevice = mock((_token: string) => {});
+const signOut: { mutate: typeof signOutDevice; isPending: boolean; variables?: string } = {
+    mutate: signOutDevice,
+    isPending: false,
+};
 const signOutOthers = { mutateAsync: mock(async () => ({ status: true })) };
 afterEach(() => {
     devices = { data: [HERE, PHONE], isError: false };
     hasPassword = true;
     signOut.mutate.mockClear();
+    signOut.isPending = false;
+    signOut.variables = undefined;
     signOutOthers.mutateAsync.mockClear();
 });
 
@@ -103,12 +110,21 @@ test("another device's Sign out sends its token without asking", async () => {
     expect(prompt()).toBeNull();
 });
 
+test("a device's Sign out can't be pressed again while it signs that device out", async () => {
+    devices = { data: [HERE, PHONE, { ...PHONE, token: 'token-desk', browser: 'Chrome on Linux' }], isError: false };
+    signOut.isPending = true;
+    signOut.variables = 'token-phone';
+    const [, phone, desk] = rows(await renderList());
+    expect(phone && button(phone, 'Sign out')?.disabled).toBe(true);
+    expect(desk && button(desk, 'Sign out')?.disabled).toBe(false);
+});
+
 test('Sign out all other devices asks first, in red, and Cancel sends nothing', async () => {
     const list = await renderList();
     await act(async () => button(list, 'Sign out all other devices')?.click());
     expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out all other devices');
     expect(prompt()?.textContent).toContain(
-        'Every browser but this one is signed out. Apps that use an app password stay signed in; you delete those under Integrations.',
+        'Every other browser is signed out. Apps that use an app password stay signed in.',
     );
     expect(button(prompt() ?? document, 'Sign out')?.getAttribute('data-variant')).toBe('destructive');
     await act(async () => button(prompt() ?? document, 'Cancel')?.click());
@@ -130,20 +146,25 @@ test('with only this device there is nothing else to sign out', async () => {
     expect(button(list, 'Sign out all other devices')).toBeUndefined();
 });
 
-test('the note sends an account with a password to change it, and one without to its app passwords and login system', async () => {
+test('the note says to delete its app passwords, then change the password, or sign out of the login system without one', async () => {
+    const note = (scope: ParentNode) => scope.querySelector('[role="alert"]');
     const links = (scope: ParentNode) =>
-        [...scope.querySelectorAll('[role="alert"] a')].map((a) => [a.textContent, a.getAttribute('href')]);
-    expect(links(await renderList())).toEqual([
-        ['change your password', '/security/password'],
+        [...(note(scope)?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')]);
+    const withPassword = await renderList();
+    expect(note(withPassword)?.textContent).toBe(
+        'Lost a device? Sign it out here, delete any app password it used under Integrations, then change your password.',
+    );
+    expect(links(withPassword)).toEqual([
         ['Integrations', '/services'],
+        ['change your password', '/security/password'],
     ]);
     await unmount();
     hasPassword = false;
     const without = await renderList();
-    expect(links(without)).toEqual([['Integrations', '/services']]);
-    expect(without.textContent).toContain(
-        "Lost a device? Sign it out here, delete any app password it used under Integrations, and sign out of your organization's login system too, or ask your admin to.",
+    expect(note(without)?.textContent).toBe(
+        "Lost a device? Sign it out here, delete any app password it used under Integrations, then sign out of your organization's login system, or ask your admin to.",
     );
+    expect(links(without)).toEqual([['Integrations', '/services']]);
 });
 
 test('no note shows while it is still unknown whether the account has a password', async () => {

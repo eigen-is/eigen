@@ -35,7 +35,7 @@ export function SignedInDevices() {
                     <TableRow>
                         <TableHead>Device</TableHead>
                         <TableHead>Signed in</TableHead>
-                        <TableHead>Last active</TableHead>
+                        <TableHead>Last used</TableHead>
                         <TableHead className="w-10" />
                     </TableRow>
                 </TableHeader>
@@ -48,7 +48,7 @@ export function SignedInDevices() {
                                     {device.current && <Badge variant="secondary">This device</Badge>}
                                 </div>
                                 {device.ipAddress && (
-                                    <div className="text-xs text-muted-foreground">{device.ipAddress}</div>
+                                    <div className="text-xs text-muted-foreground break-all">{device.ipAddress}</div>
                                 )}
                             </TableCell>
                             <TableCell className="text-muted-foreground">{formatDate(device.signedInAt)}</TableCell>
@@ -59,6 +59,7 @@ export function SignedInDevices() {
                                         icon={LogOut}
                                         tooltipText="Sign out"
                                         onClick={() => signOut.mutate(device.token)}
+                                        disabled={signOut.isPending && signOut.variables === device.token}
                                     />
                                 )}
                             </TableCell>
@@ -76,27 +77,19 @@ export function SignedInDevices() {
             {hasPassword !== undefined && (
                 <Alert>
                     <AlertDescription>
+                        Lost a device? Sign it out here, delete any app password it used under{' '}
+                        <Link to="/services" className="text-link hover:underline">
+                            Integrations
+                        </Link>
+                        , then{' '}
                         {hasPassword ? (
-                            <>
-                                Lost a device? Sign it out here, then{' '}
-                                <Link to="/security/password" className="text-link hover:underline">
-                                    change your password
-                                </Link>{' '}
-                                so it can't sign back in. Delete any app password it used under{' '}
-                                <Link to="/services" className="text-link hover:underline">
-                                    Integrations
-                                </Link>
-                                .
-                            </>
+                            <Link to="/security/password" className="text-link hover:underline">
+                                change your password
+                            </Link>
                         ) : (
-                            <>
-                                Lost a device? Sign it out here, delete any app password it used under{' '}
-                                <Link to="/services" className="text-link hover:underline">
-                                    Integrations
-                                </Link>
-                                , and sign out of your organization's login system too, or ask your admin to.
-                            </>
+                            "sign out of your organization's login system, or ask your admin to"
                         )}
+                        .
                     </AlertDescription>
                 </Alert>
             )}
@@ -105,7 +98,7 @@ export function SignedInDevices() {
                 open={confirmOthers}
                 onOpenChange={setConfirmOthers}
                 title="Sign out all other devices"
-                description="Every browser but this one is signed out. Apps that use an app password stay signed in; you delete those under Integrations."
+                description="Every other browser is signed out. Apps that use an app password stay signed in."
                 onConfirm={async () => {
                     await signOutOthers.mutateAsync();
                 }}

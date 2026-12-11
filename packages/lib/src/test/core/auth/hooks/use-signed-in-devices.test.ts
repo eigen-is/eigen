@@ -92,7 +92,7 @@ beforeEach(() => {
 
 const CHROME = '(KHTML, like Gecko) Chrome/131.0.0.0';
 
-test('a user agent reads as its browser and system, or itself cut short when it names neither', async () => {
+test('a user agent reads as its browser and system, or as unknown when it names neither', async () => {
     const agents: [string | null, string][] = [
         ['Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:133.0) Gecko/20100101 Firefox/133.0', 'Firefox on macOS'],
         [`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ${CHROME} Safari/537.36`, 'Chrome on Windows'],
@@ -113,8 +113,7 @@ test('a user agent reads as its browser and system, or itself cut short when it 
             'Samsung Internet on Android',
         ],
         ['Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0', 'Firefox on Linux'],
-        ['curl/8.4.0', 'curl/8.4.0'],
-        ['x'.repeat(200), `${'x'.repeat(40)}…`],
+        ['curl/8.4.0', 'Unknown browser'],
         [null, 'Unknown browser'],
     ];
     // Each a day older than the one before, so the list keeps their order.
@@ -145,7 +144,7 @@ test('this device comes first and marked, then the others by last use, newest fi
         {
             token: 'token-here',
             browser: 'Unknown browser',
-            ipAddress: null,
+            ipAddress: '',
             signedInAt: new Date('2026-12-01T10:00:00Z'),
             lastActiveAt: new Date('2026-12-02T09:00:00Z'),
             current: true,
@@ -161,7 +160,7 @@ test('this device comes first and marked, then the others by last use, newest fi
         {
             token: 'token-desk',
             browser: 'Firefox on Linux',
-            ipAddress: null,
+            ipAddress: '',
             signedInAt: new Date('2026-12-01T10:00:00Z'),
             lastActiveAt: new Date('2026-12-05T09:00:00Z'),
             current: false,

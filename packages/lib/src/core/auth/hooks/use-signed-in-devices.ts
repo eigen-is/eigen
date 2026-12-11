@@ -3,7 +3,6 @@
 // is a toast in better-auth's words.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { authFailure, onMutationError } from '../../api-error';
 import { useAuth } from '../auth-context';
 import { deviceKeys } from './keys';
@@ -29,15 +28,12 @@ const SYSTEMS: readonly (readonly [RegExp, string])[] = [
     [/Linux/, 'Linux'],
 ];
 
-const RAW_AGENT_MAX = 40;
-
 function describeBrowser(userAgent: string | null | undefined): string {
     if (!userAgent) return 'Unknown browser';
     const browser = BROWSERS.find(([pattern]) => pattern.test(userAgent))?.[1];
     const system = SYSTEMS.find(([pattern]) => pattern.test(userAgent))?.[1];
     if (browser && system) return `${browser} on ${system}`;
-    const raw = userAgent.length > RAW_AGENT_MAX ? `${userAgent.slice(0, RAW_AGENT_MAX)}…` : userAgent;
-    return browser ?? system ?? raw;
+    return browser ?? system ?? 'Unknown browser';
 }
 
 // Read again on every visit, so a device signed out elsewhere is gone.
@@ -55,7 +51,7 @@ export function useSignedInDevices() {
                   const devices = sessions.data.map((session) => ({
                       token: session.token,
                       browser: describeBrowser(session.userAgent),
-                      ipAddress: session.ipAddress || null,
+                      ipAddress: session.ipAddress,
                       signedInAt: session.createdAt,
                       lastActiveAt: session.updatedAt,
                       current: session.id === currentId,
@@ -66,7 +62,6 @@ export function useSignedInDevices() {
                   );
               }
             : skipToken,
-        staleTime: STALE_TIME.ONE_MINUTE,
         refetchOnMount: 'always',
     });
 }
@@ -79,9 +74,7 @@ export function useSignOutDevice() {
             if (result.error) throw authFailure(result.error, 'Failed to sign out the device');
             return result.data;
         },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: deviceKeys.all });
-        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
         onError: onMutationError,
     });
 }
@@ -94,9 +87,7 @@ export function useSignOutOtherDevices() {
             if (result.error) throw authFailure(result.error, 'Failed to sign out the other devices');
             return result.data;
         },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: deviceKeys.all });
-        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
         onError: onMutationError,
     });
 }
