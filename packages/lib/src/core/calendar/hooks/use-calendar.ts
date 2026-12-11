@@ -110,7 +110,7 @@ export function useEvents(ownerId: string, from: number, to: number) {
             return response.data;
         },
         staleTime: STALE_TIME.TWO_MINUTES,
-        enabled: !!ownerId && from > 0 && to > 0,
+        enabled: !!ownerId,
     });
 }
 
@@ -274,7 +274,6 @@ export function useAllSharedCalendarEvents(
                 });
             },
             staleTime: STALE_TIME.TWO_MINUTES,
-            enabled: from > 0 && to > 0,
         })),
     });
 
