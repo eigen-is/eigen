@@ -1,0 +1,189 @@
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Stack } from '../client';
+import { ipOf, makeClient } from '../client';
+import type { AccessChange, Domain, OpClass, OpRow, Run, User, Window } from '../lib';
+import { classify, endChange, expectedAccess, judge, lines, readKnobs, startChange, tools } from '../lib';
+import { checkDomains } from '../run';
+
+type Drive = 'rw' | 'r';
+
+const span = (from: number, to: number) => ({ from, to, s3: false });
+const granted: AccessChange<Drive> = { from: 0, to: 10, level: 'rw' };
+
+test('a grant with no change gives none, and one changed before an op gives that change', () => {
+    expect(expectedAccess<Drive>([], span(20, 30), [])).toBe('none');
+    expect(expectedAccess([granted], span(20, 30), [])).toBe('rw');
+    const log: AccessChange<Drive>[] = [granted, { from: 40, to: 45, level: 'r' }, { from: 60, to: 70, level: 'none' }];
+    expect(expectedAccess(log, span(50, 55), [])).toBe('r');
+    expect(expectedAccess(log, span(80, 90), [])).toBe('none');
+});
+
+test('a change that overlaps the op, ends as it starts or is still in flight is a race', () => {
+    const log: AccessChange<Drive>[] = [granted, { from: 25, to: 35, level: 'none' }];
+    expect(expectedAccess(log, span(20, 30), [])).toBe('race');
+    expect(expectedAccess(log, span(30, 40), [])).toBe('race');
+    expect(expectedAccess(log, span(35, 40), [])).toBe('race');
+    expect(expectedAccess(log, span(10, 24), [])).toBe('race');
+    expect(expectedAccess(log, span(11, 24), [])).toBe('rw');
+    const inFlight: AccessChange<Drive>[] = [granted, { from: 50, to: Number.POSITIVE_INFINITY, level: 'none' }];
+    expect(expectedAccess(inFlight, span(60, 70), [])).toBe('race');
+});
+
+test('changes in flight together are a race unless they agree', () => {
+    const apart: AccessChange<Drive>[] = [
+        granted,
+        { from: 10, to: 20, level: 'rw' },
+        { from: 12, to: 14, level: 'none' },
+    ];
+    expect(expectedAccess(apart, span(30, 40), [])).toBe('race');
+    const agree: AccessChange<Drive>[] = [
+        granted,
+        { from: 10, to: 20, level: 'none' },
+        { from: 12, to: 14, level: 'none' },
+    ];
+    expect(expectedAccess(agree, span(30, 40), [])).toBe('none');
+});
+
+test('an unclear change is a race until the window it fell in ends, and until a later change is sent', () => {
+    const kill: Window = { kind: 'kill', start: 90, back: 120, end: 300 };
+    const log: AccessChange<Drive>[] = [granted, { from: 100, to: 110, level: 'unknown' }];
+    expect(expectedAccess(log, span(200, 210), [kill])).toBe('race');
+    expect(expectedAccess(log, span(400, 410), [kill])).toBe('race');
+    const open: Window = { ...kill, back: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY };
+    log.push({ from: 500, to: 510, level: 'r' });
+    expect(expectedAccess(log, span(600, 610), [open])).toBe('race');
+    expect(expectedAccess(log, span(600, 610), [kill])).toBe('r');
+});
+
+test('a change is logged in flight as it is sent, then ends with its answer, unknown when that was unclear', () => {
+    const log: AccessChange<Drive>[] = [];
+    const sent = startChange(log, 'none');
+    expect(log).toEqual([{ from: sent.from, to: Number.POSITIVE_INFINITY, level: 'none' }]);
+    endChange(sent, 'ok');
+    expect(sent.level).toBe('none');
+    expect(sent.to).toBeGreaterThanOrEqual(sent.from);
+    const unclear = startChange(log, 'rw');
+    endChange(unclear, 'chaos');
+    expect(unclear.level).toBe('unknown');
+    expect(unclear.to).toBeLessThan(Number.POSITIVE_INFINITY);
+});
+
+test('under an expected level a refusal is right when access is gone, a race when it changed, else a FAIL', () => {
+    for (const status of [403, 404]) {
+        expect(classify(status, span(0, 10), [], 'none')).toBe('refused');
+        expect(classify(status, span(0, 10), [], 'race')).toBe('ACCESS_RACE');
+        expect(classify(status, span(0, 10), [], 'rw')).toBe('FAIL_STATUS');
+        expect(classify(status, span(0, 10), [])).toBe('FAIL_STATUS');
+    }
+    expect(classify(401, span(0, 10), [], 'none')).toBe('FAIL_STATUS');
+    expect(classify(400, span(0, 10), [], 'race')).toBe('FAIL_STATUS');
+    expect(classify(500, span(0, 10), [], 'race')).toBe('FAIL_5XX');
+    const restart: Window = { kind: 'restart', start: 0, back: 5, end: 20 };
+    expect(classify(503, span(0, 10), [restart], 'none')).toBe('chaos');
+});
+
+test('under an expected level a 2xx is ok, unless access is certainly gone: a LEAK with content', () => {
+    expect(classify(200, span(0, 10), [], 'rw')).toBe('ok');
+    expect(classify(200, span(0, 10), [], 'race')).toBe('ok');
+    expect(classify(200, span(0, 10), [], 'none')).toBe('LEAK');
+    expect(classify(204, span(0, 10), [], 'none', false)).toBe('refused');
+});
+
+const root = mkdtempSync(join(tmpdir(), 'soak-access-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+function runWith(base: string): { run: Run; user: User } {
+    const dir = mkdtempSync(join(root, 'run-'));
+    const stack: Stack = {
+        run: 'test',
+        project: 'test',
+        base,
+        origin: 'http://localhost',
+        api: '',
+        minio: '',
+        postfix: '',
+        dovecot: '',
+        imapsPort: 0,
+        adminEmail: '',
+        adminPassword: '',
+        s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '', region: '' },
+    };
+    const client = (name: string) => ({
+        ...makeClient({ dir, stack, name, ip: ipOf(0), ratePerMin: 600 }),
+        id: name,
+        email: `${name}@eigen.test`,
+        password: 'pw',
+    });
+    const user: User = { ...client('u0'), i: 0, tools: tools(() => 0) };
+    const run: Run = {
+        dir,
+        stack,
+        knobs: readKnobs(),
+        admin: client('admin'),
+        outsider: client('outsider'),
+        users: [user],
+        windows: [],
+    };
+    return { run, user };
+}
+
+test('judge reads the body of a 2xx the grantee may no longer see: content is a LEAK, an empty body a refusal', async () => {
+    const { run, user } = runWith('http://127.0.0.1:9');
+    const op = { domain: 'drive', op: 'download', from: Date.now() };
+    const answers = [
+        new Response('{"name":"x"}'),
+        new Response('[]'),
+        { status: 200, data: [], error: null },
+        { status: 200, data: { name: 'x' }, error: null },
+        { status: 200, error: null },
+        { status: 403, error: 'Forbidden' },
+    ];
+    const classes: OpClass[] = [];
+    for (const answer of answers) classes.push(await judge(run, user, op, answer, 'none'));
+    expect(classes).toEqual(['LEAK', 'refused', 'refused', 'LEAK', 'LEAK', 'refused']);
+    expect(await judge(run, user, op, { status: 404, error: 'Not found' }, 'race')).toBe('ACCESS_RACE');
+    const rows = lines<OpRow>(join(run.dir, 'ops-w0.jsonl'));
+    expect(rows.map((row) => row.cls)).toEqual([...classes, 'ACCESS_RACE']);
+});
+
+test('every final check runs, then every domain revokes its grants, then the sweep reads the canaries', async () => {
+    const eigen = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json([]) });
+    const { run } = runWith(`http://127.0.0.1:${eigen.port}`);
+    const steps: string[] = [];
+    const domain = (name: string, revokes: boolean): Domain => ({
+        name,
+        weight: 1,
+        seed: async () => {},
+        ops: [],
+        canaryTokens: () => {
+            steps.push(`${name} canaries`);
+            return [];
+        },
+        final: async () => {
+            steps.push(`${name} final`);
+            return [];
+        },
+        ...(revokes && {
+            revokeAll: async () => {
+                steps.push(`${name} revoke`);
+            },
+        }),
+        save: () => {},
+    });
+    const problems = await checkDomains(run, [domain('drive', true), domain('mail', false), domain('calendar', true)]);
+    eigen.stop(true);
+    expect(problems).toEqual([]);
+    expect(steps).toEqual([
+        'drive final',
+        'mail final',
+        'calendar final',
+        'drive revoke',
+        'calendar revoke',
+        'drive canaries',
+        'mail canaries',
+        'calendar canaries',
+    ]);
+});

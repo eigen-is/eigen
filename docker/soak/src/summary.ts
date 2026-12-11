@@ -92,7 +92,8 @@ const WAL_BAR_BYTES = 64 * 2 ** 20;
 // Postfix retries a row the API deferred, as during a restart or kill, after up to queue_run_delay plus
 // minimal_backoff_time, about 10 min, and twice that if the API is down again then; an older row is stuck.
 const QUEUE_AGE_BAR_S = 30 * 60;
-// The work each domain the users pick must show: ops answered ok, and at most this share answered as chaos.
+// The work each domain the users pick must show: ops answered ok, and at most this share tolerated, such as chaos or
+// a race, since a tolerated answer proves nothing about the server.
 export const MIN_ACKED_OPS = 20;
 const MAX_TOLERATED_SHARE = 0.5;
 
@@ -184,15 +185,14 @@ export function verdict(logs: RunLogs): Verdict {
         if (n > 0) reasons.push(`${n} ${cls}`);
     }
     const byDomain = Map.groupBy(logs.ops, (row) => row.domain);
+    const excuses = new Set<string>(TOLERATED_CLASSES);
     for (const domain of logs.chaos.find((row) => row.event === 'work')?.domains ?? []) {
         const rows = byDomain.get(domain) ?? [];
         const acked = rows.filter((row) => row.cls === 'ok').length;
-        const excused = rows.filter((row) => row.cls === 'chaos').length;
+        const excused = rows.filter((row) => excuses.has(row.cls)).length;
         if (acked < MIN_ACKED_OPS) reasons.push(`${domain}: ${acked} acknowledged ops, under ${MIN_ACKED_OPS}`);
         if (excused > MAX_TOLERATED_SHARE * rows.length)
-            reasons.push(
-                `${domain}: ${excused} of ${rows.length} ops answered as chaos, over ${MAX_TOLERATED_SHARE * 100}%`,
-            );
+            reasons.push(`${domain}: ${excused} of ${rows.length} ops tolerated, over ${MAX_TOLERATED_SHARE * 100}%`);
     }
     if (logs.requests429 > 0) reasons.push(`${logs.requests429} FAIL_STATUS (429 to a user)`);
     for (const cls of ['FAIL_DRAIN', 'FAIL_CHAOS'] as const) {

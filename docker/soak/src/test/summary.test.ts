@@ -47,7 +47,7 @@ test('clean logs pass', () => {
 });
 
 test('each failure class of an op fails the run, named and counted', () => {
-    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const) {
+    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP', 'LEAK'] as const) {
         const logs = clean();
         logs.ops.push(op(cls, 500), op(cls, 500));
         const v = verdict(logs);
@@ -124,7 +124,8 @@ test('a run without a health sample fails, as when the probe could not sign in',
 
 test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     const logs = clean();
-    logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502), op('DOVECOT_RACE', 0));
+    logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502), op('DOVECOT_RACE', 0), op('ACCESS_RACE', 403));
+    logs.ops.push(op('refused', 403));
     logs.final = {
         problems: [
             { what: 'uncertain', detail: 'u0 file' },
@@ -138,6 +139,7 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     expect(v.tolerated).toEqual({
         chaos: 3,
         DOVECOT_RACE: 1,
+        ACCESS_RACE: 1,
         uncertain: 2,
         RELAY_LOST: 1,
         DOVECOT_TWO_FOLDERS: 1,
@@ -252,7 +254,7 @@ test('a mail queue row older than the bar after the warm-up fails the run, one d
     expect(verdict(logs).reasons).toEqual(['mail queue held a row 1970 s old, over the 1800 s bar']);
 });
 
-test('each enabled domain needs enough acknowledged ops, and chaos may excuse only a share of them', () => {
+test('each enabled domain needs enough acknowledged ops, and tolerated answers may excuse only a share of them', () => {
     const logs = clean();
     const of = (domain: string, cls: OpRow['cls'], n: number) =>
         Array.from({ length: n }, () => ({ ...op(cls), domain }));
@@ -262,7 +264,10 @@ test('each enabled domain needs enough acknowledged ops, and chaos may excuse on
     logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', MIN_ACKED_OPS - 1)];
     expect(verdict(logs).reasons).toEqual([`chat: ${MIN_ACKED_OPS - 1} acknowledged ops, under ${MIN_ACKED_OPS}`]);
     logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', 30), ...of('chat', 'chaos', 31)];
-    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops answered as chaos, over 50%']);
+    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops tolerated, over 50%']);
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', 30), ...of('chat', 'chaos', 20)];
+    logs.ops.push(...of('chat', 'ACCESS_RACE', 11));
+    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops tolerated, over 50%']);
 });
 
 // A run folder as soak.sh starts it, the API served under /eigen.
