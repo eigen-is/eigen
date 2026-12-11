@@ -16,8 +16,8 @@ export type GuestCleanupResult = {
     skipped: string[];
 };
 
-// A guest's last activity is the newest session.updatedAt, which better-auth moves forward about once a day while
-// the guest makes requests. A guest without a session falls back to user.updatedAt.
+// A guest's last activity is the newest of its sessions' updatedAt (moved about once a day), its last sign-in and
+// user.updatedAt, so a guest whose sessions were all ended still counts from its last sign-in.
 export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
     // The auth tables only exist once setup has run.
     if (isSetupRequired()) return { deleted: [], skipped: [] };
@@ -27,7 +27,7 @@ export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
 
     const db = getAuthDrizzleDb();
     const guests = db
-        .select({ id: userTable.id, updatedAt: userTable.updatedAt })
+        .select({ id: userTable.id, updatedAt: userTable.updatedAt, lastLoginAt: userTable.lastLoginAt })
         .from(userTable)
         .where(eq(userTable.role, GUEST_ROLE))
         .all();
@@ -47,8 +47,8 @@ export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
             .where(eq(session.userId, guest.id))
             .get();
 
-        const lastActive = sessionStat?.maxUpdated ?? guest.updatedAt;
-        if (lastActive >= cutoff) {
+        const seen = [sessionStat?.maxUpdated, guest.lastLoginAt, guest.updatedAt];
+        if (seen.some((when) => when != null && when >= cutoff)) {
             skipped.push(guest.id);
             continue;
         }

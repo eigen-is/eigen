@@ -115,7 +115,7 @@ The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vecto
 
 `cleanupInactiveGuests` (`apps/api/src/lib/auth/guest-cleanup.ts`) runs at startup and every 24 hours (`apps/api/src/lib/scheduler/jobs.ts`). It deletes a guest whose last activity is older than `guests.inactivityDays`.
 
-Activity is `MAX(session.updatedAt)` for the guest, falling back to `user.updatedAt` when the guest has no session yet. better-auth refreshes a session row when it validates it, so any authenticated request keeps the guest alive.
+Activity is the newest of the guest's latest `session.updatedAt`, `user.lastLoginAt` and `user.updatedAt`, as Admin's Last active counts it. better-auth refreshes a session row when it validates it, so any authenticated request keeps the guest alive. The last sign-in counts too, because a guest may have no session left: signing out, or an admin's Sign out everywhere, deletes them, and a guest's `user.updatedAt` seldom moves after the invite.
 
 A guest whose home is loaded (`atHome(userId)`) is skipped, to protect an in-flight collaboration session. The next sweep after the home idles out catches it.
 
