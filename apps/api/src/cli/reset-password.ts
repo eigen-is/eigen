@@ -10,8 +10,8 @@ import { createUi, glyphLine } from './ui';
 export const RESET_PASSWORD_OPTIONS = { generate: { type: 'boolean' } } as const;
 export const RESET_PASSWORD_USAGE = `Usage: ./eigen reset-password <email> [--generate]
 
-Sets a new password for the account with this address and signs it out everywhere. Its app
-passwords, for mail, calendar and file apps, stop working too.
+Sets a new password for the account with this address and signs it out everywhere, connected
+mail apps included. Its app passwords, for mail, calendar and file apps, stop working too.
 It asks for the password, or reads one line from stdin when that is not a terminal.
 
   --generate   Make up a strong password and print it once`;

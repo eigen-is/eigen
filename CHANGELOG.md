@@ -21,6 +21,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Search in Contacts** — typing in the search of a large address book no longer lags, and a search ignores accents, so "emile" finds "Émile"
 - **First use after the update** — each account's Drive, mail and calendar build new indexes once, in about a second, up to about 10 seconds from a cold disk for a mailbox of 100,000 messages. That mailbox's data grows about 9%
 - **Server log** — a line starting `[loop] lag=` names the request or document that held up the server for more than 50 ms
+- **Deleting users and teams** — deleting a user or team no longer holds up the server while its files go. One with 100,000 mails took about 21 seconds
+- **Stopping the server after a big upload** — stopping Eigen or restoring an account no longer waits for every queued thumbnail, which could take minutes after a bulk upload of videos
 - **Changes in Drive** — rename, move, trash, restore and delete forever update the list you are looking at before the server answers. A moved or restored item shows in its new place a moment later, and a new folder as soon as the server answers
 - **Opening Drive** — a link to a folder starts loading its files at once, without first waiting for your own drive
 - **Trash in Drive** — the sidebar no longer shows how many items the Trash holds, so opening Drive no longer downloads the whole trash
@@ -33,7 +35,18 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
 - **Documents on a relative data folder** — with `EIGEN_DATA_ROOT` set to a relative path, a document no longer hangs at "Storage is responding slowly" when it opens
+- **Damaged documents** — a document in Docs, Sheets, Slides, Stickies or Vector with part of its saved data unreadable no longer opens without that part, which its next save deleted. It offers its versions instead, and a restore keeps the damaged state as a version
+- **Edits that stopped saving** — when the server fails to handle an edit, the tab reconnects and sends it again, where that edit and every later one from the tab went unsaved. An edit the server failed to store is kept when the document closes
+- **Changing access to a folder** — a new role on a shared folder takes effect at once in the files and chats below it that people have open, where they kept the old role for up to five minutes
+- **Repeated notifications** — a repeat of a notification you already read shows as unread in the bell at once, where it stayed read until the bell refreshed
+- **Storage used** — the storage figure updates every 5 seconds during a long upload or mail sync, where it waited until that stopped
+- **Server memory** — a tab that stops reading its live updates, such as a sleeping laptop's, is dropped after 30,000 waiting updates and catches up when it reconnects, where the server kept queueing them
+- **Restarting or updating the server** — what someone is doing at that moment, such as moving mail or uploading a file, finishes first if it takes under 10 seconds, where it could fail with an error
+- **Guest sign-in codes** — the limits on asking for a code no longer keep every email address and internet address in server memory for good. A guest's sign-in no longer gives back their network's share of its 100 requests an hour
 - **Setting 2FA up again** — every browser you once ticked **Trust this device** in asks for the code at its next sign-in. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Mail apps after a sign-out** — a password reset or change, a deleted app password or turning on 2FA disconnects connected mail apps, so one that lost its way in can't keep reading. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Trusted browsers after a password reset** — every browser ticked **Trust this device** asks for the 2FA code again. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Connected mail apps on a restore** — restoring an account from a backup disconnects its mail apps, so they reconnect to the restored mailbox
 - **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch

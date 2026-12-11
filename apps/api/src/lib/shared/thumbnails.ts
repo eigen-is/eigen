@@ -33,6 +33,7 @@ export async function generateImagePreview(
     tmpDir: string,
     pathId: string,
     options?: Partial<WorkerInput['options']>,
+    signal?: AbortSignal,
 ): Promise<ImageResult | null> {
     if (!isExiftoolCandidate(mimeType, fileName) && !isVideoCandidate(mimeType)) return null;
 
@@ -101,18 +102,21 @@ export async function generateImagePreview(
                     worker.postMessage(message);
                 }
             }),
+        signal,
     );
 }
 
+// `signal` drops the thumbnail while it still waits for a Worker, such as when its mount closes.
 export async function saveThumbnail(
     thumbsDir: string,
     pathId: string,
     source: ImageSource,
     mimeType: string,
     fileName: string,
+    signal: AbortSignal,
 ): Promise<(ImageResult & { fileName: string }) | null> {
     // A Drive thumbnail is a still, so a grid of GIFs doesn't play. The screen preview keeps the animation.
-    const result = await generateImagePreview(source, mimeType, fileName, thumbsDir, pathId, { still: true });
+    const result = await generateImagePreview(source, mimeType, fileName, thumbsDir, pathId, { still: true }, signal);
     if (!result) return null;
 
     await Bun.write(thumbnailPath(thumbsDir, pathId), result.data);

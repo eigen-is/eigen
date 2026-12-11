@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { SSEvent, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { announceRestart, clearRestartNotice } from '../../lib/config/restart-notice';
@@ -337,6 +338,42 @@ describe('SSE', () => {
                 cleared.mockRestore();
             }
             expect(released).toBe(true);
+        });
+
+        // Bun stops pulling once a stalled socket's buffer is full, so a tab that stops reading, such as a sleeping
+        // laptop's, would have the stream queue every event until the socket times out.
+        test('a stream nobody reads drops its backlog and lets go of its Home', async () => {
+            const home = await newHome('stalled');
+            const hold = home.hold.bind(home);
+            let released = false;
+            spyOn(home, 'hold').mockImplementation((onClosing) => {
+                const release = hold(onClosing);
+                return () => {
+                    released = true;
+                    release();
+                };
+            });
+            const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
+            for (let i = 0; i < 100_000; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
+
+            expect(released).toBe(true);
+            await expect(reader.read()).rejects.toThrow();
+            await home.close();
+        });
+
+        // A bulk change of a full selection, such as a move of that many mails, broadcasts one event per item in one turn.
+        test('a stream that reads keeps a full bulk change queued in one turn', async () => {
+            const home = await newHome('bulk');
+            const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
+            for (let i = 0; i < MAX_BULK_IDS; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
+
+            let read = 0;
+            while (read < MAX_BULK_IDS) {
+                await reader.read();
+                read++;
+            }
+            await reader.cancel();
+            await home.close();
         });
 
         test('a stream opened on a closing Home fails with a 503 and leaves nothing running', async () => {

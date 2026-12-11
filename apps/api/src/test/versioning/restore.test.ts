@@ -13,6 +13,8 @@ import {
 } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { workbookOf } from '../../../../../packages/sheet/src/test/book';
+import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
+import { docSnapshots } from '../../lib/collab/schema';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
@@ -341,6 +343,71 @@ describe('a sheet whose data.db is gone', () => {
         expect(batchLog(reopened.doc).toArray()).toEqual(['an entry']);
         await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
     }, 30_000);
+});
+
+describe('a document with an unreadable blob in its data.db', () => {
+    // The zstd magic and then nothing a decoder reads, long enough to find again in a version's bytes.
+    const garbage = Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0xde, 0xad, 0xbe, 0xef, 0x0e, 0x16, 0xe0, 0x5a, 1, 2, 3, 4]);
+
+    // Saves a version holding `v1`, stores `v2` after it, and then breaks every snapshot of the closed data.db.
+    async function damaged(type: 'doc' | 'sheets', write: (doc: Y.Doc, value: string) => void) {
+        const created = await drive.create(M, rootId, `Damaged ${type}`, type, owner);
+        const collab = await drive.getCollabDocument(M, created.id);
+        write(collab.doc, 'v1');
+        const saved = await drive.saveVersion(M, created.id);
+        write(collab.doc, 'v2');
+        await drive.closeCollabDocument(M, created.id);
+        await drive.withDatabase(M, COLLAB_DB_CONFIG, collab.dataDbPathId, async ({ db }) => {
+            db.update(docSnapshots).set({ stateData: garbage }).run();
+        });
+        return { id: created.id, saved: saved.name };
+    }
+
+    // The pre-restore version is the damaged data.db as it was, so the blob is not lost with the restore.
+    async function preRestoreHoldsGarbage(containerId: string, saved: string): Promise<boolean> {
+        const { mount } = await drive.resolveFile(M, containerId);
+        const versions = await mount.getChildByName(containerId, 'versions');
+        if (!versions) throw new Error('no versions folder');
+        const version = await mount.getChildByName(versions.id, await preRestoreVersion(containerId, saved));
+        if (!version) throw new Error('no pre-restore version');
+        const bytes = await mount.readBytes(version.id);
+        if (!bytes) throw new Error('the pre-restore version has no bytes');
+        return Buffer.from(bytes).includes(garbage);
+    }
+
+    test('a doc takes the version in place of its data.db, and the damaged one is kept as a version', async () => {
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const doc = await damaged('doc', (yDoc, value) => yDoc.getMap('restore').set('value', value));
+
+            await drive.restoreContainer(M, doc.id, doc.saved, owner);
+
+            const reopened = await drive.getCollabDocument(M, doc.id);
+            expect(reopened.doc.getMap('restore').get('value')).toBe('v1');
+            await drive.closeCollabDocument(M, doc.id, { skipFinalSnapshot: true });
+            expect(await preRestoreHoldsGarbage(doc.id, doc.saved)).toBe(true);
+        } finally {
+            errors.mockRestore();
+        }
+    });
+
+    test('a sheet takes the version in place of its data.db, and the damaged one is kept as a version', async () => {
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const sheets = await damaged('sheets', (yDoc, value) =>
+                writeBookSnapshot(yDoc, bookText(value), readSheetsSnapshotJson(yDoc), null),
+            );
+
+            await drive.restoreContainer(M, sheets.id, sheets.saved, owner);
+
+            const reopened = await drive.getCollabDocument(M, sheets.id);
+            expect(storedBook(reopened.doc).a1).toBe('v1');
+            await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
+            expect(await preRestoreHoldsGarbage(sheets.id, sheets.saved)).toBe(true);
+        } finally {
+            errors.mockRestore();
+        }
+    });
 });
 
 describe('a canvas comment deleted after a version', () => {

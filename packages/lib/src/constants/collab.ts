@@ -6,8 +6,8 @@
 export const COLLAB_SYNC_MESSAGE = 0;
 export const COLLAB_AWARENESS_MESSAGE = 1;
 
-// Collab WS close for any server-side (5xx) failed open, unreachable storage first (RFC 6455 "try again later"):
-// the client retries. Any other failed open, such as a document in the trash, keeps 1008.
+// Collab WS close for a server-side failure, such as unreachable storage (RFC 6455 "try again later"): the client
+// retries. Any other failed open, such as a document in the trash, keeps 1008.
 export const COLLAB_STORAGE_UNAVAILABLE_CLOSE = 1013;
 export const COLLAB_STORAGE_UNAVAILABLE_REASON = 'storage-unavailable';
 // Collab WS close for a home replaced by a restore (RFC 6455 "service restart"): the client reloads

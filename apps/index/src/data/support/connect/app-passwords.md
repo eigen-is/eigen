@@ -7,7 +7,7 @@ tags: [app passwords, integrations, two-factor, imap, caldav, webdav, security]
 related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso]
 crossSections: [account]
 order: 20
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 An app password is a separate credential you give to an external client, such as Thunderbird, Apple Mail, or Finder, instead of your main Eigen password. When two-factor authentication is on, external clients cannot use your main password at all, so an app password is required. You can create as many as you need and revoke any of them at any time without affecting the others.
@@ -43,7 +43,7 @@ Use your Eigen **email address** as the username in the external client, and the
 2. Scroll to **App passwords**. The list shows every password you have created, along with when it was created and when it was last used.
 3. Click the trash icon in the row for the password you want to remove, then click **Delete** to confirm. A deleted password can't be brought back.
 
-The password stops working immediately. Any client that was using it will be asked to sign in again.
+The password stops working immediately, and mail apps that are connected are disconnected. Any client that was using it will be asked to sign in again. Your other mail apps may reconnect once on their own.
 
 ## What to do if you missed copying the password
 

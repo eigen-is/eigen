@@ -7,7 +7,8 @@
 # learns with the API's password into a Valkey that keeps it, and keeps scoring without OpenDKIM. No sender can write
 # the Authentication-Results header iMIP trusts, with OpenDKIM running or not. Last, the API's side: spam lands in
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
-# still reaches the calendar with rspamd running.
+# still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
+# reset cuts off that person's open IMAP session and nobody else's.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -309,15 +310,16 @@ else
 fi
 
 ##############################################################################
-header "Probe 6 — mixed-case login still owns its lowercase address"
+header "Probe 6 — a capitalised login and sender still own the lowercase address"
 ##############################################################################
-# The login/sender comparison must be case-insensitive, or every client that stores the address
-# capitalised breaks. If this one fails, the fix is a /i pattern in sender_login.regexp plus
-# lowercasing in eigen-checkpassword.
+# Postfix's SASL login is the stored address Dovecot names the session by, whatever case the
+# client typed, so the case that varies is the sender's. The login/sender comparison must be
+# case-insensitive, or every client that stores the address capitalised breaks. If this one
+# fails, the fix is a /i pattern in sender_login.regexp.
 if should_run 6 && [ "$HAVE_LOGIN" = 1 ]; then
     MIXED_LOGIN=$(printf '%s' "$ALICE_EMAIL" | tr '[:lower:]' '[:upper:]')
-    probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$ALICE_EMAIL>" \
-        "$MIXED_LOGIN" "$ALICE_PASSWORD" "$ALICE_EMAIL" accept
+    probe_submission "AUTH $MIXED_LOGIN + MAIL FROM <$MIXED_LOGIN>" \
+        "$MIXED_LOGIN" "$ALICE_PASSWORD" "$MIXED_LOGIN" accept
 else
     skip_login_probe 6
 fi
@@ -1036,7 +1038,7 @@ deliver_mail() {
 # mail_id <mailbox> <subject>: the ID of Alice's message with that subject in that mailbox, as the API lists it.
 mail_id() {
     api GET "/mail/$ADMIN_ID/mailbox/$1" |
-        grep -o "\"id\":\"[^\"]*\",\"filename\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
+        grep -o "\"id\":\"[^\"]*\",\"subject\":\"$2\"" | head -n 1 | cut -d'"' -f4 || true
 }
 
 # delivered_within <mailbox> <subject> <seconds>: its ID once it is there, or nothing.
@@ -1221,7 +1223,7 @@ header "Probe 26 — a DKIM-signed invitation from another domain reaches the ca
 # Normal signed mail, not a forgery test. The scratch install's Unbound serves a test domain and its key as local data,
 # the way the sender's DNS would, and rspamd, which resolves through Unbound, finds the signature good (R_DKIM_ALLOW).
 # OpenDKIM resolves keys itself, not through Unbound, so it reads the same key from a file (TestPublicKeys), which makes
-# it take every key from there; no probe comes after this one. The message must reach the Inbox with exactly
+# it take every key from there; no later probe reads a DKIM result. The message must reach the Inbox with exactly
 # one Authentication-Results, OpenDKIM's dkim=pass with our authserv-id, none from rspamd, and become an event in
 # Alice's calendar.
 if should_run 26; then
@@ -1310,6 +1312,128 @@ process.stdout.write(message.join("\r\n").replaceAll("\r\n", "\n"));
     fi
 else
     skip "probe 26 not selected"
+fi
+
+# doveadm_call <Authorization or empty> <commands>: doveadm's answer to eigen-api, the body, a space, the HTTP status.
+# curl sends no header whose value is empty.
+doveadm_call() {
+    dc exec -T -e AUTH="$1" -e COMMANDS="$2" eigen-api sh -c 'curl -s -w " %{http_code}" -H "Authorization: $AUTH" \
+        -H "Content-Type: application/json" -d "$COMMANDS" http://dovecot:8080/doveadm/v1' | tr -d '\r' || true
+}
+
+##############################################################################
+header "Probe 27 — doveadm's API answers only the key setup wrote, on no host port"
+##############################################################################
+# The API ends a person's IMAP sessions through it. The Docker network is not private, so the key is the only lock, and
+# it allows kick alone. A kick that finds no session ends with doveadm's exit code 68, which the API takes as success.
+if should_run 27; then
+    key=$(env_of DOVEADM_API_KEY)
+    right="X-Dovecot-API $(printf '%s' "$key" | base64 | tr -d '\n')"
+    kick="[[\"kick\",{\"mask\":\"nobody-$RUN@$MAIL_DOMAIN\"},\"t\"]]"
+    kicked=$(doveadm_call "$right" "$kick")
+    wrong=$(doveadm_call "X-Dovecot-API $(printf 'wrong-key' | base64 | tr -d '\n')" "$kick")
+    bare=$(doveadm_call '' "$kick")
+    basic=$(doveadm_call "Basic $(printf 'doveadm:anything' | base64 | tr -d '\n')" "$kick")
+    who=$(doveadm_call "$right" '[["who",{},"t"]]')
+    published=$(dc port dovecot 8080 2>/dev/null || true)
+    if [ -z "$key" ]; then
+        fail "setup wrote no DOVEADM_API_KEY to .env.production"
+    elif [ "${kicked##* }" != 200 ] || ! printf '%s' "$kicked" | grep -q '"exitCode":68'; then
+        fail "the right key's kick of nobody answered '$kicked', expected 200 with exit code 68"
+    elif [ "${wrong##* }" != 401 ] || [ "${bare##* }" != 401 ]; then
+        fail "a wrong key got '$wrong' and no key '$bare' from doveadm, expected 401"
+    elif [ "${basic##* }" != 401 ]; then
+        fail "Basic doveadm:anything got '$basic' from doveadm, expected 401"
+    elif ! printf '%s' "$who" | grep -q '"type":"unAuthorized"'; then
+        fail "who with the right key answered '$who', expected unAuthorized: the key allows more than kick"
+    elif printf '%s' "$published" | grep -q ':[1-9]'; then
+        fail "doveadm's port 8080 is published on the host: $published"
+    else
+        ok "doveadm kicks with DOVEADM_API_KEY (exit code 68 for no session), refuses a wrong key, none and Basic (401) and who with the key, and port 8080 is on no host port"
+    fi
+else
+    skip "probe 27 not selected"
+fi
+
+# imap_idle <login> <password> <transcript>: a client that logs in over 993, selects the INBOX and idles, in the
+# background. IDLE_WRITER and IDLE_CLIENT are the pids of its writer and its openssl. A fifo, since macOS's bash 3.2
+# has no coproc.
+imap_idle() {
+    rm -f "$3.in"
+    mkfifo "$3.in"
+    {
+        printf 'a1 LOGIN "%s" "%s"\n' "$1" "$2"
+        sleep 2
+        printf 'a2 SELECT INBOX\n'
+        sleep 1
+        printf 'a3 IDLE\n'
+        sleep 120
+    } >"$3.in" 2>/dev/null &
+    IDLE_WRITER=$!
+    openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf <"$3.in" >"$3" 2>/dev/null &
+    IDLE_CLIENT=$!
+}
+
+# The last 300 characters of a transcript, on one line.
+transcript_tail() { oneline "$(tail -c 300 "$1" 2>/dev/null || true)"; }
+
+##############################################################################
+header "Probe 28 — a password reset cuts off an open IMAP client on IDLE, and only that person's"
+##############################################################################
+# Dovecot checks a password only at login, so the API kicks the person's sessions through doveadm. Bob logs in with his
+# address in upper case: the login helper names the session by his stored address, which the kick's mask is.
+if should_run 28; then
+    bob_email="bob-kick-$RUN@$MAIL_DOMAIN"
+    bob_password="probe-$RUN-bob-password"
+    bob_id=$(api POST /settings/users \
+        "{\"name\":\"Bob Kick\",\"email\":\"$bob_email\",\"password\":\"$bob_password\",\"role\":\"member\"}" | first_id)
+    imap_idle "$(printf '%s' "$bob_email" | tr '[:lower:]' '[:upper:]')" "$bob_password" "$SCRATCH/imap-bob"
+    bob_writer=$IDLE_WRITER bob_client=$IDLE_CLIENT
+    imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice"
+    alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
+    idling=no
+    for _ in $(seq 1 15); do
+        if grep -qs '^+ idling' "$SCRATCH/imap-bob" && grep -qs '^+ idling' "$SCRATCH/imap-alice"; then
+            idling=yes
+            break
+        fi
+        sleep 1
+    done
+    reset='' bob_cut=no alice_on=no relogin=''
+    if [ "$idling" = yes ]; then
+        reset=$(api PUT "/settings/user/$bob_id/password" "{\"password\":\"probe-$RUN-bob-new-password\"}")
+        for _ in $(seq 1 10); do
+            if ! kill -0 "$bob_client" 2>/dev/null; then
+                bob_cut=yes
+                break
+            fi
+            sleep 1
+        done
+        if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
+        relogin=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$bob_email" "$bob_password" |
+            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+    fi
+    for writer in "$bob_writer" "$alice_writer"; do
+        pkill -P "$writer" 2>/dev/null || true
+        kill "$writer" 2>/dev/null || true
+    done
+    kill "$bob_client" "$alice_client" 2>/dev/null || true
+    wait "$bob_writer" "$alice_writer" "$bob_client" "$alice_client" 2>/dev/null || true
+    if [ -z "$bob_id" ]; then
+        fail "creating $bob_email in Admin gave no id"
+    elif [ "$idling" != yes ]; then
+        fail "the IMAP clients never reached IDLE in 15 s: Bob: $(transcript_tail "$SCRATCH/imap-bob") Alice: $(transcript_tail "$SCRATCH/imap-alice")"
+    elif [ "$bob_cut" != yes ]; then
+        fail "Bob's IMAP client was still connected 10 s after his password reset ($(oneline "$reset")): $(transcript_tail "$SCRATCH/imap-bob")"
+    elif [ "$alice_on" != yes ]; then
+        fail "Bob's password reset also cut off Alice's IMAP client: $(transcript_tail "$SCRATCH/imap-alice")"
+    elif ! printf '%s\n' "$relogin" | grep -q '^a1 NO'; then
+        fail "Bob's old password still logs in over IMAP after the reset: $(oneline "$relogin")"
+    else
+        ok "a password reset cut off Bob's IMAP client on IDLE ($(grep '^\* BYE' "$SCRATCH/imap-bob" | tr -d '\r' || true)), Alice's stayed, and his old password gets NO"
+    fi
+else
+    skip "probe 28 not selected"
 fi
 
 ##############################################################################

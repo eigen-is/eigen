@@ -1,7 +1,7 @@
 #!/bin/sh
 # Starts Dovecot, Eigen's IMAP server, over the Maildirs in data/. It makes a self-signed certificate when there is
-# none, gives the TLS key to group 1000 so the server backup can read it, waits for the API that checks the
-# sign-ins, and reloads Dovecot whenever a new certificate lands.
+# none, gives the TLS key to group 1000 so the server backup can read it, writes the doveadm API key from the
+# environment, waits for the API that checks the sign-ins, and reloads Dovecot whenever a new certificate lands.
 set -e
 
 echo "=== Eigen Dovecot Container ==="
@@ -24,6 +24,13 @@ share_key() {
 }
 # A data folder root may not chgrp, as NFS with root_squash: IMAP runs on, and the backup leaves the key out.
 share_key || echo "WARNING: group 1000 cannot read the TLS key; the server backup leaves it out."
+
+# dovecot.conf reads doveadm's API key from this file: Dovecot clears its environment, so the setting can't name the
+# variable. Without one, a key nobody holds keeps the API shut, the API skips the kick, and this warns at start.
+if [ -z "${DOVEADM_API_KEY:-}" ]; then
+    echo "WARNING: DOVEADM_API_KEY is empty, so a sign-out leaves open IMAP sessions up. ./eigen setup or ./eigen update writes it." >&2
+fi
+(umask 077 && printf '%s' "${DOVEADM_API_KEY:-$(openssl rand -hex 32)}" >/etc/dovecot/doveadm-api-key)
 
 # Wait for API to be reachable
 echo "Waiting for Eigen API..."

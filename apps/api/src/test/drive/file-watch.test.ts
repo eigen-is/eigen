@@ -340,7 +340,7 @@ describe('File watch + fan-out', () => {
         expect(latest?.body).toBe('silent.txt');
     });
 
-    test('coalesce: repeat events within the window upsert one row and suppress the broadcast', async () => {
+    test('coalesce: repeat events within the window upsert one row and refresh the bell without a toast', async () => {
         const folder = await createFolder('WatchCoalesce');
         await shareWith(folder.id, ctx.bob.user.email);
         await watch(bobToken, folder.id);
@@ -362,6 +362,8 @@ describe('File watch + fan-out', () => {
             (e): e is SSEventNotificationCreated => e.type === SSEventType.NOTIFICATION_CREATED && 'tag' in e,
         );
         expect(broadcasts.filter((e) => e.tag === tag)).toHaveLength(1);
+        // The repeat re-marks the row unread, so the bell must still hear of it.
+        expect(sse.events.filter((e) => e.type === SSEventType.NOTIFICATION_CHANGED)).toHaveLength(1);
 
         const rows = landed.filter((n) => n.tag === tag);
         expect(rows).toHaveLength(1);

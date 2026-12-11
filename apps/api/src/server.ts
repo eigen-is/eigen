@@ -1,7 +1,8 @@
 // The API server, which the entry point loads once this process holds its data folder. It runs the recoveries a
 // restart needs and the update pass of Eigen 0.5.0, then starts the HTTP server and what runs beside it, such as the
-// control socket, the scheduled jobs and the event-loop lag sampler. On SIGTERM or SIGINT it stops them in order, the
-// homes last, and only then gives up the data folder's lock.
+// control socket, the scheduled jobs and the event-loop lag sampler. On SIGTERM or SIGINT it stops listening, lets the
+// requests already running finish, stops the rest in order, the homes last, and only then gives up the data folder's
+// lock.
 
 import { MAX_REQUEST_BODY_BYTES } from '@workspace/lib/constants/mount';
 import { app } from './app';
@@ -11,7 +12,7 @@ import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from '.
 import { isProduction } from './lib/config/env';
 import { assertMailDomainUnchanged, isSetupRequired } from './lib/config/server-config';
 import { documentTransformRunner } from './lib/document/transform/runner';
-import { shutdownAllHomes } from './lib/home';
+import { beginShutdown, shutdownAllHomes } from './lib/home';
 import { drainHomeDeliveries } from './lib/home/home-relay';
 import { runUpdatePass } from './lib/home/update-pass';
 import { setShutdownDrainDeadline } from './lib/mount/upload-limits';
@@ -25,6 +26,10 @@ import { settlesWithin } from './utils/timing';
 // How long a shutdown may spend uploading pending S3 writes. With the waits before it, it stays below docker-compose's
 // stop_grace_period, and an upload that doesn't make it runs again at the next boot.
 const SHUTDOWN_DRAIN_BUDGET_MS = 20_000;
+
+// How long a shutdown waits for the requests still running when it stopped listening. One that takes longer, such as
+// a big download to a slow client, meets closed databases.
+const SHUTDOWN_REQUEST_BOUND_MS = 10_000;
 
 // How long a shutdown waits for the deliveries into other homes before it closes the homes. A delivery
 // that hangs, such as on a stalled bucket, is given up after it, so the upload time above stays whole.
@@ -71,8 +76,15 @@ startLoopLagSampler();
 async function gracefulShutdown(signal: string) {
     console.log(`\n${signal} received, shutting down gracefully...`);
     stopAllSchedules();
-    server.stop();
+    // Stops listening. The requests already running go on, and it settles once the last connection has closed.
+    const stopped = server.stop();
     controlSocket.stop();
+    // An event stream or a collab socket never ends by itself, so it ends here and the wait is for the requests. They
+    // finish first, because a request can wait on a transform or start a backup job or a delivery.
+    beginShutdown();
+    if (!(await settlesWithin(stopped, SHUTDOWN_REQUEST_BOUND_MS))) {
+        console.warn(`[shutdown] gave up waiting for requests after ${SHUTDOWN_REQUEST_BOUND_MS} ms`);
+    }
     // The transforms stop before the mounts and databases close below: a job holds no database, but its result must not
     // land during the teardown.
     await documentTransformRunner.close();

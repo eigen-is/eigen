@@ -6,7 +6,7 @@ A producer is the code that notices the event, such as the share propagation or 
 
 Each row carries a tag, a string the producer builds from the ids of what the row is about, such as `share:{ownerId}:{mountId}:{pathId}`. The row upserts on its tag, so a repeat refreshes one row instead of adding a second. No URL is stored: the client builds the link from the tag. A producer can also ask to coalesce, which skips the toast for a quick repeat but still writes the row.
 
-Three things surprise people: the tag is both the row's identity and the source of its link ([A notification's tag is its identity](#a-notifications-tag-is-its-identity)), `coalesce` suppresses the toast but never the row ([A coalesced persist skips the toast, not the row](#a-coalesced-persist-skips-the-toast-not-the-row)), and a team home has no notification center, so a sender that means a team notifies its members instead ([Every user and guest home has its own notification database](#every-user-and-guest-home-has-its-own-notification-database)).
+Three things surprise people: the tag is both the row's identity and the source of its link ([A notification's tag is its identity](#a-notifications-tag-is-its-identity)), `coalesce` suppresses the toast but never the row ([A coalesced persist skips the toast, not the row or the bell](#a-coalesced-persist-skips-the-toast-not-the-row-or-the-bell)), and a team home has no notification center, so a sender that means a team notifies its members instead ([Every user and guest home has its own notification database](#every-user-and-guest-home-has-its-own-notification-database)).
 
 ## Every user and guest home has its own notification database
 
@@ -18,7 +18,7 @@ Three things surprise people: the tag is both the row's identity and the source 
 
 ## Notifications and domain events are separate broadcasts
 
-A cross-user event does two things. `persist()` writes the row and broadcasts `notification:created`, which `handleNotificationSSEvent()` turns into the toast and a refreshed bell. The producer's own `home.broadcast(domainEvent)` invalidates the domain's query caches. Toasts come only from the notification handler, and domain SSE handlers never toast, so one event never shows twice. Read, read-all and dismiss broadcast `notification:changed`, which refetches the bell without a toast. The bell refetches once per burst of either event (`invalidateNotificationsSoon`), because opening a chat reads each of its unread rows with its own request and each read sends an event, so 30 rows would otherwise refetch the list and the badge 30 times. The toast still comes per `notification:created`. This tab's own read, read-all or dismiss shows in the list and the badge before it is sent (`patchNotifications`), and the bell refetches once it is answered, so a refused change comes back from the server.
+A cross-user event does two things. `persist()` writes the row and broadcasts `notification:created`, which `handleNotificationSSEvent()` turns into the toast and a refreshed bell. The producer's own `home.broadcast(domainEvent)` invalidates the domain's query caches. Toasts come only from the notification handler, and domain SSE handlers never toast, so one event never shows twice. Read, read-all, dismiss and a coalesced repeat broadcast `notification:changed`, which refetches the bell without a toast. The bell refetches once per burst of either event (`invalidateNotificationsSoon`), because opening a chat reads each of its unread rows with its own request and each read sends an event, so 30 rows would otherwise refetch the list and the badge 30 times. The toast still comes per `notification:created`. This tab's own read, read-all or dismiss shows in the list and the badge before it is sent (`patchNotifications`), and the bell refetches once it is answered, so a refused change comes back from the server.
 
 ## A notification's tag is its identity
 
@@ -44,9 +44,9 @@ An unshare carries no tag, because the reader has lost access and there is nothi
 
 A producer can also read its own row: `Mail` calls `markReadByTag(NEW_MAIL_TAG)` once the inbox holds no unread mail, so the bell stops announcing mail the user has already read.
 
-## A coalesced persist skips the toast, not the row
+## A coalesced persist skips the toast, not the row or the bell
 
-With `coalesce: true`, `persist()` reads the row with the same tag first. If that row was refreshed less than 30 s ago, the upsert still runs but the broadcast is skipped, so the bell stays correct while a burst of events on one tag doesn't flood the screen with toasts. The window slides: a steady stream faster than 30 s stays silent for its whole length, and the bell catches up on its next refetch. File events, incoming mail and admin alerts set it; everything else toasts every time.
+With `coalesce: true`, `persist()` reads the row with the same tag first. If that row was refreshed less than 30 s ago, the upsert still runs and `notification:changed` goes out instead of `notification:created`, so a burst of events on one tag doesn't flood the screen with toasts. The bell still refetches, because the upsert marks the row unread again even when the user had read it. The window slides: a steady stream faster than 30 s raises no toast for its whole length. File events, incoming mail and admin alerts set it; everything else toasts every time.
 
 ## `details` is typed per notification type
 
