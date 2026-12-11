@@ -466,10 +466,10 @@ describe('document transform (eigensheets preview)', () => {
 });
 
 // The golden workbook's HTML download and the document fed to WeasyPrint, its @page fit to the widest and tallest
-// sheet, pinned byte for byte: a hash moves only with an intentional renderer change (last moved when the export read
-// the book, which shows a cell's value where it held a stale display text).
-const GOLDEN_EXPORT_HTML_SHA256 = '8fc6e3b791d8836b9747a3b5a098eb2a46ec88c6a1693b39560fcb78f3a8113b';
-const GOLDEN_EXPORT_PDF_HTML_SHA256 = 'c8fda790e688e803e21333a41aff298b998a3c26417ebbfa0ab3a0e3caa530dc';
+// sheet, pinned byte for byte: a hash moves only with an intentional renderer change (last moved when a cell with no
+// vertical alignment came to sit at the bottom, as in Excel and Google Sheets).
+const GOLDEN_EXPORT_HTML_SHA256 = '1c32af542218d63c9fe8558a85fb56528cf738bd62bc23e1cc7a476ce7257537';
+const GOLDEN_EXPORT_PDF_HTML_SHA256 = 'df3aacf47df7b8210c58aa7ba666d05e6016f14fc516b9e9d8259177afec0c5f';
 
 describe('document transform (eigensheets export)', () => {
     let golden: { mount: Mount; path: DrivePath };
