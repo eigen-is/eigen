@@ -21,7 +21,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Section | Rows | Yes | Partly | No | Operator or n/a |
 |---|---|---|---|---|---|
 | Security | 13 | 5 | 1 | 5 | 2 |
-| Admin | 26 | 7 | 5 | 14 | 0 |
+| Admin | 26 | 8 | 4 | 14 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
 | Webmail | 19 | 9 | 3 | 7 | 0 |
 | Calendar | 17 | 5 | 3 | 9 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 4 | 5 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **86** | **36** | **102** | **4** |
+| **Total** | **228** | **87** | **35** | **102** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -61,7 +61,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 
 | Pack | What it brings | Checklist rows |
 |---|---|---|
-| [Security pack](ROADMAP.md#security-pack) | In build order: sign out everywhere, requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 27, 29 to 37 |
+| [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, team addresses and personal aliases, search by date and attachment, folders in the web app, forwarding, an away reply and rules, conversation view, Autoconfig and Autodiscover | 9, 18 to 20, 59 to 65, 67, 70, 74, 75, 217, 218 |
 | [Admin pack](ROADMAP.md#admin-pack) | Deactivate a user, bulk import, a quota per user, handing a leaver's files to someone else | 16, 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
@@ -122,7 +122,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 24 | Storage use per user | Yes | A disk column in the users table and usage bars per user | |
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
 | 26 | Manage access to shared team folders centrally | Yes | Admins add team drives and team members | |
-| 27 | End a user's sessions remotely | Partly | A new password or a deleted account ends every session and app password. The Admin app has no button for it alone, and a user ends their other sessions only while changing their password | [Security pack](ROADMAP.md#security-pack) |
+| 27 | End a user's sessions remotely | Yes | An admin's **Sign out everywhere** ends a person's sessions, app passwords and trusted browsers and closes their open mail connections, without a new password. A user sees their signed-in browsers in Space and signs out one or all the others | |
 | 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for a member who lost both authenticator and backup codes, never an admin's or the owner's; `./eigen reset-2fa` removes a locked-out admin's or owner's | |
 | 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |

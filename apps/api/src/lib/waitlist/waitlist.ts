@@ -141,6 +141,7 @@ export async function registerFromInvite(
     name: string,
     username: string,
     password: string,
+    headers: Headers,
 ): Promise<Response> {
     const usernameErr = validateUsername(username.toLowerCase());
     if (usernameErr) throw new ApiError(400, usernameErr);
@@ -164,7 +165,7 @@ export async function registerFromInvite(
     const d = await db();
     await d.update(schema.waitlist).set({ userId }).where(eq(schema.waitlist.id, entry.id));
 
-    return auth.api.signInEmail({ body: { email, password }, asResponse: true });
+    return auth.api.signInEmail({ body: { email, password }, headers, asResponse: true });
 }
 
 export async function removeWaitlistEntry(id: string): Promise<void> {
