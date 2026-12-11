@@ -321,6 +321,12 @@ Accepted: after the team's address changes, the stored line, and every copy made
 
 Accepted: turning a team's address off stops its events from mailing outside guests, and making it internal only refuses their replies. Admin warns about both before it saves. Reopen if admins turn addresses off with live events.
 
+Accepted: a member's copy filed after the team's address went off names the team with an empty address, `ORGANIZER:mailto:`, rather than the freed one, which may be someone else's by then. No phone client has been tried with such a line. Reopen if a phone refuses or mangles these copies.
+
+Accepted: an open address whose team has no member with a mailbox here and no admin with one is refused by Postfix with 550 5.1.1 ([MAIL.md](MAIL.md#a-teams-address-delivers-one-copy-to-each-member)), while the team still organizes from it, so outside guests' replies bounce. The server's owner is an admin and normally has a mailbox. Reopen if a server runs with no hosted admin.
+
+Accepted: a team's own address typed as a guest on an event that already names the team is kept with no stamp, because the stored `ORGANIZER` line holds that address with no person behind it, and so it reaches nobody. A new event refuses it (`stampForGuest`). Reopen if teams list themselves as guests.
+
 When the organizer deletes or cancels an event, every copy gets a CANCEL, and a series' CANCEL reaches the guests of each of its dates too, since someone can be invited to one date only (`heldGuests`, `events.ts`). A cancelled series' later delete sends nothing more. When an attendee deletes, it is a decline, but only if a line is theirs, by its stamp, or by the address on a line with none. The decline goes where the copy's link says, as an RSVP does. A file or a CalDAV client can hang any `ORGANIZER` on an event, so a copy with no link declines to nobody.
 
 Accepted: two messages to one guest can land out of order. Each write fans out on its own, and a message to a closed Home waits in the relay's queue for a slot while one to a loaded Home goes straight in ([SCALABILITY.md](SCALABILITY.md#reads-across-many-homes-go-through-getfromhomes)). So when the guest's Home loads in between, a `calendar:invitation-removal` can land before the `calendar:request` an earlier write queued, and the guest keeps a copy of an event they were taken off until they delete it. It takes an invite and its removal within the few seconds a closed Home waits to open.
