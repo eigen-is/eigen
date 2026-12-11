@@ -207,6 +207,8 @@ A properties panel has no Delete button. An object's Delete is its menu's last r
 
 A button with text keeps an edge, `outline`, or is filled when it is the main action, so Cancel, Save and Share with team still read as buttons beside flat icons.
 
+On a page or a card, its action buttons sit at the bottom right (`flex justify-end`), like a dialog footer's, as on Space's Two-factor, Download home and Mail signature.
+
 An icon that deletes is flat too, and not red. The red is on the Delete of the confirmation it opens (a `ConfirmDialog` with `destructive`), and on a delete button that has words, which is `variant="destructive"`. A real primary action stays filled, such as chat's Send, and the list and grid switch keeps its edge because it is one control with two options.
 
 `TooltipButton` and `KebabTrigger` take no `outline`, so a bordered icon fails typecheck. A plain `Button` with an icon size can still take one, which review catches.
