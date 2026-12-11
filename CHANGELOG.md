@@ -6,7 +6,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Team mail addresses** — an admin gives a team an address under **Mail address** in its settings, and each member with a mailbox on the server gets one copy of its mail. **Internal only** refuses mail from other servers. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Team mail addresses** — an admin gives a team an address under **Email address** in its settings, and each member with a mailbox on the server gets one copy of its mail. **Internal only** refuses mail from other servers. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for someone who lost their authenticator and codes, never the owner or yourself, and emails them. A locked-out owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ### Changed
