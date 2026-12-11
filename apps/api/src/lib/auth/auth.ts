@@ -417,6 +417,14 @@ export function forgetTrustedDevices(userId: string): void {
         .run();
 }
 
+// Signs the user out of every browser and app: the sessions, the app passwords and the trusted browsers go. An open
+// IMAP session outlives them, so each caller kicks it once its own steps are done.
+export async function deleteSignIns(userId: string): Promise<void> {
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
+    getAuthDrizzleDb().delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+    forgetTrustedDevices(userId);
+}
+
 // The server backup's copy, through the handle the server writes with.
 export function stageAuthDbCopy(destPath: string): void {
     getAuthDrizzleDb().$client.run('VACUUM INTO ?', [destPath]);
