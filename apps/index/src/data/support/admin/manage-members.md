@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin. You need an admin or owner role to do any of this.
@@ -53,14 +53,14 @@ When a member has lost both their authenticator app and their recovery codes, yo
 The **2FA** column on the [**Users**](/admin/users) page shows a check for everyone who has 2FA on, and a dash for everyone who hasn't. It is about signing in with a password: someone who signs in with [SSO](#allow-single-sign-on) uses your login system's own 2FA, and a member who has no password in Eigen shows **SSO** there. Click **2FA** to sort everyone without it to the top. A member's detail panel says the same in its **Two-factor** row: **On**, **Off**, or **Through SSO**.
 
 1. Click the member's name to open their detail panel.
-2. Click the shield icon in the toolbar to open **Remove 2FA for [name]**. It shows only for someone else with 2FA on, and never for the owner.
+2. Click the shield icon in the toolbar to open **Remove 2FA for [name]**. It shows only for a member with 2FA on, never for an admin or the owner.
 3. Click **Remove 2FA**.
 
 The person now signs in with their password alone and can set up 2FA again. They stay signed in where they are, and their [app passwords](/support/connect/app-passwords) keep working. Until they set up 2FA again, their mail, calendar, and file apps also accept their account password. Eigen sends them an email that says who removed it and when.
 
 If the lost phone was also signed in to Eigen, [reset their password](#reset-a-members-password) as well, which signs them out everywhere.
 
-Any admin can remove 2FA for anyone but the owner and themselves. Everyone turns their own 2FA off in Space, which asks for their password: see [Turn off two-factor authentication](/support/account/two-factor#turn-off-two-factor-authentication). An owner who is locked out gets help from whoever runs the server, who removes it with `./eigen reset-2fa` and the owner's address: see [Reset a password from the server](/support/self-hosting/reset-a-password#remove-two-factor-authentication).
+Any admin can remove 2FA for a member, but not for another admin or the owner. Everyone turns their own 2FA off in Space, which asks for their password: see [Turn off two-factor authentication](/support/account/two-factor#turn-off-two-factor-authentication). An admin or owner who is locked out gets help from whoever runs the server, who removes it with `./eigen reset-2fa` and their address: see [Reset a password from the server](/support/self-hosting/reset-a-password#remove-two-factor-authentication).
 
 ## Allow single sign-on
 

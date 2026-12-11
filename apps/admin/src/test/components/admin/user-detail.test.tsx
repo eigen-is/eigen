@@ -6,7 +6,7 @@
 // whether they sign in with SSO or are allowed to, or a button that asks first and then allows them. Making a member
 // an admin asks for a password first when their row says a promotion needs one, whatever their SSO state, and
 // otherwise sends the one role write at once. A member's Two-factor row says whether 2FA is on, off or through SSO.
-// Remove 2FA shows for someone else's account with 2FA on, never the owner's, and asks first in red, saying what the
+// Remove 2FA shows for a member's account with 2FA on, never an admin's or the owner's, and asks first in red, saying what the
 // person signs in with, that their apps take the password, and the mail. Its question stays in sight when 2FA goes off
 // behind it, so it can't come back by itself when 2FA is on again.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
@@ -324,13 +324,12 @@ async function renderToolbar(user: AdminUserRow) {
 }
 const removeButton = (scope: ParentNode) => scope.querySelector<HTMLButtonElement>('button[aria-label="Remove 2FA"]');
 
-test("Remove 2FA shows for someone else's account with 2FA on, never the owner's or one's own", async () => {
+test("Remove 2FA shows for a member's account with 2FA on, never an admin's or the owner's", async () => {
     me = { id: 'admin-1' };
-    for (const role of ['admin', 'member'] as const) {
-        expect(removeButton(await renderToolbar({ ...account(USER, role), twoFactor: 'on' }))).not.toBeNull();
-        await unmount();
-    }
+    expect(removeButton(await renderToolbar({ ...account(USER, 'member'), twoFactor: 'on' }))).not.toBeNull();
+    await unmount();
     const hidden: AdminUserRow[] = [
+        { ...account(USER, 'admin'), twoFactor: 'on' },
         { ...account(USER, 'member'), twoFactor: 'off' },
         { ...account(USER, 'member'), twoFactor: 'sso' },
         { ...account(OWNER, 'owner'), twoFactor: 'on' },
