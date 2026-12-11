@@ -113,7 +113,7 @@ export async function restoreHome(
             );
             // The rows outside the home folder are judged before the home is taken.
             const judged = {
-                authRows: authRowsToRestore(ownerId, manifest, folder),
+                authRows: await authRowsToRestore(ownerId, manifest, folder),
                 shares: readShares(folder),
             };
             // An s3 mount's restored files take fresh keys from this stamp. The job id makes it this restore's alone,

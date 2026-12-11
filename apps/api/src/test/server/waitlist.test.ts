@@ -4,7 +4,7 @@ import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
 // at module-load time. Importing waitlist statically would pull in server-config under the
 // production default, so buildInviteEmail is dynamically imported inside the test below.
-import { assertJson, authedRequest, getTestContext, signsIn } from '../setup';
+import { assertJson, authedRequest, createTeam, getTestContext, signsIn } from '../setup';
 
 describe('Waitlist', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -314,6 +314,24 @@ describe('Waitlist', () => {
         const token = await invite('second-try@example.com');
         expect((await register(token, 'mira')).status).toBe(409);
         expect((await register(token, 'second-try')).status).toBe(200);
+    });
+
+    test("a registration with a team's address is refused as a taken username, and the invitation stays open", async () => {
+        const { mailAddress } = await import('../../../auth-schema');
+        const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const { orgId, mailDomain } = getPublicConfig();
+        const teamId = await createTeam(ctx, orgId, 'Waitlist Sales');
+        getAuthDrizzleDb()
+            .insert(mailAddress)
+            .values({ address: `sales@${mailDomain}`, teamId })
+            .run();
+        const token = await invite('sales-hopeful@example.com');
+
+        const taken = await register(token, 'sales');
+        expect(taken.status).toBe(409);
+        expect(await taken.text()).toBe('Username is already taken');
+        expect((await register(token, 'sales-hopeful')).status).toBe(200);
     });
 
     // -- Reject and delete --

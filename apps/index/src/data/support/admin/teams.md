@@ -1,11 +1,11 @@
 ---
 title: "Create and manage teams"
-description: "Create a team in Admin, add and remove members, and delete a team you no longer need."
+description: "Create a team in Admin, add and remove members, give it a mail address, and delete a team you no longer need."
 type: how-to
-tags: [admin, teams, members]
+tags: [admin, teams, members, mail]
 related: [admin/manage-members, admin/team-membership]
 order: 30
-updated: 2026-11-26
+updated: 2026-12-10
 ---
 
 Teams let you group members together so you can share files, folders, and calendars with everyone in the group at once. You manage teams from the [Admin app](/admin/teams).
@@ -61,9 +61,27 @@ An account marked **no organization** has no **Teams** section.
 2. Click **Edit** at the top of the detail panel.
 3. Change the **Team name** if needed. A team needs a name: an empty one shows **Add a name** under the field, and nothing is saved.
 4. Under **Calendar**, turn the team calendar on or off, and set how much access members have: **Can edit**, **Can view**, or **Free/busy**.
-5. **Notify members** is on for a new team. While it is on, every member gets a notification, and an email if your server sends them, when someone asks for access to a file on the team's Drive. Turn it off and nobody is told. Every new user joins the team named after your organization, so a request on its Drive reaches everyone.
-6. Under **Quota overrides**, you can raise the storage limits of this team's members: **Mail, Contacts & Calendar (MB)** (**Contacts & Calendar (MB)** on a server without mailboxes), and **Default mount (MB)** for each member's own Drive. The team's own Drive keeps its own limit. Leave the fields empty to use the server defaults.
-7. Click **Save**, or press Enter. A message says the team settings are saved. If the server refuses a change, the form stays open with your changes, so you can click **Save** again. **Cancel** closes the form without saving, and if you leave the page with unsaved changes, Eigen asks first.
+5. If your server hosts its own mail, **Email address** gives the team an address of its own. See [Give a team a mail address](#give-a-team-a-mail-address).
+6. **Notify members** is on for a new team. While it is on, every member gets a notification, and an email if your server sends them, when someone asks for access to a file on the team's Drive. Turn it off and nobody is told. Every new user joins the team named after your organization, so a request on its Drive reaches everyone.
+7. Under **Quota overrides**, you can raise the storage limits of this team's members: **Mail, Contacts & Calendar (MB)** (**Contacts & Calendar (MB)** on a server without mailboxes), and **Default mount (MB)** for each member's own Drive. The team's own Drive keeps its own limit. Leave the fields empty to use the server defaults.
+8. Click **Save**, or press Enter. A message says the team settings are saved. If the server refuses a change, the form stays open with your changes, so you can click **Save** again. **Cancel** closes the form without saving, and if you leave the page with unsaved changes, Eigen asks first.
+
+## Give a team a mail address
+
+A team can have its own address on your organization's mail domain, such as `support@`. Mail to it reaches every member with a mailbox on this server, each in their own inbox. The option shows only when your server hosts its own mail.
+
+1. On the **Teams** page, click the team in the list.
+2. Click **Edit** at the top of the detail panel.
+3. Turn on **Email address**.
+4. In **Address**, type the part before the @. Your mail domain shows after the field.
+5. To keep out mail from other servers, turn on **Internal only**. Only people with a mailbox on this server can then send to the address, in the team or not. Mail from outside is refused, and the sender's mail server tells them so.
+6. Click **Save**.
+
+The detail panel shows the address next to **Email address**, with **(Internal only)** when that is on. To give the address up, edit the team and turn **Email address** off. Mail sent to it is then refused.
+
+Each member gets one copy, even when a message also went to them directly or to another of their teams. Members whose address isn't on your mail domain get no copy. When no member has a mailbox on this server, the mail goes to your organization's admins instead, so it still reaches someone. The detail panel then says **No member has a mailbox on this server, so mail to this address goes to the organization's admins.**
+
+A team may take names a person can't, such as `support`, `info` or `help`. A few, such as `admin` and `postmaster`, are reserved for everyone and show **This address is reserved**. An address a person's account already uses shows **This address is already in use**. To hand a shared account such as `sales@` to a team, move its mail out with a mail app first, then delete the account and give its address to the team.
 
 ## Delete a team
 

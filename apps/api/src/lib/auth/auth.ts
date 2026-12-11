@@ -10,7 +10,7 @@ import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressLocalPart, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -32,8 +32,8 @@ import {
     getAuthSecret,
     getServedOrigin,
     getServerConfig,
+    isInternalAddress,
     isMemberDomainAddress,
-    isRoleAddress,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
 import { kickImap } from '../mail/dovecot';
@@ -159,7 +159,25 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
-                    if (isRoleAddress(user.email)) {
+                    const internal = isInternalAddress(user.email);
+                    // A mail server reads a quoted, tagged or routed local part as another mailbox, a look-alike.
+                    if (internal && !isSsoAddress(user.email)) {
+                        throw new APIError('BAD_REQUEST', {
+                            message:
+                                "An address on this server's domain can only use letters, digits, dots, hyphens and underscores",
+                            code: SSO_REFUSALS.addressNotAllowed,
+                        });
+                    }
+                    // A taken address is better-auth's to refuse, with its own words.
+                    const { addressOwner } = await import('../user/address-owner');
+                    const owner = await addressOwner(user.email);
+                    if (owner.kind === 'team') {
+                        throw new APIError('CONFLICT', {
+                            message: 'A team uses this address',
+                            code: SSO_REFUSALS.addressReserved,
+                        });
+                    }
+                    if (internal && reservedLocalPart(addressLocalPart(user.email))) {
                         throw new APIError('BAD_REQUEST', {
                             message: 'This address is reserved',
                             code: SSO_REFUSALS.addressReserved,
@@ -374,13 +392,14 @@ export function getAuthDrizzleDb(): typeof authDrizzleDb {
     return authDrizzleDb;
 }
 
-// The auth rows better-auth leaves behind, such as memberships, 2FA and app passwords.
+// The auth rows a deleted user leaves behind, such as memberships, 2FA, app passwords and mail addresses.
 export function authDeleteUserReferences(userId: string): void {
     const db = getAuthDrizzleDb();
     db.delete(authSchema.member).where(eq(authSchema.member.userId, userId)).run();
     db.delete(authSchema.teamMember).where(eq(authSchema.teamMember.userId, userId)).run();
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+    db.delete(authSchema.mailAddress).where(eq(authSchema.mailAddress.userId, userId)).run();
 }
 
 // Every browser the user ticked Trust this device in asks for the 2FA code again.

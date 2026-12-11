@@ -1,0 +1,177 @@
+import { beforeAll, describe, expect, test } from 'bun:test';
+import { mailAddress, teamMember } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
+import { lookupRecipient } from '../../lib/mail/recipient-lookup';
+import { getUserById } from '../../lib/user';
+import { setMemberRole } from '../../lib/user/member';
+import type { TestContext, TestUser } from '../setup';
+import { addMember, authedRequest, createTeam, createTestGuest, createTestUser, getTestContext } from '../setup';
+
+// A team's row stands in for the route that sets an address, so each case starts from the table as it would be.
+function giveTeam(address: string, teamId: string, internalOnly = false): void {
+    getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, internalOnly }).run();
+}
+
+const fresh = (name: string) => `${name}-${crypto.randomUUID()}@test.eigen.is`;
+const NOTFOUND = 'NOTFOUND ';
+
+// As after an admin changes MAIL_DOMAIN: the accounts made on the old domain stay on it.
+async function onMailDomain(domain: string, check: () => Promise<void>): Promise<void> {
+    const before = process.env['MAIL_DOMAIN'];
+    process.env['MAIL_DOMAIN'] = domain;
+    try {
+        await check();
+    } finally {
+        if (before === undefined) delete process.env['MAIL_DOMAIN'];
+        else process.env['MAIL_DOMAIN'] = before;
+    }
+}
+
+// What Postfix hears when it asks who is behind an address on the mail domain: the team's members for its alias map,
+// whether a mailbox takes it, and whether a team takes mail only from inside the organization.
+describe('lookupRecipient', () => {
+    let ctx: TestContext;
+    let orgId: string;
+    let jan: TestUser;
+
+    async function teamOf(name: string, ...members: string[]): Promise<string> {
+        const teamId = await createTeam(ctx, orgId, `${name} ${crypto.randomUUID().slice(0, 8)}`);
+        for (const userId of members) await addMember(ctx, teamId, userId);
+        return teamId;
+    }
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+        orgId = getServerConfig()?.orgId ?? '';
+        await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ organizationId: orgId }),
+        });
+        const domain = `sso-${crypto.randomUUID()}.com`;
+        await updateServerConfig({ memberDomains: { [domain]: true } });
+        jan = await createTestUser(`jan@${domain}`, 'testpassword123', 'Jan Elsewhere');
+    });
+
+    describe('the alias map', () => {
+        test('expands an open team to its members, whatever the case of the address', async () => {
+            const sales = fresh('sales');
+            giveTeam(sales, await teamOf('Sales', ctx.bob.user.id, ctx.charlie.user.id));
+            const reply = await lookupRecipient('alias', sales.toUpperCase());
+            expect(reply.startsWith('OK ')).toBe(true);
+            expect(reply.slice(3).split(',').sort()).toEqual([ctx.bob.user.email, ctx.charlie.user.email].sort());
+        });
+
+        test("leaves out a guest, a member on a sign-in provider's domain and a former member", async () => {
+            const leaver = await createTestUser(fresh('leaver'), 'testpassword123', 'Leaver');
+            const teamId = await teamOf('Mixed', ctx.bob.user.id, jan.id, leaver.id);
+            // A guest is never added to a team; the row stands in for one that got there anyway.
+            const guest = await createTestGuest('Team Guest');
+            getAuthDrizzleDb().insert(teamMember).values({ id: crypto.randomUUID(), teamId, userId: guest.id }).run();
+            const removed = await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/remove-team-member', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ teamId, userId: leaver.id }),
+            });
+            expect(removed.status).toBe(200);
+            const address = fresh('mixed');
+            giveTeam(address, teamId);
+            expect(await lookupRecipient('alias', address)).toBe(`OK ${ctx.bob.user.email}`);
+        });
+
+        test('sends mail for a team with no member here to the admins who have a mailbox here', async () => {
+            const janUser = await getUserById(jan.id);
+            if (!janUser) throw new Error('test user missing');
+            // The auth database is the whole file's: the role goes back to 'member' at the end.
+            await setMemberRole(janUser, 'admin');
+            try {
+                const empty = fresh('empty');
+                giveTeam(empty, await teamOf('Empty'));
+                const elsewhere = fresh('elsewhere');
+                giveTeam(elsewhere, await teamOf('Elsewhere', jan.id));
+                expect(await lookupRecipient('alias', empty)).toBe(`OK ${ctx.alice.user.email}`);
+                expect(await lookupRecipient('alias', elsewhere)).toBe(`OK ${ctx.alice.user.email}`);
+            } finally {
+                await setMemberRole(janUser, 'member');
+            }
+        });
+
+        test('expands an internal-only team the same', async () => {
+            const billing = fresh('billing');
+            giveTeam(billing, await teamOf('Billing', ctx.bob.user.id), true);
+            expect(await lookupRecipient('alias', billing)).toBe(`OK ${ctx.bob.user.email}`);
+        });
+
+        test('finds nothing for anything but a team', async () => {
+            for (const key of [
+                ctx.bob.user.email,
+                'postmaster@test.eigen.is',
+                'admin@test.eigen.is',
+                fresh('nobody'),
+                'someone@other.org',
+                'test.eigen.is',
+            ]) {
+                expect(await lookupRecipient('alias', key)).toBe(NOTFOUND);
+            }
+        });
+    });
+
+    describe('the mailbox map', () => {
+        test('takes a member and every role address, in any case', async () => {
+            for (const key of [
+                ctx.bob.user.email,
+                ctx.bob.user.email.toUpperCase(),
+                'postmaster@test.eigen.is',
+                'Abuse@test.eigen.is',
+                'noreply@test.eigen.is',
+            ]) {
+                expect(await lookupRecipient('mailbox', key)).toBe('OK yes');
+            }
+        });
+
+        test('takes no team, reserved name, unknown name or outside address', async () => {
+            const sales = fresh('sales');
+            giveTeam(sales, await teamOf('Mailbox', ctx.bob.user.id));
+            for (const key of [sales, 'admin@test.eigen.is', fresh('nobody'), 'someone@other.org', jan.email]) {
+                expect(await lookupRecipient('mailbox', key)).toBe(NOTFOUND);
+            }
+        });
+
+        test('takes no role address while no admin has a mailbox here to hand it to', async () => {
+            const domain = `moved-${crypto.randomUUID()}.test`;
+            await onMailDomain(domain, async () => {
+                expect(await lookupRecipient('mailbox', `postmaster@${domain}`)).toBe(NOTFOUND);
+            });
+        });
+
+        test('takes no guest, even one whose address the mail domain now covers', async () => {
+            const guest = await createTestGuest('Mail Guest');
+            await onMailDomain(guest.email.slice(guest.email.indexOf('@') + 1), async () => {
+                expect(await lookupRecipient('mailbox', guest.email)).toBe(NOTFOUND);
+            });
+        });
+    });
+
+    describe('the internal map', () => {
+        test('refuses outside mail to an internal-only team with a sentence its sender reads', async () => {
+            const billing = fresh('billing');
+            giveTeam(billing, await teamOf('Internal', ctx.bob.user.id), true);
+            expect(await lookupRecipient('internal', billing.toUpperCase())).toBe(
+                'OK 550 5.7.1 This address only takes mail from inside the organization',
+            );
+        });
+
+        test('lets everything else through', async () => {
+            const open = fresh('open');
+            giveTeam(open, await teamOf('Open', ctx.bob.user.id));
+            for (const key of [open, ctx.bob.user.email, 'test.eigen.is', 'someone@other.org']) {
+                expect(await lookupRecipient('internal', key)).toBe(NOTFOUND);
+            }
+        });
+    });
+
+    test('a map it does not know is a configuration error', async () => {
+        expect(await lookupRecipient('virtual', ctx.bob.user.email)).toBe('PERM unknown map virtual');
+    });
+});
