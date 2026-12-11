@@ -59,7 +59,7 @@ export function SignedInDevices() {
                                         icon={LogOut}
                                         tooltipText="Sign out"
                                         onClick={() => signOut.mutate(device.token)}
-                                        disabled={signOut.isPending && signOut.variables === device.token}
+                                        pending={signOut.isPending && signOut.variables === device.token}
                                     />
                                 )}
                             </TableCell>

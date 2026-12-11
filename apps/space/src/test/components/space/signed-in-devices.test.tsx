@@ -110,13 +110,15 @@ test("another device's Sign out sends its token without asking", async () => {
     expect(prompt()).toBeNull();
 });
 
-test("a device's Sign out can't be pressed again while it signs that device out", async () => {
+test("a device's Sign out spins and ignores a second press while it signs that device out", async () => {
     devices = { data: [HERE, PHONE, { ...PHONE, token: 'token-desk', browser: 'Chrome on Linux' }], isError: false };
     signOut.isPending = true;
     signOut.variables = 'token-phone';
     const [, phone, desk] = rows(await renderList());
-    expect(phone && button(phone, 'Sign out')?.disabled).toBe(true);
-    expect(desk && button(desk, 'Sign out')?.disabled).toBe(false);
+    expect(phone && button(phone, 'Sign out')?.getAttribute('aria-busy')).toBe('true');
+    expect(desk && button(desk, 'Sign out')?.getAttribute('aria-busy')).toBeNull();
+    await act(async () => (phone && button(phone, 'Sign out'))?.click());
+    expect(signOut.mutate.mock.calls).toEqual([]);
 });
 
 test('Sign out all other devices asks first, in red, and Cancel sends nothing', async () => {
