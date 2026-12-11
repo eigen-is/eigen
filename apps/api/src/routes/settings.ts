@@ -24,7 +24,7 @@ import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
-import { resolveBackupUpload } from '../lib/backup/upload';
+import { refuseBackupOverlap, resolveBackupUpload } from '../lib/backup/upload';
 import { getOrgName } from '../lib/config/server-config';
 import {
     getS3Config,
@@ -126,13 +126,14 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             const defaults = s3Config && { mount: { ...mount, s3Config } };
             const mail = body.mail && { ...body.mail, ...storedSender(body.mail, getOrgName()) };
             const upload = body.backups?.upload;
-            // A new default storage is checked against the backup bucket too: every upload refuses a bucket that holds data.
             const destination =
-                (upload || s3Config) &&
+                upload &&
                 (await resolveBackupUpload(
-                    { ...upload, s3: upload?.s3 && backupS3(upload.s3, upload.enabled) },
+                    { ...upload, s3: upload.s3 && backupS3(upload.s3, upload.enabled) },
                     s3Config,
                 ));
+            // Every upload refuses a bucket that holds data, so a new default storage may not be the backup bucket.
+            if (!upload && s3Config) refuseBackupOverlap(s3Config);
             const backups = destination && { ...body.backups, upload: destination.upload };
             await updateServerSettings({
                 ...body,

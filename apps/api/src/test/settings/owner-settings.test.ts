@@ -335,6 +335,25 @@ describe('owner-only settings', () => {
                 await updateServerSettings({ backups: { upload: { enabled: false, s3: CLEARED_S3, keep: 30 } } });
             });
 
+            test('a backup bucket that is down blocks no change to the default storage, but its name still does', async () => {
+                const down = { ...bucket, endpoint: 'http://127.0.0.1:1' };
+                await updateServerSettings({ backups: { upload: { enabled: true, s3: down, keep: 30 } } });
+                const putDefault = (s3Config: S3Config) =>
+                    authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                        method: 'PUT',
+                        headers: JSON_HEADERS,
+                        body: JSON.stringify({ defaults: { mount: { s3Config } } }),
+                    });
+                const data = { ...bucket, bucket: 'eigen-drives', accessKeyId: 'data-key' };
+                expect((await putDefault(data)).status).toBe(200);
+                expect(getServerSettings().defaults.mount.s3Config).toEqual(data);
+
+                const onto = await putDefault({ ...data, bucket: down.bucket });
+                expect(onto.status).toBe(400);
+                expect(await onto.text()).toContain('holds Eigen data');
+                expect(getServerSettings().defaults.mount.s3Config).toEqual(data);
+            });
+
             test('turning it on without a destination is refused', async () => {
                 const res = await putBackups(ctx.alice.user.sessionToken, { upload: { enabled: true } });
                 expect(res.status).toBe(400);

@@ -99,6 +99,13 @@ export async function resolveBackupUpload(
     return { upload, notice: changed ? BACKUP_DESTINATION_NOTICE : undefined, warning };
 }
 
+// By name and key alone: a backup bucket that is down must not block a change to the default storage.
+export function refuseBackupOverlap(data: S3Config): void {
+    const { enabled, s3 } = getServerSettings().backups.upload;
+    const overlap = enabled && dataOverlap(s3, data);
+    if (overlap) throw new ApiError(400, `The backup bucket was refused: ${overlap}`);
+}
+
 export function backupKey(destination: S3Config, name: string): string {
     return serverBucket(destination).getKey(name);
 }
