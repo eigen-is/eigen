@@ -2,7 +2,8 @@
 // on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
 // sign-in hook. A refusal of what was typed shows under the field it is about, in the server's own words where it gave
 // some; a rate limit, a server error or no connection is the hook's toast. A failed SSO sign-in comes back with a code,
-// which the page shows in fixed words above the form until the next try.
+// which the page shows in fixed words above the form until the next try. The forms need the server's config, so a
+// config read that fails says the server can't be reached, with a button to read it again.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from '@tanstack/react-router';
@@ -42,6 +43,7 @@ import { Input } from '../../input';
 import { MailDomainInput } from '../../mail-domain-input';
 import { Separator } from '../../separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
+import { ErrorState } from '../app/error-state';
 import { useApp } from '../app/layout-context';
 
 const loginFormSchema = z.object({
@@ -63,7 +65,7 @@ const guestCodeSchema = z.object({
 
 export function LoginPage({ email: initialEmail, sso = true }: { email?: string; sso?: boolean } = {}) {
     const { appName } = useApp();
-    const { data: config } = usePublicConfig();
+    const { data: config, isError, isFetching, refetch } = usePublicConfig();
     const { error, clearError } = useReturnedSsoError();
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
     const demoMode = useDemoMode();
@@ -116,6 +118,17 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
                 </Tabs>
             );
         }
+    } else if (isError) {
+        formContent = (
+            <ErrorState
+                message="Can't reach the server."
+                action={
+                    <Button pending={isFetching} onClick={() => refetch()}>
+                        Try again
+                    </Button>
+                }
+            />
+        );
     }
 
     return (
