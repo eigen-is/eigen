@@ -162,7 +162,7 @@ describe('the account menu', () => {
         };
     });
 
-    test('gives a user the Space pages, the theme, Support, About Eigen and Log out', async () => {
+    test('gives a user the Space pages, the theme, Support, About Eigen and Sign out', async () => {
         expect(await accountMenuRows(await renderBar())).toEqual([
             'name',
             '—',
@@ -173,11 +173,11 @@ describe('the account menu', () => {
             'lucide-life-buoy Support',
             'logo About Eigen',
             '—',
-            'lucide-log-out Log out',
+            'lucide-log-out Sign out',
         ]);
     });
 
-    test('gives a guest Support, About Eigen and Log out', async () => {
+    test('gives a guest Support, About Eigen and Sign out', async () => {
         guest = true;
         expect(await accountMenuRows(await renderBar())).toEqual([
             'name',
@@ -185,7 +185,7 @@ describe('the account menu', () => {
             'lucide-life-buoy Support',
             'logo About Eigen',
             '—',
-            'lucide-log-out Log out',
+            'lucide-log-out Sign out',
         ]);
     });
 });

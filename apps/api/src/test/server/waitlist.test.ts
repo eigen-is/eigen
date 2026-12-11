@@ -4,7 +4,7 @@ import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
 // at module-load time. Importing waitlist statically would pull in server-config under the
 // production default, so buildInviteEmail is dynamically imported inside the test below.
-import { assertJson, authedRequest, createTeam, getTestContext, signsIn } from '../setup';
+import { assertJson, authedRequest, createTeam, extractSessionToken, getTestContext, signsIn } from '../setup';
 
 describe('Waitlist', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -217,7 +217,7 @@ describe('Waitlist', () => {
         const res = await ctx.app.handle(
             new Request(`http://localhost/p/invite/${inviteToken}/register`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-Real-IP': '203.0.113.7', 'User-Agent': 'Firefox' },
                 body: JSON.stringify({ name: 'Waitlist User', username: 'waitlistuser', password: 'testpassword123' }),
             }),
         );
@@ -225,9 +225,12 @@ describe('Waitlist', () => {
         const data = await res.json();
         expect(data.success).toBe(true);
 
-        // Should have set-cookie header for session
-        const cookie = res.headers.get('set-cookie');
-        expect(cookie).toBeTruthy();
+        // Signed-in browsers shows the browser and address of this first session.
+        const { auth } = await import('../../lib/auth/auth');
+        const signedIn = await auth.api.getSession({
+            headers: new Headers({ cookie: `better-auth.session_token=${extractSessionToken(res.headers)}` }),
+        });
+        expect(signedIn?.session).toMatchObject({ ipAddress: '203.0.113.7', userAgent: 'Firefox' });
     });
 
     test('entry is now registered', async () => {

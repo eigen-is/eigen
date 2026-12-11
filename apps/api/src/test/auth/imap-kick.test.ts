@@ -14,7 +14,7 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getLogins, isSsoLogin } from '../../lib/user/member';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestGuest, createTestUser, getTestContext, present, signsIn } from '../setup';
+import { authedRequest, createTestGuest, createTestUser, getTestContext, hasSession, present, signsIn } from '../setup';
 import {
     cookiesOf,
     PASSWORD,
@@ -201,6 +201,24 @@ describe('ending access kicks IMAP after the change', () => {
             { appPassword: false, trusted: [], ssoLogins: [], oldPassword: false },
         ]);
         expect(kicks[0]?.body).toEqual([['kick', { mask: dana.email }, 'kick']]);
+    });
+
+    test('Sign out everywhere, once the sessions, app passwords and trusted browsers are gone', async () => {
+        const lea = await member('kick-everywhere');
+        const appPassword = await appPasswordOf(lea);
+        trustDevice(lea.id);
+        atKick = async () => ({
+            session: await hasSession(lea.sessionToken),
+            appPassword: await opensImap(lea.email, appPassword.key),
+            trusted: trustedDevices(lea.id),
+        });
+
+        const res = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${lea.id}/sign-ins`, {
+            method: 'DELETE',
+        });
+        expect(res.status).toBe(200);
+        expect(kicks.map((kick) => kick.seen)).toEqual([{ session: false, appPassword: false, trusted: [] }]);
+        expect(kicks[0]?.body).toEqual([['kick', { mask: lea.email }, 'kick']]);
     });
 
     test('deleting an app password, once it stops working', async () => {

@@ -14,6 +14,7 @@ export type TooltipButtonProps = {
     variant?: 'default' | 'destructive' | 'secondary' | 'ghost' | 'link';
     className?: string;
     disabled?: boolean;
+    pending?: boolean;
     label?: string;
     active?: boolean;
     preventFocusLoss?: boolean;
@@ -29,6 +30,7 @@ export const TooltipButton = ({
     variant = 'ghost',
     className,
     disabled = false,
+    pending = false,
     label = undefined,
     active = false,
     preventFocusLoss = false,
@@ -45,6 +47,7 @@ export const TooltipButton = ({
                     size={size}
                     className={cn('h-8 w-8 cursor-pointer', className)}
                     disabled={disabled}
+                    pending={pending}
                     type={type}
                     form={form}
                     // Icon-only buttons have no text content — the tooltip text is the name.
@@ -53,7 +56,8 @@ export const TooltipButton = ({
                     // preventDefault blocks pointer focus transfer without canceling the click, so keyboard activation still fires.
                     onMouseDown={preventFocusLoss ? (e: React.MouseEvent) => e.preventDefault() : undefined}
                 >
-                    <Icon className="h-4 w-4" />
+                    {/* A pending Button draws its spinner, which takes the icon's place. */}
+                    {!pending && <Icon className="h-4 w-4" />}
                     {label}
                 </Button>
             </TooltipTrigger>

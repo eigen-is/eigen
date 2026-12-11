@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2636 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2640 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -398,7 +398,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (347)
+## Hooks (351)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -437,6 +437,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useServerBackupJobs` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
 | `useSetMemberRole` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useSetupStatus` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-setup-status.ts |
+| `useSignOutEverywhere` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useStartBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-backup.ts |
 | `useStartServerBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
 | `useTeams` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-teams.ts |
@@ -457,6 +458,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMyReference` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-my-reference.ts |
 | `usePasswordSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useRequestGuestCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `useSignedInBrowsers` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
+| `useSignOutBrowser` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
+| `useSignOutOtherBrowsers` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
 | `useSsoSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useTwoFactorEnabled` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useValidateInviteToken` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-invite-signup.ts |

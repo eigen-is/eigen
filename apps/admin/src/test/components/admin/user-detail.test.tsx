@@ -8,7 +8,9 @@
 // otherwise sends the one role write at once. A member's Two-factor row says whether 2FA is on, off or through SSO.
 // Remove 2FA shows for a member's account with 2FA on, never an admin's or the owner's, and asks first in red, saying what the
 // person signs in with, that their apps take the password, and the mail. Its question stays in sight when 2FA goes off
-// behind it, so it can't come back by itself when 2FA is on again.
+// behind it, so it can't come back by itself when 2FA is on again. Sign out everywhere shows for anyone but the owner
+// and yourself, guests included, and asks first in red. Its question names what still lets the person back in: their
+// password while 2FA is off, the login system only for a member who may use SSO, and an emailed code for a guest.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -35,11 +37,13 @@ const deleteUser = mock(async (_userId: string) => {});
 const setRole = mock(async (_input: { userId: string; role: string; password?: string }) => {});
 const allowSso = mock(async (_userIds: readonly string[]) => {});
 const removeTwoFactor = mock(async (_userId: string) => {});
+const signOutEverywhere = mock(async (_userId: string) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useAllowSso: () => ({ mutateAsync: allowSso, isPending: false }),
     useRemoveTwoFactor: () => ({ mutateAsync: removeTwoFactor, isPending: false }),
+    useSignOutEverywhere: () => ({ mutateAsync: signOutEverywhere, isPending: false }),
     useDeleteUser: () => ({ mutateAsync: deleteUser, isPending: false }),
     useSetMemberRole: () => ({ mutateAsync: setRole, isPending: false }),
 }));
@@ -317,9 +321,9 @@ test('Reset password on a member who signs in with SSO says it ends their SSO si
     expect(prompt()?.textContent).toContain('Their SSO sign-in ends too');
 });
 
-async function renderToolbar(user: AdminUserRow) {
+async function renderToolbar(user: AdminUserRow, guest?: boolean) {
     let container: HTMLElement;
-    ({ container, unmount } = await renderInDocument(createElement(UserDetailToolbar, { user })));
+    ({ container, unmount } = await renderInDocument(createElement(UserDetailToolbar, { user, guest })));
     return container;
 }
 const removeButton = (scope: ParentNode) => scope.querySelector<HTMLButtonElement>('button[aria-label="Remove 2FA"]');
@@ -379,4 +383,70 @@ test('the Remove 2FA question does not come back by itself when 2FA goes off and
     // The person sets 2FA up again later.
     await act(async () => setTwoFactor('on'));
     expect(prompt()).toBeNull();
+});
+
+const signOutButton = (scope: ParentNode) =>
+    scope.querySelector<HTMLButtonElement>('button[aria-label="Sign out everywhere"]');
+
+test('Sign out everywhere shows for anyone but the owner and yourself', async () => {
+    me = { id: 'admin-1' };
+    for (const role of ['admin', 'member'] as const) {
+        expect(signOutButton(await renderToolbar(account(USER, role)))).not.toBeNull();
+        await unmount();
+    }
+    expect(signOutButton(await renderToolbar(account(USER, null), true))).not.toBeNull();
+    await unmount();
+    expect(signOutButton(await renderToolbar(account(OWNER, 'owner')))).toBeNull();
+    await unmount();
+    expect(signOutButton(await renderToolbar(account('admin-1', 'admin')))).toBeNull();
+    await unmount();
+    me = { id: OWNER };
+    expect(signOutButton(await renderToolbar(account(OWNER, 'owner')))).toBeNull();
+});
+
+const LEAD = 'Ada is signed out in every browser and their app passwords stop working.';
+const PASSWORD =
+    ' Their password still works, in a browser and in their mail, calendar and file apps, until you reset it.';
+const SSO = ' Your login system lets them back in until you remove them there.';
+
+test('Sign out everywhere asks first in red and says the password still works', async () => {
+    me = { id: 'admin-1' };
+    signOutEverywhere.mockClear();
+    const toolbar = await renderToolbar(account(USER, 'member'));
+    await act(async () => signOutButton(toolbar)?.click());
+    expect(signOutEverywhere).not.toHaveBeenCalled();
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out Ada everywhere');
+    expect(prompt()?.querySelector('strong')?.textContent).toBe('Ada');
+    expect(prompt()?.textContent).toContain(LEAD + PASSWORD);
+    expect(prompt()?.textContent).not.toContain('login system');
+    expect(promptButton('Sign out everywhere')?.getAttribute('data-variant')).toBe('destructive');
+    await act(async () => promptButton('Sign out everywhere')?.click());
+    expect(signOutEverywhere.mock.calls).toEqual([[USER]]);
+    expect(prompt()).toBeNull();
+});
+
+async function signOutText(user: AdminUserRow, guest?: boolean) {
+    const toolbar = await renderToolbar(user, guest);
+    await act(async () => signOutButton(toolbar)?.click());
+    const text = prompt()?.querySelector('[data-slot="dialog-description"]')?.textContent;
+    await unmount();
+    return text;
+}
+
+test('the question says what still lets them back in, for every way they sign in', async () => {
+    me = { id: 'admin-1' };
+    const member = account(USER, 'member');
+    expect(await signOutText({ ...member, twoFactor: 'on' })).toBe(
+        'Ada is signed out in every browser, their app passwords stop working and trusted browsers ask for the 2FA code again. Their mail, calendar and file apps stay out until they make a new app password.',
+    );
+    expect(await signOutText(account(USER, null), true)).toBe(
+        'Ada is signed out in every browser and signs in again with a code by email.',
+    );
+    for (const sso of ['linked', 'allowed'] as const) {
+        expect(await signOutText({ ...member, sso })).toBe(LEAD + PASSWORD + SSO);
+        expect(await signOutText({ ...member, sso, twoFactor: 'sso' })).toBe(LEAD + SSO);
+    }
+    expect(await signOutText({ ...member, sso: 'eligible' })).toBe(LEAD + PASSWORD);
+    // A member without a password whose domain is no longer proven has no SSO state, so nothing promises it.
+    expect(await signOutText({ ...member, twoFactor: 'sso' })).toBe(LEAD);
 });
