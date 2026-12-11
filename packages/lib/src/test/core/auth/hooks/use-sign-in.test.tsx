@@ -77,6 +77,16 @@ test('sends the address and password, and a wrong password raises no toast', asy
 
 for (const [what, failure, toast] of [
     [
+        'a deactivated account',
+        {
+            status: 403,
+            statusText: 'Forbidden',
+            code: 'account_deactivated',
+            message: 'This account is deactivated. Ask your administrator.',
+        },
+        'This account is deactivated. Ask your administrator.',
+    ],
+    [
         'a rate limit',
         { status: 429, statusText: 'Too Many Requests', message: 'Too many requests' },
         'Too many requests',
@@ -243,6 +253,7 @@ test('each code from a failed SSO sign-in has fixed words, and any other code th
     expect(ssoErrorMessage('account not linked')).toBe(
         "SSO isn't allowed for this account yet. Sign in with your password, or ask your administrator to allow SSO. Administrators always sign in with their password.",
     );
+    expect(ssoErrorMessage('account_deactivated')).toBe('This account is deactivated. Ask your administrator.');
     const general = "Signing in with SSO didn't work. Try again, or ask your administrator.";
     expect(ssoErrorMessage('state_mismatch')).toBe(general);
     expect(ssoErrorMessage('constructor')).toBe(general);

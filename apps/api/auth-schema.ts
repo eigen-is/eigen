@@ -17,6 +17,7 @@ export const user = sqliteTable('user', {
     twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }),
     role: text('role'),
     lastLoginAt: integer('last_login_at', { mode: 'timestamp' }),
+    deactivatedAt: integer('deactivated_at', { mode: 'timestamp' }),
 });
 
 // Eigen's own table, not better-auth's: a deleted member's last name and address, so what they wrote still names them.

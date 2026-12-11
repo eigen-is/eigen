@@ -49,6 +49,7 @@ const SSO_ERRORS = new Map([
     [SSO_REFUSALS.addressNotAllowed, "This SSO address can't sign in here. Ask your administrator."],
     [SSO_REFUSALS.addressReserved, 'This SSO address is reserved on this server. Ask your administrator.'],
     [SSO_REFUSALS.accountTaken, 'This account is already connected to another SSO account. Ask your administrator.'],
+    [SSO_REFUSALS.accountDeactivated, 'This account is deactivated. Ask your administrator.'],
     ['access_denied', 'Sign-in was cancelled.'],
 ]);
 

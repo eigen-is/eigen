@@ -25,6 +25,7 @@ import {
     firstMountId,
     getTestContext,
     hasSession,
+    present,
     rejectionOf,
     signsIn,
 } from '../setup';
@@ -38,6 +39,7 @@ import {
     refusal,
     registerProvider,
     returnWith,
+    setDeactivatedAt,
     setOrgRole,
     signInAs,
     startLoginSystem,
@@ -169,6 +171,31 @@ describe('signing in through a login system', () => {
         mark(ida.id);
         expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
+    });
+
+    test('a deactivated member lands on the login page as deactivated with no session, linked or only marked', async () => {
+        const sessionsOf = (userId: string) =>
+            getAuthDrizzleDb().select().from(session).where(eq(session.userId, userId)).all().length;
+        const profile = { sub: crypto.randomUUID(), email: `nia-${crypto.randomUUID()}@${domain}`, name: 'Nia' };
+        await signInAs(providerId, profile);
+        const nia = present(await getUserByEmail(profile.email), 'the linked member');
+        setDeactivatedAt(nia.id, new Date());
+        const refused = await signInAs(providerId, profile);
+        expect(refused.headers.get('location')?.startsWith(LOGIN_PAGE)).toBe(true);
+        expect(refusal(refused)).toBe('account_deactivated');
+        expect(sessionsOf(nia.id)).toBe(1);
+        setDeactivatedAt(nia.id, null);
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
+        expect(sessionsOf(nia.id)).toBe(2);
+
+        const email = `otto-${crypto.randomUUID()}@${domain}`;
+        const otto = await createTestUser(email, 'testpassword123', 'Otto');
+        mark(otto.id);
+        setDeactivatedAt(otto.id, new Date());
+        const before = sessionsOf(otto.id);
+        const marked = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Otto' });
+        expect(refusal(marked)).toBe('account_deactivated');
+        expect(sessionsOf(otto.id)).toBe(before);
     });
 
     // better-auth lower-cases an address before the guards see it, and the Kelvin sign lower-cases to a plain k.

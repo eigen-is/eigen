@@ -958,6 +958,17 @@ describe('lastLoginAt', () => {
         expect(cols.some((c) => c.name === 'last_login_at')).toBe(true);
     });
 
+    test('ensureAuthSchemaColumns adds deactivated_at to an older user table, every account active', () => {
+        const db = new Database(':memory:');
+        db.run(`CREATE TABLE "user" ("id" text PRIMARY KEY NOT NULL, "name" text NOT NULL)`);
+        db.run(`INSERT INTO "user" ("id", "name") VALUES ('u1', 'Ada')`);
+        ensureAuthSchemaColumns(db);
+        ensureAuthSchemaColumns(db); // idempotent
+        const cols = db.query<{ name: string; notnull: number }, []>(`PRAGMA table_info(user)`).all();
+        expect(cols.find((c) => c.name === 'deactivated_at')?.notnull).toBe(0);
+        expect(db.query(`SELECT "deactivated_at" FROM "user"`).all()).toEqual([{ deactivated_at: null }]);
+    });
+
     test('a fresh setup and ensureAuthSchemaColumns on an older db both index the membership rows by user', () => {
         const older = new Database(':memory:');
         older.run(`CREATE TABLE "member" ("id" text PRIMARY KEY NOT NULL, "user_id" text NOT NULL)`);
