@@ -1,18 +1,31 @@
 // The soak's Mail domain. Every message carries a unique marker in its subject and body; users send to each other
-// through Postfix, move between INBOX, Archive and Trash, flag, mark read and delete for good, and keep beliefs of
-// each marker's folder and flags. A heavy run also appends marked messages over IMAP, as a mail client
-// would, and moves some over IMAP while Eigen flags them. The final check pages every mailbox, checks the pages
-// against the totals, and compares the markers found with the beliefs.
+// through Postfix, save drafts, some with an attachment, and save or send them again, move, flag, mark read and delete
+// for good, and keep beliefs of each marker's folder and flags. A recipient reads an attachment back by its hash and
+// saves it to its Drive; a heavy run appends over IMAP, as a mail client would, and moves while Eigen flags. The final
+// check pages every mailbox, checks the pages against the totals, and compares the markers found with the beliefs.
 
 import type { BulkResult } from '@workspace/lib/types/bulk';
+import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { must, said } from './client';
 import { HEAVY_MAIL_USER } from './heavy';
 import type { Imap } from './imap';
 import { ImapRefusal, imapLogin } from './imap';
 import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { canaryToken, isTolerated, judge, neighbours, persisted, poll, record, say, settleBulk } from './lib';
-import type { Found, Mailbox } from './mail-beliefs';
-import { compareMail, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from './mail-beliefs';
+import {
+    canaryToken,
+    isTolerated,
+    judge,
+    neighbours,
+    ownRoot,
+    persisted,
+    poll,
+    record,
+    say,
+    settleBulk,
+    sha256,
+} from './lib';
+import type { Attachment, Draft, Found, Mailbox } from './mail-beliefs';
+import { compareMail, drafted, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from './mail-beliefs';
 
 const appended = (user: User, marker: string): string =>
     [
@@ -34,41 +47,136 @@ const APPEND_SESSIONS = 4;
 const APPEND_SUPPLY = 5;
 
 type WorkFolder = (typeof WORK_FOLDERS)[number];
-type MailState = { counter: number; boxes: Mailbox[]; canaries: CanaryToken[] };
+// `saves` holds each user's `mail-saves` folder, at the root of its own drive, where no Drive op looks.
+type MailState = { counter: number; boxes: Mailbox[]; canaries: CanaryToken[]; saves: string[] };
 
 export function makeMail(run: Run): Domain {
     const { state, save } = persisted<MailState>(run, 'mail', () => ({
         counter: 0,
         boxes: run.users.map((user) => newMailbox(user.i)),
         canaries: [],
+        saves: [],
     }));
     const canaryMarkers = () => new Set(state.canaries.map((c) => c.token));
     const mail = (user: User) => user.api.mail({ ownerId: user.id });
     const spec = (op: string, n = 1): OpSpec => ({ domain: 'mail', op, from: Date.now(), n });
-
-    async function send(user: User, to: readonly User[]): Promise<void> {
-        const marker = `soak-u${user.i}-${++state.counter}`;
-        const op = spec('send', to.length);
+    const others = (user: User) => run.users.filter((u) => u.i !== user.i);
+    const usersOf = (to: readonly number[]) => to.map((i) => run.users[i]);
+    const nextMarker = (user: User) => `soak-u${user.i}-${++state.counter}`;
+    // The whole message, as the composer sends it with each save: a field left out is cleared.
+    const message = (user: User, marker: string, to: readonly User[]) => {
         const addresses = to.map((u) => u.email);
-        const answer = await mail(user).message.send.post({
-            mail: {
-                subject: `[soak] ${marker}`,
-                to: { value: addresses.map((address) => ({ address, name: '' })), text: addresses.join(', ') },
-                text: `Soak mail ${marker} from u${user.i}.`,
-                html: `<p>Soak mail ${marker} from u${user.i}.</p>`,
-            },
-        });
+        return {
+            subject: `[soak] ${marker}`,
+            to: { value: addresses.map((address) => ({ address, name: '' })), text: addresses.join(', ') },
+            text: `Soak mail ${marker} from u${user.i}.`,
+            html: `<p>Soak mail ${marker} from u${user.i}.</p>`,
+        };
+    };
+
+    // A send of a draft saves it once more before it goes, so the sender's copy can't be gone.
+    async function send(user: User, to: readonly User[], draft?: Draft & { marker: string }): Promise<void> {
+        const marker = draft?.marker ?? nextMarker(user);
+        const op = spec(draft ? 'send draft' : 'send', to.length);
+        const answer = await mail(user).message.send.post({ mail: { ...message(user, marker, to), id: draft?.id } });
         const recipients = to.map((u) => u.i);
         sent(state.boxes, user.i, recipients, marker);
         if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) {
-            for (const i of [user.i, ...recipients]) unsureMarks(state.boxes[i], [marker], true);
+            unsureMarks(state.boxes[user.i], [marker], draft === undefined);
+            for (const i of recipients) unsureMarks(state.boxes[i], [marker], true);
             return;
         }
         const refused = answer.data.failedRecipients ?? [];
         if (refused.length > 0) {
             const detail = `failed recipients ${refused.join(', ')}`;
             record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
-            for (const u of to) if (refused.includes(u.email)) unsureMarks(state.boxes[u.i], [marker], true);
+        }
+        for (const u of to) {
+            if (refused.includes(u.email)) unsureMarks(state.boxes[u.i], [marker], true);
+            else if (draft?.attachment) state.boxes[u.i].attachments[marker] = draft.attachment;
+        }
+    }
+
+    async function saveDraft(user: User): Promise<void> {
+        const box = state.boxes[user.i];
+        const marker = nextMarker(user);
+        const to = [user.tools.pick(others(user))];
+        const tempAttachmentIds: string[] = [];
+        let attachment: Attachment | undefined;
+        if (user.tools.rand() < 0.5) {
+            const bytes = user.tools.bytes(user.tools.int(100, 32_000));
+            const file = new File([bytes], `${marker}.bin`);
+            const op = spec('draft attachment');
+            const staged = await mail(user).message.draft.attachment.post({ file });
+            if ((await judge(run, user, op, staged)) !== 'ok' || staged.data === null) return;
+            tempAttachmentIds.push(staged.data.tempId);
+            attachment = { name: file.name, sha: sha256(bytes) };
+        }
+        const op = spec('draft');
+        const answer = await mail(user).message.draft.put({ mail: message(user, marker, to), tempAttachmentIds });
+        drafted(box, marker);
+        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) {
+            unsureMarks(box, [marker], true);
+            return;
+        }
+        box.drafts[marker] = { id: answer.data.id, to: to.map((u) => u.i), attachment };
+    }
+
+    // A save under the draft's id replaces it and keeps its attachment. A crash may leave its old file beside the new
+    // one, but the index holds one row per id and a sync keeps the newer file, so even an unclear save leaves one draft.
+    async function resaveDraft(user: User): Promise<void> {
+        const box = state.boxes[user.i];
+        const markers = Object.keys(box.drafts);
+        if (markers.length === 0) return saveDraft(user);
+        const marker = user.tools.pick(markers);
+        const { id, to } = box.drafts[marker];
+        const op = spec('redraft');
+        const answer = await mail(user).message.draft.put({ mail: { ...message(user, marker, usersOf(to)), id } });
+        await judge(run, user, op, answer);
+    }
+
+    // A save after a send is refused with a 409, so a draft is never saved again once its send went out, clear or not.
+    async function sendDraft(user: User): Promise<void> {
+        const box = state.boxes[user.i];
+        const markers = Object.keys(box.drafts);
+        if (markers.length === 0) return saveDraft(user);
+        const marker = user.tools.pick(markers);
+        const draft = box.drafts[marker];
+        delete box.drafts[marker];
+        await send(user, usersOf(draft.to), { ...draft, marker });
+    }
+
+    async function readAttachment(user: User): Promise<void> {
+        const box = state.boxes[user.i];
+        const list = (await listed(user, user.tools.pick(WORK_FOLDERS))).filter((m) => box.attachments[m.marker]);
+        if (list.length === 0) return saveDraft(user);
+        const { id, marker } = user.tools.pick(list);
+        const { name, sha } = box.attachments[marker];
+        const op = spec('attachment');
+        const answer = await user.fetch(`/mail/${user.id}/message/${id}/attachment/0/${encodeURIComponent(name)}`);
+        if ((await judge(run, user, op, answer)) !== 'ok') return;
+        await sameBytes(user, op, answer, sha, `${marker}'s attachment`);
+        const save = spec('save to drive');
+        const saved = await mail(user)
+            .message({ id })
+            .attachments['save-to-drive'].post({
+                indexes: [0],
+                targetOwnerId: user.id,
+                targetMountId: DEFAULT_MOUNT_ID,
+                targetParentId: state.saves[user.i],
+            });
+        if ((await judge(run, user, save, saved)) !== 'ok' || saved.data === null) return;
+        const back = spec('read saved');
+        const copy = await user.fetch(`/drive/${user.id}/${DEFAULT_MOUNT_ID}/file/${saved.data[0].id}/download`);
+        if ((await judge(run, user, back, copy)) === 'ok')
+            await sameBytes(user, back, copy, sha, `${marker}'s saved copy`);
+    }
+
+    async function sameBytes(user: User, op: OpSpec, answer: Response, sha: string, what: string): Promise<void> {
+        const got = sha256(await answer.arrayBuffer());
+        if (got !== sha) {
+            const detail = `${what}: sha ${got.slice(0, 12)}, sent ${sha.slice(0, 12)}`;
+            record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
         }
     }
 
@@ -292,6 +400,9 @@ export function makeMail(run: Run): Domain {
             for (const j of neighbours(user.i, run.users.length)) {
                 for (let k = 0; k < SEED_MAILS; k++) await send(user, [run.users[j]]);
             }
+            const home = await ownRoot(user);
+            const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).folder({ pathId: home });
+            state.saves[user.i] = (await must(`u${user.i}'s mail-saves`, root.post({ folderName: 'mail-saves' }))).id;
         }
         for (const user of run.users) {
             const token = canaryToken(user);
@@ -325,7 +436,6 @@ export function makeMail(run: Run): Domain {
         return (await Promise.all(run.users.map(async (user) => (await settled(user)).all))).flat();
     }
 
-    const others = (user: User) => run.users.filter((u) => u.i !== user.i);
     return {
         name: 'mail',
         weight: 25,
@@ -336,6 +446,10 @@ export function makeMail(run: Run): Domain {
                 weight: 30,
                 run: (user) => send(user, user.tools.sample(others(user), user.tools.rand() < 0.7 ? 1 : 2)),
             },
+            { name: 'draft', weight: 8, run: saveDraft },
+            { name: 'redraft', weight: 4, run: resaveDraft },
+            { name: 'send draft', weight: 6, run: sendDraft },
+            { name: 'attachment', weight: 6, run: readAttachment },
             { name: 'move', weight: 20, run: move },
             { name: 'flag', weight: 15, run: (user) => setFlags(user, 'flag', { flagged: user.tools.rand() < 0.5 }) },
             { name: 'read', weight: 15, run: (user) => setFlags(user, 'read', { read: user.tools.rand() < 0.6 }) },
