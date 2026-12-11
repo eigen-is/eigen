@@ -133,6 +133,8 @@ Space's **Signed-in browsers** page (`apps/space/src/routes/_auth.security.brows
 
 `/revoke-session`, `/revoke-sessions`, `/revoke-other-sessions` and `/change-password` use `sensitiveSessionMiddleware`, which has no age check. On a better-auth bump, grep its `dist` for `freshSessionMiddleware` and `freshAge`: a new reader loses its check silently. `signed-in-browsers.test.ts` pins the two closed routes, so enabling either fails a test.
 
+better-auth never deletes an expired session row, and `/revoke-other-sessions` reads only the account's first 100 rows, expired ones included, then deletes the live ones among them. An account with many old rows kept its newer browsers signed in while the route answered OK. So `deleteExpiredSessions` (`auth.ts`) deletes every expired row at startup and once a day, beside the guest sweep; `expired-sessions.test.ts` pins it. Drop it once better-auth reads only live sessions there.
+
 A revoked session is out at its next request. `auth.ts` sets no `session.cookieCache`, so `getSession` reads the session row on every call, and the `auth` macro (`apps/api/src/routes/auth.ts`) calls it on every request. A collab socket and an event stream check their session every 15 s. A web session is no IMAP login, so the page kicks no IMAP.
 
 The list hands the browser the other sessions' raw tokens, which `/revoke-session` takes, and `/get-session` already hands it the current one. Neither opens anything: Eigen runs no better-auth `bearer()` plugin, and the session cookie is signed. Turning `bearer()` on would make both lists credentials. The page keeps `token` off anything it renders.
