@@ -239,19 +239,20 @@ function readDate(text: string, from: number, to: number, thisYear: number | und
     if (year === undefined) return undefined;
     const first = named ? monthNamed(text, from, firstEnd) : toWhole(text, from, firstEnd);
     const second = secondNamed ? monthNamed(text, secondAt, secondEnd) : toWhole(text, secondAt, secondEnd);
+    // The part beside the month is its day, or with no third part maybe the year.
+    const other = secondNamed ? first : second;
     let month = secondNamed ? second : first;
-    let day = secondNamed ? first : second;
+    let day: number;
     if (yearless) {
         // After a month, a day that month does not have that year is a year of two digits and its first
         // day, as Excel reads 2/29 in a year without a leap day: February 2029. 29-Feb is no date then.
-        if (!secondNamed && month >= 1 && month <= 12 && day < 100 && day > daysInMonth(year, month)) {
-            year = day;
-            day = 1;
-        }
+        const spills = !secondNamed && month >= 1 && month <= 12 && other < 100 && other > daysInMonth(year, month);
+        if (spills) year = other;
+        day = spills ? 1 : other;
     } else if (secondEnd === to) {
-        year = day;
+        if (tight && other < 1000) return undefined;
+        year = other;
         day = 1;
-        if (tight && year < 1000) return undefined;
     } else {
         // After a month by name and its day a comma may stand; digits repeat the mark that came first.
         const repeated = marked && !named;
@@ -259,12 +260,11 @@ function readDate(text: string, from: number, to: number, thisYear: number | und
         if (repeated && text.charCodeAt(nextAt) !== between) return undefined;
         const thirdAt = repeated ? spacesEnd(text, nextAt + 1) : nextAt;
         if (thirdAt >= to || digitsEnd(text, thirdAt, to) !== to) return undefined;
-        year = toWhole(text, thirdAt, to);
-        if (yearFirst) {
-            day = year;
-            year = first;
-            month = second;
-        } else if (to - thirdAt > 4 || (named && to - thirdAt !== 4)) return undefined;
+        if (!yearFirst && (to - thirdAt > 4 || (named && to - thirdAt !== 4))) return undefined;
+        const third = toWhole(text, thirdAt, to);
+        if (yearFirst) month = second;
+        year = yearFirst ? first : third;
+        day = yearFirst ? third : other;
         const dayDigits = yearFirst ? to - thirdAt : named ? secondEnd - secondAt : firstEnd - from;
         if ((tight || thirdAt === secondEnd) && (year < 1000 || dayDigits > 2)) return undefined;
     }
@@ -324,8 +324,8 @@ function monthNamed(text: string, from: number, to: number): number {
     return 0;
 }
 
-// Whether letters may be a month's name, by their count and their first two letters, so that text such as SKU1234
-// is refused before the slower reading of the names.
+// Whether letters may be a month's name, by their count and their first two letters. Codes such as SKU1234 are common
+// cell text, and refusing them here, not by reading the twelve names, is what keeps coercing text cheap.
 function mayBeMonth(text: string, from: number, to: number): boolean {
     if (to - from < 3) return false;
     const first = (text.charCodeAt(from) | 32) - LOWER_A;
