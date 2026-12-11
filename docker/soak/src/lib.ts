@@ -55,8 +55,10 @@ export type WindowKind = 'minio' | 'restart' | 'kill';
 export type Window = { kind: WindowKind; start: number; back: number; end: number };
 
 export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const;
-// `chaos` is an answer a chaos window allows; the op's targets may then be in either state.
-type OpClass = 'ok' | 'chaos' | (typeof FAIL_CLASSES)[number];
+// `chaos` is an answer a chaos window allows, `DOVECOT_RACE` Dovecot refusing a move the soak raced with a flag change
+// in Eigen, the known race; the op's targets may then be in either state. Both are counted, never a FAIL.
+export const TOLERATED_CLASSES = ['chaos', 'DOVECOT_RACE'] as const;
+type OpClass = 'ok' | (typeof TOLERATED_CLASSES)[number] | (typeof FAIL_CLASSES)[number];
 
 type OpSpan = { from: number; to: number; s3: boolean };
 

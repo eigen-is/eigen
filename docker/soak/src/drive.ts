@@ -15,6 +15,7 @@ import {
     addItem,
     below,
     certainLive,
+    copiesIn,
     move,
     nameFits,
     newArea,
@@ -232,8 +233,8 @@ export function makeDrive(run: Run): Domain {
         }
     }
 
-    // A copied folder holds a copy of each item believed under its source, by the same name, which become beliefs
-    // of their own; a listing without a clear answer leaves the copy uncertain.
+    // A copied folder holds a copy of each item believed under its source, by the name it has there, which become
+    // beliefs of their own; a listing without a clear answer leaves the copy uncertain.
     async function adoptCopy(user: User, area: Area, op: OpSpec, sourceId: string, copyId: string): Promise<void> {
         const sources = childrenOf(area, sourceId);
         if (sources.length === 0) return;
@@ -242,8 +243,9 @@ export function makeDrive(run: Run): Domain {
             unsure(area, [copyId]);
             return;
         }
+        const copies = copiesIn(sources, listing.data);
         for (const source of sources) {
-            const made = listing.data.find((path) => path.type === source.type && path.name === source.name);
+            const made = copies.get(source.id);
             if (!made) {
                 const detail = `the copy ${copyId} of ${sourceId} lacks ${source.type} ${source.name}`;
                 record(run, user, op, { status: 200, cls: 'FAIL_OUTCOME', detail });

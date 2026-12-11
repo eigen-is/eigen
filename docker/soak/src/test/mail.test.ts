@@ -1,5 +1,12 @@
-import { expect, test } from 'bun:test';
-import { isTolerated } from '../lib';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Stack } from '../client';
+import { ipOf, makeClient } from '../client';
+import type { OpRow, Run, User } from '../lib';
+import { isTolerated, lines, readKnobs, tools } from '../lib';
+import { makeMail } from '../mail';
 import type { Found, Mailbox } from '../mail-beliefs';
 import { compareMail, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from '../mail-beliefs';
 
@@ -124,4 +131,144 @@ test('a raced message still has to be somewhere', () => {
         'u1 mail a',
         'u1 a uncertain but not gone for good, missing',
     ]);
+});
+
+// An imap-move against a fake Eigen and a fake Dovecot, whose certificate the client does not check.
+const root = mkdtempSync(join(tmpdir(), 'soak-mail-test-'));
+const cert = { key: join(root, 'key.pem'), cert: join(root, 'cert.pem') };
+beforeAll(() => {
+    const made = Bun.spawnSync([
+        'openssl',
+        'req',
+        '-x509',
+        '-newkey',
+        'ec',
+        '-pkeyopt',
+        'ec_paramgen_curve:prime256v1',
+        '-nodes',
+        '-days',
+        '1',
+        '-subj',
+        '/CN=localhost',
+        '-keyout',
+        cert.key,
+        '-out',
+        cert.cert,
+    ]);
+    expect(made.exitCode).toBe(0);
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+// Answers every command OK but a UID MOVE, which gets `move`, or a closed connection when that is null.
+function fakeDovecot(move: string | null) {
+    const seen: string[] = [];
+    const closed = Promise.withResolvers<void>();
+    const server = Bun.listen({
+        hostname: '127.0.0.1',
+        port: 0,
+        tls: { key: Bun.file(cert.key), cert: Bun.file(cert.cert) },
+        socket: {
+            open: (socket) => {
+                socket.write('* OK Dovecot ready.\r\n');
+            },
+            data: (socket, chunk) => {
+                for (const line of chunk
+                    .toString()
+                    .split('\r\n')
+                    .filter((l) => l !== '')) {
+                    const [tag, command, sub] = line.split(' ');
+                    const name = command === 'UID' ? `UID ${sub}` : command;
+                    seen.push(name);
+                    if (name === 'UID MOVE' && move === null) socket.end();
+                    else if (name === 'UID MOVE') socket.write(`${tag} ${move}\r\n`);
+                    else if (name === 'LOGOUT') socket.end(`* BYE Logging out\r\n${tag} OK Logout completed.\r\n`);
+                    else socket.write(`${tag} OK Done.\r\n`);
+                }
+            },
+            close: () => closed.resolve(),
+        },
+    });
+    return { server, seen, closed: closed.promise };
+}
+
+// One INBOX message the user believes it appended with UID 7; `rand` decides whether Eigen flags it during the move.
+async function imapMoveOnce(move: string | null, rand: number) {
+    const dovecot = fakeDovecot(move);
+    const eigen = Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch: (request) =>
+            new URL(request.url).pathname.endsWith('/mailbox/INBOX')
+                ? Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] })
+                : Response.json({ failed: [] }),
+    });
+    const dir = mkdtempSync(join(root, 'run-'));
+    const box = {
+        user: 0,
+        marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } },
+        uids: { 'soak-u0-1': 7 },
+    };
+    writeFileSync(join(dir, 'mail.json'), JSON.stringify({ counter: 1, boxes: [box], canaries: [] }));
+    const stack: Stack = {
+        run: 'test',
+        project: 'test',
+        base: `http://127.0.0.1:${eigen.port}`,
+        origin: 'http://localhost',
+        api: '',
+        minio: '',
+        postfix: '',
+        dovecot: '',
+        imapsPort: dovecot.server.port,
+        adminEmail: '',
+        adminPassword: '',
+        s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '', region: '' },
+    };
+    const client = (name: string) => ({
+        ...makeClient({ dir, stack, name, ip: ipOf(0), ratePerMin: 600 }),
+        id: name,
+        email: `${name}@eigen.test`,
+        password: 'pw',
+    });
+    const user: User = { ...client('u0'), i: 0, tools: tools(() => rand) };
+    const run: Run = {
+        dir,
+        stack,
+        knobs: readKnobs(),
+        admin: client('admin'),
+        outsider: client('outsider'),
+        users: [user],
+        windows: [],
+    };
+    const mail = makeMail(run);
+    await mail.ops.find((op) => op.name === 'imap-move')?.run(user);
+    mail.save();
+    eigen.stop(true);
+    dovecot.server.stop(true);
+    const rows = lines<OpRow>(join(dir, 'ops-w0.jsonl')).filter((row) => row.op === 'imap-move');
+    const saved: { boxes: Mailbox[] } = JSON.parse(readFileSync(join(dir, 'mail.json'), 'utf8'));
+    return { rows, mark: saved.boxes[0].marks['soak-u0-1'], dovecot };
+}
+
+const EXPUNGED = 'NO [EXPUNGEISSUED] Some of the requested messages no longer exist.';
+
+test('Dovecot refusing a move Eigen raced is the known race: counted with its text, the session closed', async () => {
+    const { rows, mark, dovecot } = await imapMoveOnce(EXPUNGED, 0);
+    expect(rows.map((row) => [row.cls, row.detail])).toEqual([['DOVECOT_RACE', `IMAP a3: ${EXPUNGED}`]]);
+    expect(mark.uncertain).toBe(true);
+    expect(dovecot.seen).toEqual(['LOGIN', 'SELECT', 'UID MOVE', 'LOGOUT']);
+    await dovecot.closed;
+});
+
+test('Dovecot refusing a move nothing raced fails with its text, and the session still closes', async () => {
+    const { rows, mark, dovecot } = await imapMoveOnce(EXPUNGED, 0.9);
+    expect(rows.map((row) => [row.cls, row.detail])).toEqual([['FAIL_STATUS', `IMAP a3: ${EXPUNGED}`]]);
+    expect(mark.uncertain).toBe(true);
+    expect(dovecot.seen).toEqual(['LOGIN', 'SELECT', 'UID MOVE', 'LOGOUT']);
+    await dovecot.closed;
+});
+
+test('a connection Dovecot drops is no answer, a FAIL_NET', async () => {
+    const { rows, dovecot } = await imapMoveOnce(null, 0.9);
+    expect(rows.map((row) => [row.cls, row.detail])).toEqual([['FAIL_NET', 'no answer']]);
+    await dovecot.closed;
 });

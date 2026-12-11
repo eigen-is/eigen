@@ -1,12 +1,12 @@
 // The verdict of a soak run and its report. verdict() turns a run's logs into PASS or FAIL with the reasons, counting
-// what chaos may cause, reporting the /health gap without failing on it, and failing a health series, such as the
-// API's memory, only on a gross ratio or bar; report() reads a run folder, writes its summary with the verdict on the
-// first line into it and prints it, at the end of a run or again from its logs.
+// what chaos or a known race may cause, reporting the /health gap without failing on it, and failing a health series,
+// such as the API's memory, only on a gross ratio or bar; report() reads a run folder, writes its summary with the
+// verdict on the first line into it and prints it, at the end of a run or again from its logs.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated, lines, readKnobs } from './lib';
+import { FAIL_CLASSES, isTolerated, lines, readKnobs, TOLERATED_CLASSES } from './lib';
 
 // One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
 // Docker's restart policy made since the last manual start or restart.
@@ -198,8 +198,10 @@ export function verdict(logs: RunLogs): Verdict {
     if (crashes > 0) reasons.push(`${crashes} eigen-api crashes, restarted by Docker`);
     if (!logs.final) reasons.push('no final check');
     const tolerated: Record<string, number> = {};
-    const chaosAnswers = logs.ops.filter((row) => row.cls === 'chaos').length;
-    if (chaosAnswers > 0) tolerated.chaos = chaosAnswers;
+    for (const cls of TOLERATED_CLASSES) {
+        const n = logs.ops.filter((row) => row.cls === cls).length;
+        if (n > 0) tolerated[cls] = n;
+    }
     const failing = new Map<string, number>();
     for (const problem of logs.final?.problems ?? []) {
         if (isTolerated(problem)) tolerated[problem.what] = (tolerated[problem.what] ?? 0) + 1;

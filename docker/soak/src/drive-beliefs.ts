@@ -62,17 +62,6 @@ export function below(area: Area, id: string): string[] {
     return found;
 }
 
-// below() and the trash roots that left a folder in it, which a delete for good takes along.
-function takenAlong(area: Area, id: string): string[] {
-    const found = below(area, id);
-    for (let i = 0; i < found.length; i++) {
-        for (const item of Object.values(area.items)) {
-            if (item.trashedFrom === found[i] && !found.includes(item.id)) found.push(...below(area, item.id));
-        }
-    }
-    return found;
-}
-
 export function trash(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
         const item = area.items[id];
@@ -105,10 +94,12 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
     }
 }
 
+// The server takes along only the document parts trashed from inside, and no soak item is one, so a plain item
+// trashed from inside stays in the trash.
 export function purge(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
         if (failed.includes(id)) continue;
-        for (const gone of takenAlong(area, id)) area.items[gone].state = 'gone';
+        for (const gone of below(area, id)) area.items[gone].state = 'gone';
     }
     for (const item of Object.values(area.items)) if (item.mayHaveMoved) item.mayBeGone = true;
 }
@@ -116,7 +107,7 @@ export function purge(area: Area, ids: readonly string[], failed: readonly strin
 // `gone` for a delete for good, `moved` for a move or a restore that may have landed elsewhere.
 export function unsure(area: Area, ids: readonly string[], risk?: 'gone' | 'moved'): void {
     for (const id of ids) {
-        for (const under of takenAlong(area, id)) {
+        for (const under of below(area, id)) {
             area.items[under].uncertain = true;
             if (risk === 'gone') area.items[under].mayBeGone = true;
             if (risk === 'moved') area.items[under].mayHaveMoved = true;
@@ -149,4 +140,27 @@ export function nameFits(name: string, actual: string, free: boolean): boolean {
         actual.endsWith(`)${ext}`) &&
         /^ \(\d+\)$/.test(actual.slice(base.length, actual.length - ext.length))
     );
+}
+
+// Each source's copy in the listing of a copied folder: its own name first, then a free name beside it that no other
+// source took, as a source restored under a free name is copied under that name.
+export function copiesIn<P extends { type: string; name: string }>(
+    sources: readonly Item[],
+    listing: readonly P[],
+): Map<string, P> {
+    const found = new Map<string, P>();
+    const left = new Set(listing);
+    for (const exact of [true, false]) {
+        for (const source of sources) {
+            if (found.has(source.id)) continue;
+            const fits = (path: P) =>
+                path.type === source.type &&
+                (exact ? path.name === source.name : nameFits(source.name, path.name, source.free ?? false));
+            const made = [...left].find(fits);
+            if (made === undefined) continue;
+            found.set(source.id, made);
+            left.delete(made);
+        }
+    }
+    return found;
 }

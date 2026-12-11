@@ -9,6 +9,7 @@ import type { Area } from '../drive-beliefs';
 import {
     addItem,
     certainLive,
+    copiesIn,
     move,
     nameFits,
     newArea,
@@ -263,21 +264,24 @@ test('a restore whose folder is in the trash or gone lands at the mount root', (
     expect(state(a, 'f2')).toBe('trashed M from R');
 });
 
-test('a delete for good takes the subtree and the roots trashed from inside it', () => {
+test('a delete for good takes the subtree, and a plain item trashed from inside stays and restores to the root', () => {
     const a = area();
     trash(a, ['f3'], []);
     trash(a, ['A'], []);
     purge(a, ['A'], []);
-    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].state).toBe('gone');
+    for (const id of ['A', 'f1', 'B']) expect(a.items[id].state).toBe('gone');
+    expect(state(a, 'f3')).toBe('trashed M from B');
     expect(state(a, 'f2')).toBe('live R');
+    restore(a, ['f3'], []);
+    expect(state(a, 'f3')).toBe('live M');
 });
 
-test('an unanswered op makes its targets, their subtrees and their trash roots uncertain', () => {
+test('an unanswered op makes its targets and their subtrees uncertain, not a root trashed from inside', () => {
     const a = area();
     trash(a, ['f3'], []);
     unsure(a, ['A']);
-    for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].uncertain).toBe(true);
-    expect(a.items.f2.uncertain).toBeUndefined();
+    for (const id of ['A', 'f1', 'B']) expect(a.items[id].uncertain).toBe(true);
+    for (const id of ['f2', 'f3']) expect(a.items[id].uncertain).toBeUndefined();
     expect(certainLive(a).map((item) => item.id)).toEqual(['f2']);
 });
 
@@ -326,4 +330,20 @@ test('a copy or a restore may take a free name beside the one it asked for', () 
     expect(nameFits('a', 'a (13)', true)).toBe(true);
     expect(nameFits('a.bin', 'b (2).bin', true)).toBe(false);
     expect(nameFits('a (4).bin', 'a (5).bin', true)).toBe(true);
+});
+
+test('a copied folder adopts a restored item under the free name the server gave it, its own name first', () => {
+    const a = area();
+    Object.assign(a.items.f1, { name: 'x.bin', free: true });
+    Object.assign(a.items.f3, { name: 'x (2).bin' });
+    const sources = [a.items.f1, a.items.f3];
+    const listing = [
+        { id: 'c1', type: 'file', name: 'x (2).bin' },
+        { id: 'c2', type: 'file', name: 'x (3).bin' },
+    ];
+    const found = copiesIn(sources, listing);
+    expect(found.get('f1')?.id).toBe('c2');
+    expect(found.get('f3')?.id).toBe('c1');
+    expect(copiesIn([a.items.f1], [{ id: 'c1', type: 'file', name: 'x (2).bin' }]).get('f1')?.id).toBe('c1');
+    expect(copiesIn([a.items.f3], [{ id: 'c2', type: 'file', name: 'x (3).bin' }]).size).toBe(0);
 });
