@@ -157,17 +157,16 @@ describe('Batch delete on S3', () => {
         for (const { key } of files) expect(await fake.store.exists(key)).toBe(false);
     });
 
-    test('an Error names a key as it went over the wire, so a key that lost a character stays behind', async () => {
+    test('a key XML cannot carry goes in a DELETE of its own, so the batch never names another key', async () => {
         await openS3Mount();
-        const key = `a${String.fromCharCode(1)}b.bin`;
-        fake.faults.set('ab.bin', 'deny');
-        const error = spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            expect(await mount.storage.deleteMany([key, 'c.bin'], new AbortController().signal)).toEqual([key]);
-        } finally {
-            error.mockRestore();
-            fake.heal();
-        }
+        // U+0001 rather than a Drive name's U+FFFF, which the disk behind the fake refuses on macOS.
+        const key = `a${String.fromCharCode(1)}.bin`;
+        for (const seeded of [key, 'a.bin', 'c.bin']) await fake.store.write(seeded, Buffer.from('x'));
+        expect(await mount.storage.deleteMany([key, 'c.bin'], new AbortController().signal)).toEqual([]);
+        expect(fake.batchDeletes).toEqual([['c.bin']]);
+        expect(await fake.store.exists(key)).toBe(false);
+        expect(await fake.store.exists('a.bin')).toBe(true);
+        expect(await fake.store.exists('c.bin')).toBe(false);
     });
 
     test('a mount close stops the delete between two requests, and the keys not sent stay behind', async () => {
