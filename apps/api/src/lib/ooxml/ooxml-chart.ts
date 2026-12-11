@@ -226,11 +226,10 @@ function chartSpec(
 
     const all = children(group, 'ser');
     if (all.length > MAX_CHART_SERIES) tooLarge();
-    const ordered = all
+    const series = all
         .map((ser, i) => ({ ser, order: nonNegativeInt(val(child(ser, 'order'))) ?? i }))
         .sort((a, b) => a.order - b.order)
         .map(({ ser }) => ser);
-    const series = type === 'pie' ? ordered.slice(0, 1) : ordered;
     const ids = seriesIds(series);
     const accent = (index: number) => {
         const slot = index < 6 ? colors.map.get(`accent${index + 1}`) : undefined;

@@ -427,19 +427,22 @@ describe('a pie chart', () => {
             name: 'Share',
             values: [10, 20, 30],
             extra: slice(1, '112233'),
-        })}${ser({ idx: 1, name: 'Ignored', values: [1, 1, 1] })}<c:firstSliceAng val="90"/></c:${group}>`;
+        })}${ser({ idx: 1, name: 'Second', values: [1, 1, 1] })}<c:firstSliceAng val="90"/></c:${group}>`;
 
-    test("reads its first series only, a c:dPt's fill as its first series' point and the accents for the rest", () => {
+    test("reads every series, a c:dPt's fill as its first series' point and the accents for the rest", () => {
         const read = spec(space(pie(), { head: title('Market') }));
         expect(read).toMatchObject({ chart: { type: 'pie' }, title: { text: 'Market' } });
         expect(read.points).toEqual({
             'x-0': { 0: { color: ACCENTS[0] }, 1: { color: '#112233' }, 2: { color: ACCENTS[2] } },
         });
-        expect(read.series).toEqual({ 'x-0': styled(ACCENTS[0]) });
+        expect(read.series).toEqual({ 'x-0': styled(ACCENTS[0]), 'x-1': styled(ACCENTS[1]) });
         expect(read.data).toEqual({
             source: 'inline',
             categories: CATEGORIES,
-            series: [{ id: 'x-0', name: 'Share', values: [10, 20, 30] }],
+            series: [
+                { id: 'x-0', name: 'Share', values: [10, 20, 30] },
+                { id: 'x-1', name: 'Second', values: [1, 1, 1] },
+            ],
         });
     });
 

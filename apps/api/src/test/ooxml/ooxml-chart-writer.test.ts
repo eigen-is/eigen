@@ -349,6 +349,12 @@ describe('writeChart with range data', () => {
         );
         expect(throughRanges(spec)).toEqual(axesOf(spec));
     });
+
+    test('a pie of several series keeps them all, though it draws only the first', () => {
+        const spec = rangeSpec('pie');
+        expect(spec.data.series.length).toBeGreaterThan(1);
+        expect(throughRanges(spec)).toEqual(axesOf(spec));
+    });
 });
 
 describe('writeChart with inline data', () => {
