@@ -67,9 +67,8 @@ export type ChartPlots = {
 
 export type StackingChartType = { [T in ChartType]: ChartPlots[T] extends ChartStackingPlot ? T : never }[ChartType];
 
-// A null color is the palette's at the series' index (chartColor), so a palette change reaches it and deleting a series
-// shifts the ones after it. A null type is the chart's, and a null marker the type's own. This build draws every series
-// in the chart's type on y.
+// A null color is the palette's at the series' index (chartColor), so deleting a series shifts the ones after it. A
+// null type is the chart's and a null marker the type's own; this build draws every series in the chart's type on y.
 export type ChartSeriesStyle = {
     type: ChartType | null;
     yAxis: Extract<ChartAxisId, 'y' | 'y2'>;

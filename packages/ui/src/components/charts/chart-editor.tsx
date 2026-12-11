@@ -100,9 +100,8 @@ export function ChartEditor({
     // A bar chart lies on its side, so its value axis is the horizontal one.
     const valueHorizontal = isHorizontalChart(spec.chart);
 
-    // A pie draws its first series with values, whose points are its slices, so a range pie whose values were all
-    // deleted has none. Range data names no categories until a sheet resolves it; without them its slices go by
-    // number, as far as a slice has a color.
+    // A pie's slices are its first series with values' points, so a range pie whose values were all deleted has none.
+    // Without the sheet's resolved categories its slices go by number.
     const pieId = data.series.find((series) => series.values !== null)?.id;
     const colored = pieId && Object.hasOwn(spec.points, pieId) ? Object.keys(spec.points[pieId]).map(Number) : [];
     const sliceLabels = (

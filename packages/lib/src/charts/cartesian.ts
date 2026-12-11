@@ -112,9 +112,8 @@ export function layoutCartesian(
             : frame.left + sideReserve;
         const [leftRoom, rightRoom] = [widest(true), widest(false)];
         const left = names + leftRoom;
-        // Each try asks for as many ticks as the last try's widest pair of labels has room for, until the labels
-        // stop touching. The end labels overhang the plot by half a label. Two is the fewest asked, and d3 can
-        // answer two with four, so the labels that still touch are hidden below.
+        // Each try asks for as many ticks as the last try's widest labels have room for, two at least; d3 can answer
+        // two with four, so labels that still touch are hidden below.
         let n = Math.min(
             MAX_TICK_COUNT,
             Math.max(2, Math.floor((frame.right - left) / (fontSize * HORIZONTAL_TICK_SPACING))),

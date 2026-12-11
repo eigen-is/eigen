@@ -89,9 +89,8 @@ export function runningSums(values: readonly (number | null)[][]): number[][] {
     });
 }
 
-// Nice ends unless min or max pins one; ticks from d3 over the final domain. d3 takes the count as a
-// hint and can hand back half as many again, so a count that overshoots MAX_TICK_COUNT asks again for
-// fewer, which steps up to the next nice step.
+// Nice ends unless min or max pins one; ticks from d3 over the final domain. d3 can hand back half as many again as
+// asked, so a count past MAX_TICK_COUNT asks again for fewer, stepping up to the next nice step.
 export function valueAxis(
     ctx: Context,
     spec: ChartSpec,

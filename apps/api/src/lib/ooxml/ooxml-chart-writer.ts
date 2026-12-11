@@ -81,9 +81,8 @@ export function chartGraphicXml(rId: string): string {
     return `<a:graphic><a:graphicData uri="${C_NS}"><c:chart xmlns:c="${C_NS}" xmlns:r="${R_NS}" r:id="${rId}"/></a:graphicData></a:graphic>`;
 }
 
-// Whether the part draws the look plainer than Eigen does. writeChart paints a sketch, a hatch and a dashed or dotted
-// line plain, and a gradient background as one color. A host whose frame turns or fades the chart passes that as
-// `layer`, since no chart part carries either.
+// Whether the part draws the look plainer than Eigen does: a sketch, hatch, dash or gradient goes plain. A host whose
+// frame turns or fades the chart passes that as `layer`, since no chart part carries either.
 export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
     const background = parseFill(look.fill);
     return (
@@ -166,9 +165,8 @@ function inlineSource(categories: string[], { name, values }: InlineChartSeries,
     };
 }
 
-// The layout of a chart's own workbook, as Office lays it out. The refs name its cells, and embeddedChartBook fills
-// them from the same data: the series names along row 1 from B, the categories down column A from row 2, and each
-// series' values down its own column. A1 stays empty.
+// A chart's own workbook as Office lays it out, which embeddedChartBook fills from the same data: series names along
+// row 1 from B, categories down column A from row 2, each series' values down its own column.
 const EMBEDDED_SHEET = 'Sheet1';
 
 function seriesColumn(index: number): number {
@@ -195,9 +193,8 @@ function embeddedSource(
     };
 }
 
-// The book a docx's or pptx's chart embeds as its workbook, laid out as embeddedSource's refs name it. Each value is
-// in the format its cache carries, and a gap is no cell. A label drops the characters XML can't hold, as its cache
-// does, so the two can't disagree. Range data names a workbook's own cells, so it embeds none.
+// The workbook a docx's or pptx's chart embeds, as embeddedSource's refs name it, each value in its cache's format and
+// each label stripped as its cache is, so the two can't disagree. Range data names its own cells and embeds none.
 export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     if (spec.data.source !== 'inline') return undefined;
     const { categories, series } = spec.data;
@@ -393,9 +390,8 @@ function markShapeXml(color: string, { width, style }: Marks): string {
     return `<c:spPr>${fill}${lineXml(width, style === 'solid' ? TRANSPARENT_COLOR : color)}</c:spPr>`;
 }
 
-// x, the category axis, then y, the value axis. A bar chart lies on its side, and its own direction is maxMin, down
-// its side. A maxMin category axis has the value axis cross it at that end, so the value axis stays where Eigen draws
-// it.
+// x, the category axis, then y, the value axis. A bar chart's own direction is maxMin, down its side, and a maxMin
+// category axis has the value axis cross it at that end, so the value axis stays where Eigen draws it.
 function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number): string {
     const { x: categoryAxis, y: valueAxis } = spec.axes;
     const sideways = isHorizontalChart(spec.chart);
