@@ -11,6 +11,7 @@ import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, extractSessionToken, getTestContext, sessionIdOf } from '../setup';
+import { loginsOf } from '../sso-test-helpers';
 import type { Browser } from '../two-factor-test-helpers';
 import { asksForCode, PASSWORD, setUpTotp, signedInBrowser, signInTrusted } from '../two-factor-test-helpers';
 
@@ -147,7 +148,8 @@ describe('Signed-in devices', () => {
         const fay = await createTestUser(address('fay'), PASSWORD, 'Fay');
         await age(fay.sessionToken);
 
-        const unlink = await post(fay.sessionToken, '/auth/unlink-account', { providerId: 'credential' });
+        const [password] = loginsOf(fay.id);
+        const unlink = await post(fay.sessionToken, '/auth/unlink-account', { accountId: password.id });
         const deleted = await post(fay.sessionToken, '/auth/delete-user', {});
 
         expect([unlink.status, deleted.status]).toEqual([404, 404]);

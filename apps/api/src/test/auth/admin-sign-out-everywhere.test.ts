@@ -118,4 +118,11 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect((await signOutAs(ctx.bob.user.sessionToken, ivy.id)).status).toBe(403);
         expect(await hasSession(ivy.sessionToken)).toBe(true);
     });
+
+    test('a guest is refused', async () => {
+        const guest = await createTestGuest('Hal');
+        const jo = await createTestUser(address('jo'), PASSWORD, 'Jo');
+        expect((await signOutAs(guest.sessionToken, jo.id)).status).toBe(403);
+        expect(await hasSession(jo.sessionToken)).toBe(true);
+    });
 });

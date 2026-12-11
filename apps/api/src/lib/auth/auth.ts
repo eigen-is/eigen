@@ -239,8 +239,7 @@ export const auth = betterAuth({
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
             if (ctx.path !== '/api-key/create') return;
-            // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
-            const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
+            const signedIn = await getSessionFromCtx(ctx);
             if (!signedIn || hasPassword(getLogins(signedIn.user.id))) return;
             if (Date.now() - signedIn.session.createdAt.getTime() >= APP_PASSWORD_FRESH_MS) {
                 throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
@@ -265,8 +264,7 @@ export const auth = betterAuth({
         additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
     },
     session: {
-        // Space lists the signed-in devices from a session of any age; the app password's own check asks for a recent
-        // sign-in. With no cookie cache set, every request reads the session row, so a revoked session is out at once.
+        // Space lists the signed-in devices from a session of any age.
         freshAge: 0,
     },
     emailAndPassword: {

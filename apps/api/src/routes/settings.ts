@@ -1,7 +1,7 @@
-// The routes behind the Admin app's settings and users pages, such as the server settings, the test and harden of an
-// S3 bucket, the server status, the list of users and guests with their roles and teams, a new
-// member, a member's role, a user's deletion, password reset or 2FA removal, signing a user out
-// everywhere, and the mark that lets a member sign in with SSO. Every route needs an admin or the owner.
+// The routes behind the Admin app's settings and users pages, such as the server settings, the test and harden of an S3
+// bucket, the server status, the list of users and guests with their roles and teams, a new member, a member's role, a
+// user's deletion, password reset or 2FA removal, signing a user out everywhere, and the mark that lets a member sign
+// in with SSO. Every route needs an admin or the owner.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
