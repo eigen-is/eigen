@@ -1,9 +1,10 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
 // at module-load time. Importing waitlist statically would pull in server-config under the
 // production default, so buildInviteEmail is dynamically imported inside the test below.
+import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import { assertJson, authedRequest, createTeam, extractSessionToken, getTestContext, signsIn } from '../setup';
 
 describe('Waitlist', () => {
@@ -298,6 +299,37 @@ describe('Waitlist', () => {
         const taken = await register(await invite('mira-two@example.com'), 'mira');
         expect(taken.status).toBe(409);
         expect(await taken.text()).toBe('Username is already taken');
+    });
+
+    test('registering from an invite writes an ok sign-in with invite', async () => {
+        const { getUserByEmail } = await import('../../lib/user');
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const username = `logged-${crypto.randomUUID().slice(0, 8)}`;
+        const token = await invite(`${username}@example.com`);
+        const before = securityLogLines().length;
+        expect((await register(token, username)).status).toBe(200);
+        const created = await getUserByEmail(`${username}@${getPublicConfig().mailDomain}`);
+        expect(securityLogLinesSince(before, { method: 'invite', who: created?.id })).toEqual([
+            expect.objectContaining({ via: 'web', method: 'invite', outcome: 'ok', who: created?.id }),
+        ]);
+    });
+
+    test('an invite sign-in whose response is not ok writes no ok line', async () => {
+        const members = await import('../../lib/user/member');
+        const createMember = members.createMember;
+        // The account gets another password than the one the sign-in sends, so better-auth refuses it.
+        const other = spyOn(members, 'createMember').mockImplementation((input) =>
+            createMember({ ...input, password: 'another-password-1' }),
+        );
+        const username = `refused-${crypto.randomUUID().slice(0, 8)}`;
+        const token = await invite(`${username}@example.com`);
+        const before = securityLogLines().length;
+        try {
+            expect((await register(token, username)).headers.get('set-cookie')).toBeNull();
+        } finally {
+            other.mockRestore();
+        }
+        expect(securityLogLinesSince(before, { method: 'invite' })).toEqual([]);
     });
 
     test('one invitation makes one account, however many registrations race it', async () => {

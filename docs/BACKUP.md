@@ -254,7 +254,7 @@ Shutdown gives a running backup 30 s. Its staging goes in the next boot's wipe, 
 
 ```
 server-<reason>-<level>-<date>-<time>.tar
-├── server.tar.zst                                server/ (databases, config.json, settings.json, avatars/) and org/
+├── server.tar.zst                                server/ (databases, config.json, settings.json, avatars/, security-log/) and org/
 ├── homes/home-<ownerId>-<date>-<time>.tar.zst    one home archive per home
 ├── .env.production                               absent when the API cannot read it
 ├── dkim/                                         absent when unreadable or mail is off
@@ -264,7 +264,7 @@ server-<reason>-<level>-<date>-<time>.tar
 
 `<reason>` is `scheduled`, `manual` or `pre-update`, and `<level>` is `full` or `full-s3`. The outer tar is not compressed: its members already are, and a plain tar reads member by member without unpacking. Reason and level are in the name (`parseServerArchiveName` in `packages/lib/src/validation/backup.ts`), so retention and the schedule never open an archive. The manifest (`ServerArchiveManifest` in `packages/lib/src/types/backup.ts`) lists every member with its sha256, each home with its member or why it has none, the orphans, whether `.env.production`, the DKIM key and the TLS certificate are in it, and the images the install pinned.
 
-The server member holds `users3.db`, `eigen.db` and `waitlist.db`, each through `VACUUM INTO` on the server's own handle, and the files `SERVER_FILES` names (`apps/api/src/lib/config/paths.ts`). The runtime files in `SERVER_RUNTIME_FILES` are never captured: the instance lock, the control socket, the setup token and the two data-epoch files. Leaving the epoch out is what reloads every tab after a whole-server restore.
+The server member holds `users3.db`, `eigen.db` and `waitlist.db`, each through `VACUUM INTO` on the server's own handle, and the files `SERVER_FILES` names (`apps/api/src/lib/config/paths.ts`), the security log's day files among them ([SECURITY-LOG.md](SECURITY-LOG.md)). The runtime files in `SERVER_RUNTIME_FILES` are never captured: the instance lock, the control socket, the setup token and the two data-epoch files. Leaving the epoch out is what reloads every tab after a whole-server restore.
 
 The API reads `.env.production` through a read-only mount at `EIGEN_ENV_FILE`, and the DKIM key and the TLS key under `data/`, all three as group 1000 ([SELF-HOSTING.md § The API reads three secrets as group 1000](SELF-HOSTING.md#the-api-reads-three-secrets-as-group-1000)). Caddy's `export-certs.sh` and a certbot hook write the key 0600, so an archive made between a renewal and Dovecot's next check, at most ten minutes, leaves the certificate out. With mail off no Dovecot shares the key, and nothing needs it. What the API cannot read stays out and the manifest says so: a restore then keeps the install's own `.env.production` and certificate, and a move to another machine needs new DKIM DNS. A `.env.production` replaced since Eigen started is the exception: the mount still holds the old file, and where its open fails ENOENT, as on Docker Desktop, the backup fails before its first home and names `./eigen restart` (`assertEnvFileMounted` in `apps/api/src/lib/backup/snapshot-server.ts`). In `bun run dev` there is no `EIGEN_ENV_FILE`.
 
@@ -337,7 +337,7 @@ A swap that ends after its marker is written leaves Eigen stopped, and the launc
 
 ## A restore swaps data/ whole
 
-An archive replaces `data/` whole: the live one becomes `data.pre-restore-<date>-<time>` and the staged one moves in, two renames on one disk. A home that failed in the archive is therefore only in the folder kept aside. When the archive has no DKIM key or no TLS certificate, the current one is copied into the staged tree first: mail would sign with a key DNS does not publish, and IMAP and SMTP would fall back to a self-signed certificate.
+An archive replaces `data/` whole: the live one becomes `data.pre-restore-<date>-<time>` and the staged one moves in, two renames on one disk. A home that failed in the archive is therefore only in the folder kept aside, and so are the security log's days since the archive: the log comes back as the archive holds it, and the first boot's sweep deletes its days past 90 again. When the archive has no DKIM key or no TLS certificate, the current one is copied into the staged tree first: mail would sign with a key DNS does not publish, and IMAP and SMTP would fall back to a self-signed certificate.
 
 `.env.production` goes aside as `.env.production.pre-restore-<date>-<time>` and the archive's comes in; an archive without one keeps the current file. A set-aside copy that would hold nothing is removed: a new machine's empty `data/`, and an `.env.production` identical to the archive's. When the swap kept something aside, the launcher ends with "Check that all is well, then delete what was kept aside." Until they are deleted, `./eigen status` shows a yellow Kept aside row that counts and names them, with the `sudo rm -rf` that deletes them (`keptAsideRows` in `apps/api/src/cli/status.ts`). The launcher passes what `kept_aside` finds as `--kept-aside`, since the CLI in the running API does not see the install folder. The row gives no size: `du` would read all of a copy of `data/`, which is uid 1000's.
 

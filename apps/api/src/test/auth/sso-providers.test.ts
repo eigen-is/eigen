@@ -621,7 +621,7 @@ describe('the owner routes for sign-in providers', () => {
         expect(await hasSession(samToken)).toBe(false);
         expect(await hasSession(pia.sessionToken)).toBe(true);
         expect(await hasSession(ctx.alice.user.sessionToken)).toBe(true);
-        expect((await verifyProtocolAuth(ssoEmail, appPassword.key)).id).toBe(samId);
+        expect((await verifyProtocolAuth(ssoEmail, appPassword.key, 'mail')).id).toBe(samId);
         expect(loginsOf(samId).filter((login) => login.providerId === providerId)).toHaveLength(0);
         expect(storedRow(providerId)).toBeUndefined();
         const tokens = getAuthDrizzleDb()

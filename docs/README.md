@@ -4,7 +4,7 @@ How each part of Eigen works and why, one doc per domain. Where each concept liv
 
 - Drive, storage, mounts, versioning, copy/move, Recent files: [STORAGE.md](STORAGE.md); soft delete and trash: [SOFT-DELETE.md](SOFT-DELETE.md); file history and watch: [FILE-HISTORY.md](FILE-HISTORY.md)
 - Databases: [DATABASE.md](DATABASE.md)
-- Identity, how Eigen names a person: [IDENTITY.md](IDENTITY.md); single sign-on through a company's own login system: [SSO.md](SSO.md)
+- Identity, how Eigen names a person: [IDENTITY.md](IDENTITY.md); single sign-on through a company's own login system: [SSO.md](SSO.md); the log of sign-ins and admin actions: [SECURITY-LOG.md](SECURITY-LOG.md)
 - Sharing and permissions: [ACL.md](ACL.md); guests: [GUEST-ACCESS.md](GUEST-ACCESS.md); organizations and teams: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)
 - Collab documents (Yjs, offline, restore): [COLLAB.md](COLLAB.md)
 - Canvas engine (vector + slides): [CANVAS.md](CANVAS.md), [SLIDES.md](SLIDES.md); charts: [CHARTS.md](CHARTS.md), and the research behind their look: [CHART-DRAWING-RESEARCH.md](CHART-DRAWING-RESEARCH.md); clipboard: [CLIPBOARD.md](CLIPBOARD.md)

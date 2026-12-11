@@ -6,6 +6,7 @@ import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import type { InviteCheck, Person, PublicConfig } from '@workspace/lib/types/public';
 import { MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
+import { clientOf } from '../lib/auth/access';
 import { provenSsoDomains } from '../lib/auth/sso';
 import { isDemo, isMailAppEnabled } from '../lib/config/env';
 import { getPublicConfig, isSetupRequired } from '../lib/config/server-config';
@@ -71,13 +72,14 @@ export const publicRouter = new Elysia({ name: 'public' })
     })
     .post(
         '/p/invite/:token/register',
-        async ({ params, body, request, set }) => {
+        async ({ params, body, set, request, server }) => {
             const session = await registerFromInvite(
                 params.token,
                 body.name,
                 body.username,
                 body.password,
                 request.headers,
+                clientOf(request, server),
             );
             const setCookie = session.headers.get('set-cookie');
             if (setCookie) set.headers['set-cookie'] = setCookie;

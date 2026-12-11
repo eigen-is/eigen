@@ -1,11 +1,13 @@
 // The routes of the first setup, which the Admin app's setup wizard calls before any account exists: whether setup is
 // pending, a test and harden of the bucket the wizard picks, and the setup itself. Every one but the status needs the
-// setup token that the setup link carries.
+// setup token that the setup link carries, and the harden and the setup go into the security log as the setup's.
 
+import { referenceOf } from '@workspace/lib/types/owner';
 import type { S3CheckResult, S3HardenResult, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
+import { logAdmin } from '../lib/security-log/security-log';
 import { completeSetup, getSetupStatus } from '../lib/setup/setup';
 import { requireSetupToken } from '../lib/setup/setup-token';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
@@ -33,15 +35,25 @@ export const setupRouter = new Elysia({ name: 'setup' })
         '/setup/s3harden',
         async ({ body }): Promise<S3HardenResult> => {
             requireSetupToken(body.setupToken);
-            return hardenS3Bucket(toS3Config(body, undefined), body.noncurrentDays);
+            const s3Config = toS3Config(body, undefined);
+            const result = await hardenS3Bucket(s3Config, body.noncurrentDays);
+            if (result.applied.versioning || result.applied.lifecycle) {
+                const { bucket, endpoint } = s3Config;
+                logAdmin('setup', { action: 'storage.s3-hardened', bucket, endpoint });
+            }
+            return result;
         },
         { body: t.Object({ ...s3HardenBody.properties, setupToken: t.Optional(t.String()) }) },
     )
     .post(
         '/setup/complete',
-        ({ body: { setupToken, s3Config, ...input } }): Promise<SetupResult> => {
+        async ({ body: { setupToken, s3Config, ...input } }): Promise<SetupResult> => {
             requireSetupToken(setupToken);
-            return completeSetup({ ...input, s3Config: s3Config && toS3Config(s3Config, undefined) });
+            const result = await completeSetup({ ...input, s3Config: s3Config && toS3Config(s3Config, undefined) });
+            // The first account is the owner, a member, never a guest.
+            const target = referenceOf({ ...result.user, isGuest: false });
+            logAdmin('setup', { action: 'server.setup-completed', target });
+            return result;
         },
         {
             body: t.Object({

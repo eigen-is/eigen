@@ -171,7 +171,7 @@ export async function checkSsoDnsRecord(providerId: string): Promise<SsoProvider
 
 // An unproven provider signs nobody in, so that goes first and no sign-in lands between the later steps. The provider
 // goes last, so a remove that failed halfway finds it on a retry and finishes. App passwords stay.
-export async function removeSsoProvider(providerId: string, headers: Headers): Promise<void> {
+export async function removeSsoProvider(providerId: string, headers: Headers): Promise<SsoProvider> {
     const provider = requireProvider(providerId);
     const db = getAuthDrizzleDb();
     db.update(ssoProvider).set({ domainVerified: false }).where(eq(ssoProvider.providerId, providerId)).run();
@@ -188,6 +188,7 @@ export async function removeSsoProvider(providerId: string, headers: Headers): P
     for (const { userId } of signedIn) await internalAdapter.deleteUserSessions(userId);
     await internalAdapter.deleteVerificationByIdentifier(dnsRecordLabel(providerId));
     await auth.api.deleteSSOProvider({ body: { providerId }, headers });
+    return toSsoProvider(provider);
 }
 
 function requireProvider(providerId: string): ProviderRow {

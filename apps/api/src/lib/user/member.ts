@@ -77,7 +77,7 @@ export function canUseSso(role: OrgRole | null, email: string, provenDomains: Re
 
 // The checks all come before the first write. A failure past the password leaves it set, so a retry with the same
 // password and role finishes the job.
-export async function setMemberRole(target: User, role: AssignableRole, password?: string): Promise<void> {
+export async function setMemberRole(target: User, role: AssignableRole, password?: string): Promise<AssignableRole> {
     const orgId = getServerConfig()?.orgId;
     const current = await getOrgRole(target.id);
     if (current === 'owner') throw new ApiError(403, "The owner's role can't be changed");
@@ -99,6 +99,7 @@ export async function setMemberRole(target: User, role: AssignableRole, password
         .set({ role })
         .where(and(eq(member.userId, target.id), eq(member.organizationId, orgId)))
         .run();
+    return current;
 }
 
 // True when no login is a password, or when any is a sign-in provider's, whose sign-ins only a password reset ends.

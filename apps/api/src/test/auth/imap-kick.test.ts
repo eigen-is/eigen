@@ -98,7 +98,7 @@ function post(person: TestUser, path: string, body: object): Promise<Response> {
 }
 
 async function opensImap(email: string, password: string): Promise<boolean> {
-    return verifyProtocolAuth(email, password).then(
+    return verifyProtocolAuth(email, password, 'mail').then(
         () => true,
         () => false,
     );

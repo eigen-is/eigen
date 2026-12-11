@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
@@ -16,7 +16,9 @@ import {
     SERVER_RUNTIME_FILES,
 } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
+import { writeSecurityLog } from '../../lib/security-log/security-log';
 import { listWaitlist } from '../../lib/waitlist/waitlist';
+import { securityLogText } from '../security-log-test-helpers';
 import { getTestContext, TEST_DATA_DIR } from '../setup';
 
 // What setup leaves in data/server/ beside the allowlist, and an older server's auth database.
@@ -25,6 +27,7 @@ const ORG_PROBE = 'org-probe.txt';
 // A journal is the running server's, whatever folder it is in.
 const ORG_JOURNAL = 'org-probe.db-wal';
 const AVATAR_PROBE = 'snapshot-server-probe.webp';
+const LOG_DAY = '2026-09-29';
 
 describe('Backup snapshotServer', () => {
     const at = new Date('2026-09-30T02:03:04Z');
@@ -42,6 +45,9 @@ describe('Backup snapshotServer', () => {
         writeFileSync(join(getOrgHomePath(orgId), ORG_PROBE), 'org file');
         writeFileSync(join(getOrgHomePath(orgId), ORG_JOURNAL), 'journal');
         writeFileSync(join(getAvatarsDir(), AVATAR_PROBE), 'avatar');
+        setSystemTime(new Date(`${LOG_DAY}T23:00:00Z`));
+        writeSecurityLog({ kind: 'started', version: 'snapshot-probe' });
+        setSystemTime();
 
         const target = mkdtempSync(join(TEST_DATA_DIR, 'server-snapshot-'));
         manifest = await snapshotServer(target, at);
@@ -73,6 +79,13 @@ describe('Backup snapshotServer', () => {
         for (const name of [...STRAY_FILES, ...Object.values(SERVER_RUNTIME_FILES)])
             expect(taken.has(name)).toBe(false);
         expect(manifest.entries.map((e) => e.path)).toContain(`server/${SERVER_FILES.avatars}/${AVATAR_PROBE}`);
+    });
+
+    test('takes the security log folder as plain files', () => {
+        const rel = `server/${SERVER_FILES.securityLog}/${LOG_DAY}.jsonl`;
+        expect(manifest.entries.map((e) => e.path)).toContain(rel);
+        expect(readFileSync(join(folder, rel), 'utf8')).toBe(securityLogText(LOG_DAY));
+        expect(securityLogText(LOG_DAY)).toContain('snapshot-probe');
     });
 
     test('copies the org folder as plain files', () => {

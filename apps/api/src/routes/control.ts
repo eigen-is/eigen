@@ -1,7 +1,7 @@
 // The CLI's online commands, such as ./eigen status, setup, backup and the restart notice an update gives the open
 // tabs, reach the running API over a Unix socket that `docker compose exec` opens as the API's user, never over the
 // web. controlRouter is a thin router over the server's own functions, and startControlSocket opens the socket at boot
-// with mode 0600.
+// with mode 0600. A command that changes access or starts a backup goes into the security log as the CLI's.
 
 import * as fs from 'node:fs';
 import { BACKUP_LEVELS } from '@workspace/lib/types/backup';
@@ -22,9 +22,11 @@ import { announceRestart, clearRestartNotice } from '../lib/config/restart-notic
 import type { ControlStatus } from '../lib/config/server-status';
 import { getServerStatus } from '../lib/config/server-status';
 import { ApiError, handleApiError } from '../lib/core';
+import { logAdmin } from '../lib/security-log/security-log';
 import type { SetupLink } from '../lib/setup/setup-token';
 import { createSetupLink } from '../lib/setup/setup-token';
 import { getUserByEmail } from '../lib/user';
+import { referenceOfUser } from '../lib/user/references';
 import type { RemoveTwoFactorResult } from '../lib/user/remove-two-factor';
 import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import type { ResetPasswordResult } from '../lib/user/reset-password';
@@ -34,13 +36,19 @@ import { enumOf } from './shared-schemas';
 export const controlRouter = new Elysia({ name: 'control' })
     .onError(handleApiError)
     .get('/status', (): Promise<ControlStatus> => getServerStatus())
-    .post('/setup-link', (): SetupLink => createSetupLink())
+    .post('/setup-link', (): SetupLink => {
+        const link = createSetupLink();
+        if (link.setupUrl) logAdmin('cli', { action: 'server.setup-link-created' });
+        return link;
+    })
     .post(
         '/reset-password',
         async ({ body }): Promise<ResetPasswordResult> => {
             const user = await getUserByEmail(body.email.trim());
             if (!user) throw new ApiError(404, `No account uses ${body.email}.`);
             await resetUserPassword(user, body.password);
+            const target = referenceOfUser(user);
+            logAdmin('cli', { action: 'user.password-reset', target });
             return { email: user.email };
         },
         { body: t.Object({ email: t.String({ minLength: 1 }), password: t.String() }) },
@@ -50,15 +58,22 @@ export const controlRouter = new Elysia({ name: 'control' })
         async ({ body }): Promise<RemoveTwoFactorResult> => {
             const user = await getUserByEmail(body.email.trim());
             if (!user) throw new ApiError(404, `No account uses ${body.email}.`);
-            return { email: user.email, removed: removeTwoFactor(user, null) };
+            const removed = removeTwoFactor(user, null);
+            const target = referenceOfUser(user);
+            if (removed) logAdmin('cli', { action: 'user.two-factor-removed', target });
+            return { email: user.email, removed };
         },
         { body: t.Object({ email: t.String({ minLength: 1 }) }) },
     )
     // `wait` is the pre-update backup's: it waits out a server backup that runs instead of taking its 409.
     .post(
         '/backup',
-        async ({ body, request }): Promise<ControlBackupJob> =>
-            toControlJob(await startServerBackup({ ...body, signal: request.signal })),
+        async ({ body, request }): Promise<ControlBackupJob> => {
+            const job = await startServerBackup({ ...body, signal: request.signal });
+            const { level, reason } = body;
+            logAdmin('cli', { action: 'server.backup-started', level, reason, jobId: job.id });
+            return toControlJob(job);
+        },
         {
             body: t.Object({
                 level: enumOf(BACKUP_LEVELS),

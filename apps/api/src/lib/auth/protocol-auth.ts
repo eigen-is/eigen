@@ -1,13 +1,16 @@
 // Sign-in for the protocols that cannot use a browser session. authenticateBasic reads HTTP Basic auth for the DAV
 // servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an
 // internal route. The password is an app password or, for an account without 2FA, the account password. A
-// guest's address is refused like an unknown one, and failed attempts are rate limited per email and per IP. A
-// client signs in on every request or login, so a credential that passed is remembered.
+// guest's address is refused like an unknown one, and failed attempts are rate limited per email and per IP and
+// written to the security log. A client signs in on every request or login, so a credential that passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';
+import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
 import { ApiError } from '../core/errors';
+import { writeSecurityLog } from '../security-log/security-log';
 import type { User } from '../user';
 import { getUserByEmail, isGuest } from '../user';
+import { referenceOfUser } from '../user/references';
 import { clientIpKey } from './access';
 import { APP_PASSWORD_LENGTH, auth } from './auth';
 import { checkProtocolAuthLimit, clearProtocolAuthFailures, recordProtocolAuthFailure } from './protocol-rate-limit';
@@ -38,7 +41,7 @@ export async function authenticateBasic(request: Request): Promise<User> {
     const password = decoded.slice(colonIndex + 1);
 
     // Caddy sets X-Real-IP on the /dav and /webdav routes, so a client cannot fake it.
-    return verifyProtocolAuth(email, password, clientIpKey(request, null));
+    return verifyProtocolAuth(email, password, 'dav', clientIpKey(request, null));
 }
 
 // RFC 7617 leaves the charset open: most clients send UTF-8, but some, such as OkHttp, send ISO-8859-1, which is
@@ -54,7 +57,12 @@ function decodeCredentials(base64: string): string {
 
 // `ip` is the client's address, not the caller's, such as the one Dovecot forwards for a mail login. Dovecot's own
 // sessions have none, and then only the email's failure count fills.
-export async function verifyProtocolAuth(email: string, password: string, ip?: string): Promise<User> {
+export async function verifyProtocolAuth(
+    email: string,
+    password: string,
+    via: 'mail' | 'dav',
+    ip?: string,
+): Promise<User> {
     const found = await getUserByEmail(email);
     // A guest signs in only with an emailed code, so here a guest's address is refused like an unknown one.
     const user = isGuest(found) ? null : found;
@@ -78,7 +86,22 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
         return signedIn;
     }
     recordProtocolAuthFailure(email, ip);
+    writeSecurityLog({
+        kind: 'sign-in',
+        via,
+        outcome: 'failed',
+        reason: refusalOf(user, password),
+        who: user ? referenceOfUser(user) : undefined,
+        ip: ip ?? null,
+    });
     throw new ApiError(401, 'Unauthorized');
+}
+
+// What the address typed is never stored, so an address no account has reads only as no-account.
+function refusalOf(user: User | null, password: string): ProtocolRefusal {
+    if (!user) return 'no-account';
+    if (APP_PASSWORD_SHAPE.test(password)) return 'wrong-app-password';
+    return user.twoFactorEnabled ? 'app-password-needed' : 'wrong-password';
 }
 
 // A protocol client signs in on every poll, so no session is made. Every refusal spends one hash, so the time to

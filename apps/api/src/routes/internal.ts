@@ -13,7 +13,7 @@ export const internalRouter = new Elysia({ name: 'internal' })
         '/internal/auth/verify',
         async ({ body, request, server }) => {
             requireLocalhost(request, server);
-            const user = await verifyProtocolAuth(body.email, body.password, body.ip);
+            const user = await verifyProtocolAuth(body.email, body.password, 'mail', body.ip);
             requireMailbox(user);
             // After a yes Dovecot creates the Maildir's missing folders, which would remake a home that a restore or a
             // deletion is moving. The mail server takes this refusal as a temporary failure, so the client retries.
