@@ -58,6 +58,23 @@ describe('OTP rate limiter', () => {
         expect(() => checkOtpRateLimit('later@t6.example', '192.0.2.6')).toThrow(/network/);
     });
 
+    test('a refund keeps the network under its cap when strangers asked after the email', () => {
+        const start = Date.now();
+        try {
+            for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) checkOtpRateLimit('a@t10.example', '192.0.2.10');
+            setSystemTime(new Date(start + 59 * 60 * 1000));
+            const strangers = MAX_OTP_REQUESTS_PER_IP - MAX_OTP_REQUESTS_PER_EMAIL;
+            for (let i = 0; i < strangers; i++) checkOtpRateLimit(`u${i}@t10.example`, '192.0.2.10');
+            refundOtpRequests('a@t10.example', '192.0.2.10');
+            for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) checkOtpRateLimit(`v${i}@t10.example`, '192.0.2.10');
+
+            setSystemTime(new Date(start + 60 * 60 * 1000));
+            expect(() => checkOtpRateLimit('late@t10.example', '192.0.2.10')).toThrow(/network/);
+        } finally {
+            setSystemTime();
+        }
+    });
+
     // A spray of new addresses from new IPs, an hour apart in batches, must not leave a key behind for each.
     test('requests whose window has passed are forgotten', () => {
         Bun.gc(true);
