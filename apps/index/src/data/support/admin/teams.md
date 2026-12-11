@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, teams, members, mail]
 related: [admin/manage-members, admin/team-membership]
 order: 30
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 Teams let you group members together so you can share files, folders, and calendars with everyone in the group at once. You manage teams from the [Admin app](/admin/teams).
@@ -80,6 +80,10 @@ A team can have its own address on your organization's mail domain, such as `sup
 The detail panel shows the address next to **Email address**, with **(Internal only)** when that is on. To give the address up, edit the team and turn **Email address** off. Mail sent to it is then refused.
 
 Each member gets one copy, even when a message also went to them directly or to another of their teams. Members whose address isn't on your mail domain get no copy. When no member has a mailbox on this server, the mail goes to your organization's admins instead, so it still reaches someone. The detail panel then says **No member has a mailbox on this server, so mail to this address goes to the organization's admins.**
+
+When the team's calendar is on and its address takes mail from outside, the team is the organizer of each new event on its calendar that has guests. Invitations go out from the team's address, and a reply from a guest outside your server shows on the team's event and lands in every member's inbox too. With **Internal only** on, or with no address, the member who first adds guests to an event is its organizer.
+
+Before you save, the form says what a change to a saved address does. Turning **Email address** off stops the team's events from sending updates to guests outside this server. Turning on **Internal only** means those guests can't reply any more. A new address frees the old one at once, and replies to the old one bounce.
 
 A team may take names a person can't, such as `support`, `info` or `help`. A few, such as `admin` and `postmaster`, are reserved for everyone and show **This address is reserved**. An address a person's account already uses shows **This address is already in use**. To hand a shared account such as `sales@` to a team, move its mail out with a mail app first, then delete the account and give its address to the team.
 
