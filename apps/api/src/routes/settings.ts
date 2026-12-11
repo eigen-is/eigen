@@ -402,7 +402,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             const target = await getUserById(params.userId);
             if (!target) throw new ApiError(404, 'User not found');
             if (target.id === user.id) {
-                throw new ApiError(400, 'Sign out your own devices in Space, under Signed-in devices');
+                throw new ApiError(400, 'Sign out your own browsers in Space, under Signed-in browsers');
             }
             if ((await getOrgRole(target.id)) === 'owner') {
                 throw new ApiError(400, 'Only the owner signs out their own devices, in Space');

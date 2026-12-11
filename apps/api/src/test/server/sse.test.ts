@@ -493,8 +493,8 @@ describe('SSE', () => {
             expect(await ends(secondStream)).toBe(true);
         });
 
-        // Pins existing behaviour, on the clock: Space's Signed-in devices signs a device out from another one.
-        test("signing a device out from another ends that device's stream within the 15-second keepalive", async () => {
+        // Pins existing behaviour, on the clock: Space's Signed-in browsers signs a browser out from another one.
+        test("signing a browser out from another ends that browser's stream within the 15-second keepalive", async () => {
             const email = `sse-revoke-${crypto.randomUUID()}@test.eigen.is`;
             const phone = await createTestUser(email, 'pw-12345678', 'S');
             const desk = await createTestUser(email, 'pw-12345678', 'S');

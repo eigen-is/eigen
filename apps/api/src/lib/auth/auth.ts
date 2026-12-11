@@ -264,7 +264,7 @@ export const auth = betterAuth({
         additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
     },
     session: {
-        // Space lists the signed-in devices from a session of any age.
+        // Space lists the signed-in browsers from a session of any age.
         freshAge: 0,
     },
     emailAndPassword: {

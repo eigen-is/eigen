@@ -1,5 +1,5 @@
 // Space's nav: the account's own pages first, such as Personal info and Preferences, then security, once the account's
-// logins say whether it has a password, since its password pages show only for one that has, and Signed-in devices
+// logins say whether it has a password, since its password pages show only for one that has, and Signed-in browsers
 // not on a demo server, which refuses it. Then Mail's settings for an account with a mailbox here, Admin for an admin,
 // and the storage meter.
 
@@ -88,9 +88,9 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                     {!demoMode && (
                         <SidebarItem
                             icon={<Laptop className="h-4 w-4" />}
-                            label="Signed-in devices"
+                            label="Signed-in browsers"
                             condensed={condensed}
-                            to="/security/devices"
+                            to="/security/browsers"
                             params={{}}
                         />
                     )}

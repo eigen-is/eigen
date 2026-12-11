@@ -458,9 +458,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMyReference` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-my-reference.ts |
 | `usePasswordSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useRequestGuestCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
-| `useSignedInDevices` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-devices.ts |
-| `useSignOutDevice` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-devices.ts |
-| `useSignOutOtherDevices` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-devices.ts |
+| `useSignedInBrowsers` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
+| `useSignOutBrowser` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
+| `useSignOutOtherBrowsers` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
 | `useSsoSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useTwoFactorEnabled` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useValidateInviteToken` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-invite-signup.ts |

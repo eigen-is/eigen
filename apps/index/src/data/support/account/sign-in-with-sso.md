@@ -3,7 +3,7 @@ title: "Sign in with SSO"
 description: "Sign in to Eigen through your organization's own login page, and see what changes when you have no Eigen password."
 type: how-to
 tags: [account, sso, sign-in, security, app passwords]
-related: [connect/app-passwords, getting-started/your-first-steps, account/signed-in-devices]
+related: [connect/app-passwords, getting-started/your-first-steps, account/signed-in-browsers]
 crossSections: [getting-started]
 order: 15
 updated: 2026-12-11
@@ -35,7 +35,7 @@ Without an Eigen password, an app password is how your mail, calendar and file a
 
 Signing out of Eigen doesn't sign you out of your organization's login page. On a shared computer, sign out there too. Otherwise the next person who clicks **Sign in with SSO** comes in as you, without being asked for a password.
 
-If you forgot to sign out of Eigen on a computer, sign that browser out from [Signed-in devices](/support/account/signed-in-devices).
+If you forgot to sign out of Eigen on a computer, sign that browser out from [Signed-in browsers](/support/account/signed-in-browsers).
 
 ## Mail
 

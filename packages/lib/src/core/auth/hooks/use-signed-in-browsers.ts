@@ -1,12 +1,12 @@
-// The user's signed-in devices, through better-auth's session routes: the list, with the browser read from each
-// session's user agent, and signing out one or all the others. Space's Signed-in devices page calls them. A refusal
-// is a toast in better-auth's words.
+// The browsers signed in to the user's account, through better-auth's session routes: the list, with the browser read
+// from each session's user agent, and signing out one or all the others. Space's Signed-in browsers page
+// calls them. A refusal is a toast in better-auth's words.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { authFailure, onMutationError } from '../../api-error';
 import { useAuth } from '../auth-context';
-import { deviceKeys } from './keys';
+import { browserKeys } from './keys';
 import { authClient } from './use-auth-client';
 
 // In this order, since Edge's, Opera's and Samsung's agents also name Chrome, and Chrome's names Safari.
@@ -37,19 +37,19 @@ function describeBrowser(userAgent: string | null | undefined): string {
     return browser ?? system ?? 'Unknown browser';
 }
 
-// Read again on every visit, so a device signed out elsewhere is gone.
-export function useSignedInDevices() {
+// Read again on every visit, so a browser signed out elsewhere is gone.
+export function useSignedInBrowsers() {
     const { user } = useAuth();
     return useQuery({
-        queryKey: deviceKeys.list(user?.id ?? ''),
+        queryKey: browserKeys.list(user?.id ?? ''),
         queryFn: user
             ? async () => {
                   const [sessions, current] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
-                  if (sessions.error) throw authFailure(sessions.error, 'Failed to load your signed-in devices');
-                  if (current.error) throw authFailure(current.error, 'Failed to load your signed-in devices');
+                  if (sessions.error) throw authFailure(sessions.error, 'Failed to load your signed-in browsers');
+                  if (current.error) throw authFailure(current.error, 'Failed to load your signed-in browsers');
                   const currentId = current.data?.session.id;
-                  // The token is only for signing the device out; it is never shown.
-                  const devices = sessions.data.map((session) => ({
+                  // The token is only for signing the browser out; it is never shown.
+                  const browsers = sessions.data.map((session) => ({
                       token: session.token,
                       browser: describeBrowser(session.userAgent),
                       ipAddress: session.ipAddress,
@@ -57,7 +57,7 @@ export function useSignedInDevices() {
                       lastActiveAt: session.updatedAt,
                       current: session.id === currentId,
                   }));
-                  return devices.sort(
+                  return browsers.sort(
                       (a, b) =>
                           Number(b.current) - Number(a.current) || b.lastActiveAt.getTime() - a.lastActiveAt.getTime(),
                   );
@@ -68,28 +68,28 @@ export function useSignedInDevices() {
     });
 }
 
-export function useSignOutDevice() {
+export function useSignOutBrowser() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (token: string) => {
             const result = await authClient.revokeSession({ token });
-            if (result.error) throw authFailure(result.error, 'Failed to sign out the device');
+            if (result.error) throw authFailure(result.error, 'Failed to sign out the browser');
             return result.data;
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: browserKeys.all }),
         onError: onMutationError,
     });
 }
 
-export function useSignOutOtherDevices() {
+export function useSignOutOtherBrowsers() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async () => {
             const result = await authClient.revokeOtherSessions();
-            if (result.error) throw authFailure(result.error, 'Failed to sign out the other devices');
+            if (result.error) throw authFailure(result.error, 'Failed to sign out the other browsers');
             return result.data;
         },
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: browserKeys.all }),
         onError: onMutationError,
     });
 }

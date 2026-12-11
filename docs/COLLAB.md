@@ -104,12 +104,12 @@ A session is one browser, so a socket ends with the session that opened it, and 
 | Change password, **Sign out of all other devices** ticked (`revokeOtherSessions`, the default) | All of the user's, its own included: better-auth deletes them and makes a new one with a new cookie | Every open document closes with 4403. In the browser that changed it the reload carries the new cookie, so the editor comes back |
 | Change password, box unticked | None | Nothing closes |
 | `/auth/revoke-sessions` | All of the user's, its own included | The reload lands on sign-in |
-| `/auth/revoke-other-sessions` | All but its own | Other devices' reloads land on sign-in |
+| `/auth/revoke-other-sessions` | All but its own | Other browsers' reloads land on sign-in |
 | Sign-out | That session, which every tab of that browser shares | The reload lands on sign-in |
 | Turning two-factor on or off | That session, replaced by a new one with a new cookie | The browser's open documents reload once, onto the new cookie |
 | Admin's password reset, `./eigen reset-password` | All of the user's | The reload lands on sign-in |
 | Admin's Sign out everywhere | All of the user's | The reload lands on sign-in |
-| `/auth/revoke-session`, one device from Signed-in devices | That session | That browser's reload lands on sign-in |
+| `/auth/revoke-session`, one browser from Signed-in browsers | That session | That browser's reload lands on sign-in |
 | Admin's Remove 2FA, `./eigen reset-2fa` | None | Nothing closes |
 | Deleted user | All of the user's, and the user row | The reload lands on sign-in |
 

@@ -3,7 +3,7 @@ title: "Set up two-factor authentication"
 description: "Protect your Eigen account by requiring a code from your authenticator app alongside your password when you sign in."
 type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
-related: [account/change-password, account/signed-in-devices]
+related: [account/change-password, account/signed-in-browsers]
 order: 30
 updated: 2026-12-11
 ---
@@ -29,7 +29,7 @@ Documents you have open in this browser reload once, within 15 seconds, when you
 
 If the code is correct, two-factor authentication is now on and Eigen shows your recovery codes.
 
-Browsers signed in before stay signed in. To sign them out, click **Sign out your other devices** below your recovery codes, or open [**Signed-in devices**](/space/security/devices) later.
+Browsers signed in before stay signed in. To sign them out, click **Sign out your other browsers** below your recovery codes, or open [**Signed-in browsers**](/space/security/browsers) later.
 
 ## Save your recovery codes
 

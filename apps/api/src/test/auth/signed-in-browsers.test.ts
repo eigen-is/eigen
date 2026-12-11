@@ -1,4 +1,4 @@
-// Space's Signed-in devices page runs on better-auth's own session routes. A session of any age lists the account's
+// Space's Signed-in browsers page runs on better-auth's own session routes. A session of any age lists the account's
 // sessions, which needs better-auth's freshAge at 0; the revocations were already open to any session, so their cases
 // pin what the page relies on: a revoked session is out at its next request, since nothing caches it, and the
 // trusted browsers and app passwords stay, which is why the page's note exists. The last case pins the two routes
@@ -72,7 +72,7 @@ function settingsOf(user: TestUser, token: string): Promise<Response> {
     return authedRequest(token, `/space/${user.id}/settings`);
 }
 
-describe('Signed-in devices', () => {
+describe('Signed-in browsers', () => {
     beforeAll(async () => {
         await getTestContext();
     });

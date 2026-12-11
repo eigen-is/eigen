@@ -2,7 +2,7 @@
 // authenticator app, check a code, save the backup codes) and the form that turns it off again. The page keeps which
 // step shows, and each step's form sends its own request. A wrong code reads under its field, and leaving the codes
 // step asks first, since those codes show only once. Turning it on ends no session, so the codes step points to the
-// page that signs other devices out.
+// page that signs other browsers out.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -246,8 +246,8 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
 
             <p className="text-sm text-muted-foreground text-center">
                 Browsers signed in before stay signed in.{' '}
-                <Link to="/security/devices" className="text-link hover:underline">
-                    Sign out your other devices
+                <Link to="/security/browsers" className="text-link hover:underline">
+                    Sign out your other browsers
                 </Link>
                 .
             </p>

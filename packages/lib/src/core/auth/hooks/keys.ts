@@ -5,9 +5,9 @@ export const appPasswordKeys = {
     list: (userId: string) => [...appPasswordKeys.all, userId] as const,
 };
 
-export const deviceKeys = {
-    all: ['devices'] as const,
-    list: (userId: string) => [...deviceKeys.all, userId] as const,
+export const browserKeys = {
+    all: ['browsers'] as const,
+    list: (userId: string) => [...browserKeys.all, userId] as const,
 };
 
 export const loginKeys = {

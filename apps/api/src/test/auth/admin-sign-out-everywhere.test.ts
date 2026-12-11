@@ -94,7 +94,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
     test('refuses your own account, which Space signs out', async () => {
         const res = await signOutAs(admin.sessionToken, admin.id);
         expect(res.status).toBe(400);
-        expect(await res.text()).toContain('Sign out your own devices in Space, under Signed-in devices');
+        expect(await res.text()).toContain('Sign out your own browsers in Space, under Signed-in browsers');
         expect(await hasSession(admin.sessionToken)).toBe(true);
     });
 
@@ -105,7 +105,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(await byAdmin.text()).toContain('Only the owner signs out their own devices, in Space');
         const byOwner = await signOutAs(owner.sessionToken, owner.id);
         expect(byOwner.status).toBe(400);
-        expect(await byOwner.text()).toContain('Sign out your own devices in Space, under Signed-in devices');
+        expect(await byOwner.text()).toContain('Sign out your own browsers in Space, under Signed-in browsers');
         expect(await hasSession(owner.sessionToken)).toBe(true);
     });
 

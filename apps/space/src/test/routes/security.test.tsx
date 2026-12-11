@@ -1,7 +1,7 @@
 // Change password and Two-factor authentication both ask for the current password, which a member who signs in only
 // by SSO doesn't have. So the nav shows them only once the account's logins say it has a password, and a visit to
 // either goes to Integrations only once they say it has none. While they load, or when they fail, each page shows.
-// Signed-in devices asks for no password, so every account has it and keeps its page, but the nav's security section
+// Signed-in browsers asks for no password, so every account has it and keeps its page, but the nav's security section
 // waits for the logins too, so nothing shifts as they land. A demo server refuses the list, so its nav leaves it out.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -25,7 +25,7 @@ mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
     useAuth: () => session,
     useAppPasswords: () => none,
-    useSignedInDevices: () => ({ data: [], isError: false }),
+    useSignedInBrowsers: () => ({ data: [], isError: false }),
     useHasPassword: () => ({ data: hasPassword }),
     useTwoFactorEnabled: () => ({ data: false, isPending: false }),
 }));
@@ -78,12 +78,12 @@ async function open(url: string): Promise<{ path: string; links: string[]; form:
     return { path: router.state.location.pathname, links, form: form() };
 }
 
-const SECURITY = ['Change password', 'Two-factor authentication', 'Signed-in devices'];
+const SECURITY = ['Change password', 'Two-factor authentication', 'Signed-in browsers'];
 
 test('an account without a password has neither page in the nav, and a visit goes to Integrations', async () => {
     hasPassword = false;
     for (const url of ['/security/password', '/security/2fa']) {
-        expect(await open(url)).toEqual({ path: '/services', links: ['Signed-in devices'], form: false });
+        expect(await open(url)).toEqual({ path: '/services', links: ['Signed-in browsers'], form: false });
         await unmount();
     }
 });
@@ -104,26 +104,26 @@ test('while the logins load, or when they fail, the nav shows no security link a
     }
 });
 
-test('every account has Signed-in devices in the nav, and its page stays', async () => {
+test('every account has Signed-in browsers in the nav, and its page stays', async () => {
     for (const value of [true, false]) {
         hasPassword = value;
         const router = createRouter({
             routeTree,
-            history: createMemoryHistory({ initialEntries: ['/security/devices'] }),
+            history: createMemoryHistory({ initialEntries: ['/security/browsers'] }),
             context: { auth },
         });
         await router.load();
         const rendered = await renderInDocument(createElement(RouterProvider, { router }));
         unmount = rendered.unmount;
         const labels = () => [...document.querySelectorAll('a')].map((a) => a.textContent);
-        await waitUntil(() => labels().includes('Signed-in devices'), 'the nav to show Signed-in devices');
-        expect(router.state.location.pathname).toBe('/security/devices');
+        await waitUntil(() => labels().includes('Signed-in browsers'), 'the nav to show Signed-in browsers');
+        expect(router.state.location.pathname).toBe('/security/browsers');
         expect(document.body.textContent).toContain('These browsers are signed in to your account.');
         await unmount();
     }
 });
 
-test('a demo server has no Signed-in devices in the nav', async () => {
+test('a demo server has no Signed-in browsers in the nav', async () => {
     hasPassword = true;
     demoMode = true;
     expect((await open('/security/password')).links).toEqual(['Change password', 'Two-factor authentication']);

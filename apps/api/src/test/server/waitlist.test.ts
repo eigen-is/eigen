@@ -225,7 +225,7 @@ describe('Waitlist', () => {
         const data = await res.json();
         expect(data.success).toBe(true);
 
-        // Signed-in devices shows the browser and address of this first session.
+        // Signed-in browsers shows the browser and address of this first session.
         const { auth } = await import('../../lib/auth/auth');
         const signedIn = await auth.api.getSession({
             headers: new Headers({ cookie: `better-auth.session_token=${extractSessionToken(res.headers)}` }),

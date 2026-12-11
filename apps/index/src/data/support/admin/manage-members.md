@@ -78,7 +78,7 @@ What still lets them back in depends on how they sign in, and the confirmation s
 - **With a password and 2FA**: they can sign back in with their password and 2FA code. Their mail, calendar and file apps stay out until they make a new app password.
 - **With SSO**: your login system lets them back in until you remove them there.
 
-You can sign out a [guest](/support/admin/guests) the same way. They sign in again with a code by email. Everyone signs out their own devices in Space: see [See and sign out your devices](/support/account/signed-in-devices).
+You can sign out a [guest](/support/admin/guests) the same way. They sign in again with a code by email. Everyone signs out their own browsers in Space: see [See and sign out your browsers](/support/account/signed-in-browsers).
 
 ## Allow single sign-on
 

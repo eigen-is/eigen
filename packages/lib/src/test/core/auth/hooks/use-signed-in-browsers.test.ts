@@ -1,10 +1,10 @@
-// Space's Signed-in devices page reads its rows through these hooks. Each row names its browser from the user agent in
-// a few words, this device first and marked, then the rest by last use. Signing out one or all the others sends
+// Space's Signed-in browsers page reads its rows through these hooks. Each row names its browser from the user agent in
+// a few words, this browser first and marked, then the rest by last use. Signing out one or all the others sends
 // better-auth's revocation and reads the list again; a refusal is a toast in better-auth's words.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { AppError } from '../../../../core/api-error';
-import { deviceKeys } from '../../../../core/auth/hooks/keys';
+import { browserKeys } from '../../../../core/auth/hooks/keys';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 import { hasKey, trackingClient } from '../../../transfer-harness';
@@ -67,8 +67,8 @@ afterAll(() => {
 });
 
 const { act } = await import('react');
-const { useSignedInDevices, useSignOutDevice, useSignOutOtherDevices } = await import(
-    '../../../../core/auth/hooks/use-signed-in-devices'
+const { useSignedInBrowsers, useSignOutBrowser, useSignOutOtherBrowsers } = await import(
+    '../../../../core/auth/hooks/use-signed-in-browsers'
 );
 
 beforeEach(() => {
@@ -124,22 +124,22 @@ test('a user agent reads as its browser and system, or as unknown when it names 
         error: null,
     });
     currentAnswer = async () => ({ data: { session: { id: 'elsewhere' } }, error: null });
-    const state = await readDevices();
+    const state = await readBrowsers();
     expect(state?.data).toEqual(agents.map(([, browser]) => expect.objectContaining({ browser })));
 });
 
 // Renders the list and waits until its read has settled.
-async function readDevices() {
+async function readBrowsers() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { unmount } = await renderHook(useSignedInDevices, queryClient);
-    const query = queryClient.getQueryCache().find({ queryKey: deviceKeys.list('u1') });
+    const { unmount } = await renderHook(useSignedInBrowsers, queryClient);
+    const query = queryClient.getQueryCache().find({ queryKey: browserKeys.list('u1') });
     while (query?.state.status === 'pending') await new Promise((settle) => setTimeout(settle, 1));
     await unmount();
     return query?.state;
 }
 
-test('this device comes first and marked, then the others by last use, newest first', async () => {
-    const state = await readDevices();
+test('this browser comes first and marked, then the others by last use, newest first', async () => {
+    const state = await readBrowsers();
     expect(state?.data).toEqual([
         {
             token: 'token-here',
@@ -170,15 +170,15 @@ test('this device comes first and marked, then the others by last use, newest fi
 
 test('a refused list, or a failed read of this session, fails in better-auth words or the fallback', async () => {
     listAnswer = async () => REFUSED;
-    const refused = (await readDevices())?.error;
+    const refused = (await readBrowsers())?.error;
     expect(refused instanceof AppError && [refused.status, refused.message]).toEqual([403, 'Disabled in demo mode']);
 
     listAnswer = async () => ({ data: [], error: null });
     currentAnswer = async () => FAILED;
-    const failed = (await readDevices())?.error;
+    const failed = (await readBrowsers())?.error;
     expect(failed instanceof AppError && [failed.status, failed.message]).toEqual([
         500,
-        'Failed to load your signed-in devices',
+        'Failed to load your signed-in browsers',
     ]);
 });
 
@@ -194,22 +194,22 @@ async function mutate<T>(use: () => { mutateAsync: (input: T) => Promise<unknown
     return { invalidated, failure };
 }
 
-test('signing out one device sends its token and reads the list again', async () => {
-    const { invalidated } = await mutate(useSignOutDevice, 'token-phone');
+test('signing out one browser sends its token and reads the list again', async () => {
+    const { invalidated } = await mutate(useSignOutBrowser, 'token-phone');
     expect(sent).toEqual([['revoke-session', { token: 'token-phone' }]]);
-    expect(hasKey(invalidated, deviceKeys.all)).toBe(true);
+    expect(hasKey(invalidated, browserKeys.all)).toBe(true);
 });
 
-test('signing out the other devices sends one revocation and reads the list again', async () => {
-    const { invalidated } = await mutate(useSignOutOtherDevices, undefined);
+test('signing out the other browsers sends one revocation and reads the list again', async () => {
+    const { invalidated } = await mutate(useSignOutOtherBrowsers, undefined);
     expect(sent).toEqual([['revoke-other-sessions', undefined]]);
-    expect(hasKey(invalidated, deviceKeys.all)).toBe(true);
+    expect(hasKey(invalidated, browserKeys.all)).toBe(true);
 });
 
 test('a refused sign-out is a toast, in better-auth words or the fallback', async () => {
     revokeAnswer = async () => REFUSED;
-    await mutate(useSignOutDevice, 'token-phone');
+    await mutate(useSignOutBrowser, 'token-phone');
     revokeAnswer = async () => FAILED;
-    await mutate(useSignOutOtherDevices, undefined);
-    expect(toasts).toEqual(['Disabled in demo mode', 'Failed to sign out the other devices']);
+    await mutate(useSignOutOtherBrowsers, undefined);
+    expect(toasts).toEqual(['Disabled in demo mode', 'Failed to sign out the other browsers']);
 });

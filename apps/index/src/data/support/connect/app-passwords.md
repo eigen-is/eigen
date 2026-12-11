@@ -4,7 +4,7 @@ description: "Generate a separate password for external clients like Thunderbird
 type: how-to
 category: Authentication
 tags: [app passwords, integrations, two-factor, imap, caldav, webdav, security]
-related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso, account/signed-in-devices]
+related: [connect/mount-drive-on-your-computer, account/sign-in-with-sso, account/signed-in-browsers]
 crossSections: [account]
 order: 20
 updated: 2026-12-11
@@ -45,7 +45,7 @@ Use your Eigen **email address** as the username in the external client, and the
 
 The password stops working immediately, and mail apps that are connected are disconnected. Any client that was using it will be asked to sign in again. Your other mail apps may reconnect once on their own.
 
-An admin's **Sign out everywhere** and an admin's password reset delete every app password you have, while signing out browsers on [Signed-in devices](/support/account/signed-in-devices) leaves them alone.
+An admin's **Sign out everywhere** and an admin's password reset delete every app password you have, while signing out browsers on [Signed-in browsers](/support/account/signed-in-browsers) leaves them alone.
 
 ## What to do if you missed copying the password
 

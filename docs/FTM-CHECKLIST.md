@@ -122,7 +122,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 24 | Storage use per user | Yes | A disk column in the users table and usage bars per user | |
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
 | 26 | Manage access to shared team folders centrally | Yes | Admins add team drives and team members | |
-| 27 | End a user's sessions remotely | Yes | An admin's **Sign out everywhere** ends a person's sessions, app passwords and trusted browsers and closes their open mail connections, without a new password. A user sees their signed-in devices in Space and signs out one or all the others | |
+| 27 | End a user's sessions remotely | Yes | An admin's **Sign out everywhere** ends a person's sessions, app passwords and trusted browsers and closes their open mail connections, without a new password. A user sees their signed-in browsers in Space and signs out one or all the others | |
 | 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for a member who lost both authenticator and backup codes, never an admin's or the owner's; `./eigen reset-2fa` removes a locked-out admin's or owner's | |
 | 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |

@@ -1,15 +1,16 @@
-// The Signed-in devices list: each device with its browser, address and the days it signed in and was last used, this
-// device marked and without a sign-out. Another device signs out at once, since signing in again brings it back, and
-// its button can't be pressed twice; all the others ask first, with a red yes, since that ends access on devices that
-// may be in use. The note says what else a lost device needs: its app passwords deleted, then a password change for an
-// account that has a password, the login system for one without.
+// The Signed-in browsers list: each browser with its address and the days it signed in and was last used, this
+// browser marked and without a sign-out. The intro points apps with an app password to Integrations. Another browser
+// signs out at once, since signing in again brings it back, and its button can't be pressed twice; all the others ask
+// first, with a red yes, since that ends access on browsers that may be in use. The note says what else a lost device
+// needs: its app passwords deleted, then a password change for an account that has a password, the login system for
+// one without.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-type Device = {
+type Browser = {
     token: string;
     browser: string;
     ipAddress: string | null;
@@ -18,7 +19,7 @@ type Device = {
     current: boolean;
 };
 
-const HERE: Device = {
+const HERE: Browser = {
     token: 'token-here',
     browser: 'Firefox on macOS',
     ipAddress: '203.0.113.7',
@@ -26,7 +27,7 @@ const HERE: Device = {
     lastActiveAt: new Date('2026-12-09T10:00:00Z'),
     current: true,
 };
-const PHONE: Device = {
+const PHONE: Browser = {
     token: 'token-phone',
     browser: 'Safari on iOS',
     ipAddress: null,
@@ -35,16 +36,16 @@ const PHONE: Device = {
     current: false,
 };
 
-let devices: { data?: Device[]; isError: boolean } = { data: [HERE, PHONE], isError: false };
+let browsers: { data?: Browser[]; isError: boolean } = { data: [HERE, PHONE], isError: false };
 let hasPassword: boolean | undefined = true;
-const signOutDevice = mock((_token: string) => {});
-const signOut: { mutate: typeof signOutDevice; isPending: boolean; variables?: string } = {
-    mutate: signOutDevice,
+const signOutBrowser = mock((_token: string) => {});
+const signOut: { mutate: typeof signOutBrowser; isPending: boolean; variables?: string } = {
+    mutate: signOutBrowser,
     isPending: false,
 };
 const signOutOthers = { mutateAsync: mock(async () => ({ status: true })) };
 afterEach(() => {
-    devices = { data: [HERE, PHONE], isError: false };
+    browsers = { data: [HERE, PHONE], isError: false };
     hasPassword = true;
     signOut.mutate.mockClear();
     signOut.isPending = false;
@@ -56,24 +57,24 @@ afterEach(() => {
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useSignedInDevices: () => devices,
-    useSignOutDevice: () => signOut,
-    useSignOutOtherDevices: () => signOutOthers,
+    useSignedInBrowsers: () => browsers,
+    useSignOutBrowser: () => signOut,
+    useSignOutOtherBrowsers: () => signOutOthers,
     useHasPassword: () => ({ data: hasPassword }),
 }));
 afterAll(() => mock.module('@workspace/lib/auth', () => realAuth));
 
 const { act, createElement } = await import('react');
 const router = await import('@tanstack/react-router');
-const { SignedInDevices } = await import('../../../components/space/signed-in-devices');
+const { SignedInBrowsers } = await import('../../../components/space/signed-in-browsers');
 
 let unmount = async () => {};
 afterEach(() => unmount());
 
-// In a memory router, since the note links to other pages of Space.
+// In a memory router, since the intro and the note link to other pages of Space.
 async function renderList() {
     const root = router.createRootRoute({ component: router.Outlet });
-    const page = router.createRoute({ getParentRoute: () => root, path: '/', component: SignedInDevices });
+    const page = router.createRoute({ getParentRoute: () => root, path: '/', component: SignedInBrowsers });
     const memory = router.createRouter({
         routeTree: root.addChildren([page]),
         history: router.createMemoryHistory({ initialEntries: ['/'] }),
@@ -92,17 +93,17 @@ const button = (scope: ParentNode, label: string) =>
     );
 const prompt = () => document.querySelector('[role="dialog"]');
 
-test('each row shows its browser, address and days, and this device is marked with no sign-out', async () => {
+test('each row shows its browser, address and days, and this browser is marked with no sign-out', async () => {
     const list = await renderList();
     const [here, phone] = rows(list);
-    expect(here && cells(here)).toEqual(['Firefox on macOSThis device203.0.113.7', '1 Dec 2026', '9 Dec 2026', '']);
+    expect(here && cells(here)).toEqual(['Firefox on macOSThis browser203.0.113.7', '1 Dec 2026', '9 Dec 2026', '']);
     expect(phone && cells(phone)).toEqual(['Safari on iOS', '20 Nov 2026', '5 Dec 2026', '']);
     expect(here && button(here, 'Sign out')).toBeUndefined();
     expect(phone && button(phone, 'Sign out')).toBeDefined();
     expect(list.textContent).not.toContain('token-');
 });
 
-test("another device's Sign out sends its token without asking", async () => {
+test("another browser's Sign out sends its token without asking", async () => {
     const list = await renderList();
     const phone = rows(list)[1];
     await act(async () => (phone && button(phone, 'Sign out'))?.click());
@@ -110,8 +111,8 @@ test("another device's Sign out sends its token without asking", async () => {
     expect(prompt()).toBeNull();
 });
 
-test("a device's Sign out spins and ignores a second press while it signs that device out", async () => {
-    devices = { data: [HERE, PHONE, { ...PHONE, token: 'token-desk', browser: 'Chrome on Linux' }], isError: false };
+test("a browser's Sign out spins and ignores a second press while it signs that browser out", async () => {
+    browsers = { data: [HERE, PHONE, { ...PHONE, token: 'token-desk', browser: 'Chrome on Linux' }], isError: false };
     signOut.isPending = true;
     signOut.variables = 'token-phone';
     const [, phone, desk] = rows(await renderList());
@@ -121,10 +122,10 @@ test("a device's Sign out spins and ignores a second press while it signs that d
     expect(signOut.mutate.mock.calls).toEqual([]);
 });
 
-test('Sign out all other devices asks first, in red, and Cancel sends nothing', async () => {
+test('Sign out all other browsers asks first, in red, and Cancel sends nothing', async () => {
     const list = await renderList();
-    await act(async () => button(list, 'Sign out all other devices')?.click());
-    expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out all other devices');
+    await act(async () => button(list, 'Sign out all other browsers')?.click());
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out all other browsers');
     expect(prompt()?.textContent).toContain(
         'Every other browser is signed out. Apps that use an app password stay signed in.',
     );
@@ -136,16 +137,24 @@ test('Sign out all other devices asks first, in red, and Cancel sends nothing', 
 
 test('Sign out in the question sends once and closes it', async () => {
     const list = await renderList();
-    await act(async () => button(list, 'Sign out all other devices')?.click());
+    await act(async () => button(list, 'Sign out all other browsers')?.click());
     await act(async () => button(prompt() ?? document, 'Sign out')?.click());
     expect(signOutOthers.mutateAsync).toHaveBeenCalledTimes(1);
     expect(prompt()).toBeNull();
 });
 
-test('with only this device there is nothing else to sign out', async () => {
-    devices = { data: [HERE], isError: false };
+test('with only this browser there is nothing else to sign out', async () => {
+    browsers = { data: [HERE], isError: false };
     const list = await renderList();
-    expect(button(list, 'Sign out all other devices')).toBeUndefined();
+    expect(button(list, 'Sign out all other browsers')).toBeUndefined();
+});
+
+test('the intro sends apps with an app password to Integrations', async () => {
+    const intro = (await renderList()).querySelector('p');
+    expect(intro?.textContent).toBe(
+        "These browsers are signed in to your account. Mail, calendar and file apps aren't listed: they sign in with an app password, which you manage under Integrations.",
+    );
+    expect(intro?.querySelector('a')?.getAttribute('href')).toBe('/services');
 });
 
 test('the note says to delete its app passwords, then change the password, or sign out of the login system without one', async () => {
@@ -154,19 +163,16 @@ test('the note says to delete its app passwords, then change the password, or si
         [...(note(scope)?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')]);
     const withPassword = await renderList();
     expect(note(withPassword)?.textContent).toBe(
-        'Lost a device? Sign it out here, delete any app password it used under Integrations, then change your password.',
+        'Lost a device? Sign it out here and delete any app password it used, then change your password.',
     );
-    expect(links(withPassword)).toEqual([
-        ['Integrations', '/services'],
-        ['change your password', '/security/password'],
-    ]);
+    expect(links(withPassword)).toEqual([['change your password', '/security/password']]);
     await unmount();
     hasPassword = false;
     const without = await renderList();
     expect(note(without)?.textContent).toBe(
-        "Lost a device? Sign it out here, delete any app password it used under Integrations, then sign out of your organization's login system, or ask your admin to.",
+        "Lost a device? Sign it out here and delete any app password it used, then sign out of your organization's login system, or ask your admin to.",
     );
-    expect(links(without)).toEqual([['Integrations', '/services']]);
+    expect(links(without)).toEqual([]);
 });
 
 test('no note shows while it is still unknown whether the account has a password', async () => {
@@ -176,7 +182,7 @@ test('no note shows while it is still unknown whether the account has a password
 });
 
 test('a failed load says so', async () => {
-    devices = { data: undefined, isError: true };
+    browsers = { data: undefined, isError: true };
     const list = await renderList();
-    expect(list.textContent).toContain('Failed to load your signed-in devices.');
+    expect(list.textContent).toContain('Failed to load your signed-in browsers.');
 });
