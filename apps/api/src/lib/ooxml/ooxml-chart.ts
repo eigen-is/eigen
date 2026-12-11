@@ -218,7 +218,9 @@ function chartSpec(
     const direction = (axis: XmlElement | undefined) => val(child(child(axis, 'scaling'), 'orientation'));
     if (valueAxes.length > 1 || categoryAxes.length > 1 || child(scaling, 'logBase')) unsupported();
     if (direction(valueAxis) === 'maxMin') unsupported();
-    // The spec keeps Excel's direction, null where it is the orientation's own: a bar chart's maxMin, down its side.
+    // A default that depends on the type or place is stored only where the file differs from it, so a Type switch
+    // brings the new type's own. Eigen writes an automatic color as the palette's at its place, so it reads back so.
+    const auto = <T>(value: T, own: T): T | null => (value === own ? null : value);
     const maxMin = direction(categoryAxis) === 'maxMin';
     // A deleted axis, or one whose tick labels are none, shows no labels.
     const visible = (axis: XmlElement | undefined) =>
@@ -240,9 +242,6 @@ function chartSpec(
         const paint = shape && (xmlChild(shape, A_NS, 'noFill') ? xmlChild(shape, A_NS, 'ln') : shape);
         return drawingColor(paint && xmlChild(paint, A_NS, 'solidFill'), colors);
     };
-    // Eigen's writer writes an automatic color as the palette's color at its place, so that color reads back as
-    // automatic.
-    const automatic = (color: string, index: number) => (color === chartColor(index) ? null : color);
     const area = type === 'area';
     const markers = type === 'line' && isOnElement(child(group, 'marker')) !== false;
     const seriesColor = (ser: XmlElement) => {
@@ -250,12 +249,13 @@ function chartSpec(
         const fill = type === 'line' ? shape && xmlChild(shape, A_NS, 'ln') : shape;
         return fillColor(fill) ?? accent(nonNegativeInt(val(child(ser, 'idx'))) ?? 0);
     };
-    const filled = (ser: XmlElement) => {
-        const shape = child(ser, 'spPr');
-        return !(shape && xmlChild(shape, A_NS, 'noFill'));
-    };
     const fills = area
-        ? areaFills(series.map((ser) => ({ color: seriesColor(ser), filled: filled(ser) })))
+        ? areaFills(
+              series.map((ser) => {
+                  const shape = child(ser, 'spPr');
+                  return { color: seriesColor(ser), filled: !(shape && xmlChild(shape, A_NS, 'noFill')) };
+              }),
+          )
         : { opacity: undefined, colors: series.map(seriesColor) };
     // A series shows its values as its own c:dLbls says, else as its group's. A point's own c:dLbl is not read, and a
     // pie keeps the labels it always draws.
@@ -272,9 +272,9 @@ function chartSpec(
         const marked = markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none';
         return {
             ...DEFAULT_CHART_SERIES_STYLE,
-            color: automatic(fills.colors[index], index),
+            color: auto(fills.colors[index], chartColor(index)),
             line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
-            marker: { visible: marked === chartMarkers(DEFAULT_CHART_SERIES_STYLE) ? null : marked },
+            marker: { visible: auto(marked, chartMarkers(DEFAULT_CHART_SERIES_STYLE)) },
             labels: { visible: labeled(ser) },
         };
     };
@@ -296,8 +296,6 @@ function chartSpec(
         CHART_BLANKS.find((option) => option === (dispBlanksAs ? (val(dispBlanksAs) ?? 'zero') : 'gap')) ?? 'gap';
     const defaults = defaultChartSpec(type, { source: 'inline', categories: [], series: [] });
     const { x, y } = defaults.axes;
-    // A default that depends on the type is stored only where the file differs from it, so a later Type switch brings
-    // the new type's own, as for the points' placement and the legend.
     const placement = PLACEMENT_BY_CROSS_BETWEEN.get(val(child(valueAxis, 'crossBetween')) ?? '');
     const legend = legendPosition(child(chart, 'legend'));
     const presentation: Omit<ChartSpec, 'title' | 'points' | 'data'> = {
@@ -308,7 +306,7 @@ function chartSpec(
             blanks: area && blanks === 'gap' ? 'zero' : blanks,
             fontFamily,
         },
-        legend: { position: legend === chartLegendPosition(defaults) ? null : legend },
+        legend: { position: auto(legend, chartLegendPosition(defaults)) },
         axes: {
             x: {
                 ...x,
@@ -316,8 +314,9 @@ function chartSpec(
                 visible: visible(categoryAxis),
                 scale: {
                     ...x.scale,
-                    reversed: maxMin === horizontal ? null : maxMin,
-                    placement: placement && placement !== chartPlacement(defaults) ? placement : null,
+                    // A bar chart's own direction runs down its side.
+                    reversed: auto(maxMin, horizontal),
+                    placement: auto(placement, chartPlacement(defaults)) ?? null,
                 },
             },
             y: {
@@ -359,7 +358,7 @@ function chartSpec(
         const vary = isOnElement(child(group, 'varyColors')) !== false;
         const own = seriesColor(first);
         const colored = Array.from({ length: total }, (_, i): [number, ChartPoint][] => {
-            const color = automatic(points.get(i) ?? (vary ? accent(i) : own), i);
+            const color = auto(points.get(i) ?? (vary ? accent(i) : own), chartColor(i));
             return color === null ? [] : [[i, { color }]];
         }).flat();
         return colored.length > 0 ? { [ids[0]]: Object.fromEntries(colored) } : {};
@@ -443,7 +442,7 @@ function chartSpec(
 }
 
 // An area draws its fill at its plot's fill opacity in percent, which is the most opaque filled series' fill alpha, and
-// none when no series is filled. Each colour keeps its own alpha relative to that one, so series a file fades apart, as
+// none when no series is filled. Each color keeps its own alpha relative to that one, so series a file fades apart, as
 // Google Sheets writes them, still draw apart.
 function areaFills(series: readonly { color: string; filled: boolean }[]): {
     opacity: number | undefined;

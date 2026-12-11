@@ -59,7 +59,7 @@ export function layoutCartesian(
     const onTicks = points && chartPlacement(spec) === 'onTicks';
     const stacking = chartStacking(spec, type);
     const stacked = stacking !== 'none';
-    const percent = stacked && stacking === 'percent';
+    const percent = stacking === 'percent';
     const values = percent ? shares(raw) : raw;
     const tops = type === 'area' && stacked ? runningSums(values) : null;
     const format = y.labels.format ?? sourceFormat;
@@ -218,7 +218,7 @@ export function layoutCartesian(
     ctx.labels.push(...hideCrowded(ctx, tickLabels, Math.max(0, axis.ticks.indexOf(zero))));
     const valueLabels: ValueLabel[] = [];
     if (points) {
-        shapes.push(...lineMarks(marks, spec, series, values, tops, type === 'area', band, scale, texts, valueLabels));
+        shapes.push(...lineMarks(marks, spec, series, values, tops, band, scale, texts, valueLabels));
     } else {
         shapes.push(...barMarks(marks, spec, series, values, band, scale, horizontal, stacked, texts, valueLabels));
     }
@@ -361,13 +361,13 @@ function lineMarks(
     series: readonly PaintedSeries[],
     values: readonly (number | null)[][],
     tops: readonly number[][] | null,
-    area: boolean,
     band: Band,
     scale: (v: number) => number,
     texts: (ValueText | null)[][],
     valueLabels: ValueLabel[],
 ): ChartShape[] {
     const { lineHeight: lh, gap } = ctx;
+    const area = spec.chart.type === 'area';
     const fills: ChartShape[] = [];
     const lines: ChartShape[] = [];
     const markers: ChartShape[] = [];

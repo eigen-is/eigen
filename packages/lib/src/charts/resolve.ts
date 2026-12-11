@@ -114,9 +114,11 @@ function validChartSpec(v: unknown): ChartSpec {
         },
         title: { text: labelText(str(prop(optionalRecord(prop(spec, 'title')), 'text'), defaults.title.text)) },
         legend: {
-            position:
-                LEGEND_POSITIONS.find((option) => option === prop(optionalRecord(prop(spec, 'legend')), 'position')) ??
+            position: oneOf(
+                prop(optionalRecord(prop(spec, 'legend')), 'position'),
+                LEGEND_POSITIONS,
                 defaults.legend.position,
+            ),
         },
         axes: { x: chartAxis(own(axes, 'x'), defaults.axes.x), y: chartAxis(own(axes, 'y'), defaults.axes.y) },
         plots: {
@@ -145,9 +147,8 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     const max = finiteOr(prop(scale, 'max'), defaults.scale.max);
     const ordered = min === null || max === null || min < max;
     const format = prop(optionalRecord(prop(axis, 'labels')), 'format');
-    const reversed = prop(scale, 'reversed');
     return {
-        kind: CHART_AXIS_KINDS.find((kind) => kind === prop(axis, 'kind')) ?? defaults.kind,
+        kind: oneOf(prop(axis, 'kind'), CHART_AXIS_KINDS, defaults.kind),
         title: { text: labelText(str(prop(optionalRecord(prop(axis, 'title')), 'text'), defaults.title.text)) },
         visible: bool(prop(axis, 'visible'), defaults.visible),
         gridlines: {
@@ -157,9 +158,8 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
         scale: {
             min: ordered ? min : null,
             max: ordered ? max : null,
-            reversed: typeof reversed === 'boolean' ? reversed : defaults.scale.reversed,
-            placement:
-                CHART_PLACEMENTS.find((option) => option === prop(scale, 'placement')) ?? defaults.scale.placement,
+            reversed: bool(prop(scale, 'reversed'), defaults.scale.reversed),
+            placement: oneOf(prop(scale, 'placement'), CHART_PLACEMENTS, defaults.scale.placement),
         },
     };
 }
@@ -168,15 +168,14 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
 // draws one value axis, so every series draws on y.
 function seriesStyle(v: unknown, chartType: ChartSpec['chart']['type']): ChartSeriesStyle {
     const style = optionalRecord(v);
-    const type = CHART_TYPES.find((option) => option === prop(style, 'type'));
+    const type = oneOf(prop(style, 'type'), CHART_TYPES, null);
     const defaults = DEFAULT_CHART_SERIES_STYLE;
-    const marker = prop(optionalRecord(prop(style, 'marker')), 'visible');
     return {
         type: type && chartFamily(type) === chartFamily(chartType) ? type : defaults.type,
         yAxis: defaults.yAxis,
         color: color(prop(style, 'color'), defaults.color),
         line: { smooth: bool(prop(optionalRecord(prop(style, 'line')), 'smooth'), defaults.line.smooth) },
-        marker: { visible: typeof marker === 'boolean' ? marker : defaults.marker.visible },
+        marker: { visible: bool(prop(optionalRecord(prop(style, 'marker')), 'visible'), defaults.marker.visible) },
         labels: { visible: bool(prop(optionalRecord(prop(style, 'labels')), 'visible'), defaults.labels.visible) },
     };
 }
