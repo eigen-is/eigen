@@ -39,7 +39,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '../../form';
 import { FormShell } from '../../form-shell';
 import { Input } from '../../input';
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '../../input-group';
+import { MailDomainInput } from '../../mail-domain-input';
 import { Separator } from '../../separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../tabs';
 import { useApp } from '../app/layout-context';
@@ -260,16 +260,14 @@ function PasswordLoginForm() {
                 render={({ field }) => (
                     <FormItem>
                         <FormLabel>Username</FormLabel>
-                        <InputGroup>
-                            <FormControl>
-                                <InputGroupInput placeholder="username" autoFocus {...field} />
-                            </FormControl>
-                            {!field.value.includes('@') && (
-                                <InputGroupAddon align="inline-end">
-                                    <InputGroupText>@{loginDomain}</InputGroupText>
-                                </InputGroupAddon>
-                            )}
-                        </InputGroup>
+                        <FormControl>
+                            <MailDomainInput
+                                mailDomain={field.value.includes('@') ? null : loginDomain}
+                                placeholder="username"
+                                autoFocus
+                                {...field}
+                            />
+                        </FormControl>
                         <FormMessage />
                     </FormItem>
                 )}

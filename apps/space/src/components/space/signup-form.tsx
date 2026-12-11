@@ -9,7 +9,7 @@ import { Button } from '@workspace/ui/components/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@workspace/ui/components/input-group';
+import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -29,7 +29,7 @@ const signupSchema = z
         path: ['confirmPassword'],
     });
 
-export function SignupForm({ token, mailDomain }: { token: string; mailDomain?: string }) {
+export function SignupForm({ token, mailDomain }: { token: string; mailDomain: string }) {
     const register = useInviteRegister(token);
     const { pending, run } = useDialogPending();
     const form = useForm<z.infer<typeof signupSchema>>({
@@ -65,14 +65,9 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain?: 
                     render={({ field }) => (
                         <FormItem>
                             <FormLabel>Username</FormLabel>
-                            <InputGroup>
-                                <FormControl>
-                                    <InputGroupInput {...field} />
-                                </FormControl>
-                                <InputGroupAddon align="inline-end">
-                                    <InputGroupText>@{mailDomain}</InputGroupText>
-                                </InputGroupAddon>
-                            </InputGroup>
+                            <FormControl>
+                                <MailDomainInput mailDomain={mailDomain} {...field} />
+                            </FormControl>
                             <FormMessage />
                         </FormItem>
                     )}

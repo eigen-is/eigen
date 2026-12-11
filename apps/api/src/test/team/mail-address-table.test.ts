@@ -1,0 +1,59 @@
+import { Database } from 'bun:sqlite';
+import { describe, expect, test } from 'bun:test';
+import { ensureAuthSchemaColumns } from '../../lib/auth/auth-schema-columns';
+
+// An install made before the table, as users3.db is at its first start after the update.
+function olderInstall(): Database {
+    const db = new Database(':memory:');
+    db.run(`CREATE TABLE "user" ("id" text PRIMARY KEY NOT NULL, "name" text NOT NULL)`);
+    return db;
+}
+
+// The mail_address table holds the addresses on the mail domain that a team owns, and whether they take mail from inside only.
+describe('The mail_address table', () => {
+    test('an install made before the table gets it at the next start, and a second start changes nothing', () => {
+        const db = olderInstall();
+        ensureAuthSchemaColumns(db);
+        db.run(
+            `INSERT INTO "mail_address" ("address", "team_id", "internal_only") VALUES ('sales@test.eigen.is', 'team_a', 1)`,
+        );
+        ensureAuthSchemaColumns(db);
+
+        const columns = db.query<{ name: string }, []>(`PRAGMA table_info("mail_address")`).all();
+        expect(columns.map((column) => column.name)).toEqual(['address', 'team_id', 'user_id', 'internal_only']);
+        expect(db.query('SELECT * FROM "mail_address"').all()).toEqual([
+            { address: 'sales@test.eigen.is', team_id: 'team_a', user_id: null, internal_only: 1 },
+        ]);
+    });
+
+    test('an address is stored in lower case', () => {
+        const db = olderInstall();
+        ensureAuthSchemaColumns(db);
+        const insert = (address: string) =>
+            db.run(`INSERT INTO "mail_address" ("address", "team_id") VALUES (?, 'team_a')`, [address]);
+
+        expect(() => insert('Sales@test.eigen.is')).toThrow('CHECK constraint failed');
+        insert('sales@test.eigen.is');
+        expect(db.query('SELECT "address" FROM "mail_address"').all()).toEqual([{ address: 'sales@test.eigen.is' }]);
+    });
+
+    test('a row names exactly one owner', () => {
+        const db = olderInstall();
+        ensureAuthSchemaColumns(db);
+        const insert = (address: string, teamId: string | null, userId: string | null) =>
+            db.run(`INSERT INTO "mail_address" ("address", "team_id", "user_id") VALUES (?, ?, ?)`, [
+                address,
+                teamId,
+                userId,
+            ]);
+
+        expect(() => insert('nobody@test.eigen.is', null, null)).toThrow('CHECK constraint failed');
+        expect(() => insert('both@test.eigen.is', 'team_a', 'user_a')).toThrow('CHECK constraint failed');
+        insert('team@test.eigen.is', 'team_a', null);
+        insert('user@test.eigen.is', null, 'user_a');
+        expect(db.query('SELECT "address", "internal_only" FROM "mail_address" ORDER BY "address"').all()).toEqual([
+            { address: 'team@test.eigen.is', internal_only: 0 },
+            { address: 'user@test.eigen.is', internal_only: 0 },
+        ]);
+    });
+});

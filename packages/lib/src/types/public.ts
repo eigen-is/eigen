@@ -49,3 +49,7 @@ export type PublicConfig = {
     // The domains whose people may sign in through a login system, once the domain is proven, sorted.
     ssoDomains: string[];
 };
+
+// The answer for an invite link's token: who the invite is for and where the new address will live, or only that
+// the link is not valid, such as when it expired or was used.
+export type InviteCheck = { valid: false } | { valid: true; email: string; orgName: string; mailDomain: string };

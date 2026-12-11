@@ -371,7 +371,7 @@ describe.skipIf(isWindows)('Mail', () => {
         const draft = await assertJson<EmailSummary>(draftRes);
 
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValueOnce(false);
+        const spy = spyOn(mailer, 'trySendMail').mockResolvedValueOnce({ sent: false, refused: [] });
 
         try {
             const sendRes = await authedRequest(
@@ -424,9 +424,9 @@ describe.skipIf(isWindows)('Mail', () => {
         const draft = await assertJson<EmailSummary>(draftRes);
         const home = await getHome(ctx.alice.user.id);
         const mailer = await import('../../lib/mailer/mailer');
-        const spy = spyOn(mailer, 'sendMail').mockImplementation(async () => {
+        const spy = spyOn(mailer, 'trySendMail').mockImplementation(async () => {
             await home.mail.messagesDelete([draft.id]);
-            return true;
+            return { sent: true, refused: [] };
         });
         const tab = await collectSSE(ctx.alice.user.id);
         try {
@@ -455,7 +455,7 @@ describe.skipIf(isWindows)('Mail', () => {
     // An error would make the user send again, and the recipients would get the mail twice.
     test('a send whose filing into Sent fails still answers success', async () => {
         const mailer = await import('../../lib/mailer/mailer');
-        const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const sent = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
         const filing = spyOn(MailDB.prototype, 'updateFiles').mockImplementation(() => {
             throw new Error('SQLITE_IOERR');
         });

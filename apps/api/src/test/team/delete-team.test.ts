@@ -5,6 +5,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { waitForHomeSlot } from '../../lib/backup/jobs';
 import { getTeamHomePath } from '../../lib/config/paths';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
@@ -155,6 +157,33 @@ describe('Delete team', () => {
         }
         expect((await removeTeam(teamId)).status).toBe(200);
         expect(existsSync(getTeamHomePath(teamId))).toBe(false);
+    });
+
+    test('deleting a team frees its address, and a deletion its busy home refuses keeps it', async () => {
+        const teamId = await createTeam(ctx, orgId, 'Addressed Team');
+        const kept = await createTeam(ctx, orgId, 'Other Addressed Team');
+        const address = `team-${crypto.randomUUID()}@test.eigen.is`;
+        const other = `team-${crypto.randomUUID()}@test.eigen.is`;
+        const db = getAuthDrizzleDb();
+        db.insert(mailAddress)
+            .values([
+                { address, teamId },
+                { address: other, teamId: kept },
+            ])
+            .run();
+        const rowsOf = (id: string) => db.select().from(mailAddress).where(eq(mailAddress.teamId, id)).all();
+
+        const release = await waitForHomeSlot(teamOwnerId(teamId), 'restore');
+        try {
+            expect((await removeTeam(teamId)).status).toBe(409);
+            expect(rowsOf(teamId)).toHaveLength(1);
+        } finally {
+            release();
+        }
+        expect((await removeTeam(teamId)).status).toBe(200);
+        expect(rowsOf(teamId)).toEqual([]);
+        expect(rowsOf(kept)).toHaveLength(1);
+        expect((await removeTeam(kept)).status).toBe(200);
     });
 
     test("a member's request after the teardown but before better-auth deletes the row doesn't rebuild the folder", async () => {

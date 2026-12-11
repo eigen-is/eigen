@@ -42,9 +42,9 @@ beforeAll(async () => {
 
 const startCapture = () => {
     sent = [];
-    spy = spyOn(mailer, 'sendMail').mockImplementation(async (m) => {
+    spy = spyOn(mailer, 'trySendMail').mockImplementation(async (m) => {
         sent.push(m);
-        return true;
+        return { sent: true, refused: [] };
     });
 };
 
