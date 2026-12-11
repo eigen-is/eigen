@@ -62,7 +62,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
 - **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
-- **Tall text in Sheets** — text taller than its row shows its first lines, as in Google Sheets, where a short row cut off its top
+- **Tall text in Sheets** — text taller than its row shows its first lines on screen, as in Google Sheets, where a short row cut off its top
 
 ### Security
 
