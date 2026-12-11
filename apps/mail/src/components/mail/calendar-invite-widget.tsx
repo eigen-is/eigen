@@ -1,7 +1,7 @@
 // The card Mail draws under a message that carries a calendar invitation: the event's title, time, place and
 // organizer, whether it was canceled or is an answer, and View in Calendar to open it there. The message view draws
 // one per calendar attachment, from the summary the server read out of the file. An invitation the spam filter held
-// has no event to open yet, so its card says that Not spam adds it.
+// has no event to open yet, so its card says that Not spam adds it, and one that isn't for the reader offers neither.
 
 import { getCalendarAppUrl } from '@workspace/lib/api';
 import { calendarEventLink, formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';
@@ -30,7 +30,7 @@ export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps
     const isCancelled = invite.method === 'CANCEL';
     const isReply = invite.method === 'REPLY';
     // A cancel or an answer concerns an event already on the calendar.
-    const heldInSpam = held && !isCancelled && !isReply;
+    const heldInSpam = held && invite.forRecipient && !isCancelled && !isReply;
     const organizer = invite.organizer
         ? invite.organizer.name
             ? `${invite.organizer.name} <${invite.organizer.email}>`
@@ -68,7 +68,7 @@ export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps
                     <p className="text-xs text-muted-foreground">In Spam. Not spam adds it to your calendar.</p>
                 )}
             </div>
-            {!heldInSpam && (
+            {invite.forRecipient && !heldInSpam && (
                 <Button variant="outline" size="sm" className="shrink-0" asChild>
                     <a
                         href={
