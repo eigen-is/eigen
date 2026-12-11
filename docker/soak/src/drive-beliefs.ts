@@ -1,10 +1,10 @@
 // What a soak user believes of one area of a drive: each item's parent, name, hash and state, live, trashed or gone,
 // changed by each op as the mount changes it, such as a trash taking a folder's subtree along, and for a share the
-// grant's access log, which judges the grantee's ops and reads against the ACL and members the server answers. The
-// Drive domain keeps one area per user and drive and compares them with the server at the end.
+// grant's access log, which judges the grantee's ops and the members the server answers. The Drive domain keeps one
+// area per user and drive and compares them with the server at the end.
 
-import type { DriveACL, DriveACLDelta, EffectiveMember } from '@workspace/lib/types/drive-access';
-import type { AccessChange, Window } from './lib';
+import type { EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { AccessChange, ShareLevel, Window } from './lib';
 import { expectedAccess } from './lib';
 
 type ItemState = 'live' | 'trashed' | 'gone';
@@ -26,12 +26,12 @@ type Item = {
     mayHaveMoved?: boolean;
 };
 
-// What a share gives its grantee: read and write, or read only.
-export type ShareLevel = 'rw' | 'r';
-
 export type Area = {
     kind: 'own' | 'team' | 'share';
+    // The user whose ops work in it: the grantee on a share.
     user: number;
+    // The user who made its root, who owns a share.
+    by: number;
     owner: string;
     mount: string;
     mountRoot: string;
@@ -59,18 +59,6 @@ export function shareAccess(
     if (area.kind !== 'share') return undefined;
     const level = expectedAccess(area.access, span, windows);
     return write && level === 'r' ? 'none' : level;
-}
-
-// The ACL change that gives the grantee a level; the server replaces an entry it holds for the same id.
-export function grantDelta(level: ShareLevel | 'none', ref: string): DriveACLDelta {
-    if (level === 'none') return { remove: [ref] };
-    return { add: [{ id: ref, read: true, write: level === 'rw' }] };
-}
-
-export function levelIn(acl: readonly DriveACL[] | null, ref: string): ShareLevel | 'none' {
-    const entry = acl?.find((e) => e.id === ref);
-    if (!entry?.read) return 'none';
-    return entry.write ? 'rw' : 'r';
 }
 
 // What is wrong with a share's members for the level the grantee certainly has, or null: only its owner, with full

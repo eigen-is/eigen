@@ -3,10 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chatMarkerOf, compareChat, makeChat, membershipAgrees } from '../chat';
-import type { Stack } from '../client';
-import { ipOf, makeClient } from '../client';
-import type { AccessChange, OpRow, Run, User } from '../lib';
-import { isTolerated, lines, readKnobs, tools } from '../lib';
+import type { AccessChange, OpRow } from '../lib';
+import { isTolerated, lines } from '../lib';
+import { fakeRun } from './fake';
 
 test('a marker sits in the message', () => {
     expect(chatMarkerOf('cm3x57 from u3')).toBe('cm3x57');
@@ -35,43 +34,20 @@ type Seen = { method: string; path: string; query: string; body: string };
 // Two users against a fake Eigen: u0 owns a room u1 is a member of, with the access log `access`.
 async function chatRun(access: AccessChange<'member'>[], answer: (seen: Seen) => Response) {
     const seen: Seen[] = [];
-    const eigen = Bun.serve({
-        port: 0,
-        hostname: '127.0.0.1',
-        fetch: async (request) => {
+    const dir = mkdtempSync(join(root, 'run-'));
+    const room = { ownerId: 'u0', mountId: 'default', chatId: 'c0', posts: {}, owner: 0, member: 1, access };
+    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ counter: 0, room: null, rooms: [room], canaries: [] }));
+    const { run, stop } = fakeRun(
+        dir,
+        async (request) => {
             const url = new URL(request.url);
             const row = { method: request.method, path: url.pathname, query: url.search, body: await request.text() };
             seen.push(row);
             return answer(row);
         },
-    });
-    const dir = mkdtempSync(join(root, 'run-'));
-    const room = { ownerId: 'u0', mountId: 'default', chatId: 'c0', posts: {}, owner: 0, member: 1, access };
-    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ counter: 0, room: null, rooms: [room], canaries: [] }));
-    const stack: Stack = {
-        run: 'test',
-        project: 'test',
-        base: `http://127.0.0.1:${eigen.port}`,
-        origin: 'http://localhost',
-        api: '',
-        minio: '',
-        postfix: '',
-        dovecot: '',
-        imapsPort: 0,
-        adminEmail: '',
-        adminPassword: '',
-        s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '', region: '' },
-    };
-    const user = (i: number): User => ({
-        ...makeClient({ dir, stack, name: `u${i}`, ip: ipOf(i), ratePerMin: 600 }),
-        id: `u${i}`,
-        email: `u${i}@eigen.test`,
-        password: 'pw',
-        i,
-        tools: tools(() => 0.9),
-    });
-    const users = [user(0), user(1)];
-    const run: Run = { dir, stack, knobs: readKnobs(), admin: users[0], outsider: users[1], users, windows: [] };
+        () => 0.9,
+    );
+    const { users } = run;
     const chat = makeChat(run);
     const op = async (name: string, by: number) => {
         await chat.ops.find((o) => o.name === name)?.run(users[by]);
@@ -79,7 +55,7 @@ async function chatRun(access: AccessChange<'member'>[], answer: (seen: Seen) =>
     };
     const saved = () => JSON.parse(readFileSync(join(dir, 'chat.json'), 'utf8')).rooms[0];
     const rows = () => lines<OpRow>(join(dir, 'ops-w0.jsonl')).concat(lines<OpRow>(join(dir, 'ops-w1.jsonl')));
-    return { chat, op, saved, rows, seen, stop: () => eigen.stop(true) };
+    return { chat, op, saved, rows, seen, stop };
 }
 
 const removed: AccessChange<'member'>[] = [
@@ -198,4 +174,24 @@ test('the revoke takes every member out of its room and leaves a canary there fo
     expect(run.seen[1].body).toContain(canary.token);
     expect(canary.paths).toEqual(['/chat/u0/default/c0/messages?limit=1&before=m1']);
     expect(run.saved().access.at(-1).level).toBe('none');
+});
+
+test('after a change without a clear answer the owner reads the room ACL first, which settles it', async () => {
+    const unclear: AccessChange<'member'>[] = [
+        { from: 1, to: 2, level: 'member' },
+        { from: 3, to: 4, level: 'unknown' },
+    ];
+    const run = await chatRun(unclear, (s) => {
+        if (s.path === '/drive/u0/default/path/c0') return Response.json({ id: 'c0', acl: [] });
+        if (s.path.endsWith('/by-members')) return Response.json({ matches: [] });
+        return Response.json({ alreadyHasAccess: false, targetPathId: 'c0' });
+    });
+    await run.op('member', 0);
+    run.stop();
+    expect(run.seen.map((s) => `${s.method} ${s.path}`)).toEqual([
+        'GET /drive/u0/default/path/c0',
+        'GET /chat/u0/rooms/by-members',
+        'POST /chat/u0/default/c0/invite',
+    ]);
+    expect(run.saved().access.map((c: AccessChange<'member'>) => c.level)).toEqual(['member', 'none', 'member']);
 });

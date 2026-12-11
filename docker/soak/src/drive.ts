@@ -8,18 +8,17 @@
 
 import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
+import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { Client, Stack } from './client';
 import { authPost, must, said } from './client';
-import type { Area, ShareLevel } from './drive-beliefs';
+import type { Area } from './drive-beliefs';
 import {
     addItem,
     below,
     certainLive,
     copiesIn,
-    grantDelta,
-    levelIn,
     membersProblem,
     move,
     moveOut,
@@ -34,22 +33,23 @@ import {
     unsure,
 } from './drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from './drive-check';
-import type { AccessChange, CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpSpec, PathAt, Problem, Run, ShareLevel, User } from './lib';
 import {
     canaryToken,
-    endChange,
+    changeGrant,
     expectedAccess,
     inContainer,
     judge,
+    levelIn,
     neighbours,
     ownRoot,
     persisted,
     record,
     say,
+    setGrant,
     settleBulk,
+    settleGrant,
     sha256,
-    share,
-    startChange,
     TEAM_MOUNT,
     teamDrive,
     UNCERTAIN,
@@ -64,51 +64,6 @@ const SHARE_LEVELS: readonly (ShareLevel | 'none')[] = ['rw', 'r', 'none'];
 
 type DriveState = { counter: number; areas: Area[]; canaries: CanaryToken[] };
 export type Upload = { file: File; sha: string };
-
-// One path of an owner's drive, such as a share's root or a shared document.
-type PathAt = { ownerId: string; mountId: string; pathId: string };
-
-const pathOf = (client: Client, at: PathAt) =>
-    client.api.drive({ ownerId: at.ownerId })({ mountId: at.mountId }).path({ pathId: at.pathId });
-
-// The owner gives the grantee another level, logged on the grant from the moment it is sent; the change answers
-// 'unknown' as its level when its answer was unclear.
-export async function changeGrant(
-    run: Run,
-    owner: User,
-    op: OpSpec,
-    at: PathAt,
-    grantee: Client,
-    log: AccessChange<ShareLevel>[],
-    level: ShareLevel | 'none',
-): Promise<AccessChange<ShareLevel>> {
-    const change = startChange(log, level);
-    const answer = await pathOf(owner, at).acl.put(grantDelta(level, grantee.id));
-    endChange(change, await judge(run, owner, op, answer));
-    return change;
-}
-
-// After a change with no clear answer, the stored ACL says which level holds, logged as a change of its own.
-export async function settleGrant(
-    run: Run,
-    owner: User,
-    op: OpSpec,
-    at: PathAt,
-    grantee: Client,
-    log: AccessChange<ShareLevel>[],
-): Promise<boolean> {
-    const answer = await pathOf(owner, at).get();
-    if ((await judge(run, owner, op, answer)) !== 'ok' || answer.data === null) return false;
-    log.push({ from: op.from, to: Date.now(), level: levelIn(answer.data.acl, grantee.id) });
-    return true;
-}
-
-// A revoke the final step makes outside chaos, which must answer.
-export async function revokeGrant(owner: Client, at: PathAt, grantee: Client, log: AccessChange<ShareLevel>[]) {
-    const revoked = startChange(log, 'none');
-    await must(`revoke ${grantee.email} on ${at.pathId}`, pathOf(owner, at).acl.put(grantDelta('none', grantee.id)));
-    endChange(revoked, 'ok');
-}
 
 // A multipart upload into one folder, as the drive's upload button sends it.
 export function uploadFiles(user: Client, at: Pick<Area, 'owner' | 'mount'>, parent: string, files: readonly File[]) {
@@ -127,11 +82,6 @@ export function makeDrive(run: Run): Domain {
     const { state, save } = persisted<DriveState>(run, 'drive', () => ({ counter: 0, areas: [], canaries: [] }));
     const next = () => ++state.counter;
     const userOf = (area: Area): User => run.users[area.user];
-    const ownerOf = (area: Area): User => {
-        const owner = run.users.find((user) => user.id === area.owner);
-        if (!owner) throw new Error(`no soak user owns the share ${area.root}`);
-        return owner;
-    };
     const tree = (area: Area, client: Client = userOf(area)) =>
         client.api.drive({ ownerId: area.owner })({ mountId: area.mount });
     // What a grantee's op on a share may count on through its span; undefined off a share.
@@ -412,14 +362,15 @@ export function makeDrive(run: Run): Domain {
     }
 
     // The owner's shares, each a direct child of its home root, which it never trashes, as a trash revokes it.
-    const sharesOf = (user: User) => state.areas.filter((area) => area.kind === 'share' && area.owner === user.id);
+    const sharesOf = (user: User) => state.areas.filter((area) => area.kind === 'share' && area.by === user.i);
 
     const rootOf = (area: Area): PathAt => ({ ownerId: area.owner, mountId: area.mount, pathId: area.root });
 
     async function changeShare(user: User): Promise<void> {
         const area = user.tools.pick(sharesOf(user));
         const grantee = userOf(area);
-        const settled = () => settleGrant(run, user, spec(area, 'grant read'), rootOf(area), grantee, area.access);
+        const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
+        const settled = () => settleGrant(run, user, spec(area, 'grant read'), rootOf(area), area.access, levelOf);
         if (area.access.at(-1)?.level === 'unknown' && !(await settled())) return;
         const now = Date.now();
         const current = expectedAccess(area.access, { from: now, to: now }, run.windows);
@@ -499,9 +450,10 @@ export function makeDrive(run: Run): Domain {
         return (await must(`mkdir ${name}`, folder.post({ folderName: name }))).id;
     }
 
+    // The token in the folder's name too, so a final check run again on a kept stack adds one beside it.
     async function canary(user: User, at: Pick<Area, 'owner' | 'mount'>, parent: string, label: string) {
         const token = canaryToken(user);
-        const folder = await makeFolder(user, at, parent, `${label}-canary`);
+        const folder = await makeFolder(user, at, parent, `${label} canary ${token}`);
         const text = `The soak's canary ${token}. No one but its owner may read it.`;
         const file = new File([text], `canary ${token}.txt`);
         const [row] = await must('canary upload', uploadFiles(user, at, folder, [file]));
@@ -558,6 +510,7 @@ export function makeDrive(run: Run): Domain {
                     newArea({
                         kind: 'own',
                         user: user.i,
+                        by: user.i,
                         ...own,
                         mountRoot: home,
                         root: await makeFolder(user, own, home, 'mix'),
@@ -566,6 +519,7 @@ export function makeDrive(run: Run): Domain {
                     newArea({
                         kind: 'team',
                         user: user.i,
+                        by: user.i,
                         ...teamAt,
                         mountRoot: onTeam.rootId,
                         root: await makeFolder(user, teamAt, onTeam.rootId, `u${user.i}`),
@@ -583,10 +537,16 @@ export function makeDrive(run: Run): Domain {
                 await canary(user, own, home, `u${user.i}`);
                 for (const j of neighbours(user.i, run.users.length)) {
                     const folder = await makeFolder(user, own, home, `share-to-u${j}`);
-                    const area = newArea({ kind: 'share', user: j, ...own, mountRoot: home, root: folder, s3: false });
-                    const granted = startChange(area.access, 'rw');
-                    await share(user, folder, run.users[j]);
-                    endChange(granted, 'ok');
+                    const area = newArea({
+                        kind: 'share',
+                        user: j,
+                        by: user.i,
+                        ...own,
+                        mountRoot: home,
+                        root: folder,
+                        s3: false,
+                    });
+                    await setGrant(user, rootOf(area), run.users[j], area.access, 'rw');
                     await fill(user, area, folder, 2);
                     state.areas.push(area);
                 }
@@ -602,7 +562,7 @@ export function makeDrive(run: Run): Domain {
 
     // A share reads as its owner, as the grantee's access may be gone by now.
     async function finalArea(area: Area): Promise<Problem[]> {
-        const reader = area.kind === 'share' ? ownerOf(area) : userOf(area);
+        const reader = run.users[area.by];
         const problems: Problem[] = [];
         const where = `u${area.user} ${area.kind}`;
         const problem = (detail: string) => problems.push({ what: 'drive beliefs', detail: `${where}: ${detail}` });
@@ -695,8 +655,8 @@ export function makeDrive(run: Run): Domain {
     // Each share goes to none for good and gets a canary inside, which its grantee may no longer reach.
     async function revokeAll(): Promise<void> {
         for (const area of state.areas.filter((a) => a.kind === 'share')) {
-            const owner = ownerOf(area);
-            await revokeGrant(owner, rootOf(area), userOf(area), area.access);
+            const owner = run.users[area.by];
+            await setGrant(owner, rootOf(area), userOf(area), area.access, 'none');
             await canary(owner, area, area.root, `share-to-u${area.user}`);
         }
         save();

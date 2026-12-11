@@ -1,17 +1,22 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { Belief, Listed } from '../calendar';
 import {
     calendarMarkerOf,
     compareCalendar,
+    makeCalendar,
     newEvent,
     rangeProblem,
     settleSharedCreate,
     sharedWithMeProblem,
     wrote,
 } from '../calendar';
-import type { Window } from '../lib';
-import { isTolerated } from '../lib';
+import type { AccessChange, CalendarLevel, Window } from '../lib';
+import { expectedAccess, isTolerated } from '../lib';
+import { fakeRun } from './fake';
 
 const restart: Window = { kind: 'restart', start: 50_000, back: 55_000, end: 60_000 };
 const kill: Window = { kind: 'kill', start: 80_000, back: 85_000, end: 90_000 };
@@ -174,4 +179,48 @@ test("a grantee's event in a shared calendar is its owner's: made, refused or un
         settleSharedCreate(raced, cls, null);
         expect(whats(compareCalendar(0, [raced], [], windows))).toEqual(['uncertain']);
     }
+});
+
+test('the revoke makes each shared calendar a canary, once however often the final check runs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soak-calendar-test-'));
+    const log = [{ from: 1, to: 2, level: 'read' }];
+    const share = { owner: 0, grantee: 1, calId: 'sc0', token: 'cnry0a1b2c3d4e5f6a7b', eventId: 'e0', log };
+    const state = { counter: 0, calendars: ['c0', 'c1'], events: {}, canaries: [], shares: [share] };
+    writeFileSync(join(dir, 'calendar.json'), JSON.stringify(state));
+    const { run, stop } = fakeRun(dir, () => Response.json({ id: 'sc0' }));
+    await makeCalendar(run).revokeAll?.();
+    const again = makeCalendar(run);
+    await again.revokeAll?.();
+    stop();
+    rmSync(dir, { recursive: true, force: true });
+    expect(again.canaryTokens().map((canary) => canary.token)).toEqual([share.token]);
+});
+
+test("after a reshare without a clear answer the owner reads the calendar's shares first, which settle it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soak-calendar-test-'));
+    const log: AccessChange<CalendarLevel>[] = [
+        { from: 1, to: 2, level: 'read' },
+        { from: 3, to: 4, level: 'unknown' },
+    ];
+    const share = { owner: 0, grantee: 1, calId: 'sc0', token: 'cnry0a1b2c3d4e5f6a7b', eventId: 'e0', log };
+    const state = { counter: 0, calendars: ['c0', 'c1'], events: {}, canaries: [], shares: [share] };
+    writeFileSync(join(dir, 'calendar.json'), JSON.stringify(state));
+    const seen: string[] = [];
+    const stored = { id: 'sc0', isDefault: false, shares: [{ targetId: 'u1', permission: 'write' }] };
+    const { run, stop } = fakeRun(dir, (request) => {
+        seen.push(`${request.method} ${new URL(request.url).pathname}`);
+        return Response.json(request.method === 'GET' ? [stored] : { id: 'sc0' });
+    });
+    const chaos: Window = { kind: 'restart', start: 3, back: 4, end: Date.now() + 60_000 };
+    run.windows = [chaos];
+    const calendar = makeCalendar(run);
+    await calendar.ops.find((o) => o.name === 'share')?.run(run.users[0]);
+    calendar.save();
+    stop();
+    const saved: AccessChange<CalendarLevel>[] = JSON.parse(readFileSync(join(dir, 'calendar.json'), 'utf8')).shares[0]
+        .log;
+    rmSync(dir, { recursive: true, force: true });
+    expect(seen).toEqual(['GET /calendar/u0/calendars', 'PUT /calendar/u0/calendars/sc0']);
+    const settledAt = saved[1].to;
+    expect(expectedAccess(saved.slice(0, 2), { from: settledAt + 1, to: settledAt + 1 }, run.windows)).toBe('write');
 });

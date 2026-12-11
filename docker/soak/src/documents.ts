@@ -25,6 +25,7 @@ import {
     DRIVE_TYPE_STICKIES,
     DRIVE_TYPE_VECTOR,
 } from '@workspace/lib/types/drive';
+import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { generateKeyBetween } from '@workspace/lib/vector/fractional-index';
 import { SLIDES_STYLE_DEFAULTS, VECTOR_STYLE_DEFAULTS } from '@workspace/lib/vector/kinds/kind';
@@ -35,24 +36,23 @@ import * as Y from 'yjs';
 import { must, said } from './client';
 import type { DocAt, Ended, Outcome, Tab } from './collab';
 import { openTab } from './collab';
-import { changeGrant, revokeGrant, settleGrant } from './drive';
-import type { ShareLevel } from './drive-beliefs';
-import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User } from './lib';
+import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, ShareLevel, User } from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
-    endChange,
+    changeGrant,
     expectedAccess,
     inChaos,
     judge,
+    levelIn,
     ownRoot,
     persisted,
     poll,
     record,
     say,
     searchFor,
-    share,
-    startChange,
+    setGrant,
+    settleGrant,
     teamDrive,
     UNCERTAIN,
 } from './lib';
@@ -273,7 +273,8 @@ export function makeDocuments(run: Run): Domain {
         if (!b.grant) return;
         const { access } = b.grant;
         const grantee = run.users[b.grant.grantee];
-        const settled = () => settleGrant(run, user, spec(b, 'grant read'), b.at, grantee, access);
+        const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
+        const settled = () => settleGrant(run, user, spec(b, 'grant read'), b.at, access, levelOf);
         if (access.at(-1)?.level === 'unknown' && !(await settled())) return;
         const now = Date.now();
         if (expectedAccess(access, { from: now, to: now }, run.windows) !== 'rw') {
@@ -376,9 +377,7 @@ export function makeDocuments(run: Run): Domain {
                 reader: user.i,
             });
             shared.grant = { grantee: j, access: [] };
-            const granted = startChange(shared.grant.access, 'rw');
-            await share(user, shared.at.pathId, run.users[j]);
-            endChange(granted, 'ok');
+            await setGrant(user, shared.at, run.users[j], shared.grant.access, 'rw');
             state.docs.push(shared);
 
             const token = canaryToken(user);
@@ -475,7 +474,7 @@ export function makeDocuments(run: Run): Domain {
             if (!b.grant) continue;
             const owner = run.users[b.reader];
             const grantee = run.users[b.grant.grantee];
-            await revokeGrant(owner, b.at, grantee, b.grant.access);
+            await setGrant(owner, b.at, grantee, b.grant.access, 'none');
             const token = canaryToken(owner);
             const count = ++state.counter;
             await seedWrite(owner, b, (doc) => writeMarker(b, doc, token, count));
