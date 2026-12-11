@@ -7,7 +7,7 @@
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { isHostedAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
@@ -39,7 +39,7 @@ export async function propagateInvitation(
     const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
     const invited = newAttendees.filter(notSelf);
     const accounts = await resolveReferences(referencesOf(organizer, invited));
-    const named = withTodaysAddress(organizer, accounts);
+    const named = withTodaysAddress(organizerHome, organizer, accounts);
     const guestLists = exceptions.map((e) => ({
         exception: e,
         guests: new Set(e.data?.attendees?.map((a) => a.email.toLowerCase())),
@@ -53,6 +53,10 @@ export async function propagateInvitation(
         try {
             const reach = reachOf(attendee, accounts);
             if (reach?.by === 'mail') {
+                if (!named.email) {
+                    console.warn(`Skipped the iMIP invitation to ${attendee.email}: the organizer has no address`);
+                    continue;
+                }
                 request ??= composeInviteRequest(event, named, series, exceptions);
                 const mail = composeInviteEmail(event, named, [attendee], request, updated);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
@@ -88,7 +92,7 @@ export async function propagateCancellation(
     if (attendees.length === 0) return;
     const occurrence = occurrenceRevision(event, series);
     const accounts = await resolveReferences(referencesOf(organizer, attendees));
-    const named = withTodaysAddress(organizer, accounts);
+    const named = withTodaysAddress(organizerHome, organizer, accounts);
     for (const attendee of attendees) {
         try {
             const reach = reachOf(attendee, accounts);
@@ -142,24 +146,37 @@ export function answerOrganizer(
 type HomeOrganizer = Organizer & { userId: Reference };
 
 // A guest answers the ORGANIZER, and only the calendar's own Home holds the event, so every message names the one its
-// file stores. A file that stores none is organized by the Home's user, or on a team, which has no address, by `user`.
+// file stores. A file that stores none is organized by the Home's user, or on a team by the team while its address
+// takes a guest's reply, else by `user`.
 export function organizerOf(organizerHome: Home, user: User | undefined, stored?: Organizer): HomeOrganizer {
     const userId = referenceOfUser(organizerHome.user);
     if (stored) return { ...stored, userId };
+    const { address, internalOnly } = organizerHome.teamAddress;
+    if (address && !internalOnly) return { userId, email: address, name: organizerHome.user.name, ref: userId };
     const named = organizerHome.user.email ? organizerHome.user : user;
     return named
         ? { userId, email: named.email, name: named.name, ref: referenceOfUser(named) }
         : { userId, email: '' };
 }
 
-// The organizer's and the guests' stamps, for one read of the accounts behind them.
+// The people behind the organizer's and the guests' stamps, for one read of their accounts. A team organizer is its
+// own Home, whose address withTodaysAddress reads.
 function referencesOf(organizer: Organizer, attendees: readonly Attendee[]): Reference[] {
-    return [organizer.ref, ...attendees.map((a) => a.ref)].filter((ref) => ref !== undefined);
+    return [organizer.ref, ...attendees.map((a) => a.ref)].filter(
+        (ref): ref is Reference => ref !== undefined && referenceKind(ref) !== 'team',
+    );
 }
 
-// A member's address can change, so a message names the address the organizer's stamp holds today. An organizer whose
-// account is gone keeps the address the file stores.
-function withTodaysAddress<Named extends Organizer>(organizer: Named, accounts: ReadonlyMap<Reference, User[]>): Named {
+// A member's or a team's address can change, so a message names the address the organizer's stamp holds today. An
+// organizer whose account is gone keeps the address the file stores, and a team that holds none names none.
+function withTodaysAddress<Named extends Organizer>(
+    organizerHome: Home,
+    organizer: Named,
+    accounts: ReadonlyMap<Reference, User[]>,
+): Named {
+    if (organizer.ref && referenceKind(organizer.ref) === 'team') {
+        return { ...organizer, email: organizerHome.teamAddress.address ?? '' };
+    }
     const [member] = organizer.ref ? (accounts.get(organizer.ref) ?? []) : [];
     return member ? { ...organizer, email: member.email } : organizer;
 }
