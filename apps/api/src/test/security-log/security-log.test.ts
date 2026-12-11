@@ -1,0 +1,181 @@
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
+import { renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import type { SecurityLogEvent } from '@workspace/lib/types/security-log';
+import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
+import {
+    ACCOUNT_SIGN_INS_PER_DAY,
+    FIELD_MAX,
+    UNKNOWN_ADDRESS_FAILURES_PER_DAY,
+    writeSecurityLog,
+} from '../../lib/security-log/security-log';
+import { testRef } from '../reference-test-helpers';
+import { securityLogDayFile, securityLogLines, securityLogText } from '../security-log-test-helpers';
+
+// Each test sets a day of its own, so its file and the day's counters hold only its lines.
+afterEach(() => setSystemTime());
+
+function member() {
+    return testRef(crypto.randomUUID().replaceAll('-', ''));
+}
+
+function failedProtocol(who?: ReturnType<typeof member>): SecurityLogEvent {
+    return { kind: 'sign-in', via: 'mail', outcome: 'failed', reason: 'wrong-password', who, ip: '192.0.2.1' };
+}
+
+function signedIn(who: ReturnType<typeof member>): SecurityLogEvent {
+    return { kind: 'sign-in', via: 'web', method: 'password', outcome: 'ok', who, ip: '192.0.2.1', browser: 'Firefox' };
+}
+
+function failedWeb(who?: ReturnType<typeof member>, browser = 'Firefox'): SecurityLogEvent {
+    return {
+        kind: 'sign-in',
+        via: 'web',
+        method: 'password',
+        outcome: 'failed',
+        reason: 'INVALID_EMAIL_OR_PASSWORD',
+        who,
+        ip: '192.0.2.1',
+        browser,
+    };
+}
+
+describe('the security log', () => {
+    test('writes each event as one JSON line in the file of its UTC day', () => {
+        setSystemTime(new Date('2031-01-10T12:00:00Z'));
+        const who = member();
+        writeSecurityLog(failedProtocol(who));
+        writeSecurityLog({ kind: 'started', version: '9.9.9' });
+        expect(securityLogText('2031-01-10').split('\n')).toHaveLength(3);
+        expect(securityLogLines('2031-01-10')).toEqual([
+            { at: '2031-01-10T12:00:00.000Z', ...failedProtocol(who) },
+            { at: '2031-01-10T12:00:00.000Z', kind: 'started', version: '9.9.9' },
+        ]);
+    });
+
+    test('a line just before and one just after midnight UTC land in two files', () => {
+        setSystemTime(new Date('2031-01-11T23:59:59.999Z'));
+        writeSecurityLog({ kind: 'started', version: 'before' });
+        setSystemTime(new Date('2031-01-12T00:00:00.000Z'));
+        writeSecurityLog({ kind: 'started', version: 'after' });
+        expect(securityLogLines('2031-01-11').map((line) => line['version'])).toEqual(['before']);
+        expect(securityLogLines('2031-01-12').map((line) => line['version'])).toEqual(['after']);
+    });
+
+    test('cuts a field past 256 characters and removes control characters', () => {
+        setSystemTime(new Date('2031-01-13T12:00:00Z'));
+        const long = `${'é'.repeat(FIELD_MAX)}tail`;
+        writeSecurityLog(failedWeb(undefined, long));
+        writeSecurityLog(failedWeb(undefined, 'Evil\r\n{"kind":"admin"}\u001b[31m'));
+        const [cut, clean] = securityLogLines('2031-01-13');
+        expect(cut?.['browser']).toBe(`${'é'.repeat(FIELD_MAX)}…`);
+        expect(clean?.['browser']).toBe('Evil{"kind":"admin"}[31m');
+        expect(securityLogText('2031-01-13').split('\n')).toHaveLength(3);
+    });
+
+    test('removes line and paragraph separators and bidi controls, so no reader splits or reverses a line', () => {
+        setSystemTime(new Date('2031-01-21T12:00:00Z'));
+        const hidden = [0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069];
+        writeSecurityLog(failedWeb(undefined, `a${String.fromCharCode(...hidden)}b`));
+        expect(securityLogLines('2031-01-21')[0]?.['browser']).toBe('ab');
+        for (const code of hidden) expect(securityLogText('2031-01-21')).not.toContain(String.fromCharCode(code));
+    });
+
+    test('stops failures of addresses no account has at one shared cap a channel, with one cap-reached line', () => {
+        setSystemTime(new Date('2031-01-14T12:00:00Z'));
+        for (let i = 0; i < UNKNOWN_ADDRESS_FAILURES_PER_DAY + 10; i++) writeSecurityLog(failedProtocol());
+        writeSecurityLog(failedWeb());
+        const lines = securityLogLines('2031-01-14');
+        expect(lines).toHaveLength(UNKNOWN_ADDRESS_FAILURES_PER_DAY + 2);
+        expect(lines.at(-2)).toEqual({
+            at: '2031-01-14T12:00:00.000Z',
+            kind: 'cap-reached',
+            counted: 'protocol-failed',
+            cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY,
+        });
+        expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', via: 'web', outcome: 'failed' });
+    });
+
+    test("counts each account's failures apart per channel, names it when full, and starts again the next UTC day", () => {
+        setSystemTime(new Date('2031-01-15T12:00:00Z'));
+        const who = member();
+        for (const event of [failedWeb(who), failedProtocol(who)]) {
+            for (let i = 0; i < ACCOUNT_SIGN_INS_PER_DAY + 5; i++) writeSecurityLog(event);
+        }
+        const reached = securityLogLines('2031-01-15').filter((line) => line['kind'] === 'cap-reached');
+        expect(reached).toEqual([
+            { at: expect.any(String), kind: 'cap-reached', counted: 'web-failed', who, cap: ACCOUNT_SIGN_INS_PER_DAY },
+            {
+                at: expect.any(String),
+                kind: 'cap-reached',
+                counted: 'protocol-failed',
+                who,
+                cap: ACCOUNT_SIGN_INS_PER_DAY,
+            },
+        ]);
+        expect(securityLogLines('2031-01-15')).toHaveLength(2 * (ACCOUNT_SIGN_INS_PER_DAY + 1));
+
+        setSystemTime(new Date('2031-01-16T00:00:01Z'));
+        writeSecurityLog(failedWeb(who));
+        expect(securityLogLines('2031-01-16')).toEqual([expect.objectContaining({ kind: 'sign-in', who })]);
+    });
+
+    test("a flood of failures against one account, even the attacker's own, hides none against another", () => {
+        setSystemTime(new Date('2031-01-17T12:00:00Z'));
+        const decoy = member();
+        const victim = member();
+        for (let i = 0; i < UNKNOWN_ADDRESS_FAILURES_PER_DAY + 1; i++) writeSecurityLog(failedWeb(decoy));
+        for (let i = 0; i < UNKNOWN_ADDRESS_FAILURES_PER_DAY + 1; i++) writeSecurityLog(failedProtocol());
+        for (let i = 0; i < 50; i++) writeSecurityLog(failedWeb(victim));
+        expect(securityLogLines('2031-01-17').filter((line) => line['who'] === victim)).toHaveLength(50);
+    });
+
+    test("caps one account's successful sign-ins with one cap-reached line naming it", () => {
+        setSystemTime(new Date('2031-01-22T12:00:00Z'));
+        const busy = member();
+        const other = member();
+        for (let i = 0; i < ACCOUNT_SIGN_INS_PER_DAY + 10; i++) writeSecurityLog(signedIn(busy));
+        writeSecurityLog(signedIn(other));
+        const lines = securityLogLines('2031-01-22');
+        expect(lines.filter((line) => line['who'] === busy)).toHaveLength(ACCOUNT_SIGN_INS_PER_DAY + 1);
+        expect(lines.at(-2)).toEqual({
+            at: '2031-01-22T12:00:00.000Z',
+            kind: 'cap-reached',
+            counted: 'web-signed-in',
+            who: busy,
+            cap: ACCOUNT_SIGN_INS_PER_DAY,
+        });
+        expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', outcome: 'ok', who: other });
+    });
+
+    test('a write that fails does not throw, reports the first failure and then at most once an hour with a count', () => {
+        const folder = getServerDataPath(SERVER_FILES.securityLog);
+        const aside = `${folder}.aside-${crypto.randomUUID()}`;
+        renameSync(folder, aside);
+        writeFileSync(folder, 'not a folder');
+        const reported = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            setSystemTime(new Date('2031-01-18T12:00:00Z'));
+            expect(() => writeSecurityLog(failedProtocol())).not.toThrow();
+            expect(reported).toHaveBeenCalledTimes(1);
+            writeSecurityLog(failedProtocol());
+            setSystemTime(new Date('2031-01-18T12:59:00Z'));
+            writeSecurityLog(failedProtocol());
+            expect(reported).toHaveBeenCalledTimes(1);
+            setSystemTime(new Date('2031-01-18T13:00:01Z'));
+            writeSecurityLog(failedProtocol());
+            expect(reported).toHaveBeenCalledTimes(2);
+            expect(String(reported.mock.calls[1]?.[0])).toContain('3');
+        } finally {
+            reported.mockRestore();
+            rmSync(folder);
+            renameSync(aside, folder);
+        }
+    });
+
+    test('makes the folder 0700 and a day file 0600', () => {
+        setSystemTime(new Date('2031-01-19T12:00:00Z'));
+        writeSecurityLog(failedProtocol());
+        expect(statSync(getServerDataPath(SERVER_FILES.securityLog)).mode & 0o777).toBe(0o700);
+        expect(statSync(securityLogDayFile('2031-01-19')).mode & 0o777).toBe(0o600);
+    });
+});

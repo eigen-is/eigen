@@ -327,7 +327,7 @@ describe('signing in through a login system', () => {
         expect(await hasSession(token)).toBe(false);
         expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
-        await expect(verifyProtocolAuth(email, appPassword.key)).rejects.toThrow('Unauthorized');
+        await expect(verifyProtocolAuth(email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
         expect(await signsIn(email, 'new-password-1')).toBe(true);
         // Marked, the account would link again, so it is the admin guard that refuses it.
         mark(leaId);
@@ -351,7 +351,7 @@ describe('signing in through a login system', () => {
         });
         expect(reset.status).toBe(200);
         expect(await hasSession(token)).toBe(false);
-        await expect(verifyProtocolAuth(email, appPassword.key)).rejects.toThrow('Unauthorized');
+        await expect(verifyProtocolAuth(email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
         expect(loginsOf(ivoId).map((login) => login.providerId)).toEqual(['credential']);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
         expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');

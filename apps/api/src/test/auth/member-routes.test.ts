@@ -250,7 +250,7 @@ describe('the member routes', () => {
             expect((await setRole(admin.sessionToken, pia.id, { role: 'admin' })).status).toBe(200);
             expect(await getOrgRole(pia.id)).toBe('admin');
             expect(await hasSession(pia.sessionToken)).toBe(true);
-            expect((await verifyProtocolAuth(pia.email, appPassword.key)).id).toBe(pia.id);
+            expect((await verifyProtocolAuth(pia.email, appPassword.key, 'mail')).id).toBe(pia.id);
             expect(isMarked(pia.id)).toBe(false);
         });
 

@@ -167,14 +167,14 @@ describe('POST /reset-password', () => {
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${dave.sessionToken}` },
         });
-        expect((await verifyProtocolAuth(dave.email, appPassword.key)).id).toBe(dave.id);
+        expect((await verifyProtocolAuth(dave.email, appPassword.key, 'mail')).id).toBe(dave.id);
 
         const res = await post('/reset-password', { email: 'Dave-Reset@Test.Eigen.is', password: 'new-password-1' });
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ email: 'dave-reset@test.eigen.is' });
 
         expect(await hasSession(dave.sessionToken)).toBe(false);
-        await expect(verifyProtocolAuth(dave.email, appPassword.key)).rejects.toThrow('Unauthorized');
+        await expect(verifyProtocolAuth(dave.email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
         expect(await signsIn(dave.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dave.email, 'new-password-1')).toBe(true);
     });

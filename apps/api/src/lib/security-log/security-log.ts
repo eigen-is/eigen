@@ -1,0 +1,90 @@
+// The server's security log: one JSON line per event in a file per UTC day in the server's data folder, such as a
+// failed mail sign-in or a boot. Every part that logs, such as protocol sign-in, writes through writeSecurityLog,
+// which never throws, so a log that cannot be written never stops a sign-in. Sign-ins are capped per account and kind
+// a day.
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { Reference } from '@workspace/lib/types/owner';
+import type { SecurityLogCounted, SecurityLogEvent, SecurityLogLine } from '@workspace/lib/types/security-log';
+import { getServerDataPath, SERVER_FILES } from '../config/paths';
+
+// A full counter writes one cap-reached line, then none until the next UTC day.
+// Failed sign-ins of addresses no account has, shared by everyone a channel.
+export const UNKNOWN_ADDRESS_FAILURES_PER_DAY = 5000;
+// One account's sign-ins of one kind: failed on the web, failed over mail or DAV, or signed in.
+export const ACCOUNT_SIGN_INS_PER_DAY = 500;
+// Every string is cut to this many characters, so a crafted header cannot grow a line.
+export const FIELD_MAX = 256;
+
+const REPORT_EVERY_MS = 60 * 60 * 1000;
+
+// The UTC day the counts are for, and each counter's lines that day. Every counter but two is an account's, so the map
+// stays as small as the server's accounts.
+let countedDay = '';
+const counted = new Map<string, number>();
+
+// When the console last heard of a failed write, and how many failed since.
+let reportedAt: number | null = null;
+let unreported = 0;
+
+export function writeSecurityLog(event: SecurityLogEvent): void {
+    try {
+        const at = new Date();
+        const day = at.toISOString().slice(0, 10);
+        const written = underCap(event, day);
+        if (!written) return;
+        const dir = getServerDataPath(SERVER_FILES.securityLog);
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const line: SecurityLogLine = { at, ...written };
+        fs.appendFileSync(path.join(dir, `${day}.jsonl`), `${JSON.stringify(line, bound)}\n`, { mode: 0o600 });
+    } catch (error) {
+        reportFailure(error);
+    }
+}
+
+// The event while its counter has room, one cap-reached line in the slot after the last, then nothing.
+function underCap(event: SecurityLogEvent, day: string): SecurityLogEvent | null {
+    const counter = counterOf(event);
+    if (!counter) return event;
+    if (day !== countedDay) {
+        countedDay = day;
+        counted.clear();
+    }
+    const key = `${counter.counted}:${counter.who ?? ''}`;
+    const count = (counted.get(key) ?? 0) + 1;
+    counted.set(key, count);
+    if (count <= counter.cap) return event;
+    return count === counter.cap + 1 ? { kind: 'cap-reached', ...counter } : null;
+}
+
+// Each account counts apart for each kind of line, so a flood against one account, the attacker's own included, hides
+// nothing else. Only addresses no account has share a counter, one a channel.
+function counterOf(event: SecurityLogEvent): { counted: SecurityLogCounted; who?: Reference; cap: number } | null {
+    if (event.kind !== 'sign-in') return null;
+    if (event.outcome !== 'failed') return { counted: 'web-signed-in', who: event.who, cap: ACCOUNT_SIGN_INS_PER_DAY };
+    const counted = event.via === 'web' ? 'web-failed' : 'protocol-failed';
+    if (!event.who) return { counted, cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
+    return { counted, who: event.who, cap: ACCOUNT_SIGN_INS_PER_DAY };
+}
+
+function bound(_key: string, value: unknown): unknown {
+    return typeof value === 'string' ? cut(value) : value;
+}
+
+// No CR, LF, line or paragraph separator, escape sequence or bidi control survives, so no terminal, viewer or JSON
+// reader splits a line or shows it reversed.
+function cut(value: string): string {
+    const points = [...value.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, '')];
+    return points.length > FIELD_MAX ? `${points.slice(0, FIELD_MAX).join('')}…` : points.join('');
+}
+
+// The first failure, then at most one report an hour, which counts the lines lost since the last.
+function reportFailure(error: unknown): void {
+    unreported += 1;
+    const now = Date.now();
+    if (reportedAt !== null && now - reportedAt < REPORT_EVERY_MS) return;
+    console.error(`[security-log] ${unreported} line(s) not written since the last report:`, error);
+    reportedAt = now;
+    unreported = 0;
+}

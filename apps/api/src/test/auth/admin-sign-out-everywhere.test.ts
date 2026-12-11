@@ -45,7 +45,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         expect(await res.json()).toEqual({ success: true });
 
         expect([await hasSession(dana.sessionToken), await hasSession(second.sessionToken)]).toEqual([false, false]);
-        await expect(verifyProtocolAuth(dana.email, appPassword.key)).rejects.toThrow('Unauthorized');
+        await expect(verifyProtocolAuth(dana.email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
         expect(trustedDevices(dana.id)).toEqual([]);
         expect(twoFactorState(dana.id)).toEqual({ enabled: true, secrets: 1 });
         expect(await hasSession(admin.sessionToken)).toBe(true);
@@ -56,7 +56,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         const erin = await createTestUser(address('erin'), PASSWORD, 'Erin');
         expect((await signOutAs(admin.sessionToken, erin.id)).status).toBe(200);
         expect(await signsIn(erin.email, PASSWORD)).toBe(true);
-        expect((await verifyProtocolAuth(erin.email, PASSWORD)).id).toBe(erin.id);
+        expect((await verifyProtocolAuth(erin.email, PASSWORD, 'mail')).id).toBe(erin.id);
     });
 
     test('keeps the SSO login and the mark, unlike a reset', async () => {

@@ -55,7 +55,7 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
         });
         turnOnTwoFactor(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(false);
-        await expect(verifyProtocolAuth(dana.email, PASSWORD)).rejects.toThrow();
+        await expect(verifyProtocolAuth(dana.email, PASSWORD, 'mail')).rejects.toThrow();
 
         const res = await removeAs(admin.sessionToken, dana.id);
         expect(res.status).toBe(200);
@@ -63,9 +63,9 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
 
         expect(twoFactorState(dana.id)).toEqual({ enabled: false, secrets: 0 });
         expect(await hasSession(dana.sessionToken)).toBe(true);
-        expect((await verifyProtocolAuth(dana.email, appPassword.key)).id).toBe(dana.id);
+        expect((await verifyProtocolAuth(dana.email, appPassword.key, 'mail')).id).toBe(dana.id);
         expect(await signsInWithoutCode(dana.email)).toBe(true);
-        expect((await verifyProtocolAuth(dana.email, PASSWORD)).id).toBe(dana.id);
+        expect((await verifyProtocolAuth(dana.email, PASSWORD, 'mail')).id).toBe(dana.id);
     });
 
     test('a browser the person trusted asks for the code once they set 2FA up again', async () => {
