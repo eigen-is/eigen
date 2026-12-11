@@ -354,6 +354,18 @@ describe('owner-only settings', () => {
                 expect(getServerSettings().defaults.mount.s3Config).toEqual(data);
             });
 
+            test('a saved backup bucket name the rule refuses blocks no change to the default storage', async () => {
+                await updateServerSettings({
+                    backups: { upload: { enabled: false, s3: { ...bucket, bucket: 'Old_Bucket' }, keep: 30 } },
+                });
+                const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
+                    method: 'PUT',
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({ defaults: { mount: { s3Config: { ...bucket, bucket: 'eigen-drives' } } } }),
+                });
+                expect(res.status).toBe(200);
+            });
+
             test('turning it on without a destination is refused', async () => {
                 const res = await putBackups(ctx.alice.user.sessionToken, { upload: { enabled: true } });
                 expect(res.status).toBe(400);

@@ -90,7 +90,7 @@ export async function resolveBackupUpload(
     if (!update && !data) return undefined;
     const saved = getServerSettings().backups.upload;
     const upload = { ...saved, ...update, s3: update?.s3 ?? saved.s3 };
-    if (upload.s3.bucket && !BUCKET_NAME.test(upload.s3.bucket)) throw new ApiError(400, BAD_BUCKET_NAME);
+    if (update && upload.s3.bucket && !BUCKET_NAME.test(upload.s3.bucket)) throw new ApiError(400, BAD_BUCKET_NAME);
     let warning: string | undefined;
     if (upload.enabled) {
         // A destination this save leaves alone goes by name and key only: one that is down blocks no storage change.
