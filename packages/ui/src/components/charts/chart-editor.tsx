@@ -204,14 +204,19 @@ export function ChartEditor({
         </>
     );
 
-    // A switch between column and area keeps the stacking, and one into or out of a 100% stack sets min and max back
-    // to automatic, as the Stacking row does.
+    // Column and area share their stacking; a 100% switch resets min and max, as the Stacking row does. A turn on or
+    // off the chart's side rewrites the stored direction, Excel's, so the categories keep the order the user sees.
     const setPreset = (next: ChartPreset) => {
         const carried = isStackingChartType(type) && isStackingChartType(next.type);
         const nextStacking = carried ? stacking : chartStacking(spec, next.type);
         onChange([
             ...(next.type === type ? [] : [set(['chart', 'type'], next.type)]),
-            ...(next.orientation === spec.chart.orientation ? [] : [set(['chart', 'orientation'], next.orientation)]),
+            ...(next.orientation === spec.chart.orientation
+                ? []
+                : [
+                      set(['chart', 'orientation'], next.orientation),
+                      set(['axes', 'x', 'scale', 'reversed'], chartReversed(spec) ? !isHorizontalChart(next) : null),
+                  ]),
             ...(carried && chartStacking(spec, next.type) !== stacking
                 ? [set(['plots', next.type, 'stacking'], stacking)]
                 : []),

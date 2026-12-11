@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
     applyChartSpecChange,
     chartColor,
+    chartReversed,
     DEFAULT_CHART_SERIES_STYLE,
     FLAT_CHART_LOOK,
     parseChartSpec,
@@ -261,17 +262,22 @@ describe('ChartEditor', () => {
         expect(editor.changes).toEqual([ofType(sample('column'), 'pie')]);
     });
 
-    // The stored direction is Excel's, so an Excel bar, minMax and running up, turns into a column running left to right.
-    test('a switch between bar and column writes no direction, and the box shows the direction it draws', async () => {
-        const bar = await mount(directed('bar', false));
-        expect(bar.box('Reverse axis order').getAttribute('aria-checked')).toBe('true');
-        await bar.choose('Type', 'Column');
-        expect(bar.changes).toEqual([ofType(directed('bar', false), 'column')]);
-        expect(bar.box('Reverse axis order').getAttribute('aria-checked')).toBe('false');
-        for (const reversed of [true, false, null]) {
-            const column = await mount(directed('column', reversed));
+    // The stored direction is Excel's, so a switch rewrites it to keep the order the user sees.
+    test('a switch between bar and column keeps the category order the user sees', async () => {
+        const reversed = await mount(directed('column', true));
+        await reversed.choose('Type', 'Bar');
+        expect(reversed.changes).toEqual([ofType(directed('column', false), 'bar')]);
+        expect(chartReversed(reversed.last())).toBe(true);
+        expect(reversed.box('Reverse axis order').getAttribute('aria-checked')).toBe('true');
+        await reversed.choose('Type', 'Column');
+        expect(reversed.last()).toEqual(directed('column', true));
+        expect(reversed.box('Reverse axis order').getAttribute('aria-checked')).toBe('true');
+        // A chart saved before null meant the chart's own way stores false on a column chart.
+        for (const stored of [false, null]) {
+            const column = await mount(directed('column', stored));
             await column.choose('Type', 'Bar');
-            expect(column.changes).toEqual([ofType(directed('column', reversed), 'bar')]);
+            expect(column.changes).toEqual([ofType(directed('column', null), 'bar')]);
+            expect(column.box('Reverse axis order').getAttribute('aria-checked')).toBe('false');
         }
     });
 
