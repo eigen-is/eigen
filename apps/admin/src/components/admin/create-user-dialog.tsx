@@ -24,9 +24,9 @@ import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { useId, useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
+import { RoleSelect } from './role-select';
 import { SwitchRow } from './switch-row';
 
 type CreateUserDialogProps = {
@@ -106,19 +106,7 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
             <Field>
                 <FieldLabel htmlFor={roleId}>Role</FieldLabel>
                 <FieldContent>
-                    <Select
-                        value={role}
-                        // The two items below are the whole of what this can hand back.
-                        onValueChange={(value) => setRole(value === 'admin' ? 'admin' : 'member')}
-                    >
-                        <SelectTrigger id={roleId}>
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="member">Member</SelectItem>
-                            <SelectItem value="admin">Admin</SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <RoleSelect id={roleId} value={role} onChange={setRole} />
                 </FieldContent>
             </Field>
 
