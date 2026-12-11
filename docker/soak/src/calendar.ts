@@ -11,7 +11,7 @@ import type {
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
 import type { AccessChange, CalendarLevel } from './access';
-import { endChange, expectedAccess, settleChanges, startChange } from './access';
+import { endChange, expectedAccess, mustChange, settleChanges, startChange, writeAccess } from './access';
 import { must, said } from './client';
 import type { CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User, Window } from './lib';
 import {
@@ -302,7 +302,7 @@ export function makeCalendar(run: Run): Domain {
     async function reshare(user: User): Promise<void> {
         const share = state.shares.find((s) => s.owner === user.i);
         if (!share) return;
-        if (share.log.at(-1)?.level === 'unknown' && !(await settle(user, share))) return;
+        if (!(await settleChanges(share.log, () => storedLevel(user, share)))) return;
         const level = user.tools.pick(LEVELS);
         const op = spec(`share ${level}`);
         const change = startChange(share.log, level);
@@ -311,14 +311,13 @@ export function makeCalendar(run: Run): Domain {
         endChange(change, await judge(run, user, op, answer));
     }
 
-    async function settle(user: User, share: Share): Promise<boolean> {
+    async function storedLevel(user: User, share: Share): Promise<CalendarLevel | 'none' | null> {
         const op = spec('read shares');
         const answer = await calendar(user).calendars.get();
-        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return false;
+        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return null;
         const shares = answer.data.find((c) => c.id === share.calId)?.shares ?? [];
         const grantee = run.users[share.grantee].id;
-        settleChanges(share.log, shares.find((s) => s.targetId === grantee)?.permission ?? 'none');
-        return true;
+        return shares.find((s) => s.targetId === grantee)?.permission ?? 'none';
     }
 
     // The grantee reads the shared calendar's events and the owner's list of calendars shared with it.
@@ -369,7 +368,7 @@ export function makeCalendar(run: Run): Domain {
                 allDay: false,
             });
         const level = access(share, op);
-        const cls = await judge(run, user, op, answer, level === 'write' || level === 'race' ? level : 'none');
+        const cls = await judge(run, user, op, answer, writeAccess(level, 'write'));
         settleSharedCreate(belief, cls, answer.data);
     }
 
@@ -407,16 +406,14 @@ export function makeCalendar(run: Run): Domain {
             const canary = await tokenCalendar(user, 'Canary', '[canary]');
             state.canaries.push(canaryOf(user.i, canary.calId, canary.eventId, canary.token));
             const [grantee] = neighbours(user.i, run.users.length);
-            if (grantee === undefined) continue;
             const shared = await tokenCalendar(user, 'Shared', SHARED_TITLE);
             const level = user.tools.pick(LEVELS.filter((l) => l !== 'none'));
-            const from = Date.now();
             const shares = [{ targetId: run.users[grantee].id, permission: level }];
-            await must(
-                `u${user.i} shares a calendar`,
+            const log: AccessChange<CalendarLevel>[] = [];
+            await mustChange(log, level, `u${user.i} shares a calendar`, () =>
                 calendar(user).calendars({ calId: shared.calId }).put({ shares }),
             );
-            state.shares.push({ owner: user.i, grantee, ...shared, log: [{ from, to: Date.now(), level }] });
+            state.shares.push({ owner: user.i, grantee, ...shared, log });
         }
         save();
         say(`calendar seeded: ${state.canaries.length} canary calendars, ${state.shares.length} shared`);
@@ -457,10 +454,8 @@ export function makeCalendar(run: Run): Domain {
     async function revokeAll(): Promise<void> {
         await Promise.all(
             state.shares.map(async (share) => {
-                const change = startChange(share.log, 'none');
-                const put = calendar(ownerOf(share)).calendars({ calId: share.calId }).put({ shares: [] });
-                await must(`u${share.owner} revokes ${share.calId}`, put);
-                endChange(change, 'ok');
+                const put = () => calendar(ownerOf(share)).calendars({ calId: share.calId }).put({ shares: [] });
+                await mustChange(share.log, 'none', `u${share.owner} revokes ${share.calId}`, put);
                 if (!state.canaries.some((c) => c.token === share.token))
                     state.canaries.push(canaryOf(share.owner, share.calId, share.eventId, share.token));
             }),

@@ -14,6 +14,7 @@ import {
 } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import type { Caller } from './client';
+import type { PathAt } from './lib';
 
 // A cold open on the S3 drive downloads the document first.
 const SYNC_TIMEOUT_MS = 60_000;
@@ -56,8 +57,6 @@ export function holds(update: Uint8Array, client: number, clock: number): boolea
     return Y.decodeUpdate(update).structs.some((s) => s.id.client === client && s.id.clock + s.length >= clock);
 }
 
-export type DocAt = { ownerId: string; mountId: string; pathId: string };
-
 // `sent` is a change sent without waiting; `closed` and `timeout` leave it uncertain.
 export type Outcome = 'acked' | 'sent' | 'closed' | 'timeout';
 
@@ -81,7 +80,7 @@ function statusOf(code: number): number {
 }
 
 // A synced tab, or why the socket closed or never synced.
-export async function openTab(client: Caller, at: DocAt): Promise<Tab | { failed: string; status: number }> {
+export async function openTab(client: Caller, at: PathAt): Promise<Tab | { failed: string; status: number }> {
     const doc = new Y.Doc();
     const ws = await client.socket(`/ws/collab/${at.ownerId}/${at.mountId}/${at.pathId}`);
     ws.binaryType = 'arraybuffer';

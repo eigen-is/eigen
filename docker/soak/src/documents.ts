@@ -34,11 +34,11 @@ import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@w
 import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import type { AccessChange, ShareLevel } from './access';
-import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
+import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant, writeAccess } from './access';
 import { must, said } from './client';
-import type { DocAt, Ended, Outcome, Tab } from './collab';
+import type { Ended, Outcome, Tab } from './collab';
 import { openTab } from './collab';
-import type { CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
@@ -67,7 +67,7 @@ type DocMark = { by: number; acked: boolean };
 export type DocBelief = {
     key: string;
     type: DriveCollabType;
-    at: DocAt;
+    at: PathAt;
     s3: boolean;
     writers: number[];
     // The user whose fresh tab and search read it at the end.
@@ -213,14 +213,13 @@ export function makeDocuments(run: Run): Domain {
         n,
         s3: b.s3,
     });
-    const statePath = (at: DocAt) => `/collab/${at.ownerId}/${at.mountId}/${at.pathId}/state`;
+    const statePath = (at: PathAt) => `/collab/${at.ownerId}/${at.mountId}/${at.pathId}/state`;
 
     // What a grantee's op on a shared document may count on through its span; undefined for its owner or a team's
     // document, and a read-only level, which no op gives, judged as none, since an edit writes.
     const grantAccess = (b: DocBelief, user: User, op: OpSpec) => {
         if (b.grant?.grantee !== user.i) return undefined;
-        const level = expectedAccess(b.grant.access, { from: op.from, to: Date.now() }, run.windows);
-        return level === 'r' ? 'none' : level;
+        return writeAccess(expectedAccess(b.grant.access, { from: op.from, to: Date.now() }, run.windows), 'rw');
     };
 
     async function edit(user: User): Promise<void> {
@@ -271,8 +270,7 @@ export function makeDocuments(run: Run): Domain {
         const { access } = b.grant;
         const grantee = run.users[b.grant.grantee];
         const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
-        const settled = () => settleGrant(run, user, spec(b, 'grant read'), b.at, access, levelOf);
-        if (access.at(-1)?.level === 'unknown' && !(await settled())) return;
+        if (!(await settleGrant(run, user, spec(b, 'grant read'), b.at, access, levelOf))) return;
         const now = Date.now();
         if (expectedAccess(access, { from: now, to: now }, run.windows) !== 'rw') {
             await changeGrant(run, user, spec(b, 'grant rw'), b.at, grantee, access, 'rw');

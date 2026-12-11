@@ -7,12 +7,13 @@
 // gets a canary for the sweep.
 
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { PathAt, ShareLevel } from './access';
+import type { ShareLevel } from './access';
 import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
-import type { Client } from './client';
+import type { Answer, Client } from './client';
 import { authPost, must, said } from './client';
 import type { Area } from './drive-beliefs';
 import {
@@ -34,7 +35,7 @@ import {
     unsure,
 } from './drive-beliefs';
 import type { CheckInput, MountReport } from './drive-check';
-import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpSpec, PathAt, Problem, Run, User } from './lib';
 import {
     canaryToken,
     inContainer,
@@ -100,7 +101,7 @@ export function makeDrive(run: Run): Domain {
         area: Area,
         op: OpSpec,
         user: User,
-        answer: Parameters<typeof settleBulk>[3],
+        answer: Answer<BulkResult>,
         ids: readonly string[],
         risk?: Parameters<typeof unsure>[2],
     ) =>
@@ -356,8 +357,7 @@ export function makeDrive(run: Run): Domain {
         const area = user.tools.pick(sharesOf(user));
         const grantee = userOf(area);
         const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
-        const settled = () => settleGrant(run, user, spec(area, 'grant read'), rootOf(area), area.access, levelOf);
-        if (area.access.at(-1)?.level === 'unknown' && !(await settled())) return;
+        if (!(await settleGrant(run, user, spec(area, 'grant read'), rootOf(area), area.access, levelOf))) return;
         const now = Date.now();
         const current = expectedAccess(area.access, { from: now, to: now }, run.windows);
         const level = user.tools.pick(SHARE_LEVELS.filter((l) => l !== current));
@@ -398,16 +398,7 @@ export function makeDrive(run: Run): Domain {
         const op = spec(area, 'move out');
         moveOut(area, own, item.id, target);
         const answer = await tree(area, user).path.move.put({ ids: [item.id], targetParentId: target });
-        const unsureIds = (ids: readonly string[]) => unsure(own, ids, 'moved');
-        const failed = await settleBulk(
-            run,
-            user,
-            op,
-            answer,
-            [item.id],
-            unsureIds,
-            (f) => f.message === BULK_CHANGE_FAILED,
-        );
+        const failed = await settle(own, op, user, answer, [item.id], 'moved');
         if (failed === null) return;
         if (failed.length > 0) {
             if (!own.items[item.id].uncertain) moveOut(own, area, item.id, from);

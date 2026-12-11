@@ -4,8 +4,8 @@
 // area per user and drive and compares them with the server at the end.
 
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
-import type { AccessChange, ShareLevel } from './access';
-import { expectedAccess } from './access';
+import type { AccessChange, Expected, ShareLevel } from './access';
+import { entryLevel, expectedAccess, writeAccess } from './access';
 import type { Window } from './lib';
 
 type ItemState = 'live' | 'trashed' | 'gone';
@@ -56,10 +56,10 @@ export function shareAccess(
     span: { from: number; to: number },
     windows: readonly Window[],
     write: boolean,
-): ShareLevel | 'none' | 'race' | undefined {
+): Expected<ShareLevel> | undefined {
     if (area.kind !== 'share') return undefined;
     const level = expectedAccess(area.access, span, windows);
-    return write && level === 'r' ? 'none' : level;
+    return write ? writeAccess(level, 'rw') : level;
 }
 
 // What is wrong with a share's members for the level the grantee certainly has, or null: only its owner, with full
@@ -70,9 +70,8 @@ export function membersProblem(
     grantee: string,
     level: ShareLevel | 'none',
 ): string | null {
-    const has = (m: EffectiveMember | undefined): ShareLevel | 'none' => (m?.read ? (m.write ? 'rw' : 'r') : 'none');
-    if (has(members.find((m) => m.ref === owner)) !== 'rw') return `the owner ${owner} is no full member`;
-    const got = has(members.find((m) => m.ref === grantee));
+    if (entryLevel(members.find((m) => m.ref === owner)) !== 'rw') return `the owner ${owner} is no full member`;
+    const got = entryLevel(members.find((m) => m.ref === grantee));
     if (got !== level) return `the grantee ${grantee} has ${got}, believed ${level}`;
     const others = members.filter((m) => m.ref !== owner && m.ref !== grantee && (m.read || m.write));
     return others.length > 0 ? `${others.map((m) => m.ref).join(', ')} may reach it too` : null;

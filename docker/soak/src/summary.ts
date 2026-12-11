@@ -10,6 +10,8 @@ import type { OpRow, Problem, Window, WindowKind } from './lib';
 import { FAIL_CLASSES, isTolerated, lines, readKnobs, TOLERATED_CLASSES } from './lib';
 import { apiRoutes, coverage } from './routes';
 
+const CHAOS_FAIL_CLASSES = ['FAIL_DRAIN', 'FAIL_CHAOS'] as const;
+
 // One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
 // Docker's restart policy made since the last manual start or restart.
 export type ChaosRow = {
@@ -22,7 +24,7 @@ export type ChaosRow = {
     domains?: string[];
     seed?: number;
     ms?: number;
-    cls?: 'FAIL_DRAIN' | 'FAIL_CHAOS';
+    cls?: (typeof CHAOS_FAIL_CLASSES)[number];
     detail?: string;
 };
 
@@ -195,7 +197,7 @@ export function verdict(logs: RunLogs): Verdict {
             reasons.push(`${domain}: ${excused} of ${rows.length} ops tolerated, over ${MAX_TOLERATED_SHARE * 100}%`);
     }
     if (logs.requests429 > 0) reasons.push(`${logs.requests429} FAIL_STATUS (429 to a user)`);
-    for (const cls of ['FAIL_DRAIN', 'FAIL_CHAOS'] as const) {
+    for (const cls of CHAOS_FAIL_CLASSES) {
         const n = logs.chaos.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
     }

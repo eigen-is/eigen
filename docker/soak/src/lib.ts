@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { Access } from './access';
+import type { Expected, Level } from './access';
 import type { Answer, Client, Stack } from './client';
 import { must, said } from './client';
 
@@ -73,7 +73,7 @@ export function classify(
     status: number,
     span: OpSpan,
     windows: readonly Window[],
-    access?: Access,
+    access?: Expected<Level>,
     content = true,
 ): OpClass {
     if (status === 429) return 'FAIL_STATUS';
@@ -172,8 +172,12 @@ export function jsonl(file: string, row: object): void {
 
 // The rows of a .jsonl file the soak wrote; none when it doesn't exist yet.
 export function lines<T>(file: string): T[] {
-    if (!existsSync(file)) return [];
-    return readFileSync(file, 'utf8')
+    return existsSync(file) ? jsonLines(readFileSync(file, 'utf8')) : [];
+}
+
+// One JSON value a line, as a .jsonl file or `postqueue -j` writes them.
+export function jsonLines<T>(text: string): T[] {
+    return text
         .split('\n')
         .filter((line) => line.trim() !== '')
         .map((line) => JSON.parse(line));
@@ -271,6 +275,9 @@ export function searchFor(client: Client, q: string) {
     return client.api.search({ ownerId: client.id }).get({ query: { q, teams: '1', limit: 50 } });
 }
 
+// One path of an owner's drive, such as a share's root or a shared document.
+export type PathAt = { ownerId: string; mountId: string; pathId: string };
+
 export async function ownRoot(user: Client): Promise<string> {
     const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).root.get();
     return (await must(`${user.email}'s drive root`, root)).id;
@@ -317,14 +324,17 @@ export type Run = {
 
 export type OpSpec = { domain: string; op: string; from: number; n?: number; s3?: boolean };
 
+// A raw response or Eden's answer, whose data a LEAK names.
+type Judged = Response | (Pick<Answer, 'status' | 'error'> & { data?: unknown });
+
 // `access` is what the grant an op goes through gives for its span, as `expectedAccess` answers it; any level but
 // 'none' and 'race' grants the op.
 export async function judge(
     run: Run,
     user: User,
     spec: OpSpec,
-    answer: Response | Pick<Answer, 'status' | 'error'>,
-    access?: Access,
+    answer: Judged,
+    access?: Expected<Level>,
 ): Promise<OpClass> {
     const { status } = answer;
     const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false };
@@ -340,9 +350,9 @@ export async function judge(
 export const hasContent = (body: string | undefined): boolean =>
     body === undefined || !['', 'null', '[]'].includes(body);
 
-async function bodyOf(answer: Response | Pick<Answer, 'status' | 'error'>): Promise<string | undefined> {
+async function bodyOf(answer: Judged): Promise<string | undefined> {
     if (answer instanceof Response) return (await answer.clone().text()).trim();
-    return 'data' in answer ? JSON.stringify(answer.data) : undefined;
+    return answer.data === undefined ? undefined : JSON.stringify(answer.data);
 }
 
 // A row beside an op's own, such as a 2xx with a wrong result (FAIL_OUTCOME) or a bulk's refusals with a reason.

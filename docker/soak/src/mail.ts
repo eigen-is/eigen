@@ -6,6 +6,7 @@
 
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { Answer } from './client';
 import { must, said } from './client';
 import { HEAVY_MAIL_USER } from './heavy';
 import type { Imap } from './imap';
@@ -203,7 +204,7 @@ export function makeMail(run: Run): Domain {
         user: User,
         name: string,
         folder: WorkFolder,
-        call: (ids: string[]) => Promise<{ status: number; data: BulkResult | null; error: unknown }>,
+        call: (ids: string[]) => Promise<Answer<BulkResult>>,
         apply: (box: Mailbox, markers: readonly string[]) => void,
         mayBeGone = false,
     ): Promise<void> {
@@ -256,10 +257,7 @@ export function makeMail(run: Run): Domain {
     async function appendMarked(imap: Imap, user: User, n: number): Promise<void> {
         const box = state.boxes[user.i];
         for (let done = 0; done < n; done += APPEND_BATCH) {
-            const markers = Array.from(
-                { length: Math.min(APPEND_BATCH, n - done) },
-                () => `soak-u${user.i}-${++state.counter}`,
-            );
+            const markers = Array.from({ length: Math.min(APPEND_BATCH, n - done) }, () => nextMarker(user));
             for (const marker of markers) sent(state.boxes, null, [user.i], marker);
             try {
                 const uids = await Promise.all(markers.map((marker) => imap.append('INBOX', appended(user, marker))));

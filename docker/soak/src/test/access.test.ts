@@ -3,7 +3,17 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AccessChange } from '../access';
-import { endChange, expectedAccess, levelIn, settleGrant, startChange } from '../access';
+import {
+    endChange,
+    entryLevel,
+    expectedAccess,
+    levelIn,
+    mustChange,
+    settleChanges,
+    settleGrant,
+    startChange,
+    writeAccess,
+} from '../access';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
 import type { Domain, OpClass, OpRow, Run, User, Window } from '../lib';
@@ -71,6 +81,53 @@ test('a change is logged in flight as it is sent, then ends with its answer, unk
     endChange(unclear, 'chaos');
     expect(unclear.level).toBe('unknown');
     expect(unclear.to).toBeLessThan(Number.POSITIVE_INFINITY);
+});
+
+test('a write may count only on a level that writes, so read only and free-busy are none to it', () => {
+    expect(writeAccess<Drive>('rw', 'rw')).toBe('rw');
+    expect(writeAccess<Drive>('r', 'rw')).toBe('none');
+    expect(writeAccess<Drive>('none', 'rw')).toBe('none');
+    expect(writeAccess<Drive>('race', 'rw')).toBe('race');
+    expect(writeAccess<'write' | 'read' | 'free-busy'>('write', 'write')).toBe('write');
+    expect(writeAccess<'write' | 'read' | 'free-busy'>('read', 'write')).toBe('none');
+    expect(writeAccess<'write' | 'read' | 'free-busy'>('free-busy', 'write')).toBe('none');
+});
+
+test('an ACL entry and an effective member give their level the same way', () => {
+    expect(entryLevel({ read: true, write: true })).toBe('rw');
+    expect(entryLevel({ read: true, write: false })).toBe('r');
+    expect(entryLevel({ read: false, write: true })).toBe('none');
+    expect(entryLevel(undefined)).toBe('none');
+});
+
+test('a change that must answer is in flight while it is sent and ends as sent', async () => {
+    const log: AccessChange<Drive>[] = [granted];
+    const data = await mustChange(log, 'none', 'revoke', async () => {
+        expect(log.at(-1)).toMatchObject({ level: 'none', to: Number.POSITIVE_INFINITY });
+        return { status: 200, data: 'done', error: null };
+    });
+    expect(data).toBe('done');
+    expect(log.at(-1)?.level).toBe('none');
+    expect(log.at(-1)?.to).toBeLessThan(Number.POSITIVE_INFINITY);
+    const refused = mustChange(log, 'rw', 'grant', async () => ({ status: 403, data: null, error: 'Forbidden' }));
+    await expect(refused).rejects.toThrow('grant: 403');
+});
+
+test('a log whose last change answered clearly is settled already, without a read', async () => {
+    let reads = 0;
+    const read = async () => {
+        reads++;
+        return 'r' as const;
+    };
+    expect(await settleChanges<Drive>([granted], read)).toBe(true);
+    expect(await settleChanges<Drive>([], read)).toBe(true);
+    expect(reads).toBe(0);
+    const unclear: AccessChange<Drive>[] = [granted, { from: 20, to: 25, level: 'unknown' }];
+    expect(await settleChanges(unclear, async () => null)).toBe(false);
+    expect(unclear[1].level).toBe('unknown');
+    expect(await settleChanges(unclear, read)).toBe(true);
+    expect(reads).toBe(1);
+    expect(unclear[1].level).toBe('r');
 });
 
 test('under an expected level a refusal is right when access is gone, a race when it changed, else a FAIL', () => {

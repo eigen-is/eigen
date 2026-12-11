@@ -5,26 +5,20 @@
 import { join } from 'node:path';
 import type { Stack } from './client';
 import type { CheckInput, PendingReport } from './drive-check';
-import { inContainer, poll, sh } from './lib';
+import { inContainer, jsonLines, poll, sh } from './lib';
 
 // Where eigen-api keeps its data inside its container, and where a mount's database and bytes sit under it.
 export const DATA_ROOT = '/app/data';
 export const mountPath = (home: string, id: string, mountId: string) => `${home}/${id}/mounts/${mountId}`;
 export const DRIVE_CHECK = join(import.meta.dir, 'drive-check.ts');
 
-// The pending uploads of every mount, which a queue anywhere, such as a document's, holds, and how many of them were
-// enqueued at or before `since`.
-async function pendingUploads(stack: Stack, since: number): Promise<PendingReport[]> {
-    const input: CheckInput = { mode: 'pending', root: DATA_ROOT, mounts: mountPath('{home,team}', '*', '*'), since };
-    return JSON.parse(await inContainer(stack, DRIVE_CHECK, JSON.stringify(input)));
-}
-
-// Null once every upload enqueued by `since` has left its queue, else what is left when `until` passes. A database
-// copied as the API wrote it may not read, so a failed count is tried again.
+// Null once no mount's queue, such as a document's, holds an upload enqueued by `since`, else what is left when
+// `until` passes. A database copied as the API wrote it may not read, so a failed count is tried again.
 export async function drained(stack: Stack, since: number, until: number): Promise<string | null> {
+    const input: CheckInput = { mode: 'pending', root: DATA_ROOT, mounts: mountPath('{home,team}', '*', '*'), since };
     const left = async (): Promise<string | null> => {
         try {
-            const mounts = await pendingUploads(stack, since);
+            const mounts: PendingReport[] = JSON.parse(await inContainer(stack, DRIVE_CHECK, JSON.stringify(input)));
             const older = mounts.flatMap((mount) => (mount.older > 0 ? [`${mount.label} ${mount.older}`] : []));
             return older.length === 0 ? null : older.join(', ');
         } catch (error) {
@@ -45,10 +39,7 @@ type QueueRow = {
 export async function mailQueue(stack: Stack): Promise<QueueRow[]> {
     const { code, out } = await sh(['docker', 'exec', stack.postfix, 'postqueue', '-j']);
     if (code !== 0) throw new Error(`postqueue -j: ${out}`);
-    return out
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-        .map((line) => JSON.parse(line));
+    return jsonLines(out);
 }
 
 // Null once Postfix's queue is empty, else each row's recipients and reasons when `until` passes. A row the API
