@@ -5,7 +5,6 @@
 
 import {
     chartColor,
-    chartLegendPosition,
     chartPointColor,
     chartReversed,
     chartSeriesStyle,
@@ -51,7 +50,11 @@ const LEGEND_LABELS: Record<LegendPosition, string> = {
     right: 'Right',
     none: 'None',
 };
-const LEGEND_OPTIONS = LEGEND_POSITIONS.map((value) => ({ value, label: LEGEND_LABELS[value] }));
+// Auto, last as in Google's list, stores null: the type's own position.
+const LEGEND_OPTIONS: { value: LegendPosition | 'auto'; label: string }[] = [
+    ...LEGEND_POSITIONS.map((value) => ({ value, label: LEGEND_LABELS[value] })),
+    { value: 'auto', label: 'Auto' },
+];
 // Google's words for Excel's grouping.
 const STACKING_OPTIONS: { value: ChartStacking; label: string }[] = [
     { value: 'none', label: 'None' },
@@ -251,9 +254,11 @@ export function ChartEditor({
                 </PropertyRow>
                 <PropertyRow label="Legend">
                     <MergedSelect
-                        value={chartLegendPosition(spec)}
+                        value={spec.legend.position ?? 'auto'}
                         options={LEGEND_OPTIONS}
-                        onChange={(position) => onChange([set(['legend', 'position'], position)])}
+                        onChange={(position) =>
+                            onChange([set(['legend', 'position'], position === 'auto' ? null : position)])
+                        }
                     />
                 </PropertyRow>
                 <FontRow

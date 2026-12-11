@@ -91,7 +91,7 @@ Below those, the panel sets:
 - The **Type**.
 - The **Stacking** of a bar, column, or area chart (**None**, **Standard** or **100%**).
 - The **Title**.
-- Where the **Legend** goes.
+- Where the **Legend** goes. **Auto** puts it where the chart type has it.
 - The **Font** of all the chart's text.
 - Each axis's **Title** and **Show axis**.
 - The category axis's **Reverse axis order**.

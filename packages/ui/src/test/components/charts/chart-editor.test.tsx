@@ -422,21 +422,22 @@ describe('ChartEditor', () => {
         expect(editor.last().axes.y.scale).toMatchObject({ min: 50, max: 400 });
     });
 
-    test('legend positions follow Google, and None hides it', async () => {
+    test("legend positions follow Google, None hides it and Auto, last, goes back to the type's own", async () => {
         const editor = await mount(sample('column'));
-        expect(await editor.options('Legend')).toEqual(['Top', 'Bottom', 'Left', 'Right', 'None']);
+        expect(await editor.options('Legend')).toEqual(['Top', 'Bottom', 'Left', 'Right', 'None', 'Auto']);
         await editor.choose('Legend', 'None');
         expect(editor.last().legend.position).toBe('none');
+        expect(editor.row('Legend').textContent).toBe('None');
+        await editor.choose('Legend', 'Auto');
+        expect(editor.last().legend.position).toBeNull();
     });
 
-    test("the legend shows its type's own position until one is picked, so a pie switched to column shows one", async () => {
+    test('the legend reads Auto until one is picked, through a Type switch too', async () => {
         const pie = await mount(sample('pie'));
-        expect(pie.row('Legend').textContent).toBe('None');
+        expect(pie.row('Legend').textContent).toBe('Auto');
         await pie.choose('Type', 'Column');
         expect(pie.last().legend.position).toBeNull();
-        expect(pie.row('Legend').textContent).toBe('Top');
-        await pie.choose('Type', 'Pie');
-        expect(pie.row('Legend').textContent).toBe('None');
+        expect(pie.row('Legend').textContent).toBe('Auto');
     });
 
     test('the gridlines box turns the value gridlines off', async () => {
