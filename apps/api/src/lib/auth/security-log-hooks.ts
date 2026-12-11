@@ -1,15 +1,16 @@
-// Turns better-auth's own routes into security log lines, such as a password sign-in, a 2FA code, an SSO callback or a
-// person's new password or app password. It is a plugin, last in auth's list, so it runs after the two-factor plugin
-// has decided whether a password sign-in stood or waits for a code. Only a browser's request is logged: Eigen's own
-// calls through auth.api, such as a guest's sign-in, are logged by the code that makes them or are no person's action.
-// It also says which calls retire a credential, which the IMAP kick in auth acts on too.
+// Turns better-auth's own routes into security log lines, such as a password sign-in, a 2FA code, an SSO callback, a
+// person's new password or app password, or an admin's change to a team. It is a plugin, last in auth's list, so it
+// runs after the two-factor plugin has decided whether a password sign-in stood or waits for a code. Only a browser's
+// request is logged: Eigen's own calls through auth.api, such as a guest's sign-in, are logged by the code that makes
+// them or are no person's action. It also says which calls retire a credential, which auth's IMAP kick acts on too.
 
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { isRecord } from '@workspace/lib/guards';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SecurityLogClient, SecurityLogEvent, SignInMethod } from '@workspace/lib/types/security-log';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import type { BetterAuthPlugin } from 'better-auth';
-import { createAuthMiddleware } from 'better-auth/api';
+import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { writeSecurityLog } from '../security-log/security-log';
 import { getUserByEmail, getUserById } from '../user';
 import { referenceOfUser } from '../user/references';
@@ -32,7 +33,21 @@ const OWN_CHANGES = [
     '/api-key/update',
     '/api-key/delete',
 ];
-const LOGGED_PATHS = new Set(['/sign-in/email', ...SECOND_STEPS.keys(), SSO_CALLBACK, ...OWN_CHANGES]);
+// A team and its members, which Admin changes through better-auth's own routes.
+const TEAM_CHANGES = new Set([
+    '/organization/create-team',
+    '/organization/update-team',
+    '/organization/remove-team',
+    '/organization/add-team-member',
+    '/organization/remove-team-member',
+]);
+export const LOGGED_PATHS: ReadonlySet<string> = new Set([
+    '/sign-in/email',
+    ...SECOND_STEPS.keys(),
+    SSO_CALLBACK,
+    ...OWN_CHANGES,
+    ...TEAM_CHANGES,
+]);
 
 // The cookie of a sign-in that waits for its code; better-auth does not export the name.
 const TWO_FACTOR_COOKIE = 'two_factor';
@@ -118,6 +133,7 @@ export function endsAppPassword(ctx: HookContext): boolean {
 function lineOf(ctx: HookContext, client: SecurityLogClient): Promise<SecurityLogEvent | null> {
     if (ctx.path === '/sign-in/email') return passwordSignIn(ctx, client);
     if (ctx.path === SSO_CALLBACK) return ssoCallback(ctx, client);
+    if (TEAM_CHANGES.has(ctx.path)) return teamChange(ctx);
     if (ctx.context.session) return ownChange(ctx, client);
     const method = SECOND_STEPS.get(ctx.path);
     return method ? secondStep(ctx, method, client) : Promise.resolve(null);
@@ -217,6 +233,32 @@ async function ownChange(ctx: HookContext, client: SecurityLogClient): Promise<S
         default:
             return null;
     }
+}
+
+// The team row is gone once a removal ran, so its line has only the reference; the creation's line names it.
+async function teamChange(ctx: HookContext): Promise<SecurityLogEvent | null> {
+    const { returned } = ctx.context;
+    if (isAPIError(returned)) return null;
+    // The organization routes keep their session in their own context, so the hook reads it again.
+    const session = await getSessionFromCtx(ctx);
+    if (!session) return null;
+    const admin = await getUserById(session.user.id);
+    if (!admin) return null;
+    const line = { kind: 'admin', by: referenceOfUser(admin) } as const;
+    const team = isRecord(returned) ? returned : {};
+    if (ctx.path === '/organization/create-team') {
+        return { ...line, action: 'team.created', target: teamOwnerId(String(team['id'])), name: String(team['name']) };
+    }
+    const target = teamOwnerId(String(ctx.body?.teamId));
+    if (ctx.path === '/organization/update-team') {
+        const renamed = isRecord(ctx.body?.data) && typeof ctx.body.data['name'] === 'string';
+        return renamed ? { ...line, action: 'team.renamed', target, name: String(team['name']) } : null;
+    }
+    if (ctx.path === '/organization/remove-team') return { ...line, action: 'team.removed', target };
+    const member = await getUserById(String(ctx.body?.userId));
+    if (!member) return null;
+    const action = ctx.path === '/organization/add-team-member' ? 'team.member-added' : 'team.member-removed';
+    return { ...line, action, target, member: referenceOfUser(member) };
 }
 
 // better-auth's error code, such as INVALID_EMAIL_OR_PASSWORD.

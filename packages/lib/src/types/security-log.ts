@@ -14,7 +14,7 @@ export type SecurityLogClient = { ip: string; browser: string | null };
 export type SignInMethod = 'password' | 'totp' | 'backup-code' | 'sso' | 'guest-code' | 'invite';
 export type ProtocolRefusal = 'no-account' | 'wrong-password' | 'wrong-app-password' | 'app-password-needed';
 
-export type SecurityLogSignIn =
+type SecurityLogSignIn =
     | ({
           kind: 'sign-in';
           via: 'web';
@@ -47,7 +47,7 @@ export type SecurityLogSignIn =
       };
 
 // A signed-in person's change to their own way in. An app password is named by its id, never its key.
-export type SecurityLogOwnChange = { kind: 'own-change'; who: Reference } & SecurityLogClient &
+type SecurityLogOwnChange = { kind: 'own-change'; who: Reference } & SecurityLogClient &
     (
         | { change: 'password'; signedOutOthers: boolean }
         | { change: 'two-factor-on' }
@@ -70,6 +70,11 @@ export type SecurityLogAdminChange =
     | { action: 'user.signed-out'; target: Reference }
     | { action: 'user.role-changed'; target: Reference; from: AssignableRole; to: AssignableRole; passwordSet: boolean }
     | { action: 'user.sso-allowed'; target: Reference }
+    | { action: 'team.created'; target: Reference; name: string }
+    | { action: 'team.renamed'; target: Reference; name: string }
+    | { action: 'team.removed'; target: Reference }
+    | { action: 'team.member-added'; target: Reference; member: Reference }
+    | { action: 'team.member-removed'; target: Reference; member: Reference }
     | { action: 'team.settings-changed'; target: Reference; changed: SettingChanges }
     // A team's address names a team on the server's own mail domain, never a person, so it is stored as text.
     | {
@@ -123,7 +128,7 @@ export type SecurityLogCounted =
 
 // Written once when a day's counter is full, naming the account whose lines it counted. One without `who` is a counter
 // everyone shares, such as a channel's failures for addresses no account has or one provider's refused callbacks.
-export type SecurityLogCapReached = {
+type SecurityLogCapReached = {
     kind: 'cap-reached';
     counted: SecurityLogCounted;
     who?: Reference;
@@ -132,7 +137,7 @@ export type SecurityLogCapReached = {
 };
 
 // Written at every boot, so a gap in the log reads as a stop or a restore, not as quiet.
-export type SecurityLogStarted = { kind: 'started'; version: string };
+type SecurityLogStarted = { kind: 'started'; version: string };
 
 export type SecurityLogEvent =
     | SecurityLogSignIn

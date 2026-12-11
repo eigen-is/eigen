@@ -5,6 +5,8 @@ import { dirname } from 'node:path';
 import type { BackupJob } from '@workspace/lib/types/backup';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SsoDnsStep, SsoProvider } from '@workspace/lib/types/sso';
+import { auth } from '../../lib/auth/auth';
+import { LOGGED_PATHS } from '../../lib/auth/security-log-hooks';
 import * as artifacts from '../../lib/backup/artifacts';
 import * as jobs from '../../lib/backup/jobs';
 import { buildServerArchiveName, freeArtifactName } from '../../lib/backup/paths';
@@ -634,5 +636,108 @@ describe('the security log of admin actions', () => {
             setSystemTime();
         }
         expect(securityLogLines(day)).toHaveLength(UNKNOWN_ADDRESS_FAILURES_PER_DAY + 10);
+    });
+
+    describe('better-auth', () => {
+        // Every better-auth path a browser reaches that is not logged, with why. disabledPaths are closed already.
+        const NOT_LOGGED_PATHS: Record<string, string> = {
+            '/two-factor/enable': 'stores an unverified secret; 2FA turns on at verify-totp',
+            '/two-factor/get-totp-uri': 'a read',
+            '/two-factor/send-otp': 'codes by mail are not configured',
+            '/two-factor/verify-otp': 'codes by mail are not configured',
+            '/sign-out': "the session's own housekeeping",
+            '/get-session': 'a read',
+            '/list-sessions': 'a read',
+            '/list-accounts': 'a read',
+            '/account-info': 'a read',
+            '/update-session': "the session's own housekeeping",
+            '/refresh-token': "the session's own housekeeping",
+            '/get-access-token': "the session's own housekeeping",
+            '/ok': 'a read',
+            '/error': 'a page',
+            '/revoke-session': 'own session sign-outs: a later candidate',
+            '/revoke-sessions': 'own session sign-outs: a later candidate',
+            '/revoke-other-sessions': 'own session sign-outs: a later candidate',
+            '/update-user': 'a name or a photo, not in the rulings',
+            '/verify-password': 'a check that changes nothing',
+            '/change-email': 'refused: an address cannot change',
+            '/delete-user': 'not configured, so refused',
+            '/delete-user/callback': 'not configured, so refused',
+            '/request-password-reset': 'not configured, so refused',
+            '/reset-password': 'not configured, so refused',
+            '/reset-password/:token': 'not configured, so refused',
+            '/send-verification-email': 'not configured, so refused',
+            '/verify-email': 'not configured, so refused',
+            '/sign-in/social': 'no social provider is configured',
+            '/link-social': 'no social provider is configured',
+            '/callback/:id': 'no social provider is configured',
+            '/sign-in/sso': 'only the start; the callback carries the outcome',
+            '/sign-up/email': 'closed over HTTP',
+            '/api-key/list': 'a read',
+            '/api-key/get': 'a read',
+            '/organization/set-active': "the session's active org",
+            '/organization/get-active-member-role': 'a read',
+            '/organization/list-members': 'a read',
+            '/organization/list-teams': 'a read',
+            '/sso/callback': 'closed over HTTP: only the per-provider callback is open',
+            '/sso/delete-provider': 'closed over HTTP: the owner routes log it',
+            '/sso/get-provider': 'closed over HTTP',
+            '/sso/providers': 'closed over HTTP',
+            '/sso/register': 'closed over HTTP: the owner routes log it',
+            '/sso/request-domain-verification': 'closed over HTTP',
+            '/sso/saml2/logout/:providerId': 'closed over HTTP',
+            '/sso/saml2/sp/acs/:providerId': 'closed over HTTP',
+            '/sso/saml2/sp/metadata': 'closed over HTTP',
+            '/sso/saml2/sp/slo/:providerId': 'closed over HTTP',
+            '/sso/update-provider': 'closed over HTTP: the owner routes log it',
+            '/sso/verify-domain': 'closed over HTTP: the owner routes log it',
+        };
+
+        const teamPath = (path: string, body: object) => as('POST', `/auth/organization/${path}`, body);
+
+        test('every path a browser reaches is either logged or not logged with a reason', () => {
+            const disabled = new Set(auth.options.disabledPaths);
+            const reached = Object.values(auth.api)
+                .flatMap((endpoint) => ('path' in endpoint && typeof endpoint.path === 'string' ? [endpoint.path] : []))
+                .filter((path) => !disabled.has(path));
+            expect(reached.filter((path) => !LOGGED_PATHS.has(path) && !(path in NOT_LOGGED_PATHS))).toEqual([]);
+            expect(Object.keys(NOT_LOGGED_PATHS).filter((path) => !reached.includes(path))).toEqual([]);
+        });
+
+        test('a team created, renamed, removed and its members changed through better-auth write team lines', async () => {
+            const member = await freshMember();
+            const before = securityLogLines().length;
+            const created = await assertJson<{ id: string }>(await teamPath('create-team', { name: 'Audited' }));
+            const target = teamOwnerId(created.id);
+            await teamPath('update-team', { teamId: created.id, data: { name: 'Audited Too' } });
+            await teamPath('add-team-member', { teamId: created.id, userId: member.id });
+            await teamPath('remove-team-member', { teamId: created.id, userId: member.id });
+            expect((await teamPath('remove-team', { teamId: created.id })).status).toBe(200);
+            const by = owner.id;
+            expect(securityLogLinesSince(before, { kind: 'admin', target })).toEqual([
+                { at: expect.any(String), kind: 'admin', by, action: 'team.created', target, name: 'Audited' },
+                { at: expect.any(String), kind: 'admin', by, action: 'team.renamed', target, name: 'Audited Too' },
+                { at: expect.any(String), kind: 'admin', by, action: 'team.member-added', target, member: member.id },
+                { at: expect.any(String), kind: 'admin', by, action: 'team.member-removed', target, member: member.id },
+                { at: expect.any(String), kind: 'admin', by, action: 'team.removed', target },
+            ]);
+        });
+
+        test('an update that sets no name writes no team.renamed line', async () => {
+            const created = await assertJson<{ id: string }>(await teamPath('create-team', { name: 'Unrenamed' }));
+            const target = teamOwnerId(created.id);
+            const before = securityLogLines().length;
+            expect((await teamPath('update-team', { teamId: created.id, data: {} })).status).toBe(200);
+            expect(securityLogLinesSince(before, { target })).toEqual([]);
+            await teamPath('remove-team', { teamId: created.id });
+        });
+
+        test('a team change through auth.api on the server writes no line', async () => {
+            const before = securityLogLines().length;
+            const headers = new Headers({ cookie: `better-auth.session_token=${owner.sessionToken}` });
+            const created = await auth.api.createTeam({ body: { name: 'Quiet' }, headers });
+            await auth.api.removeTeam({ body: { teamId: created.id }, headers });
+            expect(securityLogLinesSince(before, { kind: 'admin' })).toEqual([]);
+        });
     });
 });
