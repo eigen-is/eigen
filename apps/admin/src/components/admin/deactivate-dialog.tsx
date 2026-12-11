@@ -1,0 +1,57 @@
+// Asks before an admin deactivates someone who left, or reactivates them. A user's detail opens it from its toolbar.
+// Deactivate is red and names what stops, every sign-in and the connected mail apps, and what stays, the person's data
+// and the mail sent to them; for a guest, the code by email and what was shared with them. Reactivate says they sign
+// in again as before.
+
+import { useSetUserActive } from '@workspace/lib/admin';
+import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
+
+type DeactivateDialogProps = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    user: AdminUserRow;
+    guest?: boolean;
+    // What the admin chose as the dialog opened, so its words stay while it closes over the changed row.
+    active: boolean;
+};
+
+export function DeactivateDialog({ open, onOpenChange, user, guest, active }: DeactivateDialogProps) {
+    const setUserActive = useSetUserActive();
+    const verb = active ? 'Reactivate' : 'Deactivate';
+    return (
+        <ConfirmDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title={`${verb} ${user.name}`}
+            description={<ActiveText name={user.name} guest={guest} active={active} />}
+            onConfirm={async () => {
+                await setUserActive.mutateAsync({ userId: user.id, active });
+            }}
+            confirmText={verb}
+            destructive={!active}
+        />
+    );
+}
+
+function ActiveText({ name, guest, active }: { name: string; guest?: boolean; active: boolean }) {
+    const bold = <strong>{name}</strong>;
+    if (active) {
+        return guest ? <>{bold} can sign in again with a code by email.</> : <>{bold} can sign in again as before.</>;
+    }
+    if (guest) {
+        return (
+            <>
+                {bold} is signed out and can't sign in with a code by email until you reactivate them. What was shared
+                with them stays shared.
+            </>
+        );
+    }
+    return (
+        <>
+            {bold} is signed out everywhere and can't sign in again, in a browser or in a mail, calendar or file app,
+            until you reactivate the account. Connected mail apps are disconnected. Their files, mail and calendars
+            stay, and mail sent to them still arrives.
+        </>
+    );
+}

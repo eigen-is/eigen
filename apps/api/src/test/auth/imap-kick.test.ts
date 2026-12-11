@@ -221,6 +221,29 @@ describe('ending access kicks IMAP after the change', () => {
         expect(kicks[0]?.body).toEqual([['kick', { mask: lea.email }, 'kick']]);
     });
 
+    test('Deactivate, once the column and the sessions changed, and Reactivate kicks nothing', async () => {
+        const mo = await member('kick-deactivate');
+        const appPassword = await appPasswordOf(mo);
+        atKick = async () => ({
+            session: await hasSession(mo.sessionToken),
+            password: await opensImap(mo.email, PASSWORD),
+            appPassword: await opensImap(mo.email, appPassword.key),
+        });
+        const setActive = (active: boolean) =>
+            authedRequest(ctx.alice.user.sessionToken, `/settings/user/${mo.id}/active`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ active }),
+            });
+
+        expect((await setActive(false)).status).toBe(200);
+        expect(kicks.map((kick) => kick.seen)).toEqual([{ session: false, password: false, appPassword: false }]);
+        expect(kicks[0]?.body).toEqual([['kick', { mask: mo.email }, 'kick']]);
+        kicks = [];
+        expect((await setActive(true)).status).toBe(200);
+        expect(kicks).toEqual([]);
+    });
+
     test('deleting an app password, once it stops working', async () => {
         const erin = await member('kick-key');
         const appPassword = await appPasswordOf(erin);

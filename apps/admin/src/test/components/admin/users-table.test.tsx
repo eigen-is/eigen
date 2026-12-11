@@ -2,11 +2,11 @@
 // column largest or newest first, and a second click flips it. A search matches a name or an email. An
 // account outside the organization says so, and an empty list says whether the search or the server
 // left it empty, naming guests on the guests page. Only a member of the organization joins the selection. A member who
-// signs in with SSO has a badge beside the role. The toolbar offers Allow SSO for everyone only while a member may be
-// allowed, and it asks first, naming how many and what to do with an account that may not be its member's, then allows
-// exactly those. The 2FA column shows a check for on, a dash for off and SSO for an account without a password, while a
-// screen reader, which reads the whole row as one button, hears it in words. Its tooltip says it covers password
-// sign-in, it sorts those without 2FA first, and the guests page leaves it out.
+// signs in with SSO has a badge beside the role, and so has a deactivated account. The toolbar offers Allow SSO for
+// everyone only while a member may be allowed, and it asks first, naming how many and what to do with an account that
+// may not be its member's, then allows exactly those. The 2FA column shows a check for on, a dash for off and SSO for
+// an account without a password, while a screen reader, which reads the whole row as one button, hears it in words. Its
+// tooltip says it covers password sign-in, it sorts those without 2FA first, and the guests page leaves it out.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -149,6 +149,16 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
         [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
     );
     expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
+});
+
+test('a deactivated account has a Deactivated badge beside the role', async () => {
+    const table = await renderTable({
+        users: [{ ...grace, sso: 'linked', deactivatedAt: new Date('2026-11-20') }, ada],
+    });
+    const roleCells = [...table.querySelectorAll('button.eigen-list-item')].map((row) =>
+        [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
+    );
+    expect(roleCells).toEqual([['owner'], ['member', 'SSO', 'Deactivated']]);
 });
 
 // Each row's 2FA cell, the third, as the eye sees it (a check, or its text) and as a screen reader hears it.

@@ -22,7 +22,7 @@ export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordD
             open={open}
             onOpenChange={onOpenChange}
             title={`Reset password for ${user.name}`}
-            description={`They are signed out everywhere.${maySignInWithSso(user) ? ' Their SSO sign-in ends too, until an admin allows it again.' : ''} Share the new password with them securely.`}
+            description={`They are signed out everywhere.${maySignInWithSso(user) ? ' Their SSO sign-in ends too, until an admin allows it again.' : ''}${user.deactivatedAt ? ' They stay deactivated until you reactivate them.' : ''} Share the new password with them securely.`}
         >
             <ResetPasswordForm userId={user.id} />
         </FormDialog>

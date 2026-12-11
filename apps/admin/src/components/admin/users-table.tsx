@@ -332,6 +332,11 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                                     SSO
                                 </Badge>
                             )}
+                            {u.deactivatedAt && (
+                                <Badge variant="outline" className="text-xs text-muted-foreground">
+                                    Deactivated
+                                </Badge>
+                            )}
                         </div>
 
                         {/* The row is one button, read as one name, so the cell says in words what its mark shows. */}

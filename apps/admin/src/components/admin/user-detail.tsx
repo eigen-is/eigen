@@ -1,9 +1,8 @@
-// The detail of one account, shown beside the list on the Admin app's users and guests pages: its role, SSO and 2FA
-// state and activity, then its teams, storage and backups as sections, and a danger zone that deletes it. A role change
-// waits for its own Save, and leaving with one unsaved asks first. The toolbar resets a password, signs someone else
-// out everywhere, since Space does one's own, and removes a member's 2FA; an admin's or the owner's comes off only with
-// their own password. The owner's backups and password are the owner's alone, Admin never signs the owner out, and the
-// owner's account has no delete.
+// The detail of one account, shown beside the list on the Admin app's users and guests pages: its role, its SSO,
+// 2FA and deactivated state and its activity, then sections such as its teams and backups, and a danger zone that
+// deletes it. A role change waits for its own Save. The toolbar holds actions on the account, such as Reset password,
+// Sign out everywhere, Deactivate and Remove 2FA. The owner's backups and password are the owner's alone, and Admin
+// never ends the owner's access or deletes the owner's account.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useDeleteUser, useSetMemberRole } from '@workspace/lib/admin';
@@ -22,10 +21,12 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { KeyRound, LogOut, ShieldOff } from 'lucide-react';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
+import { KeyRound, LogOut, ShieldOff, UserCheck, UserX } from 'lucide-react';
 import { useId, useState } from 'react';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
+import { DeactivateDialog } from './deactivate-dialog';
 import { MakeAdminDialog } from './make-admin-dialog';
 import { RemoveTwoFactorDialog } from './remove-two-factor-dialog';
 import { ResetPasswordDialog } from './reset-password-dialog';
@@ -44,6 +45,7 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
     const [showResetPassword, setShowResetPassword] = useState(false);
     const [showSignOutEverywhere, setShowSignOutEverywhere] = useState(false);
     const [showRemoveTwoFactor, setShowRemoveTwoFactor] = useState(false);
+    const activeChange = useDialogValue<boolean>();
 
     return (
         <div className="flex items-center gap-1 ml-auto">
@@ -70,6 +72,28 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
                         user={user}
                         guest={guest}
                     />
+                    {user.deactivatedAt ? (
+                        <TooltipButton
+                            icon={UserCheck}
+                            tooltipText="Reactivate"
+                            onClick={() => activeChange.openDialog(true)}
+                        />
+                    ) : (
+                        <TooltipButton
+                            icon={UserX}
+                            tooltipText="Deactivate"
+                            onClick={() => activeChange.openDialog(false)}
+                        />
+                    )}
+                    {activeChange.value !== undefined && (
+                        <DeactivateDialog
+                            open={activeChange.open}
+                            onOpenChange={activeChange.setOpen}
+                            user={user}
+                            guest={guest}
+                            active={activeChange.value}
+                        />
+                    )}
                 </>
             )}
             {user.twoFactor === 'on' && user.role === 'member' && (
@@ -154,6 +178,12 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                         <div className="flex items-center justify-between gap-3">
                             <span className="text-sm text-muted-foreground">Two-factor</span>
                             <span className="text-sm">{TWO_FACTOR_STATE[user.twoFactor]}</span>
+                        </div>
+                    )}
+                    {user.deactivatedAt && (
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm text-muted-foreground">Deactivated</span>
+                            <span className="text-sm">{formatDate(user.deactivatedAt)}</span>
                         </div>
                     )}
                     <div className="flex items-center justify-between gap-3">

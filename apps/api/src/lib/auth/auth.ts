@@ -18,7 +18,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq, like, lt } from 'drizzle-orm';
+import { and, eq, isNull, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
@@ -450,6 +450,21 @@ export async function deleteSignIns(userId: string): Promise<void> {
     await (await auth.$context).internalAdapter.deleteUserSessions(userId);
     getAuthDrizzleDb().delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
     forgetTrustedDevices(userId);
+}
+
+// Deactivate keeps the app passwords and trusted browsers for a Reactivate to give back. The column goes first, so
+// a sign-in between the steps is refused, and a repeat keeps the first date.
+export async function setUserActive(userId: string, active: boolean): Promise<void> {
+    const db = getAuthDrizzleDb();
+    if (active) {
+        db.update(authSchema.user).set({ deactivatedAt: null }).where(eq(authSchema.user.id, userId)).run();
+        return;
+    }
+    db.update(authSchema.user)
+        .set({ deactivatedAt: new Date() })
+        .where(and(eq(authSchema.user.id, userId), isNull(authSchema.user.deactivatedAt)))
+        .run();
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
 }
 
 // The server backup's copy, through the handle the server writes with.
