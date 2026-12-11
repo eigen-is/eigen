@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, password, admin, owner, account, two-factor]
 related: [admin/manage-members, account/change-password, account/two-factor]
 order: 120
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 Forgot the owner's password, or the password of the only admin? Whoever runs the server can set a new one from the install folder. Eigen must be running.
@@ -26,7 +26,7 @@ Rather have Eigen make one up? Run `./eigen reset-password jane@example.com --ge
 
 ## What else changes
 
-The account is signed out everywhere. Its app passwords, for mail, calendar, and file apps, stop working too, so make new ones on the **Integrations** page after you sign in. See [Create and manage app passwords](/support/connect/app-passwords).
+The account is signed out everywhere, mail apps that are connected included. Its app passwords, for mail, calendar, and file apps, stop working too, so make new ones on the **Integrations** page after you sign in. See [Create and manage app passwords](/support/connect/app-passwords).
 
 If the account signs in with SSO, the reset ends that too, until an admin allows SSO for it again. See [Allow single sign-on](/support/admin/manage-members#allow-single-sign-on).
 

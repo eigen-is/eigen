@@ -5,7 +5,7 @@ type: how-to
 tags: [account, security, two-factor, authenticator, backup codes]
 related: [account/change-password]
 order: 30
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still cannot sign in without that code.
@@ -47,7 +47,7 @@ Recovery codes can each be used only once. If you use one to sign in, treat it a
 
 When you sign in to Eigen and 2FA is on, you are taken to a second screen after entering your password. Enter the six-digit code shown in your authenticator app and click **Verify**.
 
-You can tick **Trust this device** to skip the code check on that device for 30 days.
+You can tick **Trust this device** to skip the code check on that device for 30 days, or until your password is reset or you set 2FA up again.
 
 ## Use a recovery code to sign in
 
@@ -69,4 +69,4 @@ Two-factor authentication is removed from your account straight away. When you s
 
 ## App passwords for external clients
 
-When two-factor authentication is on, external apps such as Thunderbird or Finder cannot use your main password. You need to create an app password for each of them. See [Create and manage app passwords](/support/connect/app-passwords) for the details. If you sign in with SSO, you have no main password, so these apps always use an app password: see [If you sign in with SSO](/support/connect/app-passwords#if-you-sign-in-with-sso).
+When two-factor authentication is on, external apps such as Thunderbird or Finder cannot use your main password. You need to create an app password for each of them. Turning 2FA on disconnects the mail apps that are connected, and those that used your main password need an app password to get back in. See [Create and manage app passwords](/support/connect/app-passwords) for the details. If you sign in with SSO, you have no main password, so these apps always use an app password: see [If you sign in with SSO](/support/connect/app-passwords#if-you-sign-in-with-sso).
