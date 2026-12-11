@@ -821,9 +821,9 @@ function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]):
     return changed;
 }
 
-// A row with no reference keeps the stamp the line holds.
+// A row with no reference keeps the stamp the line holds. Compared as written, since an organizer's may name a team.
 function restamp(prop: ICAL.Property, ref: Reference | undefined): boolean {
-    if (!ref || readUserStamp(prop) === ref) return false;
+    if (!ref || prop.getFirstParameter(EIGEN.user) === ref) return false;
     prop.setParameter(EIGEN.user, ref);
     return true;
 }

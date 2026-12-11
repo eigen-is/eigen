@@ -24,6 +24,7 @@ const ALICE = testRef('Alice'.padEnd(32, '0'));
 const ANNA = testRef('Anna'.padEnd(32, '0'));
 const BOB = testRef('Bob'.padEnd(32, '0'));
 const NEW_ANNA = testRef('NewAnna'.padEnd(32, '1'));
+const TEAM = testRef(`team_${'Sales'.padEnd(32, '2')}`);
 
 const CTX = { now: new Date('2026-06-01T10:00:00Z'), actorIsOrganizer: true };
 
@@ -290,6 +291,16 @@ describe('the web form', () => {
         expect(stampsOf(resource)).toEqual([expected, expected]);
     });
 
+    // A relayed update names the team organizer on every message, and a redelivery must patch to nothing.
+    test('an organizer row naming the team the line already holds changes nothing', () => {
+        const resource = parseResource(
+            vcal(master(`ORGANIZER;CN=Sales;X-EIGEN-USER=${TEAM}:mailto:sales@eigen.example`)),
+        );
+        const organizer = { email: 'sales@eigen.example', name: 'Sales', ref: TEAM };
+
+        expect(patchEvent(resource, null, { data: { organizer } }, CTX)).toBe(false);
+    });
+
     test('an occurrence moved from rows with no references inherits every stamp', () => {
         const resource = parseResource(STORED);
         const bare = {
@@ -423,7 +434,7 @@ describe('the projection', () => {
         expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined, undefined]);
     });
 
-    test('a stamp names a member, so a team, an org or an address gives no reference', () => {
+    test('a stamp names a member, so a team on a guest, an org or an address gives no reference', () => {
         const id = 'a'.repeat(32);
         const odd = vcal(
             master(
@@ -436,6 +447,20 @@ describe('the projection', () => {
 
         expect(series.data?.organizer?.ref).toBeUndefined();
         expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined, undefined]);
+    });
+
+    // A team with an open address organizes its events, so its own stamp names it; a guest is always a person.
+    test("an organizer line may name a team, and a guest's line never does", () => {
+        const team = vcal(
+            master(
+                `ORGANIZER;CN=Sales;X-EIGEN-USER=${TEAM}:mailto:sales@eigen.example`,
+                `ATTENDEE;X-EIGEN-USER=${TEAM}:mailto:anna@eigen.example`,
+            ),
+        );
+        const [series] = projectResource(parseResource(team)).events;
+
+        expect(series.data?.organizer?.ref).toBe(TEAM);
+        expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined]);
     });
 
     test('a quoted id reads as one, and a list or an empty value reads as none', () => {
