@@ -102,7 +102,7 @@ describe('DELETE /settings/user/:userId/sign-ins', () => {
         const owner = ctx.alice.user;
         const byAdmin = await signOutAs(admin.sessionToken, owner.id);
         expect(byAdmin.status).toBe(400);
-        expect(await byAdmin.text()).toContain('Only the owner signs out their own devices, in Space');
+        expect(await byAdmin.text()).toContain('Only the owner signs out their own browsers, in Space');
         const byOwner = await signOutAs(owner.sessionToken, owner.id);
         expect(byOwner.status).toBe(400);
         expect(await byOwner.text()).toContain('Sign out your own browsers in Space, under Signed-in browsers');

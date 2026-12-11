@@ -1,7 +1,8 @@
 // The list on Space's Signed-in browsers page: each browser signed in to the account, with its address and day of
 // sign-in and its last day of use, a sign-out on every row and one for all the others, which asks first. This browser's
-// row signs out as the top bar's Sign out does and goes home. Apps that sign in with an app password aren't listed, so
-// the intro points to Integrations, and a note says what else a lost device needs.
+// row signs out as the top bar's Sign out does, without its question like every other row, and goes home. Apps that
+// sign in with an app password aren't listed, so the intro points to Integrations, and a note says what else a lost
+// device needs.
 
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import {
@@ -32,11 +33,13 @@ export function SignedInBrowsers() {
     const [confirmOthers, setConfirmOthers] = useState(false);
     const [signingOutHere, setSigningOutHere] = useState(false);
 
-    const signOutHere = async () => {
+    const signOutHere = () => {
         setSigningOutHere(true);
-        await logout();
-        await router.invalidate();
-        await navigate({ to: '/' });
+        logout().then(() => {
+            router.invalidate().finally(() => {
+                navigate({ to: '/' });
+            });
+        });
     };
 
     if (!data) return isError ? <ErrorState message="Failed to load your signed-in browsers." /> : <LoadingState />;
@@ -92,6 +95,14 @@ export function SignedInBrowsers() {
                 </TableBody>
             </Table>
 
+            {data.some((session) => !session.current) && (
+                <div className="flex justify-end">
+                    <Button variant="outline" onClick={() => setConfirmOthers(true)}>
+                        Sign out all other browsers
+                    </Button>
+                </div>
+            )}
+
             {hasPassword !== undefined && (
                 <p className="text-sm text-muted-foreground">
                     Lost a device? Sign it out here and delete any{' '}
@@ -110,14 +121,6 @@ export function SignedInBrowsers() {
                 </p>
             )}
 
-            {data.some((session) => !session.current) && (
-                <div className="flex justify-end">
-                    <Button variant="outline" onClick={() => setConfirmOthers(true)}>
-                        Sign out all other browsers
-                    </Button>
-                </div>
-            )}
-
             <ConfirmDialog
                 open={confirmOthers}
                 onOpenChange={setConfirmOthers}
@@ -127,7 +130,6 @@ export function SignedInBrowsers() {
                     await signOutOthers.mutateAsync();
                 }}
                 confirmText="Sign out"
-                destructive
             />
         </div>
     );

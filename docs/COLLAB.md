@@ -101,7 +101,7 @@ A session is one browser, so a socket ends with the session that opened it, and 
 
 | Action | Sessions it ends | The tab |
 |---|---|---|
-| Change password, **Sign out of all other devices** ticked (`revokeOtherSessions`, the default) | All of the user's, its own included: better-auth deletes them and makes a new one with a new cookie | Every open document closes with 4403. In the browser that changed it the reload carries the new cookie, so the editor comes back |
+| Change password, **Sign out all other browsers** ticked (`revokeOtherSessions`, the default) | All of the user's, its own included: better-auth deletes them and makes a new one with a new cookie | Every open document closes with 4403. In the browser that changed it the reload carries the new cookie, so the editor comes back |
 | Change password, box unticked | None | Nothing closes |
 | `/auth/revoke-sessions` | All of the user's, its own included | The reload lands on sign-in |
 | `/auth/revoke-other-sessions` | All but its own | Other browsers' reloads land on sign-in |

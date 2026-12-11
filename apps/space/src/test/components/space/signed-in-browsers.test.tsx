@@ -1,7 +1,7 @@
 // The Signed-in browsers list: each browser with its address and the days it signed in and was last used, this
 // browser marked. The intro points apps with an app password to Integrations. A browser signs out at once, since
 // signing in again brings it back, and its button can't be pressed twice; this one signs out as the top bar's Sign out
-// does and goes home. All the others ask first, with a red yes, since that ends access on browsers that may be in use.
+// does and goes home. All the others ask first, with a plain yes, since signing out loses nothing.
 // The note says what else a lost device needs: its app passwords deleted, then a password change for an account that
 // has a password, the login system for one without.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
@@ -135,14 +135,14 @@ test("a browser's Sign out spins and ignores a second press while it signs that 
     expect(signOut.mutate.mock.calls).toEqual([]);
 });
 
-test('Sign out all other browsers asks first, in red, and Cancel sends nothing', async () => {
+test('Sign out all other browsers asks first, with a plain yes, and Cancel sends nothing', async () => {
     const list = await renderList();
     await act(async () => button(list, 'Sign out all other browsers')?.click());
     expect(prompt()?.querySelector('h2')?.textContent).toBe('Sign out all other browsers');
     expect(prompt()?.textContent).toContain(
         'Every other browser is signed out. Apps that use an app password stay signed in.',
     );
-    expect(button(prompt() ?? document, 'Sign out')?.getAttribute('data-variant')).toBe('destructive');
+    expect(button(prompt() ?? document, 'Sign out')?.getAttribute('data-variant')).toBe('default');
     await act(async () => button(prompt() ?? document, 'Cancel')?.click());
     expect(signOutOthers.mutateAsync).not.toHaveBeenCalled();
     expect(prompt()).toBeNull();
@@ -171,6 +171,16 @@ test("this browser's Sign out spins without asking, then signs out as the top ba
     expect(signOut.mutate).not.toHaveBeenCalled();
     await act(async () => finishLogout());
     expect(memory.state.location.pathname).toBe('/');
+});
+
+test('Sign out all other browsers sits under the list, above the note', async () => {
+    const list = await renderList();
+    const shown = [...list.querySelectorAll('table, button, p')];
+    const table = shown.findIndex((node) => node.tagName === 'TABLE');
+    const bulk = shown.findIndex((node) => node.textContent === 'Sign out all other browsers');
+    const note = shown.findIndex((node) => node.textContent?.startsWith('Lost a device?'));
+    expect(table).toBeLessThan(bulk);
+    expect(bulk).toBeLessThan(note);
 });
 
 test('the intro sends apps with an app password to Integrations', async () => {

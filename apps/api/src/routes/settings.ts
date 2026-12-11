@@ -405,7 +405,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 throw new ApiError(400, 'Sign out your own browsers in Space, under Signed-in browsers');
             }
             if ((await getOrgRole(target.id)) === 'owner') {
-                throw new ApiError(400, 'Only the owner signs out their own devices, in Space');
+                throw new ApiError(400, 'Only the owner signs out their own browsers, in Space');
             }
             await deleteSignIns(target.id);
             await kickImap(target);

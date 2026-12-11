@@ -1,5 +1,5 @@
 // The form that changes the user's password, on PageForm: the current one, the new one with a strength meter, and the
-// choice to sign out other sessions. Space's password page shows it. useChangePassword sends the change, and a done
+// choice to sign out all other browsers. Space's password page shows it. useChangePassword sends the change, and a done
 // change returns to Space's start page.
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -126,7 +126,7 @@ export function ChangePassword() {
                                 />
                             </FormControl>
                             <Label htmlFor="revokeOtherSessions" className="cursor-pointer">
-                                Sign out of all other devices
+                                Sign out all other browsers
                             </Label>
                             <FormMessage />
                         </FormItem>
