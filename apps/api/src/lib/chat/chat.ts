@@ -342,8 +342,9 @@ export class ChatRoom {
         const now = new Date();
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);
+        const live = and(eq(schema.messages.id, messageId), isNull(schema.messages.deletedAt));
         const existing = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
+            const existing = await db.select().from(schema.messages).where(live).get();
             if (!existing || !isReference(existing.author, editor)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
@@ -355,7 +356,7 @@ export class ChatRoom {
             if (findMentions(content).some(({ ref }) => !kept.has(ref) && !memberRefs.has(ref))) {
                 throw new ApiError(400, NOT_IN_CHAT);
             }
-            await db.update(schema.messages).set({ content, editedAt: now }).where(eq(schema.messages.id, messageId));
+            await db.update(schema.messages).set({ content, editedAt: now }).where(live);
             return existing;
         });
 

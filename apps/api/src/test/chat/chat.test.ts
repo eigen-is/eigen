@@ -237,6 +237,23 @@ describe('Chat', () => {
             expect(data.success).toBe(true);
         });
 
+        test('an edit of a deleted message is refused and brings no text back', async () => {
+            const url = `/chat/${ctx.alice.user.id}/${aliceMountId}/${chatId}/messages/${messageId}`;
+            const res = await authedRequest(ctx.alice.user.sessionToken, url, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: 'Back from the dead' }),
+            });
+            expect(res.status).toBe(404);
+            const messages = await chatGet<ChatMessage[]>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                aliceMountId,
+                `${chatId}/messages`,
+            );
+            expect(messages.find((m) => m.id === messageId)?.content).toBe('');
+        });
+
         test('reply to message', async () => {
             const original = await chatPost<ChatMessage>(
                 ctx.alice.user.sessionToken,
