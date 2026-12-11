@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, guests, sharing, access]
 related: [admin/get-started, drive/share-a-file]
 order: 50
-updated: 2026-12-06
+updated: 2026-12-11
 ---
 
 Guest access lets people outside your organization view files you have shared with them. Guests sign in with a one-time code sent to their email address, not a password, so they do not need a full account on your server.
@@ -43,13 +43,13 @@ Turn it off and nobody can make a new public link. Every link already made stops
 
 Once a day, Eigen removes guest accounts that have not been active for longer than this many days. The default is 7. You can set any value from 1 to 365.
 
-This removes the guest account, but the share stays. If the same person signs in again later, they get their access back.
+This removes the guest account, but the share stays. If the same person signs in again later, they get their access back. A guest you [deactivated](/support/admin/manage-members#deactivate-a-member) is never removed this way.
 
 ## Review and remove guest accounts
 
 The [**Guests**](/admin/guests) page lists all current guest accounts in the same table as the **Users** page, with each guest's name, email address, and when they were last active. You can search by name or email address, and click a column header to sort by it.
 
-Click a guest to open their detail panel, which shows when they were last active and when they joined. To remove a guest immediately, click **Delete user** at the bottom of the panel and confirm the deletion. This removes the account, not the share, so if you shared something with that person before, they could sign in again and their access would be restored.
+Click a guest to open their detail panel, which shows when they were last active and when they joined. To remove a guest immediately, click **Delete user** at the bottom of the panel and confirm the deletion. This removes the account, not the share, so if you shared something with that person before, they could sign in again and their access would be restored. To keep a guest out, [deactivate them](/support/admin/manage-members#deactivate-a-member) from the same panel instead.
 
 ## Email notifications for guests
 

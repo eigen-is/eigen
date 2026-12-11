@@ -1,8 +1,8 @@
 ---
 title: "Add and manage members"
-description: "Create a new user account, change a member's role, reset their password, remove their two-factor authentication, sign them out everywhere, allow single sign-on, or remove them from your Eigen server."
+description: "Create a new user account, change a member's role, reset their password, remove their two-factor authentication, sign them out everywhere, deactivate them, allow single sign-on, or remove them from your Eigen server."
 type: how-to
-tags: [admin, members, users, roles, password, two-factor, sessions]
+tags: [admin, members, users, roles, password, two-factor, sessions, deactivate]
 related: [admin/teams, admin/guests]
 order: 20
 updated: 2026-12-11
@@ -64,7 +64,7 @@ Any admin can remove 2FA for a member, but not for another admin or the owner. E
 
 ## Sign a member out everywhere
 
-When a member loses a phone or laptop, or leaves, you can end everything they're signed in with, without giving them a new password.
+When a member loses a phone or laptop, you can end everything they're signed in with, without giving them a new password. When someone leaves, [deactivate them](#deactivate-a-member) instead, which also keeps their password from working.
 
 1. Click the member's name to open their detail panel.
 2. Click the sign-out icon in the toolbar to open **Sign out [name] everywhere**. It shows for everyone but the owner and yourself.
@@ -79,6 +79,22 @@ What still lets them back in depends on how they sign in, and the confirmation s
 - **With SSO**: your login system lets them back in until you remove them there.
 
 You can sign out a [guest](/support/admin/guests) the same way. They sign in again with a code by email. Everyone signs out their own browsers in Space: see [See and sign out your browsers](/support/account/signed-in-browsers).
+
+## Deactivate a member
+
+When someone leaves, or has to stay out for a while, you can lock them out and keep their account as it is.
+
+1. Click the member's name to open their detail panel.
+2. Click the person icon with a cross in the toolbar to open **Deactivate [name]**. It shows for everyone but the owner and yourself.
+3. Click **Deactivate**.
+
+The person is signed out everywhere and can't sign in again: not with their password, not with single sign-on, and not from a mail, calendar or file app, with their password or an app password. Mail apps that are connected are disconnected. Their files, mail and calendars stay, and mail sent to them still arrives in their mailbox. Their detail panel shows **Deactivated** with the date, and the list shows **Deactivated** beside their role.
+
+To let them back in, open their detail panel, click the person icon with a check to open **Reactivate [name]**, and click **Reactivate**. They can sign in again as before.
+
+A [password reset](#reset-a-members-password) while they are deactivated keeps them deactivated, but it still ends their single sign-on, deletes their app passwords and makes their trusted browsers ask for the 2FA code again. After you reactivate them, they sign in with the new password and make new app passwords, and an SSO member needs SSO allowed again. [Sign out everywhere](#sign-a-member-out-everywhere) deletes their app passwords too.
+
+You can deactivate a [guest](/support/admin/guests) the same way. They can't sign in with a code by email until you reactivate them, and what was shared with them stays shared.
 
 ## Allow single sign-on
 
@@ -109,6 +125,6 @@ Deleting a user permanently removes their account, files, emails, contacts, and 
 
 The account and all associated data are deleted. Owners cannot be removed this way.
 
-Deleting doesn't keep out someone who can sign in with [SSO](#allow-single-sign-on): their next SSO sign-in makes a new account. Remove them at your login system as well.
+Deleting doesn't keep out someone who can sign in with [SSO](#allow-single-sign-on): their next SSO sign-in makes a new account. Remove them at your login system as well. To lock someone out and keep their account and data, [deactivate them](#deactivate-a-member) instead.
 
 Where the person still appears, such as in a share list, a chat, or an event's guest list, they show as their name followed by **(deleted)**. A member deleted before Eigen 0.5.0 shows as **Deleted account** in a file's history, and as their email address in older chats and comments. If you later create an account with the same address, it is a new person: it gets none of the old account's shares, chats, or invitations.

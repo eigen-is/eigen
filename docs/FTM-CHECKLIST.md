@@ -21,7 +21,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Section | Rows | Yes | Partly | No | Operator or n/a |
 |---|---|---|---|---|---|
 | Security | 13 | 5 | 1 | 5 | 2 |
-| Admin | 26 | 8 | 4 | 14 | 0 |
+| Admin | 26 | 9 | 4 | 13 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
 | Webmail | 19 | 9 | 3 | 7 | 0 |
 | Calendar | 17 | 5 | 3 | 9 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 4 | 5 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **87** | **35** | **102** | **4** |
+| **Total** | **228** | **88** | **35** | **101** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -63,7 +63,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 |---|---|---|
 | [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
 | [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, team addresses and personal aliases, search by date and attachment, folders in the web app, forwarding, an away reply and rules, conversation view, Autoconfig and Autodiscover | 9, 18 to 20, 59 to 65, 67, 70, 74, 75, 217, 218 |
-| [Admin pack](ROADMAP.md#admin-pack) | Deactivate a user, bulk import, a quota per user, handing a leaver's files to someone else | 16, 22, 25, 39, 113, 114, 219 |
+| [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
 
 These gaps still have no proposal and no roadmap row:
@@ -81,7 +81,7 @@ These gaps still have no proposal and no roadmap row:
 Not every gap is worth closing. The checklist measures Google Workspace parity, and part of it is not what Eigen is for. The gaps fall in four groups.
 
 - **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: search mail by date and attachment (the index stores both), folders in the web app, every other week and reminders in Calendar, forgot password by mail, CSV in Sheets, and Autoconfig on the mail domain. They are spread over the packs and P1 so each lands with its domain.
-- **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding and an away reply, a view-and-comment role, deactivating a user and handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
+- **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding and an away reply, a view-and-comment role, handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
 - **Connect, don't build.** Video is a link to a Jitsi or BigBlueButton server the admin names (calendar pack). AI is phase 5 of [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md): the user's own assistant works on their data over MCP, under their rights, and Eigen sends nothing to a provider it chose. Notifications on desktop and phone come from a service worker with web push, not from native apps.
 - **Say no out loud.** Native desktop and mobile apps, ISO certification, failover, end-to-end encryption, booking pages, custom emoji, live transcription and password expiry. The supplier rows are not a code question: who stands behind Eigen, a hosting partner or funding, decides them.
 
@@ -111,7 +111,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 |---|---|---|---|---|
 | 14 | A central admin console | Yes | The Admin app: users, guests, teams, server settings, waitlist and backups | |
 | 15 | Create and delete users | Yes | | |
-| 16 | (Temporarily) deactivate users | No | Eigen offers no bans on purpose ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)). The only way to lock someone out is a new password or deleting the account | [Admin pack](ROADMAP.md#admin-pack) |
+| 16 | (Temporarily) deactivate users | Yes | Admin's Deactivate closes every way in, browser, SSO, mail, calendar and file apps, and keeps the account and its data; Reactivate lets the person in as before ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)) | |
 | 17 | Groups to share files and folders with | Yes | Teams, which a file or folder can be shared with | |
 | 18 | Distribution lists | Yes | An org admin gives a team an address, and mail to it reaches each member with a mailbox here as their own copy, or the org admins while the team has none ([MAIL.md](MAIL.md#a-teams-address-delivers-one-copy-to-each-member)). Only the team's members are on the list | |
 | 19 | Shared mailboxes | No | One mailbox per user, and a user can send only as themselves | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md), phase 2, as a copy per member rather than one shared mailbox; [Mail pack](ROADMAP.md#mail-pack) |

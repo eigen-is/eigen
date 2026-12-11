@@ -27,6 +27,8 @@ A `401 Unauthorized` error means Eigen received your username and password but c
 
 **Too many sign-ins have already failed.** After 10 failed sign-ins on one email address within 15 minutes, or 50 from one internet address, Eigen stops checking passwords for a while and answers `429 Too many failed authentication attempts` instead of `401`. Most clients report that as a sign-in failure too. Switch the client to an app password. A valid app password is never refused, even while this limit is active, and a successful sign-in clears the count for your address. Otherwise, stop the client that keeps retrying and wait for the 15 minutes to pass. A client that keeps trying keeps the count up.
 
+**The account is deactivated.** When an administrator deactivates an account, every client is refused, with the right password and with app passwords alike. Ask your administrator.
+
 **The account is a guest account.** Guest accounts cannot be used from an external client at all. The server answers `403 Guests cannot access this resource`, which most clients show as a password problem. Use Eigen in the browser instead, or ask whoever runs your Eigen server if you need a full account.
 
 ## The client says it cannot connect, or the connection times out
