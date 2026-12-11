@@ -22,8 +22,8 @@ import {
     xmlText,
 } from '../core';
 import { errnoOf, storageRequest, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
+import { deleteEach } from './delete-each';
 import type { StorageBackend } from './types';
-import { deleteEach } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
 export async function checkS3Connection(

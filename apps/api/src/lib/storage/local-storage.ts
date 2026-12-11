@@ -10,8 +10,8 @@ import type { BunFile } from 'bun';
 import { PATHS } from '../config/paths';
 import type { WriteData } from '../core';
 import { ApiError, isEnoent, LocalFilesystem, resolveWithinBase } from '../core';
+import { deleteEach } from './delete-each';
 import type { StorageBackend } from './types';
-import { deleteEach } from './types';
 
 export class LocalStorage implements StorageBackend {
     private readonly mountDir: LocalFilesystem;
