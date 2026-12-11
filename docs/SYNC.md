@@ -125,7 +125,7 @@ The budget covers the whole process. It starts after the requests finish, the tr
 
 ## The API container gets 90 s to stop
 
-`docker-compose.yml` gives `eigen-api` a `stop_grace_period` of 90 s. Before the 20 s drain come the running requests, up to 10 s, the transform runner's close, up to 6 s (`CLOSE_GRACE_MS` for a running job, then `KILL_WAIT_MS` after the kill), a running backup job, up to 30 s ([BACKUP.md](BACKUP.md#the-whole-server-backup-runs-inside-the-api)), and the deliveries, up to 10 s. That is 76 s at most, which leaves 14 s for the rest of the homes' closes before SIGKILL. A long restore, which is waited out in full, can still end in SIGKILL, and its rows replay on boot.
+`docker-compose.yml` gives `eigen-api` a `stop_grace_period` of 90 s. Before the 20 s drain come the running requests, up to 10 s, the transform runner's close, up to 6 s (`CLOSE_GRACE_MS` for a running job, then `KILL_WAIT_MS` after the kill), a running backup job, up to 30 s ([BACKUP.md](BACKUP.md#the-whole-server-backup-runs-inside-the-api)), and the deliveries, up to 10 s. That is 76 s at most, which leaves 14 s for the rest of the homes' closes before SIGKILL. A long restore, which is waited out in full, can still end in SIGKILL, and its rows replay on boot. The sum does not hold while a background delete for good runs, such as the purge of expired trash: `closeAllDatabases` waits for it through `Mount.backgroundDone` with no deadline, so on a hung bucket the shutdown runs into SIGKILL ([STORAGE.md](STORAGE.md#a-folder-delete-removes-its-objects-a-thousand-at-a-time)).
 
 ## The bucket needs versioning and a noncurrent-version expiry rule
 

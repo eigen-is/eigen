@@ -1,6 +1,11 @@
 // What a soak user believes of one area of a drive: each item's parent, name, hash and state, live, trashed or gone,
-// changed by each op as the mount changes it, such as a trash taking a folder's subtree along. The Drive domain keeps
-// one area per user and drive and compares them with the server at the end.
+// changed by each op as the mount changes it, such as a trash taking a folder's subtree along, and for a share the
+// grant's access log, which judges the grantee's ops and reads against the ACL and members the server answers. The
+// Drive domain keeps one area per user and drive and compares them with the server at the end.
+
+import type { DriveACL, DriveACLDelta, EffectiveMember } from '@workspace/lib/types/drive-access';
+import type { AccessChange, Window } from './lib';
+import { expectedAccess } from './lib';
 
 type ItemState = 'live' | 'trashed' | 'gone';
 
@@ -13,8 +18,6 @@ type Item = {
     state: ItemState;
     // On a trash root, the folder it left.
     trashedFrom?: string;
-    // A restore may take a free name beside the old one.
-    free?: boolean;
     // An op on it got no clear answer, so the final check accepts any state but gone.
     uncertain?: boolean;
     // That op was a delete for good, so the item may be gone too.
@@ -22,6 +25,9 @@ type Item = {
     // That op was a move, so the item may sit under what a later delete for good takes.
     mayHaveMoved?: boolean;
 };
+
+// What a share gives its grantee: read and write, or read only.
+export type ShareLevel = 'rw' | 'r';
 
 export type Area = {
     kind: 'own' | 'team' | 'share';
@@ -32,12 +38,55 @@ export type Area = {
     root: string;
     s3: boolean;
     items: Record<string, Item>;
+    // On a share, every change to the grantee's entry on its root, the seed's grant first.
+    access: AccessChange<ShareLevel>[];
 };
 
 type NewItem = Pick<Item, 'id' | 'type' | 'name' | 'parent' | 'sha'>;
 
-export function newArea(spec: Omit<Area, 'items'>): Area {
-    return { ...spec, items: {} };
+export function newArea(spec: Omit<Area, 'items' | 'access'>): Area {
+    return { ...spec, items: {}, access: [] };
+}
+
+// What the grantee may count on through an op's span on a share, a write under read-only access judged as one under
+// none; undefined on an area no grant reaches.
+export function shareAccess(
+    area: Area,
+    span: { from: number; to: number },
+    windows: readonly Window[],
+    write: boolean,
+): ShareLevel | 'none' | 'race' | undefined {
+    if (area.kind !== 'share') return undefined;
+    const level = expectedAccess(area.access, span, windows);
+    return write && level === 'r' ? 'none' : level;
+}
+
+// The ACL change that gives the grantee a level; the server replaces an entry it holds for the same id.
+export function grantDelta(level: ShareLevel | 'none', ref: string): DriveACLDelta {
+    if (level === 'none') return { remove: [ref] };
+    return { add: [{ id: ref, read: true, write: level === 'rw' }] };
+}
+
+export function levelIn(acl: readonly DriveACL[] | null, ref: string): ShareLevel | 'none' {
+    const entry = acl?.find((e) => e.id === ref);
+    if (!entry?.read) return 'none';
+    return entry.write ? 'rw' : 'r';
+}
+
+// What is wrong with a share's members for the level the grantee certainly has, or null: only its owner, with full
+// access, and the grantee at that level may be there.
+export function membersProblem(
+    members: readonly EffectiveMember[],
+    owner: string,
+    grantee: string,
+    level: ShareLevel | 'none',
+): string | null {
+    const has = (m: EffectiveMember | undefined): ShareLevel | 'none' => (m?.read ? (m.write ? 'rw' : 'r') : 'none');
+    if (has(members.find((m) => m.ref === owner)) !== 'rw') return `the owner ${owner} is no full member`;
+    const got = has(members.find((m) => m.ref === grantee));
+    if (got !== level) return `the grantee ${grantee} has ${got}, believed ${level}`;
+    const others = members.filter((m) => m.ref !== owner && m.ref !== grantee && (m.read || m.write));
+    return others.length > 0 ? `${others.map((m) => m.ref).join(', ')} may reach it too` : null;
 }
 
 export function addItem(area: Area, item: NewItem): void {
@@ -46,11 +95,19 @@ export function addItem(area: Area, item: NewItem): void {
 
 export function rename(area: Area, id: string, name: string): void {
     area.items[id].name = name;
-    area.items[id].free = false;
 }
 
 export function move(area: Area, ids: readonly string[], target: string, failed: readonly string[]): void {
     for (const id of ids) if (!failed.includes(id)) area.items[id].parent = target;
+}
+
+// The owner moved a live item out of one area into a folder of another on the same mount, and its subtree goes along.
+export function moveOut(from: Area, to: Area, id: string, parent: string): void {
+    for (const under of below(from, id)) {
+        to.items[under] = from.items[under];
+        delete from.items[under];
+    }
+    to.items[id].parent = parent;
 }
 
 // The item and everything under it by parent; a trash root hangs under the mount root, so it is no part of it.
@@ -74,7 +131,14 @@ export function trash(area: Area, ids: readonly string[], failed: readonly strin
 }
 
 // The ids come through restorable(), so no item lands in a folder another of them brings back, and order can't matter.
-export function restore(area: Area, ids: readonly string[], failed: readonly string[]): void {
+// The mount may give a restored item a free name beside its old one, so `names` holds each name read back after the
+// restore; an item whose read got no answer becomes uncertain.
+export function restore(
+    area: Area,
+    ids: readonly string[],
+    failed: readonly string[],
+    names: ReadonlyMap<string, string>,
+): void {
     for (const id of ids) {
         const item = area.items[id];
         if (failed.includes(id) || item.trashedFrom === undefined) continue;
@@ -86,11 +150,14 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
             continue;
         }
         const parent = folder === undefined || folder.state === 'live' ? from : area.mountRoot;
-        Object.assign(item, { state: 'live', parent, free: true, trashedFrom: undefined });
+        Object.assign(item, { state: 'live', parent, trashedFrom: undefined });
         for (const under of below(area, id).slice(1)) {
             const child = area.items[under];
             if (child.state === 'trashed' && child.trashedFrom === undefined) child.state = 'live';
         }
+        const name = names.get(id);
+        if (name === undefined) unsure(area, [id]);
+        else item.name = name;
     }
 }
 
@@ -127,11 +194,10 @@ export function certainLive(area: Area): Item[] {
     return Object.values(area.items).filter((item) => item.state === 'live' && !item.uncertain);
 }
 
-// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`. The server numbers on from a name
-// that already ends in a number, so `photo (2).jpg` may land as `photo (3).jpg`.
-export function nameFits(name: string, actual: string, free: boolean): boolean {
+// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`, for an upload's or a copy's answer.
+// The server numbers on from a name that already ends in a number, so `photo (2).jpg` may land as `photo (3).jpg`.
+export function nameFits(name: string, actual: string): boolean {
     if (actual === name) return true;
-    if (!free) return false;
     const dot = name.lastIndexOf('.');
     const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
     const base = stem.replace(/ \(\d+\)$/, '');
@@ -142,25 +208,15 @@ export function nameFits(name: string, actual: string, free: boolean): boolean {
     );
 }
 
-// Each source's copy in the listing of a copied folder: its own name first, then a free name beside it that no other
-// source took, as a source restored under a free name is copied under that name.
+// Each source's copy in the listing of a copied folder, which holds the subtree under the names it had.
 export function copiesIn<P extends { type: string; name: string }>(
     sources: readonly Item[],
     listing: readonly P[],
 ): Map<string, P> {
     const found = new Map<string, P>();
-    const left = new Set(listing);
-    for (const exact of [true, false]) {
-        for (const source of sources) {
-            if (found.has(source.id)) continue;
-            const fits = (path: P) =>
-                path.type === source.type &&
-                (exact ? path.name === source.name : nameFits(source.name, path.name, source.free ?? false));
-            const made = [...left].find(fits);
-            if (made === undefined) continue;
-            found.set(source.id, made);
-            left.delete(made);
-        }
+    for (const source of sources) {
+        const made = listing.find((path) => path.type === source.type && path.name === source.name);
+        if (made) found.set(source.id, made);
     }
     return found;
 }

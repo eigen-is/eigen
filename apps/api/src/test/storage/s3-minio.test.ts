@@ -143,12 +143,10 @@ describe.skipIf(!live)('S3Storage (MinIO)', () => {
     test('deleteMany removes every key in DeleteObjects requests and keeps none', async () => {
         const keys = [...Array.from({ length: 1004 }, (_, i) => `batch/${i}.txt`), 'batch/a & b.txt'];
         await Promise.all(keys.map((key) => storage.write(key, Buffer.from('x'))));
-        expect(await storage.deleteMany([...keys, 'batch/never-written.txt'], new AbortController().signal)).toEqual(
-            [],
-        );
+        expect(await storage.deleteMany([...keys, 'batch/never-written.txt'])).toEqual([]);
         for (const key of [keys[0], keys[1003], 'batch/a & b.txt']) expect(await storage.exists(key)).toBe(false);
         const missingBucket = new S3Storage({ ...s3Config, bucket: `missing-${crypto.randomUUID()}` });
-        expect(await missingBucket.deleteMany(['batch/x'], new AbortController().signal)).toEqual([]);
+        expect(await missingBucket.deleteMany(['batch/x'])).toEqual([]);
     });
 
     // Pins the audit item-7 fix: size() goes through stat() — S3File.size is a synchronous NaN.

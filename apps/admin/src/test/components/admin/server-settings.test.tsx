@@ -4,7 +4,8 @@
 // its URL when the title is empty, or "empty link" for a row with neither, so a screen reader hears which one goes. A
 // save refused for an incomplete bucket says which field under it and focuses that field. A saved secret is never shown:
 // the page opens with nothing to save, and saves and tests the default storage and the backup bucket with it blank,
-// until a bucket moves, which asks for it again. Each switch is named by its label and described by its sentence.
+// until a bucket moves, which asks for it again. A bucket typed before a switch away from S3 is still there on the way
+// back, and a save without S3 leaves it out. Each switch is named by its label and described by its sentence.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -220,6 +221,43 @@ test('the default storage shows its secret as saved, and saves and tests the buc
     await act(async () => button('Save')?.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(save.mock.calls).toEqual([[{ orgName: undefined, settings: { defaults: { mount: { s3Config: blank } } } }]]);
+});
+
+const pick = (element: Element | null | undefined) =>
+    act(async () => {
+        if (!element) throw new Error('nothing to click');
+        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+// The storage type is the page's first select: the backup card's come after it.
+const pickStorageType = async (label: string) => {
+    await pick(document.querySelector('[role="combobox"]'));
+    await pick([...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === label));
+};
+
+test('the typed S3 fields survive a switch away from S3 and back', async () => {
+    await openPage();
+    await pickStorageType('S3 bucket');
+    await type('Endpoint', 'https://s3.example.com');
+    await type('Bucket', 'eigen');
+    await pickStorageType('Local (full names)');
+    await pickStorageType('S3 bucket');
+    const endpoint = field('Endpoint');
+    if (!(endpoint instanceof HTMLInputElement)) throw new Error('no endpoint field');
+    expect(endpoint.value).toBe('https://s3.example.com');
+});
+
+test('a switch away from S3 saves the type without the bucket typed before it', async () => {
+    await openPage();
+    await pickStorageType('S3 bucket');
+    await type('Endpoint', 'https://s3.example.com');
+    await pickStorageType('Local (ID-based)');
+    await act(async () => button('Save')?.click());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(save.mock.calls).toEqual([
+        [{ orgName: undefined, settings: { defaults: { mount: { storageType: 'local-id' } } } }],
+    ]);
 });
 
 // The default storage and the backup bucket, each with its secret saved, as the owner reads them.

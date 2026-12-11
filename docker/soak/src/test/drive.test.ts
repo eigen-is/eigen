@@ -4,23 +4,30 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
+import { referenceOf } from '@workspace/lib/types/owner';
 import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
 import type { Area } from '../drive-beliefs';
 import {
     addItem,
     certainLive,
     copiesIn,
+    grantDelta,
+    levelIn,
+    membersProblem,
     move,
+    moveOut,
     nameFits,
     newArea,
     purge,
     rename,
     restorable,
     restore,
+    shareAccess,
     trash,
     unsure,
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
+import type { Window } from '../lib';
 import { sha256 } from '../lib';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));
@@ -217,6 +224,8 @@ function area() {
     addItem(a, { id: 'f3', type: 'file', name: 'f3.bin', parent: 'B', sha: 's3' });
     return a;
 }
+// The names a restore reads back when the mount gave each item its old name.
+const sameNames = (a: Area, ids: readonly string[]) => new Map(ids.map((id) => [id, a.items[id].name]));
 const state = (a: Area, id: string) => {
     const item = a.items[id];
     return `${item.state} ${item.parent}${item.trashedFrom ? ` from ${item.trashedFrom}` : ''}${item.uncertain ? ' ?' : ''}`;
@@ -238,9 +247,8 @@ test('a trash takes the subtree along, a restore brings it back where it came fr
     expect(state(a, 'A')).toBe('trashed M from R');
     expect(state(a, 'f1')).toBe('trashed A');
     expect(state(a, 'f3')).toBe('trashed B');
-    restore(a, ['A'], []);
+    restore(a, ['A'], [], sameNames(a, ['A']));
     expect(state(a, 'A')).toBe('live R');
-    expect(a.items.A.free).toBe(true);
     for (const id of ['f1', 'B', 'f3']) expect(a.items[id].state).toBe('live');
 });
 
@@ -248,7 +256,7 @@ test('what was trashed on its own stays in the trash when its folder comes back'
     const a = area();
     trash(a, ['f3'], []);
     trash(a, ['B'], []);
-    restore(a, ['B'], []);
+    restore(a, ['B'], [], sameNames(a, ['B']));
     expect(state(a, 'B')).toBe('live A');
     expect(state(a, 'f3')).toBe('trashed M from B');
 });
@@ -257,10 +265,10 @@ test('a restore whose folder is in the trash or gone lands at the mount root', (
     const a = area();
     trash(a, ['f1'], []);
     trash(a, ['A'], []);
-    restore(a, ['f1'], []);
+    restore(a, ['f1'], [], sameNames(a, ['f1']));
     expect(state(a, 'f1')).toBe('live M');
     trash(a, ['f2'], []);
-    restore(a, ['f2'], ['f2']);
+    restore(a, ['f2'], ['f2'], sameNames(a, ['f2']));
     expect(state(a, 'f2')).toBe('trashed M from R');
 });
 
@@ -272,7 +280,7 @@ test('a delete for good takes the subtree, and a plain item trashed from inside 
     for (const id of ['A', 'f1', 'B']) expect(a.items[id].state).toBe('gone');
     expect(state(a, 'f3')).toBe('trashed M from B');
     expect(state(a, 'f2')).toBe('live R');
-    restore(a, ['f3'], []);
+    restore(a, ['f3'], [], sameNames(a, ['f3']));
     expect(state(a, 'f3')).toBe('live M');
 });
 
@@ -308,7 +316,7 @@ test('a restore whose folder is uncertain makes the item uncertain', () => {
     trash(a, ['f1'], []);
     unsure(a, ['B']);
     a.items.A.uncertain = true;
-    restore(a, ['f1'], []);
+    restore(a, ['f1'], [], sameNames(a, ['f1']));
     expect(a.items.f1.uncertain).toBe(true);
     purge(a, [], []);
     expect(a.items.f1.mayBeGone).toBe(true);
@@ -323,27 +331,104 @@ test('restorable drops a root whose folder lies in another chosen root', () => {
     expect(restorable(a, ['B', 'f3']).sort()).toEqual(['B']);
 });
 
-test('a copy or a restore may take a free name beside the one it asked for', () => {
-    expect(nameFits('a.bin', 'a.bin', false)).toBe(true);
-    expect(nameFits('a.bin', 'a (2).bin', false)).toBe(false);
-    expect(nameFits('a.bin', 'a (2).bin', true)).toBe(true);
-    expect(nameFits('a', 'a (13)', true)).toBe(true);
-    expect(nameFits('a.bin', 'b (2).bin', true)).toBe(false);
-    expect(nameFits('a (4).bin', 'a (5).bin', true)).toBe(true);
+test('an upload or a copy may take a free name beside the one it asked for', () => {
+    expect(nameFits('a.bin', 'a.bin')).toBe(true);
+    expect(nameFits('a.bin', 'a (2).bin')).toBe(true);
+    expect(nameFits('a', 'a (13)')).toBe(true);
+    expect(nameFits('a.bin', 'b (2).bin')).toBe(false);
+    expect(nameFits('a (4).bin', 'a (5).bin')).toBe(true);
 });
 
-test('a copied folder adopts a restored item under the free name the server gave it, its own name first', () => {
+test('a restore takes the name the server gave, so a copy of its folder finds each item under its own', () => {
     const a = area();
-    Object.assign(a.items.f1, { name: 'x.bin', free: true });
-    Object.assign(a.items.f3, { name: 'x (2).bin' });
-    const sources = [a.items.f1, a.items.f3];
+    addItem(a, { id: 'r', type: 'file', name: 'x.md', parent: 'A' });
+    trash(a, ['r'], []);
+    addItem(a, { id: 'c', type: 'file', name: 'x.md', parent: 'A' });
+    restore(a, ['r'], [], new Map([['r', 'x (2).md']]));
+    const sources = certainLive(a).filter((item) => item.parent === 'A');
     const listing = [
-        { id: 'c1', type: 'file', name: 'x (2).bin' },
-        { id: 'c2', type: 'file', name: 'x (3).bin' },
+        { id: 'copy-f1', type: 'file', name: 'f1.bin' },
+        { id: 'copy-B', type: 'folder', name: 'B' },
+        { id: 'copy-x', type: 'file', name: 'x.md' },
+        { id: 'copy-x2', type: 'file', name: 'x (2).md' },
     ];
     const found = copiesIn(sources, listing);
-    expect(found.get('f1')?.id).toBe('c2');
-    expect(found.get('f3')?.id).toBe('c1');
-    expect(copiesIn([a.items.f1], [{ id: 'c1', type: 'file', name: 'x (2).bin' }]).get('f1')?.id).toBe('c1');
-    expect(copiesIn([a.items.f3], [{ id: 'c2', type: 'file', name: 'x (3).bin' }]).size).toBe(0);
+    expect(found.get('c')?.id).toBe('copy-x');
+    expect(found.get('r')?.id).toBe('copy-x2');
+    expect(found.size).toBe(sources.length);
+});
+
+test('a restored item whose name read got no answer is uncertain', () => {
+    const a = area();
+    trash(a, ['f1', 'f2'], []);
+    restore(a, ['f1', 'f2'], [], new Map([['f2', 'f2 (2).bin']]));
+    expect(state(a, 'f1')).toBe('live A ?');
+    expect(state(a, 'f2')).toBe('live R');
+    expect(a.items.f2.name).toBe('f2 (2).bin');
+});
+
+// A member's reference, which an id of 32 letters or digits makes.
+const idOf = (letter: string) => referenceOf({ id: letter.repeat(32), email: `${letter}@eigen.test`, isGuest: false });
+
+// A share area of owner o's drive with grantee j, granted rw at 0–10, read-only at 40–45.
+function shareArea(): Area {
+    const s = newArea({ kind: 'share', user: 1, owner: 'o', mount: 'default', mountRoot: 'M', root: 'S', s3: false });
+    s.access.push({ from: 0, to: 10, level: 'rw' }, { from: 40, to: 45, level: 'r' });
+    addItem(s, { id: 'C', type: 'folder', name: 'C', parent: 'S' });
+    addItem(s, { id: 'g1', type: 'file', name: 'g1.bin', parent: 'C', sha: 't1' });
+    addItem(s, { id: 'g2', type: 'file', name: 'g2.bin', parent: 'S', sha: 't2' });
+    return s;
+}
+
+test("a grantee's op is judged by the share's log, and a write under read-only access as one under none", () => {
+    const s = shareArea();
+    expect(shareAccess(s, { from: 20, to: 30 }, [], false)).toBe('rw');
+    expect(shareAccess(s, { from: 20, to: 30 }, [], true)).toBe('rw');
+    expect(shareAccess(s, { from: 50, to: 60 }, [], false)).toBe('r');
+    expect(shareAccess(s, { from: 50, to: 60 }, [], true)).toBe('none');
+    expect(shareAccess(s, { from: 38, to: 42 }, [], true)).toBe('race');
+    const kill: Window = { kind: 'kill', start: 0, back: 5, end: 100 };
+    s.access.push({ from: 70, to: 75, level: 'unknown' });
+    expect(shareAccess(s, { from: 80, to: 90 }, [kill], false)).toBe('race');
+    expect(shareAccess(area(), { from: 20, to: 30 }, [], true)).toBeUndefined();
+});
+
+test('a change to a share is one entry for the grantee, and the level reads back from the stored ACL', () => {
+    expect(grantDelta('rw', 'j')).toEqual({ add: [{ id: 'j', read: true, write: true }] });
+    expect(grantDelta('r', 'j')).toEqual({ add: [{ id: 'j', read: true, write: false }] });
+    expect(grantDelta('none', 'j')).toEqual({ remove: ['j'] });
+    const entry = (id: string, write: boolean) => ({ id: idOf(id), read: true, write });
+    const other = entry('k', true);
+    expect(levelIn([other, entry('j', true)], idOf('j'))).toBe('rw');
+    expect(levelIn([entry('j', false)], idOf('j'))).toBe('r');
+    expect(levelIn([other], idOf('j'))).toBe('none');
+    expect(levelIn(null, idOf('j'))).toBe('none');
+});
+
+test("a share's members are its owner and the grantee at its level, and no one else", () => {
+    const member = (id: string, write: boolean) => ({ ref: idOf(id), read: true, write });
+    const [o, j] = [idOf('o'), idOf('j')];
+    const owner = member('o', true);
+    expect(membersProblem([owner, member('j', true)], o, j, 'rw')).toBeNull();
+    expect(membersProblem([owner, member('j', false)], o, j, 'r')).toBeNull();
+    expect(membersProblem([owner], o, j, 'none')).toBeNull();
+    expect(membersProblem([owner, member('j', true)], o, j, 'r')).toContain(j);
+    expect(membersProblem([owner, member('j', false)], o, j, 'none')).toContain(j);
+    expect(membersProblem([owner], o, j, 'rw')).toContain(j);
+    expect(membersProblem([member('j', true)], o, j, 'rw')).toContain(o);
+    expect(membersProblem([member('o', false), member('j', true)], o, j, 'rw')).toContain(o);
+    expect(membersProblem([owner, member('j', true), member('k', false)], o, j, 'rw')).toContain(idOf('k'));
+});
+
+test('an item the owner moves out of a share leaves its beliefs with its subtree and joins the own area', () => {
+    const s = shareArea();
+    const own = area();
+    moveOut(s, own, 'C', 'A');
+    expect(Object.keys(s.items)).toEqual(['g2']);
+    expect(state(own, 'C')).toBe('live A');
+    expect(state(own, 'g1')).toBe('live C');
+    expect(own.items.g1.sha).toBe('t1');
+    moveOut(own, s, 'C', 'S');
+    expect(Object.keys(s.items).sort()).toEqual(['C', 'g1', 'g2']);
+    expect(own.items.C).toBeUndefined();
 });

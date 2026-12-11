@@ -90,19 +90,13 @@ export async function* inChunks<T>(
     if (chunk.length > 0) yield chunk;
 }
 
-// `run` takes each chunk in turn and answers the items it left, such as the keys a delete kept, and once `signal`
-// aborts every later chunk is left whole. The first chunk always runs, so a call started before the abort does its work.
+// `run` takes each chunk in turn and answers the items it left, such as the keys a delete kept.
 export async function runInChunks<T>(
     items: readonly T[],
     size: number,
-    signal: AbortSignal,
     run: (chunk: readonly T[]) => Promise<T[]>,
 ): Promise<T[]> {
     const left: T[] = [];
-    let ran = false;
-    for await (const chunk of inChunks(items, size)) {
-        left.push(...(ran && signal.aborted ? chunk : await run(chunk)));
-        ran = true;
-    }
+    for await (const chunk of inChunks(items, size)) left.push(...(await run(chunk)));
     return left;
 }

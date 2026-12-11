@@ -780,8 +780,8 @@ export class Mount {
         return this.deleteSubtrees([pathId]).files;
     }
 
-    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A mount close
-    // stops the delete between two requests, and a throw anywhere, such as on a closed metadata.db, keeps every key.
+    // The queued uploads are canceled first, so a PUT in flight can't bring back an object this deletes. A close never
+    // stops it, as no row names the objects any more; a throw, such as on a closed metadata.db, keeps every key.
     public async removeObjects(files: readonly RemovedFile[]): Promise<void> {
         if (files.length === 0) return;
         const keys = files.map((file) => file.file);
@@ -793,7 +793,7 @@ export class Mount {
         try {
             await this.removeThumbnails(files);
             await this.uploadQueue?.cancel(keys);
-            logKept(await this.storage.deleteMany(keys, this.downloads.signal));
+            logKept(await this.storage.deleteMany(keys));
         } catch (error) {
             logKept(keys);
             throw error;

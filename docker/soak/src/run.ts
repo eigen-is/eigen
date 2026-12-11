@@ -1,8 +1,8 @@
 // The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address
 // has its own rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each
 // domain's seed, a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the
-// deadline, then the final restart, each domain's final check, the sweep and the summary. `final` repeats only the
-// final part on a kept stack.
+// deadline, then the final restart, each domain's final check, the revoke of every grant the domains' ops changed,
+// the sweep and the summary. `final` repeats only the final part on a kept stack.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -169,23 +169,37 @@ async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean
     const since = Date.now();
     const left = await drained(run.stack, since, since + run.knobs.finalDrainS * 1000);
     if (left !== null) problems.push({ what: 'pending uploads left', detail: left });
+    problems.push(...(await checkDomains(run, domains)));
+    await countCrashes(run);
+    writeFileSync(join(run.dir, 'final-check.json'), JSON.stringify({ problems }, null, 1));
+    await dumpLogs(run);
+    return report(run.dir).pass;
+}
+
+// Every domain checks its beliefs before any revokes its grants, since a revoke may cut what another domain reads
+// as a grantee, such as a document in a share; the sweep then probes the revoked resources too.
+export async function checkDomains(run: Run, domains: readonly Domain[]): Promise<Problem[]> {
+    const problems: Problem[] = [];
     for (const domain of domains) {
         say(`final check: ${domain.name}`);
         try {
             problems.push(...(await domain.final()));
         } catch (error) {
-            problems.push({
-                what: `${domain.name} final crash`,
-                detail: String(error).slice(0, 500),
-            });
+            problems.push({ what: `${domain.name} final crash`, detail: String(error).slice(0, 500) });
+        }
+    }
+    for (const domain of domains) {
+        if (!domain.revokeAll) continue;
+        say(`final check: revoking ${domain.name}'s grants`);
+        try {
+            await domain.revokeAll();
+        } catch (error) {
+            problems.push({ what: `${domain.name} revoke crash`, detail: String(error).slice(0, 500) });
         }
     }
     say('final check: the outsider sweep');
     problems.push(...(await sweep(run, domains)));
-    await countCrashes(run);
-    writeFileSync(join(run.dir, 'final-check.json'), JSON.stringify({ problems }, null, 1));
-    await dumpLogs(run);
-    return report(run.dir).pass;
+    return problems;
 }
 
 // The containers keep their logs across a restart, so one dump at the end holds the whole run.

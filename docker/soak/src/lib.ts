@@ -1,6 +1,7 @@
-// What every part of the soak shares beyond its client: the knobs, an answer classed against the chaos windows with
-// each op's class logged, the seeded random tools, the seam each domain, such as Drive or Mail, plugs into, and the
-// seed helpers several domains share, such as the team's drive.
+// What every part of the soak shares beyond its client: the knobs, an answer classed against the chaos windows and,
+// for an op through a share, against the grant's access log, with each op's class logged, the seeded random tools,
+// the seam each domain, such as Drive or Mail, plugs into, and the seed helpers several domains share, such as the
+// team's drive.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -54,20 +55,35 @@ export function readKnobs() {
 export type WindowKind = 'minio' | 'restart' | 'kill';
 export type Window = { kind: WindowKind; start: number; back: number; end: number };
 
-export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const;
+export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP', 'LEAK'] as const;
 // `chaos` is an answer a chaos window allows, `DOVECOT_RACE` Dovecot refusing a move the soak raced with a flag change
-// in Eigen, the known race; the op's targets may then be in either state. Both are counted, never a FAIL.
-export const TOLERATED_CLASSES = ['chaos', 'DOVECOT_RACE'] as const;
-type OpClass = 'ok' | (typeof TOLERATED_CLASSES)[number] | (typeof FAIL_CLASSES)[number];
+// in Eigen, the known race, and `ACCESS_RACE` a refusal while a change to the grant was in flight; the op's targets
+// may then be in either state. All are counted, never a FAIL.
+export const TOLERATED_CLASSES = ['chaos', 'DOVECOT_RACE', 'ACCESS_RACE'] as const;
+// `refused` is a refusal the op expected, as of a grant that is certainly gone.
+export type OpClass = 'ok' | 'refused' | (typeof TOLERATED_CLASSES)[number] | (typeof FAIL_CLASSES)[number];
 
-type OpSpan = { from: number; to: number; s3: boolean };
+type Span = { from: number; to: number };
+type OpSpan = Span & { s3: boolean };
 
 // No answer or a 502 from Caddy means eigen-api was down, so only the raw outage forgives it; a 503 may come from a
-// store still warming up, so the grace does too.
-export function classify(status: number, span: OpSpan, windows: readonly Window[]): OpClass {
+// store still warming up, so the grace does too. Once a grant is certainly gone, a refusal is the op's right answer
+// and a 2xx with content a LEAK.
+export function classify(
+    status: number,
+    span: OpSpan,
+    windows: readonly Window[],
+    access?: string,
+    content = true,
+): OpClass {
     if (status === 429) return 'FAIL_STATUS';
-    if (status >= 200 && status < 300) return 'ok';
-    const inOutage = windows.some((w) => w.kind !== 'minio' && span.from <= w.back && span.to >= w.start);
+    if (status >= 200 && status < 300) {
+        if (access !== 'none') return 'ok';
+        return content ? 'LEAK' : 'refused';
+    }
+    if ((status === 403 || status === 404) && access === 'none') return 'refused';
+    if ((status === 403 || status === 404) && access === 'race') return 'ACCESS_RACE';
+    const inOutage = windows.some((w) => w.kind !== 'minio' && overlap(span, w.start, w.back));
     if ((status === 0 || status === 502) && inOutage) return 'chaos';
     if (status === 503 && overlaps(span, windows, ['restart', 'kill'])) return 'chaos';
     if ((status === 0 || status === 503) && span.s3 && overlaps(span, windows, ['minio'])) return 'chaos';
@@ -81,7 +97,48 @@ export function inChaos(span: OpSpan, windows: readonly Window[]): boolean {
 }
 
 function overlaps(span: OpSpan, windows: readonly Window[], kinds: readonly WindowKind[]): boolean {
-    return windows.some((w) => kinds.includes(w.kind) && span.from <= w.end && span.to >= w.start);
+    return windows.some((w) => kinds.includes(w.kind) && overlap(span, w.start, w.end));
+}
+
+function overlap(span: Span, from: number, to: number): boolean {
+    return span.from <= to && span.to >= from;
+}
+
+// One change to a grant, such as a share, a revoke or a room's member, sent at `from` and answered at `to`, which is
+// Infinity while it is in flight. An unclear answer logs it as 'unknown', since the server may have made it or not.
+export type AccessChange<L extends string> = Span & { level: L | 'none' | 'unknown' };
+
+// The level a grant certainly gives through the span: that of the change sent last before it, when every change in
+// flight then agrees and none overlaps the span; else 'race'. An unclear change stays in flight until the chaos
+// window it fell in ends, and a grant with no change gives none.
+export function expectedAccess<L extends string>(
+    log: readonly AccessChange<L>[],
+    span: Span,
+    windows: readonly Window[],
+): L | 'none' | 'race' {
+    const changes = log.map((c) =>
+        c.level === 'unknown'
+            ? { ...c, to: Math.max(c.to, ...windows.filter((w) => overlap(c, w.start, w.end)).map((w) => w.end)) }
+            : c,
+    );
+    if (changes.some((c) => overlap(c, span.from, span.to))) return 'race';
+    const before = changes.filter((c) => c.to < span.from);
+    if (before.length === 0) return 'none';
+    const last = before.reduce((a, b) => (b.from > a.from ? b : a));
+    const { level } = last;
+    if (level === 'unknown' || before.some((c) => c.to >= last.from && c.level !== level)) return 'race';
+    return level;
+}
+
+export function startChange<L extends string>(log: AccessChange<L>[], level: L | 'none'): AccessChange<L> {
+    const change = { from: Date.now(), to: Number.POSITIVE_INFINITY, level };
+    log.push(change);
+    return change;
+}
+
+export function endChange<L extends string>(change: AccessChange<L>, cls: OpClass): void {
+    change.to = Date.now();
+    if (cls !== 'ok') change.level = 'unknown';
 }
 
 // The seeded random tools of one worker, so a run replays with the same SEED.
@@ -285,6 +342,9 @@ export type Domain = {
     ops: readonly { name: string; weight: number; run: (user: User) => Promise<void> }[];
     canaryTokens: () => readonly CanaryToken[];
     final: () => Promise<Problem[]>;
+    // Revokes every grant the domain's ops changed, after every final check and before the sweep, so its canaries
+    // can cover each revoked resource.
+    revokeAll?: () => Promise<void>;
     save: () => void;
 };
 
@@ -300,17 +360,32 @@ export type Run = {
 
 export type OpSpec = { domain: string; op: string; from: number; n?: number; s3?: boolean };
 
+// `access` is what the grant an op goes through gives for its span, as `expectedAccess` answers it; any level but
+// 'none' and 'race' grants the op.
 export async function judge(
     run: Run,
     user: User,
     spec: OpSpec,
     answer: Response | Pick<Answer, 'status' | 'error'>,
+    access?: string,
 ): Promise<OpClass> {
     const { status } = answer;
     const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false };
-    const cls = classify(status, span, run.windows);
-    record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : await said(answer) });
+    const body = access === 'none' ? await bodyOf(answer) : undefined;
+    const cls = classify(status, span, run.windows, access, access !== 'none' || hasContent(body));
+    // A LEAK names what leaked; Eden's answer to a 2xx holds it in its data, not its error.
+    const detail = cls === 'LEAK' && body !== undefined ? body.slice(0, 300) : await said(answer);
+    record(run, user, spec, { status, cls, detail: cls === 'ok' ? undefined : detail });
     return cls;
+}
+
+// A read of another owner's item may answer 2xx with an empty body; an answer without its body has content.
+export const hasContent = (body: string | undefined): boolean =>
+    body === undefined || !['', 'null', '[]'].includes(body);
+
+async function bodyOf(answer: Response | Pick<Answer, 'status' | 'error'>): Promise<string | undefined> {
+    if (answer instanceof Response) return (await answer.clone().text()).trim();
+    return 'data' in answer ? JSON.stringify(answer.data) : undefined;
 }
 
 // A row beside an op's own, such as a 2xx with a wrong result (FAIL_OUTCOME) or a bulk's refusals with a reason.
@@ -325,7 +400,7 @@ export function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, '
         ...result,
     };
     jsonl(join(run.dir, `ops-w${user.i}.jsonl`), row);
-    if (row.cls !== 'ok' && row.cls !== 'chaos')
+    if (row.cls !== 'ok' && row.cls !== 'refused' && row.cls !== 'chaos')
         say(`${row.cls} u${user.i} ${row.domain} ${row.op} ${row.status} ${row.detail}`);
 }
 

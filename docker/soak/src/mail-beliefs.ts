@@ -1,11 +1,12 @@
 // What a soak user believes of its mailbox: each marker's folder and flags, changed by each op as the server changes
-// them, such as a send landing in the sender's Sent and each recipient's INBOX. The Mail domain keeps one mailbox per
-// user and compares it with every message the final check pages.
+// them, such as a send landing in the sender's Sent and each recipient's INBOX, the drafts it may still save or send,
+// and the attachments it may read. The Mail domain keeps one mailbox per user and compares it with every message the
+// final check pages.
 
 import type { Problem } from './lib';
 import { CANARY_TOKEN, DOVECOT_TWO_FOLDERS, UNCERTAIN } from './lib';
 
-type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'gone';
+type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'Drafts' | 'gone';
 // An uncertain send or delete for good may have left the message nowhere; any other uncertain op leaves it somewhere.
 // A raced one was moved over IMAP while Eigen flagged it.
 type MailMark = {
@@ -16,12 +17,22 @@ type MailMark = {
     mayBeGone?: boolean;
     raced?: boolean;
 };
-// `uids` holds the INBOX UID Dovecot gave a message appended over IMAP, until a move over IMAP names it.
-export type Mailbox = { user: number; marks: Record<string, MailMark>; uids: Record<string, number> };
+export type Attachment = { name: string; sha: string };
+// A draft the user may still save again or send, to the users `to`.
+export type Draft = { id: string; to: number[]; attachment?: Attachment };
+// `uids` holds the INBOX UID Dovecot gave a message appended over IMAP, until a move over IMAP names it; `drafts` and
+// `attachments` are keyed by marker.
+export type Mailbox = {
+    user: number;
+    marks: Record<string, MailMark>;
+    uids: Record<string, number>;
+    drafts: Record<string, Draft>;
+    attachments: Record<string, Attachment>;
+};
 export type Found = { marker: string; folder: string; read: boolean; flagged: boolean };
 
 export function newMailbox(user: number): Mailbox {
-    return { user, marks: {}, uids: {} };
+    return { user, marks: {}, uids: {}, drafts: {}, attachments: {} };
 }
 
 export function mailMarkerOf(subject: string): string | undefined {
@@ -32,6 +43,11 @@ export function mailMarkerOf(subject: string): string | undefined {
 export function sent(boxes: readonly Mailbox[], from: number | null, to: readonly number[], marker: string): void {
     if (from !== null) boxes[from].marks[marker] = { folder: 'Sent', read: true, flagged: false };
     for (const i of to) boxes[i].marks[marker] = { folder: 'INBOX', read: false, flagged: false };
+}
+
+// A save writes a draft read, and a save again under its id replaces it, so it stays one message in Drafts.
+export function drafted(box: Mailbox, marker: string): void {
+    box.marks[marker] = { folder: 'Drafts', read: true, flagged: false };
 }
 
 // `gone` is a delete for good.

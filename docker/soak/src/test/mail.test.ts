@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
 import type { OpRow, Run, User } from '../lib';
-import { isTolerated, lines, readKnobs, tools } from '../lib';
+import { isTolerated, lines, readKnobs, sha256, tools } from '../lib';
 import { makeMail } from '../mail';
 import type { Found, Mailbox } from '../mail-beliefs';
-import { compareMail, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from '../mail-beliefs';
+import { compareMail, drafted, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from '../mail-beliefs';
 
 // As an IMAP move racing a flag change in Eigen leaves them.
 function raced(box: Mailbox, markers: readonly string[]): void {
@@ -191,24 +191,24 @@ function fakeDovecot(move: string | null) {
     return { server, seen, closed: closed.promise };
 }
 
-// One INBOX message the user believes it appended with UID 7; `rand` decides whether Eigen flags it during the move.
-async function imapMoveOnce(move: string | null, rand: number) {
-    const dovecot = fakeDovecot(move);
+type Seen = { method: string; path: string; body: string };
+
+// Users u0 and up against a fake Eigen that answers `answer`, with the mail beliefs `boxes`; each user's random
+// tools answer `rand`.
+function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response, imapsPort = 0) {
+    const seen: Seen[] = [];
     const eigen = Bun.serve({
         port: 0,
         hostname: '127.0.0.1',
-        fetch: (request) =>
-            new URL(request.url).pathname.endsWith('/mailbox/INBOX')
-                ? Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] })
-                : Response.json({ failed: [] }),
+        fetch: async (request) => {
+            const row = { method: request.method, path: new URL(request.url).pathname, body: await request.text() };
+            seen.push(row);
+            return answer(row);
+        },
     });
     const dir = mkdtempSync(join(root, 'run-'));
-    const box = {
-        user: 0,
-        marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } },
-        uids: { 'soak-u0-1': 7 },
-    };
-    writeFileSync(join(dir, 'mail.json'), JSON.stringify({ counter: 1, boxes: [box], canaries: [] }));
+    const saves = boxes.map((_, i) => `s${i}`);
+    writeFileSync(join(dir, 'mail.json'), JSON.stringify({ counter: 1, boxes, canaries: [], saves }));
     const stack: Stack = {
         run: 'test',
         project: 'test',
@@ -218,35 +218,53 @@ async function imapMoveOnce(move: string | null, rand: number) {
         minio: '',
         postfix: '',
         dovecot: '',
-        imapsPort: dovecot.server.port,
+        imapsPort,
         adminEmail: '',
         adminPassword: '',
         s3: { endpoint: '', bucket: '', prefix: '', accessKeyId: '', secretAccessKey: '', region: '' },
     };
-    const client = (name: string) => ({
-        ...makeClient({ dir, stack, name, ip: ipOf(0), ratePerMin: 600 }),
-        id: name,
-        email: `${name}@eigen.test`,
+    const user = (i: number): User => ({
+        ...makeClient({ dir, stack, name: `u${i}`, ip: ipOf(i), ratePerMin: 600 }),
+        id: `u${i}`,
+        email: `u${i}@eigen.test`,
         password: 'pw',
+        i,
+        tools: tools(() => rand),
     });
-    const user: User = { ...client('u0'), i: 0, tools: tools(() => rand) };
-    const run: Run = {
-        dir,
-        stack,
-        knobs: readKnobs(),
-        admin: client('admin'),
-        outsider: client('outsider'),
-        users: [user],
-        windows: [],
-    };
+    const users = boxes.map((_, i) => user(i));
+    const run: Run = { dir, stack, knobs: readKnobs(), admin: users[0], outsider: users[0], users, windows: [] };
     const mail = makeMail(run);
-    await mail.ops.find((op) => op.name === 'imap-move')?.run(user);
-    mail.save();
-    eigen.stop(true);
+    const op = async (name: string, by: number) => {
+        await mail.ops.find((o) => o.name === name)?.run(users[by]);
+        mail.save();
+    };
+    const saved = (): Mailbox[] => JSON.parse(readFileSync(join(dir, 'mail.json'), 'utf8')).boxes;
+    const rows = (i: number) => lines<OpRow>(join(dir, `ops-w${i}.jsonl`));
+    return { op, saved, rows, seen, stop: () => eigen.stop(true) };
+}
+
+// One INBOX message the user believes it appended with UID 7; `rand` decides whether Eigen flags it during the move.
+async function imapMoveOnce(move: string | null, rand: number) {
+    const dovecot = fakeDovecot(move);
+    const box = {
+        ...newMailbox(0),
+        marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } },
+        uids: { 'soak-u0-1': 7 },
+    };
+    const fake = mailRun(
+        [box],
+        rand,
+        (s) =>
+            s.path.endsWith('/mailbox/INBOX')
+                ? Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] })
+                : Response.json({ failed: [] }),
+        dovecot.server.port,
+    );
+    await fake.op('imap-move', 0);
+    fake.stop();
     dovecot.server.stop(true);
-    const rows = lines<OpRow>(join(dir, 'ops-w0.jsonl')).filter((row) => row.op === 'imap-move');
-    const saved: { boxes: Mailbox[] } = JSON.parse(readFileSync(join(dir, 'mail.json'), 'utf8'));
-    return { rows, mark: saved.boxes[0].marks['soak-u0-1'], dovecot };
+    const rows = fake.rows(0).filter((row) => row.op === 'imap-move');
+    return { rows, mark: fake.saved()[0].marks['soak-u0-1'], dovecot };
 }
 
 const EXPUNGED = 'NO [EXPUNGEISSUED] Some of the requested messages no longer exist.';
@@ -271,4 +289,120 @@ test('a connection Dovecot drops is no answer, a FAIL_NET', async () => {
     const { rows, dovecot } = await imapMoveOnce(null, 0.9);
     expect(rows.map((row) => [row.cls, row.detail])).toEqual([['FAIL_NET', 'no answer']]);
     await dovecot.closed;
+});
+
+test('a draft sits in Drafts, read and unflagged, and an unclear one may be missing', () => {
+    const b = boxes();
+    drafted(b[0], 'a');
+    drafted(b[0], 'b');
+    expect(b[0].marks.a).toEqual({ folder: 'Drafts', read: true, flagged: false });
+    unsureMarks(b[0], ['b'], true);
+    expect(compareMail(b[0], [found('a', 'Drafts', true)]).map((p) => p.what)).toEqual(['uncertain']);
+    expect(compareMail(b[0], [found('a', 'Drafts')]).map((p) => p.detail)).toEqual([
+        'u0 a in Drafts read false flagged false, believed read true flagged false',
+        'u0 mail b',
+    ]);
+});
+
+const drafts = (s: Seen) => {
+    if (s.path.endsWith('/draft/attachment')) return Response.json({ tempId: 't1', filename: 'x', size: 1 });
+    if (s.path.endsWith('/message/draft')) return Response.json({ id: JSON.parse(s.body).mail.id ?? 'd1' });
+    return Response.json({ id: 'd1' });
+};
+
+test('a draft with an attachment is re-saved by its id, then sent once and never saved again', async () => {
+    const fake = mailRun([newMailbox(0), newMailbox(1)], 0.1, drafts);
+    await fake.op('draft', 0);
+    const [marker] = Object.keys(fake.saved()[0].drafts);
+    const draft = fake.saved()[0].drafts[marker];
+    const sha = expect.stringMatching(/^[0-9a-f]{64}$/);
+    expect(draft).toEqual({ id: 'd1', to: [1], attachment: { name: `${marker}.bin`, sha } });
+    expect(fake.saved()[0].marks[marker]).toEqual({ folder: 'Drafts', read: true, flagged: false });
+    expect(JSON.parse(fake.seen[1].body).tempAttachmentIds).toEqual(['t1']);
+    await fake.op('redraft', 0);
+    expect(JSON.parse(fake.seen[2].body).mail).toMatchObject({ id: 'd1', subject: `[soak] ${marker}` });
+    await fake.op('send draft', 0);
+    expect(fake.seen[3].path).toBe('/mail/u0/message/send');
+    expect(JSON.parse(fake.seen[3].body).mail).toMatchObject({ id: 'd1', subject: `[soak] ${marker}` });
+    const [sender, recipient] = fake.saved();
+    expect(sender.drafts).toEqual({});
+    expect(sender.marks[marker].folder).toBe('Sent');
+    expect(recipient.marks[marker]).toEqual({ folder: 'INBOX', read: false, flagged: false });
+    expect(recipient.attachments[marker]).toEqual({ name: `${marker}.bin`, sha: draft.attachment?.sha ?? '' });
+    await fake.op('redraft', 0);
+    fake.stop();
+    expect(fake.seen.slice(4).some((s) => s.body.includes('"d1"'))).toBe(false);
+    expect(fake.rows(0).map((row) => [row.op, row.cls])).toEqual([
+        ['draft attachment', 'ok'],
+        ['draft', 'ok'],
+        ['redraft', 'ok'],
+        ['send draft', 'ok'],
+        ['draft attachment', 'ok'],
+        ['draft', 'ok'],
+    ]);
+});
+
+test('a draft sent without a clear answer stays in Drafts or Sent, may be missing at the recipient, and is dropped', async () => {
+    const fake = mailRun([newMailbox(0), newMailbox(1)], 0.9, (s) =>
+        s.path.endsWith('/send') ? new Response('down', { status: 500 }) : drafts(s),
+    );
+    await fake.op('draft', 0);
+    const [marker] = Object.keys(fake.saved()[0].drafts);
+    await fake.op('send draft', 0);
+    fake.stop();
+    const [sender, recipient] = fake.saved();
+    expect(sender.drafts).toEqual({});
+    expect(sender.marks[marker]).toEqual({ folder: 'Sent', read: true, flagged: false, uncertain: true });
+    expect(recipient.marks[marker]).toMatchObject({ uncertain: true, mayBeGone: true });
+    expect(recipient.attachments).toEqual({});
+});
+
+const bytes = new Uint8Array([1, 2, 3, 4]);
+
+// u1 believes soak-u0-1 in its INBOX with an attachment of `bytes`; the fake serves `served` for it and `back` for
+// the copy saved to Drive.
+async function readAttachment(served: Uint8Array<ArrayBuffer>, back: Uint8Array<ArrayBuffer>) {
+    const box = {
+        ...newMailbox(1),
+        marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } },
+        attachments: { 'soak-u0-1': { name: 'soak-u0-1.bin', sha: sha256(bytes) } },
+    };
+    const fake = mailRun([newMailbox(0), box], 0.1, (s) => {
+        if (s.path.endsWith('/mailbox/INBOX'))
+            return Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] });
+        if (s.path.endsWith('/attachment/0/soak-u0-1.bin')) return new Response(served);
+        if (s.path.endsWith('/save-to-drive')) return Response.json([{ id: 'f1' }]);
+        return new Response(back);
+    });
+    await fake.op('attachment', 1);
+    fake.stop();
+    return { rows: fake.rows(1).map((row) => [row.op, row.cls]), seen: fake.seen };
+}
+
+test('the recipient reads an attachment by its hash, saves it to its mail-saves folder and reads the copy back', async () => {
+    const { rows, seen } = await readAttachment(bytes, bytes);
+    expect(seen.map((s) => `${s.method} ${s.path}`)).toEqual([
+        'GET /mail/u1/mailbox/INBOX',
+        'GET /mail/u1/message/e1/attachment/0/soak-u0-1.bin',
+        'POST /mail/u1/message/e1/attachments/save-to-drive',
+        'GET /drive/u1/default/file/f1/download',
+    ]);
+    expect(JSON.parse(seen[2].body)).toEqual({
+        indexes: [0],
+        targetOwnerId: 'u1',
+        targetMountId: 'default',
+        targetParentId: 's1',
+    });
+    expect(rows).toEqual([
+        ['list', 'ok'],
+        ['attachment', 'ok'],
+        ['save to drive', 'ok'],
+        ['read saved', 'ok'],
+    ]);
+});
+
+test('an attachment or its saved copy with other bytes fails', async () => {
+    const other = new Uint8Array([9]);
+    expect((await readAttachment(other, bytes)).rows).toContainEqual(['attachment', 'FAIL_OUTCOME']);
+    expect((await readAttachment(bytes, other)).rows).toContainEqual(['read saved', 'FAIL_OUTCOME']);
 });

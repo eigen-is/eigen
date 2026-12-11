@@ -290,9 +290,7 @@ describe('emptyTrash', () => {
         expect(await onDisk(files)).toBe(3);
     });
 
-    // A mount close lets a request send only its first slice of keys. Each object of a row that went is then gone, or
-    // logged as staying behind, and none is left silently.
-    test('a mount close leaves no object of a deleted row behind unlogged', async () => {
+    test('an aborted download signal in the middle of an emptied trash still deletes the object of every row that went', async () => {
         const files = await seedTrash(1001);
         const permanentlyDelete = mount.permanentlyDeleteFromTrash.bind(mount);
         let calls = 0;
@@ -310,8 +308,8 @@ describe('emptyTrash', () => {
             warn.mockRestore();
         }
         expect(await mount.listTrash()).toEqual([]);
-        expect(logged).toBeGreaterThan(0);
-        expect(await onDisk(files)).toBe(logged);
+        expect(logged).toBe(0);
+        expect(await onDisk(files)).toBe(0);
     });
 
     test('an emptied trash over S3 sends a DeleteObjects per thousand keys, and a key it refuses stays behind, logged', async () => {

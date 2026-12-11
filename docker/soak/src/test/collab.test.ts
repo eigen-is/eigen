@@ -91,7 +91,8 @@ test('a frame that is no sync message reads as null', () => {
 
 // A stand-in for the collab route over a real socket. It speaks first, as the route does, with the epoch, a heartbeat
 // and its own step 1. Path `late` applies an update after it has answered the step 1 behind it, `closer` hangs up on
-// an update, `refused` closes at once, `busy` closes as a store that is down does and `denied` as access lost does.
+// an update, `revoked` drops an update and closes as access lost a moment later, as its keepalive does after a revoke,
+// `refused` closes at once, `busy` closes as a store that is down does and `denied` as access lost does.
 const docs = new Map<string, Y.Doc>();
 const REFUSALS: Record<string, { code: number; reason: string } | undefined> = {
     refused: { code: 1008, reason: 'Failed to open document' },
@@ -124,6 +125,8 @@ const server = Bun.serve<{ mode: string }>({
             const sync = readSync(message);
             if (sync?.step === STEP1) ws.send(syncMessage(STEP2, Y.encodeStateAsUpdate(doc, sync.payload)));
             else if (ws.data.mode === 'closer') ws.close(1011, 'gone');
+            else if (ws.data.mode === 'revoked')
+                setTimeout(() => ws.close(COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON), 200);
             else if (sync) setTimeout(() => Y.applyUpdate(doc, sync.payload), ws.data.mode === 'late' ? 300 : 0);
         },
     },
@@ -170,6 +173,17 @@ test('a socket that closes before the answer leaves the change unacknowledged', 
     const tab = await openTab(client, at('closer'));
     if ('failed' in tab) throw new Error(tab.failed);
     expect(await tab.write((doc) => doc.getMap('m').set('marker', 'dm0x3'), true)).toBe('closed');
+});
+
+test('a tab whose access the server revoked keeps a dropped change unacknowledged and ends with the close it sent', async () => {
+    const tab = await openTab(client, at('revoked'));
+    if ('failed' in tab) throw new Error(tab.failed);
+    const sent = Date.now();
+    expect(await tab.write((doc) => doc.getMap('m').set('marker', 'dm0x4'), true)).toBe('closed');
+    const ended = await tab.ended;
+    expect(ended).toMatchObject({ code: COLLAB_ACCESS_LOST_CLOSE, status: 403 });
+    expect(ended.at).toBeGreaterThanOrEqual(sent + 150);
+    expect(docs.get('revoked')?.getMap('m').get('marker')).toBeUndefined();
 });
 
 test('a refused open says how it closed, with the status its close code stands for', async () => {

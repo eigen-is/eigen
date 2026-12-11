@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { OpRow } from '../lib';
+import { apiRoutes } from '../routes';
 import type { HealthRow, RunLogs } from '../summary';
 import { MIN_ACKED_OPS, report, trend, verdict } from '../summary';
 
@@ -46,7 +47,7 @@ test('clean logs pass', () => {
 });
 
 test('each failure class of an op fails the run, named and counted', () => {
-    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP'] as const) {
+    for (const cls of ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP', 'LEAK'] as const) {
         const logs = clean();
         logs.ops.push(op(cls, 500), op(cls, 500));
         const v = verdict(logs);
@@ -123,7 +124,8 @@ test('a run without a health sample fails, as when the probe could not sign in',
 
 test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     const logs = clean();
-    logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502), op('DOVECOT_RACE', 0));
+    logs.ops.push(op('chaos', 503), op('chaos', 0), op('chaos', 502), op('DOVECOT_RACE', 0), op('ACCESS_RACE', 403));
+    logs.ops.push(op('refused', 403));
     logs.final = {
         problems: [
             { what: 'uncertain', detail: 'u0 file' },
@@ -137,6 +139,7 @@ test('chaos answers and tolerated problems are counted, never a FAIL', () => {
     expect(v.tolerated).toEqual({
         chaos: 3,
         DOVECOT_RACE: 1,
+        ACCESS_RACE: 1,
         uncertain: 2,
         RELAY_LOST: 1,
         DOVECOT_TWO_FOLDERS: 1,
@@ -251,7 +254,7 @@ test('a mail queue row older than the bar after the warm-up fails the run, one d
     expect(verdict(logs).reasons).toEqual(['mail queue held a row 1970 s old, over the 1800 s bar']);
 });
 
-test('each enabled domain needs enough acknowledged ops, and chaos may excuse only a share of them', () => {
+test('each enabled domain needs enough acknowledged ops, and tolerated answers may excuse only a share of them', () => {
     const logs = clean();
     const of = (domain: string, cls: OpRow['cls'], n: number) =>
         Array.from({ length: n }, () => ({ ...op(cls), domain }));
@@ -261,11 +264,21 @@ test('each enabled domain needs enough acknowledged ops, and chaos may excuse on
     logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', MIN_ACKED_OPS - 1)];
     expect(verdict(logs).reasons).toEqual([`chat: ${MIN_ACKED_OPS - 1} acknowledged ops, under ${MIN_ACKED_OPS}`]);
     logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', 30), ...of('chat', 'chaos', 31)];
-    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops answered as chaos, over 50%']);
+    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops tolerated, over 50%']);
+    logs.ops = [...of('drive', 'ok', MIN_ACKED_OPS), ...of('chat', 'ok', 30), ...of('chat', 'chaos', 20)];
+    logs.ops.push(...of('chat', 'ACCESS_RACE', 11));
+    expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops tolerated, over 50%']);
 });
 
-test('the summary names the seed the run logged, near the top', () => {
+// A run folder as soak.sh starts it, the API served under /eigen.
+function runDir(): string {
     const dir = mkdtempSync(join(tmpdir(), 'soak-summary-'));
+    writeFileSync(join(dir, 'stack.env'), "BASE='http://localhost:9/eigen'\n");
+    return dir;
+}
+
+test('the summary names the seed the run logged, near the top', () => {
+    const dir = runDir();
     try {
         writeFileSync(
             join(dir, 'chaos.jsonl'),
@@ -274,6 +287,41 @@ test('the summary names the seed the run logged, near the top', () => {
         report(dir);
         const head = readFileSync(join(dir, 'summary.txt'), 'utf8').split('\n').slice(0, 5);
         expect(head).toContain('seed 123456789 — replay with SEED=123456789');
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('the route table is every route call in the API, its paths literal', () => {
+    const routes = apiRoutes();
+    expect(routes.length).toBeGreaterThan(150);
+    expect(routes.every((route) => route.path.startsWith('/'))).toBe(true);
+    const named = routes.map((route) => `${route.method} ${route.path}`);
+    expect(named).toContain('GET /drive/:ownerId/:mountId/root');
+    expect(new Set(named).size).toBe(named.length);
+});
+
+test('the summary counts the routes the requests reached, a literal segment over a parameter', () => {
+    const dir = runDir();
+    try {
+        const rows = [
+            { method: 'GET', path: '/eigen/drive/u1/default/root', s: 200 },
+            { method: 'GET', path: '/eigen/drive/u1/default/root', s: 200 },
+            { method: 'GET', path: '/eigen/drive/u1/mime/trash', s: 200 },
+            { method: 'POST', path: '/eigen/auth/sign-in/email', s: 200 },
+        ];
+        writeFileSync(join(dir, 'req-u0.jsonl'), rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
+        report(dir);
+        const text = readFileSync(join(dir, 'summary.txt'), 'utf8');
+        const counted = apiRoutes().filter((route) => route.logged).length;
+        expect(text).toContain(`routes used 2/${counted}; never used, by area:`);
+        const drive = text.split('\n').find((line) => line.startsWith('    drive: '));
+        const unused = drive?.slice('    drive: '.length).split(', ');
+        expect(unused).not.toContain('GET /drive/:ownerId/:mountId/root');
+        expect(unused).not.toContain('GET /drive/:ownerId/mime/:mimeType');
+        expect(unused).toContain('GET /drive/:ownerId/:mountId/trash');
+        expect(text).toContain('WS /ws/collab/:ownerId/:mountId/:pathId');
+        expect(text).toContain('POST /mail/deliver/:to');
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

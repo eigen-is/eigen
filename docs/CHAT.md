@@ -106,7 +106,7 @@ Accepted: once appends grow a room's only page past 50 messages, the list takes 
 
 ## A deleted message keeps its row and loses its content
 
-Delete sets `deletedAt`, empties the content and deletes the message's attachments for good from the room's `media/` folder, through the mount, like the message itself. The list hides a deleted row entirely, with no tombstone.
+Delete sets `deletedAt`, empties the content and deletes the message's attachments for good from the room's `media/` folder, through the mount, like the message itself. The list hides a deleted row entirely, with no tombstone. An edit or a second delete of a deleted message answers 404, as for a missing one, so a second delete never lowers a comment's reply count again. The edit's write skips a deleted row too: a delete can land between the edit's read and its write, which would put text back on a row every member still receives.
 
 ## What waits to be sent belongs to one room
 

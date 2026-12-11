@@ -132,7 +132,7 @@ describe('share reconciliation', () => {
         await requestOtp(email, '192.0.2.71');
         const otp = sent.mock.calls[0]?.[0].text.match(/\b(\d{6})\b/)?.[1];
         if (!otp) throw new Error('no code in the mail');
-        const signIn = await verifyOtpAndSignIn(email, otp);
+        const signIn = await verifyOtpAndSignIn(email, otp, '192.0.2.71');
         const sessionToken = extractSessionToken(signIn.headers);
         const guest = await getUserByEmail(email);
         if (!guest) throw new Error('guest missing');
