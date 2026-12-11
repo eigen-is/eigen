@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2632 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2635 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -750,7 +750,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (515)
+## Types (516)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1079,6 +1079,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartLayout` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartLayoutInput` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartLook` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartPlacement` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartPoint` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSeriesStyle` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartShape` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1270,7 +1271,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1398)
+## Utilities & constants (1400)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1518,6 +1519,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartFontSize` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
 | `chartLabel` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
+| `chartPlacement` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointIndex` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `chartSearchText` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
@@ -2195,6 +2197,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CHART_AXIS_KINDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_BLANKS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_LOOK_FIELDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `CHART_PLACEMENTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEY` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEYS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PARTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
