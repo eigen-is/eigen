@@ -1,6 +1,15 @@
 import { expect, test } from 'bun:test';
+import type { FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { Belief, Listed } from '../calendar';
-import { calendarMarkerOf, compareCalendar, newEvent, wrote } from '../calendar';
+import {
+    calendarMarkerOf,
+    compareCalendar,
+    newEvent,
+    rangeProblem,
+    settleSharedCreate,
+    sharedWithMeProblem,
+    wrote,
+} from '../calendar';
 import type { Window } from '../lib';
 import { isTolerated } from '../lib';
 
@@ -119,4 +128,50 @@ test('an uncertain create or delete may leave its event missing', () => {
     b.uncertain = true;
     b.mayBeGone = true;
     for (const listed of [[], own(b)]) expect(whats(compareCalendar(0, [b], listed, windows))).toEqual(['uncertain']);
+});
+
+const block: FreeBusyBlock = { startTime: new Date(0), endTime: new Date(1), allDay: true, status: 'confirmed' };
+const token = '[shared] cnry0123456789abcdef';
+
+test('a free-busy read shows blocks; any title or token in it is a LEAK', () => {
+    expect(rangeProblem('free-busy', [block, block], [token])).toBeNull();
+    expect(rangeProblem('free-busy', [{ title: token }], [])?.cls).toBe('LEAK');
+    expect(rangeProblem('free-busy', [{ title: 'evt-u0-4 r0' }], [])?.cls).toBe('LEAK');
+});
+
+test('a read or write read lists every believed title, else FAIL_OUTCOME', () => {
+    const titles = [token, 'evt-u0-4 r0'];
+    for (const level of ['read', 'write'] as const) {
+        expect(rangeProblem(level, [{ title: 'evt-u0-4 r0' }, { title: token }], titles)).toBeNull();
+        expect(rangeProblem(level, [{ title: token }], titles)?.cls).toBe('FAIL_OUTCOME');
+        expect(rangeProblem(level, [block], [token])?.cls).toBe('FAIL_OUTCOME');
+    }
+});
+
+test('shared-with-me lists the calendar at its level, and never once it is revoked', () => {
+    const entry: SharedWithMeCalendar = { calendarId: 'cal1', name: 'Shared', color: 'x', permission: 'read' };
+    expect(sharedWithMeProblem('read', [entry], 'cal1')).toBeNull();
+    expect(sharedWithMeProblem('write', [entry], 'cal1')?.cls).toBe('FAIL_OUTCOME');
+    expect(sharedWithMeProblem('free-busy', [], 'cal1')?.cls).toBe('FAIL_OUTCOME');
+    expect(sharedWithMeProblem('none', [], 'cal1')).toBeNull();
+    expect(sharedWithMeProblem('none', [{ ...entry, calendarId: 'other' }], 'cal1')).toBeNull();
+    expect(sharedWithMeProblem('none', [entry], 'cal1')?.cls).toBe('LEAK');
+});
+
+test("a grantee's event in a shared calendar is its owner's: made, refused or uncertain", () => {
+    const made = newEvent(0, 'evt-u0-5', 'cal1', false);
+    settleSharedCreate(made, 'ok', { id: 'e5', etag: 't5' });
+    expect(compareCalendar(0, [made], own(made), windows)).toEqual([]);
+    expect(compareCalendar(1, [made], [], windows)).toEqual([]);
+    const refused = newEvent(0, 'evt-u0-6', 'cal1', false);
+    settleSharedCreate(refused, 'refused', null);
+    expect(refused.uncertain).toBeUndefined();
+    expect(compareCalendar(0, [refused], [], windows)).toEqual([]);
+    const stray: Listed = { id: 'e6', title: refused.title, etag: 't', organizerEventId: null };
+    expect(whats(compareCalendar(0, [refused], [stray], windows))).toEqual(['calendar events']);
+    for (const cls of ['ACCESS_RACE', 'chaos', 'FAIL_5XX'] as const) {
+        const raced = newEvent(0, 'evt-u0-7', 'cal1', false);
+        settleSharedCreate(raced, cls, null);
+        expect(whats(compareCalendar(0, [raced], [], windows))).toEqual(['uncertain']);
+    }
 });
