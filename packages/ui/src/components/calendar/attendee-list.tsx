@@ -8,7 +8,7 @@ import { isAttendee } from '@workspace/lib/calendar';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { usePeople } from '@workspace/lib/public';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
-import { emailReference } from '@workspace/lib/types/owner';
+import { emailReference, referenceKind } from '@workspace/lib/types/owner';
 import { Check, CircleDashed, ClipboardCopy, HelpCircle, X as XIcon } from 'lucide-react';
 import { Badge } from '../badge';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
@@ -49,14 +49,14 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     if (organizer) statuses.push(organizerReply);
     const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count} guests`;
 
-    // A stamped line copies its person's address today: one with none names a deleted account, and the address on its
-    // line may be someone else's now. Until every lookup answers, a copy would leave out the guests still unknown.
+    // A stamped line copies its person's address today, as its own may be someone else's now, and a deleted account's
+    // none, but a team's lookup names no address, so its line copies its own. A copy waits for every lookup.
     const listed = organizer ? [organizer, ...filteredAttendees] : filteredAttendees;
     const refs = listed.flatMap((line) => (line.ref ? [line.ref] : []));
     const people = usePeople(refs);
     const handleCopyEmails = () => {
         const emails = listed.flatMap((line) => {
-            const email = line.ref ? people[line.ref]?.resolvedEmail : line.email;
+            const email = line.ref && referenceKind(line.ref) !== 'team' ? people[line.ref]?.resolvedEmail : line.email;
             return email ? [email] : [];
         });
         copyToClipboard(emails.join(', '), 'Emails copied to clipboard');
