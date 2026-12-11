@@ -164,8 +164,8 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     };
 }
 
-// A series type that is unknown, or of a family that can't share the chart's plot, draws in the chart's type. This build
-// draws one value axis, so every series draws on y.
+// A series type that is unknown, or of a family that can't share the chart's plot, draws in the chart's type. Every
+// series draws on y, the one value axis this build draws.
 function seriesStyle(v: unknown, chartType: ChartSpec['chart']['type']): ChartSeriesStyle {
     const style = optionalRecord(v);
     const type = oneOf(prop(style, 'type'), CHART_TYPES, null);

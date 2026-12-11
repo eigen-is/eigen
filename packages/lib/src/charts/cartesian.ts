@@ -29,7 +29,7 @@ const SIN45 = Math.SQRT1_2;
 // Float error can put a label that ends at its room's edge a hair past it.
 const EDGE_SLACK = 1e-6;
 
-// labeled says whether the series draws its data labels. Its style decides, and no series draws them past the sketch cap.
+// `labeled`: the series draws its data labels, as its style says, and none does past the sketch cap.
 export type PaintedSeries = InlineChartSeries & { color: string; style: ChartSeriesStyle; labeled: boolean };
 
 // A data label's text and width, measured once before the plot is laid out.
@@ -351,10 +351,8 @@ function valueLabel(
     return { label: placed, box: labelBox(ctx, placed, width), area };
 }
 
-// One open line per run of plotted points ('gap' breaks a run at a null, 'span' skips the null, 'zero'
-// plots 0), then the markers above every line. A point's data label sits above it. An area fills each run down to
-// zero at its plot's fill opacity, under every edge, and draws no markers or curves. A stacked area plots its `tops`,
-// fills down to the layer below and labels a point in the middle of its layer.
+// One open line per run of plotted points, as `blanks` breaks them, then the markers above every line. An area fills
+// each run down to its floor, the layer below when stacked, under every edge, and draws no markers or curves.
 function lineMarks(
     ctx: Context,
     spec: ChartSpec,

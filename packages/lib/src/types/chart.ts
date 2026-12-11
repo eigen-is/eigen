@@ -41,10 +41,8 @@ export const CHART_AXIS_KINDS = ['category', 'value'] as const;
 type ChartAxisId = (typeof CHART_AXIS_IDS)[number];
 type ChartAxisKind = (typeof CHART_AXIS_KINDS)[number];
 
-// `visible` false draws no labels and no axis line, as Excel's c:delete; the title and gridlines are their own.
-// `reversed` is Excel's direction, true from the far end (maxMin), and turns the whole axis, so the series in a
-// category's band turn with it. A null `kind`, `reversed` or `placement` is the chart's own, so a Type or orientation
-// switch brings its own.
+// `reversed` is Excel's direction, true from the far end (maxMin), turning a band's series with it. A null `kind`,
+// `reversed` or `placement` is the chart's own, so a Type or orientation switch brings its own.
 export type ChartAxis = {
     kind: ChartAxisKind | null;
     title: { text: string };
@@ -119,7 +117,7 @@ export const CHART_SPEC_PARTS = [
 
 export type ChartSpecPart = (typeof CHART_SPEC_PARTS)[number];
 
-// A type and its orientation, which the Type switch and Insert → Chart pick together: their Bar is a horizontal column.
+// A type and its orientation, which the Type switch and Insert → Chart pick together: Bar is a column on its side.
 export type ChartPreset = Pick<ChartSpec['chart'], 'type' | 'orientation'>;
 // A part's key on the record a host stores, an element, a node's attributes or a sheet's chart: specChart … specData.
 export type ChartSpecPartKey<P extends ChartSpecPart = ChartSpecPart> = `spec${Capitalize<P>}`;

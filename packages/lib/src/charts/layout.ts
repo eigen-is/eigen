@@ -37,10 +37,8 @@ export const CHART_MESSAGES = {
     tooManyPoints: 'Too much data for a chart',
 };
 
-// Past this many points a chart's data marks (bars, slices, lines, markers, area fills) draw flat, while its background, gridlines,
-// axes and legend keep the sketch. A rough or hatched mark costs ~20x a flat one: at 2000 x 1200, cross-hatched, 200
-// points take 35-55 ms and 1.5-3.8 MB of SVG to draw on the server, and 400 points 70-110 ms and 3-7.5 MB, which every
-// viewer then parses and paints, and a doc copies as an <img> and prints.
+// Past this many points a chart's data marks draw flat, while its frame and legend keep the sketch: a rough or hatched
+// mark costs far more than a flat one, and every viewer, copy and export draws it again.
 export const MAX_SKETCH_POINTS = 200;
 
 // Keeps sums and spans finite whatever a cell holds; nothing plots past it anyway.

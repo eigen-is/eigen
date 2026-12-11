@@ -441,9 +441,8 @@ function chartSpec(
     };
 }
 
-// An area draws its fill at its plot's fill opacity in percent, which is the most opaque filled series' fill alpha, and
-// none when no series is filled. Each color keeps its own alpha relative to that one, so series a file fades apart, as
-// Google Sheets writes them, still draw apart.
+// An area's fill opacity is its most opaque filled series' alpha, in percent. Each color keeps its alpha relative to
+// it, so series a file fades apart, as Google Sheets writes them, still draw apart.
 function areaFills(series: readonly { color: string; filled: boolean }[]): {
     opacity: number | undefined;
     colors: string[];
