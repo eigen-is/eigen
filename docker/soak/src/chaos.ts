@@ -2,7 +2,7 @@
 // eigen-api restarted gracefully or killed and started again, after which /health must answer, each after a gap drawn
 // from the run's seed. Each act opens a window the op classes read, open until CHAOS_GRACE_S after the service is
 // back, and leaves lines in the run's chaos log, such as its time and the crashes Docker counted before it, which the
-// summary and a later final check read back.
+// summary and a later final check read back. The final check drains the upload queues and Postfix's queue the same way.
 
 import { join } from 'node:path';
 import type { Stack } from './client';
@@ -38,6 +38,41 @@ export async function drained(stack: Stack, since: number, until: number): Promi
             const mounts = await pendingUploads(stack, since);
             const older = mounts.flatMap((mount) => (mount.older > 0 ? [`${mount.label} ${mount.older}`] : []));
             return older.length === 0 ? null : older.join(', ');
+        } catch (error) {
+            return String(error).slice(0, 300);
+        }
+    };
+    return poll(until, 5000, left, (value) => value === null);
+}
+
+// One row of Postfix's queue, as `postqueue -j` writes it a JSON object a line, its arrival_time in Unix seconds.
+type QueueRow = {
+    queue_name: string;
+    queue_id: string;
+    arrival_time: number;
+    recipients: { address: string; delay_reason?: string }[];
+};
+
+export async function mailQueue(stack: Stack): Promise<QueueRow[]> {
+    const { code, out } = await sh(['docker', 'exec', stack.postfix, 'postqueue', '-j']);
+    if (code !== 0) throw new Error(`postqueue -j: ${out}`);
+    return out
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+        .map((line) => JSON.parse(line));
+}
+
+// Null once Postfix's queue is empty, else each row's recipients and reasons when `until` passes. A row the API
+// deferred during a restart or kill waits out Postfix's backoff, so Postfix first retries every row at once.
+export async function mailDrained(stack: Stack, until: number): Promise<string | null> {
+    const flushed = await sh(['docker', 'exec', stack.postfix, 'postqueue', '-f']);
+    if (flushed.code !== 0) return `postqueue -f: ${flushed.out}`;
+    const left = async (): Promise<string | null> => {
+        try {
+            const rows = (await mailQueue(stack)).flatMap((row) =>
+                row.recipients.map((r) => `${row.queue_id} to ${r.address}: ${r.delay_reason ?? row.queue_name}`),
+            );
+            return rows.length === 0 ? null : rows.join('; ').slice(0, 500);
         } catch (error) {
             return String(error).slice(0, 300);
         }
