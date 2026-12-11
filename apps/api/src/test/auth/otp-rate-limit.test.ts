@@ -38,17 +38,24 @@ describe('OTP rate limiter', () => {
         expect(() => checkOtpRateLimit('v@t4.example', '203.0.113.4')).not.toThrow();
     });
 
-    test('a refund hands back the email, not the IP', () => {
-        for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) {
+    test("a refund hands back the email and the slots it took from the network, not other emails'", () => {
+        const fromHere = MAX_OTP_REQUESTS_PER_EMAIL - 1;
+        for (let i = 0; i < fromHere; i++) {
             checkOtpRateLimit('a@t6.example', '192.0.2.6');
         }
-        refundOtpRequests('a@t6.example');
-        expect(() => checkOtpRateLimit('a@t6.example', '203.0.113.6')).not.toThrow();
-
-        for (let i = 0; i < MAX_OTP_REQUESTS_PER_IP - MAX_OTP_REQUESTS_PER_EMAIL; i++) {
+        checkOtpRateLimit('a@t6.example', '203.0.113.6');
+        for (let i = 0; i < MAX_OTP_REQUESTS_PER_IP - fromHere; i++) {
             checkOtpRateLimit(`u${i}@t6.example`, '192.0.2.6');
         }
         expect(() => checkOtpRateLimit('late@t6.example', '192.0.2.6')).toThrow(/network/);
+        expect(() => checkOtpRateLimit('a@t6.example', '198.51.100.6')).toThrow(/email/);
+
+        refundOtpRequests('a@t6.example', '192.0.2.6');
+        expect(() => checkOtpRateLimit('a@t6.example', '198.51.100.6')).not.toThrow();
+        for (let i = 0; i < fromHere; i++) {
+            checkOtpRateLimit(`late${i}@t6.example`, '192.0.2.6');
+        }
+        expect(() => checkOtpRateLimit('later@t6.example', '192.0.2.6')).toThrow(/network/);
     });
 
     // A spray of new addresses from new IPs, an hour apart in batches, must not leave a key behind for each.
