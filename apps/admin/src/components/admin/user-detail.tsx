@@ -22,7 +22,7 @@ import { Separator } from '@workspace/ui/components/separator';
 import { UserDetailHero } from '@workspace/ui/components/user';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { KeyRound, ShieldOff } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { BackupSection } from './backup-section';
 import { MakeAdminDialog } from './make-admin-dialog';
@@ -82,10 +82,6 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
     const roleId = useId();
 
     const hasChanges = draftRole !== undefined && draftRole !== user.role;
-
-    useEffect(() => {
-        setDraftRole(undefined);
-    }, [user.role]);
 
     const handleSave = async () => {
         if (!draftRole) return;
