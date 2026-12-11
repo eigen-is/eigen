@@ -135,7 +135,7 @@ export function makeDrive(run: Run): Domain {
             });
         }
         for (const row of rows) {
-            const sent = files.find((f) => nameFits(f.file.name, row.name, true));
+            const sent = files.find((f) => nameFits(f.file.name, row.name));
             addItem(area, { id: row.id, type: 'file', name: row.name, parent, sha: sent?.sha });
         }
     }
@@ -223,7 +223,7 @@ export function makeDrive(run: Run): Domain {
         const sources = chosen.filter((item) => !failed.some((f) => f.id === item.id));
         for (const [k, made] of copies.entries()) {
             const source = sources[k];
-            if (!source || source.type !== made.type || !nameFits(source.name, made.name, true)) {
+            if (!source || source.type !== made.type || !nameFits(source.name, made.name)) {
                 const detail = `the copy ${made.type} ${made.name} answers for ${source?.type} ${source?.name}`;
                 record(run, user, op, { status: 200, cls: 'FAIL_OUTCOME', detail });
                 continue;
@@ -295,7 +295,17 @@ export function makeDrive(run: Run): Domain {
         const ids = restorable(area, user.tools.sample(roots, user.tools.subsetSize(roots.length, run.knobs.maxBulk)));
         const op = spec(area, 'restore', ids.length);
         const failed = await settle(area, op, user, await tree(area).trash.restore.post({ ids }), ids);
-        if (failed) restore(area, ids, failed);
+        if (!failed) return;
+        const names = new Map<string, string>();
+        await Promise.all(
+            ids
+                .filter((id) => !failed.includes(id))
+                .map(async (id) => {
+                    const path = await tree(area).path({ pathId: id }).get();
+                    if (path.data) names.set(id, path.data.name);
+                }),
+        );
+        restore(area, ids, failed, names);
     }
 
     async function purgeSome(user: User, area: Area): Promise<void> {
@@ -443,8 +453,7 @@ export function makeDrive(run: Run): Domain {
             for (const item of certain.filter((i) => i.state === 'live' && i.parent === parent)) {
                 const path = listed.get(item.id);
                 if (!path) problem(`${item.type} ${item.id} ${item.name} believed live under ${parent}, missing`);
-                else if (!nameFits(item.name, path.name, item.free ?? false))
-                    problem(`${item.id} is named ${path.name}, believed ${item.name}`);
+                else if (path.name !== item.name) problem(`${item.id} is named ${path.name}, believed ${item.name}`);
                 else if (item.sha !== undefined && path.hash !== null && path.hash !== item.sha)
                     problem(`${item.id} ${item.name} hashes ${path.hash}, uploaded ${item.sha}`);
             }
