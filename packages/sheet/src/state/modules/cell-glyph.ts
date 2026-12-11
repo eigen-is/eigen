@@ -28,8 +28,8 @@ const DROPDOWN_CHEVRON_HIT_WIDTH = 20;
 // narrower cell the glyph would look like the cell's content, so it is left out, as Google Sheets does.
 const DROPDOWN_CHEVRON_MIN_WIDTH = DROPDOWN_CHEVRON_SIZE * 2 + DROPDOWN_CHEVRON_PADDING;
 
-// Which glyph that takes a press sits under a sheet-space point, if any. Only a press on the glyph counts, so a tick box
-// can be selected, copied and filled without flipping. A cell that fails its tick box rule paints no box to press.
+// Which glyph that takes a press sits under a sheet-space point, if any. Only a press on the glyph counts, so a tick
+// box can be selected, copied and filled without flipping. A cell that fails its tick box rule paints no box to press.
 export function cellGlyphAt(ctx: Context, x: number, y: number): CellGlyph | undefined {
     let [rowPre, row, r] = rowLocation(y, ctx.visibledatarow);
     let [colPre, col, c] = colLocation(x, ctx.visibledatacolumn);
@@ -65,8 +65,8 @@ export function cellTextBox(left: number, top: number, right: number, bottom: nu
     return { left, top: top + 1, width: right - left - 2, height: bottom - top - 2 };
 }
 
-// A tick box sits where the cell's alignment puts it, as in Google Sheets: across, its own or else the center, as General
-// alignment does not move it, and up and down as text sits, at the bottom without one.
+// As in Google Sheets, a tick box sits across by the cell's own alignment or else centered, as General moves it not,
+// and up and down as text sits, at the bottom without one.
 export function checkboxRect(box: PixelRect, look: Readonly<CellAttrs>): CellGlyphRect {
     let x = box.left + (box.width - CHECKBOX_SIZE) / 2;
     if (look.ht === 1) {

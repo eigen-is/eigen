@@ -40,9 +40,8 @@ const TEXT_PLACEMENT: Record<VerticalAlignName, string> = {
     bottom: 'bottom:2px',
 };
 
-// Where a cell's content sits in a clip to its rows, when it can grow them past their stored height, where the editor
-// clips it. A turned span is placed absolutely and grows none, and a clip doubles what a cell costs WeasyPrint, so most
-// cells stay plain. One line taller than its rows shows its top, as the canvas places it; wrapped text keeps its own.
+// A cell clips to its rows only where it could grow them, as a clip doubles its cost in WeasyPrint; a turned span grows
+// none. One line taller than its rows shows its top, as the grid does; wrapped text keeps its own alignment.
 export function clipPlacement({ look, value }: HtmlCell, height: number): VerticalAlignName | undefined {
     if (value === null || isNumericRotation(look)) return undefined;
     if (wrapsText(look.tb, value) || look.rt === 'vertical') return cellVerticalAlign(look);
