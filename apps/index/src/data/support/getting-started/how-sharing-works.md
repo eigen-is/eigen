@@ -6,7 +6,7 @@ category: Sharing
 tags: [sharing, permissions, collaboration, getting-started, guests]
 related: [drive/share-a-file, drive/get-started, admin/guests]
 order: 4
-updated: 2026-11-30
+updated: 2026-12-10
 ---
 
 Sharing in Eigen works the same way wherever you are. The same controls cover your files in Drive and the documents, spreadsheets, presentations, boards, and chats you create. This page explains the ideas behind it, so you know what you're giving away before you share. For the click-by-click steps, see [Share a file or folder](/support/drive/share-a-file).
@@ -34,7 +34,7 @@ The person who created a file is its **Owner**. The owner always has full access
 
 You can give access to specific people, to a whole team, or to anyone with the link.
 
-- **People**: type a name or email address. You can choose someone from the suggestions or type a full email address. Someone outside your organization doesn't need an Eigen account yet. A colleague does: an address on your organization's own domain with no account is refused with "No account with this address yet. Ask an admin to create it, or share with a team." A mail role address such as `postmaster@` is refused with "This address is reserved for mail and can't be shared with." They appear under **People with access** with their own Viewer or Editor setting. This is the most precise way to share, and the right choice most of the time.
+- **People**: type a name or email address. You can choose someone from the suggestions or type a full email address. Someone outside your organization doesn't need an Eigen account yet. A colleague does: an address on your organization's own domain with no account is refused with "No account with this address yet. Ask an admin to create it, or share with a team." A mail role address such as `postmaster@` is refused with "This address is reserved for mail and can't be shared with." A team's address is refused with "This is a team's address. Pick the team or its members instead." They appear under **People with access** with their own Viewer or Editor setting. This is the most precise way to share, and the right choice most of the time.
 - **A team**: if you belong to a team, you can share with the team in one step. Everyone in that team gets access, and people who join the team later get it too. It saves adding members one by one.
 - **A link**: under **General access** you can open a file up so that anyone with the link can get in. Use the **Copy link** button to copy it and send it however you like.
 

@@ -1010,8 +1010,9 @@ describe.skipIf(!runSlow)('seed-demo', () => {
                 isCalendarPart,
             );
             expect(inviteParts.length).toBe(1);
-            const card = summarizeCalendarInvite(inviteParts[0]);
+            const card = summarizeCalendarInvite(inviteParts[0], { email: `${financeKey}@${MAIL_DOMAIN}` });
             expect(card?.method).toBe('REQUEST');
+            expect(card?.forRecipient).toBe(true);
             expect(card?.summary).toBe(invite.title);
             const invitations = query<{ data: string; organizerUserId: string | null }>(
                 financeCalendarDb,

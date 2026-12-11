@@ -97,7 +97,7 @@ Whole-server and per-home backups go to `backups/` in the install folder, mounte
 | Bundled web server, mail kept elsewhere | `edge` | caddy, eigen-api | 80, 443 |
 | Your web server, mail kept elsewhere | `static` | eigen-static, eigen-api | `EIGEN_STATIC_HOST:EIGEN_STATIC_PORT` |
 
-`eigen-api` publishes no port. Every other service reaches it on the Docker network as `eigen-api:8000`.
+`eigen-api` publishes no port. Every other service reaches it on the Docker network as `eigen-api:8000`, and with the `mail` profile Postfix also asks it who is behind an address on `eigen-api:8001` ([MAIL.md](MAIL.md#postfix-asks-the-api-who-is-behind-an-address)).
 
 The mail ports listen on IPv4 only. Eigen's Docker network has no IPv6, so every IPv6 client would arrive from the Docker gateway's one address and share its limits ([MAIL.md § Submission is held to the login's own address](MAIL.md#submission-is-held-to-the-logins-own-address)). Mail servers and mail apps fall back to the A record. Under rootless Docker, set the `slirp4netns` port driver together with the `slirp4netns` network (`DOCKERD_ROOTLESS_ROOTLESSKIT_NET=slirp4netns` and `DOCKERD_ROOTLESS_ROOTLESSKIT_PORT_DRIVER=slirp4netns`), or pasta with the `implicit` port driver: with the default `builtin` one, Postfix and Dovecot see every client as the gateway, and all clients share one limit on sign-in attempts.
 
@@ -113,6 +113,7 @@ Setup writes it, readable by its owner and by group 1000 ([The API reads three s
 | `SMTP_RELAY_HOST`, `SMTP_RELAY_PORT`, `SMTP_RELAY_USER`, `SMTP_RELAY_PASSWORD` | setup | The relay. Postfix sends through it with hosted mail, the API without. Details in [SERVER-SETTINGS.md § Hosted mail and the relay are environment, not settings](SERVER-SETTINGS.md#hosted-mail-and-the-relay-are-environment-not-settings) |
 | `EIGEN_SUBNET`, `EIGEN_UNBOUND_IP` | setup | Eigen's Docker network and the resolver's address in it, on a /24 no other network uses |
 | `RSPAMD_PASSWORD` | setup and update | The password of rspamd's controller, made once, which the API sends when it teaches rspamd ([MAIL.md § Only rspamd's controller is on the network, behind a password](MAIL.md#only-rspamds-controller-is-on-the-network-behind-a-password)) |
+| `DOVEADM_API_KEY` | setup and update | The key of Dovecot's doveadm API, made once, which the API sends to end a person's open IMAP sessions ([IMAP.md § Only doveadm's HTTP API is on the network, behind a key](IMAP.md#only-doveadms-http-api-is-on-the-network-behind-a-key)) |
 | `API_URL`, `VITE_*` | setup | Derived from `DOMAIN` |
 | `EIGEN_DEMO` | setup | A public demo, written only by `./eigen setup --demo` ([DEMO_MODE.md](DEMO_MODE.md)) |
 | `EIGEN_REGISTRY`, `EIGEN_VERSION`, `EIGEN_*_IMAGE` | setup and update | The release or channel the install follows, and every image pinned by digest |

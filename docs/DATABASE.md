@@ -126,13 +126,11 @@ In WAL mode NORMAL loses nothing when the process crashes. A power loss can roll
 | FULL | contacts, calendar | The vCard and VCALENDAR bytes live in their rows, so an acknowledged CardDAV or CalDAV PUT must survive. |
 | FULL | each mount's `metadata.db` | It is the Drive tree. A desktop sync client that got a 201 and later finds the row gone deletes its local file. |
 | FULL | the share registry, `waitlist.db`, notifications | Their rows exist nowhere else, and they write little. |
+| FULL | a chat's `data.db`, a document's `comments.db` | A message, a resolve or an assignment exists nowhere else, and no client sends it again, so each post pays the sync. |
 | FULL | `users3.db` | Its accounts, passwords and app passwords exist nowhere else. |
 | NORMAL | mail | An index of the Maildir files, which the next sync fills again. |
 | NORMAL | a collab document's `data.db` | Every editor holds the Yjs document and sends its updates again when it reconnects. |
 | NORMAL | `shared.db` | It only points at other owners' paths: a lost row hides a share until the next push for its path. |
-| NORMAL | a chat's `data.db`, a document's `comments.db` | They write on every post, resolve or assignment. |
-
-Accepted: a power loss can roll back the last messages of a chat, or the last resolve or assignment in `comments.db`, which no client sends again. FULL would sync on every post. Reopen if a lost message is reported after a power loss.
 
 ## A container database has one slot per `pathId`
 

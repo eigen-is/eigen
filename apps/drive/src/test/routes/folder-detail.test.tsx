@@ -53,7 +53,6 @@ mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session,
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useRootFolder: () => root,
-    useTrash: () => ({ items: [], isLoading: false, error: null }),
     useFolderContent: () => contents,
     usePathInfo: (_ownerId: string, _mountId: string, pathId: string | undefined) =>
         (pathId && pathInfos.get(pathId)) || noPath,

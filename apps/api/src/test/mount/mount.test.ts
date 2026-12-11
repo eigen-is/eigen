@@ -1900,7 +1900,7 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
         await mount.trashPath(outerId);
         const inside = await mount.listTrashRootsInside(outerId);
         expect(inside.map((p) => p.id).sort()).toEqual([midId, fileId].sort());
-        expect(await mount.permanentlyDeleteFromTrash(outerId)).toBe(true);
+        expect(await mount.permanentlyDeleteFromTrash(outerId)).not.toBeNull();
         for (const id of [outerId, midId, midSubId, fileId]) {
             expect(await mount.getPath(id)).toBeNull();
         }
@@ -1970,29 +1970,29 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
 
     test('permanentlyDeleteFromTrash keeps an item that is not in trash', async () => {
         const fileId = await seedFile(mount, rootId, 'not-trashed2.txt', 'text/plain', 3, Buffer.from('nop'));
-        expect(await mount.permanentlyDeleteFromTrash(fileId)).toBe(false);
+        expect(await mount.permanentlyDeleteFromTrash(fileId)).toBeNull();
         expect(await mount.getPath(fileId)).not.toBeNull();
     });
 
     test('permanentlyDeleteFromTrash on non-existent item is a no-op', async () => {
-        expect(await mount.permanentlyDeleteFromTrash('nonexistent-id-xyz')).toBe(false);
+        expect(await mount.permanentlyDeleteFromTrash('nonexistent-id-xyz')).toBeNull();
     });
 
-    // The delete has read the row as trashed and sits in deletePath when the restore arrives. The
+    // The delete has read the row as trashed and sits in deleteRows when the restore arrives. The
     // restore must then wait, and find the item gone.
     test('a restore that races a permanent delete never reports a deleted item as restored', async () => {
         const fileId = await seedFile(mount, rootId, 'raced-restore.txt', 'text/plain', 2, Buffer.from('hi'));
         await mount.trashPath(fileId);
 
         let restored: Promise<string | number> | undefined;
-        const deletePath = mount.deletePath.bind(mount);
-        const spy = spyOn(mount, 'deletePath').mockImplementation(async (id) => {
+        const deleteRows = mount.deleteRows.bind(mount);
+        const spy = spyOn(mount, 'deleteRows').mockImplementation(async (id) => {
             restored = mount.restorePath(fileId).then(
                 () => 'restored',
                 (e: ApiError) => e.status,
             );
             await Bun.sleep(5);
-            return deletePath(id);
+            return deleteRows(id);
         });
         try {
             await mount.permanentlyDeleteFromTrash(fileId);
@@ -2012,14 +2012,14 @@ describe('permanentlyDeleteFromTrash and purgeTrash', () => {
         await mount.trashPath(folderId);
 
         let restored: Promise<string | number> | undefined;
-        const deletePath = mount.deletePath.bind(mount);
-        const spy = spyOn(mount, 'deletePath').mockImplementation(async (id) => {
+        const deleteRows = mount.deleteRows.bind(mount);
+        const spy = spyOn(mount, 'deleteRows').mockImplementation(async (id) => {
             restored = mount.restorePath(childId).then(
                 () => 'restored',
                 (e: ApiError) => e.status,
             );
             await Bun.sleep(5);
-            return deletePath(id);
+            return deleteRows(id);
         });
         try {
             await mount.permanentlyDeleteFromTrash(folderId);
@@ -2069,7 +2069,7 @@ describe('the trash purge at mount open', () => {
         try {
             const second = await openMount(config, handles);
             await second.init();
-            const deletes = spyOn(second, 'deletePath');
+            const deletes = spyOn(second, 'deleteRows');
             await second.closeAllDatabases();
             const deletesAtClose = deletes.mock.calls.length;
             await handles[1].close();

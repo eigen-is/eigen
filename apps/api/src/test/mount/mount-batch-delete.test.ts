@@ -191,6 +191,24 @@ describe('Batch delete on S3', () => {
         expect(left.filter(Boolean)).toHaveLength(1500);
     });
 
+    test('a cancel that throws, as on a closed metadata.db, fails the remove and logs every key', async () => {
+        await openS3Mount();
+        const { files } = await seedFolder(mount, 3, bucketDir);
+        if (!mount.uploadQueue) throw new Error('an S3 mount has an upload queue');
+        const cancel = spyOn(mount.uploadQueue, 'cancel').mockRejectedValue(new Error('database closed'));
+        const warn = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const failure = await mount
+                .removeObjects(files.map(({ id, key }) => ({ id, file: key, thumbnail: null })))
+                .catch((error: unknown) => error);
+            expect(failure).toBeInstanceOf(Error);
+            expect(warn.mock.calls.filter((call) => call.join(' ').includes('stays behind'))).toHaveLength(3);
+        } finally {
+            cancel.mockRestore();
+            warn.mockRestore();
+        }
+    });
+
     test('a folder deleted for good takes the objects of a part trashed on its own from inside it', async () => {
         await openS3Mount();
         const { folderId, files } = await seedFolder(mount, 2, bucketDir);
@@ -257,7 +275,7 @@ describe('Batch delete on local-key', () => {
         try {
             const { folderId, files } = await seedFolder(mount, 50, mount.dataDir);
             await mount.trashPath(folderId);
-            expect(await mount.permanentlyDeleteFromTrash(folderId)).toBe(true);
+            await mount.removeObjects((await mount.permanentlyDeleteFromTrash(folderId)) ?? []);
             for (const { key } of files) expect(await mount.storage.exists(key)).toBe(false);
         } finally {
             await mount.closeAllDatabases();

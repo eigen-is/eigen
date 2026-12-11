@@ -17,6 +17,7 @@ import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
 import type { TestContext } from '../setup';
 import {
+    app,
     assertJson,
     authedRequest,
     bulkFailures,
@@ -389,6 +390,18 @@ describe('Drive', () => {
                 `folder/${sharedFolderId}`,
             );
             expect(Array.isArray(contents)).toBe(true);
+        });
+
+        // Drive's /root URL asks for the root by this route, so a sharee's /root for Alice must find nothing.
+        test("Bob is refused Alice's root, and a visitor without a login too", async () => {
+            const res = await authedRequest(
+                ctx.bob.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/${aliceMountId}/root`,
+            );
+            const body = await res.text();
+            expect(body === '' || body === 'null').toBe(true);
+            const url = `http://localhost/drive/${ctx.alice.user.id}/${aliceMountId}/root`;
+            expect((await app.handle(new Request(url))).status).toBe(401);
         });
 
         test('Bob has read but no write permission on shared folder', async () => {

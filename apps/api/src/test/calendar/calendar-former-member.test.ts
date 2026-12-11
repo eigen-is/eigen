@@ -2,7 +2,10 @@ import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { processInboundImip } from '../../lib/calendar/imip';
+import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { getHome } from '../../lib/home';
 import { pushToHomes } from '../../lib/home/home-relay';
@@ -47,6 +50,13 @@ const mailsTo = (address: string) =>
 const control = () => `control-${crypto.randomUUID()}@other.org`;
 async function controlMailed(address: string): Promise<void> {
     await eventually(async () => mailsTo(address) || undefined, 'the mail to the control guest');
+}
+
+// A fresh address the default team holds.
+function teamAddress(): string {
+    const address = `former-team-${crypto.randomUUID()}@test.eigen.is`;
+    getAuthDrizzleDb().insert(mailAddress).values({ address, teamId: getServerConfig()?.defaultTeamId }).run();
+    return address;
 }
 
 function postEvent(title: string, emails: readonly string[]): Promise<Response> {
@@ -245,6 +255,12 @@ describe('an own-domain address', () => {
         expect(await res.text()).toBe(PERSON_REFUSALS.roleAddress);
     });
 
+    test("that is a team's address is refused with its own sentence", async () => {
+        const res = await postEvent('With a team', [teamAddress()]);
+        expect(res.status).toBe(400);
+        expect(await res.text()).toBe(PERSON_REFUSALS.teamAddressGuest);
+    });
+
     test('that a phone adds with no member behind it gets no mail and no copy, on a server that hosts its mailbox', async () => {
         const address = `former-phoned-nobody-${crypto.randomUUID()}@test.eigen.is`;
         const phoned = await putPhoned('Phoned with nobody', address);
@@ -308,6 +324,14 @@ describe('an own-domain address', () => {
             const res = await saveEvent(event, { title: 'After her account' });
             expect(res.status).toBe(200);
             expect((await eventsOf(late)).filter((e) => e.uid === event.uid)).toEqual([]);
+        });
+
+        // The address still belongs to a team, whose mailbox this server keeps once hosted mail is on again.
+        test("that is a team's address is refused too", async () => {
+            process.env['MAIL_ENABLED'] = '0';
+            const res = await postEvent('With a team, through a relay', [teamAddress()]);
+            expect(res.status).toBe(400);
+            expect(await res.text()).toBe(PERSON_REFUSALS.teamAddressGuest);
         });
     });
 
