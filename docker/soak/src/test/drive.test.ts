@@ -6,13 +6,12 @@ import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
 import { referenceOf } from '@workspace/lib/types/owner';
 import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
+import { makeDrive } from '../drive';
 import type { Area } from '../drive-beliefs';
 import {
     addItem,
     certainLive,
     copiesIn,
-    grantDelta,
-    levelIn,
     membersProblem,
     move,
     moveOut,
@@ -28,7 +27,8 @@ import {
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
 import type { Window } from '../lib';
-import { sha256 } from '../lib';
+import { grantDelta, levelIn, sha256 } from '../lib';
+import { fakeRun } from './fake';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -216,7 +216,16 @@ test('pending counts, in every mount under the data root, the rows enqueued at o
 
 // Beliefs: one area with M the mount root, R the area's root, folders A and B, files f1, f2, f3.
 function area() {
-    const a = newArea({ kind: 'own', user: 0, owner: 'u', mount: 'default', mountRoot: 'M', root: 'R', s3: false });
+    const a = newArea({
+        kind: 'own',
+        user: 0,
+        by: 0,
+        owner: 'u',
+        mount: 'default',
+        mountRoot: 'M',
+        root: 'R',
+        s3: false,
+    });
     addItem(a, { id: 'A', type: 'folder', name: 'A', parent: 'R' });
     addItem(a, { id: 'f1', type: 'file', name: 'f1.bin', parent: 'A', sha: 's1' });
     addItem(a, { id: 'f2', type: 'file', name: 'f2.bin', parent: 'R', sha: 's2' });
@@ -372,7 +381,16 @@ const idOf = (letter: string) => referenceOf({ id: letter.repeat(32), email: `${
 
 // A share area of owner o's drive with grantee j, granted rw at 0–10, read-only at 40–45.
 function shareArea(): Area {
-    const s = newArea({ kind: 'share', user: 1, owner: 'o', mount: 'default', mountRoot: 'M', root: 'S', s3: false });
+    const s = newArea({
+        kind: 'share',
+        user: 1,
+        by: 0,
+        owner: 'o',
+        mount: 'default',
+        mountRoot: 'M',
+        root: 'S',
+        s3: false,
+    });
     s.access.push({ from: 0, to: 10, level: 'rw' }, { from: 40, to: 45, level: 'r' });
     addItem(s, { id: 'C', type: 'folder', name: 'C', parent: 'S' });
     addItem(s, { id: 'g1', type: 'file', name: 'g1.bin', parent: 'C', sha: 't1' });
@@ -431,4 +449,45 @@ test('an item the owner moves out of a share leaves its beliefs with its subtree
     moveOut(own, s, 'C', 'S');
     expect(Object.keys(s.items).sort()).toEqual(['C', 'g1', 'g2']);
     expect(own.items.C).toBeUndefined();
+});
+
+// u0's share S to u1 against a fake Eigen whose folders, as a mount's, refuse a second of one name with a 409.
+function shareRun() {
+    const names = new Set<string>();
+    let made = 0;
+    const dir = mkdtempSync(join(root, 'run-'));
+    const share = newArea({
+        kind: 'share',
+        user: 1,
+        by: 0,
+        owner: 'u0',
+        mount: 'default',
+        mountRoot: 'M',
+        root: 'S',
+        s3: false,
+    });
+    share.access.push({ from: 1, to: 2, level: 'rw' });
+    writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas: [share], canaries: [] }));
+    const { run, stop } = fakeRun(dir, async (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.includes('/folder/')) {
+            const { folderName }: { folderName: string } = await request.json();
+            if (names.has(folderName)) return new Response('Conflict', { status: 409 });
+            names.add(folderName);
+            return Response.json({ id: `d${++made}`, name: folderName });
+        }
+        if (pathname.includes('/file/')) return Response.json([{ id: `f${++made}`, name: 'canary.txt' }]);
+        return Response.json({ success: true });
+    });
+    return { drive: makeDrive(run), stop };
+}
+
+test('the revoke runs again on a kept stack, each time with a canary of its own in the share', async () => {
+    const { drive, stop } = shareRun();
+    await drive.revokeAll?.();
+    await drive.revokeAll?.();
+    stop();
+    const tokens = drive.canaryTokens().map((canary) => canary.token);
+    expect(tokens).toHaveLength(2);
+    expect(new Set(tokens).size).toBe(2);
 });
