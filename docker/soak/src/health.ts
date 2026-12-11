@@ -6,7 +6,7 @@
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
-import { chaosEvent } from './chaos';
+import { chaosEvent, mailQueue } from './chaos';
 import { ipOf, signIn } from './client';
 import { DATA_ROOT } from './drive';
 import type { Run } from './lib';
@@ -64,7 +64,7 @@ async function sample({ dir, stack }: Probe): Promise<void> {
             inApi(PROC),
             lines(['docker', 'stats', '--no-stream', '--format', format, ...(ids ?? []), stack.minio]),
             admin.api.settings.status.get(),
-            lines(['docker', 'exec', stack.postfix, 'postqueue', '-j']),
+            mailQueue(stack).catch(() => undefined),
             i % FILES_EVERY === 0 ? inApi(FILES) : undefined,
             i % DATA_ROOT_EVERY === 0 ? inApi(`du -sk ${DATA_ROOT}`) : undefined,
         ]);
@@ -78,9 +78,7 @@ async function sample({ dir, stack }: Probe): Promise<void> {
             ...(api && { rss: api[0] * 1024, hwm: api[1] * 1024, threads: api[2], fds: api[3] }),
             diskFree: status.data?.diskFree,
             mailQueue: queue?.length,
-            // postqueue -j writes a JSON object per row, its arrival_time in Unix seconds.
-            mailQueueAgeS:
-                queue && Math.max(0, ...queue.map((line) => Math.round(t / 1000 - JSON.parse(line).arrival_time))),
+            mailQueueAgeS: queue && Math.max(0, ...queue.map((row) => Math.round(t / 1000 - row.arrival_time))),
             files:
                 files &&
                 Object.fromEntries(

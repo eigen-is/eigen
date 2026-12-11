@@ -1,8 +1,9 @@
 // The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address
 // has its own rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each
 // domain's seed, a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the
-// deadline, then the final restart, each domain's final check, the revoke of every grant the domains' ops changed,
-// the sweep and the summary. `final` repeats only the final part on a kept stack.
+// deadline, then the final restart, the drain of the upload queues and Postfix's queue, each domain's final check,
+// the revoke of every grant the domains' ops changed, the sweep and the summary. `final` repeats only the final part
+// on a kept stack.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { Worker } from 'node:worker_threads';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import { makeCalendar } from './calendar';
-import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, waitHealthy } from './chaos';
+import { actOnApi, chaos, chaosEvent, countCrashes, drained, HEALTH_MAX_MS, mailDrained, waitHealthy } from './chaos';
 import { makeChat } from './chat';
 import type { Client, Stack } from './client';
 import { ipOf, MAX_USERS, makeClient, must, readStack, signIn } from './client';
@@ -158,8 +159,9 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     await probe.terminate();
 }
 
-// After a graceful restart every read comes from disk; then the queues drain, and each domain and the sweep check.
-async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
+// After a graceful restart every read comes from disk; then the upload queues and Postfix's queue drain, and each
+// domain and the sweep check.
+export async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
     rmSync(join(run.dir, 'final-check.json'), { force: true });
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
@@ -167,8 +169,10 @@ async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean
     if (!(await waitHealthy(run.stack)))
         problems.push({ what: 'final restart', detail: `no /health 200 in ${HEALTH_MAX_MS / 60_000} minutes` });
     const since = Date.now();
-    const left = await drained(run.stack, since, since + run.knobs.finalDrainS * 1000);
-    if (left !== null) problems.push({ what: 'pending uploads left', detail: left });
+    const until = since + run.knobs.finalDrainS * 1000;
+    const [uploads, mail] = await Promise.all([drained(run.stack, since, until), mailDrained(run.stack, until)]);
+    if (uploads !== null) problems.push({ what: 'pending uploads left', detail: uploads });
+    if (mail !== null) problems.push({ what: 'mail queue left', detail: mail });
     problems.push(...(await checkDomains(run, domains)));
     await countCrashes(run);
     writeFileSync(join(run.dir, 'final-check.json'), JSON.stringify({ problems }, null, 1));
