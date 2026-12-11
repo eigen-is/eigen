@@ -38,6 +38,10 @@ export abstract class Home {
 
     protected idleMs = 1000 * 60 * 5;
 
+    // Once set, no home closes itself for idleness, since the shutdown closes them all, and none takes a holder that must
+    // end, such as an event stream, which would keep the shutdown's wait for the running requests from settling.
+    private static shutdownBegun = false;
+
     private idleTimer: Timer | undefined;
     // A Home that only background work opened, such as a backup, has had no request yet.
     private lastRequestAt = 0;
@@ -155,7 +159,6 @@ export abstract class Home {
     public close(): Promise<void> {
         if (!this.closePromise) {
             this._closing = true;
-            clearTimeout(this.idleTimer);
             // Before the parts close, so a holder such as an event stream ends and its client reconnects to the
             // next home.
             this.endHolders();
@@ -187,9 +190,15 @@ export abstract class Home {
         this.onClosed?.();
     }
 
+    // For the whole process, so a home still being built, which the shutdown's end of the holders skips, is covered too.
+    public static beginShutdown(): void {
+        Home.shutdownBegun = true;
+    }
+
     // Runs the holders' close callbacks and leaves the home open, so streams and sockets can end while running requests
     // still use the home. One holder that fails must not stop the others.
     public endHolders(): void {
+        clearTimeout(this.idleTimer);
         for (const callback of this.holderCloseCallbacks) {
             try {
                 callback();
@@ -209,9 +218,11 @@ export abstract class Home {
     }
 
     // Keeps the home open until the returned release is called. A holder that must stop when the home closes, such as
-    // for a restore, passes onClosing, which runs before the parts close. A closing home refuses.
+    // for a restore, passes onClosing, which runs before the parts close. A closing home refuses, and once the shutdown
+    // has begun every home refuses such a holder.
     public hold(onClosing?: () => void): () => void {
         this.refuseIfClosing();
+        if (onClosing && Home.shutdownBegun) throw new ApiError(503, 'Eigen is shutting down');
         this.holds++;
         clearTimeout(this.idleTimer);
         // A callback of its own, so two holds that pass the same function stay two entries.
@@ -242,7 +253,7 @@ export abstract class Home {
     // A Home closes when nothing holds it and its last request is older than its idle time. A release only checks this
     // again, so a holder that comes and goes, such as an upload that retries, never keeps the Home open past that.
     public closeWhenIdle(): void {
-        if (this._closing || this.holds > 0 || !this.initialized) return;
+        if (this._closing || this.holds > 0 || !this.initialized || Home.shutdownBegun) return;
         clearTimeout(this.idleTimer);
         this.idleTimer = setTimeout(
             () => {

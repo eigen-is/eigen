@@ -79,18 +79,18 @@ async function gracefulShutdown(signal: string) {
     // Stops listening. The requests already running go on, and it settles once the last connection has closed.
     const stopped = server.stop();
     controlSocket.stop();
+    // An event stream or a collab socket never ends by itself, so it ends here and the wait is for the requests. They
+    // finish first, because a request can wait on a transform or start a backup job or a delivery.
+    endHoldersOfLoadedHomes();
+    if (!(await settlesWithin(stopped, SHUTDOWN_REQUEST_BOUND_MS))) {
+        console.warn(`[shutdown] gave up waiting for requests after ${SHUTDOWN_REQUEST_BOUND_MS} ms`);
+    }
     // The transforms stop before the mounts and databases close below: a job holds no database, but its result must not
     // land during the teardown.
     await documentTransformRunner.close();
     // A running snapshot reads databases shutdownAllHomes is about to close, and a half-done restore would leave a user
     // with no home folder. So the backup jobs settle before the S3 drain time starts counting.
     await drainBackupJobs();
-    // An event stream or a collab socket never ends by itself, so it ends here and the wait is for the requests. They
-    // finish before the deliveries drain, because a request can start a delivery.
-    endHoldersOfLoadedHomes();
-    if (!(await settlesWithin(stopped, SHUTDOWN_REQUEST_BOUND_MS))) {
-        console.warn(`[shutdown] gave up waiting for requests after ${SHUTDOWN_REQUEST_BOUND_MS} ms`);
-    }
     // A delivery reopens its recipient's home, so every delivery still running finishes before the homes close.
     if (!(await settlesWithin(drainHomeDeliveries(), SHUTDOWN_DELIVERY_BOUND_MS))) {
         console.warn(`[shutdown] gave up waiting for home pushes after ${SHUTDOWN_DELIVERY_BOUND_MS} ms`);

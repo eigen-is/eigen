@@ -14,7 +14,7 @@ import { getOrgExists } from '../org';
 import { getTeam } from '../team';
 import { getUserById, isGuest } from '../user';
 import { GuestHome } from './guest-home';
-import type { Home } from './home';
+import { Home } from './home';
 import { getSyntheticOrgUser, OrgHome } from './org-home';
 import { getSyntheticTeamUser, TeamHome } from './team-home';
 import { UserHome } from './user-home';
@@ -61,6 +61,7 @@ export function broadcastToLoadedHomes(event: SSEvent): void {
 // Ends what never ends by itself, such as an event stream or a collab socket, and leaves every home open, so a wait for
 // the open connections waits only for requests.
 export function endHoldersOfLoadedHomes(): void {
+    Home.beginShutdown();
     for (const ownerId of homeFactories.keys()) loadedHome(ownerId)?.endHolders();
 }
 

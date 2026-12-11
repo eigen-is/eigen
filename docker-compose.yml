@@ -74,10 +74,10 @@ services:
       # the subnet's gateway, which a user on the host arrives from (lib/auth/trusted-networks.ts).
       TRUSTED_NETWORKS: "127.0.0.0/8,::1,${EIGEN_SUBNET}"
     restart: unless-stopped
-    # On SIGTERM the API gives a running backup job 30 s (SHUTDOWN_JOB_BUDGET_MS, jobs.ts), the
-    # running requests and the deliveries 10 s each, then drains pending S3 uploads for 20 s
-    # (SHUTDOWN_DRAIN_BUDGET_MS, server.ts): 70 s, and room for closing the homes. An upload still
-    # in flight past this replays from pending_uploads on boot.
+    # On SIGTERM the API waits for the running requests up to 10 s, the transforms up to 6 s, a
+    # running backup job up to 30 s (SHUTDOWN_JOB_BUDGET_MS, jobs.ts) and the deliveries up to 10 s,
+    # then drains pending S3 uploads for 20 s (SHUTDOWN_DRAIN_BUDGET_MS, server.ts): 76 s, and room
+    # for closing the homes. An upload still in flight past this replays from pending_uploads on boot.
     stop_grace_period: 90s
     # Each open user Home costs ~18 fds (6 WAL SQLite DBs × 3 files each). A hard limit of 1024
     # caps open homes at ~55, and
