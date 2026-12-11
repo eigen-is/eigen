@@ -1,7 +1,8 @@
 // Mail is the mail part of a user's Home: the inbox, folders, drafts and sending, as the mail routes
 // and the mail app use them. It keeps the messages in a mail store and turns the changes the store
 // discovers, such as new mail arriving, into live updates and notifications for the user. Arriving mail
-// lands in the inbox, or in Junk when the spam filter marked it, and a move can teach that filter.
+// lands in the inbox, or in Junk when the spam filter marked it, and a move can teach that filter. The
+// invitation step it runs on arriving mail also serves a team's address, whose Home has no mail of its own.
 
 import {
     canonicalMailbox,
@@ -57,6 +58,15 @@ import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
 import { buildMailDeletedEvent, buildMailEvent } from './sse-events';
 import { welcomeMail } from './welcome';
+
+// The verdict is read from our own MTA's header, so it holds only for mail this server delivered. A failure is only
+// logged, since a failed delivery would make Postfix deliver the message again, and in the end bounce it.
+export async function actOnInvitation(home: Home, parsed: ParsedMail): Promise<void> {
+    if (!parsed.attachments.some(isCalendarPart)) return;
+    const from = parsed.from?.value?.[0]?.address;
+    const verdict = verifyImipSender(parsed.authenticationResults, getMailDomain(), from ? addressDomain(from) : null);
+    await processInboundImip(home, parsed, verdict).catch((error) => console.error('iMIP processing failed:', error));
+}
 
 // A blank id normalizes to undefined, so `?? createUniqueMessageId()` bakes a `Message-ID: <@domain>` into the EML.
 // Folded to NFC first, the rule `isSafePathSegment` is written for: one spelling reaches the filesystem.
@@ -194,9 +204,7 @@ export class Mail {
             receivedAt,
         });
         // An invitation held in Junk waits for a rescue. Awaited, so the event exists before the app asks for it.
-        if (parsed && !spam) {
-            await this.actOnInvitation(parsed).catch((error) => console.error('iMIP processing failed:', error));
-        }
+        if (parsed && !spam) await actOnInvitation(this.home, parsed);
         return uniqueId;
     }
 
@@ -331,25 +339,13 @@ export class Mail {
             if (rescue) {
                 try {
                     const parsed = parseMail(Buffer.from(bytes));
-                    if (parsed.spam) await this.actOnInvitation(parsed);
+                    if (parsed.spam) await actOnInvitation(this.home, parsed);
                 } catch (error) {
-                    console.error('iMIP processing failed:', error);
+                    console.error(`mail: message ${id} does not parse after its move`, error);
                 }
             }
             if (learnAs) await learn(bytes, learnAs);
         }
-    }
-
-    // The verdict is read from our own MTA's header, so it holds only for mail this server delivered.
-    private async actOnInvitation(parsed: ParsedMail): Promise<void> {
-        if (!parsed.attachments.some(isCalendarPart)) return;
-        const from = parsed.from?.value?.[0]?.address;
-        const verdict = verifyImipSender(
-            parsed.authenticationResults,
-            getMailDomain(),
-            from ? addressDomain(from) : null,
-        );
-        await processInboundImip(this.home, parsed, verdict);
     }
 
     public async messagesSetFlags(
