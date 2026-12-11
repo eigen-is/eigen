@@ -128,7 +128,12 @@ describe('the layout of a load', () => {
         // 6,090 px down lies on row 305; 3,050 px across on column 31.
         const image = { i: { ...floating, y: 6000, height: 90, mediaName: 'm' } };
         expect(shown({ records: { image } })).toEqual([305, 26]);
-        const chart = { ...floating, x: 3000, width: 50, ...newChartSpecParts(sampleChartSpec('column')) };
+        const chart = {
+            ...floating,
+            x: 3000,
+            width: 50,
+            ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+        };
         expect(shown({ records: { chart: { c: chart } } })).toEqual([100, 31]);
         // Ten rows of 40 px and five hidden ones put the same edge on row 300.
         const rows: SheetSpec['rows'] = [
@@ -458,7 +463,7 @@ describe('a chart drawing is kept until a version changes a cell the chart reads
         width: 400,
         height: 300,
         ...newChartSpecParts({
-            ...sampleChartSpec('column'),
+            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
             series: { one: { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
             data: {
                 source: 'range',

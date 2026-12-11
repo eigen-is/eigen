@@ -1,18 +1,17 @@
-// The plot of a column, bar, line or area chart: a value axis and a category axis at right angles, their tick and
-// category labels, the gridlines and baseline, the marks, which are bars, lines with markers or filled areas, and the
-// marks' data labels. Column, line and area put the value axis upright left of the plot; bar turns both. The layout
-// calls it with the frame the title and legend leave, and with a second context in which the marks draw, flat when the
-// chart is past its sketch cap.
+// The plot of a column, line or area chart: a value axis and a category axis at right angles, their tick and category
+// labels, the gridlines and baseline, the marks, which are bars, lines with markers or filled areas, and the marks'
+// data labels. The value axis stands upright left of the plot, and a bar chart, a column chart on its side, turns both.
+// The layout calls it with the frame the title and legend leave, and with a second context in which the marks draw,
+// flat when the chart is past its sketch cap.
 
 import { numberDisplay } from '@workspace/formula/format';
 import type { ChartLabel, ChartSeriesStyle, ChartShape, ChartSpec, InlineChartSeries } from '../types/chart';
-import { isStackingChartType } from '../types/chart';
 import { solidFill } from '../vector/fill';
 import type { Point } from '../vector/geometry';
 import type { VectorLinearElement } from '../vector/types';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
-import { chartPlacement } from './defaults';
+import { chartMarkers, chartPlacement, chartReversed, chartStacking, isHorizontalChart } from './defaults';
 import { fit, hideCrowded, keepUntouched, label, labelBox, measure } from './labels';
 import type { Band, ChartTickFormat, ValueAxis } from './scales';
 import { bandScale, MAX_TICK_COUNT, runningSums, shares, valueAxis, valueExtent } from './scales';
@@ -54,12 +53,12 @@ export function layoutCartesian(
     const { lineHeight: lh, gap, fontSize } = ctx;
     const { type, blanks } = spec.chart;
     const { x, y } = spec.axes;
-    const horizontal = type === 'bar';
+    const horizontal = isHorizontalChart(spec.chart);
     // A line or an area plots points along the category axis, on the ticks or between them; a bar needs its band.
     const points = type === 'line' || type === 'area';
     const onTicks = points && chartPlacement(spec) === 'onTicks';
-    const { stacking } = spec.plots[type];
-    const stacked = stacking !== 'none' && isStackingChartType(type);
+    const stacking = chartStacking(spec, type);
+    const stacked = stacking !== 'none';
     const percent = stacked && stacking === 'percent';
     const values = percent ? shares(raw) : raw;
     const tops = type === 'area' && stacked ? runningSums(values) : null;
@@ -93,7 +92,7 @@ export function layoutCartesian(
     const count = categories.length;
     const showNames = x.visible;
     const showTicks = y.visible;
-    const reversed = x.scale.reversed;
+    const reversed = chartReversed(spec);
     let plot: Frame;
     let band: Band;
     // The plot grown by the room its data labels reserve, which a label may not leave.
@@ -408,7 +407,7 @@ function lineMarks(
                 const middle = (point.y + floor.y - lh) / 2;
                 valueLabels.push(valueLabel(ctx, text, point.x, middle, 'middle', thickness));
             }
-            if (s.style.marker.visible && !area) {
+            if (chartMarkers(s.style) && !area) {
                 const box = { x: point.x - radius, y: point.y - radius, width: diameter, height: diameter };
                 markers.push(ellipse(ctx, `marker:${si}:${c}`, box, marker));
             }

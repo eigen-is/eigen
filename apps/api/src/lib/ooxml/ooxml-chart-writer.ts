@@ -11,10 +11,14 @@ import {
     CHART_TITLE_SCALE,
     chartColor,
     chartFontSize,
+    chartLegendPosition,
+    chartMarkers,
     chartPlacement,
     chartPointColor,
     chartSeriesStyle,
+    chartStacking,
     GRIDLINE_OPACITY,
+    isHorizontalChart,
 } from '@workspace/lib/charts';
 import type { InputContent, Op, Placed, Rect } from '@workspace/lib/sheets/ops';
 import type {
@@ -104,7 +108,7 @@ export function writeChart(
     const marks = { width: emu(look.seriesStrokeWidth), style: look.seriesFillStyle };
     const group = groupXml(spec, marks, sourcesOf(spec, ranges, cache, embedded));
     const plot = spec.chart.type === 'pie' ? group : `${group}${axesXml(spec, look, emu(look.axisWidth), sizes.text)}`;
-    const { position } = spec.legend;
+    const position = chartLegendPosition(spec);
     const legend = position === 'none' ? '' : legendXml(position);
     const background = parseFill(look.fill);
     // The writer gives a chart part's background one color, so a gradient is written as its middle color.
@@ -298,7 +302,7 @@ function groupXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
     if (type === 'line') {
         return `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${series}<c:marker val="1"/>${axes}</c:lineChart>`;
     }
-    const { stacking } = spec.plots[type];
+    const stacking = chartStacking(spec, type);
     if (type === 'area') {
         // The reader's first spelling of 'none' is a bar's clustered, which an area can't be.
         const grouping = stacking === 'none' ? 'standard' : GROUPING_BY_STACKING.get(stacking);
@@ -310,7 +314,7 @@ function groupXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
     const bars = stacked ? 1 : spec.data.series.length;
     const gap = Math.min(MAX_GAP_WIDTH, Math.round((100 * bars * (1 - BAR_GROUP_WIDTH)) / BAR_GROUP_WIDTH));
     return [
-        `<c:barChart><c:barDir val="${type === 'bar' ? 'bar' : 'col'}"/>`,
+        `<c:barChart><c:barDir val="${isHorizontalChart(spec.chart) ? 'bar' : 'col'}"/>`,
         `<c:grouping val="${GROUPING_BY_STACKING.get(stacking)}"/><c:varyColors val="0"/>${series}`,
         `<c:gapWidth val="${gap}"/>${stacked ? '<c:overlap val="100"/>' : ''}${axes}</c:barChart>`,
     ].join('');
@@ -327,7 +331,7 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
             const head = `<c:idx val="${i}"/><c:order val="${i}"/>${source.name}`;
             const labels = style.labels.visible ? labelsXml(spec) : '';
             if (type === 'line') {
-                const marker = style.marker.visible
+                const marker = chartMarkers(style)
                     ? `<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>${solidFillXml(color)}${lineXml(marks.width, color)}</c:spPr></c:marker>`
                     : '<c:marker><c:symbol val="none"/></c:marker>';
                 const line = `<c:spPr>${lineXml(marks.width, color, { round: true })}</c:spPr>`;
@@ -355,7 +359,7 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
 function labelsXml(spec: ChartSpec): string {
     const { type } = spec.chart;
     const { format } = spec.axes.y.labels;
-    const position = type === 'line' ? 't' : spec.plots[type].stacking === 'none' ? 'outEnd' : 'ctr';
+    const position = type === 'line' ? 't' : chartStacking(spec, type) === 'none' ? 'outEnd' : 'ctr';
     return [
         '<c:dLbls>',
         format === null ? '' : `<c:numFmt formatCode="${escapeXml(format)}" sourceLinked="0"/>`,
@@ -384,14 +388,13 @@ function markShapeXml(color: string, { width, style }: Marks): string {
     return `<c:spPr>${fill}${lineXml(width, style === 'solid' ? TRANSPARENT_COLOR : color)}</c:spPr>`;
 }
 
-// x, the category axis, then y, the value axis. A bar chart lies on its side. The category axis runs maxMin when
-// (type === 'bar') !== reversed, and then the value axis crosses it at that end, so the value axis stays where Eigen
-// draws it.
+// x, the category axis, then y, the value axis. A bar chart lies on its side, and its own direction is maxMin, down
+// its side. A maxMin category axis has the value axis cross it at that end, so the value axis stays where Eigen draws
+// it.
 function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number): string {
     const { x: categoryAxis, y: valueAxis } = spec.axes;
-    const { type } = spec.chart;
-    const sideways = type === 'bar';
-    const maxMin = sideways !== categoryAxis.scale.reversed;
+    const sideways = isHorizontalChart(spec.chart);
+    const maxMin = categoryAxis.scale.reversed ?? sideways;
     const stroke = (opacity = 1) => lineXml(width, look.axisColor, { opacity });
     const deleted = (visible: boolean) => `<c:delete val="${visible ? 0 : 1}"/>`;
     const noTicks = '<c:majorTickMark val="none"/><c:minorTickMark val="none"/>';
@@ -401,7 +404,7 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
     const bounds = [max === null ? '' : `<c:max val="${max}"/>`, min === null ? '' : `<c:min val="${min}"/>`].join('');
     // A 100% stack's axis shows each value's share of its stack. So the values' own format goes with the values and
     // their labels instead.
-    const percent = spec.plots[type].stacking === 'percent';
+    const percent = chartStacking(spec, spec.chart.type) === 'percent';
     const own = valueAxis.labels.format;
     const format = percent ? PERCENT_AXIS_FORMAT : (own ?? 'General');
     const linked = !percent && own === null;

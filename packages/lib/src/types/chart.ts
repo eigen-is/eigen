@@ -10,8 +10,10 @@ import type {
     VectorRectangleElement,
 } from '../vector/types';
 
-// Google/Excel names: `column` draws vertical bars, `bar` horizontal ones.
-export const CHART_TYPES = ['column', 'bar', 'line', 'pie', 'area'] as const;
+// The marks a chart draws, direction-free: a bar chart is a column chart on its side (ChartOrientation).
+export const CHART_TYPES = ['column', 'line', 'pie', 'area'] as const;
+// Google's and Excel's bar chart turns its value axis across, Excel's barDir. Only a column chart draws it.
+export const CHART_ORIENTATIONS = ['vertical', 'horizontal'] as const;
 export const LEGEND_POSITIONS = ['top', 'bottom', 'left', 'right', 'none'] as const;
 // DrawingML dispBlanksAs: how a null value draws.
 export const CHART_BLANKS = ['gap', 'zero', 'span'] as const;
@@ -22,16 +24,11 @@ export const CHART_STACKINGS = ['none', 'stacked', 'percent'] as const;
 export const CHART_PLACEMENTS = ['between', 'onTicks'] as const;
 
 export type ChartType = (typeof CHART_TYPES)[number];
+type ChartOrientation = (typeof CHART_ORIENTATIONS)[number];
 export type LegendPosition = (typeof LEGEND_POSITIONS)[number];
 type ChartBlanks = (typeof CHART_BLANKS)[number];
 export type ChartStacking = (typeof CHART_STACKINGS)[number];
 export type ChartPlacement = (typeof CHART_PLACEMENTS)[number];
-
-// Column, bar and area charts stack their series by their plot's stacking. A line or a pie keeps a stacking it is
-// given, but draws its series apart.
-export function isStackingChartType(type: ChartType): boolean {
-    return type === 'column' || type === 'bar' || type === 'area';
-}
 
 // Sheets only. Zero-based, inclusive, row[0] <= row[1] and column[0] <= column[1].
 export type CellRangeRef = { sheetId: string; row: [number, number]; column: [number, number] };
@@ -41,34 +38,46 @@ export type CellRangeRef = { sheetId: string; row: [number, number]; column: [nu
 const CHART_AXIS_IDS = ['x', 'y', 'x2', 'y2'] as const;
 export const CHART_AXIS_KINDS = ['category', 'value'] as const;
 
-export type ChartAxisId = (typeof CHART_AXIS_IDS)[number];
+type ChartAxisId = (typeof CHART_AXIS_IDS)[number];
 type ChartAxisKind = (typeof CHART_AXIS_KINDS)[number];
 
 // `visible` false draws no labels and no axis line, as Excel's c:delete; the title and gridlines are their own.
-// `reversed` turns the whole axis, so the series in a category's band turn with it. A null `placement` is the chart
-// type's (chartPlacement), so a Type switch moves the points with it.
+// `reversed` is Excel's direction, true from the far end (maxMin), and turns the whole axis, so the series in a
+// category's band turn with it. A null `kind`, `reversed` or `placement` is the chart's own, so a Type or orientation
+// switch brings its own.
 export type ChartAxis = {
-    kind: ChartAxisKind;
+    kind: ChartAxisKind | null;
     title: { text: string };
     visible: boolean;
     gridlines: { visible: boolean };
     labels: { format: string | null };
-    scale: { min: number | null; max: number | null; reversed: boolean; placement: ChartPlacement | null };
+    scale: { min: number | null; max: number | null; reversed: boolean | null; placement: ChartPlacement | null };
 };
 
-// A plot type's own options, which every series drawn in that type shares. stacking: column, bar and area only.
-type ChartPlot = { stacking: ChartStacking };
-// An area's fill draws at fillOpacity percent, under its top edge in the full color.
-type ChartAreaPlot = ChartPlot & { fillOpacity: number };
+type ChartStackingPlot = { stacking: ChartStacking };
+// A type with no options of its own takes none, so a key written there is a type error.
+type ChartPlotWithout = { readonly [key: string]: never };
+
+// Each type's own options, which every series drawn in that type shares, and only those: a type that stacks has a
+// stacking, and an area's fill draws at fillOpacity percent under its top edge in the full color.
+export type ChartPlots = {
+    column: ChartStackingPlot;
+    line: ChartPlotWithout;
+    area: ChartStackingPlot & { fillOpacity: number };
+    pie: ChartPlotWithout;
+};
+
+export type StackingChartType = { [T in ChartType]: ChartPlots[T] extends ChartStackingPlot ? T : never }[ChartType];
 
 // A null color is the palette's at the series' index (chartColor), so a palette change reaches it and deleting a series
-// shifts the ones after it. This build draws every series in the chart's type on y.
+// shifts the ones after it. A null type is the chart's, and a null marker the type's own. This build draws every series
+// in the chart's type on y.
 export type ChartSeriesStyle = {
-    plot: ChartType | null;
-    yAxis: string;
+    type: ChartType | null;
+    yAxis: Extract<ChartAxisId, 'y' | 'y2'>;
     color: string | null;
     line: { smooth: boolean };
-    marker: { visible: boolean };
+    marker: { visible: boolean | null };
     labels: { visible: boolean };
 };
 
@@ -83,13 +92,13 @@ export type RangeChartSeries = { id: string; name: string | CellRangeRef; values
 export type InlineChartData = { source: 'inline'; categories: string[]; series: InlineChartSeries[] };
 export type RangeChartData = { source: 'range'; categories: CellRangeRef | null; series: RangeChartSeries[] };
 
-// Each of the eight parts is a record, so a new option nests in one and a tab that does not know it keeps it.
+// Each of the eight parts is a record, so a new option nests in one. A null legend position is the type's own.
 export type ChartSpec = {
-    chart: { type: ChartType; blanks: ChartBlanks; fontFamily: string };
+    chart: { type: ChartType; orientation: ChartOrientation; blanks: ChartBlanks; fontFamily: string };
     title: { text: string };
-    legend: { position: LegendPosition };
+    legend: { position: LegendPosition | null };
     axes: Record<(typeof CHART_AXIS_IDS)[0 | 1], ChartAxis>;
-    plots: Record<Exclude<ChartType, 'area'>, ChartPlot> & { area: ChartAreaPlot };
+    plots: ChartPlots;
     series: Record<string, ChartSeriesStyle>;
     points: Record<string, Record<number, ChartPoint>>;
     data: InlineChartData | RangeChartData;
@@ -109,6 +118,9 @@ export const CHART_SPEC_PARTS = [
 ] as const satisfies readonly (keyof ChartSpec)[];
 
 export type ChartSpecPart = (typeof CHART_SPEC_PARTS)[number];
+
+// A type and its orientation, which the Type switch and Insert → Chart pick together: their Bar is a horizontal column.
+export type ChartPreset = Pick<ChartSpec['chart'], 'type' | 'orientation'>;
 // A part's key on the record a host stores, an element, a node's attributes or a sheet's chart: specChart … specData.
 export type ChartSpecPartKey<P extends ChartSpecPart = ChartSpecPart> = `spec${Capitalize<P>}`;
 

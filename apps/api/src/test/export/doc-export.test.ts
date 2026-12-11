@@ -741,7 +741,10 @@ describe('doc export — text boxes', () => {
 
 describe('doc export — charts', () => {
     const PARTS = sampleChartParts('column');
-    const chartDoc = (attrs: Record<string, unknown>, spec = sampleChartSpec('column')): JSONContent => ({
+    const chartDoc = (
+        attrs: Record<string, unknown>,
+        spec = sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+    ): JSONContent => ({
         type: 'doc',
         content: [{ type: 'paragraph', content: [{ type: 'chart', attrs: { ...newChartSpecParts(spec), ...attrs } }] }],
     });
@@ -758,7 +761,9 @@ describe('doc export — charts', () => {
             );
             // Never wider than the column, its height following, by the prose rule the editor's node view draws with.
             expect(html).toMatch(/\.figure svg\s*\{[^}]*max-width: 100%;[^}]*height: auto;/);
-            expect(html).toContain(`>${sampleChartSpec('column').axes.x.title.text}</text>`);
+            expect(html).toContain(
+                `>${sampleChartSpec({ type: 'column', orientation: 'vertical' }).axes.x.title.text}</text>`,
+            );
             expect(html).toContain('</svg><span class="figcaption">Points</span></span>');
             expect(html).not.toContain('<img');
         },
@@ -796,7 +801,7 @@ describe('doc export — charts', () => {
             new Set(Array.from(html.matchAll(/<text[^>]*font-family="([^"]*)"/g), (m) => m[1]));
         const face = (font: string) => new Set([escapeXml(getFontFamily(font))]);
         expect(fontsOf(renderDocHtml(chartDoc({}), () => null))).toEqual(face('Inter'));
-        const serif = sampleChartSpec('column', 'Source Serif 4');
+        const serif = sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Source Serif 4');
         expect(fontsOf(renderDocHtml(chartDoc({}, serif), () => null))).toEqual(face('Source Serif 4'));
     });
 

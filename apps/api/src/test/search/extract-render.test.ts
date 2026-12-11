@@ -300,7 +300,10 @@ describe('extractCollabText', () => {
             y: 0,
             width: 400,
             height: 300,
-            ...newChartSpecParts({ ...sampleChartSpec('column'), title: { text: 'Quarterly revenue' } }),
+            ...newChartSpecParts({
+                ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+                title: { text: 'Quarterly revenue' },
+            }),
         };
         seedSheetsDoc(doc, [{ cells: { A1: 'A1' }, records: { chart: { c1: chart } } }], []);
         const { text } = await extractCollabText('eigensheets', doc);

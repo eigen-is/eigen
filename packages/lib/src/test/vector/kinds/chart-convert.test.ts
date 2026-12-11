@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_CHART_SERIES_STYLE, sampleChartSpec } from '../../../charts';
 import type { ChartLabel, ChartSpec, ChartType } from '../../../types/chart';
+import { CHART_TYPES } from '../../../types/chart';
 import { serializeFill, TRANSPARENT_FILL } from '../../../vector/fill';
 import { getLineHeightPx } from '../../../vector/font-metrics';
 import type { Point } from '../../../vector/geometry';
@@ -14,7 +15,11 @@ import { chart, shape } from '../element-factories';
 
 const SOLID = serializeFill({ type: 'solid', color: '#fffbe6', style: 'cross-hatch' });
 
-const specOf = (type: ChartType, over: Partial<ChartSpec> = {}): ChartSpec => ({ ...sampleChartSpec(type), ...over });
+const specOf = (type: ChartType, over: Partial<ChartSpec> = {}): ChartSpec => ({
+    ...sampleChartSpec({ type, orientation: 'vertical' }),
+    ...over,
+});
+const BAR = sampleChartSpec({ type: 'column', orientation: 'horizontal' });
 
 // Crowded enough that the category labels turn -45°.
 const CROWDED = specOf('column', {
@@ -83,12 +88,12 @@ describe('chartToElements', () => {
     });
 
     test('a bar chart draws its bars as rectangles too', () => {
-        const elements = chartToElements(chart({ id: 'c1' }, specOf('bar')));
+        const elements = chartToElements(chart({ id: 'c1' }, BAR));
         expect(typesById(elements, 'bar:')).toEqual(Array(21).fill('rectangle'));
     });
 
     test('a line chart: one line per series, an ellipse per marker', () => {
-        const spec = sampleChartSpec('line');
+        const spec = sampleChartSpec({ type: 'line', orientation: 'vertical' });
         const series = Object.fromEntries(
             spec.data.series.map(({ id }) => [id, { ...DEFAULT_CHART_SERIES_STYLE, marker: { visible: true } }]),
         );
@@ -98,7 +103,7 @@ describe('chartToElements', () => {
     });
 
     test("a series' data labels convert to text boxes like every other label", () => {
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         const series = { ...spec.series, 's-2': { ...DEFAULT_CHART_SERIES_STYLE, labels: { visible: true } } };
         const html = labelsOf(chartToElements(chart({ id: 'c1' }, specOf('column', { series })))).map((el) => el.html);
         expect(html).toContain('<p>28.7</p>');
@@ -187,7 +192,10 @@ describe('chartToElements', () => {
     test('a label box is rich text in the spec font, aligned by its anchor, with no paint of its own', () => {
         const el = chart(
             { id: 'c1' },
-            { ...sampleChartSpec('column', 'Source Serif 4'), title: { text: 'A < B & "C"' } },
+            {
+                ...sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Source Serif 4'),
+                title: { text: 'A < B & "C"' },
+            },
         );
         const title = labelsOf(chartToElements(el)).find((box) => box.fontWeight === 'bold');
         if (!title) throw new Error('expected a bold title');
@@ -204,8 +212,8 @@ describe('chartToElements', () => {
     });
 
     test('the converted shapes draw exactly what the painter drew, the labels aside', () => {
-        for (const type of ['column', 'bar', 'line', 'pie', 'area'] as const) {
-            const el = chart({ id: 'c1', fill: SOLID }, specOf(type));
+        for (const spec of [...CHART_TYPES.map((type) => specOf(type)), BAR]) {
+            const el = chart({ id: 'c1', fill: SOLID }, spec);
             const elements = chartToElements(el);
             const shapes = shapesOf(elements)
                 .map((converted) => {
@@ -214,7 +222,7 @@ describe('chartToElements', () => {
                 })
                 .join('');
             const labels = layoutOf(el).labels.map(svgTextLine).join('');
-            expect([type, renderChartSvg(el)]).toEqual([type, shapes + labels]);
+            expect([spec.chart, renderChartSvg(el)]).toEqual([spec.chart, shapes + labels]);
         }
     });
 

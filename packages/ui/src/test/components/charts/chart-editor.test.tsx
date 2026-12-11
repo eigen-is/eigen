@@ -14,6 +14,7 @@ import { EIGEN_FONT_NAMES } from '@workspace/lib/constants/fonts';
 import type {
     ChartAxis,
     ChartLook,
+    ChartPreset,
     ChartSpec,
     ChartSpecChange,
     ChartStacking,
@@ -215,22 +216,32 @@ async function mount(
     };
 }
 
-const sample = (type: ChartType) => sampleChartSpec(type);
+// A row of the Type menu: a type upright, or Bar, a column chart on its side.
+type Row = ChartType | 'bar';
+const preset = (row: Row): ChartPreset =>
+    row === 'bar' ? { type: 'column', orientation: 'horizontal' } : { type: row, orientation: 'vertical' };
+const sample = (row: Row) => sampleChartSpec(preset(row));
 
 // The spec as the editor reads it back after a Type switch.
-const ofType = (spec: ChartSpec, type: ChartType): ChartSpec => ({ ...spec, chart: { ...spec.chart, type } });
+const ofType = (spec: ChartSpec, row: Row): ChartSpec => ({ ...spec, chart: { ...spec.chart, ...preset(row) } });
 
 function withAxis(spec: ChartSpec, id: 'x' | 'y', patch: Partial<ChartAxis>): ChartSpec {
     return { ...spec, axes: { ...spec.axes, [id]: { ...spec.axes[id], ...patch } } };
 }
 
+// The sample with its category axis's direction stored, Excel's maxMin as true.
+function directed(row: Row, reversed: boolean | null): ChartSpec {
+    const spec = sample(row);
+    return withAxis(spec, 'x', { scale: { ...spec.axes.x.scale, reversed } });
+}
+
 // The sample with its own type's stacking and its value axis's bounds.
-function bounded(type: ChartType, scale: Partial<ChartAxis['scale']>, stacking: ChartStacking = 'none'): ChartSpec {
-    const spec = sample(type);
+function bounded(row: Row, scale: Partial<ChartAxis['scale']>, stacking: ChartStacking = 'none'): ChartSpec {
+    const spec = sample(row);
     const { y } = spec.axes;
     return {
         ...withAxis(spec, 'y', { scale: { ...y.scale, ...scale } }),
-        plots: { ...spec.plots, [type]: { stacking } },
+        plots: { ...spec.plots, column: { stacking } },
     };
 }
 
@@ -248,36 +259,31 @@ describe('ChartEditor', () => {
         expect(editor.changes).toEqual([ofType(sample('column'), 'pie')]);
     });
 
-    test("a switch between bar and any other type sets the category axis back to Google's direction, in the same change", async () => {
-        const reversed = (type: ChartType, on = true): ChartSpec => {
-            const spec = sample(type);
-            return withAxis(spec, 'x', { scale: { ...spec.axes.x.scale, reversed: on } });
-        };
-        const bar = await mount(reversed('bar'));
+    // The stored direction is Excel's, so an Excel bar, minMax and running up, turns into a column running left to right.
+    test('a switch between bar and column writes no direction, and the box shows the direction it draws', async () => {
+        const bar = await mount(directed('bar', false));
+        expect(bar.box('Reverse axis order').getAttribute('aria-checked')).toBe('true');
         await bar.choose('Type', 'Column');
-        expect(bar.changes).toEqual([ofType(reversed('bar', false), 'column')]);
-        const column = await mount(reversed('column'));
-        await column.choose('Type', 'Bar');
-        expect(column.last().axes.x.scale.reversed).toBe(false);
-        const line = await mount(reversed('column'));
-        await line.choose('Type', 'Line');
-        expect(line.changes).toEqual([ofType(reversed('column'), 'line')]);
+        expect(bar.changes).toEqual([ofType(directed('bar', false), 'column')]);
+        expect(bar.box('Reverse axis order').getAttribute('aria-checked')).toBe('false');
+        for (const reversed of [true, false, null]) {
+            const column = await mount(directed('column', reversed));
+            await column.choose('Type', 'Bar');
+            expect(column.changes).toEqual([ofType(directed('column', reversed), 'bar')]);
+        }
     });
 
-    test('a switch between column, bar and area carries the stacking over, in the same change; a switch to line does not', async () => {
+    test('Bar and Column turn one column chart, its stacking with it; a switch to area carries it, to line does not', async () => {
         const columnPercent = bounded('column', {}, 'percent');
         const column = await mount(columnPercent);
         await column.choose('Type', 'Bar');
-        expect(column.changes).toEqual([
-            { ...ofType(columnPercent, 'bar'), plots: { ...columnPercent.plots, bar: { stacking: 'percent' } } },
-        ]);
+        expect(column.changes).toEqual([ofType(columnPercent, 'bar')]);
         expect(column.row('Stacking').textContent).toBe('100%');
         const barStacked = bounded('bar', {}, 'stacked');
         const bar = await mount(barStacked);
         await bar.choose('Type', 'Column');
-        expect(bar.changes).toEqual([
-            { ...ofType(barStacked, 'column'), plots: { ...barStacked.plots, column: { stacking: 'stacked' } } },
-        ]);
+        expect(bar.changes).toEqual([ofType(barStacked, 'column')]);
+        expect(bar.row('Type').textContent).toBe('Column');
         const line = await mount(columnPercent);
         await line.choose('Type', 'Line');
         expect(line.changes).toEqual([ofType(columnPercent, 'line')]);
@@ -311,13 +317,13 @@ describe('ChartEditor', () => {
     });
 
     test("the Font row shows the spec's font, offers the Eigen fonts and writes the one picked, once", async () => {
-        const editor = await mount(sampleChartSpec('line', 'Excalifont'));
+        const editor = await mount(sampleChartSpec({ type: 'line', orientation: 'vertical' }, 'Excalifont'));
         expect(editor.row('Font').textContent).toBe('Excalifont');
         const items = await editor.fonts();
         expect(items.map((item) => item.textContent)).toEqual([...EIGEN_FONT_NAMES]);
         const mono = items.find((item) => item.textContent === 'JetBrains Mono');
         await act(async () => mono?.click());
-        expect(editor.changes).toEqual([sampleChartSpec('line', 'JetBrains Mono')]);
+        expect(editor.changes).toEqual([sampleChartSpec({ type: 'line', orientation: 'vertical' }, 'JetBrains Mono')]);
     });
 
     test('the chart title writes the title', async () => {
@@ -392,6 +398,19 @@ describe('ChartEditor', () => {
         });
     });
 
+    test('a Type switch into or out of a 100% stack sets min and max back to auto, in the same change', async () => {
+        const percent = await mount(bounded('column', { min: 0, max: 1 }, 'percent'));
+        await percent.choose('Type', 'Line');
+        expect(percent.changes).toEqual([ofType(bounded('column', {}, 'percent'), 'line')]);
+        // The column's 100% stacking stays stored under a line, so a switch back is into a 100% stack.
+        const line = await mount(ofType(bounded('column', { max: 50 }, 'percent'), 'line'));
+        await line.choose('Type', 'Column');
+        expect(line.changes).toEqual([bounded('column', {}, 'percent')]);
+        const kept = await mount(bounded('column', { min: 0, max: 1 }, 'percent'));
+        await kept.choose('Type', 'Bar');
+        expect(kept.last().axes.y.scale).toMatchObject({ min: 0, max: 1 });
+    });
+
     test('a max at or below the min is not written', async () => {
         const editor = await mount(bounded('line', { min: 50 }));
         const max = [...document.querySelectorAll<HTMLInputElement>('input[placeholder="Auto"]')].at(-1);
@@ -408,6 +427,16 @@ describe('ChartEditor', () => {
         expect(await editor.options('Legend')).toEqual(['Top', 'Bottom', 'Left', 'Right', 'None']);
         await editor.choose('Legend', 'None');
         expect(editor.last().legend.position).toBe('none');
+    });
+
+    test("the legend shows its type's own position until one is picked, so a pie switched to column shows one", async () => {
+        const pie = await mount(sample('pie'));
+        expect(pie.row('Legend').textContent).toBe('None');
+        await pie.choose('Type', 'Column');
+        expect(pie.last().legend.position).toBeNull();
+        expect(pie.row('Legend').textContent).toBe('Top');
+        await pie.choose('Type', 'Pie');
+        expect(pie.row('Legend').textContent).toBe('None');
     });
 
     test('the gridlines box turns the value gridlines off', async () => {
@@ -443,11 +472,15 @@ describe('ChartEditor', () => {
             'Data labels',
         ]);
         await column.click('Horizontal axis: Reverse axis order');
-        const { x } = sample('column').axes;
-        expect(column.changes).toEqual([withAxis(sample('column'), 'x', { scale: { ...x.scale, reversed: true } })]);
+        expect(column.changes).toEqual([directed('column', true)]);
+        await column.click('Horizontal axis: Reverse axis order');
+        expect(column.last()).toEqual(sample('column'));
+        // A bar chart runs down its side, so reversing it is Excel's minMax, up from the bottom.
         const bar = await mount(sample('bar'));
         await bar.click('Vertical axis: Reverse axis order');
-        expect(bar.last().axes.x.scale.reversed).toBe(true);
+        expect(bar.changes).toEqual([directed('bar', false)]);
+        await bar.click('Vertical axis: Reverse axis order');
+        expect(bar.last()).toEqual(sample('bar'));
         expect(bar.boxLabels().filter((label) => label === 'Reverse axis order')).toHaveLength(1);
     });
 

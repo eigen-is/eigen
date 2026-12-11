@@ -298,7 +298,7 @@ describe('Sheets HTML export — charts', () => {
     });
 
     function chartOn(sheetId: string, box = { x: 120, y: 40, width: 400, height: 300 }, index = 'a0'): ChartRecord {
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         return {
             index,
             ...box,

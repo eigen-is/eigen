@@ -152,7 +152,14 @@ suite('sheets PDF — a rotated chart', () => {
     test('prints turned about the center of its stored box, on a page that holds it', async () => {
         const chart = { index: 'a0', x: 100, y: 300, width: 480, height: 240, angle: 90 };
         const read = bookOf({
-            records: { chart: { c1: { ...chart, ...newChartSpecParts(sampleChartSpec('column')) } } },
+            records: {
+                chart: {
+                    c1: {
+                        ...chart,
+                        ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+                    },
+                },
+            },
         });
         const html = sheetsHtmlDocument({
             title: 'Chart',

@@ -12,6 +12,7 @@ import {
     parseChartSpec,
     sampleChartSpec,
 } from '../../charts';
+import { chartFamily } from '../../charts/defaults';
 import { EIGEN_FONT_NAMES } from '../../constants/fonts';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '../../sheets';
 import type { InlineChartData, StoredChartSpec } from '../../types/chart';
@@ -20,7 +21,7 @@ import { chart, inlineData, rangeData, stored } from './spec-fixtures';
 
 describe('chartSearchText', () => {
     test("a chart's titles, series names and categories, a line each; none for a spec that doesn't parse", () => {
-        expect(chartSearchText(sampleChartSpec('line')).split('\n')).toEqual([
+        expect(chartSearchText(sampleChartSpec({ type: 'line', orientation: 'vertical' })).split('\n')).toEqual([
             "Where a star's light goes",
             'Wavelength (nm)',
             'Share of light, 300–1000 nm (%)',
@@ -61,8 +62,11 @@ describe('parseChartSpec', () => {
         expect(parseChartSpec(JSON.stringify({ ...rest, chart: { type: 'column' } }))).toEqual(
             chart({ legend: defaults.legend, axes: defaults.axes }),
         );
-        expect(parseChartSpec(stored({ legend: { position: 'center' } }))?.legend.position).toBe('top');
-        expect(parseChartSpec(stored({ chart: { type: 'pie' }, legend: 'right' }))?.legend.position).toBe('none');
+        expect(parseChartSpec(stored({ legend: { position: 'center' } }))?.legend.position).toBeNull();
+        expect(parseChartSpec(stored({ chart: { type: 'pie' }, legend: 'right' }))?.legend.position).toBeNull();
+        expect(parseChartSpec(stored({ chart: { type: 'column', orientation: 'sideways' } }))?.chart.orientation).toBe(
+            'vertical',
+        );
         expect(parseChartSpec(stored({ chart: { type: 'column', blanks: 'skip' } }))?.chart.blanks).toBe('gap');
         expect(parseChartSpec(stored({ plots: { column: { stacking: 'yes' } } }))?.plots.column.stacking).toBe('none');
         expect(parseChartSpec(stored({ title: { text: 7 } }))?.title.text).toBe('');
@@ -82,20 +86,22 @@ describe('parseChartSpec', () => {
         expect(parseChartSpec(stored({ axes: 'x' }))?.axes).toEqual(defaults.axes);
     });
 
-    test("an unknown axis kind reads its id's, and an axis this build doesn't draw is left out", () => {
+    test("an unknown axis kind reads null, the type's own, and an axis this build doesn't draw is left out", () => {
         const axes = parseChartSpec(
             stored({ axes: { x: { kind: 'date' }, y: { kind: 'log' }, y2: { kind: 'value', visible: false } } }),
         )?.axes;
-        expect([axes?.x.kind, axes?.y.kind]).toEqual(['category', 'value']);
+        expect([axes?.x.kind, axes?.y.kind]).toEqual([null, null]);
         expect(Object.keys(axes ?? {})).toEqual(['x', 'y']);
         expect(parseChartSpec(stored({ axes: { x: { kind: 'value' } } }))?.axes.x.kind).toBe('value');
     });
 
-    test("a series' unknown plot type draws in the chart's, and a series on an axis this build doesn't draw draws on y", () => {
+    test("a series' unknown type draws in the chart's, and a series on an axis this build doesn't draw draws on y", () => {
         const style = (series: unknown) => parseChartSpec(stored({ series: { 's-1': series } }))?.series['s-1'];
-        expect(style({ plot: 'line' })?.plot).toBe('line');
-        expect(style({ plot: 'area' })?.plot).toBe('area');
-        expect(style({ plot: 'scatter' })?.plot).toBeNull();
+        expect(style({ type: 'line' })?.type).toBe('line');
+        expect(style({ type: 'area' })?.type).toBe('area');
+        expect(style({ type: 'scatter' })?.type).toBeNull();
+        expect(style({ type: 'bar' })?.type).toBeNull();
+        expect(style({ plot: 'line' })?.type).toBeNull();
         expect(style({ yAxis: 'y2' })?.yAxis).toBe('y');
         expect(style({ yAxis: 'y3' })?.yAxis).toBe('y');
         expect(style({ line: { smooth: true }, marker: { visible: true } })).toEqual({
@@ -104,6 +110,34 @@ describe('parseChartSpec', () => {
             marker: { visible: true },
         });
         expect(style({ line: true, marker: 'circle' })).toEqual(DEFAULT_CHART_SERIES_STYLE);
+        expect(style({ marker: { visible: false } })?.marker.visible).toBe(false);
+        expect(style({ marker: { visible: 'no' } })?.marker.visible).toBeNull();
+    });
+
+    test("only types of one family share a chart: a series of another family draws in the chart's type", () => {
+        const type = (chartType: string, seriesType: string) =>
+            parseChartSpec(stored({ chart: { type: chartType }, series: { 's-1': { type: seriesType } } }))?.series[
+                's-1'
+            ].type;
+        expect(type('column', 'line')).toBe('line');
+        expect(type('area', 'column')).toBe('column');
+        expect(type('column', 'pie')).toBeNull();
+        expect(type('pie', 'line')).toBeNull();
+        expect(type('pie', 'pie')).toBe('pie');
+        expect([chartFamily('column'), chartFamily('line'), chartFamily('area'), chartFamily('pie')]).toEqual([
+            'cartesian',
+            'cartesian',
+            'cartesian',
+            'pie',
+        ]);
+    });
+
+    test("a chart stored as a bar chart, a type this build doesn't know, draws the placeholder", () => {
+        expect(parseChartSpec(stored({ chart: { type: 'bar' } }))).toBeNull();
+        expect(parseChartSpec(stored({ chart: { type: 'column', orientation: 'horizontal' } }))?.chart).toMatchObject({
+            type: 'column',
+            orientation: 'horizontal',
+        });
     });
 
     test("a series' data labels show only when stored as true, a pie's spec included", () => {
@@ -160,10 +194,13 @@ describe('parseChartSpec', () => {
 
     test('a hidden or reversed axis reads back as stored', () => {
         const { x, y } = chart().axes;
-        const spec = chart({
-            axes: { x: { ...x, visible: false, scale: { ...x.scale, reversed: true } }, y: { ...y, visible: false } },
-        });
-        expect(parseChartSpec(JSON.stringify(spec))).toEqual(spec);
+        for (const reversed of [true, false, null]) {
+            const spec = chart({
+                axes: { x: { ...x, visible: false, scale: { ...x.scale, reversed } }, y: { ...y, visible: false } },
+            });
+            expect(parseChartSpec(JSON.stringify(spec))).toEqual(spec);
+        }
+        expect(chart().axes.x.scale.reversed).toBeNull();
     });
 
     test('the font is one of the Eigen fonts, and reads Inter when missing or anything else', () => {
@@ -205,18 +242,24 @@ describe('parseChartSpec', () => {
         expect(parseChartSpec(JSON.stringify(chart({ data })))?.data).toEqual(data);
     });
 
-    test("stacking reads Excel's grouping per plot type: none, stacked or percent", () => {
+    test("stacking reads Excel's grouping per type that stacks, and a type holds only its own options", () => {
         for (const stacking of CHART_STACKINGS)
             expect(parseChartSpec(stored({ plots: { column: { stacking } } }))?.plots.column.stacking).toBe(stacking);
         const plots = parseChartSpec(
-            stored({ plots: { bar: { stacking: 'percent' }, column: { stacking: 'normal' } } }),
+            stored({
+                plots: {
+                    bar: { stacking: 'percent' },
+                    column: { stacking: 'normal' },
+                    line: { stacking: 'stacked' },
+                    pie: { stacking: 'stacked' },
+                },
+            }),
         )?.plots;
         expect(plots).toEqual({
             column: { stacking: 'none' },
-            bar: { stacking: 'percent' },
-            line: { stacking: 'none' },
-            pie: { stacking: 'none' },
+            line: {},
             area: { stacking: 'none', fillOpacity: 30 },
+            pie: {},
         });
         const area = (value: unknown) => parseChartSpec(stored({ plots: { area: value } }))?.plots.area;
         expect(area({ stacking: 'percent' })?.stacking).toBe('percent');

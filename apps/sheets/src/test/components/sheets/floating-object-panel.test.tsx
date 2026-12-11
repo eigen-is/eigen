@@ -17,7 +17,12 @@ const { FloatingObjectPanel } = await import('../../../components/sheets/floatin
 
 const BOX = { x: 12.4, y: 30, width: 200, height: 100, angle: 45 };
 const image: SheetImage = { id: 'i1', index: 'a0', mediaName: 'cat.png', ...BOX };
-const chart: SheetChart = { id: 'c1', index: 'a1', ...newChartSpecParts(sampleChartSpec('column')), ...BOX };
+const chart: SheetChart = {
+    id: 'c1',
+    index: 'a1',
+    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+    ...BOX,
+};
 
 let unmount = async () => {};
 afterEach(() => unmount());

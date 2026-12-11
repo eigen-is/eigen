@@ -7,6 +7,7 @@ import { readElementFromFields } from '../../vector/read-vector';
 import { measureLabel } from '../../vector/text-width';
 import type { SpecPatch } from './layout-fixtures';
 import {
+    BAR,
     LOOK,
     labelBounds,
     layout,
@@ -180,7 +181,7 @@ describe('layoutChart invariants', () => {
         // Narrow in Inter, a full cell each in a monospace face.
         const data = { categories: ['illicit', 'iii'], series: [series('S', [3, 5])] };
         const bar = (fontFamily: string) => {
-            const out = layout('bar', { ...UNTITLED, chart: { fontFamily } }, { data });
+            const out = layout(BAR, { ...UNTITLED, chart: { fontFamily } }, { data });
             expect(out.labels.every((label) => label.fontFamily === fontFamily)).toBe(true);
             const names = out.labels.filter((label) => data.categories.includes(label.text));
             const widest = Math.max(...names.map((l) => measureLabel(l.text, fontFamily, l.fontSize, l.bold)));
@@ -283,7 +284,7 @@ describe('sketch cap', () => {
     const DATA_PARTS = new Set(['bar', 'slice', 'area', 'line', 'marker']);
 
     test('a chart past the cap is capped, but a pie plots only its first series', () => {
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         const pie = { ...spec, chart: { ...spec.chart, type: 'pie' } } as const;
         expect(isSketchCapped(spec, wide('column', MAX_SKETCH_POINTS))).toBe(false);
         expect(isSketchCapped(spec, wide('column', MAX_SKETCH_POINTS + 4))).toBe(true);

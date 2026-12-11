@@ -40,7 +40,7 @@ const rangeChart = (): ChartRecord => ({
     width: 400,
     height: 300,
     ...newChartSpecParts({
-        ...sampleChartSpec('column'),
+        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
         title: { text: 'Scores' },
         series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#000000' } },
         data: {
@@ -51,7 +51,10 @@ const rangeChart = (): ChartRecord => ({
     }),
 });
 
-const inlineChart = (): ChartRecord => ({ ...rangeChart(), ...newChartSpecParts(sampleChartSpec('column')) });
+const inlineChart = (): ChartRecord => ({
+    ...rangeChart(),
+    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+});
 
 const cells = { A1: 'Team', B1: 'Points', A2: 'Ajax', B2: 42, A3: 'PSV', B3: 65, A4: 'AZ', B4: 30 };
 
@@ -158,7 +161,10 @@ test('a selected chart shows the shared sections, its data range rows inside the
 });
 
 test('a pie has no axes, so it shows no axes and gridlines rows', async () => {
-    const { container } = await mount({ ...rangeChart(), ...newChartSpecParts(sampleChartSpec('pie')) });
+    const { container } = await mount({
+        ...rangeChart(),
+        ...newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' })),
+    });
     const headings = [...container.querySelectorAll('h4')].map((h) => h.textContent);
     expect(headings).toEqual(['Chart', 'Slices', 'Labels', 'Background', 'Border', 'Shape', 'Sketch']);
 });

@@ -2706,7 +2706,7 @@ describe('docx writer — figures', () => {
     });
 
     test('a chart is a Word chart, its part drawn from the spec with its numbers inline, at its width, its caption kept', async () => {
-        const sample = sampleChartSpec('column');
+        const sample = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         const json = doc(p(chartNode({ ...PARTS_OF_COLUMN, width: 480, height: 300, caption: 'Points' })));
         const cx = 480 * 9525;
         const cy = 300 * 9525;
@@ -2732,7 +2732,7 @@ describe('docx writer — figures', () => {
     });
 
     test('an area chart is a Word area chart that reads back as its spec, its gap as zero', async () => {
-        const sample = sampleChartSpec('area');
+        const sample = sampleChartSpec({ type: 'area', orientation: 'vertical' });
         const zip = await unzip(doc(p(chartNode(sampleChartParts('area')))));
         const read = readChart(await part(zip, 'word/charts/chart1.xml'), { theme: CHART_THEME, data: 'cache' });
         const blanks = { ...sample.chart, blanks: 'zero' } as const;
