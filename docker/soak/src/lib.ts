@@ -56,9 +56,7 @@ export type WindowKind = 'minio' | 'restart' | 'kill';
 export type Window = { kind: WindowKind; start: number; back: number; end: number };
 
 export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP', 'LEAK'] as const;
-// `chaos` is an answer a chaos window allows, `DOVECOT_RACE` Dovecot refusing a move the soak raced with a flag change
-// in Eigen, the known race, and `ACCESS_RACE` a refusal while a change to the grant was in flight; the op's targets
-// may then be in either state. All are counted, never a FAIL.
+// Counted, never a FAIL: the op's targets may be in either state after one.
 export const TOLERATED_CLASSES = ['chaos', 'DOVECOT_RACE', 'ACCESS_RACE'] as const;
 // `refused` is a refusal the op expected, as of a grant that is certainly gone.
 export type OpClass = 'ok' | 'refused' | (typeof TOLERATED_CLASSES)[number] | (typeof FAIL_CLASSES)[number];
@@ -67,8 +65,7 @@ export type Span = { from: number; to: number };
 type OpSpan = Span & { s3: boolean };
 
 // No answer or a 502 from Caddy means eigen-api was down, so only the raw outage forgives it; a 503 may come from a
-// store still warming up, so the grace does too. Once a grant is certainly gone, a refusal is the op's right answer
-// and a 2xx with content a LEAK.
+// store still warming up, so the grace does too.
 export function classify(
     status: number,
     span: OpSpan,
@@ -238,8 +235,7 @@ export type OpRow = {
     detail?: string;
 };
 
-// A finding of a final check or the sweep. An uncertain item, a relay push an outage lost and a message the known
-// Dovecot race left in two folders are counted, never a FAIL; every other finding fails.
+// A finding of a final check or the sweep; every one fails but the tolerated kinds below, which are counted.
 export type Problem = { what: string; detail: string };
 
 export const UNCERTAIN = 'uncertain';
@@ -306,8 +302,7 @@ export type Domain = {
     ops: readonly { name: string; weight: number; run: (user: User) => Promise<void> }[];
     canaryTokens: () => readonly CanaryToken[];
     final: () => Promise<Problem[]>;
-    // Revokes every grant the domain's ops changed, after every final check and before the sweep, so its canaries
-    // can cover each revoked resource.
+    // Revokes every grant the domain's ops changed, so its canaries can cover each revoked resource.
     revokeAll?: () => Promise<void>;
     save: () => void;
 };

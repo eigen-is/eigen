@@ -1,9 +1,7 @@
-// The soak's Chat domain: one room on the team's S3 drive where every user posts marker messages and reads the newest
-// page, and a room in each user's own drive whose owner takes its ring neighbour out and lets it back in while that
-// member posts and reads. A post is acknowledged when it answers 200, after the server stored it, uncertain without an
-// answer, and never stored when refused. The final check pages every room as its owner and finds every acknowledged
-// marker, one missing a LOST_EDIT; then each owner takes its member out through the room's ACL, and the room gets a
-// canary for the sweep.
+// The soak's Chat domain: a room on the team's S3 drive where every user posts marker messages and reads, and a room
+// in each user's own drive whose owner takes its ring neighbour out and lets it back in while that member posts and
+// reads. A post is believed once it answers 200, and never stored when refused. The final check pages every room as
+// its owner for each believed marker; then each owner takes its member out, and the room gets a canary.
 
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';

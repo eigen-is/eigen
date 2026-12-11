@@ -1,9 +1,7 @@
-// The soak's one process, started by the soak's shell script on a stack it installed: the preflight that each address
-// has its own rate-limit bucket, the quotas, the users and the outsider each signed in from its own address, each
-// domain's seed, a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until the
-// deadline, then the final restart, the drain of the upload queues and Postfix's queue, each domain's final check,
-// the revoke of every grant the domains' ops changed, the sweep and the summary. `final` repeats only the final part
-// on a kept stack.
+// The soak's one process, started by the soak's shell script on a stack it installed: the preflight, the accounts, each
+// domain's seed, then a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until
+// the deadline. Then the final check: a graceful restart, the queue drains, each domain's final check and revoke, the
+// sweep and the summary, which `final` repeats alone on a kept stack.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -181,8 +179,7 @@ export async function finalCheck(run: Run, domains: readonly Domain[]): Promise<
     return report(run.dir).pass;
 }
 
-// Every domain checks its beliefs before any revokes its grants, since a revoke may cut what another domain reads
-// as a grantee, such as a document in a share; the sweep then probes the revoked resources too.
+// Every final check runs before any revoke, since a revoke may cut what another domain reads as a grantee.
 export async function checkDomains(run: Run, domains: readonly Domain[]): Promise<Problem[]> {
     const problems: Problem[] = [];
     for (const domain of domains) {

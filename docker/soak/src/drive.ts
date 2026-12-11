@@ -1,10 +1,8 @@
-// The soak's Drive domain. Its seed gives each user an area on its own `local` drive and one on a team's S3 drive on
-// MinIO, a share with each ring neighbour and a canary; its ops upload, list, read back, rename, copy, move, trash,
-// restore and delete for good, single or bulk, and keep beliefs of where each item is and what its bytes hash to. An
-// owner also changes a share's level for its grantee, whose ops there are judged by that grant's log, and moves a file
-// out of a share, which the grantee must no longer read. The final check compares the beliefs with what the API
-// answers, then the rows with the bytes through the drive check inside eigen-api; then every share is revoked and
-// gets a canary for the sweep.
+// The soak's Drive domain. Its seed gives each user an area on its own drive, one on a team's S3 drive on MinIO and a
+// share with each ring neighbour; its ops upload, list, read back, rename, copy, move, trash, restore and delete for
+// good, and keep beliefs of each item's place, name and hash. An owner also changes a share's level or moves a file out
+// of it, and the grantee's ops there are judged by the grant's log. The final check compares the beliefs with the API,
+// then the rows with the bytes inside eigen-api; then each share is revoked and gets a canary for the sweep.
 
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
 import type { BulkResult } from '@workspace/lib/types/bulk';
@@ -15,7 +13,7 @@ import type { ShareLevel } from './access';
 import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
 import type { Answer, Client } from './client';
 import { authPost, must, said } from './client';
-import type { Area } from './drive-beliefs';
+import type { Area, Risk } from './drive-beliefs';
 import {
     addItem,
     below,
@@ -103,7 +101,7 @@ export function makeDrive(run: Run): Domain {
         user: User,
         answer: Answer<BulkResult>,
         ids: readonly string[],
-        risk?: Parameters<typeof unsure>[2],
+        risk?: Risk,
     ) =>
         settleBulk(
             run,

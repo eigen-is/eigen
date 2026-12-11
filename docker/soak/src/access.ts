@@ -20,9 +20,8 @@ export type Expected<L extends Level> = L | 'none' | 'race';
 // Infinity while it is in flight. An unclear answer logs it as 'unknown', since the server may have made it or not.
 export type AccessChange<L extends Level> = Span & { level: L | 'none' | 'unknown' };
 
-// The level a grant certainly gives through the span: that of the change sent last before it, when every change in
-// flight then agrees and none overlaps the span; else 'race'. An unclear change stays in flight until the chaos
-// window it fell in ends, and a grant with no change gives none.
+// The level of the change sent last before the span, unless a change overlaps the span or one in flight with it
+// disagrees: then a race. An unclear change stays in flight until its chaos window ends.
 export function expectedAccess<L extends Level>(
     log: readonly AccessChange<L>[],
     span: Span,

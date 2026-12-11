@@ -49,8 +49,7 @@ export function newArea(spec: Omit<Area, 'items' | 'access'>): Area {
     return { ...spec, items: {}, access: [] };
 }
 
-// What the grantee may count on through an op's span on a share, a write under read-only access judged as one under
-// none; undefined on an area no grant reaches.
+// What the grantee may count on through an op's span on a share; undefined on an area no grant reaches.
 export function shareAccess(
     area: Area,
     span: { from: number; to: number },
@@ -118,9 +117,8 @@ export function trash(area: Area, ids: readonly string[], failed: readonly strin
     }
 }
 
-// The ids come through restorable(), so no item lands in a folder another of them brings back, and order can't matter.
-// The mount may give a restored item a free name beside its old one, so `names` holds each name read back after the
-// restore; an item whose read got no answer becomes uncertain.
+// `names` holds each name read back, as the mount may give a restored item a free name; one missing there is
+// uncertain. The ids come through restorable(), so their order can't matter.
 export function restore(
     area: Area,
     ids: readonly string[],
@@ -160,7 +158,9 @@ export function purge(area: Area, ids: readonly string[], failed: readonly strin
 }
 
 // `gone` for a delete for good, `moved` for a move or a restore that may have landed elsewhere.
-export function unsure(area: Area, ids: readonly string[], risk?: 'gone' | 'moved'): void {
+export type Risk = 'gone' | 'moved';
+
+export function unsure(area: Area, ids: readonly string[], risk?: Risk): void {
     for (const id of ids) {
         for (const under of below(area, id)) {
             area.items[under].uncertain = true;

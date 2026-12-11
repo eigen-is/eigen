@@ -1,10 +1,8 @@
-// The soak's Documents domain: one document of each collab type on the team's S3 drive, one per user shared with a
-// ring neighbour, and a canary per user. An edit writes markers through a collab tab with lib's own writer for the
-// type, such as a Sheets batch, and a marker the server acknowledged is believed; a dropped tab leaves it uncertain.
-// An owner also revokes the neighbour while its tab is open, which must then have no edit acknowledged and close
-// soon, then shares again. The final check reads each document through a fresh tab, its stored state, its reader's
-// search and a workbook's folded snapshot; an acknowledged marker missing is a LOST_EDIT. Then every share is revoked
-// and gets a canary token written in.
+// The soak's Documents domain: one document of each collab type on the team's S3 drive and one per user shared with a
+// ring neighbour. An edit writes markers through a collab tab with lib's own writer for the type, such as a Sheets
+// batch, believed once the server acknowledged them. An owner also revokes the neighbour while its tab is open. The
+// final check reads each document through a fresh tab, its stored state, its owner's search and a workbook's folded
+// snapshot; then each share is revoked and gets a canary token written in.
 
 import type { JSONContent } from '@tiptap/core';
 import { getSchema } from '@tiptap/core';
@@ -215,8 +213,8 @@ export function makeDocuments(run: Run): Domain {
     });
     const statePath = (at: PathAt) => `/collab/${at.ownerId}/${at.mountId}/${at.pathId}/state`;
 
-    // What a grantee's op on a shared document may count on through its span; undefined for its owner or a team's
-    // document, and a read-only level, which no op gives, judged as none, since an edit writes.
+    // What a grantee's edit of a shared document may count on through its span; undefined for its owner or a team's
+    // document.
     const grantAccess = (b: DocBelief, user: User, op: OpSpec) => {
         if (b.grant?.grantee !== user.i) return undefined;
         return writeAccess(expectedAccess(b.grant.access, { from: op.from, to: Date.now() }, run.windows), 'rw');
@@ -261,9 +259,8 @@ export function makeDocuments(run: Run): Domain {
         return outcome;
     }
 
-    // The owner revokes its neighbour while the neighbour's tab is open, after a marker the neighbour wrote, which
-    // stays believed. A change the tab sends after the revoke answered must never be acknowledged or found, and the
-    // tab must close soon; what it reads meanwhile is allowed. Then the owner shares again.
+    // The neighbour writes a marker through an open tab, the owner revokes it, and the tab writes once more and must
+    // close as access lost; then the owner shares again.
     async function revokeOpen(user: User): Promise<void> {
         const b = user.tools.pick(state.docs.filter((d) => d.grant !== undefined && d.owner === user.i));
         if (!b.grant) return;
@@ -308,8 +305,7 @@ export function makeDocuments(run: Run): Domain {
         await changeGrant(run, user, spec(b, 'grant rw'), b.at, grantee, access, 'rw');
     }
 
-    // Its marker is believed only if the server wrongly acknowledged it, so a copy found at the end is one never
-    // written.
+    // An unacknowledged marker stays unbelieved, so the final check fails one the server stored anyway.
     async function writeAfterRevoke(grantee: User, b: DocBelief, tab: Tab): Promise<void> {
         const op = spec(b, 'revoked write');
         const count = ++state.counter;
