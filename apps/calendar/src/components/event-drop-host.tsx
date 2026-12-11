@@ -7,7 +7,8 @@
 import { rethrowUntoasted } from '@workspace/lib/api-error';
 import type { EventTimes } from '@workspace/lib/calendar';
 import { isAttendee, occurrenceScopes, useMyCalendarPerson, useSaveOccurrence } from '@workspace/lib/calendar';
-import type { CalendarEventOccurrence, RecurrenceScope } from '@workspace/lib/types/calendar';
+import type { CalendarEventOccurrence, CalendarPerson, RecurrenceScope } from '@workspace/lib/types/calendar';
+import { referenceKind } from '@workspace/lib/types/owner';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { useEffect, useEffectEvent, useState } from 'react';
@@ -28,10 +29,10 @@ export function EventDropHost({ event, moved, ownerId, onSaved, onDone }: EventD
     const held = useHeldEtag(event.etag, false);
     const save = useSaveOccurrence(ownerId, held);
     // Asked of the event as it was dropped, so a reload under an open question doesn't change it. The server tells
-    // every guest but the saver and the organizer, who on a team calendar is the team or the member who first gave
-    // the event guests.
+    // every guest but the organizer and, unless the team organizes, the saver.
     const [asks] = useState(() => {
-        const selves = [me, event.data?.organizer ?? {}];
+        const organizer: CalendarPerson = event.data?.organizer ?? {};
+        const selves = organizer.ref && referenceKind(organizer.ref) === 'team' ? [organizer] : [me, organizer];
         return {
             scopes: occurrenceScopes(event),
             guests: (event.data?.attendees ?? []).some((guest) => !selves.some((self) => isAttendee(guest, self))),

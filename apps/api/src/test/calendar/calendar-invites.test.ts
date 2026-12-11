@@ -1529,11 +1529,12 @@ describe('The organizer a team event names', () => {
     const mailTo = (sent: () => OutboundMail[], address: string, what: string) =>
         eventually(async () => sent().find((mail) => mail.to[0]?.address === address), what);
 
-    async function bobsCopy(title: string): Promise<CalendarEventOccurrence | undefined> {
+    async function copyOf(who: TestUser, title: string): Promise<CalendarEventOccurrence | undefined> {
         const from = Math.floor(Date.now() / 1000);
-        const range = await authedRequest(bob.sessionToken, `/calendar/${bob.id}/event-range/${from}/${from + 86400}`);
+        const range = await authedRequest(who.sessionToken, `/calendar/${who.id}/event-range/${from}/${from + 86400}`);
         return (await assertJson<CalendarEventOccurrence[]>(range)).find((e) => e.title === title);
     }
+    const bobsCopy = (title: string) => copyOf(bob, title);
 
     test("a member's save of another member's event keeps the stored ORGANIZER", async () => {
         const team = await teamCalendar();
@@ -1565,6 +1566,34 @@ describe('The organizer a team event names', () => {
             expect(unfolded(invitation)).toMatch(new RegExp(`\\r\\nORGANIZER[^\\r]*:mailto:${address}\\r\\n`));
             const copy = await eventually(() => bobsCopy('Support review'), "Bob's copy");
             expect(copy.data?.organizer).toMatchObject({ email: address, ref: team.owner });
+        });
+    });
+
+    test("a member who lists herself on the team's event is a guest like any other", async () => {
+        const team = await teamCalendar({ address: fresh('office'), internalOnly: false });
+        const GUEST = guest();
+        await mailing(async (sent) => {
+            const event = await team.create('Office review', [GUEST, alice.email, bob.email]);
+
+            const invitation = await mailTo(sent, GUEST, 'the invitation to reach the guest');
+            expect(unfolded(invitation)).toMatch(new RegExp(`\\r\\nATTENDEE[^\\r]*:mailto:${alice.email}\\r\\n`));
+            await eventually(() => bobsCopy('Office review'), "Bob's copy");
+            const copy = await eventually(() => copyOf(alice, 'Office review'), "Alice's copy");
+            expect(copy.invitation).toBe(true);
+
+            const answered = await send(
+                alice,
+                `/calendar/${alice.id}/calendars/${copy.calendarId}/events/${copy.id}/rsvp`,
+                { status: 'accepted' },
+                'PUT',
+            );
+            expect(answered.status).toBe(200);
+            await eventually(async () => {
+                const held = await assertJson<CalendarEvent>(
+                    await authedRequest(alice.sessionToken, `${team.events}/${event.id}`),
+                );
+                return held.data?.attendees?.find((a) => a.email === alice.email)?.status === 'accepted' || undefined;
+            }, "Alice's answer to reach the team's event");
         });
     });
 
