@@ -196,7 +196,7 @@ Signatures are as the code declares them. Types the signatures name but the modu
 - `writeChart(spec: ChartSpec, options: ChartWriteOptions): string`: `options` holds the `look`, the `frame` (`{ width, height, emuPerPx }`, the box Eigen lays the chart out in), and for range data `ranges` and `cache`. For an embedded workbook it also holds `workbook`, the r:id of the workbook.
 - `chartGraphicXml(rId: string): string`: the `a:graphic` a host frame shows the chart with.
 - `embeddedChartBook(spec: ChartSpec): Book | undefined`: the book of a docx's or pptx's embedded workbook, for inline data.
-- `chartLookSimplified(look, layer?): boolean`: whether the part draws the look plainer than Eigen does. `addOfficeChart` (`export/office-chart.ts`) adds a chart's part in all three formats and counts it with this.
+- `chartSimplified(spec, look, layer?): boolean`: whether the part draws the chart plainer than Eigen does, its look or an area series' markers and smooth line. `addOfficeChart` (`export/office-chart.ts`) adds a chart's part in all three formats and counts it with this.
 
 ### wordml.ts, spreadsheetml.ts, presentationml.ts
 
@@ -244,7 +244,7 @@ Past all of these, the transform process's memory limit is the backstop. Inflati
 - It doesn't validate parts against the schemas. A reader takes what it understands and leaves the rest.
 - It finds a part's entry in the zip by its exact name. Only content types compare part names as OPC does, decoded and case-insensitively.
 - DrawingML color transforms beyond alpha, lumMod, lumOff, satMod, tint and shade are ignored.
-- A chart is read only when the spec draws it as the file does: a column, bar, line or pie chart with one group, at most one category and one value axis, and no stacked line, log scale or reversed value axis. Excel 2016's chartEx parts are not read.
+- A chart is read only when the spec draws it as the file does: a column, bar, line, area or pie chart with one group, at most one category and one value axis, and no stacked line, log scale or reversed value axis. Excel 2016's chartEx parts are not read.
 - It renders nothing.
 
 ## Tests

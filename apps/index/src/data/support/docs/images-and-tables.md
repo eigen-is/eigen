@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, images, charts, tables, formatting, editor]
 related: [docs/format-text, docs/get-started]
 order: 50
-updated: 2026-11-30
+updated: 2026-12-11
 ---
 
 You can insert images, charts, and tables anywhere in a document. Images can come from your device or from Drive. Charts start with sample data you then edit. Tables start as a 3×3 grid and you can grow them from there.
@@ -79,7 +79,7 @@ The same menu has **Cut**, **Copy**, and **Delete** for the image, and **Add com
 ## Add a chart
 
 1. Place your cursor where you want the chart.
-2. Click **Insert** in the toolbar, choose **Chart**, then **Bar**, **Column**, **Line**, or **Pie**. A bar chart has horizontal bars, a column chart vertical ones.
+2. Click **Insert** in the toolbar, choose **Chart**, then **Bar**, **Column**, **Line**, **Area**, or **Pie**. A bar chart has horizontal bars, a column chart vertical ones, and an area chart fills below each line.
 3. The chart appears at the cursor with sample data, and stays selected.
 
 Drag a handle to resize the chart. Its width and height change on their own, so you can make it wider without making it taller. While you drag, the size shows in centimeters. To keep the chart's shape, check **Keep aspect ratio** in the **Chart** panel: then only the corner handles show, and they keep the proportions.
@@ -89,7 +89,7 @@ On a wide screen, selecting a chart opens the **Chart** panel on the right side 
 Below those, the panel sets:
 
 - The **Type**.
-- The **Stacking** of a bar or column chart (**None**, **Standard** or **100%**).
+- The **Stacking** of a bar, column, or area chart (**None**, **Standard** or **100%**).
 - The **Title**.
 - Where the **Legend** goes.
 - The **Font** of all the chart's text.
@@ -100,9 +100,9 @@ Below those, the panel sets:
 
 **Min** and **Max** pick their own values while they're empty and are percents on a **100%** stack. Switching **Stacking** to or from **100%** empties them. A color reads **Automatic** until you pick one. **Automatic** in a picked color's list puts it back.
 
-**Data labels**, above the series colors, writes each value on the chart: past the end of a bar, in the middle of a stacked bar, and above each point of a line. When two labels would overlap, one of them hides, and a bigger bar keeps its own. A chart with more than 200 values shows no data labels. The box shows a dash when only some series show their values, as in some imported charts; click it to show them on every series.
+**Data labels**, above the series colors, writes each value on the chart: past the end of a bar, in the middle of a stacked bar or area, and above each point of a line or area. When two labels would overlap, one of them hides, and a bigger bar keeps its own. A chart with more than 200 values shows no data labels. The box shows a dash when only some series show their values, as in some imported charts; click it to show them on every series.
 
-At the top of the **Series** section, or **Slices** for a pie chart, **Fill** sets how the bars, slices, and legend swatches are drawn: **None**, **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid ones have no outline. Hatched ones get an outline in their own color, and **None** draws only the outline. **Width** sets the width of a line chart's lines and of those outlines.
+At the top of the **Series** section, or **Slices** for a pie chart, **Fill** sets how the bars, slices, areas, and legend swatches are drawn: **None**, **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag**. Solid ones have no outline. Hatched ones get an outline in their own color, and **None** draws only the outline. **Width** sets the width of a line or area chart's lines and of those outlines.
 
 Below them, **Axes and gridlines** sets their **Color**, **Width**, and **Style** (a pie chart has no axes, so it has no such section), and **Labels** sets the **Color** of all the chart's text. **Background** sets the color behind the chart, and its **Style** whether that color is solid or hatched. **Border** sets the **Color**, **Width**, and **Style** of a line around the chart, which a new chart doesn't have. **Shape** sets the **Corners**: **Straight**, **Curved**, or **Round**. **Sketch** sets how rough the chart looks, from **Architect** (clean) to **Cartoonist**. A new chart starts clean and solid, like a Google Docs chart. A chart with more than 200 values (for a pie, more than 200 slices) draws its bars, lines, and slices smooth whatever the sketch, and solid unless their **Fill** is **None**, so it stays quick to show. The **Sketch** section says so.
 

@@ -5,7 +5,7 @@ type: how-to
 tags: [slides, import, powerpoint, pptx]
 related: [slides/export-slides, slides/add-slides]
 order: 100
-updated: 2026-12-03
+updated: 2026-12-11
 ---
 
 You can bring a PowerPoint file (`.pptx`) into Slides in two ways: convert it in Drive into a new presentation, or import its slides into a presentation you already have open. Its slides come across with their text, shapes, pictures, charts, SmartArt graphics, and backgrounds.
@@ -41,7 +41,7 @@ A converted presentation becomes **Widescreen 16:9** or **Standard 4:3**, whiche
 After an import into an open presentation, a message counts what didn't come across.
 
 - A table or an embedded object becomes a box that says what was there, so you can rebuild it.
-- An area, scatter, doughnut, or combo chart, and some SmartArt graphics, become a box with their title or text.
+- A scatter, doughnut, or combo chart, and some SmartArt graphics, become a box with their title or text.
 - Shadows, glows, 3-D effects, speaker notes, animations, and transitions are left out.
 
 A password-protected file can't be imported, and neither can a macro-enabled presentation (`.pptm`), a template, or a slideshow file. Open it in PowerPoint, save it as a `.pptx` without a password, and import it again.
