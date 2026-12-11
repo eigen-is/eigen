@@ -1,9 +1,11 @@
-// Turns better-auth's own routes into security log lines, such as a password sign-in, a 2FA code or an SSO callback.
-// It is a plugin, last in auth's list, so it runs after the two-factor plugin has decided whether a password sign-in
-// stood or waits for a code. Only a browser's request is logged: Eigen's own calls through auth.api, such as a guest's
-// sign-in, are logged by the code that makes them or are no person's action.
+// Turns better-auth's own routes into security log lines, such as a password sign-in, a 2FA code, an SSO callback or a
+// person's new password or app password. It is a plugin, last in auth's list, so it runs after the two-factor plugin
+// has decided whether a password sign-in stood or waits for a code. Only a browser's request is logged: Eigen's own
+// calls through auth.api, such as a guest's sign-in, are logged by the code that makes them or are no person's action.
+// It also says which calls retire a credential, which the IMAP kick in auth acts on too.
 
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
+import { isRecord } from '@workspace/lib/guards';
 import type { SecurityLogClient, SecurityLogEvent, SignInMethod } from '@workspace/lib/types/security-log';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import type { BetterAuthPlugin } from 'better-auth';
@@ -21,7 +23,16 @@ const SECOND_STEPS = new Map<string, SignInMethod>([
     ['/two-factor/verify-backup-code', 'backup-code'],
 ]);
 const SSO_CALLBACK = '/sso/callback/:providerId';
-const LOGGED_PATHS = new Set(['/sign-in/email', ...SECOND_STEPS.keys(), SSO_CALLBACK]);
+// A signed-in person's changes to their own ways in; a 2FA code turns 2FA on.
+const OWN_CHANGES = [
+    '/change-password',
+    '/two-factor/disable',
+    '/two-factor/generate-backup-codes',
+    '/api-key/create',
+    '/api-key/update',
+    '/api-key/delete',
+];
+const LOGGED_PATHS = new Set(['/sign-in/email', ...SECOND_STEPS.keys(), SSO_CALLBACK, ...OWN_CHANGES]);
 
 // The cookie of a sign-in that waits for its code; better-auth does not export the name.
 const TWO_FACTOR_COOKIE = 'two_factor';
@@ -93,11 +104,23 @@ export const securityLogHooks = {
     },
 } satisfies BetterAuthPlugin;
 
+// A signed-in person's first right code turns 2FA on; a verify-totp also passes with 2FA already on.
+export function turnsOnTwoFactor(ctx: HookContext): boolean {
+    const signedIn = ctx.context.session?.user;
+    return ctx.path === '/two-factor/verify-totp' && signedIn !== undefined && signedIn['twoFactorEnabled'] !== true;
+}
+
+export function endsAppPassword(ctx: HookContext): boolean {
+    return ctx.path === '/api-key/delete' || (ctx.path === '/api-key/update' && ctx.body?.enabled === false);
+}
+
+// better-auth reads the session into the context while the route runs, so a code sent with one is no sign-in.
 function lineOf(ctx: HookContext, client: SecurityLogClient): Promise<SecurityLogEvent | null> {
     if (ctx.path === '/sign-in/email') return passwordSignIn(ctx, client);
+    if (ctx.path === SSO_CALLBACK) return ssoCallback(ctx, client);
+    if (ctx.context.session) return ownChange(ctx, client);
     const method = SECOND_STEPS.get(ctx.path);
-    if (method) return secondStep(ctx, method, client);
-    return ssoCallback(ctx, client);
+    return method ? secondStep(ctx, method, client) : Promise.resolve(null);
 }
 
 // Every attempt does the one lookup, so the time to answer does not tell an account's address from another.
@@ -113,13 +136,11 @@ async function passwordSignIn(ctx: HookContext, client: SecurityLogClient): Prom
     return { ...line, outcome: 'ok', who, ...(account?.twoFactorEnabled === true && { trustedDevice: true }) };
 }
 
-// A code sent with a session is no sign-in: better-auth reads the session into the context while it checks the code.
 async function secondStep(
     ctx: HookContext,
     method: SignInMethod,
     client: SecurityLogClient,
-): Promise<SecurityLogEvent | null> {
-    if (ctx.context.session) return null;
+): Promise<SecurityLogEvent> {
     const line = { kind: 'sign-in', via: 'web', method, ...client } as const;
     const { returned, newSession } = ctx.context;
     const signedIn = newSession && !isAPIError(returned) ? await getUserById(newSession.user.id) : null;
@@ -162,6 +183,40 @@ async function ssoCallback(ctx: HookContext, client: SecurityLogClient): Promise
     if (signedIn) return { ...line, outcome: 'ok', who: referenceOfUser(signedIn) };
     const known = brought ? LOGIN_SYSTEM_ERRORS : OWN_SSO_REFUSALS;
     return { ...line, outcome: 'failed', reason: code && known.has(code) ? code : 'other' };
+}
+
+// Only a change that went through. A backup code, or a 2FA code with 2FA already on, changes nothing.
+async function ownChange(ctx: HookContext, client: SecurityLogClient): Promise<SecurityLogEvent | null> {
+    const { session, returned } = ctx.context;
+    if (!session || isAPIError(returned)) return null;
+    const user = await getUserById(session.user.id);
+    if (!user) return null;
+    const line = { kind: 'own-change', who: referenceOfUser(user), ...client } as const;
+    const keyId = String(ctx.body?.keyId);
+    switch (ctx.path) {
+        case '/change-password':
+            return { ...line, change: 'password', signedOutOthers: ctx.body?.revokeOtherSessions === true };
+        case '/two-factor/verify-totp':
+            return turnsOnTwoFactor(ctx) ? { ...line, change: 'two-factor-on' } : null;
+        case '/two-factor/disable':
+            return { ...line, change: 'two-factor-off' };
+        case '/two-factor/generate-backup-codes':
+            return { ...line, change: 'backup-codes' };
+        case '/api-key/create':
+            if (!isRecord(returned)) return null;
+            return {
+                ...line,
+                change: 'app-password-created',
+                keyId: String(returned['id']),
+                name: String(returned['name'] ?? ''),
+            };
+        case '/api-key/update':
+            return { ...line, change: 'app-password-changed', keyId, turnedOff: endsAppPassword(ctx) };
+        case '/api-key/delete':
+            return { ...line, change: 'app-password-deleted', keyId };
+        default:
+            return null;
+    }
 }
 
 // better-auth's error code, such as INVALID_EMAIL_OR_PASSWORD.

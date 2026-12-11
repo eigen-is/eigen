@@ -1,5 +1,5 @@
 // The lines of the server's security log, one JSON object per line in a file per UTC day, such as a sign-in with its
-// outcome or a cap that was reached. The API's writer stores them, and the owner's reading of the log returns them.
+// outcome, a person's change to their own password or a cap that was reached. The API's writer stores them, and the owner's reading of the log returns them.
 // A person is always a reference, never an address someone typed.
 
 import type { Reference } from './owner';
@@ -42,15 +42,28 @@ export type SecurityLogSignIn =
           ip: string | null;
       };
 
+// A signed-in person's change to their own way in. An app password is named by its id, never its key.
+export type SecurityLogOwnChange = { kind: 'own-change'; who: Reference } & SecurityLogClient &
+    (
+        | { change: 'password'; signedOutOthers: boolean }
+        | { change: 'two-factor-on' }
+        | { change: 'two-factor-off' }
+        | { change: 'backup-codes' }
+        | { change: 'app-password-created'; keyId: string; name: string }
+        | { change: 'app-password-changed'; keyId: string; turnedOff: boolean }
+        | { change: 'app-password-deleted'; keyId: string }
+    );
+
 // What a day's counter counts: failed sign-ins on the web or over mail and DAV, refused SSO callbacks, guests' codes
-// and 2FA codes, or successful sign-ins.
+// and 2FA codes, successful sign-ins, or one kind of own change.
 export type SecurityLogCounted =
     | 'web-failed'
     | 'protocol-failed'
     | 'sso-failed'
     | 'guest-failed'
     | 'second-step-failed'
-    | 'web-signed-in';
+    | 'web-signed-in'
+    | SecurityLogOwnChange['change'];
 
 // Written once when a day's counter is full, naming the account whose lines it counted. One without `who` is a counter
 // everyone shares, such as a channel's failures for addresses no account has or one provider's refused callbacks.
@@ -65,6 +78,6 @@ export type SecurityLogCapReached = {
 // Written at every boot, so a gap in the log reads as a stop or a restore, not as quiet.
 export type SecurityLogStarted = { kind: 'started'; version: string };
 
-export type SecurityLogEvent = SecurityLogSignIn | SecurityLogCapReached | SecurityLogStarted;
+export type SecurityLogEvent = SecurityLogSignIn | SecurityLogOwnChange | SecurityLogCapReached | SecurityLogStarted;
 
 export type SecurityLogLine = { at: Date } & SecurityLogEvent;

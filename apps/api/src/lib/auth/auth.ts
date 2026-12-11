@@ -38,7 +38,7 @@ import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
-import { securityLogHooks } from './security-log-hooks';
+import { endsAppPassword, securityLogHooks, turnsOnTwoFactor } from './security-log-hooks';
 import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
@@ -252,10 +252,7 @@ export const auth = betterAuth({
         after: createAuthMiddleware(async (ctx) => {
             const signedIn = ctx.context.session?.user;
             if (!signedIn || isAPIError(ctx.context.returned)) return;
-            const turnsOnTwoFactor = ctx.path === '/two-factor/verify-totp' && signedIn['twoFactorEnabled'] !== true;
-            const endsAppPassword =
-                ctx.path === '/api-key/delete' || (ctx.path === '/api-key/update' && ctx.body?.enabled === false);
-            if (!turnsOnTwoFactor && !endsAppPassword && ctx.path !== '/change-password') return;
+            if (!turnsOnTwoFactor(ctx) && !endsAppPassword(ctx) && ctx.path !== '/change-password') return;
             const user = await getUserById(signedIn.id);
             if (user) await kickImap(user);
         }),

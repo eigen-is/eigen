@@ -6,6 +6,7 @@ import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
 import {
     ACCOUNT_SIGN_INS_PER_DAY,
     FIELD_MAX,
+    OWN_CHANGES_PER_DAY,
     SECURITY_LOG_DAYS,
     sweepSecurityLog,
     UNKNOWN_ADDRESS_FAILURES_PER_DAY,
@@ -27,6 +28,14 @@ function failedProtocol(who?: ReturnType<typeof member>): SecurityLogEvent {
 
 function signedIn(who: ReturnType<typeof member>): SecurityLogEvent {
     return { kind: 'sign-in', via: 'web', method: 'password', outcome: 'ok', who, ip: '192.0.2.1', browser: 'Firefox' };
+}
+
+function ownChange(
+    who: ReturnType<typeof member>,
+    change: 'app-password-deleted' | 'two-factor-off',
+): SecurityLogEvent {
+    const line = { kind: 'own-change', who, ip: '192.0.2.1', browser: null } as const;
+    return change === 'two-factor-off' ? { ...line, change } : { ...line, change, keyId: 'key' };
 }
 
 function failedWeb(who?: ReturnType<typeof member>, browser = 'Firefox'): SecurityLogEvent {
@@ -190,6 +199,27 @@ describe('the security log', () => {
             cap: ACCOUNT_SIGN_INS_PER_DAY,
         });
         expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', outcome: 'ok', who: other });
+    });
+
+    test("stops one account's own changes of one kind at the cap with one cap-reached line, and hides no other kind", () => {
+        setSystemTime(new Date('2031-01-20T12:00:00Z'));
+        const hijacked = member();
+        const other = member();
+        for (let i = 0; i < OWN_CHANGES_PER_DAY + 10; i++)
+            writeSecurityLog(ownChange(hijacked, 'app-password-deleted'));
+        writeSecurityLog(ownChange(hijacked, 'two-factor-off'));
+        writeSecurityLog(ownChange(other, 'app-password-deleted'));
+        const lines = securityLogLines('2031-01-20');
+        expect(lines.filter((line) => line['who'] === hijacked)).toHaveLength(OWN_CHANGES_PER_DAY + 2);
+        expect(lines.at(-3)).toEqual({
+            at: '2031-01-20T12:00:00.000Z',
+            kind: 'cap-reached',
+            counted: 'app-password-deleted',
+            who: hijacked,
+            cap: OWN_CHANGES_PER_DAY,
+        });
+        expect(lines.at(-2)).toMatchObject({ kind: 'own-change', who: hijacked, change: 'two-factor-off' });
+        expect(lines.at(-1)).toMatchObject({ kind: 'own-change', who: other });
     });
 
     test('a write that fails does not throw, reports the first failure and then at most once an hour with a count', () => {

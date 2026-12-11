@@ -1,7 +1,7 @@
 // The server's security log: one JSON line per event in a file per UTC day in the server's data folder, such as a
 // failed mail sign-in or a boot. Every part that logs, such as protocol sign-in, writes through writeSecurityLog,
-// which never throws, so a log that cannot be written never stops a sign-in. Sign-ins are capped per account and kind
-// a day, and the scheduler's daily sweep deletes the days past the retention.
+// which never throws, so a log that cannot be written never stops a sign-in. Sign-ins and a person's own changes are
+// capped per account and kind a day, and the scheduler's daily sweep deletes the days past the retention.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -20,6 +20,8 @@ export const SECURITY_LOG_DAYS = 90;
 export const UNKNOWN_ADDRESS_FAILURES_PER_DAY = 5000;
 // One account's sign-ins of one kind: failed on the web, failed over mail or DAV, or signed in.
 export const ACCOUNT_SIGN_INS_PER_DAY = 500;
+// One account's own changes of one kind, far above what a person does by hand.
+export const OWN_CHANGES_PER_DAY = 100;
 // Every string is cut to this many characters, so a crafted header cannot grow a line.
 export const FIELD_MAX = 256;
 
@@ -90,10 +92,11 @@ function underCap(event: SecurityLogEvent, day: string): SecurityLogEvent | null
     return count === counter.cap + 1 ? { kind: 'cap-reached', ...counter } : null;
 }
 
-// Each account counts apart for each kind of line, so a flood against one account, the attacker's own included, hides
-// nothing else. A failure that names no account shares its counter with its kind only, so a flood of made-up addresses
-// hides no SSO callback, guest's code or 2FA code.
+// Each account counts apart for each kind of line, so a flood against one account, the attacker's own included, or
+// of one kind of change hides nothing else. A failure that names no account shares its counter with its kind only, so
+// a flood of made-up addresses hides no SSO callback, guest's code or 2FA code.
 function counterOf(event: SecurityLogEvent): Counter | null {
+    if (event.kind === 'own-change') return { counted: event.change, who: event.who, cap: OWN_CHANGES_PER_DAY };
     if (event.kind !== 'sign-in') return null;
     if (event.outcome !== 'failed') return { counted: 'web-signed-in', who: event.who, cap: ACCOUNT_SIGN_INS_PER_DAY };
     if (event.who) {
