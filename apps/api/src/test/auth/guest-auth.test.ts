@@ -13,6 +13,7 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
+import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, present } from '../setup';
 
@@ -384,6 +385,54 @@ describe('Guest Auth', () => {
             expect(wrong.status).toBe(400);
             const retry = await verifyOtp(email, otp);
             expect(retry.status).toBe(200);
+        });
+
+        test("a right code writes ok with guest-code and the guest's address", async () => {
+            const email = `logged-${crypto.randomUUID()}@external.com`;
+            const otp = await requestOtpAndCapture(email);
+            const before = securityLogLines().length;
+            expect((await verifyOtp(email, otp)).status).toBe(200);
+            expect(securityLogLinesSince(before, { who: email })).toEqual([
+                expect.objectContaining({
+                    via: 'web',
+                    method: 'guest-code',
+                    outcome: 'ok',
+                    who: email,
+                    ip: '127.0.0.1',
+                }),
+            ]);
+        });
+
+        test('a wrong code writes failed with no address', async () => {
+            const email = `logged-typo-${crypto.randomUUID()}@external.com`;
+            const otp = await requestOtpAndCapture(email);
+            const before = securityLogLines().length;
+            expect((await verifyOtp(email, wrongCodeFor(otp))).status).toBe(400);
+            const [line] = securityLogLinesSince(before, { method: 'guest-code', outcome: 'failed' });
+            expect(line).toMatchObject({ method: 'guest-code', outcome: 'failed', reason: 'invalid-code' });
+            expect(line).not.toHaveProperty('who');
+            expect(securityLogText()).not.toContain(email);
+        });
+
+        test('a code asked for without one on file writes no line', async () => {
+            const before = securityLogLines().length;
+            expect((await verifyOtp(`never-${crypto.randomUUID()}@external.com`, '123456')).status).toBe(400);
+            expect(securityLogLinesSince(before, { method: 'guest-code' })).toEqual([]);
+        });
+
+        test('a sign-in whose response is not ok writes no ok line', async () => {
+            const email = `logged-refused-${crypto.randomUUID()}@external.com`;
+            const otp = await requestOtpAndCapture(email);
+            // No password is set, so better-auth refuses the new guest's sign-in.
+            const credentials = await import('../../lib/auth/credential-password');
+            const unset = spyOn(credentials, 'setCredentialPassword').mockResolvedValue();
+            const before = securityLogLines().length;
+            try {
+                expect((await verifyOtp(email, otp)).status).toBe(401);
+            } finally {
+                unset.mockRestore();
+            }
+            expect(securityLogLinesSince(before, { method: 'guest-code' })).toEqual([]);
         });
 
         test('a code asked for before its domain became a member domain makes no guest', async () => {

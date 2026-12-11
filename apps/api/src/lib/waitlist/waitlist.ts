@@ -4,6 +4,7 @@
 
 import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { escapeHtml } from '@workspace/lib/html';
+import type { SecurityLogClient } from '@workspace/lib/types/security-log';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { validateEmailAddress, validateUsername } from '@workspace/lib/validation';
 import { and, desc, eq } from 'drizzle-orm';
@@ -16,7 +17,10 @@ import { ApiError } from '../core/errors';
 import { ManagedDatabase } from '../core/managed-database';
 import { composeInviteEmail } from '../mailer/mail-composers';
 import type { OutboundMail } from '../mailer/mailer';
+import { writeSecurityLog } from '../security-log/security-log';
+import type { User } from '../user';
 import { createMember } from '../user/member';
+import { referenceOfUser } from '../user/references';
 import { WAITLIST_DB_CONFIG } from './db-config';
 import * as schema from './schema';
 
@@ -142,6 +146,7 @@ export async function registerFromInvite(
     username: string,
     password: string,
     headers: Headers,
+    client: SecurityLogClient,
 ): Promise<Response> {
     const usernameErr = validateUsername(username.toLowerCase());
     if (usernameErr) throw new ApiError(400, usernameErr);
@@ -152,9 +157,9 @@ export async function registerFromInvite(
     const config = getPublicConfig();
     const email = `${username.toLowerCase()}@${config.mailDomain}`;
 
-    let userId: string;
+    let user: User;
     try {
-        userId = (await createMember({ name, email, password })).id;
+        user = await createMember({ name, email, password });
     } catch (err) {
         // A refusal such as a taken username leaves the invitation open for another try.
         await reopenInvite(entry.id, token);
@@ -163,9 +168,20 @@ export async function registerFromInvite(
     }
 
     const d = await db();
-    await d.update(schema.waitlist).set({ userId }).where(eq(schema.waitlist.id, entry.id));
+    await d.update(schema.waitlist).set({ userId: user.id }).where(eq(schema.waitlist.id, entry.id));
 
-    return auth.api.signInEmail({ body: { email, password }, headers, asResponse: true });
+    const response = await auth.api.signInEmail({ body: { email, password }, headers, asResponse: true });
+    if (response.ok) {
+        writeSecurityLog({
+            kind: 'sign-in',
+            via: 'web',
+            method: 'invite',
+            outcome: 'ok',
+            who: referenceOfUser(user),
+            ...client,
+        });
+    }
+    return response;
 }
 
 export async function removeWaitlistEntry(id: string): Promise<void> {

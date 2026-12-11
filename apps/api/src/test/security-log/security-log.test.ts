@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SecurityLogEvent } from '@workspace/lib/types/security-log';
+import type { SecurityLogEvent, SignInMethod } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
 import {
     ACCOUNT_SIGN_INS_PER_DAY,
@@ -40,6 +40,12 @@ function failedWeb(who?: ReturnType<typeof member>, browser = 'Firefox'): Securi
         ip: '192.0.2.1',
         browser,
     };
+}
+
+// A refused web sign-in that names no account, such as an SSO callback or a guest's code.
+function refusedUnnamed(method: SignInMethod, provider?: string): SecurityLogEvent {
+    const line = { kind: 'sign-in', via: 'web', method, outcome: 'failed', ip: '192.0.2.1', browser: null } as const;
+    return { ...line, reason: 'refused', ...(provider && { provider }) };
 }
 
 describe('the security log', () => {
@@ -98,6 +104,42 @@ describe('the security log', () => {
         expect(lines.at(-1)).toMatchObject({ kind: 'sign-in', via: 'web', outcome: 'failed' });
     });
 
+    test("a flood of made-up addresses hides no SSO, guest's code or used-up 2FA refusal", () => {
+        setSystemTime(new Date('2031-01-23T12:00:00Z'));
+        for (let i = 0; i < UNKNOWN_ADDRESS_FAILURES_PER_DAY + 10; i++) writeSecurityLog(failedWeb());
+        for (const method of ['sso', 'guest-code', 'totp', 'backup-code'] as const) {
+            writeSecurityLog(refusedUnnamed(method, method === 'sso' ? 'acme' : undefined));
+        }
+        const lines = securityLogLines('2031-01-23');
+        expect(lines.at(-5)).toMatchObject({ kind: 'cap-reached', counted: 'web-failed' });
+        expect(lines.slice(-4).map((line) => line['method'])).toEqual(['sso', 'guest-code', 'totp', 'backup-code']);
+    });
+
+    test('counts SSO refusals apart per provider, those that name none together, and names the provider when full', () => {
+        setSystemTime(new Date('2031-01-24T12:00:00Z'));
+        for (let i = 0; i < UNKNOWN_ADDRESS_FAILURES_PER_DAY + 10; i++)
+            writeSecurityLog(refusedUnnamed('sso', 'forged'));
+        for (let i = 0; i < UNKNOWN_ADDRESS_FAILURES_PER_DAY + 10; i++) writeSecurityLog(refusedUnnamed('sso'));
+        writeSecurityLog(refusedUnnamed('sso', 'acme'));
+        const reached = securityLogLines('2031-01-24').filter((line) => line['kind'] === 'cap-reached');
+        expect(reached).toEqual([
+            {
+                at: expect.any(String),
+                kind: 'cap-reached',
+                counted: 'sso-failed',
+                provider: 'forged',
+                cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY,
+            },
+            {
+                at: expect.any(String),
+                kind: 'cap-reached',
+                counted: 'sso-failed',
+                cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY,
+            },
+        ]);
+        expect(securityLogLines('2031-01-24').at(-1)).toMatchObject({ method: 'sso', provider: 'acme' });
+    });
+
     test("counts each account's failures apart per channel, names it when full, and starts again the next UTC day", () => {
         setSystemTime(new Date('2031-01-15T12:00:00Z'));
         const who = member();
@@ -153,6 +195,7 @@ describe('the security log', () => {
     test('a write that fails does not throw, reports the first failure and then at most once an hour with a count', () => {
         const folder = getServerDataPath(SERVER_FILES.securityLog);
         const aside = `${folder}.aside-${crypto.randomUUID()}`;
+        mkdirSync(folder, { recursive: true });
         renameSync(folder, aside);
         writeFileSync(folder, 'not a folder');
         const reported = spyOn(console, 'error').mockImplementation(() => {});

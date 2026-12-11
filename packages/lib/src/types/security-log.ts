@@ -42,12 +42,25 @@ export type SecurityLogSignIn =
           ip: string | null;
       };
 
-// What a day's counter counts: failed sign-ins on the web or over mail and DAV, or successful sign-ins.
-export type SecurityLogCounted = 'web-failed' | 'protocol-failed' | 'web-signed-in';
+// What a day's counter counts: failed sign-ins on the web or over mail and DAV, refused SSO callbacks, guests' codes
+// and 2FA codes, or successful sign-ins.
+export type SecurityLogCounted =
+    | 'web-failed'
+    | 'protocol-failed'
+    | 'sso-failed'
+    | 'guest-failed'
+    | 'second-step-failed'
+    | 'web-signed-in';
 
-// Written once when a day's counter is full, naming the account whose lines it counted. One without `who` is the
-// counter of a channel's failures for addresses no account has, which they all share.
-export type SecurityLogCapReached = { kind: 'cap-reached'; counted: SecurityLogCounted; who?: Reference; cap: number };
+// Written once when a day's counter is full, naming the account whose lines it counted. One without `who` is a counter
+// everyone shares, such as a channel's failures for addresses no account has or one provider's refused callbacks.
+export type SecurityLogCapReached = {
+    kind: 'cap-reached';
+    counted: SecurityLogCounted;
+    who?: Reference;
+    provider?: string;
+    cap: number;
+};
 
 // Written at every boot, so a gap in the log reads as a stop or a restore, not as quiet.
 export type SecurityLogStarted = { kind: 'started'; version: string };

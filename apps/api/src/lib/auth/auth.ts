@@ -38,6 +38,7 @@ import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
+import { securityLogHooks } from './security-log-hooks';
 import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
@@ -347,6 +348,8 @@ export const auth = betterAuth({
             // Until the owner proves the domain with a DNS record, the plugin signs nobody in through the provider.
             domainVerification: { enabled: true, tokenPrefix: DNS_RECORD_PREFIX },
         }),
+        // Last, so a password sign-in's line knows whether the two-factor plugin let its session stand.
+        securityLogHooks,
     ],
     // A sign-in provider on a private network is trusted here: by the plugin's address check, for redirects and by the
     // origin check on better-auth's routes. Not for CORS, or a page on its site could read signed-in API answers.

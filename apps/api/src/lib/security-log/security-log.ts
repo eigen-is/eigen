@@ -6,12 +6,17 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Reference } from '@workspace/lib/types/owner';
-import type { SecurityLogCounted, SecurityLogEvent, SecurityLogLine } from '@workspace/lib/types/security-log';
+import type {
+    SecurityLogCounted,
+    SecurityLogEvent,
+    SecurityLogLine,
+    SignInMethod,
+} from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
 
 export const SECURITY_LOG_DAYS = 90;
 // A full counter writes one cap-reached line, then none until the next UTC day.
-// Failed sign-ins of addresses no account has, shared by everyone a channel.
+// Failures that name no account, shared by everyone: a channel's addresses no account has, or one kind of web refusal.
 export const UNKNOWN_ADDRESS_FAILURES_PER_DAY = 5000;
 // One account's sign-ins of one kind: failed on the web, failed over mail or DAV, or signed in.
 export const ACCOUNT_SIGN_INS_PER_DAY = 500;
@@ -22,8 +27,20 @@ const REPORT_EVERY_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
-// The UTC day the counts are for, and each counter's lines that day. Every counter but two is an account's, so the map
-// stays as small as the server's accounts.
+type Counter = { counted: SecurityLogCounted; who?: Reference; provider?: string; cap: number };
+
+// The shared counter of a web refusal that names no account, by how it signed in. An invitation's sign-in is never
+// written as failed.
+const UNNAMED_WEB_FAILURES: Record<Exclude<SignInMethod, 'sso'>, SecurityLogCounted> = {
+    password: 'web-failed',
+    invite: 'web-failed',
+    'guest-code': 'guest-failed',
+    totp: 'second-step-failed',
+    'backup-code': 'second-step-failed',
+};
+
+// The UTC day the counts are for, and each counter's lines that day. Every counter but a few shared ones is an
+// account's, so the map stays as small as the server's accounts.
 let countedDay = '';
 const counted = new Map<string, number>();
 
@@ -66,7 +83,7 @@ function underCap(event: SecurityLogEvent, day: string): SecurityLogEvent | null
         countedDay = day;
         counted.clear();
     }
-    const key = `${counter.counted}:${counter.who ?? ''}`;
+    const key = `${counter.counted}:${counter.who ?? counter.provider ?? ''}`;
     const count = (counted.get(key) ?? 0) + 1;
     counted.set(key, count);
     if (count <= counter.cap) return event;
@@ -74,13 +91,21 @@ function underCap(event: SecurityLogEvent, day: string): SecurityLogEvent | null
 }
 
 // Each account counts apart for each kind of line, so a flood against one account, the attacker's own included, hides
-// nothing else. Only addresses no account has share a counter, one a channel.
-function counterOf(event: SecurityLogEvent): { counted: SecurityLogCounted; who?: Reference; cap: number } | null {
+// nothing else. A failure that names no account shares its counter with its kind only, so a flood of made-up addresses
+// hides no SSO callback, guest's code or 2FA code.
+function counterOf(event: SecurityLogEvent): Counter | null {
     if (event.kind !== 'sign-in') return null;
     if (event.outcome !== 'failed') return { counted: 'web-signed-in', who: event.who, cap: ACCOUNT_SIGN_INS_PER_DAY };
-    const counted = event.via === 'web' ? 'web-failed' : 'protocol-failed';
-    if (!event.who) return { counted, cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
-    return { counted, who: event.who, cap: ACCOUNT_SIGN_INS_PER_DAY };
+    if (event.who) {
+        const counted = event.via === 'web' ? 'web-failed' : 'protocol-failed';
+        return { counted, who: event.who, cap: ACCOUNT_SIGN_INS_PER_DAY };
+    }
+    if (event.via !== 'web') return { counted: 'protocol-failed', cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
+    // Only a configured provider is named, so the SSO counters stay as few as the providers.
+    if (event.method === 'sso') {
+        return { counted: 'sso-failed', provider: event.provider, cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
+    }
+    return { counted: UNNAMED_WEB_FAILURES[event.method], cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
 }
 
 function bound(_key: string, value: unknown): unknown {
