@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { eq } from 'drizzle-orm';
-import { account, twoFactor, user as userSchema } from '../../../auth-schema';
+import { account, member, twoFactor, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import * as mailer from '../../lib/mailer/mailer';
@@ -96,6 +96,17 @@ describe('DELETE /settings/user/:userId/two-factor', () => {
             );
         }
         expect(twoFactorState(eve.id)).toEqual({ enabled: true, secrets: 1 });
+        expect(sent).not.toHaveBeenCalled();
+    });
+
+    test("an account outside the org is not an admin's to remove", async () => {
+        sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const otto = await createTestUser(address('otto'), PASSWORD, 'Otto');
+        getAuthDrizzleDb().delete(member).where(eq(member.userId, otto.id)).run();
+        turnOnTwoFactor(otto.id);
+        const res = await removeAs(admin.sessionToken, otto.id);
+        expect(res.status).toBe(400);
+        expect(twoFactorState(otto.id)).toEqual({ enabled: true, secrets: 1 });
         expect(sent).not.toHaveBeenCalled();
     });
 

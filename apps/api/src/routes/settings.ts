@@ -384,8 +384,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             if (target.id === user.id) {
                 throw new ApiError(400, 'Turn off your own 2FA in Space, which asks for your password');
             }
-            const role = await getOrgRole(target.id);
-            if (role === 'owner' || role === 'admin') {
+            if ((await getOrgRole(target.id)) !== 'member') {
                 throw new ApiError(
                     400,
                     "An admin's or the owner's 2FA comes off only in Space with their own password, or on the server with ./eigen reset-2fa",
