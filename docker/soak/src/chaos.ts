@@ -63,11 +63,12 @@ export async function mailQueue(stack: Stack): Promise<QueueRow[]> {
 }
 
 // Null once Postfix's queue is empty, else each row's recipients and reasons when `until` passes. A row the API
-// deferred during a restart or kill waits out Postfix's backoff, so Postfix first retries every row at once.
+// deferred during a restart or kill waits out Postfix's backoff, so each round has Postfix retry every row at once:
+// a retry that met an API still starting is deferred under backoff again.
 export async function mailDrained(stack: Stack, until: number): Promise<string | null> {
-    const flushed = await sh(['docker', 'exec', stack.postfix, 'postqueue', '-f']);
-    if (flushed.code !== 0) return `postqueue -f: ${flushed.out}`;
     const left = async (): Promise<string | null> => {
+        const flushed = await sh(['docker', 'exec', stack.postfix, 'postqueue', '-f']);
+        if (flushed.code !== 0) return `postqueue -f: ${flushed.out}`;
         try {
             const rows = (await mailQueue(stack)).flatMap((row) =>
                 row.recipients.map((r) => `${row.queue_id} to ${r.address}: ${r.delay_reason ?? row.queue_name}`),
