@@ -111,6 +111,8 @@ export function ChartEditor({
     const percent = stacking === 'percent';
     const shownBound = (bound: number | null) => (bound === null ? undefined : percent ? toPercent(bound) : bound);
     const storedBound = (typed: number) => (percent ? fromPercent(typed) : typed);
+    // Shares and raw values don't carry over: a raw max of 100 would be 10,000%.
+    const unbounded = [set(['axes', 'y', 'scale', 'min'], null), set(['axes', 'y', 'scale', 'max'], null)];
 
     const setBounds = (bounds: Partial<ChartAxis['scale']>) => {
         const next = { ...y.scale, ...bounds };
@@ -198,17 +200,19 @@ export function ChartEditor({
     );
 
     // Excel's bar chart reads reversed by default, so its direction would turn the chart upright right to left. A
-    // switch between column and area keeps the stacking.
+    // switch between column and area keeps the stacking, and one into or out of a 100% stack sets min and max back to
+    // automatic, as the Stacking row does.
     const setPreset = (next: ChartPreset) => {
+        const carried = isStackingChartType(type) && isStackingChartType(next.type);
+        const nextStacking = carried ? stacking : chartStacking(spec, next.type);
         onChange([
             ...(next.type === type ? [] : [set(['chart', 'type'], next.type)]),
             ...(next.orientation === spec.chart.orientation ? [] : [set(['chart', 'orientation'], next.orientation)]),
             ...(isHorizontalChart(next) === valueHorizontal ? [] : [set(['axes', 'x', 'scale', 'reversed'], false)]),
-            ...(isStackingChartType(type) &&
-            isStackingChartType(next.type) &&
-            chartStacking(spec, next.type) !== stacking
+            ...(carried && chartStacking(spec, next.type) !== stacking
                 ? [set(['plots', next.type, 'stacking'], stacking)]
                 : []),
+            ...((nextStacking === 'percent') === percent ? [] : unbounded),
         ]);
     };
 
@@ -228,16 +232,10 @@ export function ChartEditor({
                             value={stacking}
                             options={STACKING_OPTIONS}
                             onChange={(next) =>
-                                // Shares and raw values don't carry over: a raw max of 100 would be 10,000%.
-                                onChange(
-                                    (next === 'percent') === percent
-                                        ? [set(['plots', type, 'stacking'], next)]
-                                        : [
-                                              set(['plots', type, 'stacking'], next),
-                                              set(['axes', 'y', 'scale', 'min'], null),
-                                              set(['axes', 'y', 'scale', 'max'], null),
-                                          ],
-                                )
+                                onChange([
+                                    set(['plots', type, 'stacking'], next),
+                                    ...((next === 'percent') === percent ? [] : unbounded),
+                                ])
                             }
                         />
                     </PropertyRow>

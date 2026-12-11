@@ -394,6 +394,19 @@ describe('ChartEditor', () => {
         });
     });
 
+    test('a Type switch into or out of a 100% stack sets min and max back to auto, in the same change', async () => {
+        const percent = await mount(bounded('column', { min: 0, max: 1 }, 'percent'));
+        await percent.choose('Type', 'Line');
+        expect(percent.changes).toEqual([ofType(bounded('column', {}, 'percent'), 'line')]);
+        // The column's 100% stacking stays stored under a line, so a switch back is into a 100% stack.
+        const line = await mount(ofType(bounded('column', { max: 50 }, 'percent'), 'line'));
+        await line.choose('Type', 'Column');
+        expect(line.changes).toEqual([bounded('column', {}, 'percent')]);
+        const kept = await mount(bounded('column', { min: 0, max: 1 }, 'percent'));
+        await kept.choose('Type', 'Bar');
+        expect(kept.last().axes.y.scale).toMatchObject({ min: 0, max: 1 });
+    });
+
     test('a max at or below the min is not written', async () => {
         const editor = await mount(bounded('line', { min: 50 }));
         const max = [...document.querySelectorAll<HTMLInputElement>('input[placeholder="Auto"]')].at(-1);
