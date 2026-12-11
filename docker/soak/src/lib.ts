@@ -6,6 +6,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
+import type { CalendarShare } from '@workspace/lib/types/calendar';
 import type { DriveACL, DriveACLDelta } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -108,7 +109,7 @@ function overlap(span: Span, from: number, to: number): boolean {
 // What a grant gives: a drive ACL entry's read and write or read only, a chat room's member or a calendar share's
 // level. What an op through a grant may count on is one of them, none, or a race.
 export type ShareLevel = 'rw' | 'r';
-export type CalendarLevel = 'write' | 'read' | 'free-busy';
+export type CalendarLevel = CalendarShare['permission'];
 type Level = ShareLevel | 'member' | CalendarLevel;
 type Access = Level | 'none' | 'race';
 

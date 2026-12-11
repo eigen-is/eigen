@@ -362,7 +362,7 @@ export function makeDrive(run: Run): Domain {
     }
 
     // The owner's shares, each a direct child of its home root, which it never trashes, as a trash revokes it.
-    const sharesOf = (user: User) => state.areas.filter((area) => area.kind === 'share' && area.owner === user.id);
+    const sharesOf = (user: User) => state.areas.filter((area) => area.kind === 'share' && area.by === user.i);
 
     const rootOf = (area: Area): PathAt => ({ ownerId: area.owner, mountId: area.mount, pathId: area.root });
 
