@@ -94,8 +94,7 @@ export function collectHomeObjects(homeDir: string): { folders: string[]; bucket
 // A key a bucket keeps is reported and the rest go on, since nothing retries them. Nothing aborts the delete: a
 // bucket that is down costs one failed request per thousand keys.
 export async function deleteBucketObjects(buckets: BucketObjects[]): Promise<string[]> {
-    const signal = new AbortController().signal;
-    const kept = await Promise.all(buckets.map(({ storage, keys }) => storage.deleteMany([...keys], signal)));
+    const kept = await Promise.all(buckets.map(({ storage, keys }) => storage.deleteMany([...keys])));
     return kept.flat();
 }
 
