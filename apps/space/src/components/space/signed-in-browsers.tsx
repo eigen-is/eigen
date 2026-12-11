@@ -1,15 +1,14 @@
 // The list on Space's Signed-in browsers page: each browser signed in to the account, with its address and day of
-// sign-in and its last day of use, a sign-out for each other one, and one for all the others and one for every browser,
-// which ask first. Signing out every browser ends this one too, so the page then goes where the top bar's Sign out
-// goes. Apps that sign in with an app password aren't listed, so the intro points to Integrations, and a note says
-// what else a lost device needs.
+// sign-in and its last day of use, a sign-out on every row and one for all the others, which asks first. This browser's
+// row signs out as the top bar's Sign out does and goes home. Apps that sign in with an app password aren't listed, so
+// the intro points to Integrations, and a note says what else a lost device needs.
 
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import {
+    useAuth,
     useHasPassword,
     useSignedInBrowsers,
     useSignOutBrowser,
-    useSignOutEveryBrowser,
     useSignOutOtherBrowsers,
 } from '@workspace/lib/auth';
 import { formatDate } from '@workspace/lib/date';
@@ -27,11 +26,18 @@ export function SignedInBrowsers() {
     const { data: hasPassword } = useHasPassword();
     const signOut = useSignOutBrowser();
     const signOutOthers = useSignOutOtherBrowsers();
-    const signOutEvery = useSignOutEveryBrowser();
+    const { logout } = useAuth();
     const router = useRouter();
     const navigate = useNavigate();
     const [confirmOthers, setConfirmOthers] = useState(false);
-    const [confirmEvery, setConfirmEvery] = useState(false);
+    const [signingOutHere, setSigningOutHere] = useState(false);
+
+    const signOutHere = async () => {
+        setSigningOutHere(true);
+        await logout();
+        await router.invalidate();
+        await navigate({ to: '/' });
+    };
 
     if (!data) return isError ? <ErrorState message="Failed to load your signed-in browsers." /> : <LoadingState />;
 
@@ -70,30 +76,21 @@ export function SignedInBrowsers() {
                             <TableCell className="text-muted-foreground">{formatDate(session.signedInAt)}</TableCell>
                             <TableCell className="text-muted-foreground">{formatDate(session.lastActiveAt)}</TableCell>
                             <TableCell>
-                                {!session.current && (
-                                    <TooltipButton
-                                        icon={LogOut}
-                                        tooltipText="Sign out"
-                                        onClick={() => signOut.mutate(session.token)}
-                                        pending={signOut.isPending && signOut.variables === session.token}
-                                    />
-                                )}
+                                <TooltipButton
+                                    icon={LogOut}
+                                    tooltipText="Sign out"
+                                    onClick={session.current ? signOutHere : () => signOut.mutate(session.token)}
+                                    pending={
+                                        session.current
+                                            ? signingOutHere
+                                            : signOut.isPending && signOut.variables === session.token
+                                    }
+                                />
                             </TableCell>
                         </TableRow>
                     ))}
                 </TableBody>
             </Table>
-
-            <div className="flex flex-wrap gap-2">
-                {data.some((session) => !session.current) && (
-                    <Button variant="outline" onClick={() => setConfirmOthers(true)}>
-                        Sign out all other browsers
-                    </Button>
-                )}
-                <Button variant="outline" onClick={() => setConfirmEvery(true)}>
-                    Sign out of every browser
-                </Button>
-            </div>
 
             {hasPassword !== undefined && (
                 <p className="text-sm text-muted-foreground">
@@ -113,6 +110,14 @@ export function SignedInBrowsers() {
                 </p>
             )}
 
+            {data.some((session) => !session.current) && (
+                <div className="flex justify-end">
+                    <Button variant="outline" onClick={() => setConfirmOthers(true)}>
+                        Sign out all other browsers
+                    </Button>
+                </div>
+            )}
+
             <ConfirmDialog
                 open={confirmOthers}
                 onOpenChange={setConfirmOthers}
@@ -120,20 +125,6 @@ export function SignedInBrowsers() {
                 description="Every other browser is signed out. Apps that use an app password stay signed in."
                 onConfirm={async () => {
                     await signOutOthers.mutateAsync();
-                }}
-                confirmText="Sign out"
-                destructive
-            />
-
-            <ConfirmDialog
-                open={confirmEvery}
-                onOpenChange={setConfirmEvery}
-                title="Sign out of every browser"
-                description="Every browser, this one included, is signed out. Apps that use an app password stay signed in."
-                onConfirm={async () => {
-                    await signOutEvery.mutateAsync();
-                    await router.invalidate();
-                    await navigate({ to: '/' });
                 }}
                 confirmText="Sign out"
                 destructive

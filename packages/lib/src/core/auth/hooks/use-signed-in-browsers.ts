@@ -1,5 +1,5 @@
 // The browsers signed in to the user's account, through better-auth's session routes: the list, with the browser read
-// from each session's user agent, and signing out one, all the others or every one. Space's Signed-in browsers page
+// from each session's user agent, and signing out one or all the others. Space's Signed-in browsers page
 // calls them. A refusal is a toast in better-auth's words.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -90,20 +90,6 @@ export function useSignOutOtherBrowsers() {
             return result.data;
         },
         onSuccess: () => queryClient.invalidateQueries({ queryKey: browserKeys.all }),
-        onError: onMutationError,
-    });
-}
-
-// This browser is signed out too, so it then clears the signed-in user and the cache as the top bar's Sign out does.
-export function useSignOutEveryBrowser() {
-    const { logout } = useAuth();
-    return useMutation({
-        mutationFn: async () => {
-            const result = await authClient.revokeSessions();
-            if (result.error) throw authFailure(result.error, 'Failed to sign out every browser');
-            return result.data;
-        },
-        onSuccess: () => logout(),
         onError: onMutationError,
     });
 }

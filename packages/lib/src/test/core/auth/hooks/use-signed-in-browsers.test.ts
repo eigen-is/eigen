@@ -1,7 +1,6 @@
 // Space's Signed-in browsers page reads its rows through these hooks. Each row names its browser from the user agent in
 // a few words, this browser first and marked, then the rest by last use. Signing out one or all the others sends
-// better-auth's revocation and reads the list again; signing out every browser then signs this one out as the top bar
-// does. A refusal is a toast in better-auth's words.
+// better-auth's revocation and reads the list again; a refusal is a toast in better-auth's words.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { AppError } from '../../../../core/api-error';
@@ -31,7 +30,6 @@ let listAnswer: () => Promise<Answer>;
 let currentAnswer: () => Promise<Answer>;
 let revokeAnswer: () => Promise<Answer>;
 const sent: [string, unknown][] = [];
-const logout = mock(async () => {});
 
 const realClientModule = { ...(await import('../../../../core/auth/hooks/use-auth-client')) };
 mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
@@ -46,17 +44,13 @@ mock.module('../../../../core/auth/hooks/use-auth-client', () => ({
             sent.push(['revoke-other-sessions', undefined]);
             return revokeAnswer();
         },
-        revokeSessions: () => {
-            sent.push(['revoke-sessions', undefined]);
-            return revokeAnswer();
-        },
     },
 }));
 
 const realAuthContext = { ...(await import('../../../../core/auth/auth-context')) };
 mock.module('../../../../core/auth/auth-context', () => ({
     ...realAuthContext,
-    useAuth: () => ({ user: { id: 'u1' }, logout }),
+    useAuth: () => ({ user: { id: 'u1' } }),
 }));
 
 const toasts: string[] = [];
@@ -73,13 +67,12 @@ afterAll(() => {
 });
 
 const { act } = await import('react');
-const { useSignedInBrowsers, useSignOutBrowser, useSignOutEveryBrowser, useSignOutOtherBrowsers } = await import(
+const { useSignedInBrowsers, useSignOutBrowser, useSignOutOtherBrowsers } = await import(
     '../../../../core/auth/hooks/use-signed-in-browsers'
 );
 
 beforeEach(() => {
     sent.length = 0;
-    logout.mockClear();
     toasts.length = 0;
     listAnswer = async () => ({
         data: [
@@ -213,22 +206,10 @@ test('signing out the other browsers sends one revocation and reads the list aga
     expect(hasKey(invalidated, browserKeys.all)).toBe(true);
 });
 
-test('signing out of every browser sends one revocation, then signs this browser out as the top bar does', async () => {
-    await mutate(useSignOutEveryBrowser, undefined);
-    expect(sent).toEqual([['revoke-sessions', undefined]]);
-    expect(logout).toHaveBeenCalledTimes(1);
-});
-
 test('a refused sign-out is a toast, in better-auth words or the fallback', async () => {
     revokeAnswer = async () => REFUSED;
     await mutate(useSignOutBrowser, 'token-phone');
     revokeAnswer = async () => FAILED;
     await mutate(useSignOutOtherBrowsers, undefined);
-    await mutate(useSignOutEveryBrowser, undefined);
-    expect(toasts).toEqual([
-        'Disabled in demo mode',
-        'Failed to sign out the other browsers',
-        'Failed to sign out every browser',
-    ]);
-    expect(logout).not.toHaveBeenCalled();
+    expect(toasts).toEqual(['Disabled in demo mode', 'Failed to sign out the other browsers']);
 });
