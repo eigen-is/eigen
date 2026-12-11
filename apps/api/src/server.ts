@@ -12,7 +12,7 @@ import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from '.
 import { isProduction } from './lib/config/env';
 import { assertMailDomainUnchanged, isSetupRequired } from './lib/config/server-config';
 import { documentTransformRunner } from './lib/document/transform/runner';
-import { endHoldersOfLoadedHomes, shutdownAllHomes } from './lib/home';
+import { beginShutdown, shutdownAllHomes } from './lib/home';
 import { drainHomeDeliveries } from './lib/home/home-relay';
 import { runUpdatePass } from './lib/home/update-pass';
 import { setShutdownDrainDeadline } from './lib/mount/upload-limits';
@@ -81,7 +81,7 @@ async function gracefulShutdown(signal: string) {
     controlSocket.stop();
     // An event stream or a collab socket never ends by itself, so it ends here and the wait is for the requests. They
     // finish first, because a request can wait on a transform or start a backup job or a delivery.
-    endHoldersOfLoadedHomes();
+    beginShutdown();
     if (!(await settlesWithin(stopped, SHUTDOWN_REQUEST_BOUND_MS))) {
         console.warn(`[shutdown] gave up waiting for requests after ${SHUTDOWN_REQUEST_BOUND_MS} ms`);
     }

@@ -38,8 +38,7 @@ export abstract class Home {
 
     protected idleMs = 1000 * 60 * 5;
 
-    // Once set, no home closes itself for idleness, since the shutdown closes them all, and none takes a holder that must
-    // end, such as an event stream, which would keep the shutdown's wait for the running requests from settling.
+    // The shutdown's first phase: no home closes itself for idleness or takes a holder that must end, yet homes open.
     private static shutdownBegun = false;
 
     private idleTimer: Timer | undefined;
@@ -190,7 +189,7 @@ export abstract class Home {
         this.onClosed?.();
     }
 
-    // For the whole process, so a home still being built, which the shutdown's end of the holders skips, is covered too.
+    // Process-wide, so a home still being built, which the shutdown's end of the holders skips, is covered too.
     public static beginShutdown(): void {
         Home.shutdownBegun = true;
     }
