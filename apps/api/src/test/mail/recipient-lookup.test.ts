@@ -55,12 +55,15 @@ describe('lookupRecipient', () => {
     });
 
     describe('the alias map', () => {
-        test('expands an open team to its members, whatever the case of the address', async () => {
+        // The address itself reaches the team Home, which acts on a guest's REPLY to a team event.
+        test('expands an open team to its members and itself, whatever the case of the address', async () => {
             const sales = fresh('sales');
             giveTeam(sales, await teamOf('Sales', ctx.bob.user.id, ctx.charlie.user.id));
             const reply = await lookupRecipient('alias', sales.toUpperCase());
             expect(reply.startsWith('OK ')).toBe(true);
-            expect(reply.slice(3).split(',').sort()).toEqual([ctx.bob.user.email, ctx.charlie.user.email].sort());
+            expect(reply.slice(3).split(',').sort()).toEqual(
+                [ctx.bob.user.email, ctx.charlie.user.email, sales].sort(),
+            );
         });
 
         test("leaves out a guest, a member on a sign-in provider's domain and a former member", async () => {
@@ -77,7 +80,7 @@ describe('lookupRecipient', () => {
             expect(removed.status).toBe(200);
             const address = fresh('mixed');
             giveTeam(address, teamId);
-            expect(await lookupRecipient('alias', address)).toBe(`OK ${ctx.bob.user.email}`);
+            expect(await lookupRecipient('alias', address)).toBe(`OK ${ctx.bob.user.email},${address}`);
         });
 
         test('sends mail for a team with no member here to the admins who have a mailbox here', async () => {
@@ -90,14 +93,15 @@ describe('lookupRecipient', () => {
                 giveTeam(empty, await teamOf('Empty'));
                 const elsewhere = fresh('elsewhere');
                 giveTeam(elsewhere, await teamOf('Elsewhere', jan.id));
-                expect(await lookupRecipient('alias', empty)).toBe(`OK ${ctx.alice.user.email}`);
-                expect(await lookupRecipient('alias', elsewhere)).toBe(`OK ${ctx.alice.user.email}`);
+                expect(await lookupRecipient('alias', empty)).toBe(`OK ${ctx.alice.user.email},${empty}`);
+                expect(await lookupRecipient('alias', elsewhere)).toBe(`OK ${ctx.alice.user.email},${elsewhere}`);
             } finally {
                 await setMemberRole(janUser, 'member');
             }
         });
 
-        test('expands an internal-only team the same', async () => {
+        // Outside guests can't write to it, so the team Home has no REPLY to wait for.
+        test('expands an internal-only team to its members alone', async () => {
             const billing = fresh('billing');
             giveTeam(billing, await teamOf('Billing', ctx.bob.user.id), true);
             expect(await lookupRecipient('alias', billing)).toBe(`OK ${ctx.bob.user.email}`);

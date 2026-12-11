@@ -9,8 +9,8 @@
 # Junk without a notification, a move across the Junk boundary teaches rspamd, and a DKIM-signed invitation from another domain
 # still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
-# name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
-# mail, and while the API is down new mail waits at RCPT and queued mail still moves.
+# name nobody holds is refused at RCPT, a team's address reaches each member once and an open one its team Home too,
+# an internal-only one refuses outside mail, and while the API is down new mail waits at RCPT and queued mail still moves.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -1469,6 +1469,18 @@ left_queue() {
     return 1
 }
 
+# postfix_log_since <line count>: Postfix's log after that many lines.
+postfix_log_since() { dc logs --no-color --no-log-prefix postfix 2>&1 | tail -n +"$(($1 + 1))" || true; }
+
+# postfix_log_lines: how many lines Postfix's log has now, the mark postfix_log_since reads after.
+postfix_log_lines() { dc logs --no-color --no-log-prefix postfix 2>&1 | wc -l | tr -d ' '; }
+
+# team_home_deliveries <line mark> <address>: how many times Postfix handed the address itself to eigen-deliver since
+# the mark, which is the team Home's own copy.
+team_home_deliveries() {
+    postfix_log_since "$1" | grep -F ": to=<$2>, relay=eigen," | grep -c 'status=sent' || true
+}
+
 # copies_of <cookie jar> <owner ID> <subject>: how many messages with that subject the person has in the Inbox and Junk.
 copies_of() {
     local box found count=0
@@ -1580,16 +1592,19 @@ fi
 header "Probe 30 — another server reaches an open team address, and each member gets one copy"
 ##############################################################################
 # Postfix expands Sales to its members with a mailbox here, Bob and Carol, so each gets the message once; Alice, who left
-# the team, gets none.
+# the team, gets none. The open address lists itself too, and the mailbox map's not found for a team does not stop that
+# copy: eigen-deliver hands it to the team Home once, which stores nothing.
 if should_run 30; then
     deliver_mail
     team_people
     subject="team-open-probe-$RUN"
+    mark=$(postfix_log_lines)
     sent=$(outside_dialog "$subject" "$SALES")
     left_queue "$subject" || true
     bob=$(copies_within "$BOB_JAR" "$BOB_ID" "$subject")
     carol=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$subject")
     alice=$(copies_of "$JAR" "$ADMIN_ID" "$subject")
+    team_home=$(team_home_deliveries "$mark" "$SALES")
     if [ "$TEAMS" != ready ]; then
         fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
     elif ! printf '%s\n' "$sent" | grep -q '^250 2\.1\.5'; then
@@ -1598,8 +1613,10 @@ if should_run 30; then
         fail "expected one copy each for Bob and Carol, found $bob and $carol: $(oneline "$sent")"
     elif [ "$alice" != 0 ]; then
         fail "Alice, who left Sales, got $alice copies"
+    elif [ "$team_home" != 1 ]; then
+        fail "expected <$SALES> itself handed to eigen-deliver once for the team Home, found $team_home"
     else
-        ok "a message from another server to <$SALES> reached Bob and Carol once each, and not Alice, who left the team"
+        ok "a message from another server to <$SALES> reached Bob and Carol once each, the team Home once, and not Alice, who left the team"
     fi
 else
     skip "probe 30 not selected"
@@ -1610,12 +1627,14 @@ header "Probe 31 — an internal-only address refuses outside mail with 5.7.1, a
 ##############################################################################
 # Billing is internal only, with Carol alone. Another server gets 550 5.7.1 and the plain sentence for it, in a session
 # that still takes Alice. Alice, who is not in Billing, writes to it through the web app, whose mail comes from the
-# API's trusted network, and on 465 with her login; Carol gets both.
+# API's trusted network, and on 465 with her login; Carol gets both. An internal-only address lists only its members, so
+# the team Home gets no copy.
 if should_run 31 && [ "$HAVE_LOGIN" = 1 ]; then
     deliver_mail
     team_people
     app_subject="team-internal-app-probe-$RUN"
     smtp_subject="team-internal-smtp-probe-$RUN"
+    mark=$(postfix_log_lines)
     outside=$(outside_dialog '' "$BILLING" "$ALICE_EMAIL")
     app_sent=$(api POST "/mail/$ADMIN_ID/message/send" "{\"mail\":{\"subject\":\"$app_subject\",\"text\":\"probe\",\"to\":{\"value\":[{\"address\":\"$BILLING\",\"name\":\"Billing\"}],\"text\":\"$BILLING\"}}}")
     auth=$(auth_plain "$ALICE_EMAIL" "$ALICE_PASSWORD")
@@ -1625,6 +1644,7 @@ if should_run 31 && [ "$HAVE_LOGIN" = 1 ]; then
     left_queue "$smtp_subject" || true
     carol_app=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$app_subject")
     carol_smtp=$(copies_within "$CAROL_JAR" "$CAROL_ID" "$smtp_subject")
+    team_home=$(team_home_deliveries "$mark" "$BILLING")
     if [ "$TEAMS" != ready ]; then
         fail "Bob, Carol and the teams with their addresses could not be set up (Bob '${BOB_ID:-}', Carol '${CAROL_ID:-}')"
     elif ! printf '%s\n' "$outside" | grep -q "^550 5\.7\.1 <$BILLING>: .*This address only takes mail from inside the organization"; then
@@ -1637,6 +1657,8 @@ if should_run 31 && [ "$HAVE_LOGIN" = 1 ]; then
         fail "Alice's mail to <$BILLING> on 465 was not queued: $(oneline "$smtp_sent")"
     elif [ "$carol_app" != 1 ] || [ "$carol_smtp" != 1 ]; then
         fail "Carol has $carol_app copies of the web app's mail and $carol_smtp of the one on 465, expected one each"
+    elif [ "$team_home" != 0 ]; then
+        fail "the internal-only <$BILLING> itself was handed to eigen-deliver $team_home times, expected none"
     else
         ok "another server gets 550 5.7.1 for <$BILLING>, and Alice, outside the team, reaches Carol there through the web app and on 465"
     fi
@@ -1712,9 +1734,6 @@ held_submission() {
 # queued_for <recipient>: Postfix's JSON line for the message it has for that recipient, or nothing.
 queued_for() { dc exec -T postfix postqueue -j | tr -d '\r' | grep -F "\"$1\"" | head -n 1 || true; }
 
-# postfix_log_since <line count>: Postfix's log after that many lines.
-postfix_log_since() { dc logs --no-color --no-log-prefix postfix 2>&1 | tail -n +"$(($1 + 1))" || true; }
-
 if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
     held_rcpt="held-$RUN@example.com"
     back_subject="api-back-probe-$RUN"
@@ -1737,7 +1756,7 @@ if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
     held_submission "$marker" >"$SCRATCH/held-submission.txt" &
     submission=$!
     sleep 3
-    log_mark=$(dc logs --no-color --no-log-prefix postfix 2>&1 | wc -l | tr -d ' ')
+    log_mark=$(postfix_log_lines)
     dc stop eigen-api >/dev/null 2>&1 || true
     touch "$marker"
     wait "$submission" || true
