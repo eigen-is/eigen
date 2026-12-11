@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { SecurityLogEvent } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
 import {
     ACCOUNT_SIGN_INS_PER_DAY,
     FIELD_MAX,
+    SECURITY_LOG_DAYS,
+    sweepSecurityLog,
     UNKNOWN_ADDRESS_FAILURES_PER_DAY,
     writeSecurityLog,
 } from '../../lib/security-log/security-log';
@@ -177,5 +180,37 @@ describe('the security log', () => {
         writeSecurityLog(failedProtocol());
         expect(statSync(getServerDataPath(SERVER_FILES.securityLog)).mode & 0o777).toBe(0o700);
         expect(statSync(securityLogDayFile('2031-01-19')).mode & 0o777).toBe(0o600);
+    });
+
+    // A day is kept while it is one of the SECURITY_LOG_DAYS whole days before today, so every line stays that long.
+    describe('the sweep', () => {
+        const folder = () => getServerDataPath(SERVER_FILES.securityLog);
+
+        test('deletes day files more than 90 days old and keeps the 90 days before today', () => {
+            mkdirSync(folder(), { recursive: true });
+            for (const day of ['2031-02-28', '2031-03-01', '2031-05-29', '2031-05-30']) {
+                writeFileSync(join(folder(), `${day}.jsonl`), '{}\n');
+            }
+            setSystemTime(new Date('2031-05-30T08:00:00Z'));
+            expect(SECURITY_LOG_DAYS).toBe(90);
+            sweepSecurityLog();
+            expect(existsSync(join(folder(), '2031-02-28.jsonl'))).toBe(false);
+            expect(existsSync(join(folder(), '2031-03-01.jsonl'))).toBe(true);
+            expect(existsSync(join(folder(), '2031-05-29.jsonl'))).toBe(true);
+            expect(existsSync(join(folder(), '2031-05-30.jsonl'))).toBe(true);
+        });
+
+        test('the sweep leaves a file that is not a day file', () => {
+            mkdirSync(folder(), { recursive: true });
+            const kept = ['notes.txt', '2001-01-01.jsonl.bak', '2001-01-01.json'];
+            for (const name of kept) writeFileSync(join(folder(), name), 'kept');
+            setSystemTime(new Date('2031-06-01T08:00:00Z'));
+            try {
+                sweepSecurityLog();
+                for (const name of kept) expect(existsSync(join(folder(), name))).toBe(true);
+            } finally {
+                for (const name of kept) rmSync(join(folder(), name), { force: true });
+            }
+        });
     });
 });

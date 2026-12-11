@@ -1,7 +1,7 @@
 // The server's security log: one JSON line per event in a file per UTC day in the server's data folder, such as a
 // failed mail sign-in or a boot. Every part that logs, such as protocol sign-in, writes through writeSecurityLog,
 // which never throws, so a log that cannot be written never stops a sign-in. Sign-ins are capped per account and kind
-// a day.
+// a day, and the scheduler's daily sweep deletes the days past the retention.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -9,6 +9,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import type { SecurityLogCounted, SecurityLogEvent, SecurityLogLine } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
 
+export const SECURITY_LOG_DAYS = 90;
 // A full counter writes one cap-reached line, then none until the next UTC day.
 // Failed sign-ins of addresses no account has, shared by everyone a channel.
 export const UNKNOWN_ADDRESS_FAILURES_PER_DAY = 5000;
@@ -18,6 +19,8 @@ export const ACCOUNT_SIGN_INS_PER_DAY = 500;
 export const FIELD_MAX = 256;
 
 const REPORT_EVERY_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 // The UTC day the counts are for, and each counter's lines that day. Every counter but two is an account's, so the map
 // stays as small as the server's accounts.
@@ -40,6 +43,18 @@ export function writeSecurityLog(event: SecurityLogEvent): void {
         fs.appendFileSync(path.join(dir, `${day}.jsonl`), `${JSON.stringify(line, bound)}\n`, { mode: 0o600 });
     } catch (error) {
         reportFailure(error);
+    }
+}
+
+// Keeps the SECURITY_LOG_DAYS whole days before today, so every line stays at least that long. The archives keep
+// their own copies, so nothing is set aside first.
+export function sweepSecurityLog(): void {
+    const dir = getServerDataPath(SERVER_FILES.securityLog);
+    if (!fs.existsSync(dir)) return;
+    const oldest = new Date(Date.now() - SECURITY_LOG_DAYS * DAY_MS).toISOString().slice(0, 10);
+    for (const name of fs.readdirSync(dir)) {
+        const day = DAY_FILE.exec(name)?.[1];
+        if (day !== undefined && day < oldest) fs.rmSync(path.join(dir, name), { force: true });
     }
 }
 
