@@ -43,7 +43,7 @@ import {
     freeSafetyCopyStamp,
 } from './paths';
 import { dropRestoringMarker, putHomeBack, wipeRestoreStagingDir, writeRestoringMarker } from './recovery';
-import { forgetSafetyCopySize, resolveSafetyCopy } from './safety-copy';
+import { resolveSafetyCopy } from './safety-copy';
 import { requireVerified, verifyFolder } from './verify';
 
 // The first versions in which no row names a member by address, which only the update to 0.5.0 could convert. Fixed
@@ -160,9 +160,6 @@ export async function restoreSafetyCopy(
     const install: InstallHome = async () => {
         onProgress?.('home files', 0, 1);
         fs.renameSync(folder, homeDir);
-        // The copy is not at that path any more. A later one can land on the same name, since the
-        // stamp has one-second steps, and it would then list the size measured for this folder.
-        forgetSafetyCopySize(folder);
         onProgress?.('home files', 1, 1);
         // Only once the copy is in place. A refusal here can leave some of the copy's trash re-dated, which only
         // lengthens its retention.

@@ -618,7 +618,7 @@ describe('Backup routes', () => {
         expect((await adminRequest(`/admin/backup/artifacts/${name}`, { method: 'DELETE' })).status).toBe(200);
     });
 
-    test('measures a safety copy once and forgets it when it is deleted', async () => {
+    test('measures a safety copy on every list and deletes it', async () => {
         const homeDir = join(TEST_DATA_DIR, 'home', target.id);
         const copyName = `${target.id}${PRE_RESTORE_SUFFIX}20200707-030405`;
         const copyDir = join(homeDir, '..', copyName);
@@ -630,26 +630,17 @@ describe('Backup routes', () => {
         // A copy small enough to walk in full: the number is the size, not a floor.
         expect(sized?.truncated).toBe(false);
 
-        // Measured once per process: a safety copy never changes after the restore that made it, and
-        // the list is refetched on every job poke.
         writeFileSync(join(copyDir, 'b.bin'), Buffer.alloc(4096));
         const again = (await listArtifacts(target.id)).safetyCopies.find((entry) => entry.name === copyName);
-        expect(again?.bytes).toBe(2048);
+        expect(again?.bytes).toBe(6144);
 
         expect((await adminRequest(`/admin/backup/safety/${target.id}/${copyName}`, { method: 'DELETE' })).status).toBe(
             200,
         );
         expect(existsSync(copyDir)).toBe(false);
-
-        // The memo went with it: the same name measured again is the new folder's size.
-        mkdirSync(copyDir, { recursive: true });
-        writeFileSync(join(copyDir, 'c.bin'), Buffer.alloc(1024));
-        const remeasured = (await listArtifacts(target.id)).safetyCopies.find((entry) => entry.name === copyName);
-        expect(remeasured?.bytes).toBe(1024);
-        rmSync(copyDir, { recursive: true, force: true });
     });
 
-    // The walk gives up after a cap so a huge home is not re-walked on every poke, and what it reports is then a floor.
+    // The walk gives up after a cap so a huge home does not stall every list, and what it reports is then a floor.
     // Saying so is the difference between "52.79 MB" and "at least 52.79 MB" for a 284 MB copy: the first is a number an
     // admin would act on.
     test('a folder too big to walk reports its size as a floor', async () => {

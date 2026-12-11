@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import { requireHomeSlotFree } from '../backup/jobs';
 import { buildRestoreStagingDir } from '../backup/paths';
-import { collectHomeObjects, deleteBucketObjects, forgetSafetyCopySize } from '../backup/safety-copy';
+import { collectHomeObjects, deleteBucketObjects } from '../backup/safety-copy';
 import { clearHomeDeleting, evictHome, markHomeDeleting } from './get-home';
 
 // Enough of the keys a refusing bucket kept for an operator to clean up, without one log line per object.
@@ -35,7 +35,6 @@ export async function deleteHomeData(ownerId: string, homeDir: string): Promise<
     const aside = folders.map((folder) => {
         const renamed = buildRestoreStagingDir(folder, crypto.randomUUID());
         fs.renameSync(folder, renamed);
-        forgetSafetyCopySize(folder);
         return renamed;
     });
     for (const folder of aside) await fsp.rm(folder, { recursive: true, force: true });
