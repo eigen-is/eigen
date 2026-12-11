@@ -35,8 +35,9 @@ export async function propagateInvitation(
     exceptions: readonly CalendarEvent[] = [],
 ): Promise<void> {
     const newEmails = new Set(newAttendees.map((a) => a.email.toLowerCase()));
-    const selves = [user, organizerHome.user].map(calendarPersonOf);
-    const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
+    // On a team's own event the member who saves it is a guest like any other.
+    const selves = organizedByTeam(organizer) ? [organizerHome.user] : [user, organizerHome.user];
+    const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, calendarPersonOf(self)));
     const invited = newAttendees.filter(notSelf);
     const accounts = await resolveReferences(referencesOf(organizer, invited));
     const named = withTodaysAddress(organizerHome, organizer, accounts);
@@ -174,11 +175,15 @@ function withTodaysAddress<Named extends Organizer>(
     organizer: Named,
     accounts: ReadonlyMap<Reference, User[]>,
 ): Named {
-    if (organizer.ref && referenceKind(organizer.ref) === 'team') {
+    if (organizedByTeam(organizer)) {
         return { ...organizer, email: organizerHome.teamAddress.address ?? '' };
     }
     const [member] = organizer.ref ? (accounts.get(organizer.ref) ?? []) : [];
     return member ? { ...organizer, email: member.email } : organizer;
+}
+
+function organizedByTeam(organizer: Organizer): boolean {
+    return !!organizer.ref && referenceKind(organizer.ref) === 'team';
 }
 
 // A stamp whose account is gone reaches nobody, as its address may be someone else's now, and so does an unstamped line

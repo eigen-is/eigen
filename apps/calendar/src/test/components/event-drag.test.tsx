@@ -462,6 +462,20 @@ test('my own line is the one my stamp names, so a guest list of only me under an
     expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
 });
 
+test("on a team's own event I am a guest like any other, so moving it asks before it tells me", async () => {
+    await open([
+        {
+            ...withGuests,
+            data: {
+                organizer: { email: 'support@test.eigen.is', ref: testRef(`team_${'t'.padEnd(32, '0')}`) },
+                attendees: [{ email: 'me@test.eigen.is', status: 'pending', role: 'required', ref: ME }],
+            },
+        },
+    ]);
+    await drag(block('Planning'), tuesday(10.2), tuesday(11.2));
+    expect(dialogTitles()).toEqual(['Send update emails to guests?']);
+});
+
 test('a series with guests asks which events first, then whether to tell the guests', async () => {
     await open([{ ...standup, data: withGuests.data }]);
     await drag(block('Standup'), tuesday(9.2), tuesday(10.2));
