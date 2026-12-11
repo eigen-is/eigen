@@ -140,7 +140,7 @@ export function buildMailOptions(message: OutboundMail): Mail.Options {
         subject: message.subject,
         text: message.text,
     };
-    if (person && from !== person) options.replyTo = person;
+    if (person?.address && from !== person) options.replyTo = person;
     if (message.cc?.length) options.cc = message.cc;
     if (message.bcc?.length) options.bcc = message.bcc;
     if (message.html) options.html = message.html;
