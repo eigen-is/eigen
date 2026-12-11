@@ -217,6 +217,8 @@ function area() {
     addItem(a, { id: 'f3', type: 'file', name: 'f3.bin', parent: 'B', sha: 's3' });
     return a;
 }
+// The names a restore reads back when the mount gave each item its old name.
+const sameNames = (a: Area, ids: readonly string[]) => new Map(ids.map((id) => [id, a.items[id].name]));
 const state = (a: Area, id: string) => {
     const item = a.items[id];
     return `${item.state} ${item.parent}${item.trashedFrom ? ` from ${item.trashedFrom}` : ''}${item.uncertain ? ' ?' : ''}`;
@@ -238,9 +240,8 @@ test('a trash takes the subtree along, a restore brings it back where it came fr
     expect(state(a, 'A')).toBe('trashed M from R');
     expect(state(a, 'f1')).toBe('trashed A');
     expect(state(a, 'f3')).toBe('trashed B');
-    restore(a, ['A'], []);
+    restore(a, ['A'], [], sameNames(a, ['A']));
     expect(state(a, 'A')).toBe('live R');
-    expect(a.items.A.free).toBe(true);
     for (const id of ['f1', 'B', 'f3']) expect(a.items[id].state).toBe('live');
 });
 
@@ -248,7 +249,7 @@ test('what was trashed on its own stays in the trash when its folder comes back'
     const a = area();
     trash(a, ['f3'], []);
     trash(a, ['B'], []);
-    restore(a, ['B'], []);
+    restore(a, ['B'], [], sameNames(a, ['B']));
     expect(state(a, 'B')).toBe('live A');
     expect(state(a, 'f3')).toBe('trashed M from B');
 });
@@ -257,10 +258,10 @@ test('a restore whose folder is in the trash or gone lands at the mount root', (
     const a = area();
     trash(a, ['f1'], []);
     trash(a, ['A'], []);
-    restore(a, ['f1'], []);
+    restore(a, ['f1'], [], sameNames(a, ['f1']));
     expect(state(a, 'f1')).toBe('live M');
     trash(a, ['f2'], []);
-    restore(a, ['f2'], ['f2']);
+    restore(a, ['f2'], ['f2'], sameNames(a, ['f2']));
     expect(state(a, 'f2')).toBe('trashed M from R');
 });
 
@@ -272,7 +273,7 @@ test('a delete for good takes the subtree, and a plain item trashed from inside 
     for (const id of ['A', 'f1', 'B']) expect(a.items[id].state).toBe('gone');
     expect(state(a, 'f3')).toBe('trashed M from B');
     expect(state(a, 'f2')).toBe('live R');
-    restore(a, ['f3'], []);
+    restore(a, ['f3'], [], sameNames(a, ['f3']));
     expect(state(a, 'f3')).toBe('live M');
 });
 
@@ -308,7 +309,7 @@ test('a restore whose folder is uncertain makes the item uncertain', () => {
     trash(a, ['f1'], []);
     unsure(a, ['B']);
     a.items.A.uncertain = true;
-    restore(a, ['f1'], []);
+    restore(a, ['f1'], [], sameNames(a, ['f1']));
     expect(a.items.f1.uncertain).toBe(true);
     purge(a, [], []);
     expect(a.items.f1.mayBeGone).toBe(true);
@@ -323,27 +324,38 @@ test('restorable drops a root whose folder lies in another chosen root', () => {
     expect(restorable(a, ['B', 'f3']).sort()).toEqual(['B']);
 });
 
-test('a copy or a restore may take a free name beside the one it asked for', () => {
-    expect(nameFits('a.bin', 'a.bin', false)).toBe(true);
-    expect(nameFits('a.bin', 'a (2).bin', false)).toBe(false);
-    expect(nameFits('a.bin', 'a (2).bin', true)).toBe(true);
-    expect(nameFits('a', 'a (13)', true)).toBe(true);
-    expect(nameFits('a.bin', 'b (2).bin', true)).toBe(false);
-    expect(nameFits('a (4).bin', 'a (5).bin', true)).toBe(true);
+test('an upload or a copy may take a free name beside the one it asked for', () => {
+    expect(nameFits('a.bin', 'a.bin')).toBe(true);
+    expect(nameFits('a.bin', 'a (2).bin')).toBe(true);
+    expect(nameFits('a', 'a (13)')).toBe(true);
+    expect(nameFits('a.bin', 'b (2).bin')).toBe(false);
+    expect(nameFits('a (4).bin', 'a (5).bin')).toBe(true);
 });
 
-test('a copied folder adopts a restored item under the free name the server gave it, its own name first', () => {
+test('a restore takes the name the server gave, so a copy of its folder finds each item under its own', () => {
     const a = area();
-    Object.assign(a.items.f1, { name: 'x.bin', free: true });
-    Object.assign(a.items.f3, { name: 'x (2).bin' });
-    const sources = [a.items.f1, a.items.f3];
+    addItem(a, { id: 'r', type: 'file', name: 'x.md', parent: 'A' });
+    trash(a, ['r'], []);
+    addItem(a, { id: 'c', type: 'file', name: 'x.md', parent: 'A' });
+    restore(a, ['r'], [], new Map([['r', 'x (2).md']]));
+    const sources = certainLive(a).filter((item) => item.parent === 'A');
     const listing = [
-        { id: 'c1', type: 'file', name: 'x (2).bin' },
-        { id: 'c2', type: 'file', name: 'x (3).bin' },
+        { id: 'copy-f1', type: 'file', name: 'f1.bin' },
+        { id: 'copy-B', type: 'folder', name: 'B' },
+        { id: 'copy-x', type: 'file', name: 'x.md' },
+        { id: 'copy-x2', type: 'file', name: 'x (2).md' },
     ];
     const found = copiesIn(sources, listing);
-    expect(found.get('f1')?.id).toBe('c2');
-    expect(found.get('f3')?.id).toBe('c1');
-    expect(copiesIn([a.items.f1], [{ id: 'c1', type: 'file', name: 'x (2).bin' }]).get('f1')?.id).toBe('c1');
-    expect(copiesIn([a.items.f3], [{ id: 'c2', type: 'file', name: 'x (3).bin' }]).size).toBe(0);
+    expect(found.get('c')?.id).toBe('copy-x');
+    expect(found.get('r')?.id).toBe('copy-x2');
+    expect(found.size).toBe(sources.length);
+});
+
+test('a restored item whose name read got no answer is uncertain', () => {
+    const a = area();
+    trash(a, ['f1', 'f2'], []);
+    restore(a, ['f1', 'f2'], [], new Map([['f2', 'f2 (2).bin']]));
+    expect(state(a, 'f1')).toBe('live A ?');
+    expect(state(a, 'f2')).toBe('live R');
+    expect(a.items.f2.name).toBe('f2 (2).bin');
 });

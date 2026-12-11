@@ -13,8 +13,6 @@ type Item = {
     state: ItemState;
     // On a trash root, the folder it left.
     trashedFrom?: string;
-    // A restore may take a free name beside the old one.
-    free?: boolean;
     // An op on it got no clear answer, so the final check accepts any state but gone.
     uncertain?: boolean;
     // That op was a delete for good, so the item may be gone too.
@@ -46,7 +44,6 @@ export function addItem(area: Area, item: NewItem): void {
 
 export function rename(area: Area, id: string, name: string): void {
     area.items[id].name = name;
-    area.items[id].free = false;
 }
 
 export function move(area: Area, ids: readonly string[], target: string, failed: readonly string[]): void {
@@ -74,7 +71,14 @@ export function trash(area: Area, ids: readonly string[], failed: readonly strin
 }
 
 // The ids come through restorable(), so no item lands in a folder another of them brings back, and order can't matter.
-export function restore(area: Area, ids: readonly string[], failed: readonly string[]): void {
+// The mount may give a restored item a free name beside its old one, so `names` holds each name read back after the
+// restore; an item whose read got no answer becomes uncertain.
+export function restore(
+    area: Area,
+    ids: readonly string[],
+    failed: readonly string[],
+    names: ReadonlyMap<string, string>,
+): void {
     for (const id of ids) {
         const item = area.items[id];
         if (failed.includes(id) || item.trashedFrom === undefined) continue;
@@ -86,11 +90,14 @@ export function restore(area: Area, ids: readonly string[], failed: readonly str
             continue;
         }
         const parent = folder === undefined || folder.state === 'live' ? from : area.mountRoot;
-        Object.assign(item, { state: 'live', parent, free: true, trashedFrom: undefined });
+        Object.assign(item, { state: 'live', parent, trashedFrom: undefined });
         for (const under of below(area, id).slice(1)) {
             const child = area.items[under];
             if (child.state === 'trashed' && child.trashedFrom === undefined) child.state = 'live';
         }
+        const name = names.get(id);
+        if (name === undefined) unsure(area, [id]);
+        else item.name = name;
     }
 }
 
@@ -127,11 +134,10 @@ export function certainLive(area: Area): Item[] {
     return Object.values(area.items).filter((item) => item.state === 'live' && !item.uncertain);
 }
 
-// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`. The server numbers on from a name
-// that already ends in a number, so `photo (2).jpg` may land as `photo (3).jpg`.
-export function nameFits(name: string, actual: string, free: boolean): boolean {
+// `name` or the numbered name a create picks beside it, such as `photo (2).jpg`, for an upload's or a copy's answer.
+// The server numbers on from a name that already ends in a number, so `photo (2).jpg` may land as `photo (3).jpg`.
+export function nameFits(name: string, actual: string): boolean {
     if (actual === name) return true;
-    if (!free) return false;
     const dot = name.lastIndexOf('.');
     const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
     const base = stem.replace(/ \(\d+\)$/, '');
@@ -142,25 +148,15 @@ export function nameFits(name: string, actual: string, free: boolean): boolean {
     );
 }
 
-// Each source's copy in the listing of a copied folder: its own name first, then a free name beside it that no other
-// source took, as a source restored under a free name is copied under that name.
+// Each source's copy in the listing of a copied folder, which holds the subtree under the names it had.
 export function copiesIn<P extends { type: string; name: string }>(
     sources: readonly Item[],
     listing: readonly P[],
 ): Map<string, P> {
     const found = new Map<string, P>();
-    const left = new Set(listing);
-    for (const exact of [true, false]) {
-        for (const source of sources) {
-            if (found.has(source.id)) continue;
-            const fits = (path: P) =>
-                path.type === source.type &&
-                (exact ? path.name === source.name : nameFits(source.name, path.name, source.free ?? false));
-            const made = [...left].find(fits);
-            if (made === undefined) continue;
-            found.set(source.id, made);
-            left.delete(made);
-        }
+    for (const source of sources) {
+        const made = listing.find((path) => path.type === source.type && path.name === source.name);
+        if (made) found.set(source.id, made);
     }
     return found;
 }
