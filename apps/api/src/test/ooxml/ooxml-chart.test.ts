@@ -625,6 +625,22 @@ describe('the data from the caches', () => {
         ]);
     });
 
+    test('a 1904 chart shifts its cached dates, categories and date values, into the 1900 system', () => {
+        const cat = numRef('Sheet1!$A$2:$A$3', [42369, 42370], 'yyyy-mm-dd');
+        const dates = bar([{ idx: 0, name: 'A', values: [42369, 2], cat }]);
+        const dated = AXES.replace('formatCode="General" sourceLinked="1"', 'formatCode="yyyy-mm-dd" sourceLinked="0"');
+        expect(spec(space(dates + dated, { before: '<c:date1904 val="0"/>' })).data).toMatchObject({
+            categories: ['2015-12-31', '2016-01-01'],
+            series: [{ values: [42369, 2] }],
+        });
+        expect(spec(space(dates + dated, { before: '<c:date1904 val="1"/>' })).data).toMatchObject({
+            categories: ['2020-01-01', '2020-01-02'],
+            series: [{ values: [42369 + 1462, 2 + 1462] }],
+        });
+        const plain = spec(space(dates + AXES, { before: '<c:date1904 val="1"/>' }));
+        expect(plain.data.series[0].values).toEqual([42369, 2]);
+    });
+
     test('a line chart of many series over a long group reads its group once', async () => {
         const series = Array.from({ length: MAX_CHART_SERIES }, (_, idx) => ser({ idx, name: `S${idx}`, values: [1] }));
         const filler = '<c:axId val="1"/>'.repeat(200_000);

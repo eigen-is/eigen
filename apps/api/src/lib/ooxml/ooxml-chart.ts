@@ -3,7 +3,7 @@
 // can't draw as the file draws it is never read as a different chart: it is no spec, with its title and kind for the
 // caller to show instead. The writer shares this module's tables of OOXML names.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, numberDisplay } from '@workspace/formula/format';
 import { parseA1Range } from '@workspace/formula/text';
 import { gradientStops } from '@workspace/lib/background';
 import {
@@ -52,6 +52,7 @@ import { DEFAULT_LINE_WIDTH_EMU, drawingColor, drawingLines, lineWidthEmu, readC
 import { A_NS, alternativeFor, C_NS, C16_NS, isOn, isOnElement, ooxmlElements } from './ooxml';
 import type { OoxmlPackage, Relationship } from './opc';
 import { optional, relTarget } from './opc';
+import { DAYS_1904 } from './spreadsheetml';
 
 // Where a chart's data comes from: its caches, as in a docx or pptx, or the workbook's own sheets by id. A ref the
 // reader can't follow, such as a defined name, brings in the caches' numbers inline: those show, but follow no cell.
@@ -175,7 +176,10 @@ export function readChart(root: XmlElement, { theme, data }: { theme: DrawingThe
         if (!group || groups.length > 1) unsupported();
         const spec = parseChartSpec(
             JSON.stringify({
-                ...chartSpec(chart, plotArea, group, colors, data, chartFont(root)),
+                ...chartSpec(chart, plotArea, group, colors, data, {
+                    fontFamily: chartFont(root),
+                    dateShift: isOnElement(child(root, 'date1904')) === true ? DAYS_1904 : 0,
+                }),
                 title: { text: title },
             }),
         );
@@ -195,7 +199,8 @@ function chartSpec(
     group: XmlElement,
     colors: DrawingTheme,
     data: ChartSource,
-    fontFamily: string,
+    // `dateShift` moves a 1904 part's cached date serials into the 1900 system the sheets count in.
+    { fontFamily, dateShift }: { fontFamily: string; dateShift: number },
 ): Omit<ChartSpec, 'title'> {
     const type = TYPE_BY_GROUP.get(group.local) ?? unsupported();
     const orientation = type === 'column' && val(child(group, 'barDir')) === 'bar' ? 'horizontal' : 'vertical';
@@ -362,12 +367,21 @@ function chartSpec(
     };
 
     if (data === 'cache') {
-        const values = series.map((ser) => cachedPoints(cacheOf(child(ser, 'val'))).map(numberOf));
+        const shift = (format: string | undefined) => (format && isDateFormat(format) ? dateShift : 0);
+        const valueShift = shift(format);
+        const values = series.map((ser) =>
+            cachedPoints(cacheOf(child(ser, 'val'))).map((point) => {
+                const number = numberOf(point);
+                return number === null ? null : number + valueShift;
+            }),
+        );
         const cache = cacheOf(categories);
         const categoryFormat = cache?.local.startsWith('num') ? xmlTrimmedText(child(cache, 'formatCode')) : '';
         const label = (point: string | undefined) => {
             const number = categoryFormat && categoryFormat !== 'General' ? numberOf(point) : null;
-            return chartLabel(number === null ? (point ?? '') : numberDisplay(number, categoryFormat));
+            return chartLabel(
+                number === null ? (point ?? '') : numberDisplay(number + shift(categoryFormat), categoryFormat),
+            );
         };
         const labels = cachedPoints(cache).map(label);
         const longest = values.reduce((most, points) => Math.max(most, points.length), 0);
