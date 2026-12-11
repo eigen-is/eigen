@@ -1,9 +1,8 @@
 // The sign-in page every app shows a visitor with no session: a member signs in with username and password, or by SSO
 // on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
-// sign-in hook. A refusal of what was typed shows under the field it is about, in the server's own words where it gave
-// some; a rate limit, a server error or no connection is the hook's toast. A failed SSO sign-in comes back with a code,
-// which the page shows in fixed words above the form until the next try. The forms need the server's config, so a
-// config read that fails says the server can't be reached, with a button to read it again.
+// sign-in hook. A refusal of what was typed shows under its field, in the server's words where it gave some; a rate
+// limit, a server error or no connection is the hook's toast. A failed SSO sign-in comes back with a code, shown above
+// the form until the next try, and a config read that fails says the server can't be reached, with a retry button.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from '@tanstack/react-router';
@@ -70,7 +69,7 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
     // A demo box hands every visitor a seeded persona, so its card holds only the entry button.
     const demoMode = useDemoMode();
 
-    // Empty until the config answers, so a demo box never flashes the password form.
+    // Empty while the config loads, so a demo box never flashes the password form.
     let formContent: ReactNode = null;
     if (config) {
         if (demoMode) {
@@ -156,16 +155,15 @@ export function LoginPage({ email: initialEmail, sso = true }: { email?: string;
     );
 }
 
-// A press on a tab mounts its panel, whose autoFocus field then loses the focus to the tab the browser focuses for the
-// press. The click that follows may never reach the tab, since the card centers on the new panel's height and moves
-// away from the pointer, so the press itself hands the focus on, a task later. The click does it for Enter and Space.
+// The browser focuses a pressed tab after the new panel's field took the focus, so the press hands it back a task
+// later: the click may miss once the card re-centers on the panel. The click covers Enter and Space.
 function focusPanelField(event: MouseEvent<HTMLButtonElement>) {
     const panelId = event.currentTarget.getAttribute('aria-controls') ?? '';
     setTimeout(() => document.getElementById(panelId)?.querySelector('input')?.focus());
 }
 
-// The password form, and below it a way in by SSO on a server that has it. With one SSO domain the button goes to its
-// provider at once and, as no form submits, clears a failed sign-in's words itself; with several the work email finds it.
+// The password form, and SSO below it on a server that has it. One SSO domain's button goes to its provider at once
+// and, as no form submits, clears a failed sign-in's words itself; with several the work email finds the provider.
 function MemberSignIn({
     mailDomain,
     ssoDomains,
