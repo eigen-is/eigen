@@ -68,7 +68,7 @@ export type DocBelief = {
     at: PathAt;
     s3: boolean;
     writers: number[];
-    // The user who made it, whose fresh tab and search read it at the end, and who shares it.
+    // The user who made it, whose fresh tab and search read it at the end, and who shares it, if it has a grant.
     owner: number;
     // The frame a Vector or Slides marker sits in.
     frameId: string;

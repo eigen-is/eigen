@@ -1,7 +1,7 @@
 // The soak's one process, started by the soak's shell script on a stack it installed: the preflight, the accounts, each
 // domain's seed, then a worker loop per user beside the chaos, the health probe and, in a heavy run, the backups until
-// the deadline. Then the final check: a graceful restart, the queue drains, each domain's final check and revoke, the
-// sweep and the summary, which `final` repeats alone on a kept stack.
+// the deadline. Then the final check: a graceful restart, the queue drains, every domain's final check, then every
+// revoke, the sweep and the summary, which `final` repeats alone on a kept stack.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

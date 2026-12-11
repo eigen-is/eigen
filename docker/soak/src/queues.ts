@@ -1,6 +1,6 @@
-// What the soak reads of the stack's queues, from outside eigen-api: the pending uploads of every mount, counted by the
-// drive check inside the container under the API's data root, and Postfix's queue. Chaos waits for the upload queues
-// after a MinIO pause, the final check for both, and the health probe samples Postfix's.
+// What the soak reads of the stack from outside eigen-api: where eigen-api keeps its data, which the drive check reads,
+// the pending uploads of every mount, counted by that check inside the container, and Postfix's queue. Chaos waits
+// for the upload queues after a MinIO pause, the final check for both, and the health probe samples Postfix's.
 
 import { join } from 'node:path';
 import type { Stack } from './client';
