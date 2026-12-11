@@ -286,15 +286,17 @@ export function TwoFactorDisable() {
 
     if (!open) {
         return (
-            <Button variant="destructive" onClick={() => setOpen(true)}>
-                Disable two-factor authentication
-            </Button>
+            <div className="flex justify-end">
+                <Button variant="destructive" onClick={() => setOpen(true)}>
+                    Disable two-factor authentication
+                </Button>
+            </div>
         );
     }
 
     return (
         <Form {...form}>
-            <FormShell autoFocus className="space-y-4 max-w-sm" onSubmit={() => run(onSubmit)}>
+            <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
                 <FormField
                     control={form.control}
                     name="password"
@@ -313,7 +315,7 @@ export function TwoFactorDisable() {
                         </FormItem>
                     )}
                 />
-                <div className="flex gap-3">
+                <div className="flex justify-end gap-3">
                     <Button type="button" variant="outline" onClick={close} disabled={pending}>
                         Cancel
                     </Button>
