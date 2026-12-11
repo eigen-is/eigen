@@ -1,15 +1,21 @@
 // The server's security log: one JSON line per event in a file per UTC day in the server's data folder, such as a
 // failed mail sign-in or a boot. Every part that logs, such as protocol sign-in, writes through writeSecurityLog,
-// which never throws, so a log that cannot be written never stops a sign-in. Sign-ins and a person's own changes are
-// capped per account and kind a day, and the scheduler's daily sweep deletes the days past the retention.
+// which never throws, so a log that cannot be written never stops a sign-in, and an admin's settings save is written as
+// what it changed. Sign-ins and a person's own changes are capped per account and kind a day, and the scheduler's
+// daily sweep deletes the days past the retention.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { isRecord } from '@workspace/lib/guards';
 import type { Reference } from '@workspace/lib/types/owner';
 import type {
+    SecurityLogAdminAction,
+    SecurityLogAdminChange,
     SecurityLogCounted,
     SecurityLogEvent,
     SecurityLogLine,
+    SettingChanges,
     SignInMethod,
 } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
@@ -65,6 +71,11 @@ export function writeSecurityLog(event: SecurityLogEvent): void {
     }
 }
 
+// An action of an admin, the owner, ./eigen or the setup link's holder, once it went through.
+export function logAdmin(by: SecurityLogAdminAction['by'], change: SecurityLogAdminChange): void {
+    writeSecurityLog({ kind: 'admin', by, ...change });
+}
+
 // Keeps the SECURITY_LOG_DAYS whole days before today, so every line stays at least that long. The archives keep
 // their own copies, so nothing is set aside first.
 export function sweepSecurityLog(): void {
@@ -75,6 +86,12 @@ export function sweepSecurityLog(): void {
         const day = DAY_FILE.exec(name)?.[1];
         if (day !== undefined && day < oldest) fs.rmSync(path.join(dir, name), { force: true });
     }
+}
+
+// What a save changed, leaf by leaf as dot paths. Only a boolean, a number or a cleared value is kept, so no text, such
+// as a secret or a mail's body, reaches the log.
+export function settingChanges(before: unknown, after: unknown): SettingChanges {
+    return changedLeaves(before, after, '');
 }
 
 // The event while its counter has room, one cap-reached line in the slot after the last, then nothing.
@@ -109,6 +126,20 @@ function counterOf(event: SecurityLogEvent): Counter | null {
         return { counted: 'sso-failed', provider: event.provider, cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
     }
     return { counted: UNNAMED_WEB_FAILURES[event.method], cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
+}
+
+function changedLeaves(before: unknown, after: unknown, at: string): SettingChanges {
+    // A group set or cleared whole, such as a first S3 config, is listed leaf by leaf too.
+    if (isRecord(before) || isRecord(after)) {
+        const was = isRecord(before) ? before : {};
+        const is = isRecord(after) ? after : {};
+        const keys = new Set([...Object.keys(was), ...Object.keys(is)]);
+        const leaves = [...keys].map((key) => changedLeaves(was[key], is[key], at ? `${at}.${key}` : key));
+        return Object.assign({}, ...leaves);
+    }
+    if (isDeepStrictEqual(before, after)) return {};
+    const value = after ?? null;
+    return { [at]: typeof value === 'boolean' || typeof value === 'number' || value === null ? value : 'changed' };
 }
 
 function bound(_key: string, value: unknown): unknown {

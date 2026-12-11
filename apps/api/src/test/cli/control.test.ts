@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } f
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
+import type { BackupJob } from '@workspace/lib/types/backup';
 import { eq } from 'drizzle-orm';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { account as accountSchema, user as userSchema } from '../../../auth-schema';
@@ -11,10 +12,12 @@ import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getBackupJob } from '../../lib/backup/jobs';
 import { buildServerArchiveName, getBackupsDir } from '../../lib/backup/paths';
 import type { ControlBackupJob } from '../../lib/backup/server-job';
+import * as serverJob from '../../lib/backup/server-job';
 import { startServerBackup } from '../../lib/backup/server-job';
-import { getDataRoot } from '../../lib/config/paths';
+import { getDataRoot, getServerDataPath, SERVER_RUNTIME_FILES } from '../../lib/config/paths';
 import type { AnnouncedRestart } from '../../lib/config/restart-notice';
 import { buildRestartNoticeEvent, clearRestartNotice } from '../../lib/config/restart-notice';
+import * as serverConfig from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import type { ControlStatus } from '../../lib/config/server-status';
 import { getHome } from '../../lib/home/get-home';
@@ -32,6 +35,7 @@ import {
 } from '../backup/backup-test-helpers';
 import * as cli from '../cli-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
+import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import { collectSSE, createTestUser, ensureServer, getTestContext, hasSession, signsIn, TEST_DATA_DIR } from '../setup';
 import { turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
@@ -251,6 +255,77 @@ describe('POST /reset-two-factor', () => {
         const res = await post('/reset-two-factor', { email: 'nobody@test.eigen.is' });
         expect(res.status).toBe(404);
         expect(await res.text()).toContain('nobody@test.eigen.is');
+    });
+});
+
+// ./eigen reaches the API over the control socket, so its commands are logged by the API as the CLI's.
+describe('the security log of ./eigen', () => {
+    function adminLines(before: number): Record<string, unknown>[] {
+        return securityLogLinesSince(before, { kind: 'admin', by: 'cli' });
+    }
+
+    test('reset-password writes user.password-reset by cli', async () => {
+        const gil = await createTestUser(`gil-${crypto.randomUUID()}@test.eigen.is`, OLD_PASSWORD, 'Gil Reset');
+        const before = securityLogLines().length;
+        expect((await post('/reset-password', { email: gil.email, password: 'new-password-9' })).status).toBe(200);
+        expect(adminLines(before)).toEqual([
+            { at: expect.any(String), kind: 'admin', by: 'cli', action: 'user.password-reset', target: gil.id },
+        ]);
+        expect(securityLogText()).not.toContain('new-password-9');
+    });
+
+    test('reset-two-factor writes a line only when 2FA was on', async () => {
+        const ida = await createTestUser(`ida-${crypto.randomUUID()}@test.eigen.is`, OLD_PASSWORD, 'Ida Reset');
+        turnOnTwoFactor(ida.id);
+        const before = securityLogLines().length;
+        await post('/reset-two-factor', { email: ida.email });
+        await post('/reset-two-factor', { email: ida.email });
+        expect(adminLines(before)).toEqual([
+            expect.objectContaining({ by: 'cli', action: 'user.two-factor-removed', target: ida.id }),
+        ]);
+    });
+
+    test('backup writes server.backup-started by cli with its reason', async () => {
+        const job: BackupJob = {
+            id: crypto.randomUUID(),
+            kind: 'server-backup',
+            ownerId: 'server',
+            state: 'running',
+            progress: { step: '', done: 0, total: 0 },
+            startedAt: new Date(),
+        };
+        const started = spyOn(serverJob, 'startServerBackup').mockResolvedValue(job);
+        const before = securityLogLines().length;
+        try {
+            expect((await post('/backup', { level: 'full', reason: 'pre-update' })).status).toBe(200);
+        } finally {
+            started.mockRestore();
+        }
+        expect(adminLines(before)).toEqual([
+            expect.objectContaining({
+                by: 'cli',
+                action: 'server.backup-started',
+                level: 'full',
+                reason: 'pre-update',
+                jobId: job.id,
+            }),
+        ]);
+    });
+
+    test('the setup link writes a line only when it made a token', async () => {
+        const before = securityLogLines().length;
+        expect(await (await post('/setup-link', {})).json()).toMatchObject({ setupUrl: null });
+        expect(adminLines(before)).toEqual([]);
+        const required = spyOn(serverConfig, 'isSetupRequired').mockReturnValue(true);
+        try {
+            expect((await (await post('/setup-link', {})).json()).setupUrl).toBeString();
+        } finally {
+            required.mockRestore();
+            rmSync(getServerDataPath(SERVER_RUNTIME_FILES.setupToken), { force: true });
+        }
+        expect(adminLines(before)).toEqual([
+            expect.objectContaining({ by: 'cli', action: 'server.setup-link-created' }),
+        ]);
     });
 });
 
