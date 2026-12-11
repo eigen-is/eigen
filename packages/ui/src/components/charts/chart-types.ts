@@ -21,12 +21,7 @@ export const CHART_TYPE_ROWS: Record<ChartTypeName, { label: string; icon: Lucid
 
 export const CHART_TYPE_OPTIONS = CHART_TYPE_NAMES.map((value) => ({ value, ...CHART_TYPE_ROWS[value] }));
 
-// The row a chart reads as: its type's, on its side or not. Only a column chart turns, so every other type has one row.
+// The row a chart reads as: Bar for a column chart on its side, else its type's.
 export function chartTypeName(chart: ChartPreset): ChartTypeName {
-    const name = CHART_TYPE_NAMES.find((option) => {
-        const { preset } = CHART_TYPE_ROWS[option];
-        return preset.type === chart.type && isHorizontalChart(preset) === isHorizontalChart(chart);
-    });
-    if (!name) throw new Error(`no menu row for a ${chart.type} chart`);
-    return name;
+    return isHorizontalChart(chart) ? 'bar' : chart.type;
 }
