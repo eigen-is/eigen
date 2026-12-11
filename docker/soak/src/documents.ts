@@ -70,8 +70,8 @@ export type DocBelief = {
     at: PathAt;
     s3: boolean;
     writers: number[];
-    // The user whose fresh tab and search read it at the end.
-    reader: number;
+    // The user who made it, whose fresh tab and search read it at the end, and who shares it.
+    owner: number;
     // The frame a Vector or Slides marker sits in.
     frameId: string;
     markers: Record<string, DocMark>;
@@ -265,7 +265,7 @@ export function makeDocuments(run: Run): Domain {
     // stays believed. A change the tab sends after the revoke answered must never be acknowledged or found, and the
     // tab must close soon; what it reads meanwhile is allowed. Then the owner shares again.
     async function revokeOpen(user: User): Promise<void> {
-        const b = user.tools.pick(state.docs.filter((d) => d.grant !== undefined && d.reader === user.i));
+        const b = user.tools.pick(state.docs.filter((d) => d.grant !== undefined && d.owner === user.i));
         if (!b.grant) return;
         const { access } = b.grant;
         const grantee = run.users[b.grant.grantee];
@@ -339,7 +339,7 @@ export function makeDocuments(run: Run): Domain {
         spot: { ownerId: string; mountId: string; parent: string; s3: boolean },
         type: DriveCollabType,
         key: string,
-        roles: Pick<DocBelief, 'writers' | 'reader'>,
+        roles: Pick<DocBelief, 'writers' | 'owner'>,
     ): Promise<DocBelief> {
         const folder = user.api
             .drive({ ownerId: spot.ownerId })({ mountId: spot.mountId })
@@ -361,7 +361,7 @@ export function makeDocuments(run: Run): Domain {
         const everyone = run.users.map((u) => u.i);
         const onTeam = { ownerId: team.ownerId, mountId: team.mountId, parent: team.rootId, s3: true };
         for (const type of DOCUMENT_TYPES) {
-            state.docs.push(await create(run.users[0], onTeam, type, `team ${type}`, { writers: everyone, reader: 0 }));
+            state.docs.push(await create(run.users[0], onTeam, type, `team ${type}`, { writers: everyone, owner: 0 }));
         }
         for (const user of run.users) {
             const own = { ownerId: user.id, mountId: DEFAULT_MOUNT_ID, parent: await ownRoot(user), s3: false };
@@ -369,7 +369,7 @@ export function makeDocuments(run: Run): Domain {
             const type = DOCUMENT_TYPES[user.i % DOCUMENT_TYPES.length];
             const shared = await create(user, own, type, `u${user.i} ${type} shared`, {
                 writers: [user.i, j],
-                reader: user.i,
+                owner: user.i,
             });
             shared.grant = { grantee: j, access: [] };
             await setGrant(user, shared.at, run.users[j], shared.grant.access, 'rw');
@@ -380,7 +380,7 @@ export function makeDocuments(run: Run): Domain {
             // The token in its name, so its drive paths answer its owner with it.
             const canary = await create(user, own, canaryType, `u${user.i} ${canaryType} canary ${token}`, {
                 writers: [],
-                reader: user.i,
+                owner: user.i,
             });
             await seedWrite(user, canary, (doc) => writeMarker(canary, doc, token, 0));
             canary.markers[token] = { by: user.i, acked: true };
@@ -399,7 +399,7 @@ export function makeDocuments(run: Run): Domain {
 
     // The stored state as a fresh Y.Doc; a full transform queue answers 503 until it has room.
     async function stored(b: DocBelief, deadline: number): Promise<Y.Doc | Problem> {
-        const read = () => run.users[b.reader].fetch(statePath(b.at));
+        const read = () => run.users[b.owner].fetch(statePath(b.at));
         const answer = await poll(deadline, STATE_RETRY_MS, read, (a) => a.status !== 503);
         if (answer.status !== 200)
             return { what: 'documents read', detail: `${b.key} state → ${answer.status} ${await said(answer)}` };
@@ -410,7 +410,7 @@ export function makeDocuments(run: Run): Domain {
 
     async function finalDoc(b: DocBelief): Promise<Problem[]> {
         const problems = uncertainOf(b);
-        const tab = await openTab(run.users[b.reader], b.at);
+        const tab = await openTab(run.users[b.owner], b.at);
         if ('failed' in tab) problems.push({ what: 'documents read', detail: `${b.key} tab ${tab.failed}` });
         else {
             problems.push(...compareDocument(b, markersIn(readDocument(b.type, tab.doc)), 'fresh tab'));
@@ -434,9 +434,9 @@ export function makeDocuments(run: Run): Domain {
         return compareDocument(b, markersIn(readDocument(b.type, doc, true)), 'folded snapshot');
     }
 
-    // The reader's search finds the last few acknowledged markers of each document, by the readers export uses.
+    // The owner's search finds the last few acknowledged markers of each document, by the readers export uses.
     async function searched(b: DocBelief, deadline: number): Promise<Problem[]> {
-        const reader = run.users[b.reader];
+        const owner = run.users[b.owner];
         const sample = Object.keys(b.markers)
             .filter((marker) => b.markers[marker].acked)
             .slice(-SEARCH_SAMPLE);
@@ -444,9 +444,9 @@ export function makeDocuments(run: Run): Domain {
         const holds = (answer: Awaited<ReturnType<typeof searchFor>>) =>
             answer.data?.file.some((path) => path.id === b.at.pathId) ?? false;
         for (const marker of sample) {
-            const answer = await poll(deadline, STATE_RETRY_MS, () => searchFor(reader, marker), holds);
+            const answer = await poll(deadline, STATE_RETRY_MS, () => searchFor(owner, marker), holds);
             if (!holds(answer)) {
-                const detail = `${b.key}: u${b.reader}'s search for ${marker} → ${answer.status} ${await said(answer)}`;
+                const detail = `${b.key}: u${b.owner}'s search for ${marker} → ${answer.status} ${await said(answer)}`;
                 problems.push({ what: 'document search', detail });
             }
         }
@@ -467,7 +467,7 @@ export function makeDocuments(run: Run): Domain {
     async function revokeAll(): Promise<void> {
         for (const b of state.docs) {
             if (!b.grant) continue;
-            const owner = run.users[b.reader];
+            const owner = run.users[b.owner];
             const grantee = run.users[b.grant.grantee];
             await setGrant(owner, b.at, grantee, b.grant.access, 'none');
             const token = canaryToken(owner);

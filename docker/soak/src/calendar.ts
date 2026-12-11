@@ -50,7 +50,7 @@ export type Belief = {
 };
 
 // One occurrence as a range read lists it; a copy names its organizer's event.
-export type Listed = { id: string; title: string; etag: string; organizerEventId: string | null };
+export type ListedEvent = { id: string; title: string; etag: string; organizerEventId: string | null };
 
 const OCCURRENCES = 3;
 const RANGE = { from: Date.UTC(2030, 0, 1) / 1000, to: Date.UTC(2030, 2, 1) / 1000 };
@@ -89,7 +89,7 @@ function pushKilled(copy: Copy, windows: readonly Window[]): boolean {
 export function compareCalendar(
     user: number,
     beliefs: readonly Belief[],
-    listed: readonly Listed[],
+    listed: readonly ListedEvent[],
     windows: readonly Window[],
 ): Problem[] {
     const problems: Problem[] = [];
@@ -154,7 +154,7 @@ type Share = {
 };
 
 // A wrong answer beside a 2xx the op's own row already counts.
-type Outcome = { cls: OpClass; detail: string } | null;
+type Wrong = { cls: OpClass; detail: string } | null;
 
 // Under free-busy the grantee sees only blocks of time, so a title or a token is a LEAK; under read or write it sees
 // every event the beliefs hold there.
@@ -162,7 +162,7 @@ export function rangeProblem(
     level: CalendarLevel,
     listed: readonly (Pick<CalendarEvent, 'title'> | FreeBusyBlock)[],
     titles: readonly string[],
-): Outcome {
+): Wrong {
     if (level === 'free-busy') {
         const text = JSON.stringify(listed);
         if (!CANARY_TOKEN.test(text) && calendarMarkerOf(text) === undefined) return null;
@@ -177,7 +177,7 @@ export function sharedWithMeProblem(
     level: CalendarLevel | 'none',
     listed: readonly SharedWithMeCalendar[],
     calId: string,
-): Outcome {
+): Wrong {
     const entry = listed.find((c) => c.calendarId === calId);
     if (level === 'none')
         return entry ? { cls: 'LEAK', detail: `lists ${calId} as ${entry.permission}, revoked` } : null;
@@ -336,8 +336,8 @@ export function makeCalendar(run: Run): Domain {
             const titles = Object.values(state.events)
                 .filter((b) => b.calendarId === share.calId && b.live && !b.uncertain)
                 .map((b) => b.title);
-            const listed: readonly (CalendarEventOccurrence | FreeBusyBlock)[] = range.data;
-            const wrong = rangeProblem(level, listed, [shareTitle(share), ...titles]);
+            const events: readonly (CalendarEventOccurrence | FreeBusyBlock)[] = range.data;
+            const wrong = rangeProblem(level, events, [shareTitle(share), ...titles]);
             if (wrong) record(run, user, op, { status: range.status, ...wrong });
         }
         const listOp = spec('shared with me');
@@ -372,7 +372,7 @@ export function makeCalendar(run: Run): Domain {
         settleSharedCreate(belief, cls, answer.data);
     }
 
-    async function listed(user: User): Promise<Listed[] | Problem> {
+    async function listEvents(user: User): Promise<ListedEvent[] | Problem> {
         const answer = await calendar(user)
             ['event-range']({ from: String(RANGE.from) })({ to: String(RANGE.to) })
             .get();
@@ -389,7 +389,7 @@ export function makeCalendar(run: Run): Domain {
     // Copies arrive over the home relay after the organizer's answer, so a check waits for them with a bound.
     async function settled(user: User): Promise<Problem[]> {
         const compared = async () => {
-            const found = await listed(user);
+            const found = await listEvents(user);
             return Array.isArray(found)
                 ? compareCalendar(user.i, Object.values(state.events), found, run.windows)
                 : [found];
