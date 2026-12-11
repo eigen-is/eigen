@@ -5,7 +5,14 @@
 
 import type { CalendarPerson } from '@workspace/lib/types/calendar';
 import type { Reference, ReferenceKind } from '@workspace/lib/types/owner';
-import { emailReference, parseOwnerId, parseReference, referenceKind, referenceOf } from '@workspace/lib/types/owner';
+import {
+    emailReference,
+    parseOwnerId,
+    parseReference,
+    referenceKind,
+    referenceOf,
+    teamOwnerId,
+} from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress } from '../config/server-config';
@@ -18,7 +25,6 @@ import type { User } from './user';
 import {
     getFormerMemberIdByEmail,
     getFormerMemberName,
-    getUserByEmail,
     getUserById,
     getUsersByIdOrEmail,
     isFormerHolder,
@@ -136,14 +142,15 @@ export async function lookUpReference(value: string): Promise<Person> {
     }
 }
 
-// The border where an address can't be refused, such as a mail recipient: an own-domain address no member holds is
-// nobody, and so is a value that is no address.
+// The border where an address can't be refused, such as a mail recipient: a team's address is the team, and an
+// own-domain address no member holds is nobody, as is a value that is no address.
 export async function referenceForAddress(address: string): Promise<Reference | null> {
     const email = emailReference(address);
     if (!email) return null;
     if (!isMemberDomainAddress(email)) return email;
-    const member = await getUserByEmail(email);
-    return member && !isGuest(member) ? referenceOfUser(member) : null;
+    const owner = await addressOwner(email);
+    if (owner.kind === 'team') return teamOwnerId(owner.teamId);
+    return owner.kind === 'user' && !isGuest(owner.user) ? referenceOfUser(owner.user) : null;
 }
 
 // An account as an event line names it: by its stamp, and by its address on a line with none.

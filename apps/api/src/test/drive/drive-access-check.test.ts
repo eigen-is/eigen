@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessCheckResult, EffectiveMember } from '@workspace/lib/types/drive-access';
+import { teamOwnerId } from '@workspace/lib/types/owner';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -296,6 +299,28 @@ describe('Drive access check', () => {
                 await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [ctx.bob.user.email]),
             );
             expect(body.recipients.find((r) => r.email === ctx.bob.user.email.toLowerCase())?.hasReadAccess).toBe(true);
+        });
+
+        test("a team's address is the team, which reads once an entry names the team", async () => {
+            const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Access Check Address Team');
+            const address = `ac-sales-${crypto.randomUUID()}@test.eigen.is`;
+            getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
+            const folderId = await createFolder('team-address');
+            const role = {
+                email: 'postmaster@test.eigen.is',
+                ref: null,
+                hasReadAccess: false,
+                needsGuestAdmission: false,
+            };
+            const check = async () =>
+                assertJson<DriveAccessCheckResult>(
+                    await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, folderId, [address, role.email]),
+                );
+
+            const team = { email: address, ref: teamOwnerId(teamId), needsGuestAdmission: false };
+            expect((await check()).recipients).toEqual([{ ...team, hasReadAccess: false }, role]);
+            await setAcl(folderId, { add: [{ id: teamOwnerId(teamId), read: true, write: false }] });
+            expect((await check()).recipients).toEqual([{ ...team, hasReadAccess: true }, role]);
         });
     });
 

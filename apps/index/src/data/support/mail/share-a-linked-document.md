@@ -6,7 +6,7 @@ category: Sharing
 tags: [mail, sharing, drive, documents, access]
 related: [mail/attach-files, drive/share-a-file, mail/compose-and-send]
 order: 115
-updated: 2026-09-13
+updated: 2026-12-11
 ---
 
 A document you attach from Drive travels as a link, not as a copy, so it opens only for people who already have access. When you click **Send**, Mail checks each linked document against the people in the **To** and **Cc** fields. If someone can't open it, Mail asks what you want to do before the message goes anywhere.
@@ -19,7 +19,7 @@ The **Share before sending?** dialog lists each document that somebody on the em
 - **Send without access** sends the message exactly as written and shares nothing. The link still goes out, and anyone without access lands on a screen where they can request it.
 - **Cancel** closes the dialog and leaves you in the message. Nothing is sent, so you can take the link out or add the recipients from Drive yourself.
 
-Access is only ever added, never taken away, and people who can already open the document are left alone.
+Access is only ever added, never taken away, and people who can already open the document are left alone. When a recipient is a team's email address, the team gets access, so every member can open the document.
 
 ## The notes underneath
 

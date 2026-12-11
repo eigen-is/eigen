@@ -107,7 +107,7 @@ Accepted: when the message goes out to others, a recipient the server refuses fo
 
 ## A send grants access only when the sender says so
 
-Before it sends, the composer checks each linked document (the drive `access-check` route) and asks once, in `ShareAndSendDialog`, what to share. The send names the documents to share (`grantAccessRefIds`). `grantAccessForReferences` checks every link before it writes any, and refuses the whole send with a 403 when the sender may not share one ([ACL.md § Re-Share Prevention](ACL.md#re-share-prevention)). It runs before the first copy goes out, so every share exists before anyone clicks. Only To and Cc are granted, because an access entry would show a Bcc recipient to every reader. The shares send no share email of their own, since the mail is the invitation, and they are never rolled back.
+Before it sends, the composer checks each linked document (the drive `access-check` route) and asks once, in `ShareAndSendDialog`, what to share. The send names the documents to share (`grantAccessRefIds`). `grantAccessForReferences` checks every link before it writes any, and refuses the whole send with a 403 when the sender may not share one ([ACL.md § Re-Share Prevention](ACL.md#re-share-prevention)). It runs before the first copy goes out, so every share exists before anyone clicks. Only To and Cc are granted, because an access entry would show a Bcc recipient to every reader. A team's address grants the team itself (`referenceForAddress`), as a share with the team in Drive does, so every member can open the document. The shares send no share email of their own, since the mail is the invitation, and they are never rolled back.
 
 ## A draft's message and parts are never stored, and any other revalidates by its id
 

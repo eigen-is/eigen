@@ -4,6 +4,8 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { AddressObject, EmailDraft } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { ApiError } from '../../lib/core/errors';
@@ -473,5 +475,51 @@ describe.skipIf(isWindows)('Mail — grant access to references at send', () => 
 
         expect(sent.some((m) => m.envelope?.to.includes(dotless))).toBe(true);
         expect(sent.some((m) => m.envelope?.to.includes(normal))).toBe(true);
+    });
+
+    // 14. Mail to a team's address reaches every member, so the grant names the team, as a Drive share with it does.
+    test("a team's address grants the team read, so a member opens the doc", async () => {
+        startCapture();
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Grant Address ${crypto.randomUUID()}`);
+        await addMember(ctx, teamId, ctx.bob.user.id);
+        const address = `grant-sales-${crypto.randomUUID()}@test.eigen.is`;
+        getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
+        const docId = await createDoc(`grant-team-address-${crypto.randomUUID()}`);
+
+        const { res } = await sendWithGrant({ to: address, refs: [ref(docId)], grant: [docId] });
+        expect(res.status).toBe(200);
+
+        expect(await getAcl(docId)).toContainEqual({ id: teamOwnerId(teamId), read: true, write: false });
+        const opened = await authedRequest(
+            ctx.bob.user.sessionToken,
+            `/drive/${ctx.alice.user.id}/${aliceMountId}/path/${docId}`,
+        );
+        expect(opened.status).toBe(200);
+    });
+
+    // 15. A team reads its own drive, so mail to its address adds no entry there.
+    test("a team's address on its own drive's doc adds no entry", async () => {
+        startCapture();
+        const token = ctx.alice.user.sessionToken;
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Own Drive ${crypto.randomUUID()}`);
+        await addMember(ctx, teamId, ctx.alice.user.id);
+        await addTeamMount(ctx, teamId, 'Team Drive');
+        const address = `grant-own-${crypto.randomUUID()}@test.eigen.is`;
+        getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
+        const teamOwner = teamOwnerId(teamId);
+        const teamMountId = await firstMountId(token, teamOwner);
+        const teamRoot = await driveGet<DrivePath>(token, teamOwner, teamMountId, 'root');
+        const doc = await drivePost<DrivePath>(token, teamOwner, teamMountId, `folder/${teamRoot.id}/create/doc`, {
+            fileName: `grant-own-drive-${crypto.randomUUID()}`,
+        });
+
+        const { res } = await sendWithGrant({
+            to: address,
+            refs: [ref(doc.id, { ownerId: teamOwner, mountId: teamMountId })],
+            grant: [doc.id],
+        });
+        expect(res.status).toBe(200);
+        const after = await driveGet<DrivePath>(token, teamOwner, teamMountId, `path/${doc.id}`);
+        expect(after.acl ?? []).toEqual([]);
     });
 });
