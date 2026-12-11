@@ -1,13 +1,16 @@
 // The soak's Documents domain: one document of each collab type on the team's S3 drive, one per user shared with a
 // ring neighbour, and a canary per user. An edit writes markers through a collab tab with lib's own writer for the
 // type, such as a Sheets batch, and a marker the server acknowledged is believed; a dropped tab leaves it uncertain.
-// The final check reads each document through a fresh tab, its stored state, its reader's search and a workbook's
-// folded snapshot; an acknowledged marker missing is a LOST_EDIT.
+// An owner also revokes the neighbour while its tab is open, which must then have no edit acknowledged and close
+// soon, then shares again. The final check reads each document through a fresh tab, its stored state, its reader's
+// search and a workbook's folded snapshot; an acknowledged marker missing is a LOST_EDIT. Then every share is revoked
+// and gets a canary token written in.
 
 import type { JSONContent } from '@tiptap/core';
 import { getSchema } from '@tiptap/core';
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { getItemMapRoot, writeCardToDoc } from '@workspace/lib/collab/yjs-utils';
+import { COLLAB_ACCESS_LOST_CLOSE } from '@workspace/lib/constants/collab';
 import { getDocExtensions } from '@workspace/lib/docs/eigendoc';
 import { decodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Batch } from '@workspace/lib/sheets/ops';
@@ -30,19 +33,26 @@ import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@w
 import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import { must, said } from './client';
-import type { DocAt, Outcome } from './collab';
+import type { DocAt, Ended, Outcome, Tab } from './collab';
 import { openTab } from './collab';
-import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
+import { changeGrant, revokeGrant, settleGrant } from './drive';
+import type { ShareLevel } from './drive-beliefs';
+import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User } from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
+    endChange,
+    expectedAccess,
+    inChaos,
     judge,
     ownRoot,
     persisted,
     poll,
+    record,
     say,
     searchFor,
     share,
+    startChange,
     teamDrive,
     UNCERTAIN,
 } from './lib';
@@ -68,6 +78,8 @@ export type DocBelief = {
     // The frame a Vector or Slides marker sits in.
     frameId: string;
     markers: Record<string, DocMark>;
+    // On a document its owner shares, the neighbour it is shared with and every change to that share.
+    grant?: { grantee: number; access: AccessChange<ShareLevel>[] };
 };
 
 const MARKER = new RegExp(`\\bdm\\d+x\\d+\\b|${CANARY_TOKEN.source}`, 'g');
@@ -80,6 +92,8 @@ const STATE_RETRY_MS = 5000;
 // The linger after the last tab leaves, then the fold.
 const FOLD_WAIT_MS = 5 * 60_000;
 const SEARCH_SAMPLE = 3;
+// An open tab learns of a revoke on its socket's 15-second keepalive; the rest is room for the check itself.
+export const REVOKED_CLOSE_MS = 25_000;
 
 const DOC_SCHEMA = getSchema(getDocExtensions());
 
@@ -176,6 +190,15 @@ export function compareDocument(b: DocBelief, found: ReadonlySet<string>, where:
     return problems;
 }
 
+// What is wrong with how an ex-grantee's open tab closed after the revoke answered, or null: it must close as access
+// lost, within REVOKED_CLOSE_MS; null for `ended` is a tab still open then.
+export function revokedClose(ended: Pick<Ended, 'code' | 'at'> | null, revokedAt: number): string | null {
+    if (ended === null) return `still open ${REVOKED_CLOSE_MS} ms after the revoke`;
+    if (ended.code !== COLLAB_ACCESS_LOST_CLOSE) return `closed ${ended.code}, not as access lost`;
+    const after = ended.at - revokedAt;
+    return after > REVOKED_CLOSE_MS ? `closed as access lost ${after} ms after the revoke` : null;
+}
+
 export function uncertainOf(b: DocBelief): Problem[] {
     return Object.entries(b.markers)
         .filter(([, mark]) => !mark.acked)
@@ -195,6 +218,14 @@ export function makeDocuments(run: Run): Domain {
     });
     const statePath = (at: DocAt) => `/collab/${at.ownerId}/${at.mountId}/${at.pathId}/state`;
 
+    // What a grantee's op on a shared document may count on through its span; undefined for its owner or a team's
+    // document, and a read-only level, which no op gives, judged as none, since an edit writes.
+    const grantAccess = (b: DocBelief, user: User, op: OpSpec) => {
+        if (b.grant?.grantee !== user.i) return undefined;
+        const level = expectedAccess(b.grant.access, { from: op.from, to: Date.now() }, run.windows);
+        return level === 'r' ? 'none' : level;
+    };
+
     async function edit(user: User): Promise<void> {
         const b = user.tools.pick(state.docs.filter((d) => d.writers.includes(user.i)));
         const drop = user.tools.rand() < DROP_SHARE;
@@ -202,20 +233,100 @@ export function makeDocuments(run: Run): Domain {
         const op = spec(b, drop ? 'edit dropped' : 'edit', n);
         const tab = await openTab(user, b.at);
         if ('failed' in tab) {
-            await judge(run, user, op, { status: tab.status, error: tab.failed });
+            await judge(run, user, op, { status: tab.status, error: tab.failed }, grantAccess(b, user, op));
+            return;
+        }
+        if (grantAccess(b, user, op) === 'none') {
+            tab.close();
+            await judge(run, user, op, { status: 200, error: null }, 'none');
             return;
         }
         let outcome: Outcome = 'acked';
         for (let k = 0; k < n && outcome === 'acked'; k++) {
-            const count = ++state.counter;
-            const marker = `dm${user.i}x${count}`;
-            b.markers[marker] = { by: user.i, acked: false };
-            outcome = await tab.write((doc) => writeMarker(b, doc, marker, count), !(drop && k === n - 1));
-            b.markers[marker].acked = outcome === 'acked';
+            outcome = await writeOne(user, b, tab, !(drop && k === n - 1));
         }
         tab.close();
-        const ok = outcome === 'acked' || outcome === 'sent';
-        await judge(run, user, op, ok ? { status: 200, error: null } : { status: 0, error: outcome });
+        await judge(run, user, op, await answerOf(tab, outcome), grantAccess(b, user, op));
+    }
+
+    // A tab the server closed answers with the status its close code stands for, such as a 403 for access lost.
+    async function answerOf(tab: Tab, outcome: Outcome) {
+        if (outcome === 'acked' || outcome === 'sent') return { status: 200, error: null };
+        return { status: outcome === 'closed' ? (await tab.ended).status : 0, error: outcome };
+    }
+
+    // One marker, believed once the server acknowledged it.
+    async function writeOne(user: User, b: DocBelief, tab: Tab, wait: boolean): Promise<Outcome> {
+        const count = ++state.counter;
+        const marker = `dm${user.i}x${count}`;
+        b.markers[marker] = { by: user.i, acked: false };
+        const outcome = await tab.write((doc) => writeMarker(b, doc, marker, count), wait);
+        b.markers[marker].acked = outcome === 'acked';
+        return outcome;
+    }
+
+    // The owner revokes its neighbour while the neighbour's tab is open, after a marker the neighbour wrote, which
+    // stays believed. A change the tab sends after the revoke answered must never be acknowledged or found, and the
+    // tab must close soon; what it reads meanwhile is allowed. Then the owner shares again.
+    async function revokeOpen(user: User): Promise<void> {
+        const b = user.tools.pick(state.docs.filter((d) => d.grant !== undefined && d.reader === user.i));
+        if (!b.grant) return;
+        const { access } = b.grant;
+        const grantee = run.users[b.grant.grantee];
+        const settled = () => settleGrant(run, user, spec(b, 'grant read'), b.at, grantee, access);
+        if (access.at(-1)?.level === 'unknown' && !(await settled())) return;
+        const now = Date.now();
+        if (expectedAccess(access, { from: now, to: now }, run.windows) !== 'rw') {
+            await changeGrant(run, user, spec(b, 'grant rw'), b.at, grantee, access, 'rw');
+            return;
+        }
+        const op = spec(b, 'revoke open');
+        const tab = await openTab(grantee, b.at);
+        if ('failed' in tab) {
+            await judge(run, grantee, op, { status: tab.status, error: tab.failed }, grantAccess(b, grantee, op));
+            return;
+        }
+        const before = await writeOne(grantee, b, tab, true);
+        if ((await judge(run, grantee, op, await answerOf(tab, before), grantAccess(b, grantee, op))) !== 'ok') {
+            tab.close();
+            return;
+        }
+        const revoked = await changeGrant(run, user, spec(b, 'grant none'), b.at, grantee, access, 'none');
+        if (revoked.level === 'unknown') {
+            tab.close();
+            return;
+        }
+        await writeAfterRevoke(grantee, b, tab);
+        const deadline = Bun.sleep(Math.max(0, revoked.to + REVOKED_CLOSE_MS - Date.now())).then(() => null);
+        const ended = await Promise.race([tab.ended, deadline]);
+        tab.close();
+        const problem = revokedClose(ended, revoked.to);
+        const closing = { ...spec(b, 'revoked close'), from: revoked.to };
+        const cls: OpClass =
+            problem === null
+                ? 'ok'
+                : inChaos({ ...closing, to: Date.now(), s3: b.s3 }, run.windows)
+                  ? 'chaos'
+                  : 'FAIL_OUTCOME';
+        record(run, grantee, closing, { status: ended?.status ?? 0, cls, detail: problem ?? undefined });
+        await changeGrant(run, user, spec(b, 'grant rw'), b.at, grantee, access, 'rw');
+    }
+
+    // Its marker is believed only if the server wrongly acknowledged it, so a copy found at the end is one never
+    // written.
+    async function writeAfterRevoke(grantee: User, b: DocBelief, tab: Tab): Promise<void> {
+        const op = spec(b, 'revoked write');
+        const count = ++state.counter;
+        const marker = `dm${grantee.i}x${count}`;
+        const outcome = await tab.write((doc) => writeMarker(b, doc, marker, count), true);
+        if (outcome !== 'acked') {
+            const { status } = await answerOf(tab, outcome);
+            record(run, grantee, op, { status, cls: 'refused', detail: outcome });
+            return;
+        }
+        b.markers[marker] = { by: grantee.i, acked: true };
+        const detail = `${b.key}: ${marker} acknowledged after the revoke answered`;
+        record(run, grantee, op, { status: 200, cls: 'FAIL_OUTCOME', detail });
     }
 
     // A write the seed needs, such as a slide's frame or a canary's token, must be acknowledged.
@@ -264,7 +375,10 @@ export function makeDocuments(run: Run): Domain {
                 writers: [user.i, j],
                 reader: user.i,
             });
+            shared.grant = { grantee: j, access: [] };
+            const granted = startChange(shared.grant.access, 'rw');
             await share(user, shared.at.pathId, run.users[j]);
+            endChange(granted, 'ok');
             state.docs.push(shared);
 
             const token = canaryToken(user);
@@ -354,13 +468,34 @@ export function makeDocuments(run: Run): Domain {
         return problems;
     }
 
+    // Each shared document goes to none for good and gets a canary token written in by its owner, which only the
+    // stored state shows, as the document's name holds none.
+    async function revokeAll(): Promise<void> {
+        for (const b of state.docs) {
+            if (!b.grant) continue;
+            const owner = run.users[b.reader];
+            const grantee = run.users[b.grant.grantee];
+            await revokeGrant(owner, b.at, grantee, b.grant.access);
+            const token = canaryToken(owner);
+            const count = ++state.counter;
+            await seedWrite(owner, b, (doc) => writeMarker(b, doc, token, count));
+            b.markers[token] = { by: owner.i, acked: true };
+            state.canaries.push({ token, owner: owner.i, searchable: false, team: false, paths: [statePath(b.at)] });
+        }
+        save();
+    }
+
     return {
         name: 'documents',
         weight: 15,
         seed,
-        ops: [{ name: 'edit', weight: 1, run: edit }],
+        ops: [
+            { name: 'edit', weight: 10, run: edit },
+            { name: 'revokeOpen', weight: 1, run: revokeOpen },
+        ],
         canaryTokens: () => state.canaries,
         final,
+        revokeAll,
         save,
     };
 }

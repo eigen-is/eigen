@@ -4,23 +4,30 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
+import { referenceOf } from '@workspace/lib/types/owner';
 import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
 import type { Area } from '../drive-beliefs';
 import {
     addItem,
     certainLive,
     copiesIn,
+    grantDelta,
+    levelIn,
+    membersProblem,
     move,
+    moveOut,
     nameFits,
     newArea,
     purge,
     rename,
     restorable,
     restore,
+    shareAccess,
     trash,
     unsure,
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
+import type { Window } from '../lib';
 import { sha256 } from '../lib';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));
@@ -358,4 +365,70 @@ test('a restored item whose name read got no answer is uncertain', () => {
     expect(state(a, 'f1')).toBe('live A ?');
     expect(state(a, 'f2')).toBe('live R');
     expect(a.items.f2.name).toBe('f2 (2).bin');
+});
+
+// A member's reference, which an id of 32 letters or digits makes.
+const idOf = (letter: string) => referenceOf({ id: letter.repeat(32), email: `${letter}@eigen.test`, isGuest: false });
+
+// A share area of owner o's drive with grantee j, granted rw at 0–10, read-only at 40–45.
+function shareArea(): Area {
+    const s = newArea({ kind: 'share', user: 1, owner: 'o', mount: 'default', mountRoot: 'M', root: 'S', s3: false });
+    s.access.push({ from: 0, to: 10, level: 'rw' }, { from: 40, to: 45, level: 'r' });
+    addItem(s, { id: 'C', type: 'folder', name: 'C', parent: 'S' });
+    addItem(s, { id: 'g1', type: 'file', name: 'g1.bin', parent: 'C', sha: 't1' });
+    addItem(s, { id: 'g2', type: 'file', name: 'g2.bin', parent: 'S', sha: 't2' });
+    return s;
+}
+
+test("a grantee's op is judged by the share's log, and a write under read-only access as one under none", () => {
+    const s = shareArea();
+    expect(shareAccess(s, { from: 20, to: 30 }, [], false)).toBe('rw');
+    expect(shareAccess(s, { from: 20, to: 30 }, [], true)).toBe('rw');
+    expect(shareAccess(s, { from: 50, to: 60 }, [], false)).toBe('r');
+    expect(shareAccess(s, { from: 50, to: 60 }, [], true)).toBe('none');
+    expect(shareAccess(s, { from: 38, to: 42 }, [], true)).toBe('race');
+    const kill: Window = { kind: 'kill', start: 0, back: 5, end: 100 };
+    s.access.push({ from: 70, to: 75, level: 'unknown' });
+    expect(shareAccess(s, { from: 80, to: 90 }, [kill], false)).toBe('race');
+    expect(shareAccess(area(), { from: 20, to: 30 }, [], true)).toBeUndefined();
+});
+
+test('a change to a share is one entry for the grantee, and the level reads back from the stored ACL', () => {
+    expect(grantDelta('rw', 'j')).toEqual({ add: [{ id: 'j', read: true, write: true }] });
+    expect(grantDelta('r', 'j')).toEqual({ add: [{ id: 'j', read: true, write: false }] });
+    expect(grantDelta('none', 'j')).toEqual({ remove: ['j'] });
+    const entry = (id: string, write: boolean) => ({ id: idOf(id), read: true, write });
+    const other = entry('k', true);
+    expect(levelIn([other, entry('j', true)], idOf('j'))).toBe('rw');
+    expect(levelIn([entry('j', false)], idOf('j'))).toBe('r');
+    expect(levelIn([other], idOf('j'))).toBe('none');
+    expect(levelIn(null, idOf('j'))).toBe('none');
+});
+
+test("a share's members are its owner and the grantee at its level, and no one else", () => {
+    const member = (id: string, write: boolean) => ({ ref: idOf(id), read: true, write });
+    const [o, j] = [idOf('o'), idOf('j')];
+    const owner = member('o', true);
+    expect(membersProblem([owner, member('j', true)], o, j, 'rw')).toBeNull();
+    expect(membersProblem([owner, member('j', false)], o, j, 'r')).toBeNull();
+    expect(membersProblem([owner], o, j, 'none')).toBeNull();
+    expect(membersProblem([owner, member('j', true)], o, j, 'r')).toContain(j);
+    expect(membersProblem([owner, member('j', false)], o, j, 'none')).toContain(j);
+    expect(membersProblem([owner], o, j, 'rw')).toContain(j);
+    expect(membersProblem([member('j', true)], o, j, 'rw')).toContain(o);
+    expect(membersProblem([member('o', false), member('j', true)], o, j, 'rw')).toContain(o);
+    expect(membersProblem([owner, member('j', true), member('k', false)], o, j, 'rw')).toContain(idOf('k'));
+});
+
+test('an item the owner moves out of a share leaves its beliefs with its subtree and joins the own area', () => {
+    const s = shareArea();
+    const own = area();
+    moveOut(s, own, 'C', 'A');
+    expect(Object.keys(s.items)).toEqual(['g2']);
+    expect(state(own, 'C')).toBe('live A');
+    expect(state(own, 'g1')).toBe('live C');
+    expect(own.items.g1.sha).toBe('t1');
+    moveOut(own, s, 'C', 'S');
+    expect(Object.keys(s.items).sort()).toEqual(['C', 'g1', 'g2']);
+    expect(own.items.C).toBeUndefined();
 });

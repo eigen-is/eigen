@@ -61,9 +61,14 @@ export type DocAt = { ownerId: string; mountId: string; pathId: string };
 // `sent` is a change sent without waiting; `closed` and `timeout` leave it uncertain.
 export type Outcome = 'acked' | 'sent' | 'closed' | 'timeout';
 
-type Tab = {
+// How and when the socket closed, with the HTTP status its code stands for.
+export type Ended = { code: number; status: number; at: number };
+
+export type Tab = {
     doc: Y.Doc;
     write: (change: (doc: Y.Doc) => void, wait: boolean) => Promise<Outcome>;
+    // Settles once the socket closed, whoever closed it.
+    ended: Promise<Ended>;
     close: () => void;
 };
 
@@ -84,10 +89,12 @@ export async function openTab(client: Caller, at: DocAt): Promise<Tab | { failed
     let status = 0;
     const waiting: ((answer: Uint8Array | null) => void)[] = [];
     const opened = Promise.withResolvers<boolean>();
+    const ended = Promise.withResolvers<Ended>();
     ws.onopen = () => opened.resolve(true);
     ws.onclose = ({ code, reason }) => {
         closed = `closed ${code} ${reason}`.trim();
         status = statusOf(code);
+        ended.resolve({ code, status, at: Date.now() });
         opened.resolve(false);
         for (const resolve of waiting.splice(0)) resolve(null);
     };
@@ -136,5 +143,5 @@ export async function openTab(client: Caller, at: DocAt): Promise<Tab | { failed
         return 'timeout';
     }
 
-    return { doc, write, close: () => ws.close() };
+    return { doc, write, ended: ended.promise, close: () => ws.close() };
 }
