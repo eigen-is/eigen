@@ -469,11 +469,14 @@ export class SharedDrive {
         const path = chain.at(-1);
         if (!path) throw new ApiError(404, 'Path not found');
 
-        const canShare =
-            holdsByName(chain, callerOf(this.user, memberships), 'write') &&
-            !this.sharingRestrictedFor(path, memberships);
-        const { recipients } = await this.drive.checkAccessForEmails(mountId, pathId, emails);
-        return { canShare, recipients };
+        const { canShare, recipients } = await this.drive.checkAccessForEmails(mountId, pathId, emails);
+        return {
+            canShare:
+                canShare &&
+                holdsByName(chain, callerOf(this.user, memberships), 'write') &&
+                !this.sharingRestrictedFor(path, memberships),
+            recipients,
+        };
     }
 
     // A mail to everyone the path is shared with is for those who may manage its sharing. The owner's restriction

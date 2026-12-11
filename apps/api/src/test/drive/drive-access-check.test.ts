@@ -93,7 +93,7 @@ describe('Drive access check', () => {
     describe('a path in the trash', () => {
         const reader = 'ac-trashed-reader@other.example';
 
-        test('counts no sharee and no public link as access', async () => {
+        test('counts no sharee and no public link as access, and may not be shared', async () => {
             const parentId = await createFolder('trashed-parent');
             await setAcl(parentId, { add: [{ id: reader, read: true, write: false }], visibility: 'public-read' });
             const childId = await createFolder('trashed-child', parentId);
@@ -105,6 +105,7 @@ describe('Drive access check', () => {
                     await accessCheck(ctx.alice.user.sessionToken, ctx.alice.user.id, pathId, [reader]),
                 );
                 expect(body.recipients.find((r) => r.email === reader)?.hasReadAccess).toBe(false);
+                expect(body.canShare).toBe(false);
                 const members = await assertJson<EffectiveMember[]>(
                     await authedRequest(
                         ctx.alice.user.sessionToken,

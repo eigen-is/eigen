@@ -76,7 +76,7 @@ function accessFromCrumbs(owner: User, crumbs: readonly DrivePath[]): DriveACL[]
 }
 
 // For the dialog that mails a link: who each address names, whether they can read the path already, and whether an
-// admin must let them in as a guest first. The owner may always share.
+// admin must let them in as a guest first. The owner may share anything outside the trash.
 export async function checkAccessForEmails(
     owner: User,
     mount: Mount,
@@ -116,7 +116,7 @@ export async function checkAccessForEmails(
         recipients.push({ email: address, ref, hasReadAccess, needsGuestAdmission });
     }
 
-    return { canShare: true, recipients };
+    return { canShare: !isTrashedChain(crumbs), recipients };
 }
 
 export async function emailCollaborators(

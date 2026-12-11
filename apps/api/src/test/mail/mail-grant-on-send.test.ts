@@ -22,6 +22,7 @@ import {
     driveGet,
     drivePost,
     drivePut,
+    driveTrash,
     firstMountId,
     getTestContext,
 } from '../setup';
@@ -521,5 +522,25 @@ describe.skipIf(isWindows)('Mail — grant access to references at send', () => 
         expect(res.status).toBe(200);
         const after = await driveGet<DrivePath>(token, teamOwner, teamMountId, `path/${doc.id}`);
         expect(after.acl ?? []).toEqual([]);
+    });
+
+    // 16. A trashed doc can't take an entry, so it is refused before the live one beside it is shared.
+    test('a trashed doc refuses the send before any doc is shared', async () => {
+        startCapture();
+        const liveId = await createDoc(`grant-live-${crypto.randomUUID()}`);
+        const trashedId = await createDoc(`grant-trashed-${crypto.randomUUID()}`);
+        const trash = await driveTrash(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, [trashedId]);
+        expect(trash.status).toBe(200);
+        const before = await getAcl(liveId);
+        const email = `grant-trash-ext-${crypto.randomUUID()}@external.example`;
+
+        const { res } = await sendWithGrant({
+            to: email,
+            refs: [ref(liveId), ref(trashedId)],
+            grant: [liveId, trashedId],
+        });
+        expect(res.status).toBe(403);
+        expect(sent.length).toBe(0);
+        expect(await getAcl(liveId)).toEqual(before);
     });
 });
