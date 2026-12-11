@@ -1,7 +1,8 @@
 // The steps of Space's two-factor page: turning it on (confirm the password, scan the QR code or type the key into an
 // authenticator app, check a code, save the backup codes) and the form that turns it off again. The page keeps which
-// step shows, and each step's form sends its own request. A wrong code reads under its field, leaving the codes step
-// asks first, since those codes show only once, and either change points to the page that signs other devices out.
+// step shows, and each step's form sends its own request. A wrong code reads under its field, and leaving the codes
+// step asks first, since those codes show only once. Turning it on ends no session, so the codes step points to the
+// page that signs other devices out.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -239,11 +240,17 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
                 Store these codes somewhere safe, like a password manager. You won't be able to see them again.
             </p>
 
-            <OtherDevicesHint />
-
             <Button className="w-full" onClick={() => navigate({ to: '/', ignoreBlocker: true })}>
                 I've saved my recovery codes
             </Button>
+
+            <p className="text-sm text-muted-foreground text-center">
+                Browsers signed in before stay signed in.{' '}
+                <Link to="/security/devices" className="text-link hover:underline">
+                    Sign out your other devices
+                </Link>
+                .
+            </p>
 
             <LeaveGuard active question={LEAVE_CODES_QUESTION} />
         </div>
@@ -258,7 +265,7 @@ const LEAVE_CODES_QUESTION = {
 };
 
 // The form behind "Disable two-factor authentication", which asks for the password first.
-export function TwoFactorDisable({ onDisabled }: { onDisabled: () => void }) {
+export function TwoFactorDisable() {
     const disable2FA = useDisable2FA();
     const { pending, run } = useDialogPending();
     const [open, setOpen] = useState(false);
@@ -275,7 +282,6 @@ export function TwoFactorDisable({ onDisabled }: { onDisabled: () => void }) {
     const onSubmit = form.handleSubmit(async ({ password }) => {
         await disable2FA.mutateAsync(password);
         close();
-        onDisabled();
     });
 
     if (!open) {
@@ -317,19 +323,6 @@ export function TwoFactorDisable({ onDisabled }: { onDisabled: () => void }) {
                 </div>
             </FormShell>
         </Form>
-    );
-}
-
-// Turning two-factor on or off ends no session, so a browser signed in before stays signed in.
-export function OtherDevicesHint() {
-    return (
-        <p className="text-sm text-muted-foreground">
-            To end sessions that may already be signed in,{' '}
-            <Link to="/security/devices" className="text-link hover:underline">
-                sign out your other devices
-            </Link>
-            .
-        </p>
     );
 }
 

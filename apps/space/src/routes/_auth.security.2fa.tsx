@@ -1,6 +1,6 @@
 // Space's two-factor authentication page. With it off, it walks through the setup steps; with it on, it shows the
-// state and the form that turns it off again, and once that is done, the way to sign out other devices. Either way
-// asks for the password, so an account without one goes to Integrations.
+// state and the form that turns it off again. Either way asks for the password, so an account without one goes to
+// Integrations.
 
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { useHasPassword, useTwoFactorEnabled } from '@workspace/lib/auth';
@@ -10,7 +10,6 @@ import { ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import type { TwoFactorSecret } from '../components/space/fa2';
 import {
-    OtherDevicesHint,
     TwoFactorCodesStep,
     TwoFactorDisable,
     TwoFactorPasswordStep,
@@ -29,7 +28,6 @@ function TwoFaComponent() {
     const { data: twoFactorEnabled, isPending } = useTwoFactorEnabled();
     // The secret the password step turned on, and the step after it that shows.
     const [setup, setSetup] = useState<{ secret: TwoFactorSecret; step: SetupStep } | null>(null);
-    const [turnedOff, setTurnedOff] = useState(false);
 
     if (hasPassword === false) return <Navigate to="/services" replace />;
     if (isPending) return null;
@@ -44,7 +42,7 @@ function TwoFaComponent() {
                         <span>Two-factor authentication is enabled on your account.</span>
                     </div>
                     <Separator />
-                    <TwoFactorDisable onDisabled={() => setTurnedOff(true)} />
+                    <TwoFactorDisable />
                 </div>
             </SettingsPage>
         );
@@ -58,7 +56,6 @@ function TwoFaComponent() {
                 <p className="text-muted-foreground">
                     Add an extra layer of security to your account by enabling two-factor authentication.
                 </p>
-                {turnedOff && <OtherDevicesHint />}
                 <Separator />
                 {!setup && <TwoFactorPasswordStep onEnabled={(secret) => setSetup({ secret, step: 'qrcode' })} />}
                 {setup?.step === 'qrcode' && (

@@ -29,7 +29,7 @@ Documents you have open in this browser reload once, within 15 seconds, when you
 
 If the code is correct, two-factor authentication is now on and Eigen shows your recovery codes.
 
-Browsers that are already signed in stay signed in. To end them, sign out your other devices on [Signed-in devices](/support/account/signed-in-devices).
+Browsers signed in before stay signed in. To sign them out, click **Sign out your other devices** below your recovery codes, or open [**Signed-in devices**](/space/security/devices) later.
 
 ## Save your recovery codes
 
@@ -68,8 +68,6 @@ If you are an admin or the owner, no admin can do this for you. Ask whoever runs
 3. Enter your password in the **Confirm your password** field and click **Disable**.
 
 Two-factor authentication is removed from your account straight away. When you set 2FA up again, every device you ticked **Trust this device** on asks for the code at its next sign-in.
-
-Browsers that are already signed in stay signed in, here too. To end them, sign out your other devices on [Signed-in devices](/support/account/signed-in-devices).
 
 ## App passwords for external clients
 

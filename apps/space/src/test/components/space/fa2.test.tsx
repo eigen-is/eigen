@@ -1,8 +1,8 @@
 // The two-factor page's forms keep the page rules: the password that turns it on, the code that checks the app, and
 // the password that turns it off. Pinned beside the contract: each sends its hook what it sent before, a wrong code
 // reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast, and leaving the
-// recovery codes asks first, while "I've saved my recovery codes" leaves without asking. The codes step, shown once
-// two-factor is on, points to Signed-in devices, since browsers signed in before stay signed in.
+// recovery codes asks first, while "I've saved my recovery codes" leaves without asking. Below its saved button the
+// codes step points to Signed-in devices, since browsers signed in before stay signed in.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -96,7 +96,7 @@ test('the password that turns two-factor off keeps the page rules', async () => 
 // The disable form, opened by its button.
 function DisableOpen() {
     useEffect(() => button('Disable two-factor authentication').click(), []);
-    return createElement(TwoFactorDisable, { onDisabled: () => {} });
+    return createElement(TwoFactorDisable);
 }
 
 test('each form sends its hook what it sent before', async () => {
@@ -114,13 +114,11 @@ test('each form sends its hook what it sent before', async () => {
     expect(verifyTotp.mutateAsync.mock.calls).toEqual([[{ code: '123456' }]]);
     expect(verified).toHaveBeenCalledTimes(1);
 
-    const disabled = mock();
-    await renderAt(createElement(TwoFactorDisable, { onDisabled: disabled }));
+    await renderAt(createElement(TwoFactorDisable));
     await act(async () => button('Disable two-factor authentication').click());
     await type('Confirm your password', 'secret-password');
     await act(async () => pressEnter(field('Confirm your password')));
     expect(disable2FA.mutateAsync.mock.calls).toEqual([['secret-password']]);
-    expect(disabled).toHaveBeenCalledTimes(1);
 });
 
 test('a wrong code reads under its field, with no toast, and the step stays', async () => {
@@ -149,13 +147,16 @@ test('leaving the recovery codes asks first, and the saved button leaves without
     expect(page.at()).toBe('/');
 });
 
-test('the recovery codes point to Signed-in devices', async () => {
+test('below the saved button, the recovery codes point to Signed-in devices', async () => {
     await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes }));
     expect(document.body.textContent).toContain(
-        'To end sessions that may already be signed in, sign out your other devices.',
+        'Browsers signed in before stay signed in. Sign out your other devices.',
     );
-    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'sign out your other devices');
+    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Sign out your other devices');
     expect(link?.getAttribute('href')).toBe('/security/devices');
+    expect(link && button("I've saved my recovery codes").compareDocumentPosition(link)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    );
 });
 
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.

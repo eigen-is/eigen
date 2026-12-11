@@ -1,7 +1,6 @@
 // Two-factor setup ends on the backup codes, shown once. The account's two-factor state turns on at the step before,
 // and anything may read it again meanwhile, such as a reconnect that refreshes every query, so the page keeps the
-// setup's steps until the user leaves it. Turning it off points to Signed-in devices, since browsers signed in before
-// stay signed in. The steps themselves are stand-ins: fa2.test.tsx pins each one.
+// setup's steps until the user leaves it. The steps themselves are stand-ins: fa2.test.tsx pins each one.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -50,7 +49,7 @@ mock.module('../../components/space/fa2', () => ({
     TwoFactorVerifyStep: ({ onVerified }: { onVerified: () => void }) => step('Verify', onVerified),
     TwoFactorCodesStep: ({ backupCodes }: { backupCodes: readonly string[] }) =>
         createElement('p', null, backupCodes.join(' ')),
-    TwoFactorDisable: ({ onDisabled }: { onDisabled: () => void }) => step('Turn off', onDisabled),
+    TwoFactorDisable: () => createElement('p', null, 'Turn off'),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -112,25 +111,4 @@ test('a visit once two-factor is on shows the way to turn it off', async () => {
     const rendered = await renderInDocument(createElement(RouterProvider, { router }));
     unmount = rendered.unmount;
     await waitUntil(() => document.body.textContent?.includes('Turn off') ?? false, 'the enabled state to show');
-});
-
-test('turning it off points to Signed-in devices', async () => {
-    serverSays(true);
-    const router = createRouter({
-        routeTree,
-        history: createMemoryHistory({ initialEntries: ['/security/2fa'] }),
-        context: { auth },
-    });
-    await router.load();
-    const rendered = await renderInDocument(createElement(RouterProvider, { router }));
-    unmount = rendered.unmount;
-    await waitUntil(() => document.body.textContent?.includes('Turn off') ?? false, 'the enabled state to show');
-    expect(document.body.textContent).not.toContain('sign out your other devices');
-
-    await press('Turn off');
-    await act(async () => serverSays(false));
-
-    expect(document.body.textContent).toContain(
-        'To end sessions that may already be signed in, sign out your other devices.',
-    );
 });
