@@ -32,6 +32,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **New chat messages** — a new message loads only that message, not every page of the chat you scrolled through
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
+- **Vertical alignment in Sheets** — a cell without its own vertical alignment sits at the bottom, as in Excel and Google Sheets, on screen, in downloads and for tick boxes. Such cells in existing spreadsheets move down
 
 ### Fixed
 
@@ -57,6 +58,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
 - **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
+- **Tall text in Sheets** — text taller than its row shows its first lines, as in Google Sheets, where a short row cut off its top
 
 ### Security
 

@@ -9,7 +9,7 @@ import type { CellBorderSides } from '@workspace/lib/sheets';
 import { borderSidesToCss, cellFontName, cellFontSize } from '@workspace/lib/sheets';
 import type { CellAttrs } from '@workspace/lib/sheets/ops';
 import type { CellFormatStyle, DataBar, Literal } from '@workspace/sheet/engine';
-import { horizontalAlign, wrapsText } from '@workspace/sheet/engine';
+import { horizontalAlign, verticalAlign, wrapsText } from '@workspace/sheet/engine';
 import { cssColorToHex, isTransparentCssColor } from '../../document/colors';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from './cell-style';
 
@@ -20,8 +20,13 @@ type HtmlCell = { look: Readonly<CellAttrs>; value: Literal | null };
 // passes class names as plain strings. The preview keeps inline styles, as its body embeds without a <head>.
 export type CssClasses = Map<string, string>;
 
+type VerticalAlignName = (typeof VERTICAL_ALIGN)[number];
+
+// Where a cell without a vertical alignment of its own sits, which every td says unless its cell names another.
+const DEFAULT_VERTICAL_ALIGN = cellVerticalAlign({});
+
 // Every td's defaults: inline in the preview, whose embedders strip the <head>, and the shared td{} rule in the export.
-export const BASE_TD_STYLE = 'overflow:hidden;white-space:nowrap;padding:1px 2px';
+export const BASE_TD_STYLE = `overflow:hidden;white-space:nowrap;padding:1px 2px;vertical-align:${DEFAULT_VERTICAL_ALIGN}`;
 
 // Inter's line, as a multiple of the font size. A fallback font's can be taller, and grows a default row by a few
 // pixels.
@@ -29,30 +34,25 @@ const LINE_HEIGHT = 1.2;
 
 // Where the canvas places a cell's ink: CSS places a line by its font's ascent and descent, which in Inter put the ink
 // 0.1em below the middle of the line and 0.17em below its top, so the margins lift it back.
-const TEXT_PLACEMENT: Record<(typeof VERTICAL_ALIGN)[number], string> = {
+const TEXT_PLACEMENT: Record<VerticalAlignName, string> = {
     top: 'top:2px;margin-top:-0.17em',
     middle: 'top:50%;transform:translateY(-50%);margin-top:-0.1em',
     bottom: 'bottom:2px',
 };
 
-// Whether a cell's content can grow its rows past their stored height, where the editor clips it. A turned span is
-// placed absolutely and grows none, and a clip doubles what a cell costs WeasyPrint, so most cells stay plain.
-export function canPassRows({ look, value }: HtmlCell, height: number): boolean {
-    if (value === null || isNumericRotation(look)) return false;
-    return (
-        wrapsText(look.tb, value) || look.rt === 'vertical' || ptToPx(cellFontSize(look.fs)) * LINE_HEIGHT + 1 > height
-    );
+// Where a cell's content sits in a clip to its rows, when it can grow them past their stored height, where the editor
+// clips it. A turned span is placed absolutely and grows none, and a clip doubles what a cell costs WeasyPrint, so most
+// cells stay plain. One line taller than its rows shows its top, as the canvas places it; wrapped text keeps its own.
+export function clipPlacement({ look, value }: HtmlCell, height: number): VerticalAlignName | undefined {
+    if (value === null || isNumericRotation(look)) return undefined;
+    if (wrapsText(look.tb, value) || look.rt === 'vertical') return cellVerticalAlign(look);
+    return ptToPx(cellFontSize(look.fs)) * LINE_HEIGHT + 1 > height ? 'top' : undefined;
 }
 
 // An inline-block as tall as the rows less their gridline, as WeasyPrint pages through a block's content past its
 // height but not an inline-block's. The text inside is placed absolutely, so centered text spills past both edges as
 // the editor's.
-export function clipToRows(
-    content: string,
-    height: number,
-    valign: (typeof VERTICAL_ALIGN)[number],
-    styles?: CssClasses,
-): string {
+export function clipToRows(content: string, height: number, valign: VerticalAlignName, styles?: CssClasses): string {
     if (!content) return content;
     const clip =
         'display:inline-block;width:100%;vertical-align:top;position:relative;overflow:hidden;' +
@@ -86,13 +86,13 @@ export function buildCellStyle(
     const cellColor = cssColor(cfStyle?.cellColor || look.bg);
     if (cellColor) parts.push(`background:${cellColor}`);
     // A rotated cell's span is placed absolutely, so no alignment acts on it. Any other writes its own or Excel's
-    // General, except what the td and the table body already say: left and middle.
+    // General, except what the td already says: left and the default vertical alignment.
     if (!rotated) {
         const ht = horizontalAlign(look, value);
         if (ht !== '1' || look.ht === 1) parts.push(`text-align:${HORIZONTAL_ALIGN[ht]}`);
         const valign = cellVerticalAlign(look);
         if (clipped) parts.push('line-height:0');
-        else if (valign !== 'middle') parts.push(`vertical-align:${valign}`);
+        else if (valign !== DEFAULT_VERTICAL_ALIGN) parts.push(`vertical-align:${valign}`);
     }
     if (wrapsText(look.tb, value)) parts.push('white-space:pre-wrap;word-wrap:break-word');
     if (look.un === 1 && look.cl === 1) {
@@ -118,8 +118,8 @@ export function buildCellStyle(
     return parts.join(';');
 }
 
-export function cellVerticalAlign(look: Readonly<CellAttrs>): (typeof VERTICAL_ALIGN)[number] {
-    return look.vt !== undefined && look.vt in VERTICAL_ALIGN ? VERTICAL_ALIGN[look.vt] : 'middle';
+function cellVerticalAlign(look: Readonly<CellAttrs>): VerticalAlignName {
+    return VERTICAL_ALIGN[Number(verticalAlign(look))];
 }
 
 // Only a string the color parser reads reaches the CSS, since a collaborator's `red;position:fixed;inset:0` would add

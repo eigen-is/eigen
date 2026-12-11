@@ -309,6 +309,47 @@ describe('state/modules/text — getCellTextInfo General alignment', () => {
     });
 });
 
+// The fixed glyphs are 8 px above the baseline and 3 below, and a wrapped line is 12 px apart: 2 px of padding at the
+// top puts the first baseline at 10.
+describe('state/modules/text — vertical placement', () => {
+    beforeEach(() => {
+        clearMeasureTextCache();
+    });
+
+    const firstTop = (parts: CellTextParts, cellHeight: number) =>
+        getCellTextInfo(parts, measuringCanvas(), { cellWidth: 40, cellHeight })?.values[0]?.top;
+    const text = (look: CellTextParts['look']): CellTextParts => ({ value: 'ab', display: 'ab', look });
+    const wrapped = (look: CellTextParts['look']): CellTextParts => ({
+        value: 'aaaa bbbb cccc dddd',
+        display: 'aaaa bbbb cccc dddd',
+        look: { tb: '2', ...look },
+    });
+
+    test('a cell without a vertical alignment sits at the bottom, as in xlsx, Excel and Google Sheets', () => {
+        expect(firstTop(text({}), 60)).toBe(60 - 2 - 3);
+        expect(firstTop(text({ vt: 2 }), 60)).toBe(60 - 2 - 3);
+        expect(firstTop(wrapped({}), 60)).toBe(firstTop(wrapped({ vt: 2 }), 60));
+    });
+
+    test('a cell aligned to the middle or the top keeps it', () => {
+        expect(firstTop(text({ vt: 0 }), 60)).toBe(30 - 5.5 + 8);
+        expect(firstTop(text({ vt: 1 }), 60)).toBe(10);
+    });
+
+    test('text taller than its cell shows its top, whatever its alignment', () => {
+        for (const vt of [undefined, 0, 2]) {
+            expect(firstTop(text({ vt }), 10)).toBe(10);
+            expect(firstTop(wrapped({ vt }), 20)).toBe(10);
+        }
+    });
+
+    test('wrapped text taller than its cell shows its first lines', () => {
+        const info = getCellTextInfo(wrapped({}), measuringCanvas(), { cellWidth: 40, cellHeight: 20 });
+        expect(info?.values.map((word) => word.content.trim())).toEqual(['aaaa', 'bbbb']);
+        expect(info?.values.map((word) => word.top)).toEqual([10, 22]);
+    });
+});
+
 // The size box takes Google's half points, so a cell draws the 10.5 it shows.
 test('a cell draws at its half-point size', () => {
     expect(getFontSet({ fs: 10.5 })).toStartWith('normal normal normal 10.5pt ');
