@@ -622,6 +622,15 @@ describe('stamp trust', () => {
         expect(storedOrganizer(incoming)?.address).toBe('ada@external.com');
     });
 
+    test("an ORGANIZER stamped with a team names that team, so the team's claim needs no address", () => {
+        const TEAM = testRef(`team_${'support'.padEnd(32, '0')}`);
+        const teamEvent = parseResource(
+            vcal(VTZ_AMS, clientSeries(`ORGANIZER;X-EIGEN-USER=${TEAM}:mailto:support@old.example`)),
+        );
+
+        expect(storedOrganizer(teamEvent)).toEqual({ address: 'support@old.example', ref: TEAM });
+    });
+
     test('two VEVENTs that key alike never share one stored id', () => {
         const twins = parseResource(
             vcal(VTZ_AMS, clientSeries('EXDATE:20260429T100000Z'), clientSeries('EXDATE:20260429T100000Z')),
