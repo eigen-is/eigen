@@ -151,7 +151,7 @@ type Source = { name: string; data: string; points: number };
 function sourcesOf(spec: ChartSpec, ranges: Ranges, cache: ChartData | undefined, embedded: boolean): Source[] {
     const { data } = spec;
     // A pie has no value axis to carry the values' format, so the values carry it, which is where Excel reads a pie's.
-    const format = spec.axes.y.labels.format ?? 'General';
+    const format = valuesFormat(spec) ?? 'General';
     if (data.source === 'range') return rangeSources(data, ranges, cache, format);
     return data.series.map((series, i) =>
         embedded ? embeddedSource(data.categories, series, i, format) : inlineSource(data.categories, series, format),
@@ -201,7 +201,7 @@ function embeddedSource(
 export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     if (spec.data.source !== 'inline') return undefined;
     const { categories, series } = spec.data;
-    const format = spec.axes.y.labels.format;
+    const format = valuesFormat(spec);
     const cells: Placed<InputContent>[] = [
         ...series.map(({ name }, i): Placed<InputContent> => [0, seriesColumn(i), { v: stripNonXmlChars(name) }]),
         ...categories.map((category, r): Placed<InputContent> => [r + 1, 0, { v: stripNonXmlChars(category) }]),
@@ -220,6 +220,12 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     }
     const book = loadBook(undefined, [{ g: 0, now: 0, seed: 0, ops }]);
     return typeof book === 'string' ? undefined : engineBook(book);
+}
+
+// The format the values and their labels are written in: the axis format, except on a 100% stack, whose axis format
+// reads shares and whose labels Eigen draws without it.
+function valuesFormat(spec: ChartSpec): string | null {
+    return chartStacking(spec, spec.chart.type) === 'percent' ? null : spec.axes.y.labels.format;
 }
 
 // A series without values has no place in the cache.
@@ -353,12 +359,11 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
         .join('');
 }
 
-// A labeled series' values, where Eigen draws them: past a bar's end, in a stacked segment's middle, above a point.
-// The position is stated because Office's default differs by kind, except on an area, which Excel holds to the center.
-// So is the values' format, which Eigen draws every label in, since Office would otherwise read each cell's own.
+// A labeled series' values, where and as Eigen draws them: past a bar's end, in a stacked segment's middle, above a
+// point. The position and format are stated because Office's defaults differ by kind and cell; Excel centers an area's.
 function labelsXml(spec: ChartSpec): string {
     const { type } = spec.chart;
-    const { format } = spec.axes.y.labels;
+    const format = valuesFormat(spec);
     const position = type === 'line' ? 't' : chartStacking(spec, type) === 'none' ? 'outEnd' : 'ctr';
     return [
         '<c:dLbls>',
@@ -402,8 +407,7 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
         `<c:scaling><c:orientation val="${orientation}"/>${bounds}</c:scaling>`;
     const { min, max } = valueAxis.scale;
     const bounds = [max === null ? '' : `<c:max val="${max}"/>`, min === null ? '' : `<c:min val="${min}"/>`].join('');
-    // A 100% stack's axis shows each value's share of its stack. So the values' own format goes with the values and
-    // their labels instead.
+    // A 100% stack's axis shows each value's share of its stack, whatever the values' format.
     const percent = chartStacking(spec, spec.chart.type) === 'percent';
     const own = valueAxis.labels.format;
     const format = percent ? PERCENT_AXIS_FORMAT : (own ?? 'General');
