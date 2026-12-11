@@ -1,19 +1,19 @@
-// The soak's Drive domain. Its seed gives each user an area on its own `local` drive and one on a team's S3 drive on
-// MinIO, a share with each ring neighbour and a canary; its ops upload, list, read back, rename, copy, move, trash,
-// restore and delete for good, single or bulk, and keep beliefs of where each item is and what its bytes hash to. An
-// owner also changes a share's level for its grantee, whose ops there are judged by that grant's log, and moves a file
-// out of a share, which the grantee must no longer read. The final check compares the beliefs with what the API
-// answers, then the rows with the bytes through the drive check inside eigen-api, which also counts the pending
-// uploads the drains wait for; then every share is revoked and gets a canary for the sweep.
+// The soak's Drive domain. Its seed gives each user an area on its own drive, one on a team's S3 drive on MinIO and a
+// share with each ring neighbour; its ops upload, list, read back, rename, copy, move, trash, restore and delete for
+// good, and keep beliefs of each item's place, name and hash. An owner also changes a share's level or moves a file out
+// of it, and the grantee's ops there are judged by the grant's log. The final check compares the beliefs with the API,
+// then the rows with the bytes inside eigen-api; then each share is revoked and gets a canary for the sweep.
 
-import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
+import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { Client, Stack } from './client';
+import type { ShareLevel } from './access';
+import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
+import type { Answer, Client } from './client';
 import { authPost, must, said } from './client';
-import type { Area } from './drive-beliefs';
+import type { Area, Risk } from './drive-beliefs';
 import {
     addItem,
     below,
@@ -32,34 +32,26 @@ import {
     trash,
     unsure,
 } from './drive-beliefs';
-import type { CheckInput, MountReport, PendingReport } from './drive-check';
-import type { CanaryToken, Domain, OpSpec, PathAt, Problem, Run, ShareLevel, User } from './lib';
+import type { CheckInput, MountReport } from './drive-check';
+import type { CanaryToken, Domain, OpSpec, PathAt, Problem, Run, User } from './lib';
 import {
     canaryToken,
-    changeGrant,
-    expectedAccess,
     inContainer,
     judge,
-    levelIn,
     neighbours,
     ownRoot,
     persisted,
     record,
     say,
-    setGrant,
     settleBulk,
-    settleGrant,
     sha256,
     TEAM_MOUNT,
     teamDrive,
     UNCERTAIN,
 } from './lib';
+import { DATA_ROOT, DRIVE_CHECK, mountPath } from './queues';
 
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
-// Where eigen-api keeps its data inside its container, and where a mount's database and bytes sit under it.
-export const DATA_ROOT = '/app/data';
-const mountPath = (home: string, id: string, mountId: string) => `${home}/${id}/mounts/${mountId}`;
-const DRIVE_CHECK = join(import.meta.dir, 'drive-check.ts');
 const SHARE_LEVELS: readonly (ShareLevel | 'none')[] = ['rw', 'r', 'none'];
 
 type DriveState = { counter: number; areas: Area[]; canaries: CanaryToken[] };
@@ -69,13 +61,6 @@ export type Upload = { file: File; sha: string };
 export function uploadFiles(user: Client, at: Pick<Area, 'owner' | 'mount'>, parent: string, files: readonly File[]) {
     const folder = user.api.drive({ ownerId: at.owner })({ mountId: at.mount }).file({ pathId: parent });
     return folder.post({ file: files });
-}
-
-// The pending uploads of every mount, which a queue anywhere, such as a document's, holds, and how many of them were
-// enqueued at or before `since`.
-export async function pendingUploads(stack: Stack, since: number): Promise<PendingReport[]> {
-    const input: CheckInput = { mode: 'pending', root: DATA_ROOT, mounts: mountPath('{home,team}', '*', '*'), since };
-    return JSON.parse(await inContainer(stack, DRIVE_CHECK, JSON.stringify(input)));
 }
 
 export function makeDrive(run: Run): Domain {
@@ -114,9 +99,9 @@ export function makeDrive(run: Run): Domain {
         area: Area,
         op: OpSpec,
         user: User,
-        answer: Parameters<typeof settleBulk>[3],
+        answer: Answer<BulkResult>,
         ids: readonly string[],
-        risk?: Parameters<typeof unsure>[2],
+        risk?: Risk,
     ) =>
         settleBulk(
             run,
@@ -370,8 +355,7 @@ export function makeDrive(run: Run): Domain {
         const area = user.tools.pick(sharesOf(user));
         const grantee = userOf(area);
         const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
-        const settled = () => settleGrant(run, user, spec(area, 'grant read'), rootOf(area), area.access, levelOf);
-        if (area.access.at(-1)?.level === 'unknown' && !(await settled())) return;
+        if (!(await settleGrant(run, user, spec(area, 'grant read'), rootOf(area), area.access, levelOf))) return;
         const now = Date.now();
         const current = expectedAccess(area.access, { from: now, to: now }, run.windows);
         const level = user.tools.pick(SHARE_LEVELS.filter((l) => l !== current));
@@ -412,16 +396,7 @@ export function makeDrive(run: Run): Domain {
         const op = spec(area, 'move out');
         moveOut(area, own, item.id, target);
         const answer = await tree(area, user).path.move.put({ ids: [item.id], targetParentId: target });
-        const unsureIds = (ids: readonly string[]) => unsure(own, ids, 'moved');
-        const failed = await settleBulk(
-            run,
-            user,
-            op,
-            answer,
-            [item.id],
-            unsureIds,
-            (f) => f.message === BULK_CHANGE_FAILED,
-        );
+        const failed = await settle(own, op, user, answer, [item.id], 'moved');
         if (failed === null) return;
         if (failed.length > 0) {
             if (!own.items[item.id].uncertain) moveOut(own, area, item.id, from);

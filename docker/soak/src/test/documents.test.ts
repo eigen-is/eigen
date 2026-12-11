@@ -23,7 +23,7 @@ import { isTolerated } from '../lib';
 
 function belief(type: DocBelief['type']): DocBelief {
     const at = { ownerId: 'o', mountId: 'm', pathId: 'p' };
-    return { key: `team ${type}`, type, at, s3: true, writers: [0, 1], reader: 0, frameId: 'fr-1', markers: {} };
+    return { key: `team ${type}`, type, at, s3: true, writers: [0, 1], owner: 0, frameId: 'fr-1', markers: {} };
 }
 
 function blank(type: DocBelief['type']): Y.Doc {

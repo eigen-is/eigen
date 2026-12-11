@@ -4,8 +4,9 @@
 // area per user and drive and compares them with the server at the end.
 
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
-import type { AccessChange, ShareLevel, Window } from './lib';
-import { expectedAccess } from './lib';
+import type { AccessChange, Expected, ShareLevel } from './access';
+import { entryLevel, expectedAccess, writeAccess } from './access';
+import type { Window } from './lib';
 
 type ItemState = 'live' | 'trashed' | 'gone';
 
@@ -48,17 +49,16 @@ export function newArea(spec: Omit<Area, 'items' | 'access'>): Area {
     return { ...spec, items: {}, access: [] };
 }
 
-// What the grantee may count on through an op's span on a share, a write under read-only access judged as one under
-// none; undefined on an area no grant reaches.
+// What the grantee may count on through an op's span on a share; undefined on an area no grant reaches.
 export function shareAccess(
     area: Area,
     span: { from: number; to: number },
     windows: readonly Window[],
     write: boolean,
-): ShareLevel | 'none' | 'race' | undefined {
+): Expected<ShareLevel> | undefined {
     if (area.kind !== 'share') return undefined;
     const level = expectedAccess(area.access, span, windows);
-    return write && level === 'r' ? 'none' : level;
+    return write ? writeAccess(level, 'rw') : level;
 }
 
 // What is wrong with a share's members for the level the grantee certainly has, or null: only its owner, with full
@@ -69,9 +69,8 @@ export function membersProblem(
     grantee: string,
     level: ShareLevel | 'none',
 ): string | null {
-    const has = (m: EffectiveMember | undefined): ShareLevel | 'none' => (m?.read ? (m.write ? 'rw' : 'r') : 'none');
-    if (has(members.find((m) => m.ref === owner)) !== 'rw') return `the owner ${owner} is no full member`;
-    const got = has(members.find((m) => m.ref === grantee));
+    if (entryLevel(members.find((m) => m.ref === owner)) !== 'rw') return `the owner ${owner} is no full member`;
+    const got = entryLevel(members.find((m) => m.ref === grantee));
     if (got !== level) return `the grantee ${grantee} has ${got}, believed ${level}`;
     const others = members.filter((m) => m.ref !== owner && m.ref !== grantee && (m.read || m.write));
     return others.length > 0 ? `${others.map((m) => m.ref).join(', ')} may reach it too` : null;
@@ -118,9 +117,8 @@ export function trash(area: Area, ids: readonly string[], failed: readonly strin
     }
 }
 
-// The ids come through restorable(), so no item lands in a folder another of them brings back, and order can't matter.
-// The mount may give a restored item a free name beside its old one, so `names` holds each name read back after the
-// restore; an item whose read got no answer becomes uncertain.
+// `names` holds each name read back, as the mount may give a restored item a free name; one missing there is
+// uncertain. The ids come through restorable(), so their order can't matter.
 export function restore(
     area: Area,
     ids: readonly string[],
@@ -160,7 +158,9 @@ export function purge(area: Area, ids: readonly string[], failed: readonly strin
 }
 
 // `gone` for a delete for good, `moved` for a move or a restore that may have landed elsewhere.
-export function unsure(area: Area, ids: readonly string[], risk?: 'gone' | 'moved'): void {
+export type Risk = 'gone' | 'moved';
+
+export function unsure(area: Area, ids: readonly string[], risk?: Risk): void {
     for (const id of ids) {
         for (const under of below(area, id)) {
             area.items[under].uncertain = true;

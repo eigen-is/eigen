@@ -2,8 +2,9 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AccessChange } from '../access';
 import { chatMarkerOf, compareChat, makeChat, membershipAgrees } from '../chat';
-import type { AccessChange, OpRow } from '../lib';
+import type { OpRow } from '../lib';
 import { isTolerated, lines } from '../lib';
 import { fakeRun } from './fake';
 
@@ -35,7 +36,7 @@ type Seen = { method: string; path: string; query: string; body: string };
 async function chatRun(access: AccessChange<'member'>[], answer: (seen: Seen) => Response) {
     const seen: Seen[] = [];
     const dir = mkdtempSync(join(root, 'run-'));
-    const room = { ownerId: 'u0', mountId: 'default', chatId: 'c0', posts: {}, owner: 0, member: 1, access };
+    const room = { ownerId: 'u0', mountId: 'default', pathId: 'c0', posts: {}, owner: 0, member: 1, access };
     writeFileSync(join(dir, 'chat.json'), JSON.stringify({ counter: 0, room: null, rooms: [room], canaries: [] }));
     const { run, stop } = fakeRun(
         dir,

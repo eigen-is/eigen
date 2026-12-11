@@ -1,15 +1,13 @@
 // What every part of the soak shares beyond its client: the knobs, an answer classed against the chaos windows and,
-// for an op through a share, against the grant's access log, with each op's class logged, the seeded random tools,
-// the seam each domain, such as Drive or Mail, plugs into, and the helpers several domains share, such as the team's
-// drive or a change to a drive grant.
+// for an op through a grant, the level its access log gives, with each op's class logged, the seeded random tools, the
+// seam each domain, such as Drive or Mail, plugs into, and the helpers several domains share, such as the team's drive.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type { CalendarShare } from '@workspace/lib/types/calendar';
-import type { DriveACL, DriveACLDelta } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import type { Expected, Level } from './access';
 import type { Answer, Client, Stack } from './client';
 import { must, said } from './client';
 
@@ -58,24 +56,21 @@ export type WindowKind = 'minio' | 'restart' | 'kill';
 export type Window = { kind: WindowKind; start: number; back: number; end: number };
 
 export const FAIL_CLASSES = ['FAIL_5XX', 'FAIL_STATUS', 'FAIL_OUTCOME', 'FAIL_NET', 'FAIL_BACKUP', 'LEAK'] as const;
-// `chaos` is an answer a chaos window allows, `DOVECOT_RACE` Dovecot refusing a move the soak raced with a flag change
-// in Eigen, the known race, and `ACCESS_RACE` a refusal while a change to the grant was in flight; the op's targets
-// may then be in either state. All are counted, never a FAIL.
+// Counted, never a FAIL: the op's targets may be in either state after one.
 export const TOLERATED_CLASSES = ['chaos', 'DOVECOT_RACE', 'ACCESS_RACE'] as const;
 // `refused` is a refusal the op expected, as of a grant that is certainly gone.
 export type OpClass = 'ok' | 'refused' | (typeof TOLERATED_CLASSES)[number] | (typeof FAIL_CLASSES)[number];
 
-type Span = { from: number; to: number };
+export type Span = { from: number; to: number };
 type OpSpan = Span & { s3: boolean };
 
 // No answer or a 502 from Caddy means eigen-api was down, so only the raw outage forgives it; a 503 may come from a
-// store still warming up, so the grace does too. Once a grant is certainly gone, a refusal is the op's right answer
-// and a 2xx with content a LEAK.
+// store still warming up, so the grace does too.
 export function classify(
     status: number,
     span: OpSpan,
     windows: readonly Window[],
-    access?: Access,
+    access?: Expected<Level>,
     content = true,
 ): OpClass {
     if (status === 429) return 'FAIL_STATUS';
@@ -102,52 +97,8 @@ function overlaps(span: OpSpan, windows: readonly Window[], kinds: readonly Wind
     return windows.some((w) => kinds.includes(w.kind) && overlap(span, w.start, w.end));
 }
 
-function overlap(span: Span, from: number, to: number): boolean {
+export function overlap(span: Span, from: number, to: number): boolean {
     return span.from <= to && span.to >= from;
-}
-
-// What a grant gives: a drive ACL entry's read and write or read only, a chat room's member or a calendar share's
-// level. What an op through a grant may count on is one of them, none, or a race.
-export type ShareLevel = 'rw' | 'r';
-export type CalendarLevel = CalendarShare['permission'];
-type Level = ShareLevel | 'member' | CalendarLevel;
-type Access = Level | 'none' | 'race';
-
-// One change to a grant, such as a share, a revoke or a room's member, sent at `from` and answered at `to`, which is
-// Infinity while it is in flight. An unclear answer logs it as 'unknown', since the server may have made it or not.
-export type AccessChange<L extends Level> = Span & { level: L | 'none' | 'unknown' };
-
-// The level a grant certainly gives through the span: that of the change sent last before it, when every change in
-// flight then agrees and none overlaps the span; else 'race'. An unclear change stays in flight until the chaos
-// window it fell in ends, and a grant with no change gives none.
-export function expectedAccess<L extends Level>(
-    log: readonly AccessChange<L>[],
-    span: Span,
-    windows: readonly Window[],
-): L | 'none' | 'race' {
-    const changes = log.map((c) =>
-        c.level === 'unknown'
-            ? { ...c, to: Math.max(c.to, ...windows.filter((w) => overlap(c, w.start, w.end)).map((w) => w.end)) }
-            : c,
-    );
-    if (changes.some((c) => overlap(c, span.from, span.to))) return 'race';
-    const before = changes.filter((c) => c.to < span.from);
-    if (before.length === 0) return 'none';
-    const last = before.reduce((a, b) => (b.from > a.from ? b : a));
-    const { level } = last;
-    if (level === 'unknown' || before.some((c) => c.to >= last.from && c.level !== level)) return 'race';
-    return level;
-}
-
-export function startChange<L extends Level>(log: AccessChange<L>[], level: L | 'none'): AccessChange<L> {
-    const change = { from: Date.now(), to: Number.POSITIVE_INFINITY, level };
-    log.push(change);
-    return change;
-}
-
-export function endChange<L extends Level>(change: AccessChange<L>, cls: OpClass): void {
-    change.to = Date.now();
-    if (cls !== 'ok') change.level = 'unknown';
 }
 
 // The seeded random tools of one worker, so a run replays with the same SEED.
@@ -218,8 +169,12 @@ export function jsonl(file: string, row: object): void {
 
 // The rows of a .jsonl file the soak wrote; none when it doesn't exist yet.
 export function lines<T>(file: string): T[] {
-    if (!existsSync(file)) return [];
-    return readFileSync(file, 'utf8')
+    return existsSync(file) ? jsonLines(readFileSync(file, 'utf8')) : [];
+}
+
+// One JSON value a line, as a .jsonl file or `postqueue -j` writes them.
+export function jsonLines<T>(text: string): T[] {
+    return text
         .split('\n')
         .filter((line) => line.trim() !== '')
         .map((line) => JSON.parse(line));
@@ -280,8 +235,7 @@ export type OpRow = {
     detail?: string;
 };
 
-// A finding of a final check or the sweep. An uncertain item, a relay push an outage lost and a message the known
-// Dovecot race left in two folders are counted, never a FAIL; every other finding fails.
+// A finding of a final check or the sweep; every one fails but the tolerated kinds below, which are counted.
 export type Problem = { what: string; detail: string };
 
 export const UNCERTAIN = 'uncertain';
@@ -317,84 +271,12 @@ export function searchFor(client: Client, q: string) {
     return client.api.search({ ownerId: client.id }).get({ query: { q, teams: '1', limit: 50 } });
 }
 
-export async function ownRoot(user: Client): Promise<string> {
-    const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).root.get();
-    return (await must(`${user.email}'s drive root`, root)).id;
-}
-
 // One path of an owner's drive, such as a share's root or a shared document.
 export type PathAt = { ownerId: string; mountId: string; pathId: string };
 
-const pathOf = (client: Client, at: PathAt) =>
-    client.api.drive({ ownerId: at.ownerId })({ mountId: at.mountId }).path({ pathId: at.pathId });
-
-// The ACL change that gives the grantee a level; the server replaces an entry it holds for the same id.
-export function grantDelta(level: ShareLevel | 'none', ref: string): DriveACLDelta {
-    if (level === 'none') return { remove: [ref] };
-    return { add: [{ id: ref, read: true, write: level === 'rw' }] };
-}
-
-export function levelIn(acl: readonly DriveACL[] | null, ref: string): ShareLevel | 'none' {
-    const entry = acl?.find((e) => e.id === ref);
-    if (!entry?.read) return 'none';
-    return entry.write ? 'rw' : 'r';
-}
-
-// The owner gives the grantee another level, logged on the grant from the moment it is sent; the change answers
-// 'unknown' as its level when its answer was unclear.
-export async function changeGrant(
-    run: Run,
-    owner: User,
-    op: OpSpec,
-    at: PathAt,
-    grantee: Client,
-    log: AccessChange<ShareLevel>[],
-    level: ShareLevel | 'none',
-): Promise<AccessChange<ShareLevel>> {
-    const change = startChange(log, level);
-    const answer = await pathOf(owner, at).acl.put(grantDelta(level, grantee.id));
-    endChange(change, await judge(run, owner, op, answer));
-    return change;
-}
-
-// After a change with no clear answer, the stored ACL says which level it left: the change takes that level and
-// ends with this read's answer, so it no longer races what comes after.
-export async function settleGrant<L extends Level>(
-    run: Run,
-    owner: User,
-    op: OpSpec,
-    at: PathAt,
-    log: AccessChange<L>[],
-    levelOf: (acl: readonly DriveACL[] | null) => L | 'none',
-): Promise<boolean> {
-    const answer = await pathOf(owner, at).get();
-    if ((await judge(run, owner, op, answer)) !== 'ok' || answer.data === null) return false;
-    settleChanges(log, levelOf(answer.data.acl));
-    return true;
-}
-
-// The level a read of the stored grant found, which every change without a clear answer left, answered now.
-export function settleChanges<L extends Level>(log: AccessChange<L>[], level: L | 'none'): void {
-    for (const change of log.filter((c) => c.level === 'unknown')) {
-        change.level = level;
-        change.to = Date.now();
-    }
-}
-
-// A change the seed or the final step makes outside chaos, which must answer.
-export async function setGrant(
-    owner: Client,
-    at: PathAt,
-    grantee: Client,
-    log: AccessChange<ShareLevel>[],
-    level: ShareLevel | 'none',
-): Promise<void> {
-    const change = startChange(log, level);
-    await must(
-        `grant ${level} to ${grantee.email} on ${at.pathId}`,
-        pathOf(owner, at).acl.put(grantDelta(level, grantee.id)),
-    );
-    endChange(change, 'ok');
+export async function ownRoot(user: Client): Promise<string> {
+    const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).root.get();
+    return (await must(`${user.email}'s drive root`, root)).id;
 }
 
 // The name of the team's S3 drive the Drive seed adds, which every domain finds among the user's teams.
@@ -420,8 +302,7 @@ export type Domain = {
     ops: readonly { name: string; weight: number; run: (user: User) => Promise<void> }[];
     canaryTokens: () => readonly CanaryToken[];
     final: () => Promise<Problem[]>;
-    // Revokes every grant the domain's ops changed, after every final check and before the sweep, so its canaries
-    // can cover each revoked resource.
+    // Revokes every grant the domain's ops changed, so its canaries can cover each revoked resource.
     revokeAll?: () => Promise<void>;
     save: () => void;
 };
@@ -438,14 +319,17 @@ export type Run = {
 
 export type OpSpec = { domain: string; op: string; from: number; n?: number; s3?: boolean };
 
+// A raw response or Eden's answer, whose data a LEAK names.
+type Judged = Response | (Pick<Answer, 'status' | 'error'> & { data?: unknown });
+
 // `access` is what the grant an op goes through gives for its span, as `expectedAccess` answers it; any level but
 // 'none' and 'race' grants the op.
 export async function judge(
     run: Run,
     user: User,
     spec: OpSpec,
-    answer: Response | Pick<Answer, 'status' | 'error'>,
-    access?: Access,
+    answer: Judged,
+    access?: Expected<Level>,
 ): Promise<OpClass> {
     const { status } = answer;
     const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false };
@@ -461,9 +345,9 @@ export async function judge(
 export const hasContent = (body: string | undefined): boolean =>
     body === undefined || !['', 'null', '[]'].includes(body);
 
-async function bodyOf(answer: Response | Pick<Answer, 'status' | 'error'>): Promise<string | undefined> {
+async function bodyOf(answer: Judged): Promise<string | undefined> {
     if (answer instanceof Response) return (await answer.clone().text()).trim();
-    return 'data' in answer ? JSON.stringify(answer.data) : undefined;
+    return answer.data === undefined ? undefined : JSON.stringify(answer.data);
 }
 
 // A row beside an op's own, such as a 2xx with a wrong result (FAIL_OUTCOME) or a bulk's refusals with a reason.

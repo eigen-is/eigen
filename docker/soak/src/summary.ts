@@ -10,6 +10,8 @@ import type { OpRow, Problem, Window, WindowKind } from './lib';
 import { FAIL_CLASSES, isTolerated, lines, readKnobs, TOLERATED_CLASSES } from './lib';
 import { apiRoutes, coverage } from './routes';
 
+const CHAOS_FAIL_CLASSES = ['FAIL_DRAIN', 'FAIL_CHAOS'] as const;
+
 // One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
 // Docker's restart policy made since the last manual start or restart.
 export type ChaosRow = {
@@ -22,7 +24,7 @@ export type ChaosRow = {
     domains?: string[];
     seed?: number;
     ms?: number;
-    cls?: 'FAIL_DRAIN' | 'FAIL_CHAOS';
+    cls?: (typeof CHAOS_FAIL_CLASSES)[number];
     detail?: string;
 };
 
@@ -31,9 +33,8 @@ export type LagRow = { t: number; ms: number; err?: string };
 // One line of a client's req-<name>.jsonl; the path is the URL's, under the proxy's prefix.
 type RequestRow = { method: string; path: string; s: number };
 
-// One line of health.jsonl, in bytes, seconds or a count, its probes all from outside eigen-api's process. The
-// database files and the data root's size come only in some rows, and a probe that failed, such as during a restart,
-// leaves its field out.
+// One line of health.jsonl, in bytes, seconds or a count. A probe that failed, such as during a restart, or that runs
+// less often leaves its field out.
 export type HealthRow = {
     t: number;
     stats: string;
@@ -89,8 +90,7 @@ type Verdict = {
 // The bars the 2-hour, 20-user baseline run checks.
 const GROWTH_BAR = 1.5;
 const WAL_BAR_BYTES = 64 * 2 ** 20;
-// Postfix retries a row the API deferred, as during a restart or kill, after up to queue_run_delay plus
-// minimal_backoff_time, about 10 min, and twice that if the API is down again then; an older row is stuck.
+// Postfix retries a deferred row within about 10 min, twice that if the API is down again then; an older one is stuck.
 const QUEUE_AGE_BAR_S = 30 * 60;
 // The work each domain the users pick must show: ops answered ok, and at most this share tolerated, such as chaos or
 // a race, since a tolerated answer proves nothing about the server.
@@ -195,7 +195,7 @@ export function verdict(logs: RunLogs): Verdict {
             reasons.push(`${domain}: ${excused} of ${rows.length} ops tolerated, over ${MAX_TOLERATED_SHARE * 100}%`);
     }
     if (logs.requests429 > 0) reasons.push(`${logs.requests429} FAIL_STATUS (429 to a user)`);
-    for (const cls of ['FAIL_DRAIN', 'FAIL_CHAOS'] as const) {
+    for (const cls of CHAOS_FAIL_CLASSES) {
         const n = logs.chaos.filter((row) => row.cls === cls).length;
         if (n > 0) reasons.push(`${n} ${cls}`);
     }

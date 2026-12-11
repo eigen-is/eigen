@@ -1,32 +1,19 @@
-// The soak's Chat domain: one room on the team's S3 drive where every user posts marker messages and reads the newest
-// page, and a room in each user's own drive whose owner takes its ring neighbour out and lets it back in while that
-// member posts and reads. A post is acknowledged when it answers 200, after the server stored it, uncertain without an
-// answer, and never stored when refused. The final check pages every room as its owner and finds every acknowledged
-// marker, one missing a LOST_EDIT; then each owner takes its member out through the room's ACL, and the room gets a
-// canary for the sweep.
+// The soak's Chat domain: a room on the team's S3 drive where every user posts marker messages and reads, and a room
+// in each user's own drive whose owner takes its ring neighbour out and lets it back in while that member posts and
+// reads. A post is believed once it answers 200, and never stored when refused. The final check pages every room as
+// its owner for each believed marker; then each owner takes its member out, and the room gets a canary.
 
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { AccessChange, Expected } from './access';
+import { endChange, expectedAccess, levelIn, mustChange, pathOf, settleGrant, startChange } from './access';
 import type { Client } from './client';
 import { must, said } from './client';
-import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User } from './lib';
-import {
-    canaryToken,
-    endChange,
-    expectedAccess,
-    judge,
-    levelIn,
-    persisted,
-    record,
-    say,
-    settleGrant,
-    startChange,
-    teamDrive,
-    UNCERTAIN,
-} from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './lib';
+import { canaryToken, judge, persisted, record, say, teamDrive, UNCERTAIN } from './lib';
 
 type Post = { by: number; acked: boolean };
-type Room = { ownerId: string; mountId: string; chatId: string; posts: Record<string, Post> };
+type Room = PathAt & { posts: Record<string, Post> };
 // `access` logs the member's grant, the seed's first.
 type MemberRoom = Room & { owner: number; member: number; access: AccessChange<'member'>[] };
 
@@ -58,7 +45,7 @@ function settlePost(room: Room, marker: string, cls: OpClass): void {
 }
 
 // Whether the owner's search by its member found the room as the member's grant says; a race allows either.
-export function membershipAgrees(access: 'member' | 'none' | 'race', listed: boolean): boolean {
+export function membershipAgrees(access: Expected<'member'>, listed: boolean): boolean {
     return access === 'race' || listed === (access === 'member');
 }
 
@@ -82,9 +69,7 @@ export function makeChat(run: Run): Domain {
         return room;
     };
     const chatOf = (user: Client, room: Room) =>
-        user.api.chat({ ownerId: room.ownerId })({ mountId: room.mountId })({ chatId: room.chatId });
-    const acl = (user: Client, room: Room) =>
-        user.api.drive({ ownerId: room.ownerId })({ mountId: room.mountId }).path({ pathId: room.chatId }).acl;
+        user.api.chat({ ownerId: room.ownerId })({ mountId: room.mountId })({ chatId: room.pathId });
     const accessOf = (room: MemberRoom, op: OpSpec) =>
         expectedAccess(room.access, { from: op.from, to: Date.now() }, run.windows);
 
@@ -123,16 +108,14 @@ export function makeChat(run: Run): Domain {
     async function toggleMember(user: User): Promise<void> {
         const room = memberRoom((r) => r.owner === user.i);
         const member = run.users[room.member];
-        const at = { ownerId: room.ownerId, mountId: room.mountId, pathId: room.chatId };
         const memberIn = (acl: readonly DriveACL[] | null) => (levelIn(acl, member.id) === 'none' ? 'none' : 'member');
-        const settled = () => settleGrant(run, user, spec('read members', false), at, room.access, memberIn);
-        if (room.access.at(-1)?.level === 'unknown' && !(await settled())) return;
+        if (!(await settleGrant(run, user, spec('read members', false), room, room.access, memberIn))) return;
         await findByMember(user, room, member);
         const removing = room.access.at(-1)?.level === 'member';
         const op = spec(removing ? 'remove member' : 'invite member', false);
         const change = startChange(room.access, removing ? 'none' : 'member');
         const answer = removing
-            ? await acl(user, room).put({ remove: [member.id] })
+            ? await pathOf(user, room).acl.put({ remove: [member.id] })
             : await chatOf(user, room).invite.post({ member: member.id });
         endChange(change, await judge(run, user, op, answer));
     }
@@ -143,9 +126,9 @@ export function makeChat(run: Run): Domain {
         const answer = await rooms['by-members'].get({ query: { members: member.id } });
         if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return;
         const access = accessOf(room, op);
-        const listed = answer.data.matches.some((match) => match.path.id === room.chatId);
+        const listed = answer.data.matches.some((match) => match.path.id === room.pathId);
         if (!membershipAgrees(access, listed)) {
-            const detail = `room ${room.chatId} ${listed ? 'found' : 'not found'} by u${member.i}, who is ${access}`;
+            const detail = `room ${room.pathId} ${listed ? 'found' : 'not found'} by u${member.i}, who is ${access}`;
             record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
         }
     }
@@ -156,7 +139,7 @@ export function makeChat(run: Run): Domain {
         const { messages } = chatOf(user, room);
         await must('the chat canary', messages.post({ content: `[canary] ${token}` }));
         const after = await must('the post after the chat canary', messages.post({ content: 'Hello.' }));
-        const paths = [`/chat/${room.ownerId}/${room.mountId}/${room.chatId}/messages?limit=1&before=${after.id}`];
+        const paths = [`/chat/${room.ownerId}/${room.mountId}/${room.pathId}/messages?limit=1&before=${after.id}`];
         return { token, owner: user.i, searchable: false, team, paths };
     }
 
@@ -165,29 +148,21 @@ export function makeChat(run: Run): Domain {
         const team = await teamDrive(user);
         const rooms = user.api.chat({ ownerId: team.ownerId })({ mountId: team.mountId }).rooms;
         const created = await must('the chat room', rooms.post({ fileName: 'Soak room' }));
-        const room: Room = { ownerId: team.ownerId, mountId: team.mountId, chatId: created.id, posts: {} };
+        const room: Room = { ownerId: team.ownerId, mountId: team.mountId, pathId: created.id, posts: {} };
         state.room = room;
         state.canaries.push(await canary(user, room, true));
         for (const owner of run.users) {
             const member = run.users[(owner.i + 1) % run.users.length];
-            const from = Date.now();
             const own = owner.api.chat({ ownerId: owner.id })({ mountId: DEFAULT_MOUNT_ID }).rooms;
-            const made = await must(
-                `u${owner.i}'s room with u${member.i}`,
+            const access: AccessChange<'member'>[] = [];
+            const made = await mustChange(access, 'member', `u${owner.i}'s room with u${member.i}`, () =>
                 own.post({ fileName: 'Soak members', members: [member.id] }),
             );
-            state.rooms.push({
-                ownerId: owner.id,
-                mountId: DEFAULT_MOUNT_ID,
-                chatId: made.id,
-                posts: {},
-                owner: owner.i,
-                member: member.i,
-                access: [{ from, to: Date.now(), level: 'member' }],
-            });
+            const at = { ownerId: owner.id, mountId: DEFAULT_MOUNT_ID, pathId: made.id };
+            state.rooms.push({ ...at, posts: {}, owner: owner.i, member: member.i, access });
         }
         save();
-        say(`chat seeded: room ${room.chatId} and ${state.rooms.length} rooms with a member`);
+        say(`chat seeded: room ${room.pathId} and ${state.rooms.length} rooms with a member`);
     }
 
     // Every message of a room, newest page first, each page in reading order.
@@ -197,7 +172,7 @@ export function makeChat(run: Run): Domain {
         for (;;) {
             const page = await chatOf(user, room).messages.get({ query: { limit: PAGE, before } });
             if (page.data === null) {
-                return { what: 'chat read', detail: `room ${room.chatId} page → ${page.status} ${await said(page)}` };
+                return { what: 'chat read', detail: `room ${room.pathId} page → ${page.status} ${await said(page)}` };
             }
             listed.push(...page.data.map((message) => message.content));
             if (page.data.length < PAGE) return listed;
@@ -222,9 +197,8 @@ export function makeChat(run: Run): Domain {
         for (const room of state.rooms) {
             const owner = run.users[room.owner];
             const member = run.users[room.member];
-            const change = startChange(room.access, 'none');
-            await must(`u${owner.i} removes u${member.i}`, acl(owner, room).put({ remove: [member.id] }));
-            endChange(change, 'ok');
+            const what = `u${owner.i} removes u${member.i}`;
+            await mustChange(room.access, 'none', what, () => pathOf(owner, room).acl.put({ remove: [member.id] }));
             state.canaries.push(await canary(owner, room, false));
         }
         save();

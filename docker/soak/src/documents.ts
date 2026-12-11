@@ -1,10 +1,8 @@
-// The soak's Documents domain: one document of each collab type on the team's S3 drive, one per user shared with a
-// ring neighbour, and a canary per user. An edit writes markers through a collab tab with lib's own writer for the
-// type, such as a Sheets batch, and a marker the server acknowledged is believed; a dropped tab leaves it uncertain.
-// An owner also revokes the neighbour while its tab is open, which must then have no edit acknowledged and close
-// soon, then shares again. The final check reads each document through a fresh tab, its stored state, its reader's
-// search and a workbook's folded snapshot; an acknowledged marker missing is a LOST_EDIT. Then every share is revoked
-// and gets a canary token written in.
+// The soak's Documents domain: one document of each collab type on the team's S3 drive and one per user shared with a
+// ring neighbour. An edit writes markers through a collab tab with lib's own writer for the type, such as a Sheets
+// batch, believed once the server acknowledged them. An owner also revokes the neighbour while its tab is open. The
+// final check reads each document through a fresh tab, its stored state, its owner's search and a workbook's folded
+// snapshot; then each share is revoked and gets a canary token written in.
 
 import type { JSONContent } from '@tiptap/core';
 import { getSchema } from '@tiptap/core';
@@ -33,26 +31,23 @@ import { readVectorFromDoc } from '@workspace/lib/vector/read-vector';
 import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector/write-vector';
 import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
+import type { AccessChange, ShareLevel } from './access';
+import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant, writeAccess } from './access';
 import { must, said } from './client';
-import type { DocAt, Ended, Outcome, Tab } from './collab';
+import type { Ended, Outcome, Tab } from './collab';
 import { openTab } from './collab';
-import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, ShareLevel, User } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
-    changeGrant,
-    expectedAccess,
     inChaos,
     judge,
-    levelIn,
     ownRoot,
     persisted,
     poll,
     record,
     say,
     searchFor,
-    setGrant,
-    settleGrant,
     teamDrive,
     UNCERTAIN,
 } from './lib';
@@ -70,11 +65,11 @@ type DocMark = { by: number; acked: boolean };
 export type DocBelief = {
     key: string;
     type: DriveCollabType;
-    at: DocAt;
+    at: PathAt;
     s3: boolean;
     writers: number[];
-    // The user whose fresh tab and search read it at the end.
-    reader: number;
+    // The user who made it, whose fresh tab and search read it at the end, and who shares it, if it has a grant.
+    owner: number;
     // The frame a Vector or Slides marker sits in.
     frameId: string;
     markers: Record<string, DocMark>;
@@ -216,14 +211,13 @@ export function makeDocuments(run: Run): Domain {
         n,
         s3: b.s3,
     });
-    const statePath = (at: DocAt) => `/collab/${at.ownerId}/${at.mountId}/${at.pathId}/state`;
+    const statePath = (at: PathAt) => `/collab/${at.ownerId}/${at.mountId}/${at.pathId}/state`;
 
-    // What a grantee's op on a shared document may count on through its span; undefined for its owner or a team's
-    // document, and a read-only level, which no op gives, judged as none, since an edit writes.
+    // What a grantee's edit of a shared document may count on through its span; undefined for its owner or a team's
+    // document.
     const grantAccess = (b: DocBelief, user: User, op: OpSpec) => {
         if (b.grant?.grantee !== user.i) return undefined;
-        const level = expectedAccess(b.grant.access, { from: op.from, to: Date.now() }, run.windows);
-        return level === 'r' ? 'none' : level;
+        return writeAccess(expectedAccess(b.grant.access, { from: op.from, to: Date.now() }, run.windows), 'rw');
     };
 
     async function edit(user: User): Promise<void> {
@@ -265,17 +259,15 @@ export function makeDocuments(run: Run): Domain {
         return outcome;
     }
 
-    // The owner revokes its neighbour while the neighbour's tab is open, after a marker the neighbour wrote, which
-    // stays believed. A change the tab sends after the revoke answered must never be acknowledged or found, and the
-    // tab must close soon; what it reads meanwhile is allowed. Then the owner shares again.
+    // The neighbour writes a marker through an open tab, the owner revokes it, and the tab writes once more and must
+    // close as access lost; then the owner shares again.
     async function revokeOpen(user: User): Promise<void> {
-        const b = user.tools.pick(state.docs.filter((d) => d.grant !== undefined && d.reader === user.i));
+        const b = user.tools.pick(state.docs.filter((d) => d.grant !== undefined && d.owner === user.i));
         if (!b.grant) return;
         const { access } = b.grant;
         const grantee = run.users[b.grant.grantee];
         const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
-        const settled = () => settleGrant(run, user, spec(b, 'grant read'), b.at, access, levelOf);
-        if (access.at(-1)?.level === 'unknown' && !(await settled())) return;
+        if (!(await settleGrant(run, user, spec(b, 'grant read'), b.at, access, levelOf))) return;
         const now = Date.now();
         if (expectedAccess(access, { from: now, to: now }, run.windows) !== 'rw') {
             await changeGrant(run, user, spec(b, 'grant rw'), b.at, grantee, access, 'rw');
@@ -313,8 +305,7 @@ export function makeDocuments(run: Run): Domain {
         await changeGrant(run, user, spec(b, 'grant rw'), b.at, grantee, access, 'rw');
     }
 
-    // Its marker is believed only if the server wrongly acknowledged it, so a copy found at the end is one never
-    // written.
+    // An unacknowledged marker stays unbelieved, so the final check fails one the server stored anyway.
     async function writeAfterRevoke(grantee: User, b: DocBelief, tab: Tab): Promise<void> {
         const op = spec(b, 'revoked write');
         const count = ++state.counter;
@@ -344,7 +335,7 @@ export function makeDocuments(run: Run): Domain {
         spot: { ownerId: string; mountId: string; parent: string; s3: boolean },
         type: DriveCollabType,
         key: string,
-        roles: Pick<DocBelief, 'writers' | 'reader'>,
+        roles: Pick<DocBelief, 'writers' | 'owner'>,
     ): Promise<DocBelief> {
         const folder = user.api
             .drive({ ownerId: spot.ownerId })({ mountId: spot.mountId })
@@ -366,7 +357,7 @@ export function makeDocuments(run: Run): Domain {
         const everyone = run.users.map((u) => u.i);
         const onTeam = { ownerId: team.ownerId, mountId: team.mountId, parent: team.rootId, s3: true };
         for (const type of DOCUMENT_TYPES) {
-            state.docs.push(await create(run.users[0], onTeam, type, `team ${type}`, { writers: everyone, reader: 0 }));
+            state.docs.push(await create(run.users[0], onTeam, type, `team ${type}`, { writers: everyone, owner: 0 }));
         }
         for (const user of run.users) {
             const own = { ownerId: user.id, mountId: DEFAULT_MOUNT_ID, parent: await ownRoot(user), s3: false };
@@ -374,7 +365,7 @@ export function makeDocuments(run: Run): Domain {
             const type = DOCUMENT_TYPES[user.i % DOCUMENT_TYPES.length];
             const shared = await create(user, own, type, `u${user.i} ${type} shared`, {
                 writers: [user.i, j],
-                reader: user.i,
+                owner: user.i,
             });
             shared.grant = { grantee: j, access: [] };
             await setGrant(user, shared.at, run.users[j], shared.grant.access, 'rw');
@@ -385,7 +376,7 @@ export function makeDocuments(run: Run): Domain {
             // The token in its name, so its drive paths answer its owner with it.
             const canary = await create(user, own, canaryType, `u${user.i} ${canaryType} canary ${token}`, {
                 writers: [],
-                reader: user.i,
+                owner: user.i,
             });
             await seedWrite(user, canary, (doc) => writeMarker(canary, doc, token, 0));
             canary.markers[token] = { by: user.i, acked: true };
@@ -404,7 +395,7 @@ export function makeDocuments(run: Run): Domain {
 
     // The stored state as a fresh Y.Doc; a full transform queue answers 503 until it has room.
     async function stored(b: DocBelief, deadline: number): Promise<Y.Doc | Problem> {
-        const read = () => run.users[b.reader].fetch(statePath(b.at));
+        const read = () => run.users[b.owner].fetch(statePath(b.at));
         const answer = await poll(deadline, STATE_RETRY_MS, read, (a) => a.status !== 503);
         if (answer.status !== 200)
             return { what: 'documents read', detail: `${b.key} state → ${answer.status} ${await said(answer)}` };
@@ -415,7 +406,7 @@ export function makeDocuments(run: Run): Domain {
 
     async function finalDoc(b: DocBelief): Promise<Problem[]> {
         const problems = uncertainOf(b);
-        const tab = await openTab(run.users[b.reader], b.at);
+        const tab = await openTab(run.users[b.owner], b.at);
         if ('failed' in tab) problems.push({ what: 'documents read', detail: `${b.key} tab ${tab.failed}` });
         else {
             problems.push(...compareDocument(b, markersIn(readDocument(b.type, tab.doc)), 'fresh tab'));
@@ -439,9 +430,9 @@ export function makeDocuments(run: Run): Domain {
         return compareDocument(b, markersIn(readDocument(b.type, doc, true)), 'folded snapshot');
     }
 
-    // The reader's search finds the last few acknowledged markers of each document, by the readers export uses.
+    // The owner's search finds the last few acknowledged markers of each document, by the readers export uses.
     async function searched(b: DocBelief, deadline: number): Promise<Problem[]> {
-        const reader = run.users[b.reader];
+        const owner = run.users[b.owner];
         const sample = Object.keys(b.markers)
             .filter((marker) => b.markers[marker].acked)
             .slice(-SEARCH_SAMPLE);
@@ -449,9 +440,9 @@ export function makeDocuments(run: Run): Domain {
         const holds = (answer: Awaited<ReturnType<typeof searchFor>>) =>
             answer.data?.file.some((path) => path.id === b.at.pathId) ?? false;
         for (const marker of sample) {
-            const answer = await poll(deadline, STATE_RETRY_MS, () => searchFor(reader, marker), holds);
+            const answer = await poll(deadline, STATE_RETRY_MS, () => searchFor(owner, marker), holds);
             if (!holds(answer)) {
-                const detail = `${b.key}: u${b.reader}'s search for ${marker} → ${answer.status} ${await said(answer)}`;
+                const detail = `${b.key}: u${b.owner}'s search for ${marker} → ${answer.status} ${await said(answer)}`;
                 problems.push({ what: 'document search', detail });
             }
         }
@@ -472,7 +463,7 @@ export function makeDocuments(run: Run): Domain {
     async function revokeAll(): Promise<void> {
         for (const b of state.docs) {
             if (!b.grant) continue;
-            const owner = run.users[b.reader];
+            const owner = run.users[b.owner];
             const grantee = run.users[b.grant.grantee];
             await setGrant(owner, b.at, grantee, b.grant.access, 'none');
             const token = canaryToken(owner);

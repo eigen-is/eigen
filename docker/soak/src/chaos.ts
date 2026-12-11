@@ -2,13 +2,13 @@
 // eigen-api restarted gracefully or killed and started again, after which /health must answer, each after a gap drawn
 // from the run's seed. Each act opens a window the op classes read, open until CHAOS_GRACE_S after the service is
 // back, and leaves lines in the run's chaos log, such as its time and the crashes Docker counted before it, which the
-// summary and a later final check read back. The final check drains the upload queues and Postfix's queue the same way.
+// summary and a later final check read back.
 
 import { join } from 'node:path';
 import type { Stack } from './client';
-import { pendingUploads } from './drive';
 import type { Run, Window, WindowKind } from './lib';
 import { jsonl, poll, rng, say, sh } from './lib';
+import { drained } from './queues';
 import type { ChaosRow } from './summary';
 
 export const HEALTH_MAX_MS = 10 * 60_000;
@@ -28,57 +28,6 @@ export async function waitHealthy(stack: Stack): Promise<boolean> {
             () => 0,
         );
     return (await poll(Date.now() + HEALTH_MAX_MS, 1000, health, (status) => status === 200)) === 200;
-}
-
-// Null once every upload enqueued by `since` has left its queue, else what is left when `until` passes. A database
-// copied as the API wrote it may not read, so a failed count is tried again.
-export async function drained(stack: Stack, since: number, until: number): Promise<string | null> {
-    const left = async (): Promise<string | null> => {
-        try {
-            const mounts = await pendingUploads(stack, since);
-            const older = mounts.flatMap((mount) => (mount.older > 0 ? [`${mount.label} ${mount.older}`] : []));
-            return older.length === 0 ? null : older.join(', ');
-        } catch (error) {
-            return String(error).slice(0, 300);
-        }
-    };
-    return poll(until, 5000, left, (value) => value === null);
-}
-
-// One row of Postfix's queue, as `postqueue -j` writes it a JSON object a line, its arrival_time in Unix seconds.
-type QueueRow = {
-    queue_name: string;
-    queue_id: string;
-    arrival_time: number;
-    recipients: { address: string; delay_reason?: string }[];
-};
-
-export async function mailQueue(stack: Stack): Promise<QueueRow[]> {
-    const { code, out } = await sh(['docker', 'exec', stack.postfix, 'postqueue', '-j']);
-    if (code !== 0) throw new Error(`postqueue -j: ${out}`);
-    return out
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-        .map((line) => JSON.parse(line));
-}
-
-// Null once Postfix's queue is empty, else each row's recipients and reasons when `until` passes. A row the API
-// deferred during a restart or kill waits out Postfix's backoff, so each round has Postfix retry every row at once:
-// a retry that met an API still starting is deferred under backoff again.
-export async function mailDrained(stack: Stack, until: number): Promise<string | null> {
-    const left = async (): Promise<string | null> => {
-        const flushed = await sh(['docker', 'exec', stack.postfix, 'postqueue', '-f']);
-        if (flushed.code !== 0) return `postqueue -f: ${flushed.out}`;
-        try {
-            const rows = (await mailQueue(stack)).flatMap((row) =>
-                row.recipients.map((r) => `${row.queue_id} to ${r.address}: ${r.delay_reason ?? row.queue_name}`),
-            );
-            return rows.length === 0 ? null : rows.join('; ').slice(0, 500);
-        } catch (error) {
-            return String(error).slice(0, 300);
-        }
-    };
-    return poll(until, 5000, left, (value) => value === null);
 }
 
 export function chaosEvent(run: Pick<Run, 'dir'>, row: Omit<ChaosRow, 't'>): void {

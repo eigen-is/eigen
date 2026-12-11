@@ -6,6 +6,7 @@ import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
 import { referenceOf } from '@workspace/lib/types/owner';
 import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
+import { grantDelta, levelIn } from '../access';
 import { makeDrive } from '../drive';
 import type { Area } from '../drive-beliefs';
 import {
@@ -27,7 +28,7 @@ import {
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
 import type { Window } from '../lib';
-import { grantDelta, levelIn, sha256 } from '../lib';
+import { sha256 } from '../lib';
 import { fakeRun } from './fake';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));

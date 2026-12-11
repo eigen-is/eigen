@@ -3,7 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
-import type { Belief, Listed } from '../calendar';
+import type { AccessChange, CalendarLevel } from '../access';
+import { expectedAccess } from '../access';
+import type { Belief, ListedEvent } from '../calendar';
 import {
     calendarMarkerOf,
     compareCalendar,
@@ -14,8 +16,8 @@ import {
     sharedWithMeProblem,
     wrote,
 } from '../calendar';
-import type { AccessChange, CalendarLevel, Window } from '../lib';
-import { expectedAccess, isTolerated } from '../lib';
+import type { Window } from '../lib';
+import { isTolerated } from '../lib';
 import { fakeRun } from './fake';
 
 const restart: Window = { kind: 'restart', start: 50_000, back: 55_000, end: 60_000 };
@@ -28,9 +30,9 @@ function event(recurring = false): Belief {
     wrote(belief, calm, { id: 'e1', etag: 'tag1' });
     return belief;
 }
-const own = (b: Belief, n = 1): Listed[] =>
+const own = (b: Belief, n = 1): ListedEvent[] =>
     Array.from({ length: n }, () => ({ id: b.id ?? '', title: b.title, etag: b.etag, organizerEventId: null }));
-const copy = (b: Belief, title = b.title): Listed => ({ id: 'c1', title, etag: 'x', organizerEventId: b.id });
+const copy = (b: Belief, title = b.title): ListedEvent => ({ id: 'c1', title, etag: 'x', organizerEventId: b.id });
 const whats = (problems: readonly { what: string }[]) => problems.map((p) => p.what);
 
 test('a marker sits in the title', () => {
@@ -68,7 +70,7 @@ test('a deleted event is gone, and an event nobody believes is named', () => {
     wrote(b, calm, { live: false });
     expect(compareCalendar(0, [b], [], windows)).toEqual([]);
     expect(whats(compareCalendar(0, [b], listed, windows))).toEqual(['calendar events']);
-    const stray: Listed = { id: 'z', title: 'evt-u0-9 r0', etag: 't', organizerEventId: null };
+    const stray: ListedEvent = { id: 'z', title: 'evt-u0-9 r0', etag: 't', organizerEventId: null };
     expect(compareCalendar(0, [], [stray], windows)[0].detail).toContain('never believed');
 });
 
@@ -172,7 +174,7 @@ test("a grantee's event in a shared calendar is its owner's: made, refused or un
     settleSharedCreate(refused, 'refused', null);
     expect(refused.uncertain).toBeUndefined();
     expect(compareCalendar(0, [refused], [], windows)).toEqual([]);
-    const stray: Listed = { id: 'e6', title: refused.title, etag: 't', organizerEventId: null };
+    const stray: ListedEvent = { id: 'e6', title: refused.title, etag: 't', organizerEventId: null };
     expect(whats(compareCalendar(0, [refused], [stray], windows))).toEqual(['calendar events']);
     for (const cls of ['ACCESS_RACE', 'chaos', 'FAIL_5XX'] as const) {
         const raced = newEvent(0, 'evt-u0-7', 'cal1', false);

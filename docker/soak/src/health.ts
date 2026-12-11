@@ -6,11 +6,11 @@
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
-import { chaosEvent, mailQueue } from './chaos';
+import { chaosEvent } from './chaos';
 import { ipOf, signIn } from './client';
-import { DATA_ROOT } from './drive';
 import type { Run } from './lib';
 import { jsonl, sh } from './lib';
+import { DATA_ROOT, mailQueue } from './queues';
 import type { HealthRow, LagRow } from './summary';
 
 type Probe = Pick<Run, 'dir' | 'stack'>;
@@ -43,17 +43,17 @@ async function probeLag({ dir, stack }: Probe): Promise<void> {
 
 async function sample({ dir, stack }: Probe): Promise<void> {
     const file = join(dir, 'health.jsonl');
-    const lines = async (cmd: readonly string[]) => {
+    const output = async (cmd: readonly string[]) => {
         const { code, out } = await sh(cmd);
         return code === 0 ? out.split('\n').filter((line) => line.trim() !== '') : undefined;
     };
-    const inApi = (script: string) => lines(['docker', 'exec', stack.api, 'sh', '-c', script]);
+    const inApi = (script: string) => output(['docker', 'exec', stack.api, 'sh', '-c', script]);
     const spec = { dir, stack, name: 'health', ip: ipOf('admin'), ratePerMin: 10 };
     const admin = await signIn(spec, stack.adminEmail, stack.adminPassword);
     const format = '{{.Name}}={{.MemUsage}} {{.CPUPerc}}';
     for (let i = 0; ; i++) {
         const t = Date.now();
-        const ids = await lines([
+        const ids = await output([
             'docker',
             'ps',
             '-q',
@@ -62,7 +62,7 @@ async function sample({ dir, stack }: Probe): Promise<void> {
         ]);
         const [procs, stats, status, queue, files, du] = await Promise.all([
             inApi(PROC),
-            lines(['docker', 'stats', '--no-stream', '--format', format, ...(ids ?? []), stack.minio]),
+            output(['docker', 'stats', '--no-stream', '--format', format, ...(ids ?? []), stack.minio]),
             admin.api.settings.status.get(),
             mailQueue(stack).catch(() => undefined),
             i % FILES_EVERY === 0 ? inApi(FILES) : undefined,

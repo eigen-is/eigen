@@ -6,6 +6,7 @@
 
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { Answer } from './client';
 import { must, said } from './client';
 import { HEAVY_MAIL_USER } from './heavy';
 import type { Imap } from './imap';
@@ -156,7 +157,7 @@ export function makeMail(run: Run): Domain {
         const answer = await user.fetch(`/mail/${user.id}/message/${id}/attachment/0/${encodeURIComponent(name)}`);
         if ((await judge(run, user, op, answer)) !== 'ok') return;
         await sameBytes(user, op, answer, sha, `${marker}'s attachment`);
-        const save = spec('save to drive');
+        const toDrive = spec('save to drive');
         const saved = await mail(user)
             .message({ id })
             .attachments['save-to-drive'].post({
@@ -165,7 +166,7 @@ export function makeMail(run: Run): Domain {
                 targetMountId: DEFAULT_MOUNT_ID,
                 targetParentId: state.saves[user.i],
             });
-        if ((await judge(run, user, save, saved)) !== 'ok' || saved.data === null) return;
+        if ((await judge(run, user, toDrive, saved)) !== 'ok' || saved.data === null) return;
         const back = spec('read saved');
         const copy = await user.fetch(`/drive/${user.id}/${DEFAULT_MOUNT_ID}/file/${saved.data[0].id}/download`);
         if ((await judge(run, user, back, copy)) === 'ok')
@@ -203,7 +204,7 @@ export function makeMail(run: Run): Domain {
         user: User,
         name: string,
         folder: WorkFolder,
-        call: (ids: string[]) => Promise<{ status: number; data: BulkResult | null; error: unknown }>,
+        call: (ids: string[]) => Promise<Answer<BulkResult>>,
         apply: (box: Mailbox, markers: readonly string[]) => void,
         mayBeGone = false,
     ): Promise<void> {
@@ -256,10 +257,7 @@ export function makeMail(run: Run): Domain {
     async function appendMarked(imap: Imap, user: User, n: number): Promise<void> {
         const box = state.boxes[user.i];
         for (let done = 0; done < n; done += APPEND_BATCH) {
-            const markers = Array.from(
-                { length: Math.min(APPEND_BATCH, n - done) },
-                () => `soak-u${user.i}-${++state.counter}`,
-            );
+            const markers = Array.from({ length: Math.min(APPEND_BATCH, n - done) }, () => nextMarker(user));
             for (const marker of markers) sent(state.boxes, null, [user.i], marker);
             try {
                 const uids = await Promise.all(markers.map((marker) => imap.append('INBOX', appended(user, marker))));
@@ -406,14 +404,14 @@ export function makeMail(run: Run): Domain {
         }
         for (const user of run.users) {
             const token = canaryToken(user);
-            const mail = {
+            const canaryMail = {
                 subject: `[canary] ${token}`,
                 to: { value: [{ address: user.email, name: '' }], text: user.email },
                 text: `The soak's canary ${token} for u${user.i}. No one but its owner may read it.`,
             };
             await must(
                 `canary mail to u${user.i}`,
-                run.admin.api.mail({ ownerId: run.admin.id }).message.send.post({ mail }),
+                run.admin.api.mail({ ownerId: run.admin.id }).message.send.post({ mail: canaryMail }),
             );
             sent(state.boxes, null, [user.i], token);
             state.canaries.push({ token, owner: user.i, searchable: true, team: false, paths: [] });
@@ -423,9 +421,9 @@ export function makeMail(run: Run): Domain {
             if (!all.every(isTolerated))
                 throw new Error(`u${user.i}'s seed mail did not settle: ${JSON.stringify(all.slice(0, 3))}`);
             const canary = state.canaries[user.i];
-            const message = inbox.find((m) => m.marker === canary.token);
-            if (!message) throw new Error(`u${user.i} has no canary mail`);
-            canary.paths = [`/mail/${user.id}/message/${message.id}`];
+            const found = inbox.find((m) => m.marker === canary.token);
+            if (!found) throw new Error(`u${user.i} has no canary mail`);
+            canary.paths = [`/mail/${user.id}/message/${found.id}`];
         }
         say(`mail seeded: ${state.counter} sends, ${state.canaries.length} canaries`);
         if (run.knobs.heavy) await seedHeavy();
