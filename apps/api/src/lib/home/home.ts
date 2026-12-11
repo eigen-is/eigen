@@ -7,7 +7,7 @@
 import * as path from 'node:path';
 import { parseNotificationPath } from '@workspace/lib/notification/tags';
 import type { NotificationPersistInput } from '@workspace/lib/types/notification';
-import type { TeamQuotaOverrides, UserSettings } from '@workspace/lib/types/settings';
+import type { TeamAddress, TeamQuotaOverrides, UserSettings } from '@workspace/lib/types/settings';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { time } from '../../utils/timing';
 import type { Calendar } from '../calendar/calendar';
@@ -104,6 +104,11 @@ export abstract class Home {
     // Only a team raises its members' quotas, so every other kind of home answers none.
     public get memberOverrides(): TeamQuotaOverrides {
         return {};
+    }
+
+    // Only a team organizes with an address of its own, so every other kind of home answers none.
+    public get teamAddress(): TeamAddress {
+        return { address: null, internalOnly: false };
     }
 
     public get closing(): boolean {

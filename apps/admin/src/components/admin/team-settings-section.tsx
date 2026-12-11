@@ -304,6 +304,7 @@ function TeamSettingsForm({
                 {mailDomain && (
                     <>
                         <TeamAddressFields
+                            saved={initial}
                             draft={draft}
                             onChange={update}
                             mailDomain={mailDomain}

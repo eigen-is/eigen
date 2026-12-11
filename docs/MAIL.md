@@ -135,7 +135,7 @@ The mail ports listen on IPv4 only (`docker-compose.yml`). The `eigen` network h
 
 ## Mail only arrives from the local MTA
 
-Postfix delivers to `POST /mail/deliver/:to`, which takes no login but answers only callers on the server itself (`requireLocalhost`). It puts the message in the INBOX, or in Junk when the spam filter marked it, and runs any calendar invitation in what lands in the INBOX ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Mail to `postmaster`, `abuse` or `noreply` goes to every org admin with a mailbox here, so bounces and DMARC reports reach a person; the owner, made on the mail domain, always has one. With no such admin, as after a `MAIL_DOMAIN` change, Postfix refuses them at RCPT rather than take mail nobody would get. No account can take those addresses.
+Postfix delivers to `POST /mail/deliver/:to`, which takes no login but answers only callers on the server itself (`requireLocalhost`). It asks `addressOwner` who holds the address, in the order the lookup asks, so an account beside a team's row never takes the team's mail. It puts the message in the INBOX, or in Junk when the spam filter marked it, and runs any calendar invitation in what lands in the INBOX ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)). Mail to `postmaster`, `abuse` or `noreply` goes to every org admin with a mailbox here, so bounces and DMARC reports reach a person; the owner, made on the mail domain, always has one. With no such admin, as after a `MAIL_DOMAIN` change, Postfix refuses them at RCPT rather than take mail nobody would get. No account can take those addresses.
 
 `requireLocalhost` (`lib/auth/access.ts`) trusts loopback and the `eigen` network, minus its gateway, as Postfix does, and refuses anything Caddy forwarded. A user on the host reaches the API from that gateway and could otherwise post mail with a forged `Authentication-Results`.
 
@@ -149,7 +149,7 @@ Postfix keeps no list of addresses. It asks the API over socketmap, Postfix's lo
 
 | Map | Postfix asks it for | Found |
 |---|---|---|
-| `alias` | Every recipient of every new message (`virtual_alias_maps`) | A team's address, answered with its members' addresses |
+| `alias` | Every recipient of every new message (`virtual_alias_maps`) | A team's address, answered with its members' addresses, and an open one with itself too |
 | `mailbox` | Whether an address on the mail domain is a recipient (`virtual_mailbox_maps`) | A member's account, or a role address such as `postmaster` while an admin has a mailbox here |
 | `internal` | Mail from another server on port 25 (`check_recipient_access`) | An internal-only team, answered with a 550 5.7.1 refusal |
 
@@ -172,6 +172,12 @@ Accepted: an outsider can test which names exist on the mail domain, one RCPT at
 ## A team's address delivers one copy to each member
 
 Postfix rewrites a team's address into its members' addresses after the message arrives, and hands each to `eigen-deliver` alone, so every member gets a copy in their own INBOX with its own read state. Only members with a mailbox here count: a member on another domain gets none. A team with no such member expands to the org admins with a mailbox here, so its mail always reaches a person, and the team's page in Admin says so. With no admin either, the address is not found and refused.
+
+An open address also lists itself, so its own copy reaches the team Home, which holds the team's calendar: a guest's REPLY to a team event comes back there. Postfix delivers an address that lists itself once, without expanding it again, and only smtpd asks the `mailbox` map, so its not found for a team never stops that copy. The team Home has no mailbox and stores nothing, since each member already has the message. It acts on a calendar message the spam filter did not mark, while the team's calendar is on, and opens for nothing else, so plain mail to `support@` never opens it ([CALENDAR.md](CALENDAR.md#a-mailed-invitation-acts-only-for-a-home-it-lists)). An internal-only address takes no outside guest's reply, so it lists its members alone, and an address with nobody behind it stays refused rather than reach a Home that keeps nothing.
+
+Accepted: on an open address, every guest's reply to a team event lands in every member's inbox as well as on the team event. Reopen if teams find it noisy.
+
+Accepted: a guest's REPLY that rspamd marked is lost. The team Home acts on no marked message, and Not spam in a member's Junk runs the invitation on that member's Home, which doesn't hold the team event. Sending the rescue to the team would trust a `Delivered-To` header a member can rewrite over IMAP. A REQUEST to the team's address that a member rescues files nothing either, since it lists the team, not them. Reopen if guests' replies go missing in practice; the simpler fix then is to apply a verified REPLY on the team Home whatever the verdict, since it only sets an existing guest's answer.
 
 `enable_original_recipient = no` makes Postfix drop duplicates by the final address alone, compared without case and whatever DSN ORCPT or NOTIFY the sending server gave each recipient, so a member on Cc of a team mail, or in two teams it went to, gets one copy. Nothing in Eigen reads the original recipient.
 

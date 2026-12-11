@@ -3,8 +3,8 @@
 // their fields and nothing is written, the empty name only once Save was pressed, a name put back to the saved one is
 // left out of the save, and Cancel, or Save with nothing changed, goes back unsaved. The email address shows only with
 // hosted mail on, is left out of the save while unchanged, moves off a mail domain the server has left, and a taken
-// one is refused under its field. A saved address
-// that reaches no member with a mailbox here says that its mail goes to the admins.
+// one is refused under its field. A saved address that reaches no member with a mailbox here says that its mail goes to
+// the admins, and turning a saved address off, making it internal only or changing it says before Save what it costs.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
@@ -280,4 +280,51 @@ test('a team without an address shows None and no note', async () => {
     await renderPage(Section);
     expect(document.body.textContent).toContain('Email addressNone');
     expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
+});
+
+const OFF_WARNING =
+    "Turning this off frees the address. The team's events stop sending updates to guests outside this server, and mail to the address is refused.";
+const CLOSED_WARNING =
+    "Guests outside this server can't reply to the team's events any more: their replies to this address are refused.";
+const CHANGED_WARNING = 'The old address is freed at once, and replies to it bounce.';
+
+test('turning a saved address off warns what its events lose, and Save still saves it as none', async () => {
+    teamSettings = SALES;
+    await openForm();
+    expect(document.body.textContent).not.toContain(OFF_WARNING);
+    await toggle('Email address');
+    expect(document.body.textContent).toContain(OFF_WARNING);
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: null, internalOnly: false } });
+});
+
+test('making a saved open address internal only warns that guests can no longer reply', async () => {
+    teamSettings = SALES;
+    await openForm();
+    expect(document.body.textContent).not.toContain(CLOSED_WARNING);
+    await toggle('Internal only');
+    expect(document.body.textContent).toContain(CLOSED_WARNING);
+    expect(document.body.textContent).not.toContain(OFF_WARNING);
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: 'sales@test.eigen.is', internalOnly: true } });
+});
+
+test('changing a saved address warns that the old one is freed', async () => {
+    teamSettings = SALES;
+    await openForm();
+    expect(document.body.textContent).not.toContain(CHANGED_WARNING);
+    await type('Address', 'deals');
+    expect(document.body.textContent).toContain(CHANGED_WARNING);
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: 'deals@test.eigen.is', internalOnly: false } });
+});
+
+test('turning an address on warns of nothing', async () => {
+    await openForm();
+    await toggle('Email address');
+    await type('Address', 'sales');
+    await toggle('Internal only');
+    for (const warning of [OFF_WARNING, CLOSED_WARNING, CHANGED_WARNING]) {
+        expect(document.body.textContent).not.toContain(warning);
+    }
 });

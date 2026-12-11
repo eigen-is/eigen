@@ -238,6 +238,13 @@ export function readUserStamp(prop: ICAL.Property): Reference | undefined {
     return parsed?.kind === 'person' ? parsed.ref : undefined;
 }
 
+// A team with an open address organizes its own events, so an ORGANIZER line's stamp may name a team as well.
+export function readOrganizerStamp(prop: ICAL.Property): Reference | undefined {
+    const value = prop.getFirstParameter(EIGEN.user);
+    const parsed = typeof value === 'string' ? parseReference(value) : null;
+    return parsed?.kind === 'team' || parsed?.kind === 'person' ? parsed.ref : undefined;
+}
+
 export function readStamp(vevent: ICAL.Component, name: EigenName): string | null {
     const value = vevent.getFirstPropertyValue(name);
     return typeof value === 'string' && value ? value : null;
@@ -520,7 +527,7 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                     organizerEventId: readStamp(vevent, EIGEN.organizerEvent),
                     color: readStamp(vevent, EIGEN.color),
                     attendeeRefs: attendeeProps.map(readUserStamp),
-                    organizerRef: organizerProp ? readUserStamp(organizerProp) : undefined,
+                    organizerRef: organizerProp ? readOrganizerStamp(organizerProp) : undefined,
                 },
             });
 

@@ -5,7 +5,7 @@ type: faq
 tags: [calendar, invitations, external, imip, rsvp]
 related: [calendar/invite-people, calendar/respond-to-invitation, calendar/create-event]
 order: 70
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 Eigen can exchange calendar invitations with people who use other calendar apps, such as Google Calendar, Apple Calendar, or Outlook. This works through standard invitation emails: when you invite an external guest, they receive an email they can accept or decline in their own app. When someone outside Eigen invites you, the invitation arrives in Mail and the event is added to your calendar automatically, as long as your Eigen hosts your email.
@@ -33,6 +33,10 @@ External guests receive a plain invitation email with the event title, date and 
 Their response comes back to you as a reply email. When that email arrives in Eigen Mail, Eigen reads the reply and updates the attendee's status on your event. If your Eigen doesn't host your email, the reply lands in your usual mailbox instead, and your event doesn't show the answer.
 
 Eigen only trusts a reply whose email domain signs its own mail, so nobody can answer for someone else. Some organizations on Microsoft 365 haven't set that up. Their reply then stays in your inbox as a plain email, and your event doesn't show the answer. Their IT admin can fix it by turning on DKIM for their domain. The same happens when you invite someone at a second address of theirs, an alias: Outlook answers from their main address, which isn't on your guest list.
+
+## Who is the organizer of an event on a team calendar?
+
+The member who first adds guests to it: invitations go out from their address, and a reply from outside reaches only them. When your admin has given the team an email address that takes mail from outside, the team is the organizer of its new events with guests instead. Invitations then go out from the team's address, and a guest's reply shows on the team's event and lands in every member's inbox. If the admin later turns the address off, those events stop sending updates to guests outside your Eigen.
 
 ## What happens when someone outside Eigen invites me?
 

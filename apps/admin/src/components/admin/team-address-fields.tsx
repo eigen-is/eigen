@@ -1,6 +1,7 @@
 // The email address part of a team's settings form: a switch that gives the team an address on the server's mail
 // domain, and once it is on, the address and whether it is internal only. The settings form shows it while hosted mail
-// is on and saves it with the rest. A problem with the address, or the server's word that it is taken, shows under it.
+// is on and saves it with the rest. A problem with the address, or the server's word that it is taken, shows under it,
+// and before Save it says what turning a saved address off, closing it or changing it does to the team's guests.
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { memberAddress, validateTeamLocalPart } from '@workspace/lib/validation';
@@ -14,11 +15,13 @@ import { SwitchRow } from './switch-row';
 export type TeamAddressDraft = { addressEnabled: boolean; address: string; internalOnly: boolean };
 
 export function TeamAddressFields({
+    saved,
     draft,
     onChange,
     mailDomain,
     taken,
 }: {
+    saved: TeamAddressDraft;
     draft: TeamAddressDraft;
     onChange: (patch: Partial<TeamAddressDraft>) => void;
     mailDomain: string;
@@ -27,6 +30,9 @@ export function TeamAddressFields({
     const id = useId();
     const submitted = useFormSubmitted();
     const problem = taken ?? (submitted ? teamAddressProblem(draft) : undefined);
+    const kept = saved.addressEnabled && draft.addressEnabled;
+    const renamed = kept && draft.address.trim().toLowerCase() !== saved.address;
+    const closed = kept && !saved.internalOnly && draft.internalOnly;
 
     return (
         <div className="space-y-4">
@@ -36,6 +42,12 @@ export function TeamAddressFields({
                 checked={draft.addressEnabled}
                 onChange={(addressEnabled) => onChange({ addressEnabled })}
             />
+            {saved.addressEnabled && !draft.addressEnabled && (
+                <p className="text-xs text-muted-foreground">
+                    Turning this off frees the address. The team's events stop sending updates to guests outside this
+                    server, and mail to the address is refused.
+                </p>
+            )}
             {draft.addressEnabled && (
                 <>
                     <Field>
@@ -51,6 +63,11 @@ export function TeamAddressFields({
                                 aria-describedby={problem ? `${id}-address-error` : undefined}
                             />
                             {problem && <FieldError id={`${id}-address-error`}>{problem}</FieldError>}
+                            {renamed && (
+                                <p className="text-xs text-muted-foreground">
+                                    The old address is freed at once, and replies to it bounce.
+                                </p>
+                            )}
                         </FieldContent>
                     </Field>
                     <SwitchRow
@@ -59,6 +76,12 @@ export function TeamAddressFields({
                         checked={draft.internalOnly}
                         onChange={(internalOnly) => onChange({ internalOnly })}
                     />
+                    {closed && (
+                        <p className="text-xs text-muted-foreground">
+                            Guests outside this server can't reply to the team's events any more: their replies to this
+                            address are refused.
+                        </p>
+                    )}
                 </>
             )}
         </div>
