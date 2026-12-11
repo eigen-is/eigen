@@ -65,8 +65,8 @@ export function cellTextBox(left: number, top: number, right: number, bottom: nu
     return { left, top: top + 1, width: right - left - 2, height: bottom - top - 2 };
 }
 
-// A tick box sits where the cell's own alignment puts it, and in the center without one, as in Google Sheets: General
-// alignment does not move it.
+// A tick box sits where the cell's alignment puts it, as in Google Sheets: across, its own or else the center, as General
+// alignment does not move it, and up and down as text sits, at the bottom without one.
 export function checkboxRect(box: PixelRect, look: Readonly<CellAttrs>): CellGlyphRect {
     let x = box.left + (box.width - CHECKBOX_SIZE) / 2;
     if (look.ht === 1) {

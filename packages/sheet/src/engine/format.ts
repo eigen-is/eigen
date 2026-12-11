@@ -45,9 +45,10 @@ export function horizontalAlign(look: Readonly<Pick<CellAttrs, 'ht'>>, value: Li
     return typeof value === 'boolean' || isError(value) ? '0' : '1';
 }
 
-// A cell's vertical alignment code, 0 middle, 1 top and 2 bottom: its own, else the middle.
+// A cell's vertical alignment code, 0 middle, 1 top and 2 bottom: its own, else the bottom, as in xlsx, Excel and
+// Google Sheets. A cell stores none for the bottom it was never given, so every reader asks here.
 export function verticalAlign(look: Readonly<Pick<CellAttrs, 'vt'>>): '0' | '1' | '2' {
-    return look.vt === 1 ? '1' : look.vt === 2 ? '2' : '0';
+    return look.vt === 0 ? '0' : look.vt === 1 ? '1' : '2';
 }
 
 // A number as text, in a formula and on the clipboard: Excel's 15 significant digits, so 0.1+0.2 is "0.3", and

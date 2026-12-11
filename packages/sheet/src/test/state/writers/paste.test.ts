@@ -436,8 +436,8 @@ td.xl67 , .xl68 { background : #ED7D31 ; font-style:italic }
                 `.r {mso-rotate:900; color:${long}}`,
             ),
         });
-        expect(sheet().look(0, 0)).toEqual({ vt: 1 });
-        expect(sheet().look(0, 1)).toEqual({ vt: 1 });
+        expect(sheet().look(0, 0)).toEqual({});
+        expect(sheet().look(0, 1)).toEqual({});
         expect(batches).toHaveLength(1);
     });
 
@@ -540,7 +540,7 @@ td.xl67 , .xl68 { background : #ED7D31 ; font-style:italic }
         paste('A1', {
             html: table('<tr><td style="font-weight:600">a</td><td style="vertical-align:baseline">b</td></tr>'),
         });
-        expect([sheet().look(0, 0).bl, sheet().look(0, 1).vt]).toEqual([1, 2]);
+        expect([sheet().look(0, 0).bl, sheet().look(0, 1).vt]).toEqual([1, undefined]);
     });
 
     test('a <b>, <strong> or <th> is bold, an <i> or <em> italic and a <u> underlined, unless a style says otherwise', () => {

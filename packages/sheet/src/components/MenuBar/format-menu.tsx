@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
+import { verticalAlign } from '../../engine/format';
 import { useDialog } from '../../hooks/useDialog';
 import type { RunStyle } from '../../state';
 import { HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
@@ -246,7 +247,7 @@ function AlignmentSubmenu() {
                 />
                 <DropdownMenuSeparator />
                 <ChoiceMenuItems
-                    value={look?.vt == null ? undefined : VERTICAL_ALIGNS[look.vt]}
+                    value={look && VERTICAL_ALIGNS[verticalAlign(look)]}
                     options={VERTICAL_ALIGN_OPTIONS.map(({ value, label, icon: Icon }) => ({
                         value,
                         label: (
