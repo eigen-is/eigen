@@ -5,8 +5,10 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readStack } from './client';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
 import { FAIL_CLASSES, isTolerated, lines, readKnobs, TOLERATED_CLASSES } from './lib';
+import { apiRoutes, coverage } from './routes';
 
 // One line of chaos.jsonl. A `window` line is written when a window closes; a `crashes` line holds the restarts
 // Docker's restart policy made since the last manual start or restart.
@@ -25,6 +27,9 @@ export type ChaosRow = {
 };
 
 export type LagRow = { t: number; ms: number; err?: string };
+
+// One line of a client's req-<name>.jsonl; the path is the URL's, under the proxy's prefix.
+type RequestRow = { method: string; path: string; s: number };
 
 // One line of health.jsonl, in bytes, seconds or a count, its probes all from outside eigen-api's process. The
 // database files and the data root's size come only in some rows, and a probe that failed, such as during a restart,
@@ -244,9 +249,9 @@ export function report(dir: string): Verdict {
     const ops = files.filter((f) => /^ops-.*\.jsonl$/.test(f)).flatMap((f) => lines<OpRow>(join(dir, f)));
     const requests = files
         .filter((f) => /^req-.*\.jsonl$/.test(f))
-        .map((f): { client: string; rows: { s: number }[] } => ({
+        .map((f): { client: string; rows: RequestRow[] } => ({
             client: f.slice(4, -6),
-            rows: lines<{ s: number }>(join(dir, f)),
+            rows: lines<RequestRow>(join(dir, f)),
         }));
     const chaos = lines<ChaosRow>(join(dir, 'chaos.jsonl'));
     const logs: RunLogs = {
@@ -316,6 +321,14 @@ export function report(dir: string): Verdict {
     if (logs.preflight) {
         add(`  preflight: burst drew a 429: ${logs.preflight.burst429}; a user after it: ${logs.preflight.userStatus}`);
     }
+    const routes = coverage(apiRoutes(), all, new URL(readStack(join(dir, 'stack.env')).base).pathname);
+    const named = (list: readonly { method: string; path: string }[]) =>
+        list.map((route) => `${route.method} ${route.path}`).join(', ');
+    add(`  routes used ${routes.used}/${routes.total}; never used, by area:`);
+    for (const [area, unused] of Map.groupBy(routes.unused, (route) => route.path.split('/')[1])) {
+        add(`    ${area}: ${named(unused)}`);
+    }
+    add(`  not counted, as no request log sees them: ${named(routes.unlogged)}`);
 
     add('\nHEALTH');
     if (v.gap) {
