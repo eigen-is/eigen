@@ -6,7 +6,7 @@ category: Basics
 tags: [getting-started, sign-in, profile, space]
 related: [getting-started/about-eigen, drive/get-started, account/sign-in-with-sso]
 order: 2
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 Eigen brings your mail, files, calendar, and more together in one place, each as its own app. This page shows you how to sign in, set up your profile, and move between the apps.
@@ -36,7 +36,7 @@ You come back to Eigen, signed in. If it doesn't work, Eigen says why above the 
 Once you're in, take a minute to set up your account in **Space**, your own corner of Eigen. Open it from your picture in the top-right corner, or use the links below.
 
 - Add your name and a photo on the [**Personal info**](/space/user) page.
-- Make your account safer: [**Change password**](/space/security/password) and turn on [**Two-factor authentication**](/space/security/2fa). If you sign in only with SSO, Space doesn't show **Change password** or **Two-factor authentication**, because your organization's login system handles both.
+- Make your account safer: [**Change password**](/space/security/password) and turn on [**Two-factor authentication**](/space/security/2fa). [**Signed-in devices**](/space/security/devices) shows every browser signed in to your account, and signs out one you no longer use. If you sign in only with SSO, Space doesn't show **Change password** or **Two-factor authentication**, because your organization's login system handles both.
 - Set up [**Integrations**](/space/services) if you want to use Eigen with other apps on your computer, such as a desktop mail client or your computer's file browser.
 
 <div class="eigen-callout">

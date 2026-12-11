@@ -137,9 +137,9 @@ A revoked session is out at its next request. `auth.ts` sets no `session.cookieC
 
 The list hands the browser the other sessions' raw tokens, which `/revoke-session` takes, and `/get-session` already hands it the current one. Neither opens anything: Eigen runs no better-auth `bearer()` plugin, and the session cookie is signed. Turning `bearer()` on would make both lists credentials. The page keeps `token` off anything it renders.
 
-The routes leave the trusted-browser rows and the app passwords, so the page's note tells someone with a lost device to change their password, when the account has one, and to delete the device's app password under Integrations. In demo mode `DEMO_BLOCKED_AUTH_PATHS` answers all three routes with 403, and the page shows its load failure.
+The routes leave the trusted-browser rows and the app passwords, so the page's note tells someone with a lost device to change their password, when the account has one, and to delete the device's app password under Integrations. In demo mode `DEMO_BLOCKED_AUTH_PATHS` answers all three routes with 403 and Space leaves the page out of its nav; opened by its address, it shows its load failure.
 
-Accepted: anyone holding a valid session, however old, can list and end the person's other sessions, as better-auth's routes already allow; with `freshAge: 0` an old stolen session can also read the browsers and IP addresses of the account's other sessions, but it could already read the account's data. A re-sign-in check on these routes is an open question for the owner.
+Accepted: anyone holding a valid session, however old, can list and end the person's other sessions, as better-auth's routes already allow; with `freshAge: 0` an old stolen session can also read the browsers and IP addresses of the account's other sessions, but it could already read the account's data. A re-sign-in check on these routes is an open question for the owner, a row in [ROADMAP.md § Security pack](ROADMAP.md#security-pack).
 
 ## Setting 2FA up forgets every trusted browser
 
