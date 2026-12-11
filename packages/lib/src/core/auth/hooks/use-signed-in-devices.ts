@@ -3,6 +3,7 @@
 // is a toast in better-auth's words.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { authFailure, onMutationError } from '../../api-error';
 import { useAuth } from '../auth-context';
 import { deviceKeys } from './keys';
@@ -62,6 +63,7 @@ export function useSignedInDevices() {
                   );
               }
             : skipToken,
+        staleTime: STALE_TIME.ONE_MINUTE,
         refetchOnMount: 'always',
     });
 }
