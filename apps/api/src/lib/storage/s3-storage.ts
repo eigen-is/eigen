@@ -22,8 +22,8 @@ import {
     xmlText,
 } from '../core';
 import { errnoOf, storageRequest, UPLOAD_PUT_TIMEOUT_MS, withStorageDeadline } from './deadline';
-import { DELETES_IN_FLIGHT } from './local-storage';
 import type { StorageBackend } from './types';
+import { deleteEach } from './types';
 
 // `refusePublic` also fails a bucket that answers an unsigned GET of the probe: a backup bucket must be private.
 export async function checkS3Connection(
@@ -106,8 +106,7 @@ export async function hardenS3Bucket(config: S3Config, noncurrentDays: number): 
             }
         }
 
-        // Re-read only the half a PUT actually changed; the other half's pre-read is still what the
-        // bucket says.
+        // Re-read only the half a PUT changed; the other half's pre-read is still what the bucket says.
         const [versioningAfter, lifecycleAfter] = await Promise.all([
             applied.versioning ? checkS3Versioning(config) : versioning,
             applied.lifecycle ? checkS3Lifecycle(config) : lifecycle,
@@ -445,11 +444,7 @@ export class S3Storage implements StorageBackend {
         const carried = (key: string) => stripNonXmlChars(this.getKey(key)) === this.getKey(key);
         const kept = await runInChunks(keys.filter(carried), S3_DELETE_BATCH, (batch) => this.deleteBatch(batch));
         const alone = keys.filter((key) => !carried(key));
-        const keptAlone = await runInChunks(alone, DELETES_IN_FLIGHT, async (chunk) => {
-            const deleted = await Promise.all(chunk.map((key) => this.delete(key)));
-            return chunk.filter((_, i) => !deleted[i]);
-        });
-        return [...kept, ...keptAlone];
+        return [...kept, ...(await deleteEach(this, alone))];
     }
 
     // A 200 still names each key it could not delete in an Error, as the key went over the wire, and Quiet leaves the

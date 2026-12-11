@@ -290,7 +290,7 @@ describe('emptyTrash', () => {
         expect(await onDisk(files)).toBe(3);
     });
 
-    test('a mount close in the middle of an emptied trash still deletes the object of every row that went', async () => {
+    test('an aborted download signal in the middle of an emptied trash still deletes the object of every row that went', async () => {
         const files = await seedTrash(1001);
         const permanentlyDelete = mount.permanentlyDeleteFromTrash.bind(mount);
         let calls = 0;
