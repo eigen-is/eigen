@@ -10,9 +10,9 @@ import { useDemoMode, useHasMailbox } from '@workspace/lib/public';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import {
+    AppWindow,
     BookUser,
     KeySquare,
-    Laptop,
     LockKeyholeIcon,
     Mail,
     MonitorSmartphone,
@@ -87,7 +87,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                     )}
                     {!demoMode && (
                         <SidebarItem
-                            icon={<Laptop className="h-4 w-4" />}
+                            icon={<AppWindow className="h-4 w-4" />}
                             label="Signed-in browsers"
                             condensed={condensed}
                             to="/security/browsers"
