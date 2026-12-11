@@ -5,7 +5,7 @@ type: how-to
 tags: [account, password, security]
 related: [account/update-profile, account/two-factor, account/signed-in-devices]
 order: 20
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 You can change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You will need to know your current password to complete the change.
@@ -18,10 +18,10 @@ If you sign in only with [SSO](/support/account/sign-in-with-sso), Space doesn't
 2. Enter your current password in the **Current password** field.
 3. Enter a new password in the **New password** field. It must be at least 8 characters. A strength indicator appears as you type, showing **Weak**, **Good**, or **Strong**.
 4. Re-enter the same password in **Confirm new password**.
-5. The **Log out of all other devices** box is ticked by default. Leave it ticked to end any active sessions on other browsers or devices. Untick it if you want those sessions to stay open. You can also sign them out later, one by one, on [Signed-in devices](/support/account/signed-in-devices).
+5. The **Sign out of all other devices** box is ticked by default. Leave it ticked to end any active sessions on other browsers or devices. Untick it if you want those sessions to stay open. You can also sign them out later, one by one, on [Signed-in devices](/support/account/signed-in-devices).
 6. Click **Change password**.
 
-Eigen returns you to the home page once the change is saved. With **Log out of all other devices** ticked, documents you have open reload once, within 15 seconds.
+Eigen returns you to the home page once the change is saved. With **Sign out of all other devices** ticked, documents you have open reload once, within 15 seconds.
 
 Mail apps that are connected are disconnected, ticked or not. One that used your old password asks for the new one, and one on an [app password](/support/connect/app-passwords) signs straight back in.
 

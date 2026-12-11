@@ -126,7 +126,7 @@ export function ChangePassword() {
                                 />
                             </FormControl>
                             <Label htmlFor="revokeOtherSessions" className="cursor-pointer">
-                                Log out of all other devices
+                                Sign out of all other devices
                             </Label>
                             <FormMessage />
                         </FormItem>

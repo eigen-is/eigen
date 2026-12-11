@@ -114,7 +114,7 @@ test('Change password keeps the page contract', async () => {
     });
 });
 
-test('sends the passwords and the choice to log out other devices', async () => {
+test('sends the passwords and the choice to sign out other devices', async () => {
     changePassword.mutateAsync.mockImplementation(async () => {});
     await open();
     await fillIn();
