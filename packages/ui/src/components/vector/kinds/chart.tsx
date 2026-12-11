@@ -4,7 +4,7 @@
 // as stored, so a key this build doesn't know stays, and writes only the parts it changed.
 
 import { chartSpecWrites, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
-import type { ChartType } from '@workspace/lib/types/chart';
+import type { ChartPreset } from '@workspace/lib/types/chart';
 import type { NewVectorElement, Point, StyleDefaults } from '@workspace/lib/vector';
 import { convertToShapes } from '@workspace/lib/vector';
 import { Button } from '@workspace/ui/components/button';
@@ -18,7 +18,7 @@ const NEW_CHART_SIZE = { infinite: { width: 640, height: 400 }, frame: { width: 
 
 // In the host's font, which the spec carries from then on.
 export function newChartElement(
-    type: ChartType,
+    preset: ChartPreset,
     center: Point,
     viewport: 'infinite' | 'frame',
     style: StyleDefaults,
@@ -30,7 +30,7 @@ export function newChartElement(
         y: center.y - height / 2,
         width,
         height,
-        ...newChartSpecParts(sampleChartSpec(type, style.fontFamily)),
+        ...newChartSpecParts(sampleChartSpec(preset, style.fontFamily)),
     };
 }
 

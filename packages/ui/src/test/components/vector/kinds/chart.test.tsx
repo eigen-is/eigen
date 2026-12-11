@@ -8,7 +8,7 @@ import {
     readChartSpec,
     sampleChartSpec,
 } from '@workspace/lib/charts';
-import type { ChartType } from '@workspace/lib/types/chart';
+import type { ChartPreset, ChartType } from '@workspace/lib/types/chart';
 import type { StyleDefaults, VectorChartElement, VectorElement } from '@workspace/lib/vector';
 import {
     DEFAULT_ELEMENT_PROPS,
@@ -86,7 +86,7 @@ function chart(id: string, type: ChartType = 'column'): VectorChartElement {
         height: 400,
         angle: 0,
         index: 'a0',
-        ...newChartSpecParts(sampleChartSpec(type)),
+        ...newChartSpecParts(sampleChartSpec({ type, orientation: 'vertical' })),
         fill: '{"type":"solid","color":"#ffffff","style":"solid"}',
         color: '#1e1e1e',
     };
@@ -131,21 +131,27 @@ const focusAndType = async (input: HTMLInputElement | null, value: string) => {
 
 describe('newChartElement', () => {
     // The canvas' insertChart: one sealed addElement of this partial at the viewport center.
-    const insert = (type: ChartType, viewport: 'infinite' | 'frame', style: StyleDefaults) => {
+    const insert = (preset: ChartPreset, viewport: 'infinite' | 'frame', style: StyleDefaults) => {
         const doc = new Y.Doc();
         const undoManager = new Y.UndoManager(doc.getMap('elements'));
         sealed(undoManager, () =>
-            writeElementInDoc(doc, newChartElement(type, { x: 960, y: 540 }, viewport, style), 'a0', style),
+            writeElementInDoc(doc, newChartElement(preset, { x: 960, y: 540 }, viewport, style), 'a0', style),
         );
         return { doc, undoManager, inserted: readVectorFromDoc(doc).elements };
     };
 
     test("a drawing's chart is 640 × 400 on the viewport center, rough and in Excalifont, one undo step", () => {
-        const { undoManager, inserted, doc } = insert('bar', 'infinite', VECTOR_STYLE_DEFAULTS);
+        const { undoManager, inserted, doc } = insert(
+            { type: 'column', orientation: 'horizontal' },
+            'infinite',
+            VECTOR_STYLE_DEFAULTS,
+        );
         expect(inserted).toHaveLength(1);
         const [el] = inserted;
         expect(el).toMatchObject({ type: 'chart', x: 640, y: 340, width: 640, height: 400 });
-        expect(readChartSpec(el).spec).toEqual(sampleChartSpec('bar', 'Excalifont'));
+        expect(readChartSpec(el).spec).toEqual(
+            sampleChartSpec({ type: 'column', orientation: 'horizontal' }, 'Excalifont'),
+        );
         expect(el.roughness).toBe(VECTOR_STYLE_DEFAULTS.roughness);
         expect(undoManager.undoStack).toHaveLength(1);
         undoManager.undo();
@@ -153,10 +159,10 @@ describe('newChartElement', () => {
     });
 
     test("a slide's chart is 1200 × 675, flat and in Inter", () => {
-        const { inserted } = insert('pie', 'frame', SLIDES_STYLE_DEFAULTS);
+        const { inserted } = insert({ type: 'pie', orientation: 'vertical' }, 'frame', SLIDES_STYLE_DEFAULTS);
         const [el] = inserted;
         expect(el).toMatchObject({ type: 'chart', x: 360, y: 202.5, width: 1200, height: 675 });
-        expect(readChartSpec(el).spec).toEqual(sampleChartSpec('pie', 'Inter'));
+        expect(readChartSpec(el).spec).toEqual(sampleChartSpec({ type: 'pie', orientation: 'vertical' }, 'Inter'));
         expect(el.roughness).toBe(SLIDES_STYLE_DEFAULTS.roughness);
     });
 });
@@ -298,7 +304,7 @@ describe('ChartEditDialog', () => {
                 ),
             );
         await show(chart('c1'));
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         const peer = {
             ...spec,
             title: { text: 'Peer title' },
@@ -461,7 +467,9 @@ describe('two peers on one chart, through the panel and the canvas writer', () =
         await undo('a');
         await sync();
         for (const doc of [a, b]) {
-            expect(specIn(doc)?.title.text).toBe(sampleChartSpec('column').title.text);
+            expect(specIn(doc)?.title.text).toBe(
+                sampleChartSpec({ type: 'column', orientation: 'vertical' }).title.text,
+            );
             expect(specIn(doc)?.series['s-2'].color).toBe(color);
         }
     });

@@ -3,9 +3,19 @@
 // fields a row edits, which the host applies onto the spec it stores. A typed field writes as the user goes,
 // inside the host's gesture (PropertyGestureContext), so a typed title is one undo step.
 
-import { chartColor, chartPointColor, chartSeriesStyle, MAX_CHART_LABEL_LENGTH } from '@workspace/lib/charts';
+import {
+    chartColor,
+    chartLegendPosition,
+    chartPointColor,
+    chartSeriesStyle,
+    chartStacking,
+    isHorizontalChart,
+    isStackingChartType,
+    MAX_CHART_LABEL_LENGTH,
+} from '@workspace/lib/charts';
 import type {
     ChartAxis,
+    ChartPreset,
     ChartSpec,
     ChartSpecChange,
     ChartSpecOp,
@@ -13,7 +23,7 @@ import type {
     LegendPosition,
     StoredChartSpec,
 } from '@workspace/lib/types/chart';
-import { isStackingChartType, LEGEND_POSITIONS } from '@workspace/lib/types/chart';
+import { LEGEND_POSITIONS } from '@workspace/lib/types/chart';
 import { Button } from '@workspace/ui/components/button';
 import {
     ColorRow,
@@ -30,7 +40,7 @@ import { Table } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { ChartDataDialog } from './chart-data-dialog';
-import { CHART_TYPE_OPTIONS } from './chart-types';
+import { CHART_TYPE_OPTIONS, CHART_TYPE_ROWS, chartTypeName } from './chart-types';
 import { fromPercent, toPercent } from './percent';
 
 const LEGEND_LABELS: Record<LegendPosition, string> = {
@@ -81,10 +91,10 @@ export function ChartEditor({
     const { data } = spec;
     const { type } = spec.chart;
     const { x, y } = spec.axes;
-    const { stacking } = spec.plots[type];
+    const stacking = chartStacking(spec, type);
     const pie = type === 'pie';
     // A bar chart lies on its side, so its value axis is the horizontal one.
-    const valueHorizontal = type === 'bar';
+    const valueHorizontal = isHorizontalChart(spec.chart);
 
     // A pie draws its first series with values, whose points are its slices, so a range pie whose values were all
     // deleted has none. Range data names no categories until a sheet resolves it; without them its slices go by
@@ -98,7 +108,7 @@ export function ChartEditor({
     ).map((category, i) => category || `Slice ${i + 1}`);
 
     // A 100% stack's min and max are fractions of the whole, Excel's c:min and c:max, shown and typed as percents.
-    const percent = stacking === 'percent' && isStackingChartType(type);
+    const percent = stacking === 'percent';
     const shownBound = (bound: number | null) => (bound === null ? undefined : percent ? toPercent(bound) : bound);
     const storedBound = (typed: number) => (percent ? fromPercent(typed) : typed);
 
@@ -187,14 +197,17 @@ export function ChartEditor({
         </>
     );
 
-    // Excel's bar chart reads reversed by default, so its direction would turn a column chart right to left. A switch
-    // between column, bar and area keeps the stacking.
-    const setType = (next: ChartSpec['chart']['type']) => {
+    // Excel's bar chart reads reversed by default, so its direction would turn the chart upright right to left. A
+    // switch between column and area keeps the stacking.
+    const setPreset = (next: ChartPreset) => {
         onChange([
-            set(['chart', 'type'], next),
-            ...((next === 'bar') === valueHorizontal ? [] : [set(['axes', 'x', 'scale', 'reversed'], false)]),
-            ...(isStackingChartType(type) && isStackingChartType(next) && spec.plots[next].stacking !== stacking
-                ? [set(['plots', next, 'stacking'], stacking)]
+            ...(next.type === type ? [] : [set(['chart', 'type'], next.type)]),
+            ...(next.orientation === spec.chart.orientation ? [] : [set(['chart', 'orientation'], next.orientation)]),
+            ...(isHorizontalChart(next) === valueHorizontal ? [] : [set(['axes', 'x', 'scale', 'reversed'], false)]),
+            ...(isStackingChartType(type) &&
+            isStackingChartType(next.type) &&
+            chartStacking(spec, next.type) !== stacking
+                ? [set(['plots', next.type, 'stacking'], stacking)]
                 : []),
         ]);
     };
@@ -203,7 +216,11 @@ export function ChartEditor({
         <>
             <PropertySection title="Chart">
                 <PropertyRow label="Type">
-                    <MergedSelect value={type} options={CHART_TYPE_OPTIONS} onChange={setType} />
+                    <MergedSelect
+                        value={chartTypeName(spec.chart)}
+                        options={CHART_TYPE_OPTIONS}
+                        onChange={(name) => setPreset(CHART_TYPE_ROWS[name].preset)}
+                    />
                 </PropertyRow>
                 {isStackingChartType(type) && (
                     <PropertyRow label="Stacking">
@@ -235,7 +252,7 @@ export function ChartEditor({
                 </PropertyRow>
                 <PropertyRow label="Legend">
                     <MergedSelect
-                        value={spec.legend.position}
+                        value={chartLegendPosition(spec)}
                         options={LEGEND_OPTIONS}
                         onChange={(position) => onChange([set(['legend', 'position'], position)])}
                     />

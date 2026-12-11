@@ -19,7 +19,7 @@ import type { PaintedSeries } from './cartesian';
 import { layoutCartesian } from './cartesian';
 import type { Context, Frame } from './context';
 import { CHART_TITLE_SCALE, chartContext } from './context';
-import { chartColor, chartSeriesStyle } from './defaults';
+import { chartColor, chartLegendPosition, chartSeriesStyle } from './defaults';
 import { fit, label } from './labels';
 import type { LegendItem } from './legend';
 import { placeLegend } from './legend';
@@ -85,7 +85,7 @@ export function layoutChart({ spec, data, sourceFormat, ...box }: ChartLayoutInp
         type === 'pie'
             ? categories.map((name, i) => ({ name, color: sliceColor(spec, pieId, i) }))
             : series.map(({ name, color }) => ({ name, color }));
-    const legend = placeLegend(ctx, spec.legend.position, items, placeTitle(ctx, spec.title.text));
+    const legend = placeLegend(ctx, chartLegendPosition(spec), items, placeTitle(ctx, spec.title.text));
     const frame = legend.frame;
 
     // Past MAX_SKETCH_POINTS the data marks draw unsketched and solid, their labels still the chart's. An unfilled

@@ -97,15 +97,14 @@ const colors = (read: ChartSpec) => read.data.series.map(({ id }) => read.series
 
 describe('a bar chart', () => {
     test('a clustered column chart reads as a column spec with inline data', () => {
-        const none = { stacking: 'none' } as const;
         const scale = { min: null, max: null, reversed: false, placement: null };
         expect(spec(space(bar() + AXES))).toEqual({
-            chart: { type: 'column', blanks: 'gap', fontFamily: 'Inter' },
+            chart: { type: 'column', orientation: 'vertical', blanks: 'gap', fontFamily: 'Inter' },
             title: { text: '' },
             legend: { position: 'right' },
             axes: {
                 x: {
-                    kind: 'category',
+                    kind: null,
                     title: { text: '' },
                     visible: true,
                     gridlines: { visible: false },
@@ -113,7 +112,7 @@ describe('a bar chart', () => {
                     scale,
                 },
                 y: {
-                    kind: 'value',
+                    kind: null,
                     title: { text: '' },
                     visible: true,
                     gridlines: { visible: true },
@@ -121,7 +120,7 @@ describe('a bar chart', () => {
                     scale,
                 },
             },
-            plots: { column: none, bar: none, line: none, pie: none, area: { stacking: 'none', fillOpacity: 30 } },
+            plots: { column: { stacking: 'none' }, line: {}, area: { stacking: 'none', fillOpacity: 30 }, pie: {} },
             series: { 'x-0': styled(ACCENTS[0]), 'x-1': styled(ACCENTS[1]) },
             points: {},
             data: {
@@ -135,11 +134,12 @@ describe('a bar chart', () => {
         });
     });
 
-    test('barDir bar is a bar chart, stacked grouping stacks', () => {
+    test('barDir bar is a column chart on its side, stacked grouping stacks', () => {
         expect(spec(space(bar(TWO_SERIES, { dir: 'bar', grouping: 'stacked' }) + AXES))).toMatchObject({
-            chart: { type: 'bar' },
-            plots: { bar: { stacking: 'stacked' }, column: { stacking: 'none' } },
+            chart: { type: 'column', orientation: 'horizontal' },
+            plots: { column: { stacking: 'stacked' } },
         });
+        expect(spec(space(bar() + AXES)).chart.orientation).toBe('vertical');
     });
 
     test('a 3D bar chart is flattened, its standard grouping read as clustered', () => {
@@ -184,7 +184,7 @@ describe('a bar chart', () => {
         ).text();
         const read = spec(xml);
         expect(read).toMatchObject({
-            chart: { type: 'bar' },
+            chart: { type: 'column', orientation: 'horizontal' },
             axes: { x: { scale: { reversed: true }, visible: false } },
         });
         expect(read.data).toMatchObject({
@@ -299,8 +299,9 @@ describe('a line chart', () => {
             line: { smooth: true },
             marker: { visible: true },
         });
+        // No markers is a line's own, stored as null.
         const off = spec(space(line('standard', '', '<c:marker val="0"/>') + AXES));
-        expect(off.series['x-0']).toMatchObject({ marker: { visible: false } });
+        expect(off.series['x-0']).toMatchObject({ marker: { visible: null } });
     });
 
     test('a 3D line chart is flattened; a stacked line is no spec', () => {
@@ -769,12 +770,21 @@ describe('the axes, legend and blanks', () => {
     test('legend positions; top right is right; none without a legend', () => {
         const legend = (pos: string) =>
             spec(space(bar() + AXES, { tail: `<c:legend>${pos}</c:legend>` })).legend.position;
-        expect(legend('<c:legendPos val="t"/>')).toBe('top');
+        expect(legend('<c:legendPos val="t"/>')).toBeNull();
         expect(legend('<c:legendPos val="b"/>')).toBe('bottom');
         expect(legend('<c:legendPos val="l"/>')).toBe('left');
         expect(legend('<c:legendPos val="tr"/>')).toBe('right');
         expect(legend('')).toBe('right');
         expect(spec(space(bar() + AXES, { tail: '' })).legend.position).toBe('none');
+    });
+
+    // A legend where the type would draw one is the type's own, stored as null, so a Type switch brings the new one's.
+    test("a legend at the type's own position reads null, automatic", () => {
+        const legend = (plot: string, tail: string) => spec(space(plot + AXES, { tail })).legend.position;
+        expect(legend(bar(), '<c:legend><c:legendPos val="t"/></c:legend>')).toBeNull();
+        const pie = `<c:pieChart><c:varyColors val="1"/>${ser({ idx: 0, name: 'P', values: [1, 2, 3] })}</c:pieChart>`;
+        expect(legend(pie, '')).toBeNull();
+        expect(legend(pie, LEGEND)).toBe('right');
     });
 
     test('an axis the file deletes, or whose tick labels are none, is hidden', () => {

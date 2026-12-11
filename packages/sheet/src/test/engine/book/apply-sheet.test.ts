@@ -19,7 +19,7 @@ import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { chartData, chartOf, formulaRule, ref } from './records-fixtures';
 
-const PARTS = newChartSpecParts(sampleChartSpec('column'));
+const PARTS = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // An id as long as an id may be, so a formula bound to it grows.
 const LONG_ID = 'c'.repeat(60);

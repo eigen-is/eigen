@@ -27,7 +27,7 @@ const chart: ChartRecord = {
     width: 400,
     height: 300,
     ...newChartSpecParts({
-        ...sampleChartSpec('column'),
+        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
         title: { text: 'Scores' },
         series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
         data: {

@@ -98,7 +98,7 @@ describe('Sheets HTML export — fonts', () => {
             y: 0,
             width: 400,
             height: 300,
-            ...newChartSpecParts(sampleChartSpec('column', 'Excalifont')),
+            ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Excalifont')),
         };
         expect(embedded(bookOf({ records: { chart: { c1: chart } } }))).toEqual(['Inter', 'Excalifont']);
     });

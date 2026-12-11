@@ -9,6 +9,8 @@ import { gradientStops } from '@workspace/lib/background';
 import {
     chartColor,
     chartLabel,
+    chartLegendPosition,
+    chartMarkers,
     chartPlacement,
     DEFAULT_CHART_FONT,
     DEFAULT_CHART_SERIES_STYLE,
@@ -195,8 +197,9 @@ function chartSpec(
     data: ChartSource,
     fontFamily: string,
 ): Omit<ChartSpec, 'title'> {
-    const kind = TYPE_BY_GROUP.get(group.local) ?? unsupported();
-    const type = kind === 'column' && val(child(group, 'barDir')) === 'bar' ? 'bar' : kind;
+    const type = TYPE_BY_GROUP.get(group.local) ?? unsupported();
+    const orientation = type === 'column' && val(child(group, 'barDir')) === 'bar' ? 'horizontal' : 'vertical';
+    const horizontal = orientation === 'horizontal';
     const grouping = val(child(group, 'grouping')) ?? (type === 'line' ? 'standard' : 'clustered');
     // A pie has no grouping, so it reads as clustered. The spec draws no stacked line, so a line chart must be
     // standard.
@@ -207,12 +210,12 @@ function chartSpec(
     const [valueAxis] = valueAxes;
     const [categoryAxis] = categoryAxes;
     const scaling = child(valueAxis, 'scaling');
-    const orientation = (axis: XmlElement | undefined) => val(child(child(axis, 'scaling'), 'orientation'));
+    const direction = (axis: XmlElement | undefined) => val(child(child(axis, 'scaling'), 'orientation'));
     if (valueAxes.length > 1 || categoryAxes.length > 1 || child(scaling, 'logBase')) unsupported();
-    if (orientation(valueAxis) === 'maxMin') unsupported();
+    if (direction(valueAxis) === 'maxMin') unsupported();
     // Excel's minMax category axis runs from the origin, which is up a bar chart's side, while Google's runs down it.
     // The spec turns the whole axis rather than the data, since Excel's turns each category's series with it.
-    const reversed = (type === 'bar') !== (orientation(categoryAxis) === 'maxMin');
+    const reversed = horizontal !== (direction(categoryAxis) === 'maxMin');
     // A deleted axis, or one whose tick labels are none, shows no labels.
     const visible = (axis: XmlElement | undefined) =>
         isOnElement(child(axis, 'delete')) !== true && val(child(axis, 'tickLblPos')) !== 'none';
@@ -262,13 +265,16 @@ function chartSpec(
         const own = child(ser, 'dLbls');
         return own ? shows(own) : groupShows;
     };
-    const style = (ser: XmlElement, index: number): ChartSeriesStyle => ({
-        ...DEFAULT_CHART_SERIES_STYLE,
-        color: automatic(fills.colors[index], index),
-        line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
-        marker: { visible: markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none' },
-        labels: { visible: labeled(ser) },
-    });
+    const style = (ser: XmlElement, index: number): ChartSeriesStyle => {
+        const marked = markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none';
+        return {
+            ...DEFAULT_CHART_SERIES_STYLE,
+            color: automatic(fills.colors[index], index),
+            line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
+            marker: { visible: marked === chartMarkers(DEFAULT_CHART_SERIES_STYLE) ? null : marked },
+            labels: { visible: labeled(ser) },
+        };
+    };
 
     const [first] = series;
     const categories = series.map((ser) => child(ser, 'cat')).find(Boolean);
@@ -287,16 +293,19 @@ function chartSpec(
         CHART_BLANKS.find((option) => option === (dispBlanksAs ? (val(dispBlanksAs) ?? 'zero') : 'gap')) ?? 'gap';
     const defaults = defaultChartSpec(type, { source: 'inline', categories: [], series: [] });
     const { x, y } = defaults.axes;
-    // Stored only where it is not the type's own, so a later Type switch moves the points with the type.
+    // A default that depends on the type is stored only where the file differs from it, so a later Type switch brings
+    // the new type's own, as for the points' placement and the legend.
     const placement = PLACEMENT_BY_CROSS_BETWEEN.get(val(child(valueAxis, 'crossBetween')) ?? '');
+    const legend = legendPosition(child(chart, 'legend'));
     const presentation: Omit<ChartSpec, 'title' | 'points' | 'data'> = {
         chart: {
             type,
+            orientation,
             // A blank in Excel's area drops to zero whatever the file says.
             blanks: area && blanks === 'gap' ? 'zero' : blanks,
             fontFamily,
         },
-        legend: { position: legendPosition(child(chart, 'legend')) },
+        legend: { position: legend === chartLegendPosition(defaults) ? null : legend },
         axes: {
             x: {
                 ...x,
@@ -326,7 +335,7 @@ function chartSpec(
         },
         plots: {
             ...defaults.plots,
-            [type]: { stacking },
+            column: type === 'column' ? { stacking } : defaults.plots.column,
             area: area
                 ? { stacking, fillOpacity: fills.opacity ?? defaults.plots.area.fillOpacity }
                 : defaults.plots.area,

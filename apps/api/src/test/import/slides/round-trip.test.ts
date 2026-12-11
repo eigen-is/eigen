@@ -24,7 +24,7 @@ import { sanitizeSceneHtml } from '../../../lib/export/sanitize';
 import { writePptx } from '../../../lib/export/slides/pptx/to-pptx';
 import { readPptx } from '../../../lib/import/slides/from-pptx';
 import { seriesIdsByPlace } from '../../../scripts/office-audit';
-import { axesOf, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
+import { axesOf, presetOf, sampleChartParts, withDataLabels } from '../../fixtures/chart-parts';
 import { box, buildPptx, cxn, dspSp, PIXEL_PNG, para, scheme, smartArt, solid, sp, textBox } from '../../fixtures/pptx';
 
 // A deck exported to .pptx and read back: what the writer states, the reader reads the same.
@@ -393,9 +393,9 @@ describe('a deck exported and read back', () => {
 });
 
 describe('charts exported and read back', () => {
-    const stacked = (type: 'column' | 'bar', stacking: ChartStacking, labelled: string[] = []) => {
-        const spec = sampleChartSpec(type);
-        return newChartSpecParts(withDataLabels({ ...spec, plots: { ...spec.plots, [type]: { stacking } } }, labelled));
+    const stacked = (row: 'column' | 'bar', stacking: ChartStacking, labelled: string[] = []) => {
+        const spec = sampleChartSpec(presetOf(row));
+        return newChartSpecParts(withDataLabels({ ...spec, plots: { ...spec.plots, column: { stacking } } }, labelled));
     };
     const CHARTS: NewVectorElement[] = [
         sampleChartParts('column'),
@@ -403,6 +403,8 @@ describe('charts exported and read back', () => {
         stacked('column', 'percent', ['s-2']),
         sampleChartParts('line'),
         sampleChartParts('pie', 'Source Serif 4'),
+        stacked('bar', 'none'),
+        stacked('column', 'stacked'),
     ].map((parts, i) => ({ type: 'chart', x: 40 + i * 300, y: 100, width: 280, height: 200, angle: 0, ...parts }));
     // A look of its own, every field a chart part paints off the Slides default.
     CHARTS.push({

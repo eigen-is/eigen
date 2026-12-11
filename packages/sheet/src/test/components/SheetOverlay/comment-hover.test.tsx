@@ -23,7 +23,7 @@ const chart: ChartRecord = {
     width: 60,
     height: 10,
     ...newChartSpecParts({
-        ...sampleChartSpec('column'),
+        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
         data: { source: 'inline', categories: ['A'], series: [{ id: 's-1', name: 'S', values: [1] }] },
     }),
 };

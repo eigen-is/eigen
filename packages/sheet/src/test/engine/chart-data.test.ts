@@ -148,7 +148,7 @@ describe('resolveRangeChartData', () => {
 describe('renderSheetChartSvg', () => {
     const shares = bookOf({ cells: { A1: 'Ajax', B1: 0.25, A2: 'PSV', B2: 0.5 }, looks: [['B1:B2', { fa: '0%' }]] });
     const chart = (format: string | null): SheetChart => {
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         return {
             id: 'c1',
             index: 'a0',
@@ -205,7 +205,7 @@ describe('renderSheetChartSvg', () => {
 
     // The editor shows a series' automatic color by its place in the spec, so the chart must too.
     test('an automatic color is the palette color at the series place in the spec, a deleted one before it kept', () => {
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         const svg = draw(
             {
                 ...chart(null),
@@ -242,7 +242,7 @@ describe('inlineChartSpec', () => {
     // Every series automatic unless styles names it.
     const rangeChart = (list: RangeChartSeries[], styles: ChartSpec['series'] = {}) =>
         sheetChart({
-            ...sampleChartSpec('line'),
+            ...sampleChartSpec({ type: 'line', orientation: 'vertical' }),
             title: { text: 'Scores' },
             series: styles,
             data: data(ref([1, 3], [0, 0]), ...list),
@@ -258,7 +258,7 @@ describe('inlineChartSpec', () => {
             inlineChartSpec(rangeChart([series(ref([1, 3], [2, 2]), ref([0, 0], [1, 1]))]), book) ?? {},
         );
         expect(spec).toEqual({
-            ...sampleChartSpec('line'),
+            ...sampleChartSpec({ type: 'line', orientation: 'vertical' }),
             title: { text: 'Scores' },
             series: { 's-0': DEFAULT_CHART_SERIES_STYLE },
             data: {
@@ -289,7 +289,7 @@ describe('inlineChartSpec', () => {
 
     test('ticks drawn from the source cells keep their format, and a stored format stays', () => {
         const shares = bookOf({ cells: { A1: 'Ajax', B1: 0.25 }, looks: [['B1', { fa: '0%' }]] });
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         const withFormat = (format: string | null) =>
             sheetChart({
                 ...spec,
@@ -303,7 +303,7 @@ describe('inlineChartSpec', () => {
 
     // The text each part stores, so one that doesn't parse travels as it is, and a key that is no part stays behind.
     test('an inline chart copies its eight parts as stored', () => {
-        const pie = sampleChartSpec('pie');
+        const pie = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
         const kept = { specData: JSON.stringify({ ...pie.data, future: 1 }), specTitle: '{"text":' };
         expect(inlineChartSpec({ ...sheetChart(pie), ...kept, ...{ specFuture: '[1]' } }, book)).toEqual({
             ...newChartSpecParts(pie),
@@ -326,7 +326,7 @@ describe('inlineChartSpec', () => {
         }
         const long = bookOf({ cells });
         const chart = sheetChart({
-            ...sampleChartSpec('column'),
+            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
             data: data(ref([0, rows - 1], [0, 0]), series(ref([0, rows - 1], [1, 1]))),
         });
         expect(inlineChartSpec(chart, long)).toBeNull();
@@ -334,7 +334,7 @@ describe('inlineChartSpec', () => {
 
     // A newer build's chart: a ref under a series key this build doesn't know, and keys beside it.
     const newer = (): SheetChart => {
-        const spec = sampleChartSpec('line');
+        const spec = sampleChartSpec({ type: 'line', orientation: 'vertical' });
         const range = data(ref([1, 3], [0, 0]), series(ref([1, 3], [1, 1])));
         return {
             ...sheetChart({ ...spec, data: range }),

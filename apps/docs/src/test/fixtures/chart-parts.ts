@@ -6,5 +6,5 @@ import type { ChartType } from '@workspace/lib/types/chart';
 
 // The sample chart of a type, stored as a new chart's parts.
 export function sampleChartParts(type: ChartType, fontFamily?: string) {
-    return newChartSpecParts(sampleChartSpec(type, fontFamily));
+    return newChartSpecParts(sampleChartSpec({ type, orientation: 'vertical' }, fontFamily));
 }

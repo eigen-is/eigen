@@ -42,7 +42,7 @@ const range = (row: [number, number], column: [number, number]) => ({ sheetId: '
 
 // Sales by region in My Data: names down A2:A4, numbers in B2:B4 under B1.
 const RANGE_SPEC = newChartSpecParts({
-    ...sampleChartSpec('column'),
+    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
     title: { text: 'Sales' },
     data: {
         source: 'range',
@@ -59,7 +59,7 @@ const INLINE: SheetChart = {
     y: 0,
     width: 300,
     height: 200,
-    ...newChartSpecParts(sampleChartSpec('line')),
+    ...newChartSpecParts(sampleChartSpec({ type: 'line', orientation: 'vertical' })),
 };
 
 const DATA_XML =
@@ -216,6 +216,28 @@ describe('drawingOf', () => {
         expect(read && seriesIdsByPlace(read)).toEqual(area);
     });
 
+    test('a bar and a column chart, stacked or not, read back as themselves, a bar as a column on its side', () => {
+        const spec = readChartSpec(RANGED).spec;
+        if (!spec) throw new Error('the fixture reads');
+        for (const orientation of ['vertical', 'horizontal'] as const) {
+            for (const stacking of ['none', 'stacked'] as const) {
+                const turned = {
+                    ...spec,
+                    chart: { ...spec.chart, orientation },
+                    plots: { ...spec.plots, column: { stacking } },
+                };
+                const { sheets, lost } = roundTrip([
+                    summary({ charts: [{ ...RANGED, ...newChartSpecParts(turned) }] }),
+                    MY_DATA_SPEC,
+                ]);
+                expect(lost).toEqual([]);
+                const [back] = Object.values(sheets[0].records.chart ?? {});
+                const read = readChartSpec(back).spec;
+                expect(read && seriesIdsByPlace(read)).toEqual(turned);
+            }
+        }
+    });
+
     test('a 100% stacked chart with data labels reads back with its labels, its axis a share', () => {
         const spec = readChartSpec(RANGED).spec;
         if (!spec) throw new Error('the fixture reads');
@@ -349,7 +371,7 @@ describe('drawingOf', () => {
         ['one point too many', range([0, MAX_CHART_POINTS], [1, 1]), 0],
     ])('a pie over %s writes a slice per point its cells resolve to', (_, values, slices) => {
         const spec = newChartSpecParts({
-            ...sampleChartSpec('pie'),
+            ...sampleChartSpec({ type: 'pie', orientation: 'vertical' }),
             data: {
                 source: 'range',
                 categories: null,

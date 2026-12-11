@@ -5,6 +5,7 @@ import type {
     ChartLabel,
     ChartLayout,
     ChartLook,
+    ChartPreset,
     ChartSeriesStyle,
     ChartSpec,
     ChartStacking,
@@ -51,15 +52,19 @@ export function labeled(data: ChartData, ids = data.series.map(({ id }) => id)):
     return Object.fromEntries(ids.map((id) => [id, style({ labels: { visible: true } })]));
 }
 
-// One stacking for every plot type, as the type a test draws reads its own, and an area's fill at Google's 30%.
+// One stacking for every type that stacks, as the type a test draws reads its own, and an area's fill at Google's 30%.
 export function plots(stacking: ChartStacking, fillOpacity = 30): ChartSpec['plots'] {
-    return {
-        column: { stacking },
-        bar: { stacking },
-        line: { stacking },
-        pie: { stacking },
-        area: { stacking, fillOpacity },
-    };
+    return { column: { stacking }, line: {}, area: { stacking, fillOpacity }, pie: {} };
+}
+
+// A bar chart: a column chart on its side, as the Type switch's Bar writes it.
+export const BAR: ChartPreset = { type: 'column', orientation: 'horizontal' };
+
+// A type upright, or a preset as it is.
+export type Drawn = ChartType | ChartPreset;
+
+export function preset(chart: Drawn): ChartPreset {
+    return typeof chart === 'string' ? { type: chart, orientation: 'vertical' } : chart;
 }
 
 const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes;
@@ -93,13 +98,13 @@ type Options = {
     sourceFormat?: string;
 };
 
-export function sampleData(type: ChartType): ChartData {
-    const { data } = sampleChartSpec(type);
+export function sampleData(chart: Drawn): ChartData {
+    const { data } = sampleChartSpec(preset(chart));
     return data.source === 'inline' ? data : { categories: [], series: [] };
 }
 
-export function layout(type: ChartType, patch: SpecPatch = {}, options: Options = {}): ChartLayout {
-    const sample = sampleChartSpec(type);
+export function layout(drawn: Drawn, patch: SpecPatch = {}, options: Options = {}): ChartLayout {
+    const sample = sampleChartSpec(preset(drawn));
     const { chart, axes, ...rest } = patch;
     const axis = (id: 'x' | 'y') => {
         const over = axes?.[id];
@@ -108,7 +113,7 @@ export function layout(type: ChartType, patch: SpecPatch = {}, options: Options 
     return layoutChart({
         id: 'c1',
         spec: { ...sample, ...rest, chart: { ...sample.chart, ...chart }, axes: { x: axis('x'), y: axis('y') } },
-        data: options.data ?? sampleData(type),
+        data: options.data ?? sampleData(drawn),
         width: options.width ?? 640,
         height: options.height ?? 400,
         look: { ...LOOK, ...options.look },

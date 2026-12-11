@@ -309,7 +309,7 @@ describe('engine/book — the model, rule by rule', () => {
     });
 
     test('a chart change is refused when the chart it makes is past its size bound', () => {
-        const parts = newChartSpecParts(sampleChartSpec('column'));
+        const parts = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
         const padded = (part: string) => `${part.slice(0, -1)}${' '.repeat(40_000)}${part.slice(-1)}`;
         const chart = { index: 'a0', x: 0, y: 0, width: 1, height: 1, ...parts };
         const sheets = [sheetOf('a', {}, { records: { chart: { g: chart } } })];

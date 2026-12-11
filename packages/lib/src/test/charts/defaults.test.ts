@@ -1,22 +1,31 @@
 import { describe, expect, test } from 'bun:test';
 import {
+    applyChartSpecChange,
     chartColor,
+    chartLegendPosition,
+    chartMarkers,
     chartPlacement,
     chartPointColor,
     chartSeriesStyle,
+    chartStacking,
     DEFAULT_CHART_SERIES_STYLE,
     INLINE_GRID_MAX_SERIES,
+    isHorizontalChart,
+    isStackingChartType,
+    newChartSpecParts,
     parseChartSpec,
+    readChartSpec,
     sampleChartSpec,
 } from '../../charts';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '../../constants/colors';
+import type { ChartPlots } from '../../types/chart';
 import { CHART_SPEC_PARTS, CHART_TYPES } from '../../types/chart';
 import { isColorToken } from '../../vector/fill';
 import { chart } from './spec-fixtures';
 
 describe('the shape', () => {
     test('a spec is eight parts, each a record', () => {
-        const spec = sampleChartSpec('column');
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         expect(Object.keys(spec).sort()).toEqual([...CHART_SPEC_PARTS].sort());
         for (const part of Object.values(spec)) expect(typeof part === 'object' && !Array.isArray(part)).toBe(true);
     });
@@ -25,18 +34,18 @@ describe('the shape', () => {
 describe('sampleChartSpec', () => {
     test('every chart type round-trips through its stored string', () => {
         for (const type of CHART_TYPES) {
-            const spec = sampleChartSpec(type);
+            const spec = sampleChartSpec({ type, orientation: 'vertical' });
             expect(spec.chart.type).toBe(type);
             expect(parseChartSpec(JSON.stringify(spec))).toEqual(spec);
         }
     });
 
     test("the sample: where a star's light goes, three sources over seven 100 nm bins; pie draws the Sun", () => {
-        const column = sampleChartSpec('column');
+        const column = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         expect(column.title.text).toBe("Where a star's light goes");
         expect(column.axes.x.title.text).toBe('Wavelength (nm)');
         expect(column.axes.y.title.text).toBe('Share of light, 300–1000 nm (%)');
-        expect(column.legend.position).toBe('top');
+        expect(chartLegendPosition(column)).toBe('top');
         expect(column.axes.y.gridlines.visible).toBe(true);
         expect(column.axes.x.gridlines.visible).toBe(false);
         expect(column.data).toMatchObject({
@@ -45,13 +54,13 @@ describe('sampleChartSpec', () => {
         });
         expect(column.data.series.map((s) => s.name)).toEqual(['Sun', 'Bulb (incandescent)', 'Hot star']);
         expect(column.plots.column.stacking).toBe('none');
-        const pie = sampleChartSpec('pie');
-        expect(pie.legend.position).toBe('none');
+        const pie = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
+        expect(chartLegendPosition(pie)).toBe('none');
         expect(pie.data.series.map((s) => s.name)).toEqual(['Sun']);
     });
 
     test("each source's shares are positive and sum to 100, so every type and the pie draw them", () => {
-        const { data } = sampleChartSpec('column');
+        const { data } = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         if (data.source !== 'inline') throw new Error(data.source);
         for (const { values } of data.series) {
             expect(values.every((value) => value !== null && value > 0)).toBe(true);
@@ -60,8 +69,24 @@ describe('sampleChartSpec', () => {
     });
 
     test("the sample draws in Google's Inter, or the host's font", () => {
-        for (const type of CHART_TYPES) expect(sampleChartSpec(type).chart.fontFamily).toBe('Inter');
-        expect(sampleChartSpec('bar', 'Excalifont').chart.fontFamily).toBe('Excalifont');
+        for (const type of CHART_TYPES)
+            expect(sampleChartSpec({ type, orientation: 'vertical' }).chart.fontFamily).toBe('Inter');
+        expect(sampleChartSpec({ type: 'column', orientation: 'horizontal' }, 'Excalifont').chart).toMatchObject({
+            type: 'column',
+            orientation: 'horizontal',
+            fontFamily: 'Excalifont',
+        });
+    });
+
+    test('a new chart stores a default that depends on its type as null, automatic, never its value', () => {
+        for (const type of CHART_TYPES) {
+            const parts = newChartSpecParts(sampleChartSpec({ type, orientation: 'vertical' }));
+            expect(JSON.parse(parts.specLegend)).toEqual({ position: null });
+            const axes = JSON.parse(parts.specAxes);
+            expect([axes.x.kind, axes.y.kind]).toEqual([null, null]);
+            for (const style of Object.values<{ marker: unknown }>(JSON.parse(parts.specSeries)))
+                expect(style.marker).toEqual({ visible: null });
+        }
     });
 });
 
@@ -74,7 +99,7 @@ describe('palette', () => {
 
     test('a sample stores no colors, so its series and slices take the palette as it is when drawn', () => {
         for (const type of CHART_TYPES) {
-            const spec = sampleChartSpec(type);
+            const spec = sampleChartSpec({ type, orientation: 'vertical' });
             expect(spec.data.series.map((s) => spec.series[s.id].color)).toEqual(spec.data.series.map(() => null));
             expect(spec.points).toEqual({});
         }
@@ -103,15 +128,67 @@ describe('chartSeriesStyle and chartPointColor', () => {
 
 describe('chartPlacement', () => {
     test("an area's points sit on the ticks and every other type's between them, unless the axis says", () => {
-        const spec = sampleChartSpec('area');
+        const spec = sampleChartSpec({ type: 'area', orientation: 'vertical' });
         expect(chartPlacement(spec)).toBe('onTicks');
-        for (const type of ['column', 'bar', 'line', 'pie'] as const)
-            expect(chartPlacement(sampleChartSpec(type))).toBe('between');
+        for (const type of ['column', 'line', 'pie'] as const)
+            expect(chartPlacement(sampleChartSpec({ type, orientation: 'vertical' }))).toBe('between');
+        expect(chartPlacement(sampleChartSpec({ type: 'column', orientation: 'horizontal' }))).toBe('between');
         const { x } = spec.axes;
         for (const placement of ['between', 'onTicks'] as const) {
             const axes = { ...spec.axes, x: { ...x, scale: { ...x.scale, placement } } };
             expect(chartPlacement({ ...spec, axes })).toBe(placement);
             expect(chartPlacement({ ...spec, chart: { ...spec.chart, type: 'line' }, axes })).toBe(placement);
         }
+    });
+});
+
+describe('a default that depends on the type', () => {
+    const switched = (stored: ReturnType<typeof readChartSpec>['stored'], type: string) =>
+        readChartSpec(newChartSpecParts(parseOrThrow(applyChartSpecChange(stored, [set(['chart', 'type'], type)]))));
+    const set = (path: string[], value: unknown) => ({ op: 'set' as const, path, value });
+    const parseOrThrow = (stored: object) => {
+        const spec = parseChartSpec(JSON.stringify(stored));
+        if (!spec) throw new Error('unreadable');
+        return spec;
+    };
+
+    test('a pie switched to column shows a legend again, and back to pie hides it, unless the user set one', () => {
+        const pie = readChartSpec(newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' })));
+        const column = switched(pie.stored, 'column');
+        expect(column.spec && chartLegendPosition(column.spec)).toBe('top');
+        const back = switched(column.stored, 'pie');
+        expect(back.spec && chartLegendPosition(back.spec)).toBe('none');
+
+        const picked = applyChartSpecChange(pie.stored, [set(['legend', 'position'], 'bottom')]);
+        const keeps = switched(switched(picked, 'column').stored, 'pie');
+        expect(keeps.spec && chartLegendPosition(keeps.spec)).toBe('bottom');
+    });
+
+    test('a series draws no markers unless it asks, and keeps a stored choice', () => {
+        expect(chartMarkers(DEFAULT_CHART_SERIES_STYLE)).toBe(false);
+        expect(chartMarkers({ ...DEFAULT_CHART_SERIES_STYLE, marker: { visible: true } })).toBe(true);
+    });
+});
+
+describe('each type holds its own plot options', () => {
+    test('column and area stack; a line and a pie have no stacking, and read none', () => {
+        expect(CHART_TYPES.filter(isStackingChartType)).toEqual(['column', 'area']);
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' });
+        const plots: ChartPlots = { ...spec.plots, column: { stacking: 'percent' } };
+        expect(CHART_TYPES.map((type) => chartStacking({ plots }, type))).toEqual(['percent', 'none', 'none', 'none']);
+        // @ts-expect-error a pie has no stacking
+        const pie: ChartPlots['pie'] = { stacking: 'none' };
+        // @ts-expect-error a line has no stacking until stacked lines draw
+        const line: ChartPlots['line'] = { stacking: 'none' };
+        // @ts-expect-error only an area has a fill opacity
+        const column: ChartPlots['column'] = { stacking: 'none', fillOpacity: 30 };
+        expect([pie, line, column]).toHaveLength(3);
+    });
+
+    test('only a column chart lies on its side: Bar is a horizontal column', () => {
+        expect(isHorizontalChart({ type: 'column', orientation: 'horizontal' })).toBe(true);
+        expect(isHorizontalChart({ type: 'column', orientation: 'vertical' })).toBe(false);
+        for (const type of ['line', 'area', 'pie'] as const)
+            expect(isHorizontalChart({ type, orientation: 'horizontal' })).toBe(false);
     });
 });
