@@ -36,6 +36,7 @@ import {
     RELAY_LOST,
     record,
     say,
+    settleChanges,
     startChange,
     UNCERTAIN,
 } from './lib';
@@ -309,16 +310,28 @@ export function makeCalendar(run: Run): Domain {
         b.mayBeGone = b.uncertain;
     }
 
-    // The owner moves its grantee to another level, or to none, by sending the calendar's whole share list.
+    // The owner moves its grantee to another level, or to none, by sending the calendar's whole share list. A change
+    // without a clear answer is settled first by the shares the calendar holds.
     async function reshare(user: User): Promise<void> {
         const share = state.shares.find((s) => s.owner === user.i);
         if (!share) return;
+        if (share.log.at(-1)?.level === 'unknown' && !(await settle(user, share))) return;
         const level = user.tools.pick(LEVELS);
         const op = spec(`share ${level}`);
         const change = startChange(share.log, level);
         const shares = level === 'none' ? [] : [{ targetId: run.users[share.grantee].id, permission: level }];
         const answer = await calendar(user).calendars({ calId: share.calId }).put({ shares });
         endChange(change, await judge(run, user, op, answer));
+    }
+
+    async function settle(user: User, share: Share): Promise<boolean> {
+        const op = spec('read shares');
+        const answer = await calendar(user).calendars.get();
+        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return false;
+        const shares = answer.data.find((c) => c.id === share.calId)?.shares ?? [];
+        const grantee = run.users[share.grantee].id;
+        settleChanges(share.log, shares.find((s) => s.targetId === grantee)?.permission ?? 'none');
+        return true;
     }
 
     // The grantee reads the shared calendar's events and the owner's list of calendars shared with it.

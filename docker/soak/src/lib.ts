@@ -368,12 +368,16 @@ export async function settleGrant<L extends Level>(
 ): Promise<boolean> {
     const answer = await pathOf(owner, at).get();
     if ((await judge(run, owner, op, answer)) !== 'ok' || answer.data === null) return false;
-    const level = levelOf(answer.data.acl);
+    settleChanges(log, levelOf(answer.data.acl));
+    return true;
+}
+
+// The level a read of the stored grant found, which every change without a clear answer left, answered now.
+export function settleChanges<L extends Level>(log: AccessChange<L>[], level: L | 'none'): void {
     for (const change of log.filter((c) => c.level === 'unknown')) {
         change.level = level;
         change.to = Date.now();
     }
-    return true;
 }
 
 // A change the seed or the final step makes outside chaos, which must answer.
