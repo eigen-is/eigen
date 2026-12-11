@@ -277,7 +277,7 @@ export function useAllSharedCalendarEvents(
         })),
     });
 
-    const allEvents = results.flatMap((r) => r.data || []);
+    const allEvents = results.flatMap((r) => r.data ?? []);
     const isLoading = results.some((r) => r.isLoading);
 
     return { data: allEvents, isLoading };
