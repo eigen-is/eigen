@@ -170,6 +170,7 @@ describe('the security log of admin actions', () => {
         'PUT /settings/organization': async () => {
             const from = getOrgName();
             const res = await as('PUT', '/settings/organization', { name: `${from} Logged` });
+            await as('PUT', '/settings/organization', { name: from });
             return { res, line: { action: 'org.renamed', from, to: `${from} Logged` } };
         },
         'POST /settings/users': async () => {
