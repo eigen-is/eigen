@@ -820,6 +820,17 @@ describe('pptx shapes', () => {
         );
     });
 
+    test('an area chart is a PowerPoint area chart that reads back as its spec, its gap as zero', () => {
+        const sample = sampleChartSpec('area');
+        const zip = pptx(sceneOf([element('chart', { width: 640, height: 400, ...newChartSpecParts(sample) })]));
+        const read = readChart(part(zip, 'ppt/charts/chart1.xml'), {
+            theme: { scheme: new Map(), map: IDENTITY_COLOR_MAP },
+            data: 'cache',
+        });
+        const blanks = { ...sample.chart, blanks: 'zero' } as const;
+        expect('spec' in read && seriesIdsByPlace(read.spec)).toEqual(seriesIdsByPlace({ ...sample, chart: blanks }));
+    });
+
     // A graphic frame turns no chart and fades none, and a chart part paints no sketch, hatch or dash.
     test.each([
         ['turned', { angle: 30 }],

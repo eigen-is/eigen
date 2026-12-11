@@ -155,7 +155,8 @@ function shapeDrawable(gen: RoughGenerator, el: RoughBoxElement, outline: string
 
 // The roughjs options every rough element shares, boxes and lines alike, as Excalidraw's generateRoughOptions
 // builds them without its dark-mode filter. The stored `seed` makes the drawing the same every time. The fill is
-// not here, because a box always carries one and a line only once it loops.
+// not here, because a box always carries one and a line only once it loops. A transparent stroke is roughjs's
+// 'none', so a shape with its border off or a filled loop still paints its fill and writes no invisible outline.
 export function baseRoughOptions(
     el: RoughBoxElement | VectorLinearElement | VectorArrowElement,
     continuousPath: boolean,
@@ -170,7 +171,7 @@ export function baseRoughOptions(
         fillWeight: el.strokeWidth / 2,
         hachureGap: el.strokeWidth * 4,
         roughness: adjustRoughness(el),
-        stroke: el.strokeColor,
+        stroke: isTransparentColor(el.strokeColor) ? 'none' : el.strokeColor,
         // Unlike Excalidraw, a line or an arrow keeps its points at every roughness, so its ends sit on the stored
         // points instead of about 3 px off. Shapes keep Excalidraw's rule of keeping them below roughness 2.
         preserveVertices: continuousPath || el.roughness < 2 || el.type === 'line' || el.type === 'arrow',
@@ -179,9 +180,6 @@ export function baseRoughOptions(
 
 function roughOptions(el: RoughBoxElement, continuousPath: boolean): Options {
     const options = baseRoughOptions(el, continuousPath);
-    // A shape with its border turned off. roughjs's 'none' skips the outline, so the fill still paints and no
-    // invisible path is written.
-    if (isTransparentColor(el.strokeColor)) options.stroke = 'none';
     // An image has no Fill and an open path has nothing to fill, so roughjs draws their outline alone.
     if ('fill' in el && (el.type !== 'path' || el.closed)) {
         const { fill, fillStyle } = fillOptions(el);

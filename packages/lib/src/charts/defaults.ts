@@ -1,11 +1,11 @@
 // What a chart reads when it says nothing: Google's defaults for every field, the palette that colors a series or
 // slice with no color of its own, and Insert → Chart's sample. The reader fills a missing or invalid field from
 // defaultChartSpec, so a field added later reads its default on charts stored before it. The layout, the editors and
-// the importers look up a series' style and a point's color here.
+// the importers look up a series' style, a point's color and where a category's points sit here.
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '../constants/colors';
 import { DOCUMENT_FONT } from '../constants/fonts';
-import type { ChartAxisId, ChartSeriesStyle, ChartSpec, ChartType } from '../types/chart';
+import type { ChartAxisId, ChartPlacement, ChartSeriesStyle, ChartSpec, ChartType } from '../types/chart';
 
 // The size Google Docs and Sheets insert a chart at, which fits the default page's 642 px text column. A canvas chart
 // starts at a size of its own.
@@ -22,7 +22,7 @@ const DEFAULT_AXES: ChartSpec['axes'] = {
         visible: true,
         gridlines: { visible: false },
         labels: { format: null },
-        scale: { min: null, max: null, reversed: false },
+        scale: { min: null, max: null, reversed: false, placement: null },
     },
     y: {
         kind: 'value',
@@ -30,9 +30,12 @@ const DEFAULT_AXES: ChartSpec['axes'] = {
         visible: true,
         gridlines: { visible: true },
         labels: { format: null },
-        scale: { min: null, max: null, reversed: false },
+        scale: { min: null, max: null, reversed: false, placement: null },
     },
 };
+
+// Google's area fill, translucent so a series behind another still shows.
+const AREA_FILL_OPACITY = 30;
 
 // A new series, made in Eigen: in the chart's type on its value axis, its color automatic, so the palette colors it by
 // position.
@@ -53,7 +56,7 @@ export function defaultChartSpec(type: ChartType, data: ChartSpec['data']): Char
         title: { text: '' },
         legend: { position: type === 'pie' ? 'none' : 'top' },
         axes: DEFAULT_AXES,
-        plots: { column: plot, bar: plot, line: plot, pie: plot },
+        plots: { column: plot, bar: plot, line: plot, pie: plot, area: { ...plot, fillOpacity: AREA_FILL_OPACITY } },
         series: Object.fromEntries(data.series.map(({ id }) => [id, DEFAULT_CHART_SERIES_STYLE])),
         points: {},
         data,
@@ -92,6 +95,12 @@ export function sampleChartSpec(type: ChartType, fontFamily = DEFAULT_CHART_FONT
 // color-blind reader too. A series or slice whose color is null draws in the one at its index.
 export function chartColor(index: number): string {
     return EIGEN_ACCENT_COLORS_SHUFFLED[index % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
+}
+
+// Where a category's points sit on the category axis: an area's on the ticks, reaching the plot's ends as Google and
+// Excel draw one, and every other type's at its band's center, unless the axis says otherwise.
+export function chartPlacement(spec: Pick<ChartSpec, 'chart' | 'axes'>): ChartPlacement {
+    return spec.axes.x.scale.placement ?? (spec.chart.type === 'area' ? 'onTicks' : 'between');
 }
 
 // A series' style by its id, a new series' for one a spec built in memory doesn't style.

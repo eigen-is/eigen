@@ -98,7 +98,7 @@ const colors = (read: ChartSpec) => read.data.series.map(({ id }) => read.series
 describe('a bar chart', () => {
     test('a clustered column chart reads as a column spec with inline data', () => {
         const none = { stacking: 'none' } as const;
-        const scale = { min: null, max: null, reversed: false };
+        const scale = { min: null, max: null, reversed: false, placement: null };
         expect(spec(space(bar() + AXES))).toEqual({
             chart: { type: 'column', blanks: 'gap', fontFamily: 'Inter' },
             title: { text: '' },
@@ -121,7 +121,7 @@ describe('a bar chart', () => {
                     scale,
                 },
             },
-            plots: { column: none, bar: none, line: none, pie: none },
+            plots: { column: none, bar: none, line: none, pie: none, area: { stacking: 'none', fillOpacity: 30 } },
             series: { 'x-0': styled(ACCENTS[0]), 'x-1': styled(ACCENTS[1]) },
             points: {},
             data: {
@@ -308,6 +308,112 @@ describe('a line chart', () => {
         expect(read(space(line('stacked', '') + AXES))).toEqual({
             unsupported: { title: 'Trend', name: 'Stacked Line with Markers' },
         });
+    });
+});
+
+describe('an area chart', () => {
+    const area = (series: Series[], { grouping = '<c:grouping val="stacked"/>', group = 'areaChart' } = {}) =>
+        `<c:${group}>${grouping}<c:varyColors val="0"/>${series.map(ser).join('')}<c:axId val="1"/><c:axId val="2"/></c:${group}>`;
+    const fill = (hex: string, alpha = '', line = '') =>
+        `<c:spPr><a:solidFill><a:srgbClr val="${hex}">${alpha}</a:srgbClr></a:solidFill>${line}</c:spPr>`;
+    const crossing = (between: string) =>
+        AXES.replace('<c:crossAx val="1"/>', `<c:crossAx val="1"/><c:crossBetween val="${between}"/>`);
+    // Excel's own stacked area: solid fills, each with a faint line of its own.
+    const faint = (hex: string, alpha: number) =>
+        `<a:ln w="25400"><a:solidFill><a:srgbClr val="${hex}"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill></a:ln>`;
+    const THREE = [
+        { idx: 0, name: 'Plan', values: [1, 2, 3], extra: fill('4472C4', '', faint('4472C4', 10000)) },
+        { idx: 1, name: 'Actual', values: [4, null, 6], extra: fill('ED7D31', '', faint('ED7D31', 20000)) },
+        { idx: 2, name: 'Spare', values: [7, 8, 9], extra: fill('A5A5A5', '', faint('A5A5A5', 30000)) },
+    ];
+
+    test('a stacked area reads as a stacked area spec, its fills its colours, opaque as the file draws them', () => {
+        const read = spec(space(area(THREE) + crossing('midCat')));
+        expect(read.chart.type).toBe('area');
+        expect(read.plots.area).toEqual({ stacking: 'stacked', fillOpacity: 100 });
+        expect(colors(read)).toEqual([ACCENTS[0], ACCENTS[1], ACCENTS[2]]);
+        expect(read.series['x-0']).toEqual(styled(ACCENTS[0]));
+        expect(read.data.series[1].values).toEqual([4, null, 6]);
+        expect(read.axes.x.scale.placement).toBeNull();
+    });
+
+    test('a grouping reads as stacking, none without one; a 3-D area reads flat', () => {
+        for (const [grouping, stacking] of [
+            ['<c:grouping val="standard"/>', 'none'],
+            ['<c:grouping val="percentStacked"/>', 'percent'],
+            ['', 'none'],
+        ] as const) {
+            expect(spec(space(area(THREE, { grouping }) + AXES)).plots.area.stacking).toBe(stacking);
+        }
+        const flat = spec(space(area(THREE, { group: 'area3DChart' }) + AXES));
+        expect([flat.chart.type, flat.plots.area.stacking]).toEqual(['area', 'stacked']);
+    });
+
+    test("the most opaque series' fill alpha is the fill opacity, and every colour keeps its own alpha relative to it", () => {
+        const translucent = [40000, 70000, 100000].map((alpha, idx) => ({
+            idx,
+            name: `S${idx}`,
+            values: [1, 2, 3],
+            extra: fill('112233', `<a:alpha val="${alpha}"/>`),
+        }));
+        const read = spec(space(area(translucent) + AXES));
+        expect(read.plots.area.fillOpacity).toBe(100);
+        expect(colors(read)).toEqual(['#11223366', '#112233b3', '#112233']);
+        // Google Sheets fades one colour apart per series, as 10%, 20% and 30%.
+        const faded = spec(space(area(translucent.slice(0, 2)) + AXES));
+        expect(faded.plots.area.fillOpacity).toBe(70);
+        expect(colors(faded)).toEqual(['#11223391', '#112233']);
+    });
+
+    test("only a filled series' alpha is the fill opacity; with none filled, or no series, it is the default", () => {
+        const line = (alpha: number) =>
+            `<c:spPr><a:noFill/><a:ln><a:solidFill><a:srgbClr val="112233"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill></a:ln></c:spPr>`;
+        const unfilled = { idx: 0, name: 'S0', values: [1, 2, 3], extra: line(40000) };
+        const filled = { idx: 1, name: 'S1', values: [1, 2, 3], extra: fill('112233', '<a:alpha val="70000"/>') };
+        expect(spec(space(area([unfilled, filled]) + AXES)).plots.area.fillOpacity).toBe(70);
+        expect(spec(space(area([unfilled]) + AXES)).plots.area.fillOpacity).toBe(30);
+        expect(spec(space(area([]) + AXES)).plots.area.fillOpacity).toBe(30);
+    });
+
+    test("c:crossBetween sets where the points sit, stored only where it is not the type's own", () => {
+        const placement = (plot: string, between: string) =>
+            spec(space(plot + crossing(between))).axes.x.scale.placement;
+        expect(placement(area(THREE), 'midCat')).toBeNull();
+        expect(placement(area(THREE), 'between')).toBe('between');
+        expect(placement(bar(), 'between')).toBeNull();
+        expect(placement(bar(), 'midCat')).toBe('onTicks');
+        expect(spec(space(area(THREE) + AXES)).axes.x.scale.placement).toBeNull();
+    });
+
+    test("an area's gap reads as zero, as Excel draws a blank in one; span stays, and a bar's gap stays a gap", () => {
+        const blanks = (plot: string, as: string) =>
+            spec(space(plot + AXES).replace('<c:dispBlanksAs val="gap"/>', as)).chart.blanks;
+        expect(blanks(area(THREE), '<c:dispBlanksAs val="gap"/>')).toBe('zero');
+        expect(blanks(area(THREE), '')).toBe('zero');
+        expect(blanks(area(THREE), '<c:dispBlanksAs val="span"/>')).toBe('span');
+        expect(blanks(bar(), '<c:dispBlanksAs val="gap"/>')).toBe('gap');
+        // An unknown value reads as a gap first, which an area then draws as zero.
+        expect(blanks(area(THREE), '<c:dispBlanksAs val="nonsense"/>')).toBe('zero');
+        expect(blanks(bar(), '<c:dispBlanksAs val="nonsense"/>')).toBe('gap');
+    });
+
+    test('an area series has no markers or smooth line, whatever it holds', () => {
+        const extra = `${fill('112233')}<c:marker><c:symbol val="circle"/></c:marker><c:smooth val="1"/>`;
+        const read = spec(space(area([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra }]) + AXES));
+        expect(read.series['x-0']).toEqual(styled('#112233'));
+    });
+
+    test("its look: the series line's width when it states one, and none for an unfilled series with a line", () => {
+        const root = (xml: string) => {
+            const parsed = parseOoxml(xml);
+            if (!parsed) throw new Error('no root');
+            return readChartPartLook(parsed, { theme, emuPerPx: 9525, host: 'xlsx' });
+        };
+        expect(root(space(area(THREE) + AXES))).toMatchObject({ seriesFillStyle: 'solid', seriesStrokeWidth: 2.67 });
+        const unfilled =
+            '<c:spPr><a:noFill/><a:ln w="19050"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>';
+        const outline = area([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra: unfilled }]);
+        expect(root(space(outline + AXES))).toMatchObject({ seriesFillStyle: 'none', seriesStrokeWidth: 2 });
     });
 });
 

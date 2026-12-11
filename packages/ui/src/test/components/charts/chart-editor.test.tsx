@@ -235,11 +235,11 @@ function bounded(type: ChartType, scale: Partial<ChartAxis['scale']>, stacking: 
 }
 
 describe('ChartEditor', () => {
-    test("offers Google's four types in its Insert order and writes the one chosen", async () => {
+    test("offers Google's types in its Insert order, the area after the line, and writes the one chosen", async () => {
         const editor = await mount(sample('column'));
-        expect(await editor.options('Type')).toEqual(['Bar', 'Column', 'Line', 'Pie']);
-        await editor.choose('Type', 'Bar');
-        expect(editor.last().chart.type).toBe('bar');
+        expect(await editor.options('Type')).toEqual(['Bar', 'Column', 'Line', 'Area', 'Pie']);
+        await editor.choose('Type', 'Area');
+        expect(editor.last().chart.type).toBe('area');
     });
 
     test('a switch to pie leaves its slices on the palette', async () => {
@@ -264,7 +264,7 @@ describe('ChartEditor', () => {
         expect(line.changes).toEqual([ofType(reversed('column'), 'line')]);
     });
 
-    test('a switch between column and bar carries the stacking over, in the same change; a switch to line does not', async () => {
+    test('a switch between column, bar and area carries the stacking over, in the same change; a switch to line does not', async () => {
         const columnPercent = bounded('column', {}, 'percent');
         const column = await mount(columnPercent);
         await column.choose('Type', 'Bar');
@@ -281,9 +281,17 @@ describe('ChartEditor', () => {
         const line = await mount(columnPercent);
         await line.choose('Type', 'Line');
         expect(line.changes).toEqual([ofType(columnPercent, 'line')]);
+        const area = await mount(columnPercent);
+        await area.choose('Type', 'Area');
+        expect(area.changes).toEqual([
+            {
+                ...ofType(columnPercent, 'area'),
+                plots: { ...columnPercent.plots, area: { stacking: 'percent', fillOpacity: 30 } },
+            },
+        ]);
     });
 
-    test('stacking shows for column and bar, writes the grouping, and is gone for line and pie', async () => {
+    test('stacking shows for column, bar and area, writes the grouping, and is gone for line and pie', async () => {
         const column = await mount(sample('column'));
         expect(column.rowLabels()).toContain('Stacking');
         expect(await column.options('Stacking')).toEqual(['None', 'Standard', '100%']);
@@ -295,6 +303,9 @@ describe('ChartEditor', () => {
         expect(column.last().plots.column.stacking).toBe('none');
 
         expect((await mount(sample('bar'))).rowLabels()).toContain('Stacking');
+        const area = await mount(sample('area'));
+        await area.choose('Stacking', 'Standard');
+        expect(area.last().plots.area).toEqual({ stacking: 'stacked', fillOpacity: 30 });
         expect((await mount(sample('line'))).rowLabels()).not.toContain('Stacking');
         expect((await mount(sample('pie'))).rowLabels()).not.toContain('Stacking');
     });

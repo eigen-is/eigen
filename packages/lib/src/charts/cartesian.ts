@@ -1,7 +1,8 @@
-// The plot of a column, bar or line chart: a value axis and a category axis at right angles, their tick and category
-// labels, the gridlines and baseline, the marks, which are bars or lines with markers, and the marks' data labels.
-// Column and line put the value axis upright left of the plot; bar turns both. The layout calls it with the frame the
-// title and legend leave, and with a second context in which the marks draw, flat when the chart is past its sketch cap.
+// The plot of a column, bar, line or area chart: a value axis and a category axis at right angles, their tick and
+// category labels, the gridlines and baseline, the marks, which are bars, lines with markers or filled areas, and the
+// marks' data labels. Column, line and area put the value axis upright left of the plot; bar turns both. The layout
+// calls it with the frame the title and legend leave, and with a second context in which the marks draw, flat when the
+// chart is past its sketch cap.
 
 import { numberDisplay } from '@workspace/formula/format';
 import type { ChartLabel, ChartSeriesStyle, ChartShape, ChartSpec, InlineChartSeries } from '../types/chart';
@@ -11,11 +12,12 @@ import type { Point } from '../vector/geometry';
 import type { VectorLinearElement } from '../vector/types';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
+import { chartPlacement } from './defaults';
 import { fit, hideCrowded, keepUntouched, label, labelBox, measure } from './labels';
 import type { Band, ChartTickFormat, ValueAxis } from './scales';
-import { bandScale, MAX_TICK_COUNT, shares, valueAxis, valueExtent } from './scales';
+import { bandScale, MAX_TICK_COUNT, runningSums, shares, valueAxis, valueExtent } from './scales';
 import type { ShapePaint } from './shapes';
-import { ellipse, line, markPaint, rectangle } from './shapes';
+import { areaPaint, ellipse, line, markPaint, rectangle, strokePaint } from './shapes';
 import { formatPercentTick, formatTickValue } from './ticks';
 
 // Excalidraw's faint range; Google's gridlines are a light gray.
@@ -53,10 +55,14 @@ export function layoutCartesian(
     const { type, blanks } = spec.chart;
     const { x, y } = spec.axes;
     const horizontal = type === 'bar';
+    // A line or an area plots points along the category axis, on the ticks or between them; a bar needs its band.
+    const points = type === 'line' || type === 'area';
+    const onTicks = points && chartPlacement(spec) === 'onTicks';
     const { stacking } = spec.plots[type];
     const stacked = stacking !== 'none' && isStackingChartType(type);
     const percent = stacked && stacking === 'percent';
     const values = percent ? shares(raw) : raw;
+    const tops = type === 'area' && stacked ? runningSums(values) : null;
     const format = y.labels.format ?? sourceFormat;
     const formatTick: ChartTickFormat = percent
         ? formatPercentTick
@@ -73,12 +79,12 @@ export function layoutCartesian(
     );
     // Labels past a bar's end or above a point need room beyond the marks; a stacked segment's sit inside it.
     const outside = stacked ? [] : texts.flat().filter((text) => text !== null);
-    const negative = (text: ValueText) => type !== 'line' && text.value < 0;
+    const negative = (text: ValueText) => !points && text.value < 0;
     const over = outside.some((text) => !negative(text)) ? lh + gap : 0;
     const under = outside.some(negative) ? lh + gap : 0;
     const widest = (negatives: boolean) =>
         Math.max(0, ...outside.filter((text) => negative(text) === negatives).map((text) => text.width + gap));
-    const [low, high] = valueExtent(values, stacked, blanks === 'zero', type !== 'line');
+    const [low, high] = valueExtent(tops ?? values, stacked && !tops, blanks === 'zero', type !== 'line');
     // Float sums can run a hair past ±100%, which nice ends would round up a whole step.
     const extent: [number, number] = percent ? [Math.max(-1, low), Math.min(1, high)] : [low, high];
     const [sideTitle, bottomTitle] = horizontal ? [x.title.text, y.title.text] : [y.title.text, x.title.text];
@@ -88,10 +94,8 @@ export function layoutCartesian(
     const showNames = x.visible;
     const showTicks = y.visible;
     const reversed = x.scale.reversed;
-    // A bar chart's names sit centered on their bands, so thin bands keep half a line in from the plot's ends.
-    const edge = horizontal && showNames ? lh / 2 : 0;
-
     let plot: Frame;
+    let band: Band;
     // The plot grown by the room its data labels reserve, which a label may not leave.
     let bounds: Frame;
     let axis: ValueAxis;
@@ -99,7 +103,8 @@ export function layoutCartesian(
     if (horizontal) {
         const top = frame.top;
         const bottom = showTicks ? frame.bottom - bottomReserve - gap - lh : frame.bottom - bottomReserve;
-        const band = bandScale(count, top, bottom, reversed, edge);
+        // The names sit centered on their bands, so thin bands keep half a line in from the plot's ends.
+        band = bandScale(count, top, bottom, reversed, showNames ? lh / 2 : 0);
         const every = Math.max(1, Math.ceil(lh / band.step));
         const room = (frame.right - frame.left - sideReserve) * LABEL_SHARE;
         const fitted = showNames ? categories.map((name, i) => (i % every === 0 ? fit(ctx, name, room) : '')) : [];
@@ -147,8 +152,21 @@ export function layoutCartesian(
         const n = Math.min(MAX_TICK_COUNT, Math.max(2, Math.floor(estimate / (fontSize * VERTICAL_TICK_SPACING))));
         axis = valueAxis(ctx, spec, extent, n, formatTick);
         const left = showTicks ? frame.left + sideReserve + Math.max(...axis.widths) + gap : frame.left + sideReserve;
+        // Points on the ticks keep the end data labels inside the plot, and the end names while they stand upright.
+        // Turned names reach in from their tick, so they need no inset, unless dropping it would stand them up.
+        const tickBand = (names: boolean) => {
+            const ends = [0, count - 1];
+            const widths = texts.flatMap((row) => ends.map((c) => row[c]?.width ?? 0));
+            if (names) widths.push(...ends.map((c) => measure(ctx, categories[c])));
+            return bandScale(count, left, frame.right, reversed, onTicks ? Math.max(0, ...widths) / 2 : 0, onTicks);
+        };
+        band = tickBand(showNames);
+        if (onTicks && showNames && !upright(ctx, categories, band)) {
+            const turned = tickBand(false);
+            if (!upright(ctx, categories, turned)) band = turned;
+        }
         const placed = showNames
-            ? placeCategoryLabels(ctx, categories, bandScale(count, left, frame.right, reversed), frame, bottomReserve)
+            ? placeCategoryLabels(ctx, categories, band, frame, bottomReserve)
             : { labels: [], height: 0 };
         plot = { left, top, right: frame.right, bottom: floor - placed.height - below };
         bounds = { ...plot, top: plot.top - over, bottom: plot.bottom + under };
@@ -179,11 +197,8 @@ export function layoutCartesian(
                   { x: plot.right, y: at },
               ];
         const { axisColor, axisWidth, axisStyle } = ctx.look;
-        return line(ctx, key, ends, axisColor, axisWidth, axisStyle, 'sharp', opacity);
+        return line(ctx, key, ends, strokePaint(axisColor, axisWidth, axisStyle), 'sharp', opacity);
     };
-    const band = horizontal
-        ? bandScale(count, plot.top, plot.bottom, reversed, edge)
-        : bandScale(count, plot.left, plot.right, reversed);
     const zero = Math.min(hi, Math.max(lo, 0));
     const shapes: ChartShape[] = [];
 
@@ -203,8 +218,11 @@ export function layoutCartesian(
     }
     ctx.labels.push(...hideCrowded(ctx, tickLabels, Math.max(0, axis.ticks.indexOf(zero))));
     const valueLabels: ValueLabel[] = [];
-    if (type === 'line') shapes.push(...lineMarks(marks, spec, series, values, band, scale, texts, valueLabels));
-    else shapes.push(...barMarks(marks, spec, series, values, band, scale, horizontal, stacked, texts, valueLabels));
+    if (points) {
+        shapes.push(...lineMarks(marks, spec, series, values, tops, type === 'area', band, scale, texts, valueLabels));
+    } else {
+        shapes.push(...barMarks(marks, spec, series, values, band, scale, horizontal, stacked, texts, valueLabels));
+    }
     if (showNames) shapes.push(rule('baseline', scale(zero)));
     // Crowded data labels hide, never move, as Highcharts' do: the biggest bar's label keeps its place, and on a line
     // the first series'. The tick labels and category names sit outside the bounds, so a label inside can't touch them.
@@ -234,7 +252,7 @@ function placeCategoryLabels(
     reserved: number,
 ): { labels: ChartLabel[]; height: number } {
     const { lineHeight: lh, gap } = ctx;
-    if (names.every((name) => measure(ctx, name) <= band.step - gap / 2)) {
+    if (upright(ctx, names, band)) {
         return {
             labels: names.flatMap((name, i) => (name === '' ? [] : [label(ctx, name, band.center(i), 0, 'middle')])),
             height: gap + lh,
@@ -255,6 +273,10 @@ function placeCategoryLabels(
         drop = Math.max(drop, (measure(ctx, text) + lh) * SIN45);
     }
     return { labels, height: gap + drop };
+}
+
+function upright(ctx: Context, names: readonly string[], band: Band): boolean {
+    return names.every((name) => measure(ctx, name) <= band.step - ctx.gap / 2);
 }
 
 function barMarks(
@@ -331,23 +353,30 @@ function valueLabel(
 }
 
 // One open line per run of plotted points ('gap' breaks a run at a null, 'span' skips the null, 'zero'
-// plots 0), then the markers above every line. A point's data label sits above it.
+// plots 0), then the markers above every line. A point's data label sits above it. An area fills each run down to
+// zero at its plot's fill opacity, under every edge, and draws no markers or curves. A stacked area plots its `tops`,
+// fills down to the layer below and labels a point in the middle of its layer.
 function lineMarks(
     ctx: Context,
     spec: ChartSpec,
     series: readonly PaintedSeries[],
     values: readonly (number | null)[][],
+    tops: readonly number[][] | null,
+    area: boolean,
     band: Band,
     scale: (v: number) => number,
     texts: (ValueText | null)[][],
     valueLabels: ValueLabel[],
 ): ChartShape[] {
+    const { lineHeight: lh, gap } = ctx;
+    const fills: ChartShape[] = [];
     const lines: ChartShape[] = [];
     const markers: ChartShape[] = [];
     const diameter = Math.max(8, ctx.fontSize * 0.6);
     const radius = diameter / 2;
     // A marker's outline straddles its edge, so it is held to the radius, as a mark's is.
-    const outline = Math.min(ctx.look.seriesStrokeWidth, radius);
+    const { seriesStrokeWidth } = ctx.look;
+    const outline = Math.min(seriesStrokeWidth, radius);
     for (const [si, s] of series.entries()) {
         const marker: ShapePaint = {
             fill: solidFill(s.color),
@@ -355,32 +384,45 @@ function lineMarks(
             strokeWidth: outline,
             strokeStyle: 'solid',
         };
-        const runs: { first: number; points: Point[] }[] = [];
+        const fill = area ? areaPaint(ctx, s.color) : null;
+        const runs: { first: number; points: Point[]; floor: Point[] }[] = [];
         let open = false;
-        for (const [c, raw] of values[si].entries()) {
+        for (const [c, raw] of (tops ?? values)[si].entries()) {
             const value = raw ?? (spec.chart.blanks === 'zero' ? 0 : null);
             if (value === null) {
                 if (spec.chart.blanks === 'gap') open = false;
                 continue;
             }
             const point = { x: band.center(c), y: scale(value) };
-            if (open) runs[runs.length - 1].points.push(point);
-            else runs.push({ first: c, points: [point] });
+            const floor = { x: point.x, y: scale(tops && si > 0 ? tops[si - 1][c] : 0) };
+            const run = runs[runs.length - 1];
+            if (open) {
+                run.points.push(point);
+                run.floor.push(floor);
+            } else runs.push({ first: c, points: [point], floor: [floor] });
             open = true;
             const text = texts[si][c];
-            const above = point.y - ctx.gap - ctx.lineHeight;
-            if (text) valueLabels.push(valueLabel(ctx, text, point.x, above, 'middle', 0));
-            if (s.style.marker.visible) {
+            const thickness = Math.abs(floor.y - point.y);
+            if (text && !tops) valueLabels.push(valueLabel(ctx, text, point.x, point.y - gap - lh, 'middle', 0));
+            else if (text && thickness >= lh) {
+                const middle = (point.y + floor.y - lh) / 2;
+                valueLabels.push(valueLabel(ctx, text, point.x, middle, 'middle', thickness));
+            }
+            if (s.style.marker.visible && !area) {
                 const box = { x: point.x - radius, y: point.y - radius, width: diameter, height: diameter };
                 markers.push(ellipse(ctx, `marker:${si}:${c}`, box, marker));
             }
         }
         for (const run of runs) {
             if (run.points.length < 2) continue;
-            const roundness = s.style.line.smooth ? 'round' : 'sharp';
+            if (fill) {
+                const around = [...run.points, ...run.floor.reverse(), run.points[0]];
+                fills.push(line(ctx, `area:${si}:${run.first}`, around, fill, 'sharp', spec.plots.area.fillOpacity));
+            }
+            const roundness = s.style.line.smooth && !area ? 'round' : 'sharp';
             const key = `line:${si}:${run.first}`;
-            lines.push(line(ctx, key, run.points, s.color, ctx.look.seriesStrokeWidth, 'solid', roundness));
+            lines.push(line(ctx, key, run.points, strokePaint(s.color, seriesStrokeWidth, 'solid'), roundness));
         }
     }
-    return [...lines, ...markers];
+    return [...fills, ...lines, ...markers];
 }

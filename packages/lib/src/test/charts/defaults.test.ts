@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
     chartColor,
+    chartPlacement,
     chartPointColor,
     chartSeriesStyle,
     DEFAULT_CHART_SERIES_STYLE,
@@ -97,5 +98,20 @@ describe('chartSeriesStyle and chartPointColor', () => {
         expect(chartSeriesStyle(spec, 'toString')).toEqual(DEFAULT_CHART_SERIES_STYLE);
         expect(chartPointColor(spec, 's-1', 2)).toBe('#2a78d6');
         expect([chartPointColor(spec, 's-1', 0), chartPointColor(spec, 'toString', 0)]).toEqual([null, null]);
+    });
+});
+
+describe('chartPlacement', () => {
+    test("an area's points sit on the ticks and every other type's between them, unless the axis says", () => {
+        const spec = sampleChartSpec('area');
+        expect(chartPlacement(spec)).toBe('onTicks');
+        for (const type of ['column', 'bar', 'line', 'pie'] as const)
+            expect(chartPlacement(sampleChartSpec(type))).toBe('between');
+        const { x } = spec.axes;
+        for (const placement of ['between', 'onTicks'] as const) {
+            const axes = { ...spec.axes, x: { ...x, scale: { ...x.scale, placement } } };
+            expect(chartPlacement({ ...spec, axes })).toBe(placement);
+            expect(chartPlacement({ ...spec, chart: { ...spec.chart, type: 'line' }, axes })).toBe(placement);
+        }
     });
 });

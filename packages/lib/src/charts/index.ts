@@ -4,6 +4,7 @@ export { CHART_TITLE_SCALE, chartFontSize } from './context';
 export {
     CHART_DEFAULT_SIZE,
     chartColor,
+    chartPlacement,
     chartPointColor,
     chartSeriesStyle,
     DEFAULT_CHART_FONT,

@@ -15,6 +15,7 @@ import { escapeXml } from '../../../core/xml';
 import type { ChartData, ChartLook, ChartSpec } from '../../../types/chart';
 import { serializeFill } from '../../../vector/fill';
 import { renderChartSpecSvg, renderChartSvg } from '../../../vector/kinds/chart-render';
+import { lineKind } from '../../../vector/kinds/line';
 import { svgId } from '../../../vector/kinds/render-utils';
 import { outlinePath, rectOutline } from '../../../vector/outline';
 import { elementSvg } from '../element-factories';
@@ -226,6 +227,27 @@ describe('renderChartSpecSvg', () => {
             }
             const ids = Array.from(svg.matchAll(/<clipPath id="([^"]*)"/g), (m) => m[1]);
             expect(new Set(ids).size).toBe(ids.length);
+        }
+    });
+
+    test('a hatched area fill hatches inside a clip of its polygon and draws no outline of its own', () => {
+        const look: ChartLook = { ...FLAT_CHART_LOOK, seriesFillStyle: 'hachure', seriesStrokeWidth: 2, roughness: 1 };
+        const spec: ChartSpec = { ...sampleChartSpec('area'), legend: { position: 'none' } };
+        if (spec.data.source !== 'inline') throw new Error('expected inline data');
+        const svg = renderChartSpecSvg({ id: 'c1', spec, width: 600, height: 371, look });
+        const { shapes } = layoutChart({ id: 'c1', spec, data: spec.data, width: 600, height: 371, look });
+        const fills = shapes.filter((shape) => shape.id.includes(':area:'));
+        expect(fills).toHaveLength(3);
+        for (const fill of fills) {
+            if (fill.type !== 'line') throw new Error('expected a line');
+            const body = lineKind.render(fill, {});
+            if (!('svg' in body)) throw new Error('expected svg');
+            expect(svg).toContain(body.svg);
+            expect(body.svg).toContain(`<g clip-path="url(#${svgId('hatch', fill.id)})"><path d="`);
+            // The hatch lines are as wide as the series line, and no path strokes the polygon itself.
+            expect(body.svg).toContain('stroke-width="1" fill="none"');
+            expect(body.svg).not.toContain('stroke="transparent"');
+            expect(body.svg).not.toContain('stroke="none"');
         }
     });
 
