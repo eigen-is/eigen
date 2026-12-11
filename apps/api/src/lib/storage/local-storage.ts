@@ -46,8 +46,8 @@ export class LocalStorage implements StorageBackend {
         }
     }
 
-    public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
-        return runInChunks(keys, DELETES_IN_FLIGHT, signal, async (chunk) => {
+    public async deleteMany(keys: readonly string[]): Promise<string[]> {
+        return runInChunks(keys, DELETES_IN_FLIGHT, async (chunk) => {
             const deleted = await Promise.all(chunk.map((key) => this.delete(key)));
             return chunk.filter((_, i) => !deleted[i]);
         });

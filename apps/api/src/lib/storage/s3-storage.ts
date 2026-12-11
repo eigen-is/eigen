@@ -441,13 +441,11 @@ export class S3Storage implements StorageBackend {
 
     // DeleteObjects, a thousand keys a request, one request after another. A key XML can't carry would go over the
     // wire as another key, so it gets a DELETE of its own.
-    public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
+    public async deleteMany(keys: readonly string[]): Promise<string[]> {
         const carried = (key: string) => stripNonXmlChars(this.getKey(key)) === this.getKey(key);
-        const kept = await runInChunks(keys.filter(carried), S3_DELETE_BATCH, signal, (batch) =>
-            this.deleteBatch(batch),
-        );
+        const kept = await runInChunks(keys.filter(carried), S3_DELETE_BATCH, (batch) => this.deleteBatch(batch));
         const alone = keys.filter((key) => !carried(key));
-        const keptAlone = await runInChunks(alone, DELETES_IN_FLIGHT, signal, async (chunk) => {
+        const keptAlone = await runInChunks(alone, DELETES_IN_FLIGHT, async (chunk) => {
             const deleted = await Promise.all(chunk.map((key) => this.delete(key)));
             return chunk.filter((_, i) => !deleted[i]);
         });
