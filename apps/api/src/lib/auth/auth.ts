@@ -17,7 +17,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
@@ -29,6 +29,7 @@ import {
     getServerConfig,
     isInternalAddress,
     isMemberDomainAddress,
+    isSetupRequired,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
 import { kickImap } from '../mail/dovecot';
@@ -413,6 +414,19 @@ export function forgetTrustedDevices(userId: string): void {
             and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
         )
         .run();
+}
+
+// better-auth never deletes an expired session, and its revoke-other-sessions reads only the account's first 100
+// rows, expired included, so a live session past them would stay signed in. The daily job sweeps them.
+export function deleteExpiredSessions(): void {
+    // The auth tables only exist once setup has run.
+    if (isSetupRequired()) return;
+    const deleted = getAuthDrizzleDb()
+        .delete(authSchema.session)
+        .where(lt(authSchema.session.expiresAt, new Date()))
+        .returning({ id: authSchema.session.id })
+        .all();
+    if (deleted.length > 0) console.log(`[session-cleanup] deleted=${deleted.length}`);
 }
 
 // Signs the user out of every browser and app: the sessions, the app passwords and the trusted browsers go. An open
