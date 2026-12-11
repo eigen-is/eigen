@@ -342,7 +342,7 @@ export class ChatRoom {
         const now = new Date();
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);
-        const live = and(eq(schema.messages.id, messageId), isNull(schema.messages.deletedAt));
+        const live = schema.liveMessage(messageId);
         const existing = await this.withDb(async (db) => {
             const existing = await db.select().from(schema.messages).where(live).get();
             if (!existing || !isReference(existing.author, editor)) {
@@ -370,15 +370,13 @@ export class ChatRoom {
     }
 
     public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
+        const live = schema.liveMessage(messageId);
         const existing = await this.withDb(async (db) => {
-            const existing = await db.select().from(schema.messages).where(eq(schema.messages.id, messageId)).get();
+            const existing = await db.select().from(schema.messages).where(live).get();
             if (!existing || !isReference(existing.author, deleter)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
-            await db
-                .update(schema.messages)
-                .set({ deletedAt: new Date(), content: '' })
-                .where(eq(schema.messages.id, messageId));
+            await db.update(schema.messages).set({ deletedAt: new Date(), content: '' }).where(live);
             return existing;
         });
 

@@ -27,6 +27,11 @@ export const OLDEST_FIRST = [asc(messages.createdAt), asc(sql`rowid`)];
 // The messages a search indexes: live ones, never a whisper, whose text only its two participants may read.
 export const SEARCHABLE_MESSAGES = and(isNull(messages.deletedAt), ne(messages.type, 'whisper'));
 
+// A deleted message keeps its row, so an edit or a delete finds only a live one.
+export function liveMessage(id: string) {
+    return and(eq(messages.id, id), isNull(messages.deletedAt));
+}
+
 export function olderThan(cursor: { createdAt: Date; rowid: number }) {
     return or(
         lt(messages.createdAt, cursor.createdAt),

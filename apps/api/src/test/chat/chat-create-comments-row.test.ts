@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import type { CommentEntry } from '@workspace/lib/types/chat';
+import type { ChatMessage, CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { withCommentIndex } from '../../lib/chat';
@@ -187,6 +187,21 @@ describe('Comment lifecycle via chat-create', () => {
         });
         expect(ghostEvent).toBe(false);
     });
+    test('a second delete of a message is refused and leaves the reply count alone', async () => {
+        const { sessionToken: token, id: ownerId } = ctx.alice.user;
+        const chat = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${docChatFolderId}/create/chat`, {
+            fileName: 'delete-twice',
+        });
+        await chatPost(token, ownerId, mountId, `${chat.id}/messages`, { content: 'stays' });
+        const gone = await chatPost<ChatMessage>(token, ownerId, mountId, `${chat.id}/messages`, { content: 'goes' });
+        const url = `/chat/${ownerId}/${mountId}/${chat.id}/messages/${gone.id}`;
+        expect((await authedRequest(token, url, { method: 'DELETE' })).status).toBe(200);
+        expect((await authedRequest(token, url, { method: 'DELETE' })).status).toBe(404);
+
+        const row = findOrFail(await listComments(), (r: CommentEntry) => r.chatName === 'delete-twice.eigenchat');
+        expect(row.messageCount).toBe(1);
+    });
+
     // The second post lands while the first waits for its members. The first then writes the
     // index last, and its text must still hold both messages.
     test('two posts at once leave both messages in the thread search text', async () => {
