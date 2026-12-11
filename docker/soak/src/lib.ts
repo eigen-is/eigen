@@ -1,11 +1,12 @@
 // What every part of the soak shares beyond its client: the knobs, an answer classed against the chaos windows and,
 // for an op through a share, against the grant's access log, with each op's class logged, the seeded random tools,
-// the seam each domain, such as Drive or Mail, plugs into, and the seed helpers several domains share, such as the
-// team's drive.
+// the seam each domain, such as Drive or Mail, plugs into, and the helpers several domains share, such as the team's
+// drive or a change to a drive grant.
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
+import type { DriveACL, DriveACLDelta } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { Answer, Client, Stack } from './client';
@@ -313,10 +314,73 @@ export async function ownRoot(user: Client): Promise<string> {
     return (await must(`${user.email}'s drive root`, root)).id;
 }
 
-// Shares one of the owner's own items with another user, who may read and write it.
-export async function share(owner: Client, pathId: string, to: Client): Promise<void> {
-    const acl = owner.api.drive({ ownerId: owner.id })({ mountId: DEFAULT_MOUNT_ID }).path({ pathId }).acl;
-    await must(`share ${pathId} to ${to.email}`, acl.put({ add: [{ id: to.id, read: true, write: true }] }));
+// What a drive grant gives its grantee: read and write, or read only.
+export type ShareLevel = 'rw' | 'r';
+
+// One path of an owner's drive, such as a share's root or a shared document.
+export type PathAt = { ownerId: string; mountId: string; pathId: string };
+
+const pathOf = (client: Client, at: PathAt) =>
+    client.api.drive({ ownerId: at.ownerId })({ mountId: at.mountId }).path({ pathId: at.pathId });
+
+// The ACL change that gives the grantee a level; the server replaces an entry it holds for the same id.
+export function grantDelta(level: ShareLevel | 'none', ref: string): DriveACLDelta {
+    if (level === 'none') return { remove: [ref] };
+    return { add: [{ id: ref, read: true, write: level === 'rw' }] };
+}
+
+export function levelIn(acl: readonly DriveACL[] | null, ref: string): ShareLevel | 'none' {
+    const entry = acl?.find((e) => e.id === ref);
+    if (!entry?.read) return 'none';
+    return entry.write ? 'rw' : 'r';
+}
+
+// The owner gives the grantee another level, logged on the grant from the moment it is sent; the change answers
+// 'unknown' as its level when its answer was unclear.
+export async function changeGrant(
+    run: Run,
+    owner: User,
+    op: OpSpec,
+    at: PathAt,
+    grantee: Client,
+    log: AccessChange<ShareLevel>[],
+    level: ShareLevel | 'none',
+): Promise<AccessChange<ShareLevel>> {
+    const change = startChange(log, level);
+    const answer = await pathOf(owner, at).acl.put(grantDelta(level, grantee.id));
+    endChange(change, await judge(run, owner, op, answer));
+    return change;
+}
+
+// After a change with no clear answer, the stored ACL says which level holds, logged as a change of its own.
+export async function settleGrant(
+    run: Run,
+    owner: User,
+    op: OpSpec,
+    at: PathAt,
+    grantee: Client,
+    log: AccessChange<ShareLevel>[],
+): Promise<boolean> {
+    const answer = await pathOf(owner, at).get();
+    if ((await judge(run, owner, op, answer)) !== 'ok' || answer.data === null) return false;
+    log.push({ from: op.from, to: Date.now(), level: levelIn(answer.data.acl, grantee.id) });
+    return true;
+}
+
+// A change the seed or the final step makes outside chaos, which must answer.
+export async function setGrant(
+    owner: Client,
+    at: PathAt,
+    grantee: Client,
+    log: AccessChange<ShareLevel>[],
+    level: ShareLevel | 'none',
+): Promise<void> {
+    const change = startChange(log, level);
+    await must(
+        `grant ${level} to ${grantee.email} on ${at.pathId}`,
+        pathOf(owner, at).acl.put(grantDelta(level, grantee.id)),
+    );
+    endChange(change, 'ok');
 }
 
 // The name of the team's S3 drive the Drive seed adds, which every domain finds among the user's teams.
