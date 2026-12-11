@@ -67,8 +67,8 @@ describe('layoutChart invariants', () => {
         expect(new Set(a.shapes.map((shape) => shape.seed)).size).toBe(a.shapes.length);
     });
 
-    test('paint order: background, gridlines, bars, lines, markers, baseline, legend', () => {
-        const order = ['background', 'gridline', 'bar', 'slice', 'line', 'marker', 'baseline', 'legend'];
+    test('paint order: background, gridlines, bars, slices or area fills, lines, markers, baseline, legend', () => {
+        const order = ['background', 'gridline', 'bar', 'slice', 'area', 'line', 'marker', 'baseline', 'legend'];
         for (const type of CHART_TYPES) {
             const data = sampleData(type);
             const out = layout(type, { legend: { position: 'top' }, series: marked(data) }, { data });
@@ -280,7 +280,7 @@ describe('sketch cap', () => {
             ),
         };
     }
-    const DATA_PARTS = new Set(['bar', 'slice', 'line', 'marker']);
+    const DATA_PARTS = new Set(['bar', 'slice', 'area', 'line', 'marker']);
 
     test('a chart past the cap is capped, but a pie plots only its first series', () => {
         const spec = sampleChartSpec('column');
@@ -297,7 +297,7 @@ describe('sketch cap', () => {
             const part = shape.id.split(':')[1];
             if (part === 'background') continue;
             expect([part, shape.roughness]).toEqual([part, 2]);
-            if (shape.type === 'rectangle' || shape.type === 'pie')
+            if (shape.type === 'rectangle' || shape.type === 'pie' || part === 'area')
                 expect([part, parseFill(shape.fill).style]).toEqual([part, 'cross-hatch']);
         }
     });
@@ -316,7 +316,7 @@ describe('sketch cap', () => {
             if (part === 'background') continue;
             const data = DATA_PARTS.has(part);
             expect([part, shape.roughness]).toEqual([part, data ? 0 : 2]);
-            if (shape.type === 'rectangle' || shape.type === 'pie')
+            if (shape.type === 'rectangle' || shape.type === 'pie' || part === 'area')
                 expect([part, parseFill(shape.fill).style]).toEqual([part, data ? 'solid' : 'cross-hatch']);
         }
     });

@@ -47,7 +47,7 @@ describe('parseChartSpec', () => {
     });
 
     test('an unknown type or data source, or no chart part, rejects the spec', () => {
-        expect(parseChartSpec(stored({ chart: { type: 'area' } }))).toBeNull();
+        expect(parseChartSpec(stored({ chart: { type: 'scatter' } }))).toBeNull();
         expect(parseChartSpec(stored({ chart: undefined }))).toBeNull();
         expect(parseChartSpec(stored({ chart: 'column' }))).toBeNull();
         expect(parseChartSpec(stored({ data: { ...inlineData(1, 1), source: 'cache' } }))).toBeNull();
@@ -94,7 +94,8 @@ describe('parseChartSpec', () => {
     test("a series' unknown plot type draws in the chart's, and a series on an axis this build doesn't draw draws on y", () => {
         const style = (series: unknown) => parseChartSpec(stored({ series: { 's-1': series } }))?.series['s-1'];
         expect(style({ plot: 'line' })?.plot).toBe('line');
-        expect(style({ plot: 'area' })?.plot).toBeNull();
+        expect(style({ plot: 'area' })?.plot).toBe('area');
+        expect(style({ plot: 'scatter' })?.plot).toBeNull();
         expect(style({ yAxis: 'y2' })?.yAxis).toBe('y');
         expect(style({ yAxis: 'y3' })?.yAxis).toBe('y');
         expect(style({ line: { smooth: true }, marker: { visible: true } })).toEqual({
@@ -215,7 +216,21 @@ describe('parseChartSpec', () => {
             bar: { stacking: 'percent' },
             line: { stacking: 'none' },
             pie: { stacking: 'none' },
+            area: { stacking: 'none', fillOpacity: 30 },
         });
+        const area = (value: unknown) => parseChartSpec(stored({ plots: { area: value } }))?.plots.area;
+        expect(area({ stacking: 'percent' })?.stacking).toBe('percent');
+        expect(area({ stacking: 'stacked', fillOpacity: 0 })).toEqual({ stacking: 'stacked', fillOpacity: 0 });
+        expect(area({ fillOpacity: 62.5 })?.fillOpacity).toBe(62.5);
+        for (const bad of [-1, 101, '50', null, Number.NaN]) expect(area({ fillOpacity: bad })?.fillOpacity).toBe(30);
+    });
+
+    test("a category axis' placement reads null, the chart type's, unless it is between or on the ticks", () => {
+        const placement = (value: unknown) =>
+            parseChartSpec(stored({ axes: { x: { scale: { placement: value } } } }))?.axes.x.scale.placement;
+        expect(placement('between')).toBe('between');
+        expect(placement('onTicks')).toBe('onTicks');
+        for (const bad of [undefined, null, 'midCat', 1]) expect(placement(bad)).toBeNull();
     });
 
     test('a missing color, or one that is not a color token, reads null: the palette color at its index', () => {

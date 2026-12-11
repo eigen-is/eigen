@@ -224,9 +224,11 @@ export function svgId(prefix: string, elementId: string): string {
     return `${prefix}-${elementId.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.charCodeAt(0).toString(16)}_`)}`;
 }
 
-// A line or freehand stroke fills only when its path loops, as in Excalidraw's generateRoughOptions.
+// A line or freehand stroke fills only when its path loops, as in Excalidraw's generateRoughOptions. A transparent
+// stroke is roughjs's 'none', so a filled loop writes no invisible outline.
 export function linearRoughOptions(el: VectorLinearElement, points: Point[]): Options {
     const options = baseRoughOptions(el, false);
+    if (isTransparentColor(el.strokeColor)) options.stroke = 'none';
     const { fill, fillStyle } = fillOptions(el);
     if (isClosedPath(points) && fill !== undefined) {
         options.fill = fill;

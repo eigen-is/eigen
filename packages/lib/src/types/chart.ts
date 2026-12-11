@@ -11,22 +11,26 @@ import type {
 } from '../vector/types';
 
 // Google/Excel names: `column` draws vertical bars, `bar` horizontal ones.
-export const CHART_TYPES = ['column', 'bar', 'line', 'pie'] as const;
+export const CHART_TYPES = ['column', 'bar', 'line', 'pie', 'area'] as const;
 export const LEGEND_POSITIONS = ['top', 'bottom', 'left', 'right', 'none'] as const;
 // DrawingML dispBlanksAs: how a null value draws.
 export const CHART_BLANKS = ['gap', 'zero', 'span'] as const;
 // Excel's grouping: percent stacks each category's values as shares of their absolute sum.
 export const CHART_STACKINGS = ['none', 'stacked', 'percent'] as const;
+// Excel's crossBetween: a category's point at its band's center, or on the tick between bands, so the first and last
+// points reach the plot's ends.
+export const CHART_PLACEMENTS = ['between', 'onTicks'] as const;
 
 export type ChartType = (typeof CHART_TYPES)[number];
 export type LegendPosition = (typeof LEGEND_POSITIONS)[number];
 type ChartBlanks = (typeof CHART_BLANKS)[number];
 export type ChartStacking = (typeof CHART_STACKINGS)[number];
+export type ChartPlacement = (typeof CHART_PLACEMENTS)[number];
 
-// Column and bar charts stack their series by their plot's stacking. A line or a pie keeps a stacking it is given, but
-// draws its series apart.
+// Column, bar and area charts stack their series by their plot's stacking. A line or a pie keeps a stacking it is
+// given, but draws its series apart.
 export function isStackingChartType(type: ChartType): boolean {
-    return type === 'column' || type === 'bar';
+    return type === 'column' || type === 'bar' || type === 'area';
 }
 
 // Sheets only. Zero-based, inclusive, row[0] <= row[1] and column[0] <= column[1].
@@ -41,18 +45,21 @@ export type ChartAxisId = (typeof CHART_AXIS_IDS)[number];
 type ChartAxisKind = (typeof CHART_AXIS_KINDS)[number];
 
 // `visible` false draws no labels and no axis line, as Excel's c:delete; the title and gridlines are their own.
-// `reversed` turns the whole axis, so the series in a category's band turn with it.
+// `reversed` turns the whole axis, so the series in a category's band turn with it. A null `placement` is the chart
+// type's (chartPlacement), so a Type switch moves the points with it.
 export type ChartAxis = {
     kind: ChartAxisKind;
     title: { text: string };
     visible: boolean;
     gridlines: { visible: boolean };
     labels: { format: string | null };
-    scale: { min: number | null; max: number | null; reversed: boolean };
+    scale: { min: number | null; max: number | null; reversed: boolean; placement: ChartPlacement | null };
 };
 
-// A plot type's own options, which every series drawn in that type shares. stacking: column and bar only.
+// A plot type's own options, which every series drawn in that type shares. stacking: column, bar and area only.
 type ChartPlot = { stacking: ChartStacking };
+// An area's fill draws at fillOpacity percent, under its top edge in the full color.
+type ChartAreaPlot = ChartPlot & { fillOpacity: number };
 
 // A null color is the palette's at the series' index (chartColor), so a palette change reaches it and deleting a series
 // shifts the ones after it. This build draws every series in the chart's type on y.
@@ -82,7 +89,7 @@ export type ChartSpec = {
     title: { text: string };
     legend: { position: LegendPosition };
     axes: Record<(typeof CHART_AXIS_IDS)[0 | 1], ChartAxis>;
-    plots: Record<ChartType, ChartPlot>;
+    plots: Record<Exclude<ChartType, 'area'>, ChartPlot> & { area: ChartAreaPlot };
     series: Record<string, ChartSeriesStyle>;
     points: Record<string, Record<number, ChartPoint>>;
     data: InlineChartData | RangeChartData;
@@ -200,5 +207,6 @@ export type ChartShape =
     | VectorEllipseElement
     | VectorPieElement;
 
-// shapes are in paint order: background, gridlines, bars or slices, lines, markers, baseline, legend swatches.
+// shapes are in paint order: background, gridlines, bars, slices or area fills, lines, markers, baseline, legend
+// swatches.
 export type ChartLayout = { shapes: ChartShape[]; labels: ChartLabel[] };

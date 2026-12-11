@@ -51,9 +51,15 @@ export function labeled(data: ChartData, ids = data.series.map(({ id }) => id)):
     return Object.fromEntries(ids.map((id) => [id, style({ labels: { visible: true } })]));
 }
 
-// One stacking for every plot type, as the type a test draws reads its own.
-export function plots(stacking: ChartStacking): ChartSpec['plots'] {
-    return { column: { stacking }, bar: { stacking }, line: { stacking }, pie: { stacking } };
+// One stacking for every plot type, as the type a test draws reads its own, and an area's fill at Google's 30%.
+export function plots(stacking: ChartStacking, fillOpacity = 30): ChartSpec['plots'] {
+    return {
+        column: { stacking },
+        bar: { stacking },
+        line: { stacking },
+        pie: { stacking },
+        area: { stacking, fillOpacity },
+    };
 }
 
 const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes;

@@ -4,13 +4,15 @@
 import type { ChartType } from '@workspace/lib/types/chart';
 import { CHART_TYPES } from '@workspace/lib/types/chart';
 import type { LucideIcon } from 'lucide-react';
-import { ChartBar, ChartColumn, ChartLine, ChartPie } from 'lucide-react';
+import { ChartArea, ChartBar, ChartColumn, ChartLine, ChartPie } from 'lucide-react';
 
-// Google's names in its Insert → Chart order; a bar chart's bars are horizontal, a column chart's vertical.
+// Google's names in its Insert → Chart order, an area after the line it fills as Sheets lists it; a bar chart's bars
+// are horizontal, a column chart's vertical.
 const CHART_TYPE_ROWS: Record<ChartType, { label: string; icon: LucideIcon }> = {
     bar: { label: 'Bar', icon: ChartBar },
     column: { label: 'Column', icon: ChartColumn },
     line: { label: 'Line', icon: ChartLine },
+    area: { label: 'Area', icon: ChartArea },
     pie: { label: 'Pie', icon: ChartPie },
 };
 

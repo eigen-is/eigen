@@ -187,8 +187,8 @@ export function ChartEditor({
         </>
     );
 
-    // Excel's bar chart reads reversed by default, so its direction would turn a column chart right to left. Column and
-    // bar share their stacking, so a switch between them keeps it.
+    // Excel's bar chart reads reversed by default, so its direction would turn a column chart right to left. A switch
+    // between column, bar and area keeps the stacking.
     const setType = (next: ChartSpec['chart']['type']) => {
         onChange([
             set(['chart', 'type'], next),

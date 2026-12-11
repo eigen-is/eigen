@@ -204,7 +204,7 @@ describe('chartToElements', () => {
     });
 
     test('the converted shapes draw exactly what the painter drew, the labels aside', () => {
-        for (const type of ['column', 'bar', 'line', 'pie'] as const) {
+        for (const type of ['column', 'bar', 'line', 'pie', 'area'] as const) {
             const el = chart({ id: 'c1', fill: SOLID }, specOf(type));
             const elements = chartToElements(el);
             const shapes = shapesOf(elements)
@@ -215,6 +215,17 @@ describe('chartToElements', () => {
                 .join('');
             const labels = layoutOf(el).labels.map(svgTextLine).join('');
             expect([type, renderChartSvg(el)]).toEqual([type, shapes + labels]);
+        }
+    });
+
+    test("an area's fills convert to closed lines that offer Fill, its edges to open ones that don't", () => {
+        const elements = chartToElements(chart({ id: 'c1' }, specOf('area')));
+        const lines = elements.filter((el) => el.type === 'line');
+        const fills = lines.filter((el) => el.id.includes(':area:'));
+        expect(fills).toHaveLength(3);
+        for (const el of lines) {
+            const offers = ELEMENT_KINDS.line.capabilitiesOf(el).fill;
+            expect([el.id, offers]).toEqual([el.id, el.id.includes(':area:')]);
         }
     });
 

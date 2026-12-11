@@ -1,4 +1,5 @@
-// The canvas elements a chart is drawn as: rectangles, ellipses, pie slices and lines, made in the chart's look.
+// The canvas elements a chart is drawn as: rectangles, ellipses, pie slices and lines, open or closed around a fill,
+// made in the chart's look.
 // They are the canvas's own element types, so a bar paints exactly as a rectangle with the same fields, and Convert
 // to shapes can unpack them. Each id is the chart's id and the shape's key, and each seed comes from both. A shape
 // holds no text, and starts any text it is given after Convert to shapes in the chart's own font.
@@ -61,26 +62,30 @@ export function pieSlice(
     return { ...elementBase(ctx, key, box), ...shapeText(ctx), ...paint, type: 'pie', startAngle, sweepAngle };
 }
 
-// Points relative to the element's min corner.
+// An open line's paint: its stroke, and no fill.
+export function strokePaint(
+    strokeColor: string,
+    strokeWidth: number,
+    strokeStyle: VectorLinearElement['strokeStyle'],
+): ShapePaint {
+    return { fill: serializeFill(TRANSPARENT_FILL), strokeColor, strokeWidth, strokeStyle };
+}
+
+// Points relative to the element's min corner. A line whose last point is its first paints its fill, as an area does.
 export function line(
     ctx: Context,
     key: string,
     points: Point[],
-    strokeColor: string,
-    strokeWidth: number,
-    strokeStyle: VectorLinearElement['strokeStyle'],
+    paint: ShapePaint,
     roundness: VectorLinearElement['roundness'],
     opacity = 100,
 ): VectorLinearElement & { type: 'line' } {
     const { minX, minY, maxX, maxY } = pointsBounds(points);
     return {
         ...elementBase(ctx, key, { x: minX, y: minY, width: maxX - minX, height: maxY - minY }),
-        strokeColor,
-        strokeWidth,
-        strokeStyle,
+        ...paint,
         opacity,
         type: 'line',
-        fill: serializeFill(TRANSPARENT_FILL),
         points: serializePoints(points.map((p) => ({ x: p.x - minX, y: p.y - minY }))),
         roundness,
         pressures: '',

@@ -1,6 +1,6 @@
-// The two axes of a column, bar or line chart as numbers. The value axis gets its domain from the data, its nice ends
-// and its ticks; the category axis gets one band per category. The cartesian layout asks for these and turns them into
-// pixels, labels and marks.
+// The two axes of a column, bar, line or area chart as numbers. The value axis gets its domain from the data, its nice
+// ends and its ticks; the category axis gets one band per category. The cartesian layout asks for these and turns them
+// into pixels, labels and marks.
 
 import type { ChartSpec } from '../types/chart';
 import type { Context } from './context';
@@ -79,6 +79,16 @@ export function shares(values: readonly (number | null)[][]): (number | null)[][
     return values.map((row) => row.map((value, c) => (value === null || totals[c] === 0 ? null : value / totals[c])));
 }
 
+// Each series' tops in one signed running sum, a blank counting 0, as Excel and Google stack areas: a negative value
+// dips back inside the layer below, where bars sum their signs apart.
+export function runningSums(values: readonly (number | null)[][]): number[][] {
+    let sum = values[0].map(() => 0);
+    return values.map((row) => {
+        sum = row.map((value, c) => sum[c] + (value ?? 0));
+        return sum;
+    });
+}
+
 // Nice ends unless min or max pins one; ticks from d3 over the final domain. d3 takes the count as a
 // hint and can hand back half as many again, so a count that overshoots MAX_TICK_COUNT asks again for
 // fewer, which steps up to the next nice step.
@@ -111,12 +121,18 @@ export function valueAxis(
 
 // One band per category, tiling `from` to `to` as Office and Google lay out a category axis. The first band is at
 // `from` unless the axis is reversed. `width` is the bars' share of a band, centered in it. The end bands' centers
-// keep at least `edge` in from the ends, so where thin bands would put them closer the range is inset.
-export function bandScale(count: number, from: number, to: number, reversed: boolean, edge = 0): Band {
+// keep at least `edge` in from the ends, so where thin bands would put them closer the range is inset. `onTicks` puts
+// the points on the ticks between bands instead, the end ones `edge` in from the ends but never past the centers.
+export function bandScale(count: number, from: number, to: number, reversed: boolean, edge = 0, onTicks = false): Band {
     const length = to - from;
-    const inset = count > 1 && length / count / 2 < edge ? (edge * count - length / 2) / (count - 1) : 0;
-    const step = (length - 2 * inset) / count;
+    const ticks = onTicks && count > 1;
+    const inset = ticks
+        ? Math.min(edge, length / count / 2)
+        : count > 1 && length / count / 2 < edge
+          ? (edge * count - length / 2) / (count - 1)
+          : 0;
+    const step = (length - 2 * inset) / (ticks ? count - 1 : count);
     const width = step * BAR_GROUP_WIDTH;
-    const center = (i: number) => from + inset + ((reversed ? count - 1 - i : i) + 0.5) * step;
+    const center = (i: number) => from + inset + ((reversed ? count - 1 - i : i) + (ticks ? 0 : 0.5)) * step;
     return { step, width, reversed, start: (i) => center(i) - width / 2, center };
 }

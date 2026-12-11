@@ -19,7 +19,14 @@ import type {
     RangeChartSeries,
     StoredChartSpec,
 } from '../types/chart';
-import { CHART_AXIS_KINDS, CHART_BLANKS, CHART_STACKINGS, CHART_TYPES, LEGEND_POSITIONS } from '../types/chart';
+import {
+    CHART_AXIS_KINDS,
+    CHART_BLANKS,
+    CHART_PLACEMENTS,
+    CHART_STACKINGS,
+    CHART_TYPES,
+    LEGEND_POSITIONS,
+} from '../types/chart';
 import { bool, color, fontFamily, oneOf, str } from '../vector/kinds/read-fields';
 import { prop } from '../vector/types';
 import { DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
@@ -97,6 +104,7 @@ function validChartSpec(v: unknown): ChartSpec {
             defaults.plots[plotType].stacking,
         ),
     });
+    const fillOpacity = prop(optionalRecord(own(plots, 'area')), 'fillOpacity');
     return {
         chart: {
             type,
@@ -112,7 +120,19 @@ function validChartSpec(v: unknown): ChartSpec {
             ),
         },
         axes: { x: chartAxis(own(axes, 'x'), defaults.axes.x), y: chartAxis(own(axes, 'y'), defaults.axes.y) },
-        plots: { column: plot('column'), bar: plot('bar'), line: plot('line'), pie: plot('pie') },
+        plots: {
+            column: plot('column'),
+            bar: plot('bar'),
+            line: plot('line'),
+            pie: plot('pie'),
+            area: {
+                ...plot('area'),
+                fillOpacity:
+                    typeof fillOpacity === 'number' && fillOpacity >= 0 && fillOpacity <= 100
+                        ? fillOpacity
+                        : defaults.plots.area.fillOpacity,
+            },
+        },
         series: Object.fromEntries(data.series.map(({ id }) => [id, seriesStyle(own(series, id))])),
         points: chartPoints(prop(spec, 'points'), data.series),
         data,
@@ -139,6 +159,8 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
             min: ordered ? min : null,
             max: ordered ? max : null,
             reversed: bool(prop(scale, 'reversed'), defaults.scale.reversed),
+            placement:
+                CHART_PLACEMENTS.find((option) => option === prop(scale, 'placement')) ?? defaults.scale.placement,
         },
     };
 }

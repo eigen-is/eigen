@@ -1,10 +1,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { CHART_MESSAGES, chartFontSize, layoutChart, sampleChartSpec } from '../../charts';
+import { CHART_MESSAGES, chartColor, chartFontSize, layoutChart, sampleChartSpec } from '../../charts';
 import * as tickModule from '../../charts/ticks';
-import type { ChartData, ChartLabel, ChartLayout, ChartSeriesStyle, ChartSpec } from '../../types/chart';
+import type { ChartData, ChartLabel, ChartLayout, ChartSeriesStyle, ChartSpec, ChartType } from '../../types/chart';
 import { CHART_TYPES } from '../../types/chart';
-import { parseFill } from '../../vector/fill';
+import { isTransparentFill, parseFill } from '../../vector/fill';
 import { getLineHeightPx } from '../../vector/font-metrics';
+import { isClosedLinear } from '../../vector/geometry';
 import { parsePoints } from '../../vector/points';
 import type { VectorLinearElement, VectorRectangleElement } from '../../vector/types';
 import type { AxisPatch, SpecPatch } from './layout-fixtures';
@@ -1037,5 +1038,239 @@ describe('the look on a plot', () => {
                 ]);
             }
         }
+    });
+});
+
+describe('area', () => {
+    const data: ChartData = {
+        categories: ['A', 'B', 'C', 'D'],
+        series: [series('S1', [10, 20, 30, 40]), series('S2', [5, -15, 25, 10])],
+    };
+    // Points are stored to two decimals.
+    const near = (value: number) => expect.closeTo(value, 1);
+    const bare: SpecPatch = { ...UNTITLED, title: { text: '' }, legend: { position: 'none' } };
+    // The x axis hidden, so its names take no room and the plot's ends are where the gridlines end.
+    const nameless: SpecPatch = { ...bare, axes: { x: { visible: false }, y: {} } };
+    const scene = (shape: VectorLinearElement) =>
+        parsePoints(shape.points).map((p) => ({ x: shape.x + p.x, y: shape.y + p.y }));
+    const one = (out: ChartLayout, part: string, id: string) => {
+        const found = lines(out, part).find((shape) => shape.id === `c1:${part}:${id}`);
+        if (!found) throw new Error(`no ${part} ${id}`);
+        return found;
+    };
+    const zeroLine = (out: ChartLayout) => lines(out, 'baseline')[0].y;
+    const ends = (out: ChartLayout) => {
+        const [rule] = lines(out, 'gridline');
+        return [rule.x, rule.x + rule.width];
+    };
+    const plotTop = (out: ChartLayout) => Math.min(...lines(out, 'gridline').map((shape) => shape.y));
+    const ys = (shape: VectorLinearElement) => scene(shape).map((p) => p.y);
+
+    test('a plain area fills each series down to the baseline at 30% under an open top edge in the full color', () => {
+        const out = layout('area', bare, { data, look: { seriesStrokeWidth: 2 } });
+        const fills = lines(out, 'area');
+        const edges = lines(out, 'line');
+        expect(fills.map((shape) => shape.id)).toEqual(['c1:area:0:0', 'c1:area:1:0']);
+        expect(edges.map((shape) => shape.id)).toEqual(['c1:line:0:0', 'c1:line:1:0']);
+        const order = out.shapes.map((shape) => shape.id);
+        expect(Math.max(...fills.map((fill) => order.indexOf(fill.id)))).toBeLessThan(
+            Math.min(...edges.map((edge) => order.indexOf(edge.id))),
+        );
+        const zero = zeroLine(out);
+        for (const [i, fill] of fills.entries()) {
+            const edge = edges[i];
+            const color = chartColor(i);
+            expect(isClosedLinear(fill)).toBe(true);
+            expect([fill.opacity, fill.strokeColor, fill.strokeWidth]).toEqual([30, 'transparent', 2]);
+            expect(parseFill(fill.fill)).toEqual({ type: 'solid', color, style: 'solid' });
+            expect(isClosedLinear(edge)).toBe(false);
+            expect([edge.opacity, edge.strokeColor, edge.strokeWidth]).toEqual([100, color, 2]);
+            expect(isTransparentFill(parseFill(edge.fill))).toBe(true);
+            const top = scene(edge);
+            const around = scene(fill);
+            expect(around.slice(0, 4)).toEqual(top.map((p) => ({ x: near(p.x), y: near(p.y) })));
+            expect(around.slice(4, 8).map((p) => [p.x, p.y])).toEqual(
+                [...top].reverse().map((p) => [near(p.x), near(zero)]),
+            );
+            expect(around[8]).toEqual(around[0]);
+        }
+        const perUnit = (zero - ys(edges[0])[0]) / 10;
+        expect(ys(edges[1])).toEqual([5, -15, 25, 10].map((v) => near(zero - v * perUnit)));
+        expect(lines(layout('area', { ...bare, plots: plots('none', 55) }, { data }), 'area')[0].opacity).toBe(55);
+    });
+
+    test("an area's points sit on the ticks, reaching the plot's ends, and between them at band centers, as a line's", () => {
+        const [left, right] = ends(layout('area', nameless, { data }));
+        const edge = scene(one(layout('area', nameless, { data }), 'line', '0:0'));
+        expect(edge.map((p) => p.x)).toEqual([0, 1, 2, 3].map((i) => expect.closeTo(left + (i * (right - left)) / 3)));
+        const placed = (type: ChartType, placement: 'between' | 'onTicks') =>
+            layout(type, { ...nameless, axes: { x: { visible: false, scale: { placement } }, y: {} } }, { data });
+        const centers = scene(one(layout('line', nameless, { data }), 'line', '0:0')).map((p) => p.x);
+        expect(centers[0]).toBeCloseTo(left + (right - left) / 8, 1);
+        expect(scene(one(placed('area', 'between'), 'line', '0:0')).map((p) => p.x)).toEqual(centers);
+        expect(scene(one(placed('line', 'onTicks'), 'line', '0:0'))).toEqual(edge);
+        expect(scene(one(placed('area', 'onTicks'), 'line', '0:0'))).toEqual(edge);
+        // A bar needs its band, so a column chart keeps its bars at the centers.
+        expect(rects(placed('column', 'onTicks'), 'bar')).toEqual(rects(layout('column', nameless, { data }), 'bar'));
+    });
+
+    test('the end names keep inside the plot, the end points moving in only as far as the names need', () => {
+        const short = layout('area', bare, { data });
+        const [left, right] = ends(short);
+        const xs = scene(one(short, 'line', '0:0')).map((p) => p.x);
+        const names = ['A', 'D'].map((name) => {
+            const found = short.labels.find((placed) => placed.text === name);
+            if (!found) throw new Error(`no name ${name}`);
+            return labelBounds(found);
+        });
+        expect(xs[0]).toBeGreaterThan(left);
+        expect(xs[0] - left).toBeLessThan((right - left) / 8);
+        expect(names[0].left).toBeGreaterThanOrEqual(left - 0.01);
+        expect(names[1].right).toBeLessThanOrEqual(right + 0.01);
+        const long = { ...data, categories: ['A very long first name', 'B', 'C', 'A very long last name'] };
+        const centers = scene(one(layout('line', bare, { data: long }), 'line', '0:0')).map((p) => p.x);
+        expect(scene(one(layout('area', bare, { data: long }), 'line', '0:0')).map((p) => p.x)).toEqual(centers);
+    });
+
+    test('stacked: one signed running sum, each layer filling from the one below to its own top, layers may cross', () => {
+        const out = layout('area', { ...nameless, plots: plots('stacked') }, { data });
+        const [first, second] = [one(out, 'line', '0:0'), one(out, 'line', '1:0')];
+        const base = Math.max(...lines(out, 'gridline').map((shape) => shape.y));
+        const perUnit = (base - ys(first)[0]) / 10;
+        expect(ys(first)).toEqual([10, 20, 30, 40].map((v) => near(base - v * perUnit)));
+        // B sums 20 - 15 = 5, so the second layer's top dips inside the first.
+        expect(ys(second)).toEqual([15, 5, 55, 50].map((v) => near(base - v * perUnit)));
+        const below = scene(one(out, 'area', '1:0'))
+            .slice(4, 8)
+            .reverse();
+        expect(below).toEqual(scene(first).map((p) => ({ x: near(p.x), y: near(p.y) })));
+        expect(
+            scene(one(out, 'area', '0:0'))
+                .slice(4, 8)
+                .map((p) => p.y),
+        ).toEqual(Array(4).fill(near(base)));
+        // A stacked column still sums its signs apart: B's -15 hangs from zero.
+        const column = layout('column', { ...bare, plots: plots('stacked') }, { data });
+        const hanging = rects(column, 'bar').find((shape) => shape.id === 'c1:bar:1:1');
+        expect(hanging?.y).toBeCloseTo(zeroLine(column), 1);
+    });
+
+    test('100%: shares of the absolute sum, so a category with a negative stops short of the top, and a zero total lies flat', () => {
+        const mixed: ChartData = {
+            categories: ['A', 'B', 'C'],
+            series: [series('S1', [1, 3, 0]), series('S2', [3, -1, 0])],
+        };
+        const out = layout('area', { ...nameless, plots: plots('percent') }, { data: mixed });
+        const base = Math.max(...lines(out, 'gridline').map((shape) => shape.y));
+        const top = plotTop(out);
+        const at = (share: number) => near(base - share * (base - top));
+        expect(ys(one(out, 'line', '0:0'))).toEqual([0.25, 0.75, 0].map(at));
+        expect(ys(one(out, 'line', '1:0'))).toEqual([1, 0.5, 0].map(at));
+        expect(numbersIn(out).every(Number.isFinite)).toBe(true);
+        expect(out.labels.some((placed) => placed.text === '100%')).toBe(true);
+    });
+
+    describe('blanks', () => {
+        const blank = { categories: ['A', 'B', 'C', 'D', 'E'], series: [series('S', [1, 2, null, 4, 5])] };
+        const of = (blanks: ChartSpec['chart']['blanks'], chartData: ChartData = blank, stacking = 'none' as const) =>
+            layout('area', { ...nameless, chart: { blanks }, plots: plots(stacking) }, { data: chartData });
+
+        test("a plain area breaks at a blank under 'gap', each run closed to the baseline with upright ends", () => {
+            const out = of('gap');
+            expect(lines(out, 'area').map((shape) => shape.id)).toEqual(['c1:area:0:0', 'c1:area:0:3']);
+            expect(lines(out, 'line').map((shape) => parsePoints(shape.points).length)).toEqual([2, 2]);
+            for (const fill of lines(out, 'area')) {
+                const around = scene(fill);
+                expect(around[3].x).toBeCloseTo(around[0].x, 1);
+                expect(around[2].x).toBeCloseTo(around[1].x, 1);
+            }
+        });
+
+        test("'zero' slopes the area to the baseline and 'span' bridges the blank", () => {
+            const zero = of('zero');
+            const base = Math.max(...lines(zero, 'gridline').map((shape) => shape.y));
+            expect(lines(zero, 'area')).toHaveLength(1);
+            expect(ys(one(zero, 'line', '0:0'))[2]).toBeCloseTo(base, 1);
+            const span = of('span');
+            expect(lines(span, 'area')).toHaveLength(1);
+            expect(parsePoints(one(span, 'line', '0:0').points)).toHaveLength(4);
+        });
+
+        test('a lone point between gaps draws no area and no edge, but keeps its label', () => {
+            const lone = { ...blank, series: [series('S', [1, null, 3, null, 5])] };
+            const out = layout('area', { ...nameless, series: labeled(lone) }, { data: lone });
+            expect([...lines(out, 'area'), ...lines(out, 'line')]).toEqual([]);
+            expect(['1', '3', '5'].every((text) => out.labels.some((placed) => placed.text === text))).toBe(true);
+        });
+
+        test('a stacked blank is 0 whatever the blanks setting, so every layer runs unbroken', () => {
+            const two = { ...blank, series: [series('S1', [1, 2, null, 4, 5]), series('S2', [1, 1, 1, 1, 1])] };
+            for (const blanks of ['gap', 'zero', 'span'] as const) {
+                for (const stacking of ['stacked', 'percent'] as const) {
+                    const out = layout(
+                        'area',
+                        { ...nameless, chart: { blanks }, plots: plots(stacking) },
+                        { data: two },
+                    );
+                    const base = Math.max(...lines(out, 'gridline').map((shape) => shape.y));
+                    expect(lines(out, 'area').map((shape) => shape.id)).toEqual(['c1:area:0:0', 'c1:area:1:0']);
+                    expect(ys(one(out, 'line', '0:0'))).toHaveLength(5);
+                    expect(ys(one(out, 'line', '0:0'))[2]).toBeCloseTo(base, 1);
+                    expect(ys(one(out, 'line', '1:0'))[2]).toBeLessThan(base);
+                }
+            }
+        });
+    });
+
+    test('an area draws no markers and no smooth line, whatever its series say', () => {
+        const styles = Object.fromEntries(
+            data.series.map(({ id }) => [id, style({ marker: { visible: true }, line: { smooth: true } })]),
+        );
+        const out = layout('area', { ...bare, series: styles }, { data });
+        expect(ofPart(out, 'marker')).toEqual([]);
+        for (const shape of [...lines(out, 'line'), ...lines(out, 'area')]) expect(shape.roundness).toBe('sharp');
+    });
+
+    test('a hatched area hatches its fill at the series width with no outline; an unfilled one draws only its edge', () => {
+        const hatched = layout('area', bare, { data, look: { seriesFillStyle: 'hachure', seriesStrokeWidth: 3 } });
+        for (const fill of lines(hatched, 'area')) {
+            expect([fill.strokeColor, fill.strokeWidth, fill.opacity]).toEqual(['transparent', 3, 30]);
+            expect(parseFill(fill.fill).style).toBe('hachure');
+        }
+        const none = layout('area', bare, { data, look: { seriesFillStyle: 'none' } });
+        expect(lines(none, 'area')).toEqual([]);
+        expect(lines(none, 'line')).toHaveLength(2);
+    });
+
+    test('a plain area labels above each point; a stacked one in the middle of its layer, and a thin layer none', () => {
+        const big = { width: 800, height: 500 };
+        const gap = chartFontSize(800, 500) / 2;
+        const textOf = (out: ChartLayout, text: string) => {
+            const found = out.labels.find((placed) => placed.text === text);
+            if (!found) throw new Error(`no label ${text}`);
+            return labelBounds(found);
+        };
+        const plain = layout('area', { ...bare, series: labeled(data) }, { ...big, data });
+        const [, point] = scene(one(plain, 'line', '1:0'));
+        const above = textOf(plain, '-15');
+        expect((above.left + above.right) / 2).toBeCloseTo(point.x, 1);
+        expect(point.y - above.bottom).toBeCloseTo(gap, 1);
+
+        const stack: ChartData = {
+            categories: ['A', 'B'],
+            series: [series('S1', [30.5, 100.5]), series('S2', [60.5, 1.5]), series('S3', [9.5, 100.5])],
+        };
+        const out = layout(
+            'area',
+            { ...bare, plots: plots('stacked'), series: labeled(stack) },
+            { ...big, data: stack },
+        );
+        const [low] = scene(one(out, 'line', '0:0'));
+        const [high] = scene(one(out, 'line', '1:0'));
+        const middle = textOf(out, '60.5');
+        expect((middle.left + middle.right) / 2).toBeCloseTo(low.x, 1);
+        expect((middle.top + middle.bottom) / 2).toBeCloseTo((low.y + high.y) / 2, 1);
+        expect(out.labels.some((placed) => placed.text === '1.5')).toBe(false);
+        expect(out.labels.some((placed) => placed.text === '100.5')).toBe(true);
     });
 });
