@@ -1,9 +1,13 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { Belief, Listed } from '../calendar';
 import {
     calendarMarkerOf,
     compareCalendar,
+    makeCalendar,
     newEvent,
     rangeProblem,
     settleSharedCreate,
@@ -12,6 +16,7 @@ import {
 } from '../calendar';
 import type { Window } from '../lib';
 import { isTolerated } from '../lib';
+import { fakeRun } from './fake';
 
 const restart: Window = { kind: 'restart', start: 50_000, back: 55_000, end: 60_000 };
 const kill: Window = { kind: 'kill', start: 80_000, back: 85_000, end: 90_000 };
@@ -174,4 +179,19 @@ test("a grantee's event in a shared calendar is its owner's: made, refused or un
         settleSharedCreate(raced, cls, null);
         expect(whats(compareCalendar(0, [raced], [], windows))).toEqual(['uncertain']);
     }
+});
+
+test('the revoke makes each shared calendar a canary, once however often the final check runs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'soak-calendar-test-'));
+    const log = [{ from: 1, to: 2, level: 'read' }];
+    const share = { owner: 0, grantee: 1, calId: 'sc0', token: 'cnry0a1b2c3d4e5f6a7b', eventId: 'e0', log };
+    const state = { counter: 0, calendars: ['c0', 'c1'], events: {}, canaries: [], shares: [share] };
+    writeFileSync(join(dir, 'calendar.json'), JSON.stringify(state));
+    const { run, stop } = fakeRun(dir, () => Response.json({ id: 'sc0' }));
+    await makeCalendar(run).revokeAll?.();
+    const again = makeCalendar(run);
+    await again.revokeAll?.();
+    stop();
+    rmSync(dir, { recursive: true, force: true });
+    expect(again.canaryTokens().map((canary) => canary.token)).toEqual([share.token]);
 });

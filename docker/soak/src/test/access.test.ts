@@ -101,6 +101,9 @@ test('under an expected level a 2xx is ok, unless access is certainly gone: a LE
     expect(classify(200, span(0, 10), [], 'race')).toBe('ok');
     expect(classify(200, span(0, 10), [], 'none')).toBe('LEAK');
     expect(classify(204, span(0, 10), [], 'none', false)).toBe('refused');
+    // A misspelled level fails to compile rather than grant.
+    // @ts-expect-error
+    expect(classify(200, span(0, 10), [], 'nnone')).toBe('ok');
 });
 
 const root = mkdtempSync(join(tmpdir(), 'soak-access-'));

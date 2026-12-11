@@ -74,7 +74,7 @@ export function classify(
     status: number,
     span: OpSpan,
     windows: readonly Window[],
-    access?: string,
+    access?: Access,
     content = true,
 ): OpClass {
     if (status === 429) return 'FAIL_STATUS';
@@ -105,14 +105,21 @@ function overlap(span: Span, from: number, to: number): boolean {
     return span.from <= to && span.to >= from;
 }
 
+// What a grant gives: a drive ACL entry's read and write or read only, a chat room's member or a calendar share's
+// level. What an op through a grant may count on is one of them, none, or a race.
+export type ShareLevel = 'rw' | 'r';
+export type CalendarLevel = 'write' | 'read' | 'free-busy';
+type Level = ShareLevel | 'member' | CalendarLevel;
+type Access = Level | 'none' | 'race';
+
 // One change to a grant, such as a share, a revoke or a room's member, sent at `from` and answered at `to`, which is
 // Infinity while it is in flight. An unclear answer logs it as 'unknown', since the server may have made it or not.
-export type AccessChange<L extends string> = Span & { level: L | 'none' | 'unknown' };
+export type AccessChange<L extends Level> = Span & { level: L | 'none' | 'unknown' };
 
 // The level a grant certainly gives through the span: that of the change sent last before it, when every change in
 // flight then agrees and none overlaps the span; else 'race'. An unclear change stays in flight until the chaos
 // window it fell in ends, and a grant with no change gives none.
-export function expectedAccess<L extends string>(
+export function expectedAccess<L extends Level>(
     log: readonly AccessChange<L>[],
     span: Span,
     windows: readonly Window[],
@@ -131,13 +138,13 @@ export function expectedAccess<L extends string>(
     return level;
 }
 
-export function startChange<L extends string>(log: AccessChange<L>[], level: L | 'none'): AccessChange<L> {
+export function startChange<L extends Level>(log: AccessChange<L>[], level: L | 'none'): AccessChange<L> {
     const change = { from: Date.now(), to: Number.POSITIVE_INFINITY, level };
     log.push(change);
     return change;
 }
 
-export function endChange<L extends string>(change: AccessChange<L>, cls: OpClass): void {
+export function endChange<L extends Level>(change: AccessChange<L>, cls: OpClass): void {
     change.to = Date.now();
     if (cls !== 'ok') change.level = 'unknown';
 }
@@ -314,9 +321,6 @@ export async function ownRoot(user: Client): Promise<string> {
     return (await must(`${user.email}'s drive root`, root)).id;
 }
 
-// What a drive grant gives its grantee: read and write, or read only.
-export type ShareLevel = 'rw' | 'r';
-
 // One path of an owner's drive, such as a share's root or a shared document.
 export type PathAt = { ownerId: string; mountId: string; pathId: string };
 
@@ -354,7 +358,7 @@ export async function changeGrant(
 
 // After a change with no clear answer, the stored ACL says which level it left: the change takes that level and
 // ends with this read's answer, so it no longer races what comes after.
-export async function settleGrant<L extends string>(
+export async function settleGrant<L extends Level>(
     run: Run,
     owner: User,
     op: OpSpec,
@@ -436,7 +440,7 @@ export async function judge(
     user: User,
     spec: OpSpec,
     answer: Response | Pick<Answer, 'status' | 'error'>,
-    access?: string,
+    access?: Access,
 ): Promise<OpClass> {
     const { status } = answer;
     const span = { from: spec.from, to: Date.now(), s3: spec.s3 ?? false };

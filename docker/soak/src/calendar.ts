@@ -11,7 +11,18 @@ import type {
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
 import { must, said } from './client';
-import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User, Window } from './lib';
+import type {
+    AccessChange,
+    CalendarLevel,
+    CanaryToken,
+    Domain,
+    OpClass,
+    OpSpec,
+    Problem,
+    Run,
+    User,
+    Window,
+} from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
@@ -144,8 +155,6 @@ export function compareCalendar(
     return problems;
 }
 
-export type ShareLevel = 'write' | 'read' | 'free-busy';
-
 // One user's calendar shared with its ring neighbour, the grantee, and the event holding its canary token.
 type Share = {
     owner: number;
@@ -153,7 +162,7 @@ type Share = {
     calId: string;
     token: string;
     eventId: string;
-    log: AccessChange<ShareLevel>[];
+    log: AccessChange<CalendarLevel>[];
 };
 
 // A wrong answer beside a 2xx the op's own row already counts.
@@ -162,7 +171,7 @@ type Outcome = { cls: OpClass; detail: string } | null;
 // Under free-busy the grantee sees only blocks of time, so a title or a token is a LEAK; under read or write it sees
 // every event the beliefs hold there.
 export function rangeProblem(
-    level: ShareLevel,
+    level: CalendarLevel,
     listed: readonly (Pick<CalendarEvent, 'title'> | FreeBusyBlock)[],
     titles: readonly string[],
 ): Outcome {
@@ -177,7 +186,7 @@ export function rangeProblem(
 }
 
 export function sharedWithMeProblem(
-    level: ShareLevel | 'none',
+    level: CalendarLevel | 'none',
     listed: readonly SharedWithMeCalendar[],
     calId: string,
 ): Outcome {
@@ -221,8 +230,6 @@ export function makeCalendar(run: Run): Domain {
         canaries: [],
         shares: [],
     }));
-    // Each revoked share's canary, added by revokeAll for the sweep that follows it in the same process.
-    let revoked: CanaryToken[] = [];
     const calendar = (user: User) => user.api.calendar({ ownerId: user.id });
     const spec = (op: string, n = 1): OpSpec => ({ domain: 'calendar', op, from: Date.now(), n });
     const attendees = (guests: readonly number[]) =>
@@ -445,7 +452,8 @@ export function makeCalendar(run: Run): Domain {
         return { token, owner, searchable: false, team: false, paths };
     }
 
-    // Outside chaos, so each revoke holds, and the sweep then probes every shared calendar as a canary.
+    // Outside chaos, so each revoke holds, and the sweep then probes every shared calendar as a canary, once however
+    // often the final check runs on a kept stack.
     async function revokeAll(): Promise<void> {
         await Promise.all(
             state.shares.map(async (share) => {
@@ -453,9 +461,10 @@ export function makeCalendar(run: Run): Domain {
                 const put = calendar(ownerOf(share)).calendars({ calId: share.calId }).put({ shares: [] });
                 await must(`u${share.owner} revokes ${share.calId}`, put);
                 endChange(change, 'ok');
+                if (!state.canaries.some((c) => c.token === share.token))
+                    state.canaries.push(canaryOf(share.owner, share.calId, share.eventId, share.token));
             }),
         );
-        revoked = state.shares.map((s) => canaryOf(s.owner, s.calId, s.eventId, s.token));
         save();
     }
 
@@ -490,7 +499,7 @@ export function makeCalendar(run: Run): Domain {
             { name: 'read shared', weight: 10, run: readShared },
             { name: 'create shared', weight: 5, run: createShared },
         ],
-        canaryTokens: () => [...state.canaries, ...revoked],
+        canaryTokens: () => state.canaries,
         final,
         revokeAll,
         save,
