@@ -17,6 +17,7 @@ import {
     DEFAULT_BASE_COL_WIDTH,
     DEFAULT_FONT_SIZE_PT,
     DEFAULT_ROW_HEIGHT_PT,
+    googleColumnWidthToPx,
     MAX_ROW_HEIGHT_PT,
 } from '../../ooxml/spreadsheetml';
 import { cellKey } from './cells';
@@ -26,6 +27,8 @@ import { resolveColor } from './styles';
 type WorksheetContext = {
     // The default font's widest digit, which a column width counts.
     digitWidth: number;
+    // Google Sheets wrote the book, so a column width is the pixels Google draws, not Excel's.
+    google: boolean;
     // The Normal font's size in points, which a default row the file doesn't name fits.
     normalSize: number;
     // The sheet part's own.
@@ -50,8 +53,12 @@ export type Worksheet = {
 };
 
 export function readWorksheet(rest: XmlElement | undefined, context: WorksheetContext): Worksheet {
+    const format = rest && xmlChild(rest, SML_NS, 'sheetFormatPr');
+    const sheetWidth = Number.parseFloat((format && xmlAttr(format, '', 'defaultColWidth')) ?? '');
+    const toPx = (width: number) =>
+        context.google ? googleColumnWidthToPx(width, sheetWidth) : columnWidthToPx(width, context.digitWidth);
     const worksheet: Worksheet = {
-        fields: readDefaults(rest && xmlChild(rest, SML_NS, 'sheetFormatPr'), context),
+        fields: readDefaults(format, toPx, context),
         columns: [],
         looks: [],
         merges: [],
@@ -62,7 +69,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     const properties = xmlChild(rest, SML_NS, 'sheetPr');
     const color = resolveColor(properties && xmlChild(properties, SML_NS, 'tabColor'), context.palette);
     if (color) fields.color = color;
-    readColumns(rest, context, worksheet);
+    readColumns(rest, toPx, context, worksheet);
     worksheet.merges = readMerges(rest, context);
     readHyperlinks(rest, context, worksheet.links);
     const views = xmlChild(rest, SML_NS, 'sheetViews');
@@ -90,6 +97,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
 // follows the Normal font, its 15 pt at Calibri 11 in proportion to the size, up to its tallest row.
 function readDefaults(
     format: XmlElement | undefined,
+    toPx: (width: number) => number,
     { digitWidth, normalSize }: Pick<WorksheetContext, 'digitWidth' | 'normalSize'>,
 ): Worksheet['fields'] {
     const number = (name: string) => Number.parseFloat((format && xmlAttr(format, '', name)) ?? '');
@@ -99,15 +107,18 @@ function readDefaults(
     const fitted = Math.min((DEFAULT_ROW_HEIGHT_PT * normalSize) / DEFAULT_FONT_SIZE_PT, MAX_ROW_HEIGHT_PT);
     return {
         defaultColWidth:
-            width > 0
-                ? columnWidthToPx(width, digitWidth)
-                : Math.ceil(((base >= 0 ? base : DEFAULT_BASE_COL_WIDTH) * digitWidth + 5) / 8) * 8,
+            width > 0 ? toPx(width) : Math.ceil(((base >= 0 ? base : DEFAULT_BASE_COL_WIDTH) * digitWidth + 5) / 8) * 8,
         defaultRowHeight: Math.round(ptToPx(points > 0 ? points : fitted)),
     };
 }
 
 // By min, each column takes the first <col> that reaches it. A <col> without a width keeps the sheet's default width.
-function readColumns(rest: XmlElement, context: WorksheetContext, { columns, looks }: Worksheet): void {
+function readColumns(
+    rest: XmlElement,
+    toPx: (width: number) => number,
+    context: WorksheetContext,
+    { columns, looks }: Worksheet,
+): void {
     const bound = (col: XmlElement, name: string) => Number.parseInt(xmlAttr(col, '', name) ?? '', 10);
     const cols = xmlChildren(rest, SML_NS, 'cols')
         .flatMap((group) => xmlChildren(group, SML_NS, 'col'))
@@ -120,7 +131,7 @@ function readColumns(rest: XmlElement, context: WorksheetContext, { columns, loo
         next = Math.max(next, to + 1);
         if (from > to) continue;
         const width = Number.parseFloat(xmlAttr(col, '', 'width') ?? '');
-        const drawn = width > 0 ? columnWidthToPx(width, context.digitWidth) : 0;
+        const drawn = width > 0 ? toPx(width) : 0;
         // A custom width that draws no pixel is a column Excel draws as none, as the editor draws a hidden one.
         const none = drawn === 0 && (width > 0 || isOn(xmlAttr(col, '', 'customWidth')) === true);
         const hidden = isOn(xmlAttr(col, '', 'hidden')) === true || none;
