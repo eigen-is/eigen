@@ -10,24 +10,13 @@ import type {
     FreeBusyBlock,
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
+import type { AccessChange, CalendarLevel } from './access';
+import { endChange, expectedAccess, settleChanges, startChange } from './access';
 import { must, said } from './client';
-import type {
-    AccessChange,
-    CalendarLevel,
-    CanaryToken,
-    Domain,
-    OpClass,
-    OpSpec,
-    Problem,
-    Run,
-    User,
-    Window,
-} from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User, Window } from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
-    endChange,
-    expectedAccess,
     isTolerated,
     judge,
     neighbours,
@@ -36,8 +25,6 @@ import {
     RELAY_LOST,
     record,
     say,
-    settleChanges,
-    startChange,
     UNCERTAIN,
 } from './lib';
 

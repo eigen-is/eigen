@@ -4,8 +4,9 @@
 // area per user and drive and compares them with the server at the end.
 
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
-import type { AccessChange, ShareLevel, Window } from './lib';
-import { expectedAccess } from './lib';
+import type { AccessChange, ShareLevel } from './access';
+import { expectedAccess } from './access';
+import type { Window } from './lib';
 
 type ItemState = 'live' | 'trashed' | 'gone';
 

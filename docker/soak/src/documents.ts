@@ -33,26 +33,23 @@ import { readVectorFromDoc } from '@workspace/lib/vector/read-vector';
 import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector/write-vector';
 import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
+import type { AccessChange, ShareLevel } from './access';
+import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
 import { must, said } from './client';
 import type { DocAt, Ended, Outcome, Tab } from './collab';
 import { openTab } from './collab';
-import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, ShareLevel, User } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User } from './lib';
 import {
     CANARY_TOKEN,
     canaryToken,
-    changeGrant,
-    expectedAccess,
     inChaos,
     judge,
-    levelIn,
     ownRoot,
     persisted,
     poll,
     record,
     say,
     searchFor,
-    setGrant,
-    settleGrant,
     teamDrive,
     UNCERTAIN,
 } from './lib';

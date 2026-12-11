@@ -2,21 +2,12 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AccessChange } from '../access';
+import { endChange, expectedAccess, levelIn, settleGrant, startChange } from '../access';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
-import type { AccessChange, Domain, OpClass, OpRow, Run, User, Window } from '../lib';
-import {
-    classify,
-    endChange,
-    expectedAccess,
-    judge,
-    levelIn,
-    lines,
-    readKnobs,
-    settleGrant,
-    startChange,
-    tools,
-} from '../lib';
+import type { Domain, OpClass, OpRow, Run, User, Window } from '../lib';
+import { classify, judge, lines, readKnobs, tools } from '../lib';
 import { checkDomains } from '../run';
 
 type Drive = 'rw' | 'r';

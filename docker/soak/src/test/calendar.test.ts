@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
+import type { AccessChange, CalendarLevel } from '../access';
+import { expectedAccess } from '../access';
 import type { Belief, Listed } from '../calendar';
 import {
     calendarMarkerOf,
@@ -14,8 +16,8 @@ import {
     sharedWithMeProblem,
     wrote,
 } from '../calendar';
-import type { AccessChange, CalendarLevel, Window } from '../lib';
-import { expectedAccess, isTolerated } from '../lib';
+import type { Window } from '../lib';
+import { isTolerated } from '../lib';
 import { fakeRun } from './fake';
 
 const restart: Window = { kind: 'restart', start: 50_000, back: 55_000, end: 60_000 };

@@ -7,23 +7,12 @@
 
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import type { AccessChange } from './access';
+import { endChange, expectedAccess, levelIn, settleGrant, startChange } from './access';
 import type { Client } from './client';
 import { must, said } from './client';
-import type { AccessChange, CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User } from './lib';
-import {
-    canaryToken,
-    endChange,
-    expectedAccess,
-    judge,
-    levelIn,
-    persisted,
-    record,
-    say,
-    settleGrant,
-    startChange,
-    teamDrive,
-    UNCERTAIN,
-} from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User } from './lib';
+import { canaryToken, judge, persisted, record, say, teamDrive, UNCERTAIN } from './lib';
 
 type Post = { by: number; acked: boolean };
 type Room = { ownerId: string; mountId: string; chatId: string; posts: Record<string, Post> };

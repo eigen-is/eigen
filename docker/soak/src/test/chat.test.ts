@@ -2,8 +2,9 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AccessChange } from '../access';
 import { chatMarkerOf, compareChat, makeChat, membershipAgrees } from '../chat';
-import type { AccessChange, OpRow } from '../lib';
+import type { OpRow } from '../lib';
 import { isTolerated, lines } from '../lib';
 import { fakeRun } from './fake';
 

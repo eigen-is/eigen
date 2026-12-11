@@ -6,11 +6,11 @@
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
-import { chaosEvent, mailQueue } from './chaos';
+import { chaosEvent } from './chaos';
 import { ipOf, signIn } from './client';
-import { DATA_ROOT } from './drive';
 import type { Run } from './lib';
 import { jsonl, sh } from './lib';
+import { DATA_ROOT, mailQueue } from './queues';
 import type { HealthRow, LagRow } from './summary';
 
 type Probe = Pick<Run, 'dir' | 'stack'>;

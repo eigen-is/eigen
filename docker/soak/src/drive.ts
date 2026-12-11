@@ -3,15 +3,16 @@
 // restore and delete for good, single or bulk, and keep beliefs of where each item is and what its bytes hash to. An
 // owner also changes a share's level for its grantee, whose ops there are judged by that grant's log, and moves a file
 // out of a share, which the grantee must no longer read. The final check compares the beliefs with what the API
-// answers, then the rows with the bytes through the drive check inside eigen-api, which also counts the pending
-// uploads the drains wait for; then every share is revoked and gets a canary for the sweep.
+// answers, then the rows with the bytes through the drive check inside eigen-api; then every share is revoked and
+// gets a canary for the sweep.
 
-import { join } from 'node:path';
 import { BULK_CHANGE_FAILED } from '@workspace/lib/constants/bulk';
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { Client, Stack } from './client';
+import type { PathAt, ShareLevel } from './access';
+import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
+import type { Client } from './client';
 import { authPost, must, said } from './client';
 import type { Area } from './drive-beliefs';
 import {
@@ -32,34 +33,26 @@ import {
     trash,
     unsure,
 } from './drive-beliefs';
-import type { CheckInput, MountReport, PendingReport } from './drive-check';
-import type { CanaryToken, Domain, OpSpec, PathAt, Problem, Run, ShareLevel, User } from './lib';
+import type { CheckInput, MountReport } from './drive-check';
+import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
 import {
     canaryToken,
-    changeGrant,
-    expectedAccess,
     inContainer,
     judge,
-    levelIn,
     neighbours,
     ownRoot,
     persisted,
     record,
     say,
-    setGrant,
     settleBulk,
-    settleGrant,
     sha256,
     TEAM_MOUNT,
     teamDrive,
     UNCERTAIN,
 } from './lib';
+import { DATA_ROOT, DRIVE_CHECK, mountPath } from './queues';
 
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
-// Where eigen-api keeps its data inside its container, and where a mount's database and bytes sit under it.
-export const DATA_ROOT = '/app/data';
-const mountPath = (home: string, id: string, mountId: string) => `${home}/${id}/mounts/${mountId}`;
-const DRIVE_CHECK = join(import.meta.dir, 'drive-check.ts');
 const SHARE_LEVELS: readonly (ShareLevel | 'none')[] = ['rw', 'r', 'none'];
 
 type DriveState = { counter: number; areas: Area[]; canaries: CanaryToken[] };
@@ -69,13 +62,6 @@ export type Upload = { file: File; sha: string };
 export function uploadFiles(user: Client, at: Pick<Area, 'owner' | 'mount'>, parent: string, files: readonly File[]) {
     const folder = user.api.drive({ ownerId: at.owner })({ mountId: at.mount }).file({ pathId: parent });
     return folder.post({ file: files });
-}
-
-// The pending uploads of every mount, which a queue anywhere, such as a document's, holds, and how many of them were
-// enqueued at or before `since`.
-export async function pendingUploads(stack: Stack, since: number): Promise<PendingReport[]> {
-    const input: CheckInput = { mode: 'pending', root: DATA_ROOT, mounts: mountPath('{home,team}', '*', '*'), since };
-    return JSON.parse(await inContainer(stack, DRIVE_CHECK, JSON.stringify(input)));
 }
 
 export function makeDrive(run: Run): Domain {
