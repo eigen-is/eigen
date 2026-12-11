@@ -123,7 +123,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
 | 26 | Manage access to shared team folders centrally | Yes | Admins add team drives and team members | |
 | 27 | End a user's sessions remotely | Partly | A new password or a deleted account ends every session and app password. The Admin app has no button for it alone, and a user ends their other sessions only while changing their password | [Security pack](ROADMAP.md#security-pack) |
-| 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for another user who lost both authenticator and backup codes, never the owner's; `./eigen reset-2fa` removes a locked-out owner's | |
+| 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for a member who lost both authenticator and backup codes, never an admin's or the owner's; `./eigen reset-2fa` removes a locked-out admin's or owner's | |
 | 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |
 | 31 | Accounts with weak security, such as no 2FA | Partly | The users table has a 2FA column that sorts everyone without 2FA together. Nothing else about an account's security shows | [Security pack](ROADMAP.md#security-pack) |
