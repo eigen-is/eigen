@@ -183,7 +183,7 @@ Accepted: when one member's copy fails for good, the bounce to the outside sende
 
 ## While the API is down, new mail waits at RCPT
 
-Postfix looks up every recipient of every new message in `alias`, outbound ones included, so while the API is down, restarting or still in an update pass, every new message gets 451 4.3.0 at RCPT and its sender tries again. Submission and the web app need the API anyway, to sign in and to send. The API closes the listener before it closes the homes on shutdown, so a lookup fails rather than reads a closing database.
+Postfix looks up every recipient of every new message in `alias`, outbound ones included, so while the API is down, restarting or still in an update pass, every new message gets 451 4.3.0 at RCPT and its sender tries again. Submission and the web app need the API anyway, to sign in and to send. On shutdown the API answers lookups until the requests still running are done, since a Send among them asks for each recipient, and closes the listener after them.
 
 Mail already queued keeps moving: its team addresses were expanded when it arrived, and its delivery asks the API nothing. A bounce or delay notice for it is a new message, though, and its recipient, the original sender, goes through `alias` like any other, so while the API is down such a notice waits in the queue and goes out once the API is back; nothing is lost. That holds only because `virtual_alias_domains` is set empty. Its default, `$virtual_alias_maps`, makes Postfix ask the map about the domain of every address it routes, so a down API would hold the whole queue, outbound mail included.
 

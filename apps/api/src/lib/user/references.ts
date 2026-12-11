@@ -48,17 +48,11 @@ export async function resolveReferences(refs: readonly Reference[]): Promise<Map
     );
     const resolved = await Promise.all(
         unique.map(async (ref): Promise<[Reference, User[]]> => {
-            const account = accounts.get(ref);
-            switch (referenceKind(ref)) {
-                case 'person':
-                    return [ref, account && !isGuest(account) ? [account] : []];
-                case 'team':
-                    return [ref, (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user)];
-                case 'email':
-                    return [ref, account && isGuest(account) ? [account] : []];
-                default:
-                    return [ref, []];
+            if (referenceKind(ref) === 'team') {
+                return [ref, (await getTeamMembers(parseOwnerId(ref).id)).map((row) => row.user)];
             }
+            const account = accounts.get(ref);
+            return [ref, account && referenceOfUser(account) === ref ? [account] : []];
         }),
     );
     return new Map(resolved);
@@ -67,10 +61,10 @@ export async function resolveReferences(refs: readonly Reference[]): Promise<Map
 // Which of the given accounts stand behind any of the references now, as resolveReferences counts them.
 export async function accountsAmong(refs: readonly Reference[], accountIds: readonly string[]): Promise<Set<string>> {
     const among = new Set(accountIds);
-    const wanted = new Set<string>(refs);
+    const wanted = new Set(refs);
     const teamIds = new Set<string>();
     const people: Reference[] = [];
-    for (const ref of new Set(refs)) {
+    for (const ref of wanted) {
         const kind = referenceKind(ref);
         if (kind === 'team') teamIds.add(parseOwnerId(ref).id);
         else if (kind === 'email' || (kind === 'person' && among.has(ref))) people.push(ref);
@@ -81,8 +75,7 @@ export async function accountsAmong(refs: readonly Reference[], accountIds: read
     ]);
     const found = new Set(members);
     for (const account of accounts) {
-        const named = isGuest(account) ? wanted.has(account.email) : wanted.has(account.id);
-        if (named && among.has(account.id)) found.add(account.id);
+        if (wanted.has(referenceOfUser(account)) && among.has(account.id)) found.add(account.id);
     }
     return found;
 }
