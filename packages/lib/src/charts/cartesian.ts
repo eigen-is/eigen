@@ -29,7 +29,7 @@ const SIN45 = Math.SQRT1_2;
 // Float error can put a label that ends at its room's edge a hair past it.
 const EDGE_SLACK = 1e-6;
 
-// labeled says whether the series draws its data labels. Its style decides, and no series draws them past the sketch cap.
+// `labeled`: the series draws its data labels, as its style says, and none does past the sketch cap.
 export type PaintedSeries = InlineChartSeries & { color: string; style: ChartSeriesStyle; labeled: boolean };
 
 // A data label's text and width, measured once before the plot is laid out.
@@ -59,7 +59,7 @@ export function layoutCartesian(
     const onTicks = points && chartPlacement(spec) === 'onTicks';
     const stacking = chartStacking(spec, type);
     const stacked = stacking !== 'none';
-    const percent = stacked && stacking === 'percent';
+    const percent = stacking === 'percent';
     const values = percent ? shares(raw) : raw;
     const tops = type === 'area' && stacked ? runningSums(values) : null;
     const format = y.labels.format ?? sourceFormat;
@@ -112,9 +112,8 @@ export function layoutCartesian(
             : frame.left + sideReserve;
         const [leftRoom, rightRoom] = [widest(true), widest(false)];
         const left = names + leftRoom;
-        // Each try asks for as many ticks as the last try's widest pair of labels has room for, until the labels
-        // stop touching. The end labels overhang the plot by half a label. Two is the fewest asked, and d3 can
-        // answer two with four, so the labels that still touch are hidden below.
+        // Each try asks for as many ticks as the last try's widest labels have room for, two at least; d3 can answer
+        // two with four, so labels that still touch are hidden below.
         let n = Math.min(
             MAX_TICK_COUNT,
             Math.max(2, Math.floor((frame.right - left) / (fontSize * HORIZONTAL_TICK_SPACING))),
@@ -218,7 +217,7 @@ export function layoutCartesian(
     ctx.labels.push(...hideCrowded(ctx, tickLabels, Math.max(0, axis.ticks.indexOf(zero))));
     const valueLabels: ValueLabel[] = [];
     if (points) {
-        shapes.push(...lineMarks(marks, spec, series, values, tops, type === 'area', band, scale, texts, valueLabels));
+        shapes.push(...lineMarks(marks, spec, series, values, tops, band, scale, texts, valueLabels));
     } else {
         shapes.push(...barMarks(marks, spec, series, values, band, scale, horizontal, stacked, texts, valueLabels));
     }
@@ -351,23 +350,21 @@ function valueLabel(
     return { label: placed, box: labelBox(ctx, placed, width), area };
 }
 
-// One open line per run of plotted points ('gap' breaks a run at a null, 'span' skips the null, 'zero'
-// plots 0), then the markers above every line. A point's data label sits above it. An area fills each run down to
-// zero at its plot's fill opacity, under every edge, and draws no markers or curves. A stacked area plots its `tops`,
-// fills down to the layer below and labels a point in the middle of its layer.
+// One open line per run of plotted points, as `blanks` breaks them, then the markers above every line. An area fills
+// each run down to its floor, the layer below when stacked, under every edge, and draws no markers or curves.
 function lineMarks(
     ctx: Context,
     spec: ChartSpec,
     series: readonly PaintedSeries[],
     values: readonly (number | null)[][],
     tops: readonly number[][] | null,
-    area: boolean,
     band: Band,
     scale: (v: number) => number,
     texts: (ValueText | null)[][],
     valueLabels: ValueLabel[],
 ): ChartShape[] {
     const { lineHeight: lh, gap } = ctx;
+    const area = spec.chart.type === 'area';
     const fills: ChartShape[] = [];
     const lines: ChartShape[] = [];
     const markers: ChartShape[] = [];

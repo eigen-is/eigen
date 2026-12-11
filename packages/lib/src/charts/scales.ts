@@ -89,9 +89,8 @@ export function runningSums(values: readonly (number | null)[][]): number[][] {
     });
 }
 
-// Nice ends unless min or max pins one; ticks from d3 over the final domain. d3 takes the count as a
-// hint and can hand back half as many again, so a count that overshoots MAX_TICK_COUNT asks again for
-// fewer, which steps up to the next nice step.
+// Nice ends unless min or max pins one; ticks from d3 over the final domain. d3 can hand back half as many again as
+// asked, so a count past MAX_TICK_COUNT asks again for fewer, stepping up to the next nice step.
 export function valueAxis(
     ctx: Context,
     spec: ChartSpec,
@@ -119,18 +118,14 @@ export function valueAxis(
     }
 }
 
-// One band per category, tiling `from` to `to` as Office and Google lay out a category axis. The first band is at
-// `from` unless the axis is reversed. `width` is the bars' share of a band, centered in it. The end bands' centers
-// keep at least `edge` in from the ends, so where thin bands would put them closer the range is inset. `onTicks` puts
-// the points on the ticks between bands instead, the end ones `edge` in from the ends but never past the centers.
+// One band per category, tiling `from` to `to` as Office and Google lay out a category axis, the first at `from` unless
+// reversed. The end centers keep `edge` in from the ends; `onTicks` puts the points on the ticks between bands instead.
 export function bandScale(count: number, from: number, to: number, reversed: boolean, edge = 0, onTicks = false): Band {
     const length = to - from;
     const ticks = onTicks && count > 1;
-    const inset = ticks
-        ? Math.min(edge, length / count / 2)
-        : count > 1 && length / count / 2 < edge
-          ? (edge * count - length / 2) / (count - 1)
-          : 0;
+    let inset = 0;
+    if (ticks) inset = Math.min(edge, length / count / 2);
+    else if (count > 1 && length / count / 2 < edge) inset = (edge * count - length / 2) / (count - 1);
     const step = (length - 2 * inset) / (ticks ? count - 1 : count);
     const width = step * BAR_GROUP_WIDTH;
     const center = (i: number) => from + inset + ((reversed ? count - 1 - i : i) + (ticks ? 0 : 0.5)) * step;

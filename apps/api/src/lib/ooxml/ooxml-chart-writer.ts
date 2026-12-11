@@ -81,9 +81,8 @@ export function chartGraphicXml(rId: string): string {
     return `<a:graphic><a:graphicData uri="${C_NS}"><c:chart xmlns:c="${C_NS}" xmlns:r="${R_NS}" r:id="${rId}"/></a:graphicData></a:graphic>`;
 }
 
-// Whether the part draws the look plainer than Eigen does. writeChart paints a sketch, a hatch and a dashed or dotted
-// line plain, and a gradient background as one color. A host whose frame turns or fades the chart passes that as
-// `layer`, since no chart part carries either.
+// Whether the part draws the look plainer than Eigen does: a sketch, hatch, dash or gradient goes plain. A host whose
+// frame turns or fades the chart passes that as `layer`, since no chart part carries either.
 export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
     const background = parseFill(look.fill);
     return (
@@ -151,7 +150,7 @@ type Source = { name: string; data: string; points: number };
 function sourcesOf(spec: ChartSpec, ranges: Ranges, cache: ChartData | undefined, embedded: boolean): Source[] {
     const { data } = spec;
     // A pie has no value axis to carry the values' format, so the values carry it, which is where Excel reads a pie's.
-    const format = spec.axes.y.labels.format ?? 'General';
+    const format = valuesFormat(spec) ?? 'General';
     if (data.source === 'range') return rangeSources(data, ranges, cache, format);
     return data.series.map((series, i) =>
         embedded ? embeddedSource(data.categories, series, i, format) : inlineSource(data.categories, series, format),
@@ -166,9 +165,8 @@ function inlineSource(categories: string[], { name, values }: InlineChartSeries,
     };
 }
 
-// The layout of a chart's own workbook, as Office lays it out. The refs name its cells, and embeddedChartBook fills
-// them from the same data: the series names along row 1 from B, the categories down column A from row 2, and each
-// series' values down its own column. A1 stays empty.
+// A chart's own workbook as Office lays it out, which embeddedChartBook fills from the same data: series names along
+// row 1 from B, categories down column A from row 2, each series' values down its own column.
 const EMBEDDED_SHEET = 'Sheet1';
 
 function seriesColumn(index: number): number {
@@ -195,13 +193,12 @@ function embeddedSource(
     };
 }
 
-// The book a docx's or pptx's chart embeds as its workbook, laid out as embeddedSource's refs name it. Each value is
-// in the format its cache carries, and a gap is no cell. A label drops the characters XML can't hold, as its cache
-// does, so the two can't disagree. Range data names a workbook's own cells, so it embeds none.
+// The workbook a docx's or pptx's chart embeds, as embeddedSource's refs name it, each value in its cache's format and
+// each label stripped as its cache is, so the two can't disagree. Range data names its own cells and embeds none.
 export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     if (spec.data.source !== 'inline') return undefined;
     const { categories, series } = spec.data;
-    const format = spec.axes.y.labels.format;
+    const format = valuesFormat(spec);
     const cells: Placed<InputContent>[] = [
         ...series.map(({ name }, i): Placed<InputContent> => [0, seriesColumn(i), { v: stripNonXmlChars(name) }]),
         ...categories.map((category, r): Placed<InputContent> => [r + 1, 0, { v: stripNonXmlChars(category) }]),
@@ -220,6 +217,12 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     }
     const book = loadBook(undefined, [{ g: 0, now: 0, seed: 0, ops }]);
     return typeof book === 'string' ? undefined : engineBook(book);
+}
+
+// The format the values and their labels are written in: the axis format, except on a 100% stack, whose axis format
+// reads shares and whose labels Eigen draws without it.
+function valuesFormat(spec: ChartSpec): string | null {
+    return chartStacking(spec, spec.chart.type) === 'percent' ? null : spec.axes.y.labels.format;
 }
 
 // A series without values has no place in the cache.
@@ -353,12 +356,11 @@ function seriesXml(spec: ChartSpec, marks: Marks, sources: Source[]): string {
         .join('');
 }
 
-// A labeled series' values, where Eigen draws them: past a bar's end, in a stacked segment's middle, above a point.
-// The position is stated because Office's default differs by kind, except on an area, which Excel holds to the center.
-// So is the values' format, which Eigen draws every label in, since Office would otherwise read each cell's own.
+// A labeled series' values, where and as Eigen draws them: past a bar's end, in a stacked segment's middle, above a
+// point. The position and format are stated because Office's defaults differ by kind and cell; Excel centers an area's.
 function labelsXml(spec: ChartSpec): string {
     const { type } = spec.chart;
-    const { format } = spec.axes.y.labels;
+    const format = valuesFormat(spec);
     const position = type === 'line' ? 't' : chartStacking(spec, type) === 'none' ? 'outEnd' : 'ctr';
     return [
         '<c:dLbls>',
@@ -388,9 +390,8 @@ function markShapeXml(color: string, { width, style }: Marks): string {
     return `<c:spPr>${fill}${lineXml(width, style === 'solid' ? TRANSPARENT_COLOR : color)}</c:spPr>`;
 }
 
-// x, the category axis, then y, the value axis. A bar chart lies on its side, and its own direction is maxMin, down
-// its side. A maxMin category axis has the value axis cross it at that end, so the value axis stays where Eigen draws
-// it.
+// x, the category axis, then y, the value axis. A bar chart's own direction is maxMin, down its side, and a maxMin
+// category axis has the value axis cross it at that end, so the value axis stays where Eigen draws it.
 function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number): string {
     const { x: categoryAxis, y: valueAxis } = spec.axes;
     const sideways = isHorizontalChart(spec.chart);
@@ -402,8 +403,7 @@ function axesXml(spec: ChartSpec, look: ChartLook, width: number, size: number):
         `<c:scaling><c:orientation val="${orientation}"/>${bounds}</c:scaling>`;
     const { min, max } = valueAxis.scale;
     const bounds = [max === null ? '' : `<c:max val="${max}"/>`, min === null ? '' : `<c:min val="${min}"/>`].join('');
-    // A 100% stack's axis shows each value's share of its stack. So the values' own format goes with the values and
-    // their labels instead.
+    // A 100% stack's axis shows each value's share of its stack, whatever the values' format.
     const percent = chartStacking(spec, spec.chart.type) === 'percent';
     const own = valueAxis.labels.format;
     const format = percent ? PERCENT_AXIS_FORMAT : (own ?? 'General');

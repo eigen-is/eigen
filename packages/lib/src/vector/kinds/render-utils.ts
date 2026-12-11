@@ -153,10 +153,8 @@ function shapeDrawable(gen: RoughGenerator, el: RoughBoxElement, outline: string
     );
 }
 
-// The roughjs options every rough element shares, boxes and lines alike, as Excalidraw's generateRoughOptions
-// builds them without its dark-mode filter. The stored `seed` makes the drawing the same every time. The fill is
-// not here, because a box always carries one and a line only once it loops. A transparent stroke is roughjs's
-// 'none', so a shape with its border off or a filled loop still paints its fill and writes no invisible outline.
+// The roughjs options every rough element shares, as Excalidraw's generateRoughOptions builds them. The fill is left to
+// the caller, since only a box or a closed line has one; a transparent stroke is 'none', so no invisible outline.
 export function baseRoughOptions(
     el: RoughBoxElement | VectorLinearElement | VectorArrowElement,
     continuousPath: boolean,

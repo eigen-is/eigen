@@ -427,19 +427,22 @@ describe('a pie chart', () => {
             name: 'Share',
             values: [10, 20, 30],
             extra: slice(1, '112233'),
-        })}${ser({ idx: 1, name: 'Ignored', values: [1, 1, 1] })}<c:firstSliceAng val="90"/></c:${group}>`;
+        })}${ser({ idx: 1, name: 'Second', values: [1, 1, 1] })}<c:firstSliceAng val="90"/></c:${group}>`;
 
-    test("reads its first series only, a c:dPt's fill as its first series' point and the accents for the rest", () => {
+    test("reads every series, a c:dPt's fill as its first series' point and the accents for the rest", () => {
         const read = spec(space(pie(), { head: title('Market') }));
         expect(read).toMatchObject({ chart: { type: 'pie' }, title: { text: 'Market' } });
         expect(read.points).toEqual({
             'x-0': { 0: { color: ACCENTS[0] }, 1: { color: '#112233' }, 2: { color: ACCENTS[2] } },
         });
-        expect(read.series).toEqual({ 'x-0': styled(ACCENTS[0]) });
+        expect(read.series).toEqual({ 'x-0': styled(ACCENTS[0]), 'x-1': styled(ACCENTS[1]) });
         expect(read.data).toEqual({
             source: 'inline',
             categories: CATEGORIES,
-            series: [{ id: 'x-0', name: 'Share', values: [10, 20, 30] }],
+            series: [
+                { id: 'x-0', name: 'Share', values: [10, 20, 30] },
+                { id: 'x-1', name: 'Second', values: [1, 1, 1] },
+            ],
         });
     });
 
@@ -623,6 +626,22 @@ describe('the data from the caches', () => {
             '2023',
             '2024.5',
         ]);
+    });
+
+    test('a 1904 chart shifts its cached dates, categories and date values, into the 1900 system', () => {
+        const cat = numRef('Sheet1!$A$2:$A$3', [42369, 42370], 'yyyy-mm-dd');
+        const dates = bar([{ idx: 0, name: 'A', values: [42369, 2], cat }]);
+        const dated = AXES.replace('formatCode="General" sourceLinked="1"', 'formatCode="yyyy-mm-dd" sourceLinked="0"');
+        expect(spec(space(dates + dated, { before: '<c:date1904 val="0"/>' })).data).toMatchObject({
+            categories: ['2015-12-31', '2016-01-01'],
+            series: [{ values: [42369, 2] }],
+        });
+        expect(spec(space(dates + dated, { before: '<c:date1904 val="1"/>' })).data).toMatchObject({
+            categories: ['2020-01-01', '2020-01-02'],
+            series: [{ values: [42369 + 1462, 2 + 1462] }],
+        });
+        const plain = spec(space(dates + AXES, { before: '<c:date1904 val="1"/>' }));
+        expect(plain.data.series[0].values).toEqual([42369, 2]);
     });
 
     test('a line chart of many series over a long group reads its group once', async () => {

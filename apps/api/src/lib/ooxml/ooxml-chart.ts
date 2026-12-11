@@ -3,7 +3,7 @@
 // can't draw as the file draws it is never read as a different chart: it is no spec, with its title and kind for the
 // caller to show instead. The writer shares this module's tables of OOXML names.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, numberDisplay } from '@workspace/formula/format';
 import { parseA1Range } from '@workspace/formula/text';
 import { gradientStops } from '@workspace/lib/background';
 import {
@@ -52,6 +52,7 @@ import { DEFAULT_LINE_WIDTH_EMU, drawingColor, drawingLines, lineWidthEmu, readC
 import { A_NS, alternativeFor, C_NS, C16_NS, isOn, isOnElement, ooxmlElements } from './ooxml';
 import type { OoxmlPackage, Relationship } from './opc';
 import { optional, relTarget } from './opc';
+import { DAYS_1904 } from './spreadsheetml';
 
 // Where a chart's data comes from: its caches, as in a docx or pptx, or the workbook's own sheets by id. A ref the
 // reader can't follow, such as a defined name, brings in the caches' numbers inline: those show, but follow no cell.
@@ -175,7 +176,10 @@ export function readChart(root: XmlElement, { theme, data }: { theme: DrawingThe
         if (!group || groups.length > 1) unsupported();
         const spec = parseChartSpec(
             JSON.stringify({
-                ...chartSpec(chart, plotArea, group, colors, data, chartFont(root)),
+                ...chartSpec(chart, plotArea, group, colors, data, {
+                    fontFamily: chartFont(root),
+                    dateShift: isOnElement(child(root, 'date1904')) === true ? DAYS_1904 : 0,
+                }),
                 title: { text: title },
             }),
         );
@@ -195,7 +199,8 @@ function chartSpec(
     group: XmlElement,
     colors: DrawingTheme,
     data: ChartSource,
-    fontFamily: string,
+    // `dateShift` moves a 1904 part's cached date serials into the 1900 system the sheets count in.
+    { fontFamily, dateShift }: { fontFamily: string; dateShift: number },
 ): Omit<ChartSpec, 'title'> {
     const type = TYPE_BY_GROUP.get(group.local) ?? unsupported();
     const orientation = type === 'column' && val(child(group, 'barDir')) === 'bar' ? 'horizontal' : 'vertical';
@@ -213,7 +218,9 @@ function chartSpec(
     const direction = (axis: XmlElement | undefined) => val(child(child(axis, 'scaling'), 'orientation'));
     if (valueAxes.length > 1 || categoryAxes.length > 1 || child(scaling, 'logBase')) unsupported();
     if (direction(valueAxis) === 'maxMin') unsupported();
-    // The spec keeps Excel's direction, null where it is the orientation's own: a bar chart's maxMin, down its side.
+    // A default that depends on the type or place is stored only where the file differs from it, so a Type switch
+    // brings the new type's own. Eigen writes an automatic color as the palette's at its place, so it reads back so.
+    const auto = <T>(value: T, own: T): T | null => (value === own ? null : value);
     const maxMin = direction(categoryAxis) === 'maxMin';
     // A deleted axis, or one whose tick labels are none, shows no labels.
     const visible = (axis: XmlElement | undefined) =>
@@ -221,11 +228,10 @@ function chartSpec(
 
     const all = children(group, 'ser');
     if (all.length > MAX_CHART_SERIES) tooLarge();
-    const ordered = all
+    const series = all
         .map((ser, i) => ({ ser, order: nonNegativeInt(val(child(ser, 'order'))) ?? i }))
         .sort((a, b) => a.order - b.order)
         .map(({ ser }) => ser);
-    const series = type === 'pie' ? ordered.slice(0, 1) : ordered;
     const ids = seriesIds(series);
     const accent = (index: number) => {
         const slot = index < 6 ? colors.map.get(`accent${index + 1}`) : undefined;
@@ -236,9 +242,6 @@ function chartSpec(
         const paint = shape && (xmlChild(shape, A_NS, 'noFill') ? xmlChild(shape, A_NS, 'ln') : shape);
         return drawingColor(paint && xmlChild(paint, A_NS, 'solidFill'), colors);
     };
-    // Eigen's writer writes an automatic color as the palette's color at its place, so that color reads back as
-    // automatic.
-    const automatic = (color: string, index: number) => (color === chartColor(index) ? null : color);
     const area = type === 'area';
     const markers = type === 'line' && isOnElement(child(group, 'marker')) !== false;
     const seriesColor = (ser: XmlElement) => {
@@ -246,12 +249,13 @@ function chartSpec(
         const fill = type === 'line' ? shape && xmlChild(shape, A_NS, 'ln') : shape;
         return fillColor(fill) ?? accent(nonNegativeInt(val(child(ser, 'idx'))) ?? 0);
     };
-    const filled = (ser: XmlElement) => {
-        const shape = child(ser, 'spPr');
-        return !(shape && xmlChild(shape, A_NS, 'noFill'));
-    };
     const fills = area
-        ? areaFills(series.map((ser) => ({ color: seriesColor(ser), filled: filled(ser) })))
+        ? areaFills(
+              series.map((ser) => {
+                  const shape = child(ser, 'spPr');
+                  return { color: seriesColor(ser), filled: !(shape && xmlChild(shape, A_NS, 'noFill')) };
+              }),
+          )
         : { opacity: undefined, colors: series.map(seriesColor) };
     // A series shows its values as its own c:dLbls says, else as its group's. A point's own c:dLbl is not read, and a
     // pie keeps the labels it always draws.
@@ -268,9 +272,9 @@ function chartSpec(
         const marked = markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none';
         return {
             ...DEFAULT_CHART_SERIES_STYLE,
-            color: automatic(fills.colors[index], index),
+            color: auto(fills.colors[index], chartColor(index)),
             line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
-            marker: { visible: marked === chartMarkers(DEFAULT_CHART_SERIES_STYLE) ? null : marked },
+            marker: { visible: auto(marked, chartMarkers(DEFAULT_CHART_SERIES_STYLE)) },
             labels: { visible: labeled(ser) },
         };
     };
@@ -292,8 +296,6 @@ function chartSpec(
         CHART_BLANKS.find((option) => option === (dispBlanksAs ? (val(dispBlanksAs) ?? 'zero') : 'gap')) ?? 'gap';
     const defaults = defaultChartSpec(type, { source: 'inline', categories: [], series: [] });
     const { x, y } = defaults.axes;
-    // A default that depends on the type is stored only where the file differs from it, so a later Type switch brings
-    // the new type's own, as for the points' placement and the legend.
     const placement = PLACEMENT_BY_CROSS_BETWEEN.get(val(child(valueAxis, 'crossBetween')) ?? '');
     const legend = legendPosition(child(chart, 'legend'));
     const presentation: Omit<ChartSpec, 'title' | 'points' | 'data'> = {
@@ -304,7 +306,7 @@ function chartSpec(
             blanks: area && blanks === 'gap' ? 'zero' : blanks,
             fontFamily,
         },
-        legend: { position: legend === chartLegendPosition(defaults) ? null : legend },
+        legend: { position: auto(legend, chartLegendPosition(defaults)) },
         axes: {
             x: {
                 ...x,
@@ -312,8 +314,9 @@ function chartSpec(
                 visible: visible(categoryAxis),
                 scale: {
                     ...x.scale,
-                    reversed: maxMin === horizontal ? null : maxMin,
-                    placement: placement && placement !== chartPlacement(defaults) ? placement : null,
+                    // A bar chart's own direction runs down its side.
+                    reversed: auto(maxMin, horizontal),
+                    placement: auto(placement, chartPlacement(defaults)) ?? null,
                 },
             },
             y: {
@@ -355,19 +358,28 @@ function chartSpec(
         const vary = isOnElement(child(group, 'varyColors')) !== false;
         const own = seriesColor(first);
         const colored = Array.from({ length: total }, (_, i): [number, ChartPoint][] => {
-            const color = automatic(points.get(i) ?? (vary ? accent(i) : own), i);
+            const color = auto(points.get(i) ?? (vary ? accent(i) : own), chartColor(i));
             return color === null ? [] : [[i, { color }]];
         }).flat();
         return colored.length > 0 ? { [ids[0]]: Object.fromEntries(colored) } : {};
     };
 
     if (data === 'cache') {
-        const values = series.map((ser) => cachedPoints(cacheOf(child(ser, 'val'))).map(numberOf));
+        const shift = (format: string | undefined) => (format && isDateFormat(format) ? dateShift : 0);
+        const valueShift = shift(format);
+        const values = series.map((ser) =>
+            cachedPoints(cacheOf(child(ser, 'val'))).map((point) => {
+                const number = numberOf(point);
+                return number === null ? null : number + valueShift;
+            }),
+        );
         const cache = cacheOf(categories);
         const categoryFormat = cache?.local.startsWith('num') ? xmlTrimmedText(child(cache, 'formatCode')) : '';
         const label = (point: string | undefined) => {
             const number = categoryFormat && categoryFormat !== 'General' ? numberOf(point) : null;
-            return chartLabel(number === null ? (point ?? '') : numberDisplay(number, categoryFormat));
+            return chartLabel(
+                number === null ? (point ?? '') : numberDisplay(number + shift(categoryFormat), categoryFormat),
+            );
         };
         const labels = cachedPoints(cache).map(label);
         const longest = values.reduce((most, points) => Math.max(most, points.length), 0);
@@ -429,9 +441,8 @@ function chartSpec(
     };
 }
 
-// An area draws its fill at its plot's fill opacity in percent, which is the most opaque filled series' fill alpha, and
-// none when no series is filled. Each colour keeps its own alpha relative to that one, so series a file fades apart, as
-// Google Sheets writes them, still draw apart.
+// An area's fill opacity is its most opaque filled series' alpha, in percent. Each color keeps its alpha relative to
+// it, so series a file fades apart, as Google Sheets writes them, still draw apart.
 function areaFills(series: readonly { color: string; filled: boolean }[]): {
     opacity: number | undefined;
     colors: string[];

@@ -349,6 +349,12 @@ describe('writeChart with range data', () => {
         );
         expect(throughRanges(spec)).toEqual(axesOf(spec));
     });
+
+    test('a pie of several series keeps them all, though it draws only the first', () => {
+        const spec = rangeSpec('pie');
+        expect(spec.data.series.length).toBeGreaterThan(1);
+        expect(throughRanges(spec)).toEqual(axesOf(spec));
+    });
 });
 
 describe('writeChart with inline data', () => {
@@ -466,8 +472,10 @@ describe('data labels', () => {
         'a %s chart stacked %s labels one series of three, and reads back as itself',
         (type, stacking) => {
             const spec = labelled(type, stacking);
-            expect(read(writeChart(spec, INLINE), 'cache')).toEqual(spec);
-            expect(read(writeChart(spec, { ...INLINE, workbook: 'rId1' }), 'cache')).toEqual(spec);
+            // Eigen draws a 100% stack's labels without the axis format, so the file carries none.
+            const back = stacking === 'percent' ? labelled(type, stacking, null) : spec;
+            expect(read(writeChart(spec, INLINE), 'cache')).toEqual(back);
+            expect(read(writeChart(spec, { ...INLINE, workbook: 'rId1' }), 'cache')).toEqual(back);
             expect(seriesOf(spec).map((ser) => find(ser, 'dLbls').length)).toEqual([0, 1, 0]);
         },
     );
@@ -480,7 +488,7 @@ describe('data labels', () => {
         expect(names[at + 1]).toBe('cat');
         const [labels] = find(ser, 'dLbls');
         expect(xmlElements(labels).map((child) => child.local)).toEqual([
-            'numFmt',
+            ...(stacking === 'percent' ? [] : ['numFmt']),
             'dLblPos',
             'showLegendKey',
             'showVal',
@@ -510,13 +518,14 @@ describe('data labels', () => {
         expect(writeChart(labelledPie, INLINE)).toBe(writeChart(pie, INLINE));
     });
 
-    test("a 100% chart's axis is 0% unlinked, its format on the cache and labels, and reads back from the cache", () => {
-        const spec = labelled('column', 'percent');
+    test("a 100% chart's axis is 0% unlinked, and its labels, caches and cells carry no format, as Eigen draws them", () => {
+        const spec = labelled('column', 'percent', '0.0%');
         const part = root(writeChart(spec, INLINE));
         const [numFmt] = find(find(part, 'valAx')[0], 'numFmt');
         expect([xmlAttr(numFmt, '', 'formatCode'), xmlAttr(numFmt, '', 'sourceLinked')]).toEqual(['0%', '0']);
-        expect(new Set(find(part, 'formatCode').map(xmlTrimmedText))).toEqual(new Set(['#,##0']));
-        expect(read(writeChart(spec, INLINE), 'cache').axes.y.labels.format).toBe('#,##0');
+        expect(find(find(part, 'dLbls')[0], 'numFmt')).toEqual([]);
+        expect(new Set(find(part, 'formatCode').map(xmlTrimmedText))).toEqual(new Set(['General']));
+        expect(embeddedChartBook(spec)?.sheets()[0].look(1, 1).fa).toBeUndefined();
     });
 });
 
