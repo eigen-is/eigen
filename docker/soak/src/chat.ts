@@ -83,8 +83,9 @@ export function makeChat(run: Run): Domain {
     }
 
     async function read(user: User): Promise<void> {
+        const op = spec('read', true);
         const answer = await chatOf(user, roomOf()).messages.get({ query: { limit: 50 } });
-        await judge(run, user, spec('read', true), answer);
+        await judge(run, user, op, answer);
     }
 
     async function memberPost(user: User): Promise<void> {

@@ -183,10 +183,11 @@ export function makeMail(run: Run): Domain {
 
     // The user's own messages in one folder as the list shows them, whose markers it believes there for sure.
     async function listed(user: User, folder: WorkFolder) {
+        const op = spec('list');
         const answer = await mail(user)
             .mailbox({ mailboxPath: folder })
             .get({ query: { limit: 100 } });
-        if ((await judge(run, user, spec('list'), answer)) !== 'ok' || answer.data === null) return [];
+        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return [];
         const box = state.boxes[user.i];
         const canaries = canaryMarkers();
         return answer.data.emails.flatMap((email) => {
@@ -289,6 +290,7 @@ export function makeMail(run: Run): Domain {
             if (chosen.length > 0) {
                 await imap.select('INBOX');
                 const uids = chosen.map((c) => box.uids[c.marker]);
+                const flagOp = spec('imap-move flag', ids.length);
                 const [took, flags] = await Promise.all([
                     imap.uidMove(uids, 'Archive').catch((error: unknown) => {
                         if (ids.length > 0 && error instanceof ImapRefusal && error.status === 'NO') return error;
@@ -297,7 +299,7 @@ export function makeMail(run: Run): Domain {
                     ids.length > 0 ? mail(user).message.flags.put({ ids, flagged: true }) : undefined,
                 ]);
                 // The raced messages are uncertain already, so a refusal the race causes is no finding.
-                if (flags) await judge(run, user, spec('imap-move flag', ids.length), flags);
+                if (flags) await judge(run, user, flagOp, flags);
                 if (took instanceof ImapRefusal) {
                     unsureMarks(box, calm);
                     record(run, user, op, { status: 0, cls: 'DOVECOT_RACE', detail: took.message });

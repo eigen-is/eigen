@@ -601,8 +601,8 @@ export function makeDrive(run: Run): Domain {
         )) {
             const answer = await tree(area, reader).path({ pathId: item.id }).get();
             const path = answer.data;
-            if (item.state === 'gone' && path?.id)
-                problem(`${item.id} ${item.name} believed deleted for good, still there`);
+            if (item.state === 'gone' && answer.status !== 404 && answer.status !== 403)
+                problem(`${item.id} ${item.name} believed deleted for good, answers ${answer.status}`);
             if (item.state === 'trashed' && !path?.trashedAt)
                 problem(
                     `${item.id} ${item.name} believed trashed with its folder, answers ${answer.status} ${path?.trashedAt ?? 'live'}`,

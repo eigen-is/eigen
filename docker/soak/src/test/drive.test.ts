@@ -29,7 +29,7 @@ import {
     unsure,
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
-import type { Window } from '../lib';
+import type { Problem, Window } from '../lib';
 import { sha256 } from '../lib';
 import { fakeRun } from './fake';
 
@@ -541,35 +541,58 @@ test('a move out of a share with no clear answer goes back to the share once a r
     expect(state(saved.areas[1], 'g2')).toBe('live S');
 });
 
-// A `docker` on PATH that takes the copy of the drive check, then reports a torn copy's problem on the first check only.
-function fakeDocker(): string {
+// A `docker` on PATH that takes the copy of the drive check, then reports a torn copy's problem on the first check
+// only when `torn`.
+function fakeDocker(torn: boolean): string {
     const bin = mkdtempSync(join(root, 'bin-'));
-    const torn = JSON.stringify([{ label: 'u0', problems: [{ kind: 'orphan', n: 1, examples: [] }] }]);
+    const first = JSON.stringify([{ label: 'u0', problems: torn ? [{ kind: 'orphan', n: 1, examples: [] }] : [] }]);
     const clean = JSON.stringify([{ label: 'u0', problems: [] }]);
     const script = `#!/bin/sh
 cat > /dev/null
 case "$*" in *"sh -c"*) exit 0;; esac
-if [ -f "${bin}/ran" ]; then echo '${clean}'; else touch "${bin}/ran"; echo '${torn}'; fi
+if [ -f "${bin}/ran" ]; then echo '${clean}'; else touch "${bin}/ran"; echo '${first}'; fi
 `;
     writeFileSync(join(bin, 'docker'), script, { mode: 0o755 });
     return bin;
 }
 
-// Bun.spawn finds `docker` on the PATH the process started with, so the final check runs in a child given the fake.
-test('the rows check runs again when a copy of metadata.db may have been torn', async () => {
+// Drive's final check against a fake Eigen whose path reads answer `statuses` by id, and a fake drive check. Bun.spawn
+// finds `docker` on the PATH the process started with, so the check runs in a child given the fake.
+async function finalWith(areas: Area[], statuses: Record<string, number>, torn = false): Promise<Problem[]> {
     const dir = mkdtempSync(join(root, 'run-'));
-    writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas: [], canaries: [] }));
+    writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas, canaries: [] }));
     const code = `
         import { makeDrive } from '../drive';
         import { fakeRun } from './fake';
         const team = { id: 't'.repeat(32), mounts: [{ name: 'Soak S3', id: 'm', rootPathId: 'r' }] };
-        const { run, stop } = fakeRun(${JSON.stringify(dir)}, () => Response.json([team]));
+        const statuses = ${JSON.stringify(statuses)};
+        const { run, stop } = fakeRun(${JSON.stringify(dir)}, (request) => {
+            const id = new URL(request.url).pathname.split('/path/')[1] ?? '';
+            if (id in statuses) return new Response('{}', { status: statuses[id] });
+            return Response.json(request.url.includes('my-teams') ? [team] : []);
+        });
         console.log(JSON.stringify(await makeDrive(run).final()));
         stop();
     `;
-    const env = { ...process.env, PATH: `${fakeDocker()}:${process.env.PATH}` };
+    const env = { ...process.env, PATH: `${fakeDocker(torn)}:${process.env.PATH}` };
     const child = Bun.spawn(['bun', '-e', code], { cwd: import.meta.dir, env, stdout: 'pipe', stderr: 'pipe' });
     const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
-    expect(err).not.toContain('error');
-    expect(JSON.parse(out.trim().split('\n').at(-1) ?? '')).toEqual([]);
+    if (!out.trim()) throw new Error(err);
+    return JSON.parse(out.trim().split('\n').at(-1) ?? '');
+}
+
+test('the rows check runs again when a copy of metadata.db may have been torn', async () => {
+    expect(await finalWith([], {}, true)).toEqual([]);
+}, 20_000);
+
+test('an item deleted for good must answer 404 or 403; any other status is a problem', async () => {
+    const a = area();
+    a.owner = 'u0';
+    a.items.f1.state = 'gone';
+    a.items.f2.state = 'gone';
+    delete a.items.A;
+    delete a.items.B;
+    delete a.items.f3;
+    const problems = await finalWith([a], { f1: 404, f2: 503 });
+    expect(problems.map((p) => p.detail)).toEqual(['u0 own: f2 f2.bin believed deleted for good, answers 503']);
 }, 20_000);

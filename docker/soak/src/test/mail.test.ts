@@ -195,7 +195,7 @@ type Seen = { method: string; path: string; body: string };
 
 // Users u0 and up against a fake Eigen that answers `answer`, with the mail beliefs `boxes`; each user's random
 // tools answer `rand`.
-function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response, imapsPort = 0) {
+function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response | Promise<Response>, imapsPort = 0) {
     const seen: Seen[] = [];
     const eigen = Bun.serve({
         port: 0,
@@ -405,4 +405,41 @@ test('an attachment or its saved copy with other bytes fails', async () => {
     const other = new Uint8Array([9]);
     expect((await readAttachment(other, bytes)).rows).toContainEqual(['attachment', 'FAIL_OUTCOME']);
     expect((await readAttachment(bytes, other)).rows).toContainEqual(['read saved', 'FAIL_OUTCOME']);
+});
+
+test("a listing's span runs from before its request to its answer", async () => {
+    const box = { ...newMailbox(0), marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } } };
+    const fake = mailRun([box], 0, async (s) => {
+        await Bun.sleep(30);
+        return s.path.endsWith('/mailbox/INBOX')
+            ? Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] })
+            : Response.json({ failed: [] });
+    });
+    await fake.op('move', 0);
+    fake.stop();
+    expect(fake.rows(0).find((row) => row.op === 'list')?.ms).toBeGreaterThanOrEqual(30);
+});
+
+test('the flag change an IMAP move races has its span from before its request', async () => {
+    const dovecot = fakeDovecot('OK Moved.');
+    const box = {
+        ...newMailbox(0),
+        marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } },
+        uids: { 'soak-u0-1': 7 },
+    };
+    const fake = mailRun(
+        [box],
+        0,
+        async (s) => {
+            if (s.path.endsWith('/mailbox/INBOX'))
+                return Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] });
+            await Bun.sleep(30);
+            return Response.json({ failed: [] });
+        },
+        dovecot.server.port,
+    );
+    await fake.op('imap-move', 0);
+    fake.stop();
+    dovecot.server.stop(true);
+    expect(fake.rows(0).find((row) => row.op === 'imap-move flag')?.ms).toBeGreaterThanOrEqual(30);
 });
