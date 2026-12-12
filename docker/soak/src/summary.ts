@@ -80,10 +80,10 @@ type Verdict = {
     health: SeriesTrend[];
 };
 
-// Memory follows the data the users add: a 2-hour, 20-user run grows about 1.2 times from the first third to the last.
+// Memory follows the data the users add, so only growth well past that fails.
 const GROWTH_BAR = 1.5;
 // A WAL file keeps its largest size until its database closes, and a checkpoint only reuses it, so the bar is on the
-// peak: a 2-hour, 20-user run peaks near 64 MB, and a stuck checkpoint grows one without end.
+// peak, which only a stuck checkpoint grows without end.
 const WAL_BAR_BYTES = 256 * 2 ** 20;
 // The share of the run, by its health rows, that warms up before the trends start.
 const WARMUP_SHARE = 0.2;
