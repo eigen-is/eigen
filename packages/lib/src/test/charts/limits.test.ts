@@ -45,8 +45,12 @@ describe('series ids', () => {
     test('a new id is s- and ten of nanoid, and the sample numbers its series', () => {
         expect(newChartSeriesId()).toMatch(/^s-[A-Za-z0-9_-]{10}$/);
         expect(newChartSeriesId()).not.toBe(newChartSeriesId());
-        expect(sampleChartSpec('column').data.series.map((s) => s.id)).toEqual(['s-1', 's-2', 's-3']);
-        expect(sampleChartSpec('pie').data.series.map((s) => s.id)).toEqual(['s-1']);
+        expect(sampleChartSpec({ type: 'column', orientation: 'vertical' }).data.series.map((s) => s.id)).toEqual([
+            's-1',
+            's-2',
+            's-3',
+        ]);
+        expect(sampleChartSpec({ type: 'pie', orientation: 'vertical' }).data.series.map((s) => s.id)).toEqual(['s-1']);
     });
 });
 

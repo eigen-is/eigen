@@ -31,7 +31,7 @@ export async function teardownUserData(user: User): Promise<void> {
 }
 
 // better-auth deletes the sessions and the accounts and then the user row, with teardownUserData in its hook.
-export async function deleteUserCompletely(userId: string): Promise<void> {
+export async function deleteUserCompletely(userId: string): Promise<User> {
     const user = await getUserById(userId);
     if (!user) {
         throw new ApiError(404, 'User not found');
@@ -39,4 +39,5 @@ export async function deleteUserCompletely(userId: string): Promise<void> {
     // Before the hook, so a busy home refuses before its owner's mail apps are disconnected.
     requireHomeSlotFree(userId);
     await (await auth.$context).internalAdapter.deleteUser(userId);
+    return user;
 }

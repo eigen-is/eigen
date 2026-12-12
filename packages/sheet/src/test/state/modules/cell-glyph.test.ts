@@ -94,11 +94,12 @@ describe('a press on a tick box', () => {
         expect([undefined, 0, 7, 1, 2].map(x)).toEqual([31, 31, 31, 2, 60]);
     });
 
-    test('places the box by the cell alignment', () => {
+    test('places the box by the cell alignment, and at the bottom without one, as text sits', () => {
         expect(checkboxRect(box, { ht: 1, vt: 0 })).toEqual({ x: 2, y: 5, size: 10 });
         expect(checkboxRect(box, { ht: 0, vt: 1 })).toEqual({ x: 31, y: 3, size: 10 });
         expect(checkboxRect(box, { ht: 2, vt: 2 })).toEqual({ x: 60, y: 7, size: 10 });
-        expect(checkboxRect(box, { vt: 7 })).toEqual({ x: 31, y: 5, size: 10 });
+        expect(checkboxRect(box, {})).toEqual({ x: 31, y: 7, size: 10 });
+        expect(checkboxRect(box, { vt: 7 })).toEqual({ x: 31, y: 7, size: 10 });
     });
 
     test('a press finds the box of a rule with its own values in the centre, where the painter draws it', () => {

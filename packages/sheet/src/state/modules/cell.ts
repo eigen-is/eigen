@@ -9,6 +9,7 @@ import type { CellAttrs, Rect } from '@workspace/lib/sheets/ops';
 import type { Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import type { ComputeMap } from '../../engine/conditional-format';
+import { verticalAlign } from '../../engine/format';
 import { iscelldata, LAST_COLUMN, LAST_ROW, resolveCellRange } from '../../engine/formula-utils';
 import type { FormulaDependency } from '../../engine/types';
 import type { Context } from '../context';
@@ -16,6 +17,7 @@ import type { RangeOrWholeAxis } from '../types';
 import { shownGrid } from '../view';
 import { checkCF, conditionalStyles } from './condition-format';
 import { DEFAULT_TEXT_COLOR, hexColor, runStyleOf } from './inline-string';
+import { VERTICAL_ALIGNS } from './toolbar';
 
 // A cell's value as text, an error as its own text and an empty cell as empty.
 export function scalarText(sheet: Sheet, r: number, c: number): string {
@@ -214,8 +216,8 @@ export function getStyleByCell(ctx: Context, r: number, c: number, cfCompute?: C
     if (background) style.background = background;
     if (look.ht === 0) style.textAlign = 'center';
     else if (look.ht === 2) style.textAlign = 'right';
-    if (look.vt === 2) style.alignItems = 'flex-end';
-    else if (look.vt !== undefined && look.vt !== 1) style.alignItems = 'center';
+    // A copied td names only an alignment the cell stores, so the program it lands in reads no default as its own.
+    if (look.vt !== undefined) style.verticalAlign = VERTICAL_ALIGNS[verticalAlign(look)];
     // A rich cell's box shows its own style too: its spans state only where a run differs from it. The look is read as
     // runs are, so the box and the runs typed in it agree.
     const { bl, it, cl, fs, fc } = runStyleOf(look);

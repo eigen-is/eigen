@@ -33,14 +33,14 @@ describe('PUT /settings/user/:userId/password', () => {
             body: { name: 'phone' },
             headers: { cookie: `better-auth.session_token=${dana.sessionToken}` },
         });
-        expect((await verifyProtocolAuth(dana.email, appPassword.key)).id).toBe(dana.id);
+        expect((await verifyProtocolAuth(dana.email, appPassword.key, 'mail')).id).toBe(dana.id);
         trustDevice(dana.id);
 
         const res = await resetAs(ctx.alice.user.sessionToken, dana.id, 'new-password-1');
         expect(res.status).toBe(200);
 
         expect(await hasSession(dana.sessionToken)).toBe(false);
-        await expect(verifyProtocolAuth(dana.email, appPassword.key)).rejects.toThrow('Unauthorized');
+        await expect(verifyProtocolAuth(dana.email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
         expect(await signsIn(dana.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dana.email, 'new-password-1')).toBe(true);
         expect(getAuthDrizzleDb().select().from(userSchema).where(danaRow).get()?.emailVerified).toBe(false);

@@ -99,7 +99,7 @@ The fields `comments.db` derives from the messages (count, last author, snippet,
 
 Every person in a thread is a reference, as in the container: a member's id, or a guest's email. A mention stays a token in `content`.
 
-`people.json` holds the names. No container keeps a list of names, but the export is built from its parts and is not the bytes on disk, so it can write one. It lists every id the package names, in the threads, in the mention tokens and in the `creator` of a card or a stickies column, with the name and address that id had at the moment of the export. The main thread takes them from the user list and, for a deleted member, from the list of former members ([PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md#noted-during-the-rulings)). A guest is an email already, so a guest gets no entry. Entries are sorted by id:
+`people.json` holds the names. No container keeps a list of names, but the export is built from its parts and is not the bytes on disk, so it can write one. It lists every id the package names, in the threads, in the mention tokens and in the `creator` of a card or a stickies column, with the name and address that id had at the moment of the export. The main thread takes them from the user list and, for a deleted member, from the list of former members ([IDENTITY.md § A deleted member keeps a name](../IDENTITY.md#a-deleted-member-keeps-a-name)). A guest is an email already, so a guest gets no entry. Entries are sorted by id:
 
 ```json
 [{ "id": "7OEwianTfhULu6iG8wQz4G2dO5G2w0B4", "name": "Anna Jansen", "address": "anna@acme.com" }]
@@ -138,7 +138,7 @@ The ROADMAP's Frozen-format column flags this row for the same reason.
 
 The transform process ([DOCUMENT-TRANSFORMS.md](../DOCUMENT-TRANSFORMS.md)) makes the small parts, and the main thread streams the zip. The main thread captures the document's state the way the other exports do, and reads each thread's messages through `ChatRoom` and its index row through `CommentIndex`, without the whispers. The transform process turns that into `content.yjs` and the threads' JSON. Root-relative links in a doc become absolute through `absoluteHref`, as the docx export does, so a link back to the source server still works from another one. It returns those parts and nothing else: the media never crosses into it, since the media is most of a document's bytes and the process has no storage access of its own. With them it returns the ids the parts name, and the main thread looks up their names for `people.json`.
 
-The main thread then writes the package through the streaming zip writer, straight into the response: `mimetype`, `manifest.json`, `content.yjs`, `people.json` and the threads, then every media file the current state names and every attachment of a message the package carries, read from storage chunk by chunk and stored as it is. A file in `media/` that only a version names stays behind with the versions ([PROPOSAL_DOCUMENT_LIFECYCLE.md](PROPOSAL_DOCUMENT_LIFECYCLE.md#a-container-keeps-a-part-while-something-names-it)). So memory holds a chunk, not the document, and the stored media costs no CPU. The writer deflates the JSON and `content.yjs` in chunks and yields between them, measured with `countLoopTurns` as the backup's packing is. A media file whose bytes come out a different size than its row declares ends the download, so a broken package never looks finished.
+The main thread then writes the package through the streaming zip writer, straight into the response: `mimetype`, `manifest.json`, `content.yjs`, `people.json` and the threads, then every media file the current state names and every attachment of a message the package carries, read from storage chunk by chunk and stored as it is. A file in `media/` that only a version names stays behind with the versions ([MEDIA-REFERENCES.md](../MEDIA-REFERENCES.md#a-file-stays-until-delete-history-or-a-copy-and-then-only-while-the-state-names-it)). So memory holds a chunk, not the document, and the stored media costs no CPU. The writer deflates the JSON and `content.yjs` in chunks and yields between them, measured with `countLoopTurns` as the backup's packing is. A media file whose bytes come out a different size than its row declares ends the download, so a broken package never looks finished.
 
 A document whose package would exceed what `openZip` accepts is refused on export with a message that says so, before the first byte goes out: the parts' sizes and the media's declared sizes are known by then, and once the response has started it can no longer answer with an error. No file goes out that cannot come back (Open question 3).
 
@@ -205,7 +205,7 @@ Docs: [EXPORT.md](../EXPORT.md) gets the format and the unpack, [STORAGE.md](../
 ## Found along the way
 
 - **A plain file can wear a document's MIME** (Current state). Phase 2 fixes it.
-- **A byte copy carries whispers.** Copy is a byte copy of the container, `chat/` included, and WebDAV GET returns any file inside a container. So a reader who copies a document into their own drive can likely fetch a thread's `data.db` over WebDAV and read every whisper in it. Not verified. If it holds, it gets its own [ROADMAP](../ROADMAP.md) row.
+- **A byte copy carries whispers**: a suspected access leak, now the [ROADMAP.md § P1](../ROADMAP.md#p1-high-value-per-effort-start-next) row "A copy of a document may let a reader read its whispers over WebDAV".
 
 ## Related
 
@@ -213,7 +213,6 @@ Docs: [EXPORT.md](../EXPORT.md) gets the format and the unpack, [STORAGE.md](../
 - [COMMENTS.md](../COMMENTS.md), [CHAT.md](../CHAT.md): the three stores of a comment, whispers.
 - [STORAGE.md](../STORAGE.md): what a container holds.
 - [IDENTITY.md](../IDENTITY.md): references and the list of former members.
-- [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md#noted-during-the-rulings): the names in an exported document.
 - [BACKUP.md](../BACKUP.md): a home archive is a tar.zst. A package is a zip because it is one small document a user handles, not a home an operator streams.
 
 ## Decisions
@@ -227,7 +226,7 @@ Docs: [EXPORT.md](../EXPORT.md) gets the format and the unpack, [STORAGE.md](../
 7. Versions and chat rooms stay out. Whispers do not travel in clear text. (Owner, 2026-10-09.)
 8. Each type has its own package format. Before 1.0 an older package is refused; from 1.0 every break of a type's shape ships a converter for its packages. A newer package is always refused. (Owner, 2026-10-09.)
 9. The transform process makes `content.yjs` and the threads' JSON only. The main thread streams the package with the one streaming zip writer, the media read from storage and never sent into the transform process. (Owner, 2026-11-01.)
-10. The package writes `people.json`: every id it names, with the name and address at that moment, from the user list and the list of former members. (Owner, 2026-11-27, [PROPOSAL_IDENTITY_NEXT.md](PROPOSAL_IDENTITY_NEXT.md#noted-during-the-rulings).)
+10. The package writes `people.json`: every id it names, with the name and address at that moment, from the user list and the list of former members. (Owner, 2026-11-27.)
 
 ## Open questions
 

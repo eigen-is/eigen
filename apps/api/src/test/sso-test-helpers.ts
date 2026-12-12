@@ -171,3 +171,8 @@ export function loginsOf(userId: string) {
 export function mark(userId: string): void {
     getAuthDrizzleDb().update(userSchema).set({ emailVerified: true }).where(eq(userSchema.id, userId)).run();
 }
+
+// The column as Admin's Deactivate leaves it, past the route, for the checks at sign-in; null reactivates.
+export function setDeactivatedAt(userId: string, at: Date | null): void {
+    getAuthDrizzleDb().update(userSchema).set({ deactivatedAt: at }).where(eq(userSchema.id, userId)).run();
+}

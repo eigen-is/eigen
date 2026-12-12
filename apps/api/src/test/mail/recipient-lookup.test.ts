@@ -7,6 +7,7 @@ import { getUserById } from '../../lib/user';
 import { setMemberRole } from '../../lib/user/member';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, authedRequest, createTeam, createTestGuest, createTestUser, getTestContext } from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 
 // A team's row stands in for the route that sets an address, so each case starts from the table as it would be.
 function giveTeam(address: string, teamId: string, internalOnly = false): void {
@@ -78,6 +79,17 @@ describe('lookupRecipient', () => {
             const address = fresh('mixed');
             giveTeam(address, teamId);
             expect(await lookupRecipient('alias', address)).toBe(`OK ${ctx.bob.user.email}`);
+        });
+
+        test('keeps a deactivated member, whose mail keeps arriving', async () => {
+            const stays = await createTestUser(fresh('stays'), 'testpassword123', 'Stays');
+            const away = await createTestUser(fresh('away'), 'testpassword123', 'Away');
+            const support = fresh('support');
+            giveTeam(support, await teamOf('Support', stays.id, away.id));
+            setDeactivatedAt(away.id, new Date());
+            const reply = await lookupRecipient('alias', support);
+            expect(reply.startsWith('OK ')).toBe(true);
+            expect(reply.slice(3).split(',').sort()).toEqual([stays.email, away.email].sort());
         });
 
         test('sends mail for a team with no member here to the admins who have a mailbox here', async () => {

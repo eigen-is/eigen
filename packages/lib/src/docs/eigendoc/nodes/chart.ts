@@ -17,7 +17,7 @@ import {
     sampleChartSpec,
 } from '../../../charts';
 import { isRecord } from '../../../core/guards';
-import type { ChartLook, ChartSpec, ChartSpecPartKey, ChartType } from '../../../types/chart';
+import type { ChartLook, ChartPreset, ChartSpec, ChartSpecPartKey } from '../../../types/chart';
 import { CHART_LOOK_FIELDS, CHART_SPEC_PART_KEYS } from '../../../types/chart';
 // The vector barrel, not the painter's module: a kind's module as the first way in evaluates the registry before
 // that kind, which the barrel avoids by loading geometry first.
@@ -46,7 +46,7 @@ declare module '@tiptap/core' {
     interface Commands<ReturnType> {
         chart: {
             // `maxWidth` is the text column's, which a narrower page gives.
-            insertChart: (type: ChartType, maxWidth?: number) => ReturnType;
+            insertChart: (preset: ChartPreset, maxWidth?: number) => ReturnType;
             updateChart: (attributes: ChartAttrs) => ReturnType;
         };
     }
@@ -166,13 +166,13 @@ export const ChartNode = Node.create({
     addCommands() {
         return {
             insertChart:
-                (type, maxWidth) =>
+                (preset, maxWidth) =>
                 ({ tr, commands }: CommandProps) => {
                     const scale = Math.min(1, (maxWidth ?? Number.POSITIVE_INFINITY) / CHART_DEFAULT_SIZE.width);
                     const inserted = commands.insertContent({
                         type: this.name,
                         attrs: {
-                            ...newChartSpecParts(sampleChartSpec(type)),
+                            ...newChartSpecParts(sampleChartSpec(preset)),
                             seed: randomSeed(),
                             width: Math.round(CHART_DEFAULT_SIZE.width * scale),
                             height: Math.round(CHART_DEFAULT_SIZE.height * scale),

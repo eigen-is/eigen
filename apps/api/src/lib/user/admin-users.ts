@@ -1,7 +1,7 @@
 // What the admin's Users and Guests pages list, read from the server-wide users database: one row per account with its
-// org role, teams, last activity, its 2FA, whether making it an admin needs a password and, for a plain member whose
-// address can sign in through a proven provider, its SSO state. getAllUsersUsage sizes each home from its folder and
-// databases without booting it, a few at once.
+// org role, teams, last activity, its 2FA, whether making it an admin needs a password, when it was deactivated and,
+// for a plain member whose address can sign in through a proven provider, its SSO state. getAllUsersUsage sizes each
+// home from its folder and databases without booting it, a few at once.
 
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
@@ -65,6 +65,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             lastLoginAt: user.lastLoginAt,
             emailVerified: user.emailVerified,
             twoFactorEnabled: user.twoFactorEnabled,
+            deactivatedAt: user.deactivatedAt,
         })
         .from(user)
         .where(where)
@@ -119,6 +120,7 @@ function adminUserRows(where: SQL | undefined): AdminUserRow[] {
             sso,
             promotionNeedsPassword: promotionNeedsPassword(logins),
             twoFactor,
+            deactivatedAt: u.deactivatedAt ?? undefined,
         };
     });
 }

@@ -10,7 +10,7 @@ import { releaseInstanceLock } from './instance-lock';
 import { drainBackupJobs } from './lib/backup/jobs';
 import { recoverRestoresAfterRestart, recoverServerBackupsAfterRestart } from './lib/backup/recovery';
 import { isBundledMailServer, isProduction } from './lib/config/env';
-import { assertMailDomainUnchanged, isSetupRequired } from './lib/config/server-config';
+import { assertMailDomainUnchanged, getPublicConfig, isSetupRequired } from './lib/config/server-config';
 import { documentTransformRunner } from './lib/document/transform/runner';
 import { beginShutdown, shutdownAllHomes } from './lib/home';
 import { drainHomeDeliveries } from './lib/home/home-relay';
@@ -18,6 +18,7 @@ import { runUpdatePass } from './lib/home/update-pass';
 import { setShutdownDrainDeadline } from './lib/mount/upload-limits';
 import { registerScheduledJobs } from './lib/scheduler/jobs';
 import { stopAllSchedules } from './lib/scheduler/scheduler';
+import { writeSecurityLog } from './lib/security-log/security-log';
 import { createSetupLink } from './lib/setup/setup-token';
 import { startControlSocket } from './routes/control';
 import { startMailLookup } from './routes/mail-lookup';
@@ -67,6 +68,8 @@ const mailLookup = isBundledMailServer() ? startMailLookup() : null;
 if (!isProduction() && isSetupRequired()) console.log(`Finish the setup at ${createSetupLink().setupUrl}`);
 
 registerScheduledJobs();
+
+writeSecurityLog({ kind: 'started', version: getPublicConfig().version });
 
 startLoopLagSampler();
 

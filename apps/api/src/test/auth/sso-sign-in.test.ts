@@ -15,6 +15,7 @@ import { APP_PASSWORD_FRESH_MS, auth, getAuthDrizzleDb } from '../../lib/auth/au
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getMailDomain, getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
+import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -25,6 +26,7 @@ import {
     firstMountId,
     getTestContext,
     hasSession,
+    present,
     rejectionOf,
     signsIn,
 } from '../setup';
@@ -38,6 +40,7 @@ import {
     refusal,
     registerProvider,
     returnWith,
+    setDeactivatedAt,
     setOrgRole,
     signInAs,
     startLoginSystem,
@@ -169,6 +172,33 @@ describe('signing in through a login system', () => {
         mark(ida.id);
         expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
         expect(loginsOf(ida.id).filter((login) => login.providerId === providerId)).toHaveLength(1);
+    });
+
+    test('a deactivated member lands on the login page as deactivated with no session, linked or only marked', async () => {
+        const sessionsOf = (userId: string) =>
+            getAuthDrizzleDb().select().from(session).where(eq(session.userId, userId)).all().length;
+        const profile = { sub: crypto.randomUUID(), email: `nia-${crypto.randomUUID()}@${domain}`, name: 'Nia' };
+        await signInAs(providerId, profile);
+        const nia = present(await getUserByEmail(profile.email), 'the linked member');
+        setDeactivatedAt(nia.id, new Date());
+        const refused = await signInAs(providerId, profile);
+        expect(refused.headers.get('location')?.startsWith(LOGIN_PAGE)).toBe(true);
+        expect(refusal(refused)).toBe('account_deactivated');
+        expect(sessionsOf(nia.id)).toBe(1);
+        setDeactivatedAt(nia.id, null);
+        expect((await signInAs(providerId, profile)).headers.get('location')).toBe(LOGIN_PAGE);
+        expect(sessionsOf(nia.id)).toBe(2);
+
+        const email = `otto-${crypto.randomUUID()}@${domain}`;
+        const otto = await createTestUser(email, 'testpassword123', 'Otto');
+        mark(otto.id);
+        setDeactivatedAt(otto.id, new Date());
+        const before = sessionsOf(otto.id);
+        const logins = loginsOf(otto.id);
+        const marked = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Otto' });
+        expect(refusal(marked)).toBe('account_deactivated');
+        expect(sessionsOf(otto.id)).toBe(before);
+        expect(loginsOf(otto.id)).toEqual(logins);
     });
 
     // better-auth lower-cases an address before the guards see it, and the Kelvin sign lower-cases to a plain k.
@@ -327,7 +357,7 @@ describe('signing in through a login system', () => {
         expect(await hasSession(token)).toBe(false);
         expect(loginsOf(leaId).filter((login) => login.providerId === providerId)).toHaveLength(0);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
-        await expect(verifyProtocolAuth(email, appPassword.key)).rejects.toThrow('Unauthorized');
+        await expect(verifyProtocolAuth(email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
         expect(await signsIn(email, 'new-password-1')).toBe(true);
         // Marked, the account would link again, so it is the admin guard that refuses it.
         mark(leaId);
@@ -351,7 +381,7 @@ describe('signing in through a login system', () => {
         });
         expect(reset.status).toBe(200);
         expect(await hasSession(token)).toBe(false);
-        await expect(verifyProtocolAuth(email, appPassword.key)).rejects.toThrow('Unauthorized');
+        await expect(verifyProtocolAuth(email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
         expect(loginsOf(ivoId).map((login) => login.providerId)).toEqual(['credential']);
         expect((await getUserByEmail(email))?.emailVerified).toBe(false);
         expect(refusal(await signInAs(providerId, { sub, email, name: 'Ivo' }))).toBe('account not linked');
@@ -524,5 +554,107 @@ describe('signing in through a login system', () => {
             register(crypto.randomUUID(), `stub-${crypto.randomUUID()}.com`, 'http://10.255.255.1'),
         );
         expect(error.message).toContain('is not publicly routable');
+    });
+
+    describe('the security log', () => {
+        test('a sign-in through the provider writes ok with the provider', async () => {
+            const email = `log-${crypto.randomUUID()}@${domain}`;
+            const before = securityLogLines().length;
+            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Log Stub' });
+            expect(res.headers.get('location')).toBe(LOGIN_PAGE);
+            const created = present(await getUserByEmail(email), 'the new member');
+            expect(securityLogLinesSince(before, { who: created.id })).toEqual([
+                expect.objectContaining({
+                    via: 'web',
+                    method: 'sso',
+                    outcome: 'ok',
+                    who: created.id,
+                    provider: providerId,
+                }),
+            ]);
+        });
+
+        test('a refused first sign-in writes failed with the refusal and no address', async () => {
+            const email = `max-${crypto.randomUUID()}@other.org`;
+            const before = securityLogLines().length;
+            const res = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Max' });
+            expect(refusal(res)).toBe('address_not_allowed');
+            const [line] = securityLogLinesSince(before, { provider: providerId });
+            expect(line).toMatchObject({
+                method: 'sso',
+                outcome: 'failed',
+                reason: 'address_not_allowed',
+                provider: providerId,
+            });
+            expect(line).not.toHaveProperty('who');
+            expect(securityLogText()).not.toContain(email);
+        });
+
+        test('a callback with a bad state writes no line', async () => {
+            const signIn = await beginSignIn(providerId);
+            const code = codeFor({
+                sub: crypto.randomUUID(),
+                email: `kim-${crypto.randomUUID()}@${domain}`,
+                name: 'Kim',
+            });
+            const before = securityLogLines().length;
+            expect(refusal(await returnWith({ ...signIn, state: 'not-a-state' }, code))).toBe('state_mismatch');
+            expect(securityLogLinesSince(before, { provider: providerId })).toEqual([]);
+        });
+
+        test('a code the login system refuses after an accepted state writes failed with the provider', async () => {
+            const signIn = await beginSignIn(providerId);
+            const before = securityLogLines().length;
+            expect(refusal(await returnWith(signIn, 'never-issued'))).toBe('invalid_provider');
+            expect(securityLogLinesSince(before, { provider: providerId })).toEqual([
+                expect.objectContaining({ method: 'sso', outcome: 'failed', reason: 'invalid_provider' }),
+            ]);
+        });
+
+        // better-auth sends an `error` the browser brings back on before it checks the provider, so neither is trusted.
+        describe('a code the browser brought back', () => {
+            const ip = '198.51.100.61';
+            async function comeBack(provider: string, error: string): Promise<Response> {
+                const signIn = await beginSignIn(providerId);
+                const callback = new URL(signIn.redirectUri);
+                callback.pathname = callback.pathname.replace(providerId, provider);
+                callback.searchParams.set('state', signIn.state);
+                callback.searchParams.set('error', error);
+                return app.handle(new Request(callback, { headers: { cookie: signIn.cookies, 'X-Real-IP': ip } }));
+            }
+
+            test("writes failed with the login system's code and no provider", async () => {
+                const before = securityLogLines().length;
+                expect(refusal(await comeBack(providerId, 'access_denied'))).toBe('access_denied');
+                const lines = securityLogLinesSince(before, { ip });
+                expect(lines).toEqual([
+                    expect.objectContaining({ method: 'sso', outcome: 'failed', reason: 'access_denied' }),
+                ]);
+                expect(lines[0]).not.toHaveProperty('provider');
+            });
+
+            test("names no provider at another configured provider's callback, nor a made-up one", async () => {
+                const otherId = crypto.randomUUID();
+                await register(otherId, `other-${crypto.randomUUID()}.com`);
+                const before = securityLogLines().length;
+                expect(refusal(await comeBack(otherId, 'access_denied'))).toBe('access_denied');
+                await comeBack('break-glass-admin', 'access_denied');
+                const lines = securityLogLinesSince(before, { ip });
+                expect(lines).toEqual([
+                    expect.objectContaining({ method: 'sso', reason: 'access_denied' }),
+                    expect.objectContaining({ method: 'sso', reason: 'access_denied' }),
+                ]);
+                for (const line of lines) expect(line).not.toHaveProperty('provider');
+            });
+
+            test('reads other for a code that is not shaped as one, such as an address or a long text', async () => {
+                const before = securityLogLines().length;
+                await comeBack(providerId, 'someone@example.com');
+                await comeBack(providerId, 'x'.repeat(65));
+                const lines = securityLogLinesSince(before, { ip });
+                expect(lines.map((line) => line['reason'])).toEqual(['other', 'other']);
+                for (const line of lines) expect(line).not.toHaveProperty('provider');
+            });
+        });
     });
 });

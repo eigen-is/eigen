@@ -389,7 +389,7 @@ describe('the panel for a chart', () => {
     });
 
     test('says when its data draws without the sketch', async () => {
-        const spec = sampleChartSpec('pie');
+        const spec = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
         const categories = Array.from({ length: MAX_SKETCH_POINTS + 1 }, (_, i) => `C${i}`);
         const values = categories.map(() => 1);
         const data = { source: 'inline' as const, categories, series: [{ id: 's-1', name: 'S', values }] };

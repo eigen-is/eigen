@@ -29,7 +29,7 @@ const clipboardModule = await import('../../../state/modules/clipboard');
 const ref = (row: [number, number], column: [number, number]): CellRangeRef => ({ sheetId: 's1', row, column });
 
 const rangeSpec = (values: CellRangeRef): ChartSpec => ({
-    ...sampleChartSpec('column'),
+    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
     title: { text: 'Scores' },
     data: {
         source: 'range',
@@ -258,7 +258,7 @@ test('⌘V in another workbook pastes the inline chart', async () => {
 });
 
 test('a chart item another app wrote pastes as an inline chart at its size, with its look', async () => {
-    const parts = newChartSpecParts(sampleChartSpec('pie'));
+    const parts = newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' }));
     const { select, pasted } = await mount();
     await select();
     await shortcut('KeyV', written(parts, ROUGH));

@@ -1,4 +1,4 @@
-// The admin's dialog that gives a user a new password. A user's detail page opens it from its toolbar. It suggests a
+// The admin's dialog that gives a user a new password. A user's detail opens it from its Sign-in section. It suggests a
 // random password the admin may edit or copy, and its hook sets it on the server, which signs the user out everywhere
 // and ends their SSO sign-in until an admin allows it again.
 
@@ -22,7 +22,7 @@ export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordD
             open={open}
             onOpenChange={onOpenChange}
             title={`Reset password for ${user.name}`}
-            description={`They are signed out everywhere.${maySignInWithSso(user) ? ' Their SSO sign-in ends too, until an admin allows it again.' : ''} Share the new password with them securely.`}
+            description={`They are signed out everywhere.${maySignInWithSso(user) ? ' Their SSO sign-in ends too, until an admin allows it again.' : ''}${user.deactivatedAt ? ' They stay deactivated until you reactivate them.' : ''} Share the new password with them securely.`}
         >
             <ResetPasswordForm userId={user.id} />
         </FormDialog>

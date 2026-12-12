@@ -6,13 +6,17 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
+- **Security log** — the server writes sign-ins with their IP and browser, failed mail, calendar, contacts and file sign-ins, changes to passwords, 2FA and app passwords, and admin and `./eigen` actions to a file a day in `data/server/security-log/`, kept 90 days and in every backup
 - **Team mail addresses** — an admin gives a team an address under **Email address** in its settings, and each member with a mailbox on the server gets one copy of its mail. **Internal only** refuses mail from other servers. A document you link in a mail to it and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for a member who lost their authenticator and codes, never an admin or the owner, and emails them. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Sign out everywhere in Admin** — ends a person's browser sessions and app passwords, makes trusted browsers ask for the 2FA code again, and closes their open mail connections, without a new password. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Deactivate a user in Admin** — locks a person out of the browser, SSO and their mail, calendar and file apps at once, and keeps their files and incoming mail. **Reactivate** lets them back in as before. A rollback to an older version lets them in again, so deactivate them again after updating. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Signed-in browsers in Space** — see each browser signed in to your account, where and on which day it signed in, and the day it was last used. Sign out one or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Area charts** — pick **Area** as a chart's **Type** in Docs, Sheets, Slides and Vector, plain, stacked or 100%. Area charts in Excel, Word and PowerPoint files come in, and export, as area charts
 
 ### Changed
 
+- **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner
@@ -34,6 +38,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **New chat messages** — a new message loads only that message, not every page of the chat you scrolled through
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
+- **Vertical alignment in Sheets** — a cell without its own vertical alignment sits at the bottom, as in Excel and Google Sheets, on screen, in downloads and for tick boxes. Such cells in existing spreadsheets move down
+- **Bar charts** — a bar chart saved before this update in Docs, Sheets, Slides or Vector shows "This chart can't be shown" and must be made again
+- **Chart legend** — a pie chart made after this update shows its legend again when switched to another type, and Legend has an Auto choice that puts it back where the type has it
 
 ### Fixed
 
@@ -56,10 +63,13 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Connected mail apps on a restore** — restoring an account from a backup disconnects its mail apps, so they reconnect to the restored mailbox
 - **Find in Sheets** — a find on a big sheet where most cells match no longer crashes, and matches past the first 200, the current one included, are highlighted too
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
+- **Google Sheets files in Sheets** — an Excel file downloaded from Google Sheets opens with its columns as wide as Google shows them, where they came in about an eighth narrower
+- **Dates written as text in Sheets** — a formula reads a date written the way Google Sheets accepts it, such as "2026JANUARY1" or "January 1 2026", so a calendar made in Google Sheets no longer shows errors
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
 - **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own
 - **Default storage in Admin** — S3 details you typed under **Server settings** › **Defaults** stay when you switch the storage type away and back
+- **Tall text in Sheets** — text taller than its row shows its first lines on screen, as in Google Sheets, where a short row cut off its top
 
 ### Security
 

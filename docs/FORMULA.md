@@ -34,6 +34,10 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 
 The root entry is the whole engine, so a biome rule lets `packages/sheet` import it only under `src/engine/book/` and its tests. That code runs in the worker, and the page's bundle does not carry it. `packages/lib`, which every app and the server load, imports only `/format` and a few constants from `/text` ([ARCHITECTURE.md § Dependency direction](ARCHITECTURE.md#dependency-direction)).
 
+## No other engine's code is translated into it
+
+The engine is built from written rules: Excel's recorded answers, and notes on how LibreOffice Calc and HyperFormula solve a problem, written by someone who read their code, never by the one who builds from them. No code of another engine is translated. HyperFormula is GPLv3 and Calc MPL 2.0 and LGPL, while Eigen is MIT, so a translated function would bring its license with it. A fix starts from Excel's recorded answer, not from another engine's source.
+
 ## A formula has three spellings and one tree
 
 One lexer and one Pratt parser in `src/text/` read every spelling into the same immutable tree, and one printer per spelling writes it back.
@@ -122,7 +126,7 @@ Accepted: `Records.prune` forgets the rows of a column and keeps the column's em
 
 The n-th draw of a formula is a function of the seed, its sheet's id, its row, its column and n (`Recalc.draw`). No random stream runs from cell to cell, so a draw is the same in whatever order the cells compute, and every reader of one log of batches computes the same numbers itself. Nothing about a clock cell is sent between readers.
 
-A host calls `setClock` once per batch it applies, not for one it refuses, and stores the last clock with the snapshot, the saved copy of the whole workbook, to load with. `src/test/recalc/clock.test.ts` holds the law that every reader ends equal. The cost: a column of 10,000 `RAND()` is one compute of that column per batch on every reader ([SHEETS-TODO.md § The new formula engine](SHEETS-TODO.md#the-new-formula-engine)).
+A host calls `setClock` once per batch it applies, not for one it refuses, and stores the last clock with the snapshot, the saved copy of the whole workbook, to load with. `src/test/recalc/clock.test.ts` holds the law that every reader ends equal. The cost: a column of 10,000 `RAND()` is one compute of that column per batch on every reader.
 
 ## The rows a sheet hides and filters are the host's to say
 
@@ -215,7 +219,7 @@ The cells of a workbook hold at most 2^26 characters of text together (`MOST_TEX
 
 The store keeps two sums. The host's text, typed or a kept formula's value, is the same on every reader (`Engine.hostText()`); the text a pass computed depends on when a reader computed. A host refuses a batch whose host text would pass the bound ([SHEETS.md](SHEETS.md#the-limits-are-checked-at-the-end-of-a-batch-and-a-write-may-pass-twice-a-limit-midway)), so every reader lands the same batches. A formula whose computed text would take both sums past the bound stores `#CALC!`.
 
-Accepted: past the bound, which formulas are `#CALC!` depends on the order texts were stored in, and a refused formula stays `#CALC!` until something it reads changes, where a fresh load computes it. Whether a batch lands never depends on it. Only a book of about 2^26 characters meets it ([SHEETS-TODO.md § The new formula engine](SHEETS-TODO.md#the-new-formula-engine)).
+Accepted: past the bound, which formulas are `#CALC!` depends on the order texts were stored in, and a refused formula stays `#CALC!` until something it reads changes, where a fresh load computes it. Whether a batch lands never depends on it. Only a book of about 2^26 characters meets it.
 
 ## Excel's limits and bugs are not copied
 
@@ -245,6 +249,7 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 - No 255-character limit on criteria, lookup keys, `CODE`, `UNICODE`, `REPT`, `HYPERLINK` and number formats.
 - `&` and `CONCATENATE` past 32,767 characters are `#VALUE!`, where Excel cuts the text.
 - Text lengths count UTF-16 code units, so an emoji is 2 where Excel for the web counts 1 (`src/values/characters.ts`).
+- A date text also reads as Google Sheets reads it: a month by name may touch its digits and follow a year of four digits, and the comma after its day may go, so `2026JANUARY1` and `January 1 2026` are dates where Excel refuses them (`readDate` in `src/values/parse-number.ts`). Where a month by name touches its digits or follows its year, the year is four digits as written, so `12Dec3` stays text. As in Google, this holds wherever text is read as a number, such as a criterion of `COUNTIF`, arithmetic on text and `TEXT`.
 - A 1×1 array is a single value: `TYPE({"a"})` is 2 where Excel says 64.
 - An exact `MATCH` finds what `=` calls equal: over `=0.1+0.2` in D1, `MATCH(0.3,D1,0)` is 1, where Excel answers `#N/A`.
 - An approximate search halves the list and assumes it is sorted. On unsorted data Excel walks cell by cell in places and can land elsewhere, but its walk reads every cell of a long run. The 47 rows that differ are `PICKED` in `src/test/functions/search-order.test.ts`.
@@ -255,6 +260,7 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 - `LOOKUP` with a result range shorter than its lookup range is `#N/A`, where Excel reads past the range.
 - `AGGREGATE` with an even option keeps filtered rows, as Excel documents the options.
 - Through an xlsx round trip an unknown function name loses its letter case, a shared formula past the grid's edge is `#REF!` where Excel wraps it, and `TYPE` of a range after import is 64 where Excel says 16.
+- No iterative calculation and no manual calculation mode: a loop Excel would iterate holds `#REF!`, and every edit computes what it reaches.
 
 ## Tests mirror the source, and laws check what examples cannot
 
@@ -269,10 +275,15 @@ bun test ./src/test/functions/lookup.test.ts
 EDIT_LAW_SEED=7 EDIT_LAW_COUNT=5000 bun test ./src/test/recalc/edit-law.test.ts   # a long law run
 ```
 
+## What we could add next
+
+- A formula could spill its array over the cells beside it, with `SORT`, `UNIQUE`, `SEQUENCE` and the other dynamic-array functions ([SHEETS-TODO.md § Arrays and missing functions](SHEETS-TODO.md#arrays-and-missing-functions)).
+- `LET` and `LAMBDA` could name values and functions inside a formula.
+- The financial, statistical and database functions could join the 231 the engine computes.
+
 ## See also
 
 - [SHEETS.md](SHEETS.md), the Sheets app and the workbook that hosts the engine.
 - [EXPORT.md](EXPORT.md), the xlsx import and export around the dialect.
 - `packages/formula/README.md`, the package's own guide, and `packages/formula/FUNCTIONS.md`, every function it computes.
-- [PROPOSAL_FORMULA_ENGINE.md](proposals/PROPOSAL_FORMULA_ENGINE.md), the signed design.
 - [SHEETS-TODO.md § The new formula engine](SHEETS-TODO.md#the-new-formula-engine), the engine's open rows.

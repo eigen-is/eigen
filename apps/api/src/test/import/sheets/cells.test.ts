@@ -7,6 +7,7 @@ import { readBudget, readInBatches } from '../../../lib/import/sheets/package';
 import { readSharedStrings } from '../../../lib/import/sheets/strings';
 import { readLooks } from '../../../lib/import/sheets/styles';
 import { parseOoxml } from '../../../lib/ooxml/ooxml';
+import { MAX_ROW_HEIGHT_PT } from '../../../lib/ooxml/spreadsheetml';
 import { SML, sheetXml } from '../../fixtures/xlsx';
 
 // A worksheet's grid: each cell's value, formula and look, the row heights and hidden rows.
@@ -286,6 +287,14 @@ describe('the grid', () => {
         ]);
         expect([...grid.custom]).toEqual([0]);
         expect([...grid.hidden]).toEqual([2, 3, 4, 5]);
+    });
+
+    test('no row is taller than a person may set, whatever height a file names', () => {
+        const { grid } = read('<row r="1" ht="1e400" customHeight="1"/><row r="2" ht="500"/>');
+        expect([...grid.heights]).toEqual([
+            [0, MAX_ROW_HEIGHT_PT],
+            [1, MAX_ROW_HEIGHT_PT],
+        ]);
     });
 
     test('a row or column past the grid has too many cells; a reference that is none is no valid file', () => {

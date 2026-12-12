@@ -68,7 +68,7 @@ function grid(params: Partial<Context>, ...specs: SheetSpec[]) {
 
 const image: ImageRecord = { index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
 const inlineSpec = (): ChartSpec => ({
-    ...sampleChartSpec('column'),
+    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
     data: { source: 'inline', categories: ['A', 'B'], series: [{ id: 's-1', name: 'S', values: [1, 2] }] },
 });
 const chart: ChartRecord = { index: 'a1', x: 400, y: 30, width: 300, height: 200, ...newChartSpecParts(inlineSpec()) };

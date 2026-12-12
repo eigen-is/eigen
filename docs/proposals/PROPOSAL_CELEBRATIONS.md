@@ -82,7 +82,7 @@ It is on by default. A delight that's off by default is never found.
 ## Later
 
 - **Docs word goal.** The word-count dialog (`apps/docs/src/components/docs/word-count-dialog.tsx`) gets an optional goal, and the toolbar shows a thin progress ring. Crossing the goal always celebrates.
-- **Scripts.** The scripting platform's result actions ([PROPOSAL_SCRIPTING_PLATFORM.md](PROPOSAL_SCRIPTING_PLATFORM.md#scripts-app-and-editor-integration)) get a `celebrate` action with no parameters beyond a closed list of effects. A triggered run has no tab, so its celebration travels as a notification and the open tab shows it. This is how "celebrate when this person answers my mail" would work, once event triggers exist.
+- **Scripts.** The buttons that run a script in an app ([PROPOSAL_SCRIPTING_PLATFORM.md](PROPOSAL_SCRIPTING_PLATFORM.md#later)) get a `celebrate` action with no parameters beyond a closed list of effects. A triggered run has no tab, so its celebration travels as a notification and the open tab shows it. This is how "celebrate when this person answers my mail" would work, once event triggers exist.
 
 ## Phases
 

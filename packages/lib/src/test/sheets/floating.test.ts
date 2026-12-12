@@ -15,7 +15,7 @@ const chart = (id: string, index: string): SheetChart => ({
     id,
     index,
     ...BOX,
-    ...newChartSpecParts(sampleChartSpec('column')),
+    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
 });
 
 describe('sheetFloatingBox', () => {

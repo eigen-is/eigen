@@ -609,7 +609,7 @@ describe('round trip', () => {
     test('a chart whose series came back under other ids is alike, one whose series changed its colour is not', () => {
         // Two series, the second's first bar red, under the ids a source names them by.
         const bars = (ids: [string, string], color: string | null = null): ChartSpec => {
-            const spec = defaultChartSpec('bar', {
+            const spec = defaultChartSpec('column', {
                 source: 'inline',
                 categories: ['a', 'b'],
                 series: ids.map((id, i) => ({ id, name: `S${i}`, values: [i, i + 1] })),

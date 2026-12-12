@@ -192,6 +192,14 @@ describe('the /setup routes before setup', () => {
         throw new Error(`the API did not listen:\n${readFileSync(logPath, 'utf8')}`);
     }
 
+    function logLines(): Record<string, unknown>[] {
+        const day = new Date().toISOString().slice(0, 10);
+        return readFileSync(join(dataRoot, 'server/security-log', `${day}.jsonl`), 'utf8')
+            .split('\n')
+            .filter((line) => line !== '')
+            .map((line) => JSON.parse(line));
+    }
+
     let secretBeforeSetup = '';
     const storedConfig = () => JSON.parse(readFileSync(join(dataRoot, 'server/config.json'), 'utf8'));
     const storedSecret = (): string => storedConfig().secret;
@@ -274,6 +282,21 @@ describe('the /setup routes before setup', () => {
         expect(s3Requests).toBeGreaterThan(before);
     });
 
+    test('hardening a bucket before setup writes storage.s3-hardened by setup', async () => {
+        const harden = await post('s3harden', { ...bucketConfig, noncurrentDays: 30, setupToken: await freshToken() });
+        expect((await harden.json()).applied).toEqual({ versioning: true, lifecycle: true });
+        expect(logLines().filter((line) => line['action'] === 'storage.s3-hardened')).toEqual([
+            {
+                at: expect.any(String),
+                kind: 'admin',
+                by: 'setup',
+                action: 'storage.s3-hardened',
+                bucket: bucketConfig.bucket,
+                endpoint: bucketConfig.endpoint,
+            },
+        ]);
+    });
+
     // Bun's S3Client would sign with the secret in the server's environment instead.
     test('a blank secret is refused on both checks before reaching S3', async () => {
         const setupToken = await freshToken();
@@ -332,6 +355,21 @@ describe('the /setup routes before setup', () => {
 
         expect((await post('complete', { ...admin, setupToken: newer })).status).toBe(403);
         expect((await post('s3check', { ...s3Body, setupToken: newer })).status).toBe(403);
+    });
+
+    test('completing setup writes server.setup-completed by setup', () => {
+        const lines = logLines();
+        const completed = lines.filter((line) => line['action'] === 'server.setup-completed');
+        expect(completed).toEqual([
+            {
+                at: expect.any(String),
+                kind: 'admin',
+                by: 'setup',
+                action: 'server.setup-completed',
+                target: expect.stringMatching(/^[A-Za-z0-9]{32}$/),
+            },
+        ]);
+        expect(lines.filter((line) => line['action'] === 'server.setup-link-created').length).toBeGreaterThan(0);
     });
 
     test('once set up, the control socket and the CLI point at the sign-in page', async () => {

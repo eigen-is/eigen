@@ -138,7 +138,7 @@ describe('Signed-in browsers', () => {
 
         expect((await settingsOf(eve, tablet)).status).toBe(401);
         expect((await listSessions(own)).map((row) => row.id)).toEqual([await sessionIdOf(own)]);
-        expect((await verifyProtocolAuth(eve.email, appPassword.key)).id).toBe(eve.id);
+        expect((await verifyProtocolAuth(eve.email, appPassword.key, 'mail')).id).toBe(eve.id);
         expect(await asksForCode(laptop, eve.email)).toBe(false);
     });
 

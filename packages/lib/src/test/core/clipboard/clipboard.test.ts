@@ -484,9 +484,9 @@ describe('readEigenClipboard — the forged-wire seam', () => {
 });
 
 describe('chart items', () => {
-    const inline = newChartSpecParts(sampleChartSpec('column'));
+    const inline = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
     const range = newChartSpecParts({
-        ...sampleChartSpec('column'),
+        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
         data: { source: 'range', categories: null, series: [] },
     });
     const raw = (item: unknown): DataTransfer =>

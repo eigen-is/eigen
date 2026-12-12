@@ -264,9 +264,10 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 - Make, rename and delete folders in the web app, which today only a mail client can.
 - Forwarding, an away reply and filter rules, a conversation view, and personal aliases.
 - rspamd learning from a move into or out of Junk in a mail client, and rejecting the worst spam at the door.
-- Members sending as their team's address, and a team's address organizing the events its members send.
+- A team's address organizing its calendar's events, and members answering as the team, from a team mailbox they work from together.
+- JMAP, through Stalwart in place of Postfix and Dovecot, once a user asks for it ([PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md)).
 
-The detail, sizes and decisions are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).
+The detail, sizes and decisions of the others are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).
 
 ## See also
 

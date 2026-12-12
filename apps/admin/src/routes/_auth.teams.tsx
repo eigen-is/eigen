@@ -8,7 +8,7 @@ import { usePublicConfig } from '@workspace/lib/public';
 import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
-import { TeamDetail, TeamDetailToolbar } from '../components/admin/team-detail';
+import { TeamDetail } from '../components/admin/team-detail';
 import { AdminTeamsTable, AdminTeamsToolbar } from '../components/admin/teams-table';
 
 type TeamsSearch = {
@@ -48,8 +48,6 @@ function TeamsPage({ organizationId }: { organizationId: string }) {
         <AdminTeamsToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} organizationId={organizationId} />
     );
 
-    const detailToolbar = team ? <TeamDetailToolbar key={team.id} team={team} organizationId={organizationId} /> : null;
-
     return (
         <ListDetailLayout
             listToolbar={listToolbar}
@@ -62,7 +60,6 @@ function TeamsPage({ organizationId }: { organizationId: string }) {
                     <EmptyState message="Team not found" />
                 ))
             }
-            detailToolbar={detailToolbar}
             onClose={detail.close}
         >
             <AdminTeamsTable teams={teams} searchQuery={searchQuery} activeTeamId={teamId} onRowClick={detail.open} />

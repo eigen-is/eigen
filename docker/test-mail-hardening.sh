@@ -10,7 +10,8 @@
 # still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
-# mail, and while the API is down new mail waits at RCPT and queued mail still moves.
+# mail, and while the API is down new mail waits at RCPT and queued mail still moves. Last, deactivating a user cuts
+# off their IMAP session and refuses their password while their mail still arrives, and reactivating lets it in again.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -1777,6 +1778,91 @@ if should_run 33 && [ "$HAVE_LOGIN" = 1 ]; then
     fi
 else
     skip_login_probe 33
+fi
+
+##############################################################################
+header "Probe 34 — deactivating cuts off an open IMAP client and refuses the password, mail still arrives, and reactivating lets it in"
+##############################################################################
+# Deactivate keeps the password but ends the sessions and kicks IMAP, as a reset does. Dovecot's and Postfix's logins
+# ask the API, which refuses the account on its unchanged password, while mail to the address is still taken and
+# delivered. Reactivate lets the same password log in again, and the message is in the mailbox.
+if should_run 34; then
+    dee_email="dee-$RUN@$MAIL_DOMAIN"
+    dee_password="probe-$RUN-dee-password"
+    dee_jar="$SCRATCH/session-dee"
+    dee_subject="deactivated-probe-$RUN"
+    dee_id=$(api POST /settings/users \
+        "{\"name\":\"Dee\",\"email\":\"$dee_email\",\"password\":\"$dee_password\",\"role\":\"member\"}" | first_id)
+    imap_idle "$dee_email" "$dee_password" "$SCRATCH/imap-dee"
+    dee_writer=$IDLE_WRITER dee_client=$IDLE_CLIENT
+    imap_idle "$ALICE_EMAIL" "$ALICE_PASSWORD" "$SCRATCH/imap-alice-34"
+    alice_writer=$IDLE_WRITER alice_client=$IDLE_CLIENT
+    idling=no
+    for _ in $(seq 1 15); do
+        if grep -qs '^+ idling' "$SCRATCH/imap-dee" && grep -qs '^+ idling' "$SCRATCH/imap-alice-34"; then
+            idling=yes
+            break
+        fi
+        sleep 1
+    done
+    deactivated='' dee_cut=no alice_on=no imap_login='' submission='' incoming='' reactivated='' relogin='' copies=0
+    if [ "$idling" = yes ]; then
+        deactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":false}')
+        for _ in $(seq 1 10); do
+            if ! kill -0 "$dee_client" 2>/dev/null; then
+                dee_cut=yes
+                break
+            fi
+            sleep 1
+        done
+        if kill -0 "$alice_client" 2>/dev/null; then alice_on=yes; fi
+        imap_login=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$dee_email" "$dee_password" |
+            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+        anvil_reserve 1
+        submission=$(smtp465 "EHLO $HELO_NAME\nAUTH PLAIN $(auth_plain "$dee_email" "$dee_password")\nQUIT\n") || true
+        deliver_mail
+        incoming=$(outside_dialog "$dee_subject" "$dee_email")
+        left_queue "$dee_subject" || true
+        reactivated=$(api PUT "/settings/user/$dee_id/active" '{"active":true}')
+        relogin=$(printf 'a1 LOGIN "%s" "%s"\na2 LOGOUT\n' "$dee_email" "$dee_password" |
+            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet -crlf 2>/dev/null || true)
+        curl -sk -c "$dee_jar" -o /dev/null -X POST -H 'Content-Type: application/json' -H 'Origin: https://localhost' \
+            -d "{\"email\":\"$dee_email\",\"password\":\"$dee_password\"}" "$BASE/auth/sign-in/email" || true
+        copies=$(copies_within "$dee_jar" "$dee_id" "$dee_subject")
+    fi
+    for writer in "$dee_writer" "$alice_writer"; do
+        pkill -P "$writer" 2>/dev/null || true
+        kill "$writer" 2>/dev/null || true
+    done
+    kill "$dee_client" "$alice_client" 2>/dev/null || true
+    wait "$dee_writer" "$alice_writer" "$dee_client" "$alice_client" 2>/dev/null || true
+    if [ -z "$dee_id" ]; then
+        fail "creating $dee_email in Admin gave no id"
+    elif [ "$idling" != yes ]; then
+        fail "the IMAP clients never reached IDLE in 15 s: Dee: $(transcript_tail "$SCRATCH/imap-dee") Alice: $(transcript_tail "$SCRATCH/imap-alice-34")"
+    elif ! printf '%s' "$deactivated" | grep -q '"success":true'; then
+        fail "Deactivate did not answer success: $(oneline "$deactivated")"
+    elif [ "$dee_cut" != yes ]; then
+        fail "Dee's IMAP client was still connected 10 s after Deactivate: $(transcript_tail "$SCRATCH/imap-dee")"
+    elif [ "$alice_on" != yes ]; then
+        fail "deactivating Dee also cut off Alice's IMAP client: $(transcript_tail "$SCRATCH/imap-alice-34")"
+    elif ! printf '%s\n' "$imap_login" | grep -q '^a1 NO'; then
+        fail "Dee's unchanged password still logs in over IMAP while deactivated: $(oneline "$imap_login")"
+    elif ! printf '%s\n' "$submission" | grep -q '^535'; then
+        fail "Dee's unchanged password still signs in on 465 while deactivated: $(oneline "$submission")"
+    elif ! printf '%s\n' "$incoming" | grep -q '^250 2\.1\.5'; then
+        fail "another server's mail to deactivated <$dee_email> was not taken at RCPT: $(oneline "$incoming")"
+    elif ! printf '%s' "$reactivated" | grep -q '"success":true'; then
+        fail "Reactivate did not answer success: $(oneline "$reactivated")"
+    elif ! printf '%s\n' "$relogin" | grep -q '^a1 OK'; then
+        fail "Dee's password does not log in over IMAP after Reactivate: $(oneline "$relogin")"
+    elif [ "$copies" != 1 ]; then
+        fail "the mail sent to Dee while deactivated is not in her mailbox after Reactivate ($copies copies)"
+    else
+        ok "Deactivate cut off Dee's IMAP client on IDLE, Alice's stayed, her password got NO and 535, her mail was delivered, and Reactivate let the same password in"
+    fi
+else
+    skip "probe 34 not selected"
 fi
 
 ##############################################################################

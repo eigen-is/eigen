@@ -1,8 +1,9 @@
 // The daily sweep that deletes guests who have been inactive longer than guests.inactivityDays. A guest whose
-// home is loaded is skipped, so an open session is never pulled away. A guest's deletion runs the same teardown
+// home is loaded is skipped, so an open session is never pulled away. A deactivated guest stays, since a deleted one
+// could ask for a code and come back as a new guest to the same shares. A guest's deletion runs the same teardown
 // as any other user's.
 
-import { eq, max } from 'drizzle-orm';
+import { and, eq, isNull, max } from 'drizzle-orm';
 import { session, user as userTable } from '../../../auth-schema';
 import { isSetupRequired } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
@@ -29,7 +30,7 @@ export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
     const guests = db
         .select({ id: userTable.id, updatedAt: userTable.updatedAt, lastLoginAt: userTable.lastLoginAt })
         .from(userTable)
-        .where(eq(userTable.role, GUEST_ROLE))
+        .where(and(eq(userTable.role, GUEST_ROLE), isNull(userTable.deactivatedAt)))
         .all();
 
     const deleted: string[] = [];

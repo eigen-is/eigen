@@ -54,8 +54,12 @@ export async function validateSsoLogin(data: {
         };
     }
     if (source.action === 'create-user' || !incoming.id) return;
+    const existing = await getUserById(incoming.id);
+    if (existing?.deactivatedAt) {
+        return { error: SSO_REFUSALS.accountDeactivated, errorDescription: 'This account is deactivated' };
+    }
     // A guest's account counts as marked, so once the domain is proven the plugin would link it.
-    if (isGuest(await getUserById(incoming.id))) {
+    if (isGuest(existing)) {
         return {
             error: SSO_REFUSALS.addressNotAllowed,
             errorDescription: 'A guest account signs in with an emailed code',

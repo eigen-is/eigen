@@ -22,7 +22,7 @@ The branches are few, and each is inert when the var is unset:
 
 `GET /p/demo/enter` (`apps/api/src/routes/demo.ts`) is public and 404s unless `isDemo()`. It allows 10 hits a minute per IP (`checkDemoRateLimit`), because it is unauthenticated and runs two scrypt hashes per hit.
 
-`getDemoPersonaPool` reads the pool from org membership, so it cannot drift from the seeder. It takes role `member`, which leaves out the setup admin (the org `owner`), and skips members with 2FA on, whom `signInEmail` would divert into a challenge.
+`getDemoPersonaPool` reads the pool from org membership, so it cannot drift from the seeder. It takes role `member`, which leaves out the setup admin (the org `owner`), and skips members with 2FA on, whom `signInEmail` would divert into a challenge, and deactivated members, whom it refuses.
 
 `signInWithScopedPassword('demo', …)` (`apps/api/src/lib/auth/guest-auth.ts`) is the guest-OTP mechanism. It overwrites the persona's password with `HMAC-SHA256('demo:' + email, auth secret)`, which nobody sees, then signs in for a real session. Overwriting on every entry heals tampering: a visitor who changes a persona's password cannot lock the next one out.
 

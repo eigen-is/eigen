@@ -45,9 +45,9 @@ describe('a protocol credential that passed once', () => {
             test(`is refused the moment it is ${name}`, async () => {
                 const member = await freshMember();
                 const { id, key } = await appPassword(member);
-                await verifyProtocolAuth(member.email, key);
+                await verifyProtocolAuth(member.email, key, 'mail');
                 revoke(id);
-                await expect(verifyProtocolAuth(member.email, key)).rejects.toThrow('Unauthorized');
+                await expect(verifyProtocolAuth(member.email, key, 'mail')).rejects.toThrow('Unauthorized');
             });
         }
 
@@ -55,8 +55,8 @@ describe('a protocol credential that passed once', () => {
             const owner = await freshMember();
             const other = await freshMember();
             const { key } = await appPassword(owner);
-            await verifyProtocolAuth(owner.email, key);
-            await expect(verifyProtocolAuth(other.email, key)).rejects.toThrow('Unauthorized');
+            await verifyProtocolAuth(owner.email, key, 'mail');
+            await expect(verifyProtocolAuth(other.email, key, 'mail')).rejects.toThrow('Unauthorized');
         });
     });
 
@@ -76,39 +76,39 @@ describe('a protocol credential that passed once', () => {
 
         test('skips the hash on a repeat check', async () => {
             const member = await freshMember();
-            expect(await hashWork(() => verifyProtocolAuth(member.email, PASSWORD))).toBe(1);
-            expect(await hashWork(() => verifyProtocolAuth(member.email, PASSWORD))).toBe(0);
+            expect(await hashWork(() => verifyProtocolAuth(member.email, PASSWORD, 'mail'))).toBe(1);
+            expect(await hashWork(() => verifyProtocolAuth(member.email, PASSWORD, 'mail'))).toBe(0);
         });
 
         test('parallel first checks run one hash', async () => {
             const member = await freshMember();
             const work = await hashWork(() =>
-                Promise.all(Array.from({ length: 5 }, () => verifyProtocolAuth(member.email, PASSWORD))),
+                Promise.all(Array.from({ length: 5 }, () => verifyProtocolAuth(member.email, PASSWORD, 'mail'))),
             );
             expect(work).toBe(1);
         });
 
         test('a wrong password is still refused after the right one', async () => {
             const member = await freshMember();
-            await verifyProtocolAuth(member.email, PASSWORD);
-            await expect(verifyProtocolAuth(member.email, 'wrongpassword')).rejects.toThrow('Unauthorized');
+            await verifyProtocolAuth(member.email, PASSWORD, 'mail');
+            await expect(verifyProtocolAuth(member.email, 'wrongpassword', 'mail')).rejects.toThrow('Unauthorized');
         });
 
         test('is refused the moment the password changes', async () => {
             const member = await freshMember();
-            await verifyProtocolAuth(member.email, PASSWORD);
+            await verifyProtocolAuth(member.email, PASSWORD, 'mail');
             const { password } = await auth.$context;
             const changed = await password.hash('anotherpassword456');
             getAuthDrizzleDb().update(account).set({ password: changed }).where(eq(account.userId, member.id)).run();
-            await expect(verifyProtocolAuth(member.email, PASSWORD)).rejects.toThrow('Unauthorized');
-            expect((await verifyProtocolAuth(member.email, 'anotherpassword456')).id).toBe(member.id);
+            await expect(verifyProtocolAuth(member.email, PASSWORD, 'mail')).rejects.toThrow('Unauthorized');
+            expect((await verifyProtocolAuth(member.email, 'anotherpassword456', 'mail')).id).toBe(member.id);
         });
 
         test('is refused the moment 2FA turns on', async () => {
             const member = await freshMember();
-            await verifyProtocolAuth(member.email, PASSWORD);
+            await verifyProtocolAuth(member.email, PASSWORD, 'mail');
             getAuthDrizzleDb().update(user).set({ twoFactorEnabled: true }).where(eq(user.id, member.id)).run();
-            await expect(verifyProtocolAuth(member.email, PASSWORD)).rejects.toThrow('Unauthorized');
+            await expect(verifyProtocolAuth(member.email, PASSWORD, 'mail')).rejects.toThrow('Unauthorized');
         });
     });
 });

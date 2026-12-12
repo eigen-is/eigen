@@ -14,7 +14,7 @@ A copy writes `EigenClipboardData` twice: on the `application/eigen-clipboard` t
 
 **The gap.** A sheets copy writes the payload but puts no cells in it. A paste in the same tab is served from `ctx.copyState`, which holds coordinates and re-reads the live cells, so formulas and formats survive. In another tab or another login there is no `copyState`, and the paste falls back to the HTML table: values and some styling, no formulas, number formats, conditional formats, validation or links ([CLIPBOARD.md § Sheets serves its own copies from memory](../CLIPBOARD.md#sheets-serves-its-own-copies-from-memory)).
 
-**The plan** lives in [SHEETS-TODO.md § Clipboard](../SHEETS-TODO.md#clipboard-put-sheets-on-the-shared-system): a `cells` item built from lib's `Cell` records (`packages/lib/src/sheets/types.ts`, already the shape ops carry), a producer beside `copy` (`state/modules/clipboard.ts`), one paste path that takes the block whether it came from the wire or from `copyState`, and a flipped read order. Its "must not break" list holds: the visible `<table>` keeps going out verbatim for Excel, Google Sheets and Docs. Before building it the owner answers SHEETS-TODO's Q3 to Q9 (the in-memory cache, the item, the size cap, images, formula references, cut, and paste into a doc or slide).
+**The plan** lives in [SHEETS-TODO.md § Clipboard](../SHEETS-TODO.md#clipboard-put-sheets-on-the-shared-system): a `cells` item built from the shapes ops carry (`CellRecord`, `CellAttrs` and the record shapes in `packages/lib/src/sheets/ops.ts`), a producer beside `copy` (`state/modules/clipboard.ts`), one paste path that takes the block whether it came from the wire or from `copyState`, and a flipped read order. Its "must not break" list holds: the visible `<table>` keeps going out verbatim for Excel, Google Sheets and Docs. Before building it the owner answers SHEETS-TODO's Q3 to Q9 (the in-memory cache, the item, the size cap, images, formula references, cut, and paste into a doc or slide).
 
 **Why the item and not a v2 envelope.** A `cells` item is one more kind in the existing union. The reader drops an unknown kind, so a tab on an older build pastes the HTML table as it does now. The item carries its own source anchor and sheet name, which Q7 needs to shift formula references, so nothing else needs a source block.
 
@@ -28,7 +28,7 @@ A copy writes `EigenClipboardData` twice: on the `application/eigen-clipboard` t
 | A chart's first Edit data | The chart's inline numbers, laid out as `embeddedChartSheet` lays them out | The chart's new sheet, at A1 |
 | A docs, slides or vector chart pasted into Sheets (chart sheets' open question 4) | The chart's inline numbers | The workbook, beside the chart, which then stores a range chart over them |
 
-Neither feature has to wait for the other. The block shape is fixed by item 1 (lib's `Cell`, keyed relative to the block's top-left corner), and the clipboard item is a wire shape, not a stored one, so it can still change between builds. Building cells first is the cheaper order: chart sheets' phase 1 then moves `embeddedChartSheet` to the engine as a function that builds a block from numbers, and writes it with the same writer.
+Neither feature has to wait for the other. The block shape is fixed by item 1 (the ops' `CellRecord` and `CellAttrs`, keyed relative to the block's top-left corner), and the clipboard item is a wire shape, not a stored one, so it can still change between builds. Building cells first is the cheaper order: chart sheets' phase 1 then moves `embeddedChartSheet` to the engine as a function that builds a block from numbers, and writes it with the same writer.
 
 A chart copied from Sheets is the one case that could get better than either proposal alone. Its tab has the source cells live, so the copy can put a `cells` item of the chart's range beside the `chart` item, formulas included. The pasted chart's sheet could then start with those formulas instead of the numbers. Chart sheets creates a pasted chart's sheet at its first Edit data, so the block has to get there somehow. There are three ways, and the choice is the owner's:
 
@@ -56,12 +56,12 @@ None of them needs a new item kind to be useful: text and the standard file form
 
 ## 5. Smaller polish (after 1.0)
 
-- **Cut across tabs copies.** Docs and the canvas delete on cut, so a paste anywhere carries the content. A sheets cut moves the cells only when pasted in the same tab (`pasteIsCut`); in another tab it acts as a copy and says nothing. SHEETS-TODO's Q8 recommends keeping that and saying so. No cross-tab bus is needed.
+- **Cut across tabs copies.** Docs and the canvas delete on cut, so a paste anywhere carries the content. A sheets cut moves the cells only when pasted in the same tab (`copyState.cut`, landed by `pasteCut` in `state/writers/paste/paste.ts`); in another tab it acts as a copy and says nothing. SHEETS-TODO's Q8 recommends keeping that and saying so. No cross-tab bus is needed.
 - **Paste special in Sheets**: values only, formats only. Sheets has neither today.
-- **Docs: Edit › Paste and Paste without formatting**, already a ROADMAP-POST-1 row. Reading the clipboard from a menu asks the browser's permission, and the owner chose to wait.
-- **An image URL pasted alone becomes an image** in Docs and on the canvas. The browser can rarely fetch it, since few sites allow cross-origin reads, so this needs the server-side fetch route that ROADMAP's row on doc figures with an external `src` already asks for, and the owner's yes.
+- **Docs: Edit › Paste without formatting**, a row in [DOCS-TODO.md § After 1.0](../DOCS-TODO.md#after-10). Reading the clipboard from a menu asks the browser's permission, and the owner chose to wait.
+- **An image URL pasted alone becomes an image** in Docs and on the canvas. The browser can rarely fetch it, since few sites allow cross-origin reads, so this needs the server-side fetch route that [DOCS-TODO.md](../DOCS-TODO.md#features)'s row on figures with an external `src` already asks for, and the owner's yes.
 - **A canvas copy pastes nothing into mail compose**, a row in [CANVAS-TODO.md](../CANVAS-TODO.md).
-- **A chart linked to a sheet elsewhere in Drive**: [§ 6](#6-a-chart-pasted-from-sheets-remembers-its-source).
+- **A chart linked to a sheet elsewhere in Drive**: [§ 6](#6-a-chart-pasted-from-sheets-remembers-its-source-after-10).
 
 ## 6. A chart pasted from Sheets remembers its source (after 1.0)
 
@@ -73,7 +73,7 @@ A chart copied from Sheets into a doc, a slide or a drawing arrives as its spec 
 - **Nothing updates by itself.** When the values differ, a writer sees "The source has changed" with Update and Unlink on the chart's menu. Update writes the new numbers as an ordinary edit, one undo step, so every reader and every export shows the same stored numbers, and a doc never changes under the people reading it.
 - **Editing the data unlinks it.** Edit data on a linked chart asks first, since the next Update would overwrite the edit.
 
-A range of cells pasted into Docs as a table could carry the same link later. This is the "linked data" of ROADMAP-POST-1's charts row, and [PROPOSAL_CHART_SHEETS.md](PROPOSAL_CHART_SHEETS.md) decides where an unlinked chart's numbers live. M–L: the route that reads a range as a user is most of it.
+A range of cells pasted into Docs as a table could carry the same link later. This is the linked data of [CHARTS-TODO.md](../CHARTS-TODO.md#linking-and-annotating), and [PROPOSAL_CHART_SHEETS.md](PROPOSAL_CHART_SHEETS.md) decides where an unlinked chart's numbers live. M–L: the route that reads a range as a user is most of it.
 
 ## 7. More pastes across apps (ideas)
 

@@ -3,12 +3,15 @@
 // can't draw as the file draws it is never read as a different chart: it is no spec, with its title and kind for the
 // caller to show instead. The writer shares this module's tables of OOXML names.
 
-import { numberDisplay } from '@workspace/formula/format';
+import { isDateFormat, numberDisplay } from '@workspace/formula/format';
 import { parseA1Range } from '@workspace/formula/text';
 import { gradientStops } from '@workspace/lib/background';
 import {
     chartColor,
     chartLabel,
+    chartLegendPosition,
+    chartMarkers,
+    chartPlacement,
     DEFAULT_CHART_FONT,
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
@@ -22,6 +25,7 @@ import { bundledFont } from '@workspace/lib/constants/fonts';
 import type {
     CellRangeRef,
     ChartLook,
+    ChartPlacement,
     ChartPoint,
     ChartSeriesStyle,
     ChartSpec,
@@ -48,6 +52,7 @@ import { DEFAULT_LINE_WIDTH_EMU, drawingColor, drawingLines, lineWidthEmu, readC
 import { A_NS, alternativeFor, C_NS, C16_NS, isOn, isOnElement, ooxmlElements } from './ooxml';
 import type { OoxmlPackage, Relationship } from './opc';
 import { optional, relTarget } from './opc';
+import { DAYS_1904 } from './spreadsheetml';
 
 // Where a chart's data comes from: its caches, as in a docx or pptx, or the workbook's own sheets by id. A ref the
 // reader can't follow, such as a defined name, brings in the caches' numbers inline: those show, but follow no cell.
@@ -75,6 +80,8 @@ const TYPE_BY_GROUP = new Map<string, ChartType>([
     ['line3DChart', 'line'],
     ['pieChart', 'pie'],
     ['pie3DChart', 'pie'],
+    ['areaChart', 'area'],
+    ['area3DChart', 'area'],
 ]);
 
 // The groups a line chart is drawn from. Their series are lines, with a width of their own and no fill.
@@ -85,6 +92,12 @@ export const STACKING_BY_GROUPING: ReadonlyMap<string, ChartStacking> = new Map<
     ['standard', 'none'],
     ['stacked', 'stacked'],
     ['percentStacked', 'percent'],
+]);
+
+// A value axis's c:crossBetween: midCat puts the categories' points on the ticks.
+export const PLACEMENT_BY_CROSS_BETWEEN: ReadonlyMap<string, ChartPlacement> = new Map<string, ChartPlacement>([
+    ['between', 'between'],
+    ['midCat', 'onTicks'],
 ]);
 
 export const LEGEND_BY_POSITION: ReadonlyMap<string, LegendPosition> = new Map<string, LegendPosition>([
@@ -163,7 +176,10 @@ export function readChart(root: XmlElement, { theme, data }: { theme: DrawingThe
         if (!group || groups.length > 1) unsupported();
         const spec = parseChartSpec(
             JSON.stringify({
-                ...chartSpec(chart, plotArea, group, colors, data, chartFont(root)),
+                ...chartSpec(chart, plotArea, group, colors, data, {
+                    fontFamily: chartFont(root),
+                    dateShift: isOnElement(child(root, 'date1904')) === true ? DAYS_1904 : 0,
+                }),
                 title: { text: title },
             }),
         );
@@ -183,10 +199,12 @@ function chartSpec(
     group: XmlElement,
     colors: DrawingTheme,
     data: ChartSource,
-    fontFamily: string,
+    // `dateShift` moves a 1904 part's cached date serials into the 1900 system the sheets count in.
+    { fontFamily, dateShift }: { fontFamily: string; dateShift: number },
 ): Omit<ChartSpec, 'title'> {
-    const kind = TYPE_BY_GROUP.get(group.local) ?? unsupported();
-    const type = kind === 'column' && val(child(group, 'barDir')) === 'bar' ? 'bar' : kind;
+    const type = TYPE_BY_GROUP.get(group.local) ?? unsupported();
+    const orientation = type === 'column' && val(child(group, 'barDir')) === 'bar' ? 'horizontal' : 'vertical';
+    const horizontal = orientation === 'horizontal';
     const grouping = val(child(group, 'grouping')) ?? (type === 'line' ? 'standard' : 'clustered');
     // A pie has no grouping, so it reads as clustered. The spec draws no stacked line, so a line chart must be
     // standard.
@@ -197,23 +215,23 @@ function chartSpec(
     const [valueAxis] = valueAxes;
     const [categoryAxis] = categoryAxes;
     const scaling = child(valueAxis, 'scaling');
-    const orientation = (axis: XmlElement | undefined) => val(child(child(axis, 'scaling'), 'orientation'));
+    const direction = (axis: XmlElement | undefined) => val(child(child(axis, 'scaling'), 'orientation'));
     if (valueAxes.length > 1 || categoryAxes.length > 1 || child(scaling, 'logBase')) unsupported();
-    if (orientation(valueAxis) === 'maxMin') unsupported();
-    // Excel's minMax category axis runs from the origin, which is up a bar chart's side, while Google's runs down it.
-    // The spec turns the whole axis rather than the data, since Excel's turns each category's series with it.
-    const reversed = (type === 'bar') !== (orientation(categoryAxis) === 'maxMin');
+    if (direction(valueAxis) === 'maxMin') unsupported();
+    // A default that depends on the type or place is stored only where the file differs from it, so a Type switch
+    // brings the new type's own. Eigen writes an automatic color as the palette's at its place, so it reads back so.
+    const auto = <T>(value: T, own: T): T | null => (value === own ? null : value);
+    const maxMin = direction(categoryAxis) === 'maxMin';
     // A deleted axis, or one whose tick labels are none, shows no labels.
     const visible = (axis: XmlElement | undefined) =>
         isOnElement(child(axis, 'delete')) !== true && val(child(axis, 'tickLblPos')) !== 'none';
 
     const all = children(group, 'ser');
     if (all.length > MAX_CHART_SERIES) tooLarge();
-    const ordered = all
+    const series = all
         .map((ser, i) => ({ ser, order: nonNegativeInt(val(child(ser, 'order'))) ?? i }))
         .sort((a, b) => a.order - b.order)
         .map(({ ser }) => ser);
-    const series = type === 'pie' ? ordered.slice(0, 1) : ordered;
     const ids = seriesIds(series);
     const accent = (index: number) => {
         const slot = index < 6 ? colors.map.get(`accent${index + 1}`) : undefined;
@@ -224,15 +242,21 @@ function chartSpec(
         const paint = shape && (xmlChild(shape, A_NS, 'noFill') ? xmlChild(shape, A_NS, 'ln') : shape);
         return drawingColor(paint && xmlChild(paint, A_NS, 'solidFill'), colors);
     };
-    // Eigen's writer writes an automatic color as the palette's color at its place, so that color reads back as
-    // automatic.
-    const automatic = (color: string, index: number) => (color === chartColor(index) ? null : color);
+    const area = type === 'area';
     const markers = type === 'line' && isOnElement(child(group, 'marker')) !== false;
     const seriesColor = (ser: XmlElement) => {
         const shape = child(ser, 'spPr');
         const fill = type === 'line' ? shape && xmlChild(shape, A_NS, 'ln') : shape;
         return fillColor(fill) ?? accent(nonNegativeInt(val(child(ser, 'idx'))) ?? 0);
     };
+    const fills = area
+        ? areaFills(
+              series.map((ser) => {
+                  const shape = child(ser, 'spPr');
+                  return { color: seriesColor(ser), filled: !(shape && xmlChild(shape, A_NS, 'noFill')) };
+              }),
+          )
+        : { opacity: undefined, colors: series.map(seriesColor) };
     // A series shows its values as its own c:dLbls says, else as its group's. A point's own c:dLbl is not read, and a
     // pie keeps the labels it always draws.
     const shows = (labels: XmlElement | undefined) =>
@@ -244,13 +268,16 @@ function chartSpec(
         const own = child(ser, 'dLbls');
         return own ? shows(own) : groupShows;
     };
-    const style = (ser: XmlElement, index: number): ChartSeriesStyle => ({
-        ...DEFAULT_CHART_SERIES_STYLE,
-        color: automatic(seriesColor(ser), index),
-        line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
-        marker: { visible: markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none' },
-        labels: { visible: labeled(ser) },
-    });
+    const style = (ser: XmlElement, index: number): ChartSeriesStyle => {
+        const marked = markers && val(child(child(ser, 'marker'), 'symbol')) !== 'none';
+        return {
+            ...DEFAULT_CHART_SERIES_STYLE,
+            color: auto(fills.colors[index], chartColor(index)),
+            line: { smooth: type === 'line' && isOnElement(child(ser, 'smooth')) === true },
+            marker: { visible: auto(marked, chartMarkers(DEFAULT_CHART_SERIES_STYLE)) },
+            labels: { visible: labeled(ser) },
+        };
+    };
 
     const [first] = series;
     const categories = series.map((ser) => child(ser, 'cat')).find(Boolean);
@@ -263,23 +290,34 @@ function chartSpec(
             ? xmlTrimmedText(child(cacheOf(child(first, 'val')), 'formatCode'))
             : undefined
         : xmlAttr(numFmt, '', 'formatCode');
-    const blanks = child(chart, 'dispBlanksAs');
+    const dispBlanksAs = child(chart, 'dispBlanksAs');
+    // A CT_DispBlanksAs element without a val means zero.
+    const blanks =
+        CHART_BLANKS.find((option) => option === (dispBlanksAs ? (val(dispBlanksAs) ?? 'zero') : 'gap')) ?? 'gap';
     const defaults = defaultChartSpec(type, { source: 'inline', categories: [], series: [] });
     const { x, y } = defaults.axes;
+    const placement = PLACEMENT_BY_CROSS_BETWEEN.get(val(child(valueAxis, 'crossBetween')) ?? '');
+    const legend = legendPosition(child(chart, 'legend'));
     const presentation: Omit<ChartSpec, 'title' | 'points' | 'data'> = {
         chart: {
             type,
-            // A CT_DispBlanksAs element without a val means zero.
-            blanks: CHART_BLANKS.find((option) => option === (blanks ? (val(blanks) ?? 'zero') : 'gap')) ?? 'gap',
+            orientation,
+            // A blank in Excel's area drops to zero whatever the file says.
+            blanks: area && blanks === 'gap' ? 'zero' : blanks,
             fontFamily,
         },
-        legend: { position: legendPosition(child(chart, 'legend')) },
+        legend: { position: auto(legend, chartLegendPosition(defaults)) },
         axes: {
             x: {
                 ...x,
                 title: { text: axisTitle(categoryAxis) },
                 visible: visible(categoryAxis),
-                scale: { ...x.scale, reversed },
+                scale: {
+                    ...x.scale,
+                    // A bar chart's own direction runs down its side.
+                    reversed: auto(maxMin, horizontal),
+                    placement: auto(placement, chartPlacement(defaults)) ?? null,
+                },
             },
             y: {
                 ...y,
@@ -297,7 +335,13 @@ function chartSpec(
                 },
             },
         },
-        plots: { ...defaults.plots, [type]: { stacking } },
+        plots: {
+            ...defaults.plots,
+            column: type === 'column' ? { stacking } : defaults.plots.column,
+            area: area
+                ? { stacking, fillOpacity: fills.opacity ?? defaults.plots.area.fillOpacity }
+                : defaults.plots.area,
+        },
         series: Object.fromEntries(series.map((ser, i) => [ids[i], style(ser, i)])),
     };
     // A pie's slices are its first series' points. Each takes its c:dPt's color, else the palette's or the series'
@@ -314,19 +358,28 @@ function chartSpec(
         const vary = isOnElement(child(group, 'varyColors')) !== false;
         const own = seriesColor(first);
         const colored = Array.from({ length: total }, (_, i): [number, ChartPoint][] => {
-            const color = automatic(points.get(i) ?? (vary ? accent(i) : own), i);
+            const color = auto(points.get(i) ?? (vary ? accent(i) : own), chartColor(i));
             return color === null ? [] : [[i, { color }]];
         }).flat();
         return colored.length > 0 ? { [ids[0]]: Object.fromEntries(colored) } : {};
     };
 
     if (data === 'cache') {
-        const values = series.map((ser) => cachedPoints(cacheOf(child(ser, 'val'))).map(numberOf));
+        const shift = (format: string | undefined) => (format && isDateFormat(format) ? dateShift : 0);
+        const valueShift = shift(format);
+        const values = series.map((ser) =>
+            cachedPoints(cacheOf(child(ser, 'val'))).map((point) => {
+                const number = numberOf(point);
+                return number === null ? null : number + valueShift;
+            }),
+        );
         const cache = cacheOf(categories);
         const categoryFormat = cache?.local.startsWith('num') ? xmlTrimmedText(child(cache, 'formatCode')) : '';
         const label = (point: string | undefined) => {
             const number = categoryFormat && categoryFormat !== 'General' ? numberOf(point) : null;
-            return chartLabel(number === null ? (point ?? '') : numberDisplay(number, categoryFormat));
+            return chartLabel(
+                number === null ? (point ?? '') : numberDisplay(number + shift(categoryFormat), categoryFormat),
+            );
         };
         const labels = cachedPoints(cache).map(label);
         const longest = values.reduce((most, points) => Math.max(most, points.length), 0);
@@ -386,6 +439,22 @@ function chartSpec(
             }),
         },
     };
+}
+
+// An area's fill opacity is its most opaque filled series' alpha, in percent. Each color keeps its alpha relative to
+// it, so series a file fades apart, as Google Sheets writes them, still draw apart.
+function areaFills(series: readonly { color: string; filled: boolean }[]): {
+    opacity: number | undefined;
+    colors: string[];
+} {
+    const alphaOf = (color: string) => (color.length === 9 ? Number.parseInt(color.slice(7), 16) / 255 : 1);
+    const votes = series.filter(({ filled }) => filled).map(({ color }) => alphaOf(color));
+    const opacity = votes.length > 0 ? Math.max(...votes) : undefined;
+    const relative = ({ color }: { color: string }) => {
+        const share = opacity ? Math.round((alphaOf(color) / opacity) * 255) : 255;
+        return share < 255 ? `${color.slice(0, 7)}${share.toString(16).padStart(2, '0')}` : color.slice(0, 7);
+    };
+    return { opacity: opacity === undefined ? undefined : Math.round(opacity * 100), colors: series.map(relative) };
 }
 
 // A series' id: Office's c16:uniqueId without its GUID's braces, when it is a valid series id no earlier series took.

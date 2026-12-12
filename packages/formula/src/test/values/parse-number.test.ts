@@ -289,8 +289,8 @@ describe('dates', () => {
     test('a text that only looks like a date', () => {
         refused(['2026.01.01', '2026-01-01x', '-2026-01-01', '"2026-01-12"', '2026-01-05T13:30', '2026-01/05']);
         refused(['1/5', '5-Jan', 'Jan-26', 'Jan 5', 'Jan', 'Mon 5 Jan 2026', '5-Janu-2026', '5 Jan, 2026']);
-        refused(['Jan 5 2026', 'March 15 2024', 'Jan 20266', 'Jan 026']);
-        refused(['1 5 2026', '1/5/20266', 'Jan5,2026', 'Jan 5,', 'Jan 5, 26', '1//2026', '2026-01-']);
+        refused(['Jan 20266', 'Jan 026', '2026 1 January', 'JANUARY12026', '2026FEBRUARY30']);
+        refused(['1 5 2026', '1/5/20266', 'Jan 5,', 'Jan 5, 26', '1//2026', '2026-01-', '5 Jan, 2026']);
         // Excel batch 13: spaces around a / or a -, Sept, and a month and a year in digits.
         taken([
             ['Sept 5, 2026', 46270],
@@ -300,7 +300,44 @@ describe('dates', () => {
             ['1/2024', 45292],
             ['July 4, 2026', 46207],
         ]);
-        refused(['2024-Mar-15', '1 / 2 - 2026', '1 /', '1 / 2 /', 'Sep t 5, 2026']);
+        refused(['1 / 2 - 2026', '1 /', '1 / 2 /', 'Sep t 5, 2026']);
+    });
+
+    // Google's batch of 2026-12-11, where Excel refuses: a month by name may touch its digits, a year of four
+    // digits may come first, and the comma after the day is not needed.
+    test('Google: a month by name next to digits, after a year, or without a comma', () => {
+        taken([
+            ['2026JANUARY1', 46023],
+            ['2026JANUARY 1', 46023],
+            ['2026january1', 46023],
+            ['2026Jan1', 46023],
+            ['2026 January 1', 46023],
+            ['2026-January-1', 46023],
+            ['2026January', 46023],
+            ['January2026', 46023],
+            ['1January2026', 46023],
+            ['January 1 2026', 46023],
+            ['Jan 1 2026', 46023],
+            ['2026APRIL 1', 46113],
+            ['2026JANUARY31', 46053],
+            ['Jan 5 2026', 46027],
+            ['March 15 2024', 45366],
+            ['2024-Mar-15', 45366],
+            ['Jan5,2026', 46027],
+            ['2024February29', 45351],
+            ['1900January1', 2],
+            ['1899December31', 1],
+        ]);
+        refused(['2025February29', '1JANUARY', 'January1', 'Jun2']);
+    });
+
+    test('a month by name that touches its digits or follows its year takes only a year of four digits', () => {
+        refused(['12Dec3', '26Jan1', '5Jan26', '0026Jan1', '0026January', 'January0026', '1January0026']);
+        refused(['2026Jan001', '001January2026']);
+    });
+
+    test('a code of letters and digits is no date', () => {
+        refused(['INV2024', 'SKU1234', 'item2026', 'abc2026', 'Q12026', 'v2026', 'item42']);
     });
 });
 
@@ -443,6 +480,8 @@ describe('parseDateTime', () => {
         expect(parseDateTime('Jan 5', 2026)).toBe(46027);
         expect(parseDateTime('2/29', 2024)).toBe(45351);
         expect(parseDateTime('3/15 12:00', 2026)).toBe(46096.5);
+        expect(parseDateTime('1JANUARY', 2026)).toBe(46023);
+        expect(parseDateTime('January1', 2026)).toBe(46023);
     });
 
     test('a day the month does not have that year is a year of two digits', () => {

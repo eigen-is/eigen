@@ -35,7 +35,7 @@ const LAST_ROW = GRID_ROWS - 1;
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // A sheet id as long as an id may be, so a formula bound to it grows.
 const B = 'b'.repeat(60);
-const PARTS = newChartSpecParts(sampleChartSpec('column'));
+const PARTS = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
 
 // A part of a chart's spec 40,000 bytes longer and the same JSON: two such parts take a chart past its size bound.
 function padded(part: string): string {

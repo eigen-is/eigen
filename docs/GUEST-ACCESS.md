@@ -49,7 +49,7 @@ The state is per process: a restart clears it, and a second API process would no
 
 ## A code gets ten guesses and mints one session
 
-A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`), counted in memory per email, reset when a new code is issued, before the async hash check so parallel guesses can't outrun the cap, and the next one burns the code with a 429. The code is consumed only on success, by a delete that reports whether it removed the row, so two concurrent requests with the right code mint one session. The worst case per email is 10 codes × 10 guesses an hour against a million codes.
+A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`), counted in memory per email, reset when a new code is issued, before the async hash check so parallel guesses can't outrun the cap, and the next one burns the code with a 429. The code is consumed only on success, by a delete that reports whether it removed the row, so two concurrent requests with the right code mint one session. The worst case per email is 10 codes × 10 guesses an hour against a million codes. A sign-in and each refused code are written to the security log, the refusal naming nobody since most guests have no account before their first code; a code sent when none is on file checked nothing and writes nothing ([SECURITY-LOG.md](SECURITY-LOG.md)).
 
 ## Verification creates the guest and reconciles on every sign-in
 
@@ -113,7 +113,7 @@ The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vecto
 
 ## Inactive guests are deleted once a day
 
-`cleanupInactiveGuests` (`apps/api/src/lib/auth/guest-cleanup.ts`) runs at startup and every 24 hours (`apps/api/src/lib/scheduler/jobs.ts`). It deletes a guest whose last activity is older than `guests.inactivityDays`.
+`cleanupInactiveGuests` (`apps/api/src/lib/auth/guest-cleanup.ts`) runs at startup and every 24 hours (`apps/api/src/lib/scheduler/jobs.ts`). It deletes a guest whose last activity is older than `guests.inactivityDays`, unless an admin deactivated them: a deleted guest could ask for a code and come back as a new guest to the same shares, so a deactivated one stays until an admin reactivates or deletes them, and Reactivate restarts the inactivity count ([SERVER-SETTINGS.md § Deactivate closes every way in and keeps everything](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)).
 
 Activity is the newest of the guest's latest `session.updatedAt`, `user.lastLoginAt` and `user.updatedAt`. Admin's Last active counts the first two. better-auth refreshes a session row when it validates it, so any authenticated request keeps the guest alive. The last sign-in counts too, because a guest may have no session left: signing out, or an admin's Sign out everywhere, deletes them, and a guest's `user.updatedAt` seldom moves after the invite.
 

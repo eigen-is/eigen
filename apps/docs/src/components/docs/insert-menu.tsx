@@ -118,7 +118,7 @@ export function InsertMenu({
                             key={option.value}
                             onClick={() => {
                                 closeColumn?.();
-                                editor.chain().focus().insertChart(option.value, pageWidths(editor).column).run();
+                                editor.chain().focus().insertChart(option.preset, pageWidths(editor).column).run();
                             }}
                         >
                             <option.icon className="h-4 w-4" /> {option.label}

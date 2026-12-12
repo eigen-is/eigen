@@ -140,11 +140,12 @@ export function color<T extends string | null>(v: unknown, fallback: T): string 
     return isColorToken(v) ? v : fallback;
 }
 
-export function bool(v: unknown, fallback: boolean): boolean {
+// A null fallback reads as automatic, such as a chart's type-dependent defaults.
+export function bool<F extends boolean | null>(v: unknown, fallback: F): boolean | F {
     return typeof v === 'boolean' ? v : fallback;
 }
 
-export function oneOf<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
+export function oneOf<T extends string, F extends T | null>(v: unknown, allowed: readonly T[], fallback: F): T | F {
     for (const option of allowed) {
         if (option === v) return option;
     }

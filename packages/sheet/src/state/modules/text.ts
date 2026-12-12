@@ -306,7 +306,7 @@ function wrappedText(
     rotation: number,
     linesFitIn: number,
 ): CellTextInfo {
-    const { renderCtx, cellWidth, cellHeight, horizontal, vertical, wrap, fontSize } = layout;
+    const { renderCtx, cellWidth, cellHeight, horizontal, wrap, fontSize } = layout;
     const rt = Math.abs(rotation);
     const angle = (rt * Math.PI) / 180;
     // Whether a line passes the cell, as its box stands rotated: a rotated line its height, a level one its width.
@@ -474,6 +474,8 @@ function wrappedText(
     const slant = allHeight / Math.tan(angle);
     const allWidth = rt === 0 ? widestLine : lines.length === 1 ? widestLine + 2 * slant : widestLine + slant;
     const oneLineShift = rt !== 0 && lines.length === 1 ? slant : 0;
+    // Level text taller than its cell shows its top, as in Google Sheets, which is where a short row's lines stop.
+    const vertical = rt === 0 && allHeight + PADDING > cellHeight ? '1' : layout.vertical;
 
     info.textWidthAll = rt !== 0 ? rotatedWidth : allWidth;
     info.textHeightAll = rt !== 0 ? rotatedHeight : allHeight;
@@ -688,7 +690,7 @@ function plainText(
     value: Literal | null,
     fa: string,
 ): CellTextInfo {
-    const { cellWidth, cellHeight, horizontal, vertical, fontset, renderCtx } = layout;
+    const { cellWidth, cellHeight, horizontal, fontset, renderCtx } = layout;
     let text = display;
     let measured = getMeasureText(text, renderCtx, fontset);
     if (
@@ -748,6 +750,8 @@ function plainText(
     const turnLeft = textHeight * Math.sin(angle) * up;
     const turnTop = textWidth * Math.sin(angle) * up;
     const ascent = measured.actualBoundingBoxAscent * Math.cos(angle);
+    // A level line taller than its cell shows its top.
+    const vertical = rotation === 0 && height + PADDING > cellHeight ? '1' : layout.vertical;
 
     let left = PADDING + turnLeft;
     if (horizontal === '0') {

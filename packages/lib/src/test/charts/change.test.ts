@@ -87,6 +87,15 @@ describe('applyChartSpecChange', () => {
         expect(apply([{ op: 'remove', path: ['nothing', 'here'] }])).toEqual(parsed());
     });
 
+    test('an op into a list, which is set whole, changes nothing', () => {
+        const path = ['data', 'series', '0', 'name'];
+        const next = apply([
+            { op: 'set', path, value: 'X' },
+            { op: 'remove', path },
+        ]);
+        expect(JSON.parse(JSON.stringify(next))).toEqual(raw);
+    });
+
     test('the records it makes and copies have no prototype', () => {
         const next = apply([{ op: 'set', path: ['points', 's-1', '3', 'color'], value: '#eb6834' }]);
         expect(Object.getPrototypeOf(next)).toBeNull();

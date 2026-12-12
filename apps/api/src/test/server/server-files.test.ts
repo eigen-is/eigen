@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import pkg from '../../../../../package.json' with { type: 'json' };
 import { SERVER_DATABASES, SERVER_DIR, SERVER_FILES, SERVER_RUNTIME_FILES } from '../../lib/config/paths';
 
 // A server backup takes data/server/ by name, so a file a boot writes that no list names would be lost in a
@@ -132,6 +133,16 @@ describe('the files of data/server/', () => {
     test('every other file is captured by name or never captured', () => {
         const named = new Set<string>([...Object.values(SERVER_FILES), ...Object.values(SERVER_RUNTIME_FILES)]);
         expect([...seen].filter((name) => !name.endsWith('.db') && !named.has(name))).toEqual([]);
+    });
+
+    test('a boot writes one started line with the version', () => {
+        const day = new Date().toISOString().slice(0, 10);
+        const lines = readFileSync(join(serverDir, SERVER_FILES.securityLog, `${day}.jsonl`), 'utf8')
+            .split('\n')
+            .filter((line) => line !== '')
+            .map((line) => JSON.parse(line));
+        const started = lines.filter((line) => line.kind === 'started');
+        expect(started).toEqual([{ at: expect.any(String), kind: 'started', version: pkg.version }]);
     });
 
     test('the boot left its socket and setup token where the check above sees them', () => {

@@ -35,8 +35,8 @@ Areas that cross apps need owners too: search, accessibility, phones and tablets
 
 The open work:
 
-- **[ROADMAP.md](ROADMAP.md)**: every app and area, most important first, with **Before 0.5.0** at the top. What waits until after 1.0 is in [ROADMAP-POST-1.md](ROADMAP-POST-1.md).
-- **The app backlogs**: [DOCS-TODO.md](DOCS-TODO.md), [SHEETS-TODO.md](SHEETS-TODO.md), [CHARTS-TODO.md](CHARTS-TODO.md) and [CANVAS-TODO.md](CANVAS-TODO.md) (Slides, Vector and Stickies).
+- **[ROADMAP.md](ROADMAP.md)**: every app and area, most important first, with **Before 1.0** at the top. What waits until after 1.0 is in [ROADMAP-POST-1.md](ROADMAP-POST-1.md).
+- **The app backlogs**: [DOCS-TODO.md](DOCS-TODO.md), [SHEETS-TODO.md](SHEETS-TODO.md), [CHARTS-TODO.md](CHARTS-TODO.md) and [CANVAS-TODO.md](CANVAS-TODO.md) (Slides and Vector).
 - **[docs/proposals/](proposals/)**: designs for larger features not built yet, a good start if you want to own something bigger.
 
 Write to [reinder@eigen.is](mailto:reinder@eigen.is), or open an issue that says "I want to work on X".

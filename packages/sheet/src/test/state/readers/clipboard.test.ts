@@ -82,7 +82,7 @@ describe('a copy of the book', () => {
         expect(html).toContain('<colgroup width="120px"></colgroup><colgroup width="100px"></colgroup>');
         expect(html).toContain('<td  style="height:33px;">#DIV/0!</td>');
         expect(html).toContain(
-            '<td  style="align-items:flex-end;font-style:italic;color:#ff0000;border-bottom:1px solid #ff0000;">text &lt;b&gt;</td>',
+            '<td  style="vertical-align:bottom;font-style:italic;color:#ff0000;border-bottom:1px solid #ff0000;">text &lt;b&gt;</td>',
         );
     });
 
@@ -101,10 +101,11 @@ describe('a copy of the book', () => {
         expect(getStyleByCell(ctx, 9, 9, rule)).toEqual({});
     });
 
-    test("a cell's box sits at its vertical alignment: the top, the bottom, or the middle", () => {
+    // A cell without one writes none, so the program it lands in reads its own default, the bottom in Excel and Google.
+    test("a cell's td names its vertical alignment: the top, the bottom, or the middle", () => {
         const ctx = bookContext(
             workbookOf({
-                cells: { A1: 'x', B1: 'x', C1: 'x' },
+                cells: { A1: 'x', B1: 'x', C1: 'x', D1: 'x' },
                 looks: [
                     ['A1', { vt: 1 }],
                     ['B1', { vt: 2 }],
@@ -112,8 +113,8 @@ describe('a copy of the book', () => {
                 ],
             }),
         );
-        const aligned = [0, 1, 2].map((c) => getStyleByCell(ctx, 0, c).alignItems ?? 'top');
-        expect(aligned).toEqual(['top', 'flex-end', 'center']);
+        const aligned = [0, 1, 2, 3].map((c) => getStyleByCell(ctx, 0, c).verticalAlign ?? 'none');
+        expect(aligned).toEqual(['top', 'bottom', 'middle', 'none']);
     });
 
     test('a cell that holds nothing and wears the plain look writes an empty td without CSS', () => {

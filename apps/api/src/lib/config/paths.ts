@@ -68,7 +68,12 @@ export const CERT_FILES = { cert: 'cert.pem', key: 'key.pem' } as const;
 
 // What a server backup takes from SERVER_DIR, by name: the databases through their live handles, the rest as files.
 export const SERVER_DATABASES = { users: 'users3.db', shares: 'eigen.db', waitlist: 'waitlist.db' } as const;
-export const SERVER_FILES = { config: 'config.json', settings: 'settings.json', avatars: 'avatars' } as const;
+export const SERVER_FILES = {
+    config: 'config.json',
+    settings: 'settings.json',
+    avatars: 'avatars',
+    securityLog: 'security-log',
+} as const;
 // Written by the running server, never captured, never restored.
 export const SERVER_RUNTIME_FILES = {
     instanceLock: DATA_LOCK_FILE,

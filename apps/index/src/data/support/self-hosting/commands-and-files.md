@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, commands, logs, status, files]
 related: [self-hosting/troubleshooting, self-hosting/update, self-hosting/back-up-and-restore]
 order: 110
-updated: 2026-12-09
+updated: 2026-12-12
 ---
 
 Everything you do with Eigen on the server goes through `./eigen` in the install folder. `./eigen help` lists the commands, and `./eigen <command> --help` tells more about one.
@@ -54,6 +54,25 @@ Docker keeps three log files of 10 MB for each service, and ten of 50 MB for `po
 
 When a step of `./eigen` fails, it shows the last lines of its output. The full output is in `.eigen/last-step.log`.
 
+## Security log
+
+Eigen writes these to one file per day in `data/server/security-log/`:
+
+- Sign-ins on the web: those that worked, those that failed, and those waiting for a two-factor code.
+- Refused sign-ins of a mail, calendar, contacts, or file app.
+- Changes people make to their own password, two-factor, and app passwords.
+- Changes admins and `./eigen` make to accounts, teams, settings, and backups.
+
+A day runs from midnight to midnight UTC. Each line is one JSON object, with the IP address and the browser of a sign-in. A person is named by their account ID, a guest by their address. A failed sign-in with an address no account has keeps no address, because people sometimes type their password there.
+
+The log is there to find and look into misuse of an account, not to measure how people work. Eigen deletes a day once it is more than 90 days old, so it keeps today and the 90 whole days before it. It checks when it starts and every 24 hours after, so a day can stay up to a day longer. Every backup holds the 90 days before it.
+
+To follow today's file:
+
+```bash
+sudo tail -f data/server/security-log/$(date -u +%F).jsonl
+```
+
 ## Where things live
 
 Everything is in the install folder, like `/opt/eigen`:
@@ -67,7 +86,7 @@ Everything is in the install folder, like `/opt/eigen`:
 | `docker-compose.override.yml` | Your own Compose settings, if you made one. An update leaves it alone. |
 | `data/home/`, `data/team/`, `data/org/` | Every user's, team's, and organization's files, mail, calendars, and contacts |
 | `data/guest/` | The workspaces of guests, people who sign in with a code. A backup leaves them out: after a restore, a guest keeps their account and starts with an empty workspace. |
-| `data/server/` | The accounts, the server settings, and the organization |
+| `data/server/` | The accounts, the server settings, the organization, and the [security log](#security-log) |
 | `data/dkim/` | The key that signs outgoing mail |
 | `data/certs/` | The certificate of the mail server |
 | `backups/` | Whole-server backups, and backups of single users and teams made in Admin |

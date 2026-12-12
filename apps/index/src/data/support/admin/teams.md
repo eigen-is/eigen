@@ -49,7 +49,7 @@ The team named after your organization has no **×** button, because every user 
 ## Change one person's teams
 
 1. On the [**Users**](/admin/users) page, click the person's name to open their detail panel.
-2. The **Teams** section, under **Role**, lists the teams the person is in, the team named after your organization included, since everyone joins it.
+2. The **Teams** section lists the teams the person is in, the team named after your organization included, since everyone joins it.
 3. To add them to a team, click **Add to team**, then click the team in the **Add to team** dialog. Teams the person is already in are not listed, and neither is the team named after your organization.
 4. To take them out of a team, click the **×** button to the right of the team's name, then click **Remove** to confirm. The team named after your organization has no **×** button.
 
@@ -86,12 +86,12 @@ A team may take names a person can't, such as `support`, `info` or `help`. A few
 ## Delete a team
 
 1. On the **Teams** page, click the team in the list.
-2. Click the delete icon (a bin) in the toolbar at the top right of the detail panel.
+2. Under **Danger zone** at the bottom of the detail panel, click **Delete team**.
 3. Read the confirmation message and click **Delete**.
 
 Deleting a team also deletes its drives with every file on them, and its calendar. It cannot be undone.
 
-The team named after your organization, which everyone joins, can't be deleted. Its detail panel has no delete icon and says it is your organization's default team.
+The team named after your organization, which everyone joins, can't be deleted. Its detail panel has no **Danger zone**, and says at the bottom that it is your organization's default team.
 
 <div class="eigen-callout">
 

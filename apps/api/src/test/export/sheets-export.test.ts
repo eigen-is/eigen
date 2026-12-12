@@ -1507,7 +1507,13 @@ describe('an xlsx export carries the sheets’ images', () => {
                             drawing: { index: 'a2', ...box, angle: 90, mediaName: 'drawing.svg' },
                             gone: { index: 'a3', ...box, mediaName: 'gone.png' },
                         },
-                        chart: { chart: { index: 'a1', ...box, ...newChartSpecParts(sampleChartSpec('pie')) } },
+                        chart: {
+                            chart: {
+                                index: 'a1',
+                                ...box,
+                                ...newChartSpecParts(sampleChartSpec({ type: 'pie', orientation: 'vertical' })),
+                            },
+                        },
                     },
                 },
                 { name: 'Two', records: { image: { again: { index: 'a0', ...box, mediaName: 'photo.png' } } } },

@@ -27,7 +27,7 @@ import { CORNERS } from '../../../vector/types';
 import { chart, elementSvg, shape, textBox } from '../element-factories';
 
 const specOf = (over: Partial<ChartSpec> = {}, type: ChartType = 'column'): ChartSpec => ({
-    ...sampleChartSpec(type),
+    ...sampleChartSpec({ type, orientation: 'vertical' }),
     ...over,
 });
 const parts = (spec = specOf()) => newChartSpecParts(spec);
@@ -137,7 +137,9 @@ describe('chart read', () => {
 
     test('a new chart is the column sample in the host font', () => {
         const el = chart({ id: 'c1' });
-        expect(readChartSpec(el).spec).toEqual(sampleChartSpec('column', 'Excalifont'));
+        expect(readChartSpec(el).spec).toEqual(
+            sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Excalifont'),
+        );
         const slide = ELEMENT_KINDS.chart.defaults(SLIDES_STYLE_DEFAULTS);
         expect(readChartSpec(slide).spec?.chart.fontFamily).toBe(SLIDES_STYLE_DEFAULTS.fontFamily);
         expect(readChartSpec(ELEMENT_KINDS.chart.defaults(VECTOR_STYLE_DEFAULTS)).spec?.chart.fontFamily).toBe(
@@ -208,14 +210,14 @@ describe('chart placeholder', () => {
 describe('chart painter', () => {
     test('each shape draws exactly as the same element would on the canvas', () => {
         const el = chart({ id: 'c1' });
-        const out = layoutOf(el, sampleChartSpec('column', 'Excalifont'));
+        const out = layoutOf(el, sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Excalifont'));
         const svg = svgOf(el);
         expect(out.shapes.filter((shape) => shape.type === 'rectangle').length).toBeGreaterThan(4);
         for (const shape of out.shapes) expect([shape.id, svg.includes(elementSvg(shape))]).toEqual([shape.id, true]);
     });
 
     test('the labels are SVG text, one per layout label', () => {
-        const sample = sampleChartSpec('column');
+        const sample = sampleChartSpec({ type: 'column', orientation: 'vertical' });
         const spec = { ...sample, axes: { ...sample.axes, y: { ...sample.axes.y, title: { text: 'Points' } } } };
         const el = chart({ id: 'c1' }, spec);
         const { labels } = layoutOf(el, spec);
@@ -243,7 +245,9 @@ describe('chart painter', () => {
     });
 
     test('every label draws in the spec font', () => {
-        const svg = svgOf(chart({ id: 'c1' }, sampleChartSpec('column', 'JetBrains Mono')));
+        const svg = svgOf(
+            chart({ id: 'c1' }, sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'JetBrains Mono')),
+        );
         const fonts = new Set(Array.from(svg.matchAll(/font-family="([^"]*)"/g), (m) => m[1]));
         expect(fonts).toEqual(new Set([escapeXml(getFontFamily('JetBrains Mono'))]));
     });
@@ -270,7 +274,7 @@ describe('chart painter', () => {
     test('the series fill style hatches the bars and the slices', () => {
         for (const type of ['column', 'pie'] as const) {
             const el = chart({ id: 'c1', seriesFillStyle: 'hachure' }, specOf({}, type));
-            const marks = layoutOf(el, sampleChartSpec(type)).shapes.filter(
+            const marks = layoutOf(el, sampleChartSpec({ type, orientation: 'vertical' })).shapes.filter(
                 (shape) => shape.id.includes(':bar:') || shape.id.includes(':slice:'),
             );
             expect(marks.length).toBeGreaterThan(3);
@@ -314,7 +318,10 @@ describe('chart text', () => {
     });
 
     test('a chart draws its labels in the font of its spec, and none for a placeholder', () => {
-        const serif = chart({ id: 'c1' }, sampleChartSpec('column', 'Source Serif 4'));
+        const serif = chart(
+            { id: 'c1' },
+            sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Source Serif 4'),
+        );
         const families = (el: VectorElement) => new Set(ELEMENT_KINDS[el.type].fontRuns(el).map((run) => run.family));
         expect(families(serif)).toEqual(new Set(['Source Serif 4']));
         expect(families(chart({ id: 'c2', specData: 'nope' }))).toEqual(new Set());

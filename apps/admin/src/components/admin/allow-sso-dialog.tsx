@@ -19,6 +19,7 @@ export function AllowSsoDialog({ open, onOpenChange, members }: AllowSsoDialogPr
     const one = members.length === 1 ? first : undefined;
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title={`Allow SSO for ${one?.name ?? 'everyone'}`}

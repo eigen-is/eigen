@@ -116,6 +116,12 @@ test('Format checks the alignment the book gives the anchor cell', async () => {
     expect(checked().map(([label]) => label)).toEqual(['Center', 'Bottom']);
 });
 
+test('Format checks Bottom for a cell without a vertical alignment, as the grid draws it there', async () => {
+    await openMenu(createElement(FormatMenu), { looks: [['B3', { ht: 0 }]] });
+    await openSubmenu('Alignment');
+    expect(checked().map(([label]) => label)).toEqual(['Center', 'Bottom']);
+});
+
 test('Insert offers View comment on a cell the book anchors a card on, and Comment elsewhere', async () => {
     await openMenu(createElement(InsertMenu), { records: { comment: { c1: { row: 2, column: 1 } } } });
     expect(rows()).toContain('View comment');

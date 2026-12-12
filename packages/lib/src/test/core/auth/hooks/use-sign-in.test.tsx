@@ -46,8 +46,15 @@ afterAll(() => {
 
 const { createElement } = await import('react');
 const { AuthProvider } = await import('../../../../core/auth/auth-context');
-const { isRefusedCredentials, isRefusedSsoAddress, loadIntoSession, ssoErrorMessage, usePasswordSignIn, useSsoSignIn } =
-    await import('../../../../core/auth/hooks/use-sign-in');
+const {
+    isRefusedAccount,
+    isRefusedCredentials,
+    isRefusedSsoAddress,
+    loadIntoSession,
+    ssoErrorMessage,
+    usePasswordSignIn,
+    useSsoSignIn,
+} = await import('../../../../core/auth/hooks/use-sign-in');
 
 beforeEach(() => {
     sent.length = 0;
@@ -72,6 +79,23 @@ test('sends the address and password, and a wrong password raises no toast', asy
     expect(sent).toEqual([{ email: 'anouk@tuimel.example', password: 'secret' }]);
     expect(isRefusedCredentials(error)).toBe(true);
     expect(error instanceof Error && error.message).toBe('Invalid email or password');
+    expect(toasts).toEqual([]);
+});
+
+test('a deactivated account raises no toast, since the form says it above its fields', async () => {
+    answer = async () => ({
+        data: null,
+        error: {
+            status: 403,
+            statusText: 'Forbidden',
+            code: 'account_deactivated',
+            message: 'This account is deactivated. Ask your administrator.',
+        },
+    });
+    const error = await signIn();
+    expect(isRefusedAccount(error)).toBe(true);
+    expect(isRefusedCredentials(error)).toBe(false);
+    expect(error instanceof Error && error.message).toBe('This account is deactivated. Ask your administrator.');
     expect(toasts).toEqual([]);
 });
 
@@ -243,6 +267,7 @@ test('each code from a failed SSO sign-in has fixed words, and any other code th
     expect(ssoErrorMessage('account not linked')).toBe(
         "SSO isn't allowed for this account yet. Sign in with your password, or ask your administrator to allow SSO. Administrators always sign in with their password.",
     );
+    expect(ssoErrorMessage('account_deactivated')).toBe('This account is deactivated. Ask your administrator.');
     const general = "Signing in with SSO didn't work. Try again, or ask your administrator.";
     expect(ssoErrorMessage('state_mismatch')).toBe(general);
     expect(ssoErrorMessage('constructor')).toBe(general);

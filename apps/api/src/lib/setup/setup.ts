@@ -105,7 +105,8 @@ function resetAuthDatabase(): void {
         "updated_at" integer NOT NULL,
         "two_factor_enabled" integer,
         "role" text,
-        "last_login_at" integer
+        "last_login_at" integer,
+        "deactivated_at" integer
     )`);
 
     db.run(`CREATE TABLE IF NOT EXISTS "session" (

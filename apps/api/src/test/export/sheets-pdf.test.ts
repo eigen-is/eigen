@@ -89,6 +89,7 @@ suite('sheets PDF — a cell draws its text as the editor does', () => {
         { v: 'under 12', look: { fs: 12, un: 1 } },
         { v: 'top gjpqy Ag', look: { fs: 14, vt: 1 } },
         { v: 'bottom gjpqy Ag', look: { fs: 14, vt: 2 } },
+        { v: 'middle gjpqy Ag', look: { fs: 14, vt: 0 } },
     ];
     const DEFAULT_ROW = 20;
     const TALL_ROW = 60;
@@ -130,16 +131,18 @@ suite('sheets PDF — a cell draws its text as the editor does', () => {
         }
     });
 
-    // The canvas centers the text's ink in the cell, and puts it 2 px from the top or the bottom. Clipped text sits
-    // there too; a plain line sits where CSS puts it, its ink about 0.1em low.
+    // The canvas centers the text's ink in the cell, and puts it 2 px from the top or the bottom, the bottom without an
+    // alignment. Clipped text sits there too; a plain line sits where CSS puts it, its ink about 0.1em low.
     test('the ink sits where the canvas puts it: in the middle, or 2 px from the top or the bottom', () => {
-        const middle = band(texts.length + 2);
+        const middle = band(texts.length + 6);
         const offCenter = (middle.top + middle.bottom - middle.rowTop - middle.rowBottom) / 2;
         expect(Math.abs(offCenter)).toBeLessThanOrEqual(1);
         const top = band(texts.length + 4);
         expect(Math.abs(top.top - top.rowTop - 2 * PT_PER_PX)).toBeLessThanOrEqual(1);
-        const bottom = band(texts.length + 5);
-        expect(Math.abs(bottom.rowBottom - bottom.bottom - 2 * PT_PER_PX)).toBeLessThanOrEqual(1.5);
+        for (const i of [2, 5]) {
+            const bottom = band(texts.length + i);
+            expect(Math.abs(bottom.rowBottom - bottom.bottom - 2 * PT_PER_PX)).toBeLessThanOrEqual(1.5);
+        }
     });
 });
 
@@ -149,7 +152,14 @@ suite('sheets PDF — a rotated chart', () => {
     test('prints turned about the center of its stored box, on a page that holds it', async () => {
         const chart = { index: 'a0', x: 100, y: 300, width: 480, height: 240, angle: 90 };
         const read = bookOf({
-            records: { chart: { c1: { ...chart, ...newChartSpecParts(sampleChartSpec('column')) } } },
+            records: {
+                chart: {
+                    c1: {
+                        ...chart,
+                        ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
+                    },
+                },
+            },
         });
         const html = sheetsHtmlDocument({
             title: 'Chart',

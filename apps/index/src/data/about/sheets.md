@@ -29,7 +29,7 @@ You can [bring your `.xlsx` files](/support/sheets/import-excel). An import keep
 
 ## Charts
 
-Select a table and [insert a chart](/support/sheets/add-a-chart): column, bar, line or pie. The chart reads its cells, so it changes as soon as a number does. In the budget a column chart of the costs sits beside the table. Bram raises the stage and tech line, and its bar grows.
+Select a table and [insert a chart](/support/sheets/add-a-chart): column, bar, line, area or pie. The chart reads its cells, so it changes as soon as a number does. In the budget a column chart of the costs sits beside the table. Bram raises the stage and tech line, and its bar grows.
 
 ::: carousel
 ![A cost changes, and its bar beside the table grows](/data/about/media/sheets-chart)

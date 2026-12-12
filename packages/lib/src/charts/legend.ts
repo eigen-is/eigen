@@ -2,7 +2,7 @@
 // and right a column centered on the room left. Entries past the room are dropped rather than squeezing the plot away,
 // and a "+N" after the last one kept counts them. The layout places it after the title and gives the plot what is left.
 
-import type { ChartShape, ChartSpec } from '../types/chart';
+import type { ChartShape, LegendPosition } from '../types/chart';
 import type { Context, Frame } from './context';
 import { LABEL_SHARE } from './context';
 import { fit, label, measure } from './labels';
@@ -12,7 +12,7 @@ export type LegendItem = { name: string; color: string };
 
 export function placeLegend(
     ctx: Context,
-    position: ChartSpec['legend']['position'],
+    position: LegendPosition,
     items: LegendItem[],
     frame: Frame,
 ): { shapes: ChartShape[]; frame: Frame } {

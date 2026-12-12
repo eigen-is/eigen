@@ -141,7 +141,7 @@ describe("⌘V of another app's items", () => {
         return added;
     }
 
-    const parts = newChartSpecParts(sampleChartSpec('bar'));
+    const parts = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'horizontal' }));
 
     const look: ChartLook = {
         fill: solidFill('#ffeeaa', 'zigzag'),
@@ -169,7 +169,7 @@ describe("⌘V of another app's items", () => {
                 width: 600.5,
                 height: 371,
                 angle: 0,
-                ...newChartSpecParts(sampleChartSpec('bar')),
+                ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'horizontal' })),
                 ...look,
             },
         ]);
@@ -223,7 +223,7 @@ describe("⌘V of another app's items", () => {
             width: 640,
             height: 400,
             angle: 0,
-            ...newChartSpecParts(sampleChartSpec('bar')),
+            ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'horizontal' })),
         };
         const elements = buildElementsClipboardItem([record], 'f2');
         if (!elements) throw new Error('no elements item');
@@ -235,7 +235,7 @@ describe("⌘V of another app's items", () => {
             y: 20,
             width: 640,
             height: 400,
-            ...newChartSpecParts(sampleChartSpec('bar')),
+            ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'horizontal' })),
         });
     });
 });
