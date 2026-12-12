@@ -1,7 +1,8 @@
 // The sign-in page keeps the page rules on its four forms: username and password, an SSO work email, a guest's email
 // and the code the guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal
 // reads under its field while a rate limit, a server error or no connection is a toast, a failed SSO sign-in's fixed
-// words show above the form until the next try, and each form still sends exactly what it sent before.
+// words show above the form until the next try, and each form still sends exactly what it sent before. A config read
+// that fails says so in the card, with a way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';
@@ -18,6 +19,9 @@ const ssoSignIn = mock((_start: { domain: string } | { email: string }) => new P
 let ssoDomains: string[] = [];
 // Whether the visitor has a session, as a password sign-in that went through gives one.
 let signedIn = false;
+// Whether /p/config failed to answer, and the read again that Try again asks for.
+let configFailed = false;
+const refetchConfig = mock(() => {});
 
 const toasts: string[] = [];
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -35,7 +39,12 @@ mock.module('@workspace/lib/auth', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { mailDomain: 'tuimel.example', demoMode: false, ssoDomains }, isPending: false }),
+    usePublicConfig: () => ({
+        data: configFailed ? undefined : { mailDomain: 'tuimel.example', demoMode: false, ssoDomains },
+        isError: configFailed,
+        isFetching: false,
+        refetch: refetchConfig,
+    }),
     useDemoMode: () => false,
 }));
 afterAll(() => {
@@ -75,6 +84,8 @@ afterEach(() => {
     ssoSignIn.mockImplementation(() => new Promise<never>(() => {}));
     ssoDomains = [];
     signedIn = false;
+    configFailed = false;
+    refetchConfig.mockClear();
 });
 afterAll(() => fetchSpy.mockRestore());
 
@@ -171,6 +182,15 @@ function AtWorkEmailStep() {
     useEffect(() => button(SSO_BUTTON).click(), []);
     return <LoginPage />;
 }
+
+test("a config read that fails says the server can't be reached, and Try again reads it again", async () => {
+    configFailed = true;
+    await renderPage(<LoginPage />);
+    expect(document.body.textContent).toContain("Can't reach the server.");
+    expect(buttonOrNull('Sign in')).toBeNull();
+    await act(async () => button('Try again').click());
+    expect(refetchConfig).toHaveBeenCalledTimes(1);
+});
 
 test('a server without SSO shows no SSO button', async () => {
     await renderPage(<LoginPage />);
@@ -279,6 +299,29 @@ test('sends the username at the mail domain, and a wrong password reads under th
     expect(toasts).toEqual([]);
 });
 
+test('a deactivated account reads above the password form, with no field marked, and goes on the next submit', async () => {
+    const deactivated = 'This account is deactivated. Ask your administrator.';
+    signIn.mockImplementation(async () => {
+        throw new AppError({ status: 403, error: { status: 403, value: { message: deactivated } } });
+    });
+    await renderPage(<LoginPage />);
+    await type('Username', 'anouk');
+    await type('Password', 'secret');
+    await act(async () => pressEnter(field('Password')));
+
+    expect(alertText()).toBe(deactivated);
+    expect(messageUnder('Password')).toBeUndefined();
+    expect(field('Password').getAttribute('aria-invalid')).toBe('false');
+    expect(toasts).toEqual([]);
+
+    signIn.mockImplementation(async () => {
+        throw new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } });
+    });
+    await act(async () => pressEnter(field('Password')));
+    expect(alertText()).toBeNull();
+    expect(messageUnder('Password')).toBe('Invalid');
+});
+
 test('a full address in the username field hides the mail domain and goes as typed, trimmed and lower-cased', async () => {
     await renderPage(<LoginPage />);
     expect(document.body.textContent).toContain('@tuimel.example');
@@ -374,6 +417,17 @@ test('too many wrong codes reads under the code, since only a new one helps', as
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
     expect(messageUnder('One-time code')).toBe('Too many wrong attempts — request a new code');
+    expect(toasts).toEqual([]);
+});
+
+test("a deactivated guest's right code reads above the code form, with no field marked and no toast", async () => {
+    answers['verify-otp'] = refusal('This account is deactivated. Ask your administrator.', 403);
+    await renderPage(<LoginPage email="joris@example.com" />);
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', '123456');
+    await act(async () => pressEnter(field('One-time code')));
+    expect(alertText()).toBe('This account is deactivated. Ask your administrator.');
+    expect(field('One-time code').getAttribute('aria-invalid')).toBe('false');
     expect(toasts).toEqual([]);
 });
 

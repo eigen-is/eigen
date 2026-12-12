@@ -75,7 +75,10 @@ afterAll(() => {
     Object.defineProperty(window.Range.prototype, 'getClientRects', { configurable: true, value: getClientRects });
 });
 
-const chartParts = newChartSpecParts({ ...sampleChartSpec('column'), title: { text: 'Light' } });
+const chartParts = newChartSpecParts({
+    ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+    title: { text: 'Light' },
+});
 const ELEMENTS: (NewVectorElement & { id: string })[] = [
     { id: 'r', type: 'rectangle', x: 0, y: 0, width: 100, height: 100 },
     {

@@ -1,10 +1,11 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
 // at module-load time. Importing waitlist statically would pull in server-config under the
 // production default, so buildInviteEmail is dynamically imported inside the test below.
-import { assertJson, authedRequest, getTestContext, signsIn } from '../setup';
+import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
+import { assertJson, authedRequest, createTeam, extractSessionToken, getTestContext, signsIn } from '../setup';
 
 describe('Waitlist', () => {
     let ctx: Awaited<ReturnType<typeof getTestContext>>;
@@ -217,7 +218,7 @@ describe('Waitlist', () => {
         const res = await ctx.app.handle(
             new Request(`http://localhost/p/invite/${inviteToken}/register`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-Real-IP': '203.0.113.7', 'User-Agent': 'Firefox' },
                 body: JSON.stringify({ name: 'Waitlist User', username: 'waitlistuser', password: 'testpassword123' }),
             }),
         );
@@ -225,9 +226,12 @@ describe('Waitlist', () => {
         const data = await res.json();
         expect(data.success).toBe(true);
 
-        // Should have set-cookie header for session
-        const cookie = res.headers.get('set-cookie');
-        expect(cookie).toBeTruthy();
+        // Signed-in browsers shows the browser and address of this first session.
+        const { auth } = await import('../../lib/auth/auth');
+        const signedIn = await auth.api.getSession({
+            headers: new Headers({ cookie: `better-auth.session_token=${extractSessionToken(res.headers)}` }),
+        });
+        expect(signedIn?.session).toMatchObject({ ipAddress: '203.0.113.7', userAgent: 'Firefox' });
     });
 
     test('entry is now registered', async () => {
@@ -297,6 +301,37 @@ describe('Waitlist', () => {
         expect(await taken.text()).toBe('Username is already taken');
     });
 
+    test('registering from an invite writes an ok sign-in with invite', async () => {
+        const { getUserByEmail } = await import('../../lib/user');
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const username = `logged-${crypto.randomUUID().slice(0, 8)}`;
+        const token = await invite(`${username}@example.com`);
+        const before = securityLogLines().length;
+        expect((await register(token, username)).status).toBe(200);
+        const created = await getUserByEmail(`${username}@${getPublicConfig().mailDomain}`);
+        expect(securityLogLinesSince(before, { method: 'invite', who: created?.id })).toEqual([
+            expect.objectContaining({ via: 'web', method: 'invite', outcome: 'ok', who: created?.id }),
+        ]);
+    });
+
+    test('an invite sign-in whose response is not ok writes no ok line', async () => {
+        const members = await import('../../lib/user/member');
+        const createMember = members.createMember;
+        // The account gets another password than the one the sign-in sends, so better-auth refuses it.
+        const other = spyOn(members, 'createMember').mockImplementation((input) =>
+            createMember({ ...input, password: 'another-password-1' }),
+        );
+        const username = `refused-${crypto.randomUUID().slice(0, 8)}`;
+        const token = await invite(`${username}@example.com`);
+        const before = securityLogLines().length;
+        try {
+            expect((await register(token, username)).headers.get('set-cookie')).toBeNull();
+        } finally {
+            other.mockRestore();
+        }
+        expect(securityLogLinesSince(before, { method: 'invite' })).toEqual([]);
+    });
+
     test('one invitation makes one account, however many registrations race it', async () => {
         const { getUserByEmail } = await import('../../lib/user');
         const { getPublicConfig } = await import('../../lib/config/server-config');
@@ -314,6 +349,24 @@ describe('Waitlist', () => {
         const token = await invite('second-try@example.com');
         expect((await register(token, 'mira')).status).toBe(409);
         expect((await register(token, 'second-try')).status).toBe(200);
+    });
+
+    test("a registration with a team's address is refused as a taken username, and the invitation stays open", async () => {
+        const { mailAddress } = await import('../../../auth-schema');
+        const { getAuthDrizzleDb } = await import('../../lib/auth/auth');
+        const { getPublicConfig } = await import('../../lib/config/server-config');
+        const { orgId, mailDomain } = getPublicConfig();
+        const teamId = await createTeam(ctx, orgId, 'Waitlist Sales');
+        getAuthDrizzleDb()
+            .insert(mailAddress)
+            .values({ address: `sales@${mailDomain}`, teamId })
+            .run();
+        const token = await invite('sales-hopeful@example.com');
+
+        const taken = await register(token, 'sales');
+        expect(taken.status).toBe(409);
+        expect(await taken.text()).toBe('Username is already taken');
+        expect((await register(token, 'sales-hopeful')).status).toBe(200);
     });
 
     // -- Reject and delete --

@@ -1,7 +1,7 @@
-// The detail of one team on the Admin app's teams page: its name, avatar and settings, then its mounts,
-// backups and members as sections, and the toolbar above it that deletes the team. The organization's
-// default team, which every user joins, can't be deleted, so it has no delete button and its detail
-// says so. A user's detail has the same section layout, so the two read as one design.
+// The detail of one team on the Admin app's teams page: its name, avatar and settings, then its mounts, backups and
+// members as sections, and a danger zone at the foot that deletes the team. The organization's default team, which
+// every user joins, can't be deleted, so it has no danger zone and its detail says so there. A user's detail has the
+// same section layout, so the two read as one design.
 
 import { useNavigate } from '@tanstack/react-router';
 import { useRemoveTeam } from '@workspace/lib/admin';
@@ -9,9 +9,8 @@ import { usePublicConfig } from '@workspace/lib/public';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
 import { Separator } from '@workspace/ui/components/separator';
-import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { BackupSection } from './backup-section';
 import { TeamMembersSection } from './team-members-section';
@@ -23,54 +22,21 @@ type TeamDetailProps = {
     organizationId: string;
 };
 
-export function TeamDetailToolbar({ team, organizationId }: TeamDetailProps) {
+export function TeamDetail({ team, organizationId }: TeamDetailProps) {
+    const { data: config } = usePublicConfig();
     const [showDelete, setShowDelete] = useState(false);
     const removeTeam = useRemoveTeam(organizationId);
     const navigate = useNavigate();
-    const { data: config } = usePublicConfig();
 
+    // The team is gone, so a settings draft left open has nothing to save to.
     const handleRemove = async () => {
         await removeTeam.mutateAsync(team.id);
-        await navigate({ to: '/teams', search: {} });
+        await navigate({ to: '/teams', search: {}, ignoreBlocker: true });
     };
-
-    return (
-        <div className="flex items-center gap-1 ml-auto">
-            {team.id !== config?.defaultTeamId && (
-                <>
-                    <TooltipButton icon={Trash2} tooltipText="Delete team" onClick={() => setShowDelete(true)} />
-                    <ConfirmDialog
-                        open={showDelete}
-                        onOpenChange={setShowDelete}
-                        title="Delete team"
-                        description={
-                            <>
-                                Delete team <strong>{team.name}</strong>? Its drives, their files and its calendar are
-                                deleted too. This cannot be undone.
-                            </>
-                        }
-                        onConfirm={handleRemove}
-                        confirmText="Delete"
-                        destructive
-                    />
-                </>
-            )}
-        </div>
-    );
-}
-
-export function TeamDetail({ team, organizationId }: TeamDetailProps) {
-    const { data: config } = usePublicConfig();
 
     return (
         <div className="space-y-6">
             <TeamSettingsSection team={team} organizationId={organizationId} />
-
-            {team.id === config?.defaultTeamId && (
-                <p className="text-xs text-muted-foreground">
-                    This is the organization's default team, which every user joins. It can't be deleted.
-                </p>
-            )}
 
             <Separator />
 
@@ -83,6 +49,41 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
             <Separator />
 
             <TeamMembersSection team={team} />
+
+            {team.id === config?.defaultTeamId ? (
+                <>
+                    <Separator />
+                    <p className="text-xs text-muted-foreground">
+                        This is the organization's default team, which every user joins. It can't be deleted.
+                    </p>
+                </>
+            ) : (
+                <>
+                    <DangerZone>
+                        <DangerZoneRow
+                            description="Delete this team with its drives, their files and its calendar."
+                            buttonLabel="Delete team"
+                            onClick={() => setShowDelete(true)}
+                        />
+                    </DangerZone>
+                    <ConfirmDialog
+                        size="lg"
+                        open={showDelete}
+                        onOpenChange={setShowDelete}
+                        title="Delete team"
+                        description={
+                            <>
+                                Delete team <strong>{team.name}</strong>? Its drives, their files and its calendar are
+                                deleted too.
+                                <span className="mt-2 block">This cannot be undone.</span>
+                            </>
+                        }
+                        onConfirm={handleRemove}
+                        confirmText="Delete"
+                        destructive
+                    />
+                </>
+            )}
         </div>
     );
 }

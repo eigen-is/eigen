@@ -1,13 +1,16 @@
-// Space's nav: the account's own pages first, such as Personal info and Preferences, then security for an account
-// with a password, Mail's settings for an account with a mailbox here, Admin for an admin, and the storage meter.
+// Space's nav: the account's own pages first, such as Personal info and Preferences, then security, once the account's
+// logins say whether it has a password, since its password pages show only for one that has, and Signed-in browsers
+// not on a demo server, which refuses it. Then Mail's settings for an account with a mailbox here, Admin for an admin,
+// and the storage meter.
 
 import { useIsAdmin } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
 import { useHasPassword } from '@workspace/lib/auth';
-import { useHasMailbox } from '@workspace/lib/public';
+import { useDemoMode, useHasMailbox } from '@workspace/lib/public';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import {
+    AppWindow,
     BookUser,
     KeySquare,
     LockKeyholeIcon,
@@ -26,6 +29,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
     const isAdmin = useIsAdmin();
     const hasMailbox = useHasMailbox();
     const { data: hasPassword } = useHasPassword();
+    const demoMode = useDemoMode();
 
     return (
         <SidebarBody>
@@ -61,22 +65,35 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 />
             </SidebarSection>
 
-            {hasPassword && (
+            {hasPassword !== undefined && (
                 <SidebarSection condensed={condensed}>
-                    <SidebarItem
-                        icon={<LockKeyholeIcon className="h-4 w-4" />}
-                        label="Change password"
-                        condensed={condensed}
-                        to="/security/password"
-                        params={{}}
-                    />
-                    <SidebarItem
-                        icon={<KeySquare className="h-4 w-4" />}
-                        label="Two-factor authentication"
-                        condensed={condensed}
-                        to="/security/2fa"
-                        params={{}}
-                    />
+                    {hasPassword && (
+                        <>
+                            <SidebarItem
+                                icon={<LockKeyholeIcon className="h-4 w-4" />}
+                                label="Change password"
+                                condensed={condensed}
+                                to="/security/password"
+                                params={{}}
+                            />
+                            <SidebarItem
+                                icon={<KeySquare className="h-4 w-4" />}
+                                label="Two-factor authentication"
+                                condensed={condensed}
+                                to="/security/2fa"
+                                params={{}}
+                            />
+                        </>
+                    )}
+                    {!demoMode && (
+                        <SidebarItem
+                            icon={<AppWindow className="h-4 w-4" />}
+                            label="Signed-in browsers"
+                            condensed={condensed}
+                            to="/security/browsers"
+                            params={{}}
+                        />
+                    )}
                 </SidebarSection>
             )}
 

@@ -45,6 +45,8 @@ export type FixtureWorkbook = {
     definedNames?: string;
     // [Content_Types].xml's entries past the workbook's own.
     types?: string;
+    // The package's relationships past the workbook's, such as its app properties.
+    rels?: string;
     // Parts written as given, past the workbook's own.
     parts?: { name: string; data: string | Uint8Array }[];
 };
@@ -160,7 +162,18 @@ export function sheetXml({ data = '', before = '', after = '', chartSheet }: Fix
 }
 
 export function xlsxFixture(workbook: FixtureWorkbook): Uint8Array {
-    const { sheets, styles, strings, colors, theme, workbookPr = '', definedNames, types = '', parts = [] } = workbook;
+    const {
+        sheets,
+        styles,
+        strings,
+        colors,
+        theme,
+        workbookPr = '',
+        definedNames,
+        types = '',
+        rels = '',
+        parts = [],
+    } = workbook;
     const rel = (id: string, type: string, target: string) =>
         `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"/>`;
     const pathOf = ({ chartSheet }: FixtureSheet, index: number) =>
@@ -175,7 +188,7 @@ export function xlsxFixture(workbook: FixtureWorkbook): Uint8Array {
         },
         {
             name: '_rels/.rels',
-            data: `<Relationships xmlns="${PACKAGE_RELS}">${rel('rId1', 'officeDocument', 'xl/workbook.xml')}</Relationships>`,
+            data: `<Relationships xmlns="${PACKAGE_RELS}">${rel('rId1', 'officeDocument', 'xl/workbook.xml')}${rels}</Relationships>`,
         },
         {
             name: 'xl/workbook.xml',

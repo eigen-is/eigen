@@ -8,8 +8,8 @@ export const COMMENT_INDEX_DB_CONFIG: DatabaseConfig<typeof commentSchema> = {
     name: 'comment-index',
     currentVersion: 6,
     schema: commentSchema,
-    // NORMAL: a power loss can roll back the last resolve or assignment, never corrupt the index.
-    synchronous: 'NORMAL',
+    // FULL: a resolve or an assignment exists nowhere else, so an acknowledged one must survive a power loss.
+    synchronous: 'FULL',
     migrations: [
         {
             version: 1,

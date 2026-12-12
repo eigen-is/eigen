@@ -781,7 +781,7 @@ describe('pptx shapes', () => {
     });
 
     test('a chart is a PowerPoint chart: a graphic frame at its box naming its own chart part, the spec read back', () => {
-        const sample = sampleChartSpec('pie');
+        const sample = sampleChartSpec({ type: 'pie', orientation: 'vertical' });
         const chart = element('chart', { width: 640, height: 400, ...newChartSpecParts(sample) });
         const zip = pptx(sceneOf([chart, { ...chart, id: 'chart-a1', index: 'a1' }]));
         const frames = shapes(zip);
@@ -818,6 +818,17 @@ describe('pptx shapes', () => {
         expect(defaults.find((entry) => attr(entry, 'Extension') === 'xlsx')?.attributes['ContentType']).toBe(
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         );
+    });
+
+    test('an area chart is a PowerPoint area chart that reads back as its spec, its gap as zero', () => {
+        const sample = sampleChartSpec({ type: 'area', orientation: 'vertical' });
+        const zip = pptx(sceneOf([element('chart', { width: 640, height: 400, ...newChartSpecParts(sample) })]));
+        const read = readChart(part(zip, 'ppt/charts/chart1.xml'), {
+            theme: { scheme: new Map(), map: IDENTITY_COLOR_MAP },
+            data: 'cache',
+        });
+        const blanks = { ...sample.chart, blanks: 'zero' } as const;
+        expect('spec' in read && seriesIdsByPlace(read.spec)).toEqual(seriesIdsByPlace({ ...sample, chart: blanks }));
     });
 
     // A graphic frame turns no chart and fades none, and a chart part paints no sketch, hatch or dash.

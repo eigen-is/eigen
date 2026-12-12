@@ -38,6 +38,9 @@ export abstract class Home {
 
     protected idleMs = 1000 * 60 * 5;
 
+    // The shutdown's first phase: no home closes itself for idleness or takes a holder that must end, yet homes open.
+    private static shutdownBegun = false;
+
     private idleTimer: Timer | undefined;
     // A Home that only background work opened, such as a backup, has had no request yet.
     private lastRequestAt = 0;
@@ -51,7 +54,7 @@ export abstract class Home {
     private _closing = false;
     // Runs once the close is done, to drop this home from the cache.
     private readonly onClosed: (() => void) | undefined;
-    // What the holders asked to run when the close starts, such as ending an event stream.
+    // What the holders asked to run when they must end, such as ending an event stream.
     private readonly holderCloseCallbacks = new Set<() => void>();
     // The open of each database file under the home, in flight or done.
     private readonly managedDatabases = new Map<string, Promise<ManagedDatabase<SchemaType>>>();
@@ -155,17 +158,9 @@ export abstract class Home {
     public close(): Promise<void> {
         if (!this.closePromise) {
             this._closing = true;
-            clearTimeout(this.idleTimer);
             // Before the parts close, so a holder such as an event stream ends and its client reconnects to the
-            // next home. One holder that fails must not stop the close or the other holders.
-            for (const callback of this.holderCloseCallbacks) {
-                try {
-                    callback();
-                } catch (err) {
-                    console.error(`[Home] A holder failed to end for ${this.user.id}:`, err);
-                }
-            }
-            this.holderCloseCallbacks.clear();
+            // next home.
+            this.endHolders();
             this.closePromise = this.runClose();
         }
         return this.closePromise;
@@ -194,6 +189,25 @@ export abstract class Home {
         this.onClosed?.();
     }
 
+    // Process-wide, so a home still being built, which the shutdown's end of the holders skips, is covered too.
+    public static beginShutdown(): void {
+        Home.shutdownBegun = true;
+    }
+
+    // Runs the holders' close callbacks and leaves the home open, so streams and sockets can end while running requests
+    // still use the home. One holder that fails must not stop the others.
+    public endHolders(): void {
+        clearTimeout(this.idleTimer);
+        for (const callback of this.holderCloseCallbacks) {
+            try {
+                callback();
+            } catch (err) {
+                console.error(`[Home] A holder failed to end for ${this.user.id}:`, err);
+            }
+        }
+        this.holderCloseCallbacks.clear();
+    }
+
     // A request reaches the Home through getHome, which calls this. Reading a part is no request, so work
     // that outlasts the idle time holds the Home instead.
     public touch(): this {
@@ -203,9 +217,11 @@ export abstract class Home {
     }
 
     // Keeps the home open until the returned release is called. A holder that must stop when the home closes, such as
-    // for a restore, passes onClosing, which runs before the parts close. A closing home refuses.
+    // for a restore, passes onClosing, which runs before the parts close. A closing home refuses, and once the shutdown
+    // has begun every home refuses such a holder.
     public hold(onClosing?: () => void): () => void {
         this.refuseIfClosing();
+        if (onClosing && Home.shutdownBegun) throw new ApiError(503, 'Eigen is shutting down');
         this.holds++;
         clearTimeout(this.idleTimer);
         // A callback of its own, so two holds that pass the same function stay two entries.
@@ -236,7 +252,7 @@ export abstract class Home {
     // A Home closes when nothing holds it and its last request is older than its idle time. A release only checks this
     // again, so a holder that comes and goes, such as an upload that retries, never keeps the Home open past that.
     public closeWhenIdle(): void {
-        if (this._closing || this.holds > 0 || !this.initialized) return;
+        if (this._closing || this.holds > 0 || !this.initialized || Home.shutdownBegun) return;
         clearTimeout(this.idleTimer);
         this.idleTimer = setTimeout(
             () => {

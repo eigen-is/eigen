@@ -1,6 +1,6 @@
 // The bar across the top of every app: the app switcher and the app's logo on the left, the command palette
 // in the middle, and the notification bell and the account menu on the right. The account menu links to
-// Space's pages, picks the theme and logs out; a guest gets a shorter one. A visitor who is signed out gets the
+// Space's pages, picks the theme and signs out; a guest gets a shorter one. A visitor who is signed out gets the
 // logo, the open document's name and a quiet login icon instead, which comes back to the page after the login, or
 // goes to the demo on a demo server.
 
@@ -147,10 +147,10 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
             <ConfirmDialog
                 open={logoutDialogOpen}
                 onOpenChange={setLogoutDialogOpen}
-                title="Log out?"
-                description="Logging out will end your current session. You will be logged out of your account and will need to log in again to continue."
+                title="Sign out?"
+                description="Signing out will end your current session. You will need to sign in again to continue."
                 cancelText="Go back"
-                confirmText="Log out"
+                confirmText="Sign out"
                 onConfirm={handleLogout}
             />
             <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
@@ -206,7 +206,7 @@ function AccountMenu({ rootRoute, isGuest }: TopbarProps & { isGuest: boolean })
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => setLogoutDialogOpen(true)}>
                         <LogOut />
-                        Log out
+                        Sign out
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>

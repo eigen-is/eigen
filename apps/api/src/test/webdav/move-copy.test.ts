@@ -130,6 +130,27 @@ describe('WebDAV MOVE/COPY', () => {
         expect(await after.text()).toBe('keep');
     });
 
+    // The handler's 403 above runs before the drive reads the source, so a rename that landed in between hands the drive
+    // a move to where the file already is.
+    test('a move to where the path already is changes nothing and keeps its lock', async () => {
+        const href = `${baseHref}/move-in-place.txt`;
+        await webdavRequest(ctx.alice.user.email, 'PUT', href, { body: 'keep' });
+        const lock = await webdavRequest(ctx.alice.user.email, 'LOCK', href, {
+            body: lockBody,
+            headers: { 'Content-Type': 'application/xml' },
+        });
+        expect(lock.status).toBe(200);
+        const home = await getHome(ctx.alice.user.id);
+        const file = await home.drive.resolvePath(mountId, '/move-in-place.txt');
+        if (!file?.parentId) throw new Error('expected the file');
+
+        const moved = await home.drive.movePathOver(mountId, file.id, file.parentId, file.name, null, home.user);
+
+        expect(moved).toEqual(file);
+        const put = await webdavRequest(ctx.alice.user.email, 'PUT', href, { body: 'no token' });
+        expect(put.status).toBe(423);
+    });
+
     // A name is found without case, so the destination of such a rename resolves to the source itself.
     test('MOVE that only changes the case of the name renames the file', async () => {
         await webdavRequest(ctx.alice.user.email, 'PUT', `${baseHref}/case-only.txt`, { body: 'keep' });

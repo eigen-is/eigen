@@ -59,6 +59,8 @@ The comments column and ⌘F span the whole deck while the canvas shows one slid
 
 `present-mode.tsx` draws the slide with `FrameView`, the same read-only page the rail draws, so the presenter shows what the editor shows. The doc hook stays mounted above it, so leaving returns to the same slide and the unsynced-edits guard keeps working. Present claims Escape in the capture phase, as the outermost layer ([CANVAS.md](CANVAS.md#escape-is-layered-per-host-on-purpose)).
 
+Present mode asks for fullscreen but works without it, as on iOS Safari, which lacks the fullscreen API, or after a refused request: the overlay is `fixed inset-0` with its own exit X. It leaves present when fullscreen ends outside its control, such as the browser's own Esc or Android's back gesture (`editor.tsx`).
+
 A click moves forward and a right-click back, and a clicker's arrow, Page and space keys do the same. A click past the last slide leaves present mode. A right-click on the first slide stays put, because leaving on a backward mis-click would be a surprise. Links in a text box or a shape work, because present mode is the one place the layers take pointer events. `deckOwnsClick` keeps a press on a link from also moving the deck.
 
 ## A background reaches other slides only through a button
@@ -80,6 +82,12 @@ Every write is one transaction, and every slide and element gets a fresh id. Ele
 ## Export and preview render the pages the canvas draws
 
 The server compositor (`apps/api/src/lib/export/canvas/`) turns each frame into one page of positioned layers, the boxes the live canvas gives each element. The HTML and PDF export print those pages at the deck's width ([EXPORT.md](EXPORT.md#a-deck-prints-each-frame-at-its-own-width)), and the drive preview renders the first slides of the same pages ([PREVIEWS.md](PREVIEWS.md#an-eigen-document-previews-a-slice-off-the-event-loop)). The pptx export writes each frame as a slide of DrawingML shapes from the scene itself, because PowerPoint needs shapes it can edit, not positioned HTML ([EXPORT.md](EXPORT.md#a-decks-pptx-is-written-from-the-scene-one-drawingml-shape-per-element)). Search indexes a deck through the canvas collector ([SEARCH.md](SEARCH.md)).
+
+## What we could add next
+
+- A page of any size, portrait included, so a deck can be a poster, a flyer or an A4 handout ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
+- Speaker notes with a presenter view, and video on a slide ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
+- Selecting, copying and pasting whole slides in the rail ([CANVAS-TODO.md](CANVAS-TODO.md#features)).
 
 ## See also
 

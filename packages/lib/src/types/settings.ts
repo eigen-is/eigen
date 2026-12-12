@@ -94,6 +94,13 @@ export type TeamSettings = {
 // What a member reads of the team's settings, without the mounts and their storage secrets.
 export type TeamSettingsView = Omit<TeamSettings, 'mounts'>;
 
+// A team's mail address, null when the team has none, and whether it refuses mail from outside the server.
+export type TeamAddress = { address: string | null; internalOnly: boolean };
+
+// What a member reads of the team: its settings, its address and whether no member has a mailbox on this server, which
+// sends the address's mail to the admins.
+export type TeamSettingsRead = TeamSettingsView & TeamAddress & { noMemberMailbox: boolean };
+
 // What a team raises its members' quotas to. An unset field means the team adds nothing.
 export type TeamQuotaOverrides = {
     homeDataMaxMB?: number;

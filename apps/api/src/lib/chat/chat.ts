@@ -16,6 +16,7 @@ import type { Reference } from '@workspace/lib/types/owner';
 import type { SSEventChat } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { cutOnTokenEdge, findMentions, formatMention } from '@workspace/lib/validation';
+import type { SQL } from 'drizzle-orm';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { ApiError } from '../core/errors';
@@ -107,22 +108,22 @@ export class ChatRoom {
         }
         const reader = type === 'whisper' ? (members.find((member) => member.ref === whisperTo)?.ref ?? null) : null;
 
-        const id = crypto.randomUUID();
-        const now = new Date();
-        const attachmentData = attachments && attachments.length > 0 ? attachments : null;
+        const message: ChatMessage = {
+            id: crypto.randomUUID(),
+            author: actor,
+            type,
+            content,
+            attachments: attachments && attachments.length > 0 ? attachments : null,
+            whisperTo: reader,
+            replyTo: replyTo ?? null,
+            editedAt: null,
+            deletedAt: null,
+            createdAt: new Date(),
+        };
 
         // The participants are read in the same call, so a post opens data.db once.
         const participantRows = await this.withDb(async (db) => {
-            await db.insert(schema.messages).values({
-                id,
-                author: actor,
-                type,
-                content,
-                attachments: attachmentData,
-                whisperTo: reader,
-                replyTo: replyTo ?? null,
-                createdAt: now,
-            });
+            await db.insert(schema.messages).values(message);
             if (type !== 'message' && type !== 'emote') return [];
             return db
                 .selectDistinct({ author: schema.messages.author })
@@ -130,19 +131,6 @@ export class ChatRoom {
                 .where(isNull(schema.messages.deletedAt))
                 .all();
         });
-
-        const message: ChatMessage = {
-            id,
-            author: actor,
-            type,
-            content,
-            attachments: attachmentData,
-            whisperTo: reader,
-            replyTo: replyTo ?? null,
-            editedAt: null,
-            deletedAt: null,
-            createdAt: now,
-        };
 
         // A system message notifies nobody, and its event reaches only the owner's tabs. No route can post
         // one, so no other tab misses such an event.
@@ -244,7 +232,7 @@ export class ChatRoom {
                 participants.delete(actor);
 
                 // Someone who wrote here once and has no access now is no participant, and nor is an address left
-                // in old data, which no member holds. The watcher fan-out below skips everyone reached.
+                // in old data, which no member holds.
                 const reached = await Promise.all(
                     [...participants].map(async (ref) => {
                         if (mentioned.has(ref) || !memberRefs.has(ref)) return [];
@@ -256,8 +244,7 @@ export class ChatRoom {
                 notify(reached.flat(), activity);
             }
 
-            // A whisper is private to its reader, so it never reaches the history. The watchers skip everyone the
-            // notifications above reached, so nobody hears of one message twice.
+            // A whisper is private to its reader, so it never reaches the history.
             if (type !== 'whisper') {
                 await this.drive.recordFileEvent(
                     targetPath.mountId,
@@ -275,28 +262,43 @@ export class ChatRoom {
         return message;
     }
 
-    public async getMessagesForUser(viewer: Caller, limit = 50, beforeId?: string): Promise<ChatMessage[]> {
+    // A page in reading order: the newest messages, those before a message, or those after it. An unknown message
+    // to read after is a 404, since an empty answer would read as nothing new.
+    public async getMessagesForUser(
+        viewer: Caller,
+        limit: number,
+        cursor?: { before: string } | { after: string },
+    ): Promise<ChatMessage[]> {
         const rows = await this.withDb(async (db) => {
-            const before = beforeId
-                ? await db
-                      .select({ createdAt: schema.messages.createdAt, rowid: sql<number>`rowid` })
-                      .from(schema.messages)
-                      .where(eq(schema.messages.id, beforeId))
-                      .get()
-                : undefined;
-            if (beforeId && !before) return [];
+            const newest = (where?: SQL) =>
+                db
+                    .select()
+                    .from(schema.messages)
+                    .where(where)
+                    .orderBy(...schema.NEWEST_FIRST)
+                    .limit(limit)
+                    .all()
+                    .reverse();
+            if (!cursor) return newest();
+            const anchor = await db
+                .select({ createdAt: schema.messages.createdAt, rowid: sql<number>`rowid` })
+                .from(schema.messages)
+                .where(eq(schema.messages.id, 'after' in cursor ? cursor.after : cursor.before))
+                .get();
+            if (!('after' in cursor)) return anchor ? newest(schema.olderThan(anchor)) : [];
+            if (!anchor) throw new ApiError(404, 'Message not found');
             return db
                 .select()
                 .from(schema.messages)
-                .where(before && schema.olderThan(before))
-                .orderBy(...schema.NEWEST_FIRST)
+                .where(schema.newerThan(anchor))
+                .orderBy(...schema.OLDEST_FIRST)
                 .limit(limit)
                 .all();
         });
 
         // The server names each person by a mention token, which the browser shows by name like any other.
         const isViewer = (ref: Reference) => isReference(ref, viewer);
-        return rows.reverse().map((row) => {
+        return rows.map((row) => {
             if (row.type === 'whisper') {
                 const reader = row.whisperTo ? formatMention(row.whisperTo) : 'someone';
                 if (isViewer(row.author)) {
@@ -323,12 +325,9 @@ export class ChatRoom {
         const now = new Date();
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);
+        const live = schema.liveMessage(messageId);
         const existing = await this.withDb(async (db) => {
-            const existing = await db
-                .select()
-                .from(schema.messages)
-                .where(and(eq(schema.messages.id, messageId), isNull(schema.messages.deletedAt)))
-                .get();
+            const existing = await db.select().from(schema.messages).where(live).get();
             if (!existing || !isReference(existing.author, editor)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
@@ -340,31 +339,23 @@ export class ChatRoom {
             if (findMentions(content).some(({ ref }) => !kept.has(ref) && !memberRefs.has(ref))) {
                 throw new ApiError(400, NOT_IN_CHAT);
             }
-            await db.update(schema.messages).set({ content, editedAt: now }).where(eq(schema.messages.id, messageId));
+            await db.update(schema.messages).set({ content, editedAt: now }).where(live);
             return existing;
         });
 
         this.broadcastMessageEvent(SSEventType.CHAT_MESSAGE_EDITED, members);
-
         await this.updateCommentIndex((index) => index.updateActivity(this.path.name, existing.author, false), members);
-
         return { ...existing, content, editedAt: now };
     }
 
     public async deleteMessage(messageId: string, deleter: Caller): Promise<void> {
+        const live = schema.liveMessage(messageId);
         const existing = await this.withDb(async (db) => {
-            const existing = await db
-                .select()
-                .from(schema.messages)
-                .where(and(eq(schema.messages.id, messageId), isNull(schema.messages.deletedAt)))
-                .get();
+            const existing = await db.select().from(schema.messages).where(live).get();
             if (!existing || !isReference(existing.author, deleter)) {
                 throw new ApiError(404, 'Message not found or not owned');
             }
-            await db
-                .update(schema.messages)
-                .set({ deletedAt: new Date(), content: '' })
-                .where(eq(schema.messages.id, messageId));
+            await db.update(schema.messages).set({ deletedAt: new Date(), content: '' }).where(live);
             return existing;
         });
 
@@ -390,8 +381,8 @@ export class ChatRoom {
         }
     }
 
-    // Sends the event to the tabs of the owner and of everyone with access, through the folders above, a
-    // team or the document's ACL. Nobody waits for it, so a failure is logged and never breaks the change.
+    // Sends the event to the tabs of the owner and of every effective member. Nobody waits for it, so a failure is
+    // logged and never breaks the change.
     private broadcastMessageEvent(type: SSEventChat['type'], members: readonly EffectiveMember[]): void {
         const event = buildChatEvent(type, {
             chatId: this.path.id,
@@ -428,7 +419,6 @@ export class ChatRoom {
                 await index.setRecentText(this.path.name, recentText);
             });
 
-            // Nobody waits for it, the same as for the message event.
             broadcastCommentIndexUpdated(
                 this.drive,
                 this.path.ownerId,

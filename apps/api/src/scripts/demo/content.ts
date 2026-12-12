@@ -2585,7 +2585,7 @@ export const NOTES: PersonalDoc = {
 // Insert → Chart's chart as the docs editor stores one, in a paragraph, with the Artist sketch, cross-hatched bars and
 // the hand-drawn font. The fixed seed draws the same wobble on every rebuild.
 const sketchedChart = () => {
-    const parts = newChartSpecParts(sampleChartSpec('column', 'Excalifont'));
+    const parts = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Excalifont'));
     const look = { ...FLAT_CHART_LOOK, seriesFillStyle: 'cross-hatch', roughness: 1, seed: 7 };
     const { width, height } = CHART_DEFAULT_SIZE;
     return `<p><span class="chart" data-chart="${escapeHtml(JSON.stringify(parts))}" data-look="${escapeHtml(JSON.stringify(look))}" data-width="${width}" data-height="${height}"></span></p>`;

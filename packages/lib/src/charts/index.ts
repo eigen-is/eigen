@@ -4,11 +4,18 @@ export { CHART_TITLE_SCALE, chartFontSize } from './context';
 export {
     CHART_DEFAULT_SIZE,
     chartColor,
+    chartLegendPosition,
+    chartMarkers,
+    chartPlacement,
     chartPointColor,
+    chartReversed,
     chartSeriesStyle,
+    chartStacking,
     DEFAULT_CHART_FONT,
     DEFAULT_CHART_SERIES_STYLE,
     defaultChartSpec,
+    isHorizontalChart,
+    isStackingChartType,
     sampleChartSpec,
 } from './defaults';
 export {

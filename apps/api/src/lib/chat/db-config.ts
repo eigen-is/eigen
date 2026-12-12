@@ -9,8 +9,8 @@ export const CHAT_ROOM_DB_CONFIG: DatabaseConfig<typeof schema> = {
     name: 'chatroom',
     currentVersion: 3,
     schema,
-    // NORMAL: a power loss can roll back the last messages, never corrupt the room, and a post pays no fsync.
-    synchronous: 'NORMAL',
+    // FULL: a message exists nowhere else, so an acknowledged post must survive a power loss.
+    synchronous: 'FULL',
     snapshot: { policy: DEFAULT_RETENTION, writesPerSnapshot: 100 },
     migrations: [
         {

@@ -178,7 +178,7 @@ describe('record writes and what their inverse needs', () => {
     });
 
     test('a chart change whose merged chart passes the byte bound is refused and writes nothing', () => {
-        const parts = newChartSpecParts(sampleChartSpec('column'));
+        const parts = newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }));
         const store = storeOf({ chart: { c: { index: 'a0', x: 0, y: 0, width: 1, height: 1, ...parts } } });
         const padded = (part: string) => `${part.slice(0, -1)}${' '.repeat(40_000)}${part.slice(-1)}`;
         const change = (set: FieldsOf<ChartRecord>): RecordOp => ({

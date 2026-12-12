@@ -37,7 +37,8 @@ services:
     # A real PID 1: forwards SIGTERM to bun and reaps its ffmpeg/weasyprint children.
     init: true
     # No host port binding — caddy / eigen-static / postfix / dovecot all reach the API via
-    # the docker network as `eigen-api:8000`. A host port for debugging: docs/SELF-HOSTING.md.
+    # the docker network as `eigen-api:8000`, and postfix asks who is behind an address on
+    # `eigen-api:8001`. A host port for debugging: docs/SELF-HOSTING.md.
     volumes:
       - ./data:/app/data
       # Backup artifacts live outside data/ so a wipe of the data directory cannot take them with
@@ -74,9 +75,11 @@ services:
       # the subnet's gateway, which a user on the host arrives from (lib/auth/trusted-networks.ts).
       TRUSTED_NETWORKS: "127.0.0.0/8,::1,${EIGEN_SUBNET}"
     restart: unless-stopped
-    # On SIGTERM the API gives a running backup job 30 s (SHUTDOWN_JOB_BUDGET_MS, jobs.ts), then
-    # drains pending S3 uploads for 20 s (SHUTDOWN_DRAIN_BUDGET_MS, server.ts): 50 s, and room for
-    # closing the homes. An upload still in flight past this replays from pending_uploads on boot.
+    # On SIGTERM the API waits for the running requests up to 10 s, the transforms up to 6 s, a
+    # running backup job up to 30 s (SHUTDOWN_JOB_BUDGET_MS, jobs.ts) and the deliveries up to 10 s,
+    # then drains pending S3 uploads for 20 s (SHUTDOWN_DRAIN_BUDGET_MS, server.ts): 76 s, and room
+    # for closing the homes. A running restore is waited out in full, so a long one can still end in
+    # SIGKILL. An upload still in flight past this replays from pending_uploads on boot.
     stop_grace_period: 90s
     # Each open user Home costs ~18 fds (6 WAL SQLite DBs × 3 files each). A hard limit of 1024
     # caps open homes at ~55, and
@@ -220,7 +223,10 @@ services:
     volumes:
       - ./data:/data
       - ./data/certs:/certs
-    environment: *domains
+    environment:
+      <<: *domains
+      # The key of doveadm's HTTP API, which the API sends to end a person's IMAP sessions.
+      DOVEADM_API_KEY: ${DOVEADM_API_KEY:-}
     depends_on:
       eigen-api:
         condition: service_healthy

@@ -1,6 +1,7 @@
 // Asks before members may sign in with SSO, from one member's detail or from the users toolbar for every member it may
 // allow. Nothing in Admin takes the permission back, and a marked account keeps its password, sessions and app
 // passwords, so the question also says what to do first with an account that may not be its member's own.
+// maySignInWithSso says who has that permission or has already linked an SSO sign-in.
 
 import { useAllowSso } from '@workspace/lib/admin';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
@@ -18,6 +19,7 @@ export function AllowSsoDialog({ open, onOpenChange, members }: AllowSsoDialogPr
     const one = members.length === 1 ? first : undefined;
     return (
         <ConfirmDialog
+            size="lg"
             open={open}
             onOpenChange={onOpenChange}
             title={`Allow SSO for ${one?.name ?? 'everyone'}`}
@@ -28,4 +30,8 @@ export function AllowSsoDialog({ open, onOpenChange, members }: AllowSsoDialogPr
             confirmText="Allow"
         />
     );
+}
+
+export function maySignInWithSso(user: AdminUserRow): boolean {
+    return user.sso === 'linked' || user.sso === 'allowed';
 }

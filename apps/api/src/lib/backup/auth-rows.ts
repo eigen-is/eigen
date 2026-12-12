@@ -24,6 +24,7 @@ import {
 import { getAuthDrizzleDb } from '../auth/auth';
 import { getPublicConfig, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
+import { addressOwner } from '../user/address-owner';
 import { USER_ROLE } from '../user/guest';
 import { ARCHIVE_AUTH_FILE } from './paths';
 
@@ -138,7 +139,11 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
 
 // The archive's auth.json rows a restore would insert, or null for a team or for a user who is still here and keeps
 // their rows. It throws for an archive that is not this user's, so a restore calls it before it takes the home.
-export function authRowsToRestore(ownerId: string, manifest: BackupManifest, folder: string): BackupAuthRows | null {
+export async function authRowsToRestore(
+    ownerId: string,
+    manifest: BackupManifest,
+    folder: string,
+): Promise<BackupAuthRows | null> {
     const authPath = path.join(folder, ARCHIVE_AUTH_FILE);
     if (!fs.existsSync(authPath)) return null;
 
@@ -167,9 +172,16 @@ export function authRowsToRestore(ownerId: string, manifest: BackupManifest, fol
     if (!isMemberDomainAddress(email)) {
         throw new ApiError(400, `${email}, the email in this backup of ${ownerId}, is not on this server's domain`);
     }
-    // The insert comes after the swap, where this clash would leave a home nobody can sign in to.
-    if (getAuthDrizzleDb().select({ id: user.id }).from(user).where(eq(user.email, email)).get()) {
+    // The insert comes after the swap, where a clash would leave a home nobody can sign in to.
+    const owner = await addressOwner(email);
+    if (owner.kind === 'role') {
+        throw new ApiError(400, `${email}, the email in this backup of ${ownerId}, is reserved for mail`);
+    }
+    if (owner.kind === 'user') {
         throw new ApiError(409, `Another account now uses ${email}, the email in this backup of ${ownerId}`);
+    }
+    if (owner.kind === 'team') {
+        throw new ApiError(409, `A team now uses ${email}, the email in this backup of ${ownerId}`);
     }
     return archive;
 }

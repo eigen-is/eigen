@@ -8,8 +8,10 @@ import { signInWithScopedPassword } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { sendMail } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
+import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
 import { authedRequest, extractSessionToken, getTestContext } from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 
 async function resolveUserId(res: Response): Promise<string> {
     const token = extractSessionToken(res.headers);
@@ -118,6 +120,13 @@ describe('Demo mode', () => {
             expect(memberRow?.role).toBe('member');
         });
 
+        test('the demo entry writes no sign-in line', async () => {
+            process.env['EIGEN_DEMO'] = '1';
+            const before = securityLogLines().length;
+            expect((await enter('203.0.113.77')).status).toBe(302);
+            expect(securityLogLinesSince(before, { ip: '203.0.113.77' })).toEqual([]);
+        });
+
         test('re-entry overwrites a tampered persona password (self-healing)', async () => {
             process.env['EIGEN_DEMO'] = '1';
             const db = getAuthDrizzleDb();
@@ -180,6 +189,17 @@ describe('Demo mode', () => {
 
             // Restored: charlie is a candidate again, proving the 2FA flag was the only thing excluding him.
             expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.charlie.user.id)).toBe(true);
+        });
+
+        // signInEmail would answer a deactivated persona with 403, so the entry would fail at random.
+        test('a deactivated member is excluded from the pool', () => {
+            expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.charlie.user.id)).toBe(true);
+            setDeactivatedAt(ctx.charlie.user.id, new Date());
+            try {
+                expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.charlie.user.id)).toBe(false);
+            } finally {
+                setDeactivatedAt(ctx.charlie.user.id, null);
+            }
         });
 
         test('the auth guard blocks the abuse denylist but not other auth routes', async () => {

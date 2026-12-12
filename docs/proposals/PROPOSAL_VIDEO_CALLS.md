@@ -142,7 +142,7 @@ Two windows in the same call share an identity, so LiveKit drops the older one w
 
 Three writers need it: the stored event (`apps/api/src/lib/ical/ical-component.ts`, which writes `URL` today), the mailed invitation, which is built fresh from rows (`serializeEventForImip`, `apps/api/src/lib/calendar/imip.ts`), and members' in-app copies, whose data today carries only the organiser and the guest list (`requestedEvent`, `invite-propagation.ts`). Google, Apple and Outlook show their own Join button only for domains they know, so for them it stays a plain link.
 
-**Reading other people's invitations.** An invitation from Google or Outlook carries a Meet or Teams link. Eigen reads `CONFERENCE`, `X-GOOGLE-CONFERENCE` and the `X-MICROSOFT-*` fields, looks for known meeting links in `LOCATION` and `DESCRIPTION`, and shows one Join button, which opens their meeting. That is reading what others send, like opening a `.docx`. The match is on the parsed hostname, so `meet.google.com.evil.example` gets no button. This part needs no calls and belongs in the calendar pack, together with making links in events clickable.
+**Reading other people's invitations.** A Join button for the Meet or Teams link an invitation from Google or Outlook carries needs no calls: it is reading what others send, like opening a `.docx`. It is in the calendar pack, in [ROADMAP.md](../ROADMAP.md#calendar-pack)'s row "A video meeting link on an event", together with making links in events clickable.
 
 ## What changes in what exists
 

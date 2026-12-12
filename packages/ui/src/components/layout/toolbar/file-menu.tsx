@@ -262,7 +262,7 @@ export function FileMenu({
 // It mounts with the menu, so the list is loading before the pointer reaches the row. A guest has no recent list.
 function OpenRecentMenu({ path, mime }: { path: DrivePath; mime: string }) {
     const isGuest = useIsGuest();
-    const { data = [] } = useRecentPaths(true);
+    const { data = [] } = useRecentPaths();
     if (isGuest) return null;
     const recent = data.filter((item) => item.mimeType === mime && item.id !== path.id).slice(0, RECENT_LIMIT);
 

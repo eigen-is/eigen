@@ -1,9 +1,10 @@
-// Team settings has one Save for the team's name, its default calendar's member access and its settings. The writes
-// go one after another and say "Team settings saved" once; a refused write stops the ones after it and toasts only its
-// error, and a retry sends them again. A name the form leaves out is not written.
+// Team settings has one Save for the team's mail address, name, its default calendar's member access and its settings.
+// The writes go one after another and say "Team settings saved" once; a refused write stops the ones after it and
+// toasts only its error, and a retry sends them again. A taken address is not toasted, since the form shows it under
+// its field. A name or address the form leaves out is not written.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { TeamSettings } from '@workspace/lib/types/settings';
+import type { TeamAddress, TeamSettings } from '@workspace/lib/types/settings';
 import { renderHook } from '../../../render-hook';
 import { hasKey, installTransferHarness, toasts, trackingClient } from '../../../transfer-harness';
 
@@ -16,10 +17,12 @@ const SETTINGS: TeamSettings = { calendar: { enabled: true }, notifyMembers: fal
 // Each write the hook sends, in order, and the one the server refuses.
 const writes: string[] = [];
 let refuse = '';
-const refused = { data: null, error: { status: 403, value: 'Not allowed' }, status: 403 };
+let refusal = { status: 403, value: 'Not allowed' };
 const reply = (write: string) => {
     writes.push(write);
-    return write === refuse ? refused : { data: {}, error: null, status: 200 };
+    return write === refuse
+        ? { data: null, error: refusal, status: refusal.status }
+        : { data: {}, error: null, status: 200 };
 };
 
 const realAuthClientModule = await import('../../../../core/auth/hooks/use-auth-client');
@@ -45,7 +48,10 @@ mock.module('../../../../core/api', () => ({
     calendarApi: () => ({
         calendars: ({ calId }: { calId: string }) => ({ put: async () => reply(`share ${calId}`) }),
     }),
-    teamApi: () => ({ settings: { put: async () => reply('settings') } }),
+    teamApi: () => ({
+        settings: { put: async () => reply('settings') },
+        address: { put: async ({ address }: TeamAddress) => reply(`address ${address}`) },
+    }),
 }));
 afterAll(() => {
     mock.module('../../../../core/auth/hooks/use-auth-client', () => realAuthClientModule);
@@ -57,12 +63,13 @@ const { isRefusal } = await import('../../../../core/api-error');
 const { adminKeys } = await import('../../../../core/admin/hooks/keys');
 const { calendarKeys } = await import('../../../../core/calendar/hooks/keys');
 const { teamKeys } = await import('../../../../core/team/hooks/keys');
-const { useSaveTeamSettings } = await import('../../../../core/team/hooks/use-team-settings');
+const { isTeamAddressTaken, useSaveTeamSettings } = await import('../../../../core/team/hooks/use-team-settings');
 
 beforeEach(() => {
     writes.length = 0;
     toasts.length = 0;
     refuse = '';
+    refusal = { status: 403, value: 'Not allowed' };
 });
 
 test('the name, the share and the settings are written in order, refreshed, and saved once', async () => {
@@ -135,4 +142,88 @@ test('a refused rename stops the share and settings writes and toasts only its e
     expect(isRefusal(failure)).toBe(true);
     expect(toasts).toEqual(['error: Name taken']);
     expect(hasKey(invalidated, teamKeys.settings(TEAM))).toBe(false);
+});
+
+test('the address goes first, before the name, the share and the settings', async () => {
+    const { latest, unmount } = await renderHook(
+        () => useSaveTeamSettings(TEAM, 'org-1'),
+        trackingClient().queryClient,
+    );
+    await act(async () => {
+        await latest.mutateAsync({
+            address: { address: 'sales@test.eigen.is', internalOnly: true },
+            name: 'Design',
+            calendar: { id: 'cal-1', shares: null },
+            settings: SETTINGS,
+        });
+    });
+    await unmount();
+
+    expect(writes).toEqual(['address sales@test.eigen.is', 'name Design', 'share cal-1', 'settings']);
+    expect(toasts).toEqual(['success: Team settings saved']);
+});
+
+test('a taken address stops the other writes and is not toasted', async () => {
+    refuse = 'address sales@test.eigen.is';
+    refusal = { status: 409, value: 'This address is already in use' };
+    const { latest, unmount } = await renderHook(
+        () => useSaveTeamSettings(TEAM, 'org-1'),
+        trackingClient().queryClient,
+    );
+    let failure: unknown;
+    await act(async () => {
+        await latest
+            .mutateAsync({ address: { address: 'sales@test.eigen.is', internalOnly: false }, settings: SETTINGS })
+            .catch((error) => {
+                failure = error;
+            });
+    });
+    await unmount();
+
+    expect(writes).toEqual(['address sales@test.eigen.is']);
+    expect(isTeamAddressTaken(failure)).toBe(true);
+    expect(toasts).toEqual([]);
+});
+
+test('a conflict on a write other than the address is toasted, not shown as a taken address', async () => {
+    refuse = 'share cal-1';
+    refusal = { status: 409, value: 'Changed elsewhere' };
+    const { latest, unmount } = await renderHook(
+        () => useSaveTeamSettings(TEAM, 'org-1'),
+        trackingClient().queryClient,
+    );
+    let failure: unknown;
+    await act(async () => {
+        await latest
+            .mutateAsync({
+                address: { address: 'sales@test.eigen.is', internalOnly: false },
+                calendar: { id: 'cal-1', shares: null },
+                settings: SETTINGS,
+            })
+            .catch((error) => {
+                failure = error;
+            });
+    });
+    await unmount();
+
+    expect(writes).toEqual(['address sales@test.eigen.is', 'share cal-1']);
+    expect(isTeamAddressTaken(failure)).toBe(false);
+    expect(toasts).toEqual(['error: Changed elsewhere']);
+});
+
+test('an address refused for another reason is toasted', async () => {
+    refuse = 'address null';
+    const { latest, unmount } = await renderHook(
+        () => useSaveTeamSettings(TEAM, 'org-1'),
+        trackingClient().queryClient,
+    );
+    await act(async () => {
+        await latest
+            .mutateAsync({ address: { address: null, internalOnly: false }, settings: SETTINGS })
+            .catch(() => {});
+    });
+    await unmount();
+
+    expect(writes).toEqual(['address null']);
+    expect(toasts).toEqual(['error: Not allowed']);
 });

@@ -1,7 +1,8 @@
 // How usePerson shows each kind of reference, for a signed-in viewer and for a visitor on a public link, with the
 // lookup routes and the viewer's address book answered by a fake fetch, and when the caller's own name, photo and
 // address for the person count: for an address or no reference only, after the viewer's card. An address has
-// something to show before the lookup answers, so it never reads as loading; a member's id does.
+// something to show before the lookup answers, so it never reads as loading; a member's id does. The address book loads
+// only for an address, the one kind a card can name.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { API_HOST } from '@workspace/lib/api';
@@ -70,6 +71,8 @@ const CARDS = [
     },
 ];
 
+const BOOK = `/contacts/${VIEWER.id}/contacts`;
+
 let asked: string[] = [];
 // While held, the lookup never answers.
 let lookupHeld = false;
@@ -88,7 +91,7 @@ beforeEach(() => {
             if (url.endsWith('/p/users')) {
                 return Response.json(Object.fromEntries(ids.map((id) => [id, PUBLIC[id] ?? { kind: 'nobody' }])));
             }
-            if (url.endsWith(`/contacts/${VIEWER.id}/contacts`)) return Response.json(CARDS);
+            if (url.endsWith(BOOK)) return Response.json(CARDS);
             return new Response('Not found', { status: 404 });
         },
         { preconnect: fetch.preconnect },
@@ -140,6 +143,31 @@ async function render(
     return { seen, unmount: () => act(() => root.unmount()) };
 }
 
+async function shownPeople(references: readonly Reference[]) {
+    const { act, createElement } = await import('react');
+    const { createRoot } = await import('react-dom/client');
+    const { QueryClientProvider } = await import('@tanstack/react-query');
+    const { usePeople } = await import('../../../../core/public/hooks/use-person');
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const seen: { latest: ReturnType<typeof usePeople> | null } = { latest: null };
+    function Harness() {
+        seen.latest = usePeople(references);
+        return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    await act(async () => {
+        root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Harness, null)));
+    });
+    await waitUntil(
+        () => Object.keys(seen.latest ?? {}).length === references.length && queryClient.isFetching() === 0,
+        `${references.join(', ')} to load`,
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await act(() => root.unmount());
+    return seen.latest;
+}
+
 describe('usePerson, signed in', () => {
     test("a member's id shows today's name, photo and address", async () => {
         expect(await shown(ANNA)).toEqual({
@@ -178,6 +206,31 @@ describe('usePerson, signed in', () => {
 
     test("a team shows the team's name", async () => {
         expect(await shown(TEAM)).toMatchObject({ displayName: 'Design', avatarSrc: `${API_HOST}/p/avatar/${TEAM}` });
+    });
+});
+
+describe('the address book, read only to name an address', () => {
+    test('a member, a former member and a team load no address book', async () => {
+        await shown(ANNA);
+        await shown(LEAVER);
+        await shown(TEAM);
+        expect(asked).toContain('/users/lookup');
+        expect(asked).not.toContain(BOOK);
+    });
+
+    test('an address loads the address book', async () => {
+        await shown(OUTSIDER);
+        expect(asked).toContain(BOOK);
+    });
+
+    test('many people load it only when one of them is an address', async () => {
+        await shownPeople([ANNA, TEAM]);
+        expect(asked).not.toContain(BOOK);
+        expect(await shownPeople([ANNA, OUTSIDER])).toMatchObject({
+            [ANNA]: { displayName: 'Anna Jansen' },
+            [OUTSIDER]: { displayName: 'Jan Card' },
+        });
+        expect(asked).toContain(BOOK);
     });
 });
 

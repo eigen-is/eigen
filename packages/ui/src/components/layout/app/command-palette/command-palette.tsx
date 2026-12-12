@@ -51,8 +51,35 @@ function firstResultId(sections: Sections): string | undefined {
 }
 
 export function CommandPalette({ ctx }: Props) {
-    const { open, setOpen, input, setInput, scope, setScope } = useCommandPalette();
-    const sections = useCommandResults(ctx, input, scope, open);
+    const { open, setOpen, setInput, setScope } = useCommandPalette();
+
+    // The input and scope reset when the palette opens, not when it closes. A row that navigates to another app
+    // keeps its query on screen until the page changes, instead of flashing the empty box's rows as the dialog closes.
+    const wasOpenRef = useRef(false);
+    useEffect(() => {
+        if (open && !wasOpenRef.current) {
+            setInput('');
+            setScope(undefined);
+        }
+        wasOpenRef.current = open;
+    }, [open, setInput, setScope]);
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent className="overflow-hidden p-0">
+                {/* Radix requires a title for the dialog to be accessible; both are visually hidden. */}
+                <DialogTitle className="sr-only">Command palette</DialogTitle>
+                <DialogDescription className="sr-only">Search and jump to anything across your apps.</DialogDescription>
+                <CommandPaletteBody ctx={ctx} />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+// Mounted only while the dialog is open or closing, so a closed palette asks its sources for nothing.
+function CommandPaletteBody({ ctx }: Props) {
+    const { setOpen, input, setInput, scope, setScope } = useCommandPalette();
+    const sections = useCommandResults(ctx, input, scope);
 
     // Typing the `doc:` prefix reaches that scope even with no document open, so the empty list says what to do.
     const docScopeNoDoc = (parseQuery(input).scope ?? scope) === 'doc' && !ctx.docSearch;
@@ -82,17 +109,6 @@ export function CommandPalette({ ctx }: Props) {
             });
         }
     };
-
-    // The input and scope reset when the palette opens, not when it closes. A row that navigates to another app
-    // keeps its query on screen until the page changes, instead of flashing the empty box's rows as the dialog closes.
-    const wasOpenRef = useRef(false);
-    useEffect(() => {
-        if (open && !wasOpenRef.current) {
-            setInput('');
-            setScope(undefined);
-        }
-        wasOpenRef.current = open;
-    }, [open, setInput, setScope]);
 
     const renderResult = (result: PaletteResult) => {
         const onSelect = () => {
@@ -125,47 +141,36 @@ export function CommandPalette({ ctx }: Props) {
     };
 
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
-            <DialogContent className="overflow-hidden p-0">
-                {/* Radix requires a title for the dialog to be accessible; both are visually hidden. */}
-                <DialogTitle className="sr-only">Command palette</DialogTitle>
-                <DialogDescription className="sr-only">Search and jump to anything across your apps.</DialogDescription>
-                <Command
-                    shouldFilter={false}
-                    value={selectedValue}
-                    onValueChange={setSelectedValue}
-                    // The gutter sits inside the list's scroller, so the results clear the overlay scrollbar. Each
-                    // group reaches back out by its items' padding, so an item's text lines up with the search icon.
-                    className="[&_[data-slot=command-group]]:-mx-2 [&_[data-slot=command-group]]:px-0 [&_[data-slot=command-input-wrapper]]:px-(--app-gutter-x)"
-                >
-                    {scope && (
-                        <div className="flex items-center gap-2 app-gutter-x pt-2">
-                            <span className="rounded bg-muted px-2 py-0.5 text-xs">{SCOPE_CHIPS[scope]}</span>
-                        </div>
-                    )}
-                    <CommandInput
-                        value={input}
-                        onValueChange={setInput}
-                        onKeyDown={handleKeyDown}
-                        placeholder="Search and jump anywhere…"
-                    />
-                    {/* A fixed height keeps the dialog still while the number of results changes. */}
-                    <CommandList ref={listRef} className="h-[420px] max-h-[420px] app-gutter-x">
-                        <CommandEmpty>
-                            {docScopeNoDoc ? 'Open a document to search inside it' : 'No results.'}
-                        </CommandEmpty>
-                        {sections.topHit && (
-                            <CommandGroup heading="Top hit">{renderResult(sections.topHit)}</CommandGroup>
-                        )}
-                        {sections.groups.map((group) => (
-                            <CommandGroup key={group.id} heading={group.heading}>
-                                {group.items.map(renderResult)}
-                            </CommandGroup>
-                        ))}
-                    </CommandList>
-                    <CommandFooter />
-                </Command>
-            </DialogContent>
-        </Dialog>
+        <Command
+            shouldFilter={false}
+            value={selectedValue}
+            onValueChange={setSelectedValue}
+            // The gutter sits inside the list's scroller, so the results clear the overlay scrollbar. Each
+            // group reaches back out by its items' padding, so an item's text lines up with the search icon.
+            className="[&_[data-slot=command-group]]:-mx-2 [&_[data-slot=command-group]]:px-0 [&_[data-slot=command-input-wrapper]]:px-(--app-gutter-x)"
+        >
+            {scope && (
+                <div className="flex items-center gap-2 app-gutter-x pt-2">
+                    <span className="rounded bg-muted px-2 py-0.5 text-xs">{SCOPE_CHIPS[scope]}</span>
+                </div>
+            )}
+            <CommandInput
+                value={input}
+                onValueChange={setInput}
+                onKeyDown={handleKeyDown}
+                placeholder="Search and jump anywhere…"
+            />
+            {/* A fixed height keeps the dialog still while the number of results changes. */}
+            <CommandList ref={listRef} className="h-[420px] max-h-[420px] app-gutter-x">
+                <CommandEmpty>{docScopeNoDoc ? 'Open a document to search inside it' : 'No results.'}</CommandEmpty>
+                {sections.topHit && <CommandGroup heading="Top hit">{renderResult(sections.topHit)}</CommandGroup>}
+                {sections.groups.map((group) => (
+                    <CommandGroup key={group.id} heading={group.heading}>
+                        {group.items.map(renderResult)}
+                    </CommandGroup>
+                ))}
+            </CommandList>
+            <CommandFooter />
+        </Command>
     );
 }

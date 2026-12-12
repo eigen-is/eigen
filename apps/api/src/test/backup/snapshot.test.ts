@@ -176,6 +176,7 @@ describe('Backup snapshotHome', () => {
             Buffer.from(TEST_PNG_BYTES),
             'image/png',
             'kept.png',
+            localMount.downloads.signal,
         );
         expect(thumbnail?.fileName).toBe(`${kept.id}.webp`);
         await Bun.write(join(localMount.thumbsDir, `${ORPHAN_THUMB_ID}.webp`), TEST_PNG_BYTES);

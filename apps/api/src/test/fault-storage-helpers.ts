@@ -137,8 +137,8 @@ export class FaultStorage implements StorageBackend {
     public async delete(key: string): Promise<boolean> {
         return this.inner.delete(key);
     }
-    public async deleteMany(keys: readonly string[], signal: AbortSignal): Promise<string[]> {
-        return this.inner.deleteMany(keys, signal);
+    public async deleteMany(keys: readonly string[]): Promise<string[]> {
+        return this.inner.deleteMany(keys);
     }
     public async exists(key: string): Promise<boolean> {
         if (this.failNextExists > 0) {

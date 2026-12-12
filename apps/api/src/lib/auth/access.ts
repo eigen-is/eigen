@@ -1,9 +1,10 @@
 // The guards a route calls before it acts. requireSelf, requireMailbox, requireTeamAccess and the like throw
 // a 403 ApiError when the caller may not do this. requireLocalhost admits only callers on a trusted network,
 // such as the mail containers that call the internal routes directly. clientIpKey is the one way to read
-// the real client IP behind Caddy, which the server's own rate limits key on.
+// the real client IP behind Caddy, which the server's own rate limits key on and the security log stores.
 
 import { isAdminRole } from '@workspace/lib/types/admin';
+import type { SecurityLogClient } from '@workspace/lib/types/security-log';
 import { isMailAppEnabled } from '../config/env';
 import { isHostedAddress } from '../config/server-config';
 import { ApiError } from '../core/errors';
@@ -22,6 +23,10 @@ export function clientIpKey(request: Request, server: RequestServer): string {
         server?.requestIP(request)?.address ??
         'unknown'
     );
+}
+
+export function clientOf(request: Request, server: RequestServer): SecurityLogClient {
+    return { ip: clientIpKey(request, server), browser: request.headers.get('user-agent') };
 }
 
 export function requireLocalhost(request: Request, server: RequestServer): void {

@@ -130,7 +130,7 @@ describe('A mail event', () => {
 
     test('of a sent message carries its row in Sent, no longer a draft', async () => {
         const home = await getHome(user.id);
-        const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
+        const spy = spyOn(mailer, 'trySendMail').mockResolvedValue({ sent: true, refused: [] });
         try {
             await listening(async (tab) => {
                 const to = { value: [{ address: 'friend@example.com', name: '' }], text: 'friend@example.com' };

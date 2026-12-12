@@ -31,8 +31,7 @@ import type { CssClasses } from './cell-html';
 import {
     BASE_TD_STYLE,
     buildCellStyle,
-    canPassRows,
-    cellVerticalAlign,
+    clipPlacement,
     clipToRows,
     internStyle,
     renderDataBar,
@@ -279,9 +278,9 @@ function renderSheet(
             if (span && span.rs > 1) attrs.push(`rowspan="${span.rs}"`);
 
             const cellHeight = span ? heights.slice(i, i + span.rs).reduce((sum, rowHeight) => sum + rowHeight) : h;
-            const clipped = canPassRows(cell, cellHeight);
+            const placement = clipPlacement(cell, cellHeight);
             const borders = k >= 0 ? mergeSides[k] : lookBorderSides(cell.look);
-            const cellStyle = buildCellStyle(cell, borders, showGrid, cfStyle, forStylesheet, clipped);
+            const cellStyle = buildCellStyle(cell, borders, showGrid, cfStyle, forStylesheet, placement !== undefined);
             if (forStylesheet) {
                 // The shared td{} rule holds the base declarations, so an unstyled cell needs no class.
                 if (cellStyle) attrs.push(styleAttr(styles, cellStyle));
@@ -301,11 +300,11 @@ function renderSheet(
             // whole cell.
             const dataBar = cfStyle?.dataBar;
             let inner: string;
-            if (clipped) {
+            if (placement) {
                 const clippedContent = clipToRows(
                     wrapForRotation(cell.look, display, styles),
                     cellHeight,
-                    cellVerticalAlign(cell.look),
+                    placement,
                     styles,
                 );
                 inner = dataBar ? renderDataBar(dataBar, clippedContent, styles) : clippedContent;

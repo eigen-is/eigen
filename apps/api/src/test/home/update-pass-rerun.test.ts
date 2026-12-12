@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import { getServerConfig } from '../../lib/config/server-config';
-import { evictHome, getHome, shutdownAllHomes } from '../../lib/home/get-home';
+import { evictHome, getHome } from '../../lib/home/get-home';
 import { runUpdatePass } from '../../lib/home/update-pass';
 import { NotConvertedError } from '../../lib/user/update-accounts';
 import { readRows, schemaVersionAt } from '../db-test-helpers';
@@ -60,7 +60,8 @@ describe('the update pass on an install that is converted already', () => {
         const rows = [`${alice.id} → jan@other.test`, `${alice.id} → ${team}`];
         expect(registryRows(TEST_DATA_DIR)).toEqual(expect.arrayContaining(rows));
 
-        await shutdownAllHomes();
+        // The pass runs on closed homes, as it does at startup.
+        for (const owner of [alice.id, ctx.bob.user.id, ctx.charlie.user.id, team]) await evictHome(owner);
         const metadata = mountDbPath(TEST_DATA_DIR, 'home', alice.id, mount.id);
         const before = metadataFiles().map(stateOf);
         for (const suffix of ['', '-wal', '-shm']) rmSync(`${registryPath(TEST_DATA_DIR)}${suffix}`, { force: true });

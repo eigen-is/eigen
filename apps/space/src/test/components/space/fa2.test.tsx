@@ -1,7 +1,8 @@
 // The two-factor page's forms keep the page rules: the password that turns it on, the code that checks the app, and
 // the password that turns it off. Pinned beside the contract: each sends its hook what it sent before, a wrong code
 // reads under its field with no toast, a copy of the recovery codes the browser refuses is a toast, and leaving the
-// recovery codes asks first, while "I've saved my recovery codes" leaves without asking.
+// recovery codes asks first, while "I've saved my recovery codes" leaves without asking. Below its saved button the
+// codes step points to Signed-in browsers, since browsers signed in before stay signed in.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -144,6 +145,18 @@ test('leaving the recovery codes asks first, and the saved button leaves without
 
     await act(async () => button("I've saved my recovery codes").click());
     expect(page.at()).toBe('/');
+});
+
+test('below the saved button, the recovery codes point to Signed-in browsers', async () => {
+    await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes }));
+    expect(document.body.textContent).toContain(
+        'Browsers signed in before stay signed in. Sign out your other browsers.',
+    );
+    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Sign out your other browsers');
+    expect(link?.getAttribute('href')).toBe('/security/browsers');
+    expect(link && button("I've saved my recovery codes").compareDocumentPosition(link)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    );
 });
 
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.

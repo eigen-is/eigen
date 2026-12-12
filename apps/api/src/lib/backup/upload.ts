@@ -81,22 +81,26 @@ export async function checkBackupDestination(config: S3Config, data = getS3Confi
 }
 
 // The upload settings a save would store, checked when they are on against the default storage the same save
-// stores. `notice` is what the owner must hear once, when the destination is new; `warning` is what its check found lacking.
+// stores, or undefined for a save that leaves them alone. `notice` is what the owner must hear once, when the
+// destination is new; `warning` is what its check found lacking.
 export async function resolveBackupUpload(
-    update: { enabled?: boolean; s3?: S3Config; keep?: number },
+    update: { enabled?: boolean; s3?: S3Config; keep?: number } | undefined,
     data?: S3Config,
-): Promise<{ upload: BackupUpload; notice?: string; warning?: string }> {
+): Promise<{ upload: BackupUpload; notice?: string; warning?: string } | undefined> {
+    if (!update && !data) return undefined;
     const saved = getServerSettings().backups.upload;
-    const upload = { ...saved, ...update, s3: update.s3 ?? saved.s3 };
-    if (upload.s3.bucket && !BUCKET_NAME.test(upload.s3.bucket)) throw new ApiError(400, BAD_BUCKET_NAME);
+    const upload = { ...saved, ...update, s3: update?.s3 ?? saved.s3 };
+    if (update && upload.s3.bucket && !BUCKET_NAME.test(upload.s3.bucket)) throw new ApiError(400, BAD_BUCKET_NAME);
     let warning: string | undefined;
     if (upload.enabled) {
-        const check = await checkBackupDestination(upload.s3, data);
-        if (!check.ok) throw new ApiError(400, `The backup bucket was refused: ${check.message}`);
-        warning = check.warning;
+        // A destination this save leaves alone goes by name and key only: one that is down blocks no storage change.
+        const check = update && (await checkBackupDestination(upload.s3, data));
+        const refusal = check ? !check.ok && check.message : dataOverlap(upload.s3, data);
+        if (refusal) throw new ApiError(400, `The backup bucket was refused: ${refusal}`);
+        warning = check?.warning;
     }
     const changed = isS3ConfigValid(upload.s3) && !Bun.deepEquals(upload.s3, saved.s3);
-    return { upload, notice: changed ? BACKUP_DESTINATION_NOTICE : undefined, warning };
+    return update && { upload, notice: changed ? BACKUP_DESTINATION_NOTICE : undefined, warning };
 }
 
 export function backupKey(destination: S3Config, name: string): string {

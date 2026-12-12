@@ -11,7 +11,7 @@ import {
     useZombieMediaSweep,
 } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
-import type { ChartType } from '@workspace/lib/types/chart';
+import type { ChartPreset } from '@workspace/lib/types/chart';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
@@ -155,7 +155,7 @@ type Gesture = { pointerId: number } & (
 export type CanvasHandle = {
     insertFiles: (files: File[]) => void;
     insertDrivePaths: (paths: DrivePath[]) => Promise<void>;
-    insertChart: (type: ChartType) => void;
+    insertChart: (preset: ChartPreset) => void;
     // Centers the element at the current zoom, short of `rightInsetPx` at the right, such as the room a comments column
     // grows into as its thread opens.
     centerOn: (el: VectorElement, rightInsetPx?: number) => void;
@@ -824,9 +824,9 @@ export function CanvasEditor({
 
     // Insert › Chart places the sample chart at the viewport center, selected, in one undo step.
     const insertChart = useCallback(
-        (type: ChartType) => {
+        (preset: ChartPreset) => {
             const id = sealed(undoManager, () =>
-                addElement(newChartElement(type, viewportCenterScene(), viewport, styleDefaults)),
+                addElement(newChartElement(preset, viewportCenterScene(), viewport, styleDefaults)),
             );
             if (id) setSelectedIds([id]);
         },

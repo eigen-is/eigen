@@ -1,8 +1,9 @@
 // The daily sweep that deletes guests who have been inactive longer than guests.inactivityDays. A guest whose
-// home is loaded is skipped, so an open session is never pulled away. A guest's deletion runs the same teardown
+// home is loaded is skipped, so an open session is never pulled away. A deactivated guest stays, since a deleted one
+// could ask for a code and come back as a new guest to the same shares. A guest's deletion runs the same teardown
 // as any other user's.
 
-import { eq, max } from 'drizzle-orm';
+import { and, eq, isNull, max } from 'drizzle-orm';
 import { session, user as userTable } from '../../../auth-schema';
 import { isSetupRequired } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
@@ -16,8 +17,8 @@ export type GuestCleanupResult = {
     skipped: string[];
 };
 
-// A guest's last activity is the newest session.updatedAt, which better-auth moves forward about once a day while
-// the guest makes requests. A guest without a session falls back to user.updatedAt.
+// A guest's last activity is the newest of its sessions' updatedAt (moved about once a day), its last sign-in and
+// user.updatedAt, so a guest whose sessions were all ended still counts from its last sign-in.
 export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
     // The auth tables only exist once setup has run.
     if (isSetupRequired()) return { deleted: [], skipped: [] };
@@ -27,9 +28,9 @@ export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
 
     const db = getAuthDrizzleDb();
     const guests = db
-        .select({ id: userTable.id, updatedAt: userTable.updatedAt })
+        .select({ id: userTable.id, updatedAt: userTable.updatedAt, lastLoginAt: userTable.lastLoginAt })
         .from(userTable)
-        .where(eq(userTable.role, GUEST_ROLE))
+        .where(and(eq(userTable.role, GUEST_ROLE), isNull(userTable.deactivatedAt)))
         .all();
 
     const deleted: string[] = [];
@@ -47,8 +48,8 @@ export async function cleanupInactiveGuests(): Promise<GuestCleanupResult> {
             .where(eq(session.userId, guest.id))
             .get();
 
-        const lastActive = sessionStat?.maxUpdated ?? guest.updatedAt;
-        if (lastActive >= cutoff) {
+        const seen = [sessionStat?.maxUpdated, guest.lastLoginAt, guest.updatedAt];
+        if (seen.some((when) => when != null && when >= cutoff)) {
             skipped.push(guest.id);
             continue;
         }

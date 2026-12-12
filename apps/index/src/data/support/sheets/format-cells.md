@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, formatting, cells, numbers, alignment, borders]
 related: [sheets/conditional-formatting]
 order: 60
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 Sheets lets you change how cells look without changing the values inside them. You can apply text styles, number formats, colors, borders, and alignment from the **Format** menu in the toolbar.
@@ -102,6 +102,8 @@ On a wide enough toolbar, the three alignment buttons in the quick-format bar in
 
 1. Select the cells.
 2. Open **Format → Alignment** and choose **Top**, **Middle**, or **Bottom**.
+
+A cell you haven't aligned sits at the bottom, as in Excel and Google Sheets.
 
 ## Text wrapping
 

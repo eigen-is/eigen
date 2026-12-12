@@ -609,6 +609,7 @@ describe('saveThumbnail (video)', () => {
             `${fixtureDir}/tiny-video.mp4`,
             'video/mp4',
             'tiny-video.mp4',
+            new AbortController().signal,
         );
 
         expect(result).not.toBeNull();
@@ -642,7 +643,14 @@ describe('saveThumbnail (animated GIF)', () => {
             .gif()
             .toBuffer();
 
-        const result = await saveThumbnail(thumbsDir, 'gif-test-pathid', gif, 'image/gif', 'party.gif');
+        const result = await saveThumbnail(
+            thumbsDir,
+            'gif-test-pathid',
+            gif,
+            'image/gif',
+            'party.gif',
+            new AbortController().signal,
+        );
 
         expect(result?.fileName).toBe('gif-test-pathid.webp');
         const thumb = await sharp(join(thumbsDir, 'gif-test-pathid.webp')).metadata();

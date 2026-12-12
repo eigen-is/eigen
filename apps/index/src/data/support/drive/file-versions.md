@@ -6,7 +6,7 @@ category: Files
 tags: [drive, versions, history, restore, docs, sheets, slides, stickies, vector]
 related: [drive/get-started, drive/use-the-trash]
 order: 120
-updated: 2026-11-11
+updated: 2026-12-10
 ---
 
 Eigen keeps a history of saved states for every document, spreadsheet, presentation, board, and drawing you own or can edit. You can browse that history and restore an earlier version at any time.
@@ -27,7 +27,7 @@ Eigen also saves versions automatically as you work. Automatic versions are kept
 4. Click the entry you want to go back to. A confirmation dialog opens.
 5. Click **Restore**.
 
-Eigen saves the current state as a new version before overwriting it, so the version you had open is not lost. To undo the restore, open **File → Version history** again and pick that newly saved entry. If the file's stored data could not be found, there is nothing to save, so Eigen restores without saving a version first. The same list of versions also shows on the screen that says the stored data could not be found, as described in [Editing when your connection drops](/support/getting-started/working-offline).
+Eigen saves the current state as a new version before overwriting it, so the version you had open is not lost. To undo the restore, open **File → Version history** again and pick that newly saved entry. If the file's stored data is gone, there is nothing to save, so Eigen restores without saving a version first. If part of it can't be read, Eigen still saves it as a version first, so the restore doesn't throw it away. The same list of versions also shows on the screen that says the stored data could not be found, as described in [Editing when your connection drops](/support/getting-started/working-offline).
 
 A spreadsheet version Eigen can't read can't be restored. Eigen says so, and the spreadsheet stays as it is.
 

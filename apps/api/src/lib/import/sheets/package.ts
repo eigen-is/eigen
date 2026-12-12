@@ -1,12 +1,13 @@
-// The xlsx package: the workbook part, its sheets, its defined names and the parts every sheet shares, and a part's
-// children read a batch at a time, since a sheet's grid and the shared strings can each be the whole decompressed cap.
+// The xlsx package: the workbook part, its sheets, its defined names, the parts every sheet shares and whether Google
+// Sheets wrote it, and a part's children read a batch at a time, since a sheet's grid and the shared strings can each
+// be the whole decompressed cap.
 
 import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, XmlError, xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import type { Budget } from '../../ooxml/budget';
 import { budget } from '../../ooxml/budget';
-import { isOn, parseOoxml, R_NS, SML_NS } from '../../ooxml/ooxml';
+import { A_NS, isOn, parseOoxml, R_NS, SML_NS } from '../../ooxml/ooxml';
 import type { OoxmlPackage } from '../../ooxml/opc';
 import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS, openPackage, optional, relOfType, tagsIn } from '../../ooxml/opc';
 import { IMPORT_MESSAGES } from '../messages';
@@ -25,6 +26,9 @@ type XlsxPackage = {
     // The workbook's own, without the ones Excel keeps for itself, such as a print area or a chart's data.
     definedNames: DefinedName[];
     date1904: boolean;
+    // Google Sheets wrote it: its theme's fonts are named "Sheets" and it has no app properties, which a program that
+    // saves it again adds.
+    google: boolean;
     styles?: XmlElement;
     theme?: XmlElement;
     sharedStrings?: Uint8Array;
@@ -33,7 +37,8 @@ type XlsxPackage = {
 export function readXlsxPackage(bytes: Uint8Array): XlsxPackage {
     const pkg = openPackage(bytes, IMPORT_MESSAGES.xlsx);
     // By relationship, else where Excel puts the part.
-    const workbookPath = relOfType(pkg.relationships(''), 'officeDocument') ?? 'xl/workbook.xml';
+    const packageRels = pkg.relationships('');
+    const workbookPath = relOfType(packageRels, 'officeDocument') ?? 'xl/workbook.xml';
     const workbook = pkg.part(workbookPath);
     if (!workbook || !hasXmlName(workbook, SML_NS, 'workbook')) throw new ApiError(400, IMPORT_MESSAGES.xlsx.invalid);
     const rels = pkg.relationships(workbookPath);
@@ -64,14 +69,20 @@ export function readXlsxPackage(bytes: Uint8Array): XlsxPackage {
         return sheet === undefined ? [] : [{ name, sheet, text: xmlText(element) }];
     });
     const properties = xmlChild(workbook, SML_NS, 'workbookPr');
+    // A damaged styles or theme part costs the looks, not the workbook.
+    const theme = optional(() => pkg.part(located('theme', 'xl/theme/theme1.xml')));
+    const elements = theme && xmlChild(theme, A_NS, 'themeElements');
+    const fontScheme = elements && xmlChild(elements, A_NS, 'fontScheme');
     return {
         pkg,
         sheets,
         definedNames,
         date1904: isOn(properties && xmlAttr(properties, '', 'date1904')) === true,
-        // A damaged styles or theme part costs the looks, not the workbook.
+        google:
+            (fontScheme && xmlAttr(fontScheme, '', 'name')) === 'Sheets' &&
+            relOfType(packageRels, 'extended-properties') === undefined,
         styles: optional(() => pkg.part(located('styles', 'xl/styles.xml'))),
-        theme: optional(() => pkg.part(located('theme', 'xl/theme/theme1.xml'))),
+        theme,
         sharedStrings: pkg.zip.read(located('sharedStrings', 'xl/sharedStrings.xml')),
     };
 }

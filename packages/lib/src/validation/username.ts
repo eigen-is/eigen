@@ -1,8 +1,15 @@
+// Which local parts an address on the mail domain may have, for a person's username and for a team's address. Some
+// names are reserved: the ones teams want most a team may take but a person may not, and the rest nobody may take.
+// Forms check a name before sending it, and the server checks it again, such as at setup and on the waitlist.
+
 // RFC 2142 role mailboxes: unclaimable, and mail to them fans out to every org admin. Spread into
-// RESERVED_USERNAMES below so the two can never drift.
+// BLOCKED_LOCAL_PARTS below so the two can never drift.
 export const ROLE_MAILBOX_LOCAL_PARTS = new Set(['postmaster', 'abuse', 'noreply']);
 
-const RESERVED_USERNAMES = new Set([
+const TEAM_LOCAL_PARTS = new Set(['support', 'help', 'info', 'contact', 'security']);
+
+// The names certificate authorities mail to prove a domain are among these, so no account or team may receive there.
+const BLOCKED_LOCAL_PARTS = new Set([
     // System/admin
     'admin',
     'administrator',
@@ -15,12 +22,6 @@ const RESERVED_USERNAMES = new Set([
     'hostmaster',
     'mailer-daemon',
     'no-reply',
-    // Support
-    'support',
-    'help',
-    'info',
-    'contact',
-    'security',
     // Protocols/infra
     'www',
     'ftp',
@@ -45,11 +46,25 @@ const RESERVED_USERNAMES = new Set([
 
 const USERNAME_REGEX = /^[a-z0-9][a-z0-9.-]*[a-z0-9]$/;
 
+export function reservedLocalPart(localPart: string): 'everyone' | 'users' | null {
+    const name = localPart.toLowerCase();
+    if (BLOCKED_LOCAL_PARTS.has(name)) return 'everyone';
+    return TEAM_LOCAL_PARTS.has(name) ? 'users' : null;
+}
+
 export function validateUsername(username: string): string | null {
-    if (username.length < 2 || username.length > 30) return 'Username must be 2-30 characters';
-    if (!USERNAME_REGEX.test(username))
-        return 'Username must be lowercase alphanumeric, dots, or hyphens (no leading/trailing dot or hyphen)';
-    if (username.includes('..')) return 'Username cannot contain consecutive dots';
-    if (RESERVED_USERNAMES.has(username.toLowerCase())) return 'This username is reserved';
+    return formatProblem(username, 'Username') ?? (reservedLocalPart(username) ? 'This username is reserved' : null);
+}
+
+export function validateTeamLocalPart(localPart: string): string | null {
+    const problem = formatProblem(localPart, 'The address');
+    return problem ?? (reservedLocalPart(localPart) === 'everyone' ? 'This address is reserved' : null);
+}
+
+function formatProblem(name: string, subject: 'Username' | 'The address'): string | null {
+    if (name.length < 2 || name.length > 30) return `${subject} must be 2-30 characters`;
+    if (!USERNAME_REGEX.test(name))
+        return `${subject} must be lowercase alphanumeric, dots, or hyphens (no leading/trailing dot or hyphen)`;
+    if (name.includes('..')) return `${subject} cannot contain consecutive dots`;
     return null;
 }

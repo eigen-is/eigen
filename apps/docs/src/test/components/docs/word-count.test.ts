@@ -69,7 +69,7 @@ test("a figure's caption counts, its alt text and media name do not", () => {
 
 // As Google Docs counts a chart: an image, whose own titles and labels are no words of the doc.
 test('a chart counts as an image does, by its caption alone', () => {
-    const chart = { type: 'chart', attrs: { ...sampleChartParts('bar'), caption: 'Sales by month' } };
+    const chart = { type: 'chart', attrs: { ...sampleChartParts('column'), caption: 'Sales by month' } };
     const content = [{ type: 'paragraph', content: [text('See'), chart, text('below')] }];
     expect(counts(content)).toEqual({ words: 5, characters: 22, charactersExcludingSpaces: 20 });
 });

@@ -1,7 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { mailAddress } from '../../../auth-schema';
+import { getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getServerConfig } from '../../lib/config/server-config';
+import { getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import type { TestContext } from '../setup';
-import { authedRequest, getTestContext } from '../setup';
+import { authedRequest, createTeam, getTestContext, rejectionOf } from '../setup';
 
 let ctx: TestContext;
 
@@ -31,13 +35,63 @@ describe('Reserved mail addresses', () => {
         expect(await res.text()).toMatch(/reserved/i);
     });
 
-    test('a non-role internal address (admin@) is not refused by this rule', async () => {
-        const created = await createMember({
-            email: 'admin@test.eigen.is',
-            password: 'testpassword123',
-            name: 'Real Admin',
+    test('a name reserved for everyone, such as admin@, is refused', async () => {
+        const error = await rejectionOf(
+            createMember({ email: 'admin@test.eigen.is', password: 'testpassword123', name: 'Real Admin' }),
+        );
+        expect(error.message).toBe('This address is reserved');
+        expect(await getUserByEmail('admin@test.eigen.is')).toBeNull();
+    });
+
+    // A mail server reads a quoted, tagged or routed local part as another mailbox, such as "admin" as admin.
+    test('an address on the mail domain whose local part is not plain is refused, such as "admin"@', async () => {
+        for (const email of [
+            '"admin"@test.eigen.is',
+            'admin+x@test.eigen.is',
+            `jan%${crypto.randomUUID()}@test.eigen.is`,
+        ]) {
+            const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password: 'testpassword123', name: 'Look Alike', role: 'member' }),
+            });
+            expect(res.status).toBe(400);
+            expect(await res.text()).toContain('can only use letters, digits, dots, hyphens and underscores');
+            expect(await getUserByEmail(email)).toBeNull();
+        }
+    });
+
+    test('support@ is refused for a person', async () => {
+        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: 'Support@test.eigen.is',
+                password: 'testpassword123',
+                name: 'Support Desk',
+                role: 'member',
+            }),
         });
-        expect(created.email).toBe('admin@test.eigen.is');
+        expect(res.status).toBe(400);
+        expect(await res.text()).toContain('This address is reserved');
+        expect(await getUserByEmail('support@test.eigen.is')).toBeNull();
+    });
+
+    test('an address a team holds is refused with 409, through createMember and POST /settings/users', async () => {
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Reserved Address Team');
+        const email = `sales-${crypto.randomUUID()}@test.eigen.is`;
+        getAuthDrizzleDb().insert(mailAddress).values({ address: email, teamId }).run();
+
+        const error = await rejectionOf(createMember({ email, password: 'testpassword123', name: 'Sales Person' }));
+        expect(error).toMatchObject({ statusCode: 409, message: 'A team uses this address' });
+        const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password: 'testpassword123', name: 'Sales Person', role: 'member' }),
+        });
+        expect(res.status).toBe(409);
+        expect(await res.text()).toContain('A team uses this address');
+        expect(await getUserByEmail(email)).toBeNull();
     });
 
     test('POST /guest-auth/request-otp refuses an address on the mail domain', async () => {

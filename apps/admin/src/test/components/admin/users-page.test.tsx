@@ -1,5 +1,5 @@
-// A user's dialogs belong to that user, in the toolbar and in the detail alike: one left open while the page moves to
-// another user, such as with the browser's back, closes, so its confirm can't act on the user the page shows now.
+// A user's dialogs belong to that user: one left open while the page moves to another user, such as with the browser's
+// back, closes, so its confirm can't act on the user the page shows now.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -84,19 +84,18 @@ async function renderPage() {
 
 const dialog = () => document.querySelector('[role="dialog"]');
 
-// The toolbar's actions by their tooltip, the detail's by their text.
 const button = (container: HTMLElement, label: string) =>
-    [...container.querySelectorAll('button')].find(
-        (b) => b.getAttribute('aria-label') === label || b.textContent === label,
-    );
+    [...container.querySelectorAll('button')].find((b) => b.textContent === label);
 
 test("a user's dialog closes when the page goes back to another user", async () => {
-    for (const [action, title] of [
-        ['Reset password', 'Reset password for Ada'],
-        ['Remove 2FA', 'Remove 2FA for Ada'],
-        ['Allow SSO', 'Allow SSO for Ada'],
-    ]) {
+    // Remove 2FA and Allow SSO sit in the form Edit opens.
+    for (const [action, title, inForm] of [
+        ['Reset password', 'Reset password for Ada', false],
+        ['Remove 2FA', 'Remove 2FA for Ada', true],
+        ['Allow SSO', 'Allow SSO for Ada', true],
+    ] as const) {
         const { container, memory } = await renderPage();
+        if (inForm) await act(async () => button(container, 'Edit')?.click());
         await act(async () => button(container, action)?.click());
         expect(dialog()?.querySelector('h2')?.textContent).toBe(title);
         await act(async () => {

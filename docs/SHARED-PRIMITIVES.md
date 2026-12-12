@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2618 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2656 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (342)
+## Components (343)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -254,6 +254,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LinkTextField` | `@workspace/ui/components/link-fields` | packages/ui/src/components/link-fields.tsx |
 | `MailOffState` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/mail-off-state.tsx |
 | `MessageView` | `@workspace/ui/components/mail` | packages/ui/src/components/mail/message-view.tsx |
+| `MailDomainInput` | `@workspace/ui/components/mail-domain-input` | packages/ui/src/components/mail-domain-input.tsx |
 | `ColorPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker.tsx |
 | `ColorPickerButton` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-button.tsx |
 | `ColorPickerMenuItem` | `@workspace/ui/components/media` | packages/ui/src/components/media/color-picker-menu-item.tsx |
@@ -397,7 +398,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (347)
+## Hooks (352)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -436,6 +437,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useServerBackupJobs` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
 | `useSetMemberRole` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useSetupStatus` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-setup-status.ts |
+| `useSetUserActive` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
+| `useSignOutEverywhere` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-members.ts |
 | `useStartBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-backup.ts |
 | `useStartServerBackup` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-server-backup.ts |
 | `useTeams` | `@workspace/lib/admin` | packages/lib/src/core/admin/hooks/use-teams.ts |
@@ -456,6 +459,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMyReference` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-my-reference.ts |
 | `usePasswordSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useRequestGuestCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
+| `useSignedInBrowsers` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
+| `useSignOutBrowser` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
+| `useSignOutOtherBrowsers` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-signed-in-browsers.ts |
 | `useSsoSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `useTwoFactorEnabled` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
 | `useValidateInviteToken` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-invite-signup.ts |
@@ -749,7 +755,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (512)
+## Types (525)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -958,6 +964,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ImportMode` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `ImportResult` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `InheritedAccessItem` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
+| `InviteCheck` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `InviteResult` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `Label` | `@workspace/lib/types` | packages/lib/src/types/label.ts |
 | `LandingLink` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1033,8 +1040,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SsoDnsStep` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `SsoProvider` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `SsoProviderInput` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
+| `TeamAddress` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamQuotaOverrides` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `TeamSettingsRead` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `TeamSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `UpdateCalendarInput` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `UpdateContactInput` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
@@ -1067,7 +1076,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ServerArchiveUpload` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `CellRangeRef` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartAxis` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
-| `ChartAxisId` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartBox` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartData` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartDataError` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1075,7 +1083,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChartLayout` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartLayoutInput` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartLook` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartPlacement` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartPlots` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartPoint` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `ChartPreset` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSeriesStyle` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartShape` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `ChartSpec` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
@@ -1092,6 +1103,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LegendPosition` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `RangeChartData` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `RangeChartSeries` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `StackingChartType` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `StoredChartSpec` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `Command` | `@workspace/lib/types/command-palette` | packages/lib/src/types/command-palette.ts |
 | `CommandContext` | `@workspace/lib/types/command-palette` | packages/lib/src/types/command-palette.ts |
@@ -1133,6 +1145,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `IcsPreviewEvent` | `@workspace/lib/types/preview` | packages/lib/src/types/preview.ts |
 | `TextPreviewResult` | `@workspace/lib/types/preview` | packages/lib/src/types/preview.ts |
 | `VCardPreview` | `@workspace/lib/types/preview` | packages/lib/src/types/preview.ts |
+| `ProtocolRefusal` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SecurityLogAdminChange` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SecurityLogClient` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SecurityLogEvent` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SecurityLogLine` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SettingChanges` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SignInMethod` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `Snapshot` | `@workspace/lib/types/versioning` | packages/lib/src/types/versioning.ts |
 | `HeldEtag` | `@workspace/lib/use-held-etag` | packages/lib/src/core/use-held-etag.ts |
 | `BackupMountSettings` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -1266,7 +1285,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1388)
+## Utilities & constants (1407)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1436,6 +1455,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isMailApp` | `@workspace/lib/apps` | packages/lib/src/core/apps.ts |
 | `authClient` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-auth-client.ts |
 | `isExpiredSignIn` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-security.ts |
+| `isRefusedAccount` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `isRefusedAddress` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `isRefusedCode` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
 | `isRefusedCredentials` | `@workspace/lib/auth` | packages/lib/src/core/auth/hooks/use-sign-in.ts |
@@ -1450,10 +1470,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getBackgroundStyle` | `@workspace/lib/background` | packages/lib/src/background/style.ts |
 | `gradientStops` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
 | `linearize` | `@workspace/lib/background` | packages/lib/src/background/gradient.ts |
+| `cancelAndPatch` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `cancelLoaded` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `failedMessage` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `inTurns` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
-| `isBulkChanging` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
+| `patchCached` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `reportFailed` | `@workspace/lib/bulk` | packages/lib/src/core/bulk.ts |
 | `addDays` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-utils.ts |
 | `allocateLanes` | `@workspace/lib/calendar` | packages/lib/src/core/calendar/calendar-layout.ts |
@@ -1513,13 +1534,18 @@ rather than inlining `queryClient.invalidateQueries`.
 | `chartColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartFontSize` | `@workspace/lib/charts` | packages/lib/src/charts/context.ts |
 | `chartLabel` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
+| `chartLegendPosition` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartMarkers` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `chartPlacement` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointColor` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartPointIndex` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
+| `chartReversed` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSearchText` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
 | `chartSeriesStyle` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `chartSpecChange` | `@workspace/lib/charts` | packages/lib/src/charts/change.ts |
 | `chartSpecTexts` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `chartSpecWrites` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
+| `chartStacking` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `DEFAULT_CHART_FONT` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `DEFAULT_CHART_SERIES_STYLE` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `defaultChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
@@ -1536,8 +1562,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `inlineRowCount` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
 | `isCellRangeShape` | `@workspace/lib/charts` | packages/lib/src/charts/resolve.ts |
 | `isChartSeriesId` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
+| `isHorizontalChart` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `isInlineSketchCapped` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `isSketchCapped` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
+| `isStackingChartType` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
 | `layoutChart` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `layoutChartMessage` | `@workspace/lib/charts` | packages/lib/src/charts/layout.ts |
 | `MAX_CHART_LABEL_LENGTH` | `@workspace/lib/charts` | packages/lib/src/charts/limits.ts |
@@ -1551,6 +1579,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readChartLook` | `@workspace/lib/charts` | packages/lib/src/charts/look.ts |
 | `readChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/spec.ts |
 | `sampleChartSpec` | `@workspace/lib/charts` | packages/lib/src/charts/defaults.ts |
+| `appendNewMessages` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `builtInEmote` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `commandNeedsSpace` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `COMMANDS_HELP` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
@@ -1560,6 +1589,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getLocalCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `handleChatSSEvent` | `@workspace/lib/chat` | packages/lib/src/core/chat/sse-handlers.ts |
 | `isUnknownCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
+| `MESSAGE_PAGE_SIZE` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `parseCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `peopleInChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
 | `resolveEmoteKey` | `@workspace/lib/chat` | packages/lib/src/core/chat/emotes.ts |
@@ -1911,8 +1941,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isPendingMediaName` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `isRefusedPerson` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/sharing.ts |
 | `labelFor` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
+| `listsShowing` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
 | `mountMimeContentQueryConfig` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/reads.ts |
 | `movesAcrossDrives` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-actions.ts |
+| `patchDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/keys.ts |
 | `PENDING_PREFIX` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
 | `sendByDrive` | `@workspace/lib/drive` | packages/lib/src/core/drive/hooks/writes.ts |
 | `sortDrivePaths` | `@workspace/lib/drive` | packages/lib/src/core/drive/drive-sort.ts |
@@ -1988,6 +2020,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseChatNotificationThread` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parseNotificationPath` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `parsePathTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
+| `patchNotifications` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/keys.ts |
 | `resolveNotificationLink` | `@workspace/lib/notification` | packages/lib/src/core/notification/resolve-link.ts |
 | `serverBackupFailedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
 | `serverBackupNotUploadedTag` | `@workspace/lib/notification` | packages/lib/src/core/notification/tags.ts |
@@ -2048,6 +2081,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `sheetFloatingBox` | `@workspace/lib/sheets` | packages/lib/src/sheets/floating.ts |
 | `sheetsStateMap` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |
 | `countCalls` | `@workspace/lib/test/count-calls` | packages/lib/src/test/count-calls.ts |
 | `addedSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -2089,6 +2123,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DRIVE_MIME_SLIDES` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_STICKIES` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_VECTOR` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
+| `DRIVE_ROOT_ALIAS` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_SORT_KEYS` | `@workspace/lib/types` | packages/lib/src/types/drive-view.ts |
 | `DRIVE_TYPE_CHAT` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_TYPE_DOC` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -2183,13 +2218,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CHART_AXIS_KINDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_BLANKS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_LOOK_FIELDS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `CHART_ORIENTATIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
+| `CHART_PLACEMENTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEY` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PART_KEYS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_SPEC_PARTS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_STACKINGS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `CHART_TYPES` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `isChartSpecPartKey` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
-| `isStackingChartType` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `LEGEND_POSITIONS` | `@workspace/lib/types/chart` | packages/lib/src/types/chart.ts |
 | `commentMapName` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
 | `isAttachmentReferenceShape` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
@@ -2240,6 +2276,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PERSON_REFUSALS` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `PRE_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `readMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
+| `reservedLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `resolveWebLink` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `RESTART_MESSAGE_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `RESTART_NOTICE_EXPIRY_MS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
@@ -2251,6 +2288,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `validateEmailTarget` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `validatePasswordStrength` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
+| `validateTeamLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |

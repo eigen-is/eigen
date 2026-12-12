@@ -43,13 +43,13 @@ With open signup on, anyone can make the server mail a code to any address, up t
 
 ## Code requests are rate-limited per email and per IP
 
-`otp-rate-limit.ts` keeps an in-memory sliding window of an hour: 10 requests per email, 100 per IP. The per-IP cap leaves room for an office of guests behind one address. A successful sign-in hands its slots back (the email's bucket, and that email's entries in the IP bucket), so only requests that never prove the mailbox count. Over the cap the route answers 429.
+`otp-rate-limit.ts` keeps a sliding window of an hour per key (`WindowLimiter`, which drops a key's aged-out hits when the key is touched, and sweeps every aged-out key once it holds more than 2,000 keys, then again each time the keys it kept have doubled, so a spray of new addresses neither piles up in memory nor walks every key on each request): 10 requests per email, 100 per IP. The per-IP cap leaves room for an office of guests behind one address. A successful sign-in hands back the email's slots, so only requests that never prove the mailbox count against it. It also hands back the IP's slots of the codes that email asked for from the IP it signs in from, so many guests behind one address don't lock each other out. A third window, keyed by IP and email and never checked, counts those requests, and its count is how many of the IP's oldest slots go back: the IP's window keeps when a slot was taken, not by which email, and clearing the whole IP would let one valid mailbox reset the count for codes mailed to strangers. The oldest go because a slot handed back must be one that would have aged out no later than the email's own: handing back the newest, which may be strangers', would leave the email's older slots to age out on top, and the IP could mail strangers more than its cap in an hour. Over a cap the route answers 429.
 
 The state is per process: a restart clears it, and a second API process would not share it. Eigen runs one API process.
 
 ## A code gets ten guesses and mints one session
 
-A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`), counted in memory before the async hash check so parallel guesses can't outrun the cap, and the next one burns the code with a 429. The code is consumed only on success, by a delete that reports whether it removed the row, so two concurrent requests with the right code mint one session. The worst case per email is 10 codes × 10 guesses an hour against a million codes.
+A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`), counted in memory per email, reset when a new code is issued, before the async hash check so parallel guesses can't outrun the cap, and the next one burns the code with a 429. The code is consumed only on success, by a delete that reports whether it removed the row, so two concurrent requests with the right code mint one session. The worst case per email is 10 codes × 10 guesses an hour against a million codes. A sign-in and each refused code are written to the security log, the refusal naming nobody since most guests have no account before their first code; a code sent when none is on file checked nothing and writes nothing ([SECURITY-LOG.md](SECURITY-LOG.md)).
 
 ## Verification creates the guest and reconciles on every sign-in
 
@@ -113,9 +113,9 @@ The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vecto
 
 ## Inactive guests are deleted once a day
 
-`cleanupInactiveGuests` (`apps/api/src/lib/auth/guest-cleanup.ts`) runs at startup and every 24 hours (`apps/api/src/lib/scheduler/jobs.ts`). It deletes a guest whose last activity is older than `guests.inactivityDays`.
+`cleanupInactiveGuests` (`apps/api/src/lib/auth/guest-cleanup.ts`) runs at startup and every 24 hours (`apps/api/src/lib/scheduler/jobs.ts`). It deletes a guest whose last activity is older than `guests.inactivityDays`, unless an admin deactivated them: a deleted guest could ask for a code and come back as a new guest to the same shares, so a deactivated one stays until an admin reactivates or deletes them, and Reactivate restarts the inactivity count ([SERVER-SETTINGS.md § Deactivate closes every way in and keeps everything](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)).
 
-Activity is `MAX(session.updatedAt)` for the guest, falling back to `user.updatedAt` when the guest has no session yet. better-auth refreshes a session row when it validates it, so any authenticated request keeps the guest alive.
+Activity is the newest of the guest's latest `session.updatedAt`, `user.lastLoginAt` and `user.updatedAt`. Admin's Last active counts the first two. better-auth refreshes a session row when it validates it, so any authenticated request keeps the guest alive. The last sign-in counts too, because a guest may have no session left: signing out, or an admin's Sign out everywhere, deletes them, and a guest's `user.updatedAt` seldom moves after the invite.
 
 A guest whose home is loaded (`atHome(userId)`) is skipped, to protect an in-flight collaboration session. The next sweep after the home idles out catches it.
 

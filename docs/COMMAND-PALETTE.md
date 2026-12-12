@@ -16,7 +16,7 @@ Three things surprise people: a document match never becomes the Top hit, a slow
 
 ## Recent files share Drive's query and read only while the palette is open
 
-With an empty box the palette shows the published selection, then Recent files, the five newest from `useRecentPaths`, the same cached query as Drive's Recent page ([STORAGE.md](STORAGE.md#the-recent-files-page-reads-at-most-once-a-minute)). The short Suggested list (`SUGGESTED_COMMAND_IDS`) follows only when nothing is selected. The dialog's results hook runs on every signed-in page, open or not, so the query is enabled only while the palette is open, and never for a guest, whom the route refuses. The open document publishes itself as the selection, so it is left out of the list.
+With an empty box the palette shows the published selection, then Recent files, the five newest from `useRecentPaths`, the same cached query as Drive's Recent page ([STORAGE.md](STORAGE.md#the-recent-files-page-reads-at-most-once-a-minute)). The short Suggested list (`SUGGESTED_COMMAND_IDS`) follows only when nothing is selected. The results hook runs in a body component inside the dialog's content, which Radix mounts only while the palette is open or closing, so a closed palette reads nothing: no recent files, and no address book for the contact and smart rows, which share one `useContactSuggestions` call ([CONTACTS.md](CONTACTS.md#a-card-gives-only-a-name-and-only-to-an-outside-address)). A guest never reads the recent files, since the route refuses one. The open document publishes itself as the selection, so it is left out of the list.
 
 With text, the first three recent files whose title matches join Files ahead of the search hits, deduped by row id. Three, because a short query matches many recent titles and Files shows six rows. They answer from the cache, so a file opened lately is the Top hit before the search responds. Search hits and recent rows come from one row builder, `fileToResult`, so both open a file the same way.
 
@@ -61,6 +61,11 @@ So each publishing hook stabilises the value itself. Every `run` routes through 
 `CommandPaletteProvider` is part of the `EigenApp` provider stack and `PaletteRunner` renders in `AppShell` ([LAYOUT.md](LAYOUT.md#every-app-is-eigenapp-around-appshell)). The index app's blog and help pages use `AppShell` without that stack, so shared code reaches the palette through `useOptionalCommandPalette`. `PaletteRunner` renders nothing for a signed-out visitor, so the shortcut never binds there.
 
 Mod+K is captured on `window`, inside other inputs too, and toggles the dialog (`use-palette-shortcuts.ts`). Like every dialog, the palette gives the focus back on close ([LAYOUT.md § A closing dialog gives the focus back](LAYOUT.md#a-closing-dialog-gives-the-focus-back)), so a Drive listing's keys work without a click. A jump to another app is a full page load, because every app is its own single-page app. The input resets when the dialog opens, not when it closes, so a row that navigates keeps its query on screen until the page changes.
+
+## What we could add next
+
+- A result could open a sheet of its own actions on `→`, such as renaming a file without opening it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
+- The palette could take a pasted or dropped file and offer to save it to Drive or mail it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
 
 ## See also
 

@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
-import { user as userSchema } from '../../../auth-schema';
+import { mailAddress, user as userSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { getServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
 import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
+    createTeam,
     createTestGuest,
     createTestUser,
     extractSessionToken,
@@ -68,6 +70,16 @@ describe('Member addresses', () => {
 
         await internalAdapter.updateUser(member.id, { email: member.email, name: 'Mo Repeated' });
         expect((await getUserById(member.id))?.name).toBe('Mo Repeated');
+    });
+
+    test("no server path moves an account to a team's address", async () => {
+        const { internalAdapter } = await auth.$context;
+        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Moved To Team');
+        const teamAddress = `team-${crypto.randomUUID()}@test.eigen.is`;
+        getAuthDrizzleDb().insert(mailAddress).values({ address: teamAddress, teamId }).run();
+        const error = await rejectionOf(internalAdapter.updateUser(member.id, { email: teamAddress }));
+        expect(error.message).toContain("An account's address can't be changed");
+        expect((await getUserById(member.id))?.email).toBe(member.email);
     });
 
     test('a member who already has an outside address keeps working', async () => {

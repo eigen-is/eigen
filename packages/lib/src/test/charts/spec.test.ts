@@ -74,7 +74,9 @@ describe('the stored parts', () => {
     const blank = Object.fromEntries(CHART_SPEC_PART_KEYS.map((key) => [key, '']));
 
     test('a part per key, spec and its name, every key of the spec a part', () => {
-        expect(Object.keys(sampleChartSpec('column'))).toEqual([...CHART_SPEC_PARTS]);
+        expect(Object.keys(sampleChartSpec({ type: 'column', orientation: 'vertical' }))).toEqual([
+            ...CHART_SPEC_PARTS,
+        ]);
         expect(CHART_SPEC_PARTS.map((part) => `spec${upperFirst(part)}`)).toEqual(CHART_SPEC_PART_KEYS);
     });
 
@@ -130,7 +132,7 @@ describe('the stored parts', () => {
         } finally {
             parse.mockRestore();
         }
-        const padded = { position: 'top', pad: '' };
+        const padded = { position: null, pad: '' };
         const specLegend = JSON.stringify({ ...padded, pad: 'x'.repeat(left - bytes(JSON.stringify(padded))) });
         expect(readChartSpec(parts({ specLegend })).spec).toEqual(styled);
     });

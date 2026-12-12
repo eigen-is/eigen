@@ -12,6 +12,7 @@ import type {
     EffectiveMember,
     InviteResult,
 } from '@workspace/lib/types/drive-access';
+import { readerRefs } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference, parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { isMemberDomainAddress } from '../config/server-config';
@@ -58,8 +59,7 @@ export async function membersFromCrumbs(owner: User, crumbs: readonly DrivePath[
     return [...members.values()];
 }
 
-// The references that may read the path, a team as itself rather than as its members, for a caller that looks up only
-// some of the accounts behind them, such as an event that reaches only the loaded homes.
+// The references that may read the path, a team as itself rather than as its members.
 export function readersFromCrumbs(owner: User, crumbs: readonly DrivePath[]): Reference[] {
     return accessFromCrumbs(owner, crumbs)
         .filter((acl) => acl.read)
@@ -76,7 +76,7 @@ function accessFromCrumbs(owner: User, crumbs: readonly DrivePath[]): DriveACL[]
 }
 
 // For the dialog that mails a link: who each address names, whether they can read the path already, and whether an
-// admin must let them in as a guest first. The owner may always share.
+// admin must let them in as a guest first. The owner may share anything outside the trash.
 export async function checkAccessForEmails(
     owner: User,
     mount: Mount,
@@ -84,12 +84,14 @@ export async function checkAccessForEmails(
     emails: readonly string[],
     publicLinks: boolean,
 ): Promise<DriveAccessCheckResult> {
-    // An empty breadcrumb means the path is gone.
     const crumbs = await mount.getBreadcrumb(pathId);
     if (crumbs.length === 0) throw new ApiError(404, 'Path not found');
 
-    const members = await membersFromCrumbs(owner, crumbs);
-    const memberByRef = new Map(members.map((m) => [m.ref, m]));
+    // A team reads as itself, not as its members, and a member also through a team they are in.
+    const readers = new Set([
+        ...readersFromCrumbs(owner, crumbs),
+        ...readerRefs(await membersFromCrumbs(owner, crumbs)),
+    ]);
     const ancestorPublic =
         !isTrashedChain(crumbs) && crumbs.some((crumb) => grantsPublicRead(crumb.visibility, publicLinks));
     const readByLink = publicLinks && canReadByLink(crumbs) !== null;
@@ -98,15 +100,14 @@ export async function checkAccessForEmails(
     const recipients: DriveAccessRecipient[] = [];
     const seen = new Set<string>();
     for (const rawEmail of emails) {
-        // Sending accepts some addresses that sharing refuses, such as a domain without a dot.
-        // Sharing with those would only fail.
+        // Sending accepts some addresses that sharing refuses, such as a domain without a dot, and sharing with those
+        // would only fail.
         const address = emailReference(rawEmail);
         if (!address || seen.has(address)) continue;
         seen.add(address);
         const ref = await referenceForAddress(address);
-        // An address that names nobody reads only what a visitor without a login may. An entry may grant write
-        // without read, so only the read flag counts.
-        const hasReadAccess = ref === null ? readByLink : ancestorPublic || (memberByRef.get(ref)?.read ?? false);
+        // An address that names nobody reads only what a visitor without a login may.
+        const hasReadAccess = ref === null ? readByLink : ancestorPublic || readers.has(ref);
         // Only an outside address without an account can need an admin, and only when signup is closed.
         let needsGuestAdmission = false;
         if (ref === address && !openSignup && !(await getUserByEmail(ref))) {
@@ -115,7 +116,7 @@ export async function checkAccessForEmails(
         recipients.push({ email: address, ref, hasReadAccess, needsGuestAdmission });
     }
 
-    return { canShare: true, recipients };
+    return { canShare: !isTrashedChain(crumbs), recipients };
 }
 
 export async function emailCollaborators(
@@ -160,7 +161,8 @@ export async function inviteToChat(
     if (!targetPath) {
         const chatPath = await drive.getPath(mountId, chatId);
         if (!chatPath) throw new ApiError(404, 'Chat not found');
-        targetPath = (await drive.findContainerPath(mountId, chatPath.parentId ?? '')) ?? chatPath;
+        const container = chatPath.parentId ? await drive.findContainerPath(mountId, chatPath.parentId) : null;
+        targetPath = container ?? chatPath;
     }
 
     if (targetPath.acl?.some((entry) => entry.id === id)) {
@@ -178,7 +180,7 @@ export async function inviteToChat(
     return { alreadyHasAccess: false, targetPathId: targetPath.id };
 }
 
-// The map is keyed by reference, and the most permissive entry wins.
+// The most permissive entry wins.
 function addEffectiveMember(
     members: Map<Reference, EffectiveMember>,
     ref: Reference,

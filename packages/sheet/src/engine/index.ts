@@ -16,5 +16,5 @@ export type {
     DataBar,
 } from './conditional-format';
 export { evaluateConditionalFormat, rangeWithout } from './conditional-format';
-export { breaksLineAfter, horizontalAlign, wrapsText } from './format';
+export { breaksLineAfter, horizontalAlign, verticalAlign, wrapsText } from './format';
 export { iscelldata } from './formula-utils';

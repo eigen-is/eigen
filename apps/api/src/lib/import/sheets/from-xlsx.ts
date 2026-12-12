@@ -79,6 +79,7 @@ export function readXlsx(
         const strings = readSharedStrings(book.sharedStrings, palette, reads);
         const dxfs = readDxfs(book.styles, palette);
         const digitWidth = defaultFontDigitWidth(book.styles);
+        const { google } = book;
         const { tooLarge } = IMPORT_MESSAGES.xlsx;
         const emitted = {
             cells: budget(MAX_CELLS, TOO_MANY_CELLS),
@@ -146,7 +147,7 @@ export function readXlsx(
             // The rest is parsed before the rows, so the links are placed when the grid reads its cells.
             const { rest, children } = readInBatches(part, 'sheetData', 'row', reads);
             const rels = relsOf[index];
-            const worksheet = readWorksheet(rest, { digitWidth, normalSize, rels, palette, looks, charge });
+            const worksheet = readWorksheet(rest, { digitWidth, google, normalSize, rels, palette, looks, charge });
             for (const [key, link] of repaired ? worksheet.links : []) {
                 const target = link.type === 'sheet' ? findWritten(link.address) : undefined;
                 if (target) worksheet.links.set(key, { ...link, address: nameOf.get(target.id) ?? link.address });

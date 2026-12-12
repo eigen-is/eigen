@@ -1,27 +1,24 @@
 // The better-auth instance on the server-wide users database: password and SSO sign-in, sessions, two-factor codes,
 // app passwords and the organization with its teams. Its hooks keep Eigen in step, such as joining a new account to
-// the default org or tearing down a deleted user's data, and import those modules lazily because they import this
-// file. It opens the one connection to that database as it loads, and holds the helpers that reach it directly.
+// the default org, refusing a deactivated account's sign-in or tearing down a deleted user's data, and import those
+// modules lazily because they import this file. It opens the one connection to that database as it loads, and holds
+// the helpers that reach it directly.
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
+import { BASE_ERROR_CODES } from '@better-auth/core/error';
+import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressLocalPart, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart } from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import {
-    APIError,
-    createAuthEndpoint,
-    createAuthMiddleware,
-    freshSessionMiddleware,
-    getSessionFromCtx,
-} from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, isNull, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
@@ -31,15 +28,18 @@ import {
     getAuthSecret,
     getServedOrigin,
     getServerConfig,
+    isInternalAddress,
     isMemberDomainAddress,
-    isRoleAddress,
+    isSetupRequired,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
+import { kickImap } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
 import { writeTeamAvatar } from '../user/profile';
 import { ensureAuthSchemaColumns } from './auth-schema-columns';
+import { endsAppPassword, securityLogHooks, turnsOnTwoFactor } from './security-log-hooks';
 import { NO_PROVIDER_TOKENS, validateSsoLogin } from './sso';
 
 // One connection, shared with better-auth, whose adapter holds no transaction across an await on SQLite. FULL because
@@ -52,6 +52,9 @@ const authDrizzleDb = drizzle(authDatabase, { schema: authSchema });
 // Every app password is this many ASCII letters, from the plugin's generator with no prefix. So protocol auth can
 // tell one from an account password without a key lookup.
 export const APP_PASSWORD_LENGTH = 64;
+
+// How recently an account without a password must have signed in to make an app password, which never expires.
+export const APP_PASSWORD_FRESH_MS = 24 * 60 * 60 * 1000;
 
 // The prefix of the TXT record that proves a provider's domain.
 export const DNS_RECORD_PREFIX = 'eigen';
@@ -126,6 +129,16 @@ export const auth = betterAuth({
     databaseHooks: {
         session: {
             create: {
+                // Every way in makes a session here, such as a password, a 2FA code, SSO or a guest's emailed code.
+                // The code sends an SSO sign-in back to the login page, which says it in words.
+                before: async (session) => {
+                    if ((await getUserById(session.userId))?.deactivatedAt) {
+                        throw new APIError('FORBIDDEN', {
+                            message: 'This account is deactivated. Ask your administrator.',
+                            code: SSO_REFUSALS.accountDeactivated,
+                        });
+                    }
+                },
                 after: async (session) => {
                     // A session is created at sign-in and only updated when it refreshes, so this is the last
                     // sign-in, not the last activity.
@@ -157,7 +170,25 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressNotAllowed,
                         });
                     }
-                    if (isRoleAddress(user.email)) {
+                    const internal = isInternalAddress(user.email);
+                    // A mail server reads a quoted, tagged or routed local part as another mailbox, a look-alike.
+                    if (internal && !isSsoAddress(user.email)) {
+                        throw new APIError('BAD_REQUEST', {
+                            message:
+                                "An address on this server's domain can only use letters, digits, dots, hyphens and underscores",
+                            code: SSO_REFUSALS.addressNotAllowed,
+                        });
+                    }
+                    // A taken address is better-auth's to refuse, with its own words.
+                    const { addressOwner } = await import('../user/address-owner');
+                    const owner = await addressOwner(user.email);
+                    if (owner.kind === 'team') {
+                        throw new APIError('CONFLICT', {
+                            message: 'A team uses this address',
+                            code: SSO_REFUSALS.addressReserved,
+                        });
+                    }
+                    if (internal && reservedLocalPart(addressLocalPart(user.email))) {
                         throw new APIError('BAD_REQUEST', {
                             message: 'This address is reserved',
                             code: SSO_REFUSALS.addressReserved,
@@ -190,15 +221,7 @@ export const auth = betterAuth({
                     if (user['twoFactorEnabled'] !== true) return;
                     const userId = ctx?.context.session?.user.id;
                     if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
-                    getAuthDrizzleDb()
-                        .delete(authSchema.verification)
-                        .where(
-                            and(
-                                like(authSchema.verification.identifier, 'trust-device-%'),
-                                eq(authSchema.verification.value, userId),
-                            ),
-                        )
-                        .run();
+                    forgetTrustedDevices(userId);
                 },
             },
             delete: {
@@ -229,16 +252,34 @@ export const auth = betterAuth({
                 throw new APIError('BAD_REQUEST', { message: 'Sign-in must return to a page of this server' });
             }
             if (ctx.path !== '/api-key/create') return;
-            // An app password never expires, so an account without a password needs a session that signed in lately.
-            // better-auth keeps this read for the rest of the request, so it skips the cookie cache, like the create's.
-            const signedIn = await getSessionFromCtx(ctx, { disableCookieCache: true });
-            if (signedIn && !hasPassword(getLogins(signedIn.user.id))) await freshSessionMiddleware(ctx);
+            const signedIn = await getSessionFromCtx(ctx);
+            if (!signedIn || hasPassword(getLogins(signedIn.user.id))) return;
+            if (Date.now() - signedIn.session.createdAt.getTime() >= APP_PASSWORD_FRESH_MS) {
+                throw APIError.from('FORBIDDEN', BASE_ERROR_CODES.SESSION_NOT_FRESH);
+            }
+        }),
+        // Dovecot checks a password only at login, so these end the IMAP sessions a retired password opened: the old
+        // one, an app password, or the account password once 2FA is on. A verify-totp also passes with 2FA already on.
+        after: createAuthMiddleware(async (ctx) => {
+            const signedIn = ctx.context.session?.user;
+            if (!signedIn || isAPIError(ctx.context.returned)) return;
+            if (!turnsOnTwoFactor(ctx) && !endsAppPassword(ctx) && ctx.path !== '/change-password') return;
+            const user = await getUserById(signedIn.id);
+            if (user) await kickImap(user);
         }),
     },
     user: {
         validateUserInfo: validateSsoLogin,
-        // Only the guest marker: an Eigen write sets 'guest', and no request can set it.
-        additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
+        // Eigen's own columns, which only Eigen writes: the guest marker in `role`, and when an admin deactivated the
+        // account.
+        additionalFields: {
+            role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false },
+            deactivatedAt: { type: 'date', required: false, input: false },
+        },
+    },
+    session: {
+        // Space lists the signed-in browsers from a session of any age.
+        freshAge: 0,
     },
     emailAndPassword: {
         enabled: true,
@@ -319,6 +360,8 @@ export const auth = betterAuth({
             // Until the owner proves the domain with a DNS record, the plugin signs nobody in through the provider.
             domainVerification: { enabled: true, tokenPrefix: DNS_RECORD_PREFIX },
         }),
+        // Last, so a password sign-in's line knows whether the two-factor plugin let its session stand.
+        securityLogHooks,
     ],
     // A sign-in provider on a private network is trusted here: by the plugin's address check, for redirects and by the
     // origin check on better-auth's routes. Not for CORS, or a page on its site could read signed-in API answers.
@@ -368,13 +411,64 @@ export function getAuthDrizzleDb(): typeof authDrizzleDb {
     return authDrizzleDb;
 }
 
-// The auth rows better-auth leaves behind, such as memberships, 2FA and app passwords.
+// The auth rows a deleted user leaves behind, such as memberships, 2FA, app passwords and mail addresses.
 export function authDeleteUserReferences(userId: string): void {
     const db = getAuthDrizzleDb();
     db.delete(authSchema.member).where(eq(authSchema.member.userId, userId)).run();
     db.delete(authSchema.teamMember).where(eq(authSchema.teamMember.userId, userId)).run();
     db.delete(authSchema.twoFactor).where(eq(authSchema.twoFactor.userId, userId)).run();
     db.delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+    db.delete(authSchema.mailAddress).where(eq(authSchema.mailAddress.userId, userId)).run();
+}
+
+// Every browser the user ticked Trust this device in asks for the 2FA code again.
+export function forgetTrustedDevices(userId: string): void {
+    getAuthDrizzleDb()
+        .delete(authSchema.verification)
+        .where(
+            and(like(authSchema.verification.identifier, 'trust-device-%'), eq(authSchema.verification.value, userId)),
+        )
+        .run();
+}
+
+// better-auth never deletes an expired session, and its revoke-other-sessions reads only the account's first 100
+// rows, expired included, so a live session past them would stay signed in. The daily job sweeps them.
+export function deleteExpiredSessions(): void {
+    // The auth tables only exist once setup has run.
+    if (isSetupRequired()) return;
+    const deleted = getAuthDrizzleDb()
+        .delete(authSchema.session)
+        .where(lt(authSchema.session.expiresAt, new Date()))
+        .returning({ id: authSchema.session.id })
+        .all();
+    if (deleted.length > 0) console.log(`[session-cleanup] deleted=${deleted.length}`);
+}
+
+// Signs the user out of every browser and app: the sessions, the app passwords and the trusted browsers go. An open
+// IMAP session outlives them, so each caller kicks it once its own steps are done.
+export async function deleteSignIns(userId: string): Promise<void> {
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
+    getAuthDrizzleDb().delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
+    forgetTrustedDevices(userId);
+}
+
+// Deactivate keeps the app passwords and trusted browsers for a Reactivate to give back. The column goes first, so
+// a sign-in between the steps is refused, and a repeat keeps the first date. Reactivate stamps updatedAt, so the
+// guest sweep counts it as activity.
+export async function setUserActive(userId: string, active: boolean): Promise<void> {
+    const db = getAuthDrizzleDb();
+    if (active) {
+        db.update(authSchema.user)
+            .set({ deactivatedAt: null, updatedAt: new Date() })
+            .where(eq(authSchema.user.id, userId))
+            .run();
+        return;
+    }
+    db.update(authSchema.user)
+        .set({ deactivatedAt: new Date() })
+        .where(and(eq(authSchema.user.id, userId), isNull(authSchema.user.deactivatedAt)))
+        .run();
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
 }
 
 // The server backup's copy, through the handle the server writes with.

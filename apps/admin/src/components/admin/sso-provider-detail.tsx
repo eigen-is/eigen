@@ -9,7 +9,7 @@ import type { SsoDnsStep, SsoProvider } from '@workspace/lib/types/sso';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
-import { DangerZone } from '@workspace/ui/components/delete/danger-zone';
+import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
 import { DetailSection, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Separator } from '@workspace/ui/components/separator';
@@ -43,6 +43,7 @@ type SsoProviderDetailProps = {
 
 export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProps) {
     const removeProvider = useRemoveSsoProvider();
+    const [confirmRemove, setConfirmRemove] = useState(false);
     const { domain } = provider;
 
     const handleRemove = async () => {
@@ -76,12 +77,19 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
                 <DnsStepSection provider={provider} />
             )}
 
-            {/* DangerZone brings its own top rule. */}
-            <DangerZone
-                description="Delete this sign-in provider. Members on its domain keep their accounts."
-                buttonLabel="Delete provider"
-                confirmTitle="Delete provider"
-                confirmDescription={
+            <DangerZone>
+                <DangerZoneRow
+                    description="Delete this sign-in provider. Members on its domain keep their accounts."
+                    buttonLabel="Delete provider"
+                    onClick={() => setConfirmRemove(true)}
+                />
+            </DangerZone>
+            <ConfirmDialog
+                size="lg"
+                open={confirmRemove}
+                onOpenChange={setConfirmRemove}
+                title="Delete provider"
+                description={
                     <>
                         Delete the sign-in provider for <strong>{domain}</strong>? People who signed in through it are
                         signed out and their SSO logins are deleted. Nobody on {domain} can use SSO until you add the
@@ -91,6 +99,8 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
                     </>
                 }
                 onConfirm={handleRemove}
+                confirmText="Delete"
+                destructive
             />
         </div>
     );

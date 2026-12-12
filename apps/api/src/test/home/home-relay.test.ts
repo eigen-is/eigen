@@ -690,75 +690,6 @@ describe('A get from many homes', () => {
     });
 });
 
-describe('A relay open that waits for a slot', () => {
-    afterEach(() => {
-        mock.restore();
-    });
-
-    // Fills every slot with a held build, queues the relay's open of one more closed home, and runs the step while
-    // that open still waits. It answers how the queued open ended and whether a Home was built for it.
-    async function whileQueued(
-        step: (queuedId: string) => Promise<void>,
-    ): Promise<{ status: number | undefined; built: boolean }> {
-        const cold = members.slice(0, HOME_OPENS_AT_ONCE);
-        const queued = members[HOME_OPENS_AT_ONCE];
-        for (const owner of [...cold, queued]) await getHomeModule.evictHome(owner.id);
-        const held = holdMemberHomes([...cold, queued], 'build');
-        const building = Promise.allSettled(cold.map((owner) => getHomeModule.getHomeInTurn(owner.id)));
-        let ended: Promise<number | undefined>;
-        try {
-            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
-            ended = getHomeModule.getHomeInTurn(queued.id).then(
-                () => undefined,
-                (err) => (err instanceof ApiError ? err.status : undefined),
-            );
-            await step(queued.id);
-        } finally {
-            held.release();
-        }
-        const status = await ended;
-        await building;
-        return { status, built: held.reached.has(queued.id) };
-    }
-
-    // The teardown of a deletion or a restore: the mark, then the eviction, which must not wait for a slot.
-    async function shutAndEvict(queuedId: string, mark: (ownerId: string) => void): Promise<void> {
-        expect(getHomeModule.atHome(queuedId)).toBe(false);
-        mark(queuedId);
-        expect(await answersFirst(getHomeModule.evictHome(queuedId))).toBe(true);
-    }
-
-    test('is not at home, and a deletion of its owner neither waits for it nor lets it build', async () => {
-        const queued = members[HOME_OPENS_AT_ONCE];
-        try {
-            const open = await whileQueued((queuedId) => shutAndEvict(queuedId, getHomeModule.markHomeDeleting));
-            expect(open).toEqual({ status: 404, built: false });
-        } finally {
-            getHomeModule.clearHomeDeleting(queued.id);
-        }
-    });
-
-    test('is refused, with no Home built, when a restore of its owner starts meanwhile', async () => {
-        const queued = members[HOME_OPENS_AT_ONCE];
-        try {
-            const open = await whileQueued((queuedId) => shutAndEvict(queuedId, getHomeModule.markHomeRestoring));
-            expect(open).toEqual({ status: 503, built: false });
-        } finally {
-            getHomeModule.clearHomeRestoring(queued.id);
-        }
-    });
-
-    test('builds no Home when the shutdown closes the homes meanwhile', async () => {
-        let shutdown: Promise<void> | undefined;
-        const open = await whileQueued(async () => {
-            shutdown = getHomeModule.shutdownAllHomes();
-        });
-        await shutdown;
-
-        expect(open).toEqual({ status: 503, built: false });
-    });
-});
-
 describe('An answer that is slow to come', () => {
     afterEach(() => {
         mock.restore();
@@ -936,5 +867,75 @@ describe('A graceful shutdown', () => {
 
         await drainHomeDeliveries();
         expect(await notificationsWithTag(members[0], tag)).toHaveLength(1);
+    });
+});
+
+// Last in the file: its shutdown test closes every home, and none opens after it.
+describe('A relay open that waits for a slot', () => {
+    afterEach(() => {
+        mock.restore();
+    });
+
+    // Fills every slot with a held build, queues the relay's open of one more closed home, and runs the step while
+    // that open still waits. It answers how the queued open ended and whether a Home was built for it.
+    async function whileQueued(
+        step: (queuedId: string) => Promise<void>,
+    ): Promise<{ status: number | undefined; built: boolean }> {
+        const cold = members.slice(0, HOME_OPENS_AT_ONCE);
+        const queued = members[HOME_OPENS_AT_ONCE];
+        for (const owner of [...cold, queued]) await getHomeModule.evictHome(owner.id);
+        const held = holdMemberHomes([...cold, queued], 'build');
+        const building = Promise.allSettled(cold.map((owner) => getHomeModule.getHomeInTurn(owner.id)));
+        let ended: Promise<number | undefined>;
+        try {
+            await eventually(async () => held.peak() === HOME_OPENS_AT_ONCE || undefined, 'every slot taken');
+            ended = getHomeModule.getHomeInTurn(queued.id).then(
+                () => undefined,
+                (err) => (err instanceof ApiError ? err.status : undefined),
+            );
+            await step(queued.id);
+        } finally {
+            held.release();
+        }
+        const status = await ended;
+        await building;
+        return { status, built: held.reached.has(queued.id) };
+    }
+
+    // The teardown of a deletion or a restore: the mark, then the eviction, which must not wait for a slot.
+    async function shutAndEvict(queuedId: string, mark: (ownerId: string) => void): Promise<void> {
+        expect(getHomeModule.atHome(queuedId)).toBe(false);
+        mark(queuedId);
+        expect(await answersFirst(getHomeModule.evictHome(queuedId))).toBe(true);
+    }
+
+    test('is not at home, and a deletion of its owner neither waits for it nor lets it build', async () => {
+        const queued = members[HOME_OPENS_AT_ONCE];
+        try {
+            const open = await whileQueued((queuedId) => shutAndEvict(queuedId, getHomeModule.markHomeDeleting));
+            expect(open).toEqual({ status: 404, built: false });
+        } finally {
+            getHomeModule.clearHomeDeleting(queued.id);
+        }
+    });
+
+    test('is refused, with no Home built, when a restore of its owner starts meanwhile', async () => {
+        const queued = members[HOME_OPENS_AT_ONCE];
+        try {
+            const open = await whileQueued((queuedId) => shutAndEvict(queuedId, getHomeModule.markHomeRestoring));
+            expect(open).toEqual({ status: 503, built: false });
+        } finally {
+            getHomeModule.clearHomeRestoring(queued.id);
+        }
+    });
+
+    test('builds no Home when the shutdown closes the homes meanwhile', async () => {
+        let shutdown: Promise<void> | undefined;
+        const open = await whileQueued(async () => {
+            shutdown = getHomeModule.shutdownAllHomes();
+        });
+        await shutdown;
+
+        expect(open).toEqual({ status: 503, built: false });
     });
 });

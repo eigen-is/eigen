@@ -1,8 +1,8 @@
 // The Trash lists what was deleted from every drive the viewer owns or co-owns: each of their own mounts and
-// each mount of their teams. Its length is the sidebar's count. A drive whose trash fails to load is left out
-// and named, and the others still list. A teammate's trash or restore refetches the team drive's list. Restore
-// and Delete permanently go to the item's own drive in one call per drive, a selection refetches each drive's
-// list once, and Empty trash empties the viewer's own mounts only.
+// each mount of their teams. A drive whose trash fails to load is left out and named, and the others still list.
+// A teammate's trash or restore refetches the team drive's list. Restore and Delete permanently go to the item's
+// own drive in one call per drive, a selection refetches each drive's list once, and Empty trash empties the
+// viewer's own mounts only.
 import { beforeEach, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '../../../../types/drive';
@@ -196,7 +196,7 @@ test('a trash where every drive fails is an error', async () => {
     await unmount();
 });
 
-// Outside Drive the sidebar asks with no viewer, and then no drive's trash is read.
+// With no viewer, no drive's trash is read.
 test('without a viewer no trash is fetched', async () => {
     const { trash, unmount } = await openTrash('');
     expect(trash().items).toEqual([]);
@@ -256,10 +256,11 @@ test.each([
     ['restore', ({ restore }: Writes) => restore(ONE_DRIVE)],
     ['permanent delete', ({ destroy }: Writes) => destroy(ONE_DRIVE)],
 ] as const)('a %s of several items of one drive refetches its trash once', async (_, run) => {
-    const { write, flush, unmount } = await openTrash();
+    const { write, act, unmount } = await openTrash();
     server.requests = [];
     await write(run);
-    await flush();
+    // The refetch waits for the burst the write joins.
+    await act(() => Bun.sleep(400));
     expect(server.requests.filter((request) => request === `GET /drive/${OWNER}/default/trash`)).toHaveLength(1);
     await unmount();
 });

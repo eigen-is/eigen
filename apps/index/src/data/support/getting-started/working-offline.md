@@ -6,7 +6,7 @@ category: Basics
 tags: [offline, sync, editing, troubleshooting, getting-started]
 related: [getting-started/your-first-steps, drive/file-versions]
 order: 7
-updated: 2026-11-12
+updated: 2026-12-10
 ---
 
 Documents, spreadsheets, presentations, drawings, and boards save themselves as you type, which means they need the server. This page explains what you see when the connection to it goes away for a moment, and what happens to the work you did meanwhile.
@@ -47,7 +47,7 @@ The same check covers reloading the page and closing the tab, where your browser
 
 ## The stored data could not be found
 
-**What it means:** the server reached your storage, but the document's saved data is not there. Instead of the editor, you see "The stored data for this document could not be found." Waiting will not bring it back, so Eigen stops trying.
+**What it means:** the server reached your storage, but the document's saved data is not there, or part of it can't be read. Instead of the editor, you see "The stored data for this document could not be found." Waiting will not bring it back, so Eigen stops trying.
 
 If the document was already open, it stays on screen and shows as offline. Reload the page to get the message above.
 

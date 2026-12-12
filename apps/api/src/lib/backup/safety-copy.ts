@@ -22,10 +22,6 @@ const MAX_WALKED_FILES = 50_000;
 
 type FolderSize = { bytes: number; truncated: boolean };
 
-// A safety copy never changes after its restore, so it is measured once per process.
-// The list refetches on every job start and end.
-const measuredBytes = new Map<string, FolderSize>();
-
 // The folders a restore left beside this home, as the admin pane lists them: with their size and the delete.
 export async function listSafetyCopies(ownerId: string): Promise<BackupSafetyCopy[]> {
     const homeDir = await resolveHomeDir(ownerId);
@@ -34,7 +30,7 @@ export async function listSafetyCopies(ownerId: string): Promise<BackupSafetyCop
         const name = path.basename(folder);
         const parsed = parseSafetyCopyName(name);
         if (!parsed) continue;
-        const { bytes, truncated } = await measureSafetyCopy(folder);
+        const { bytes, truncated } = await measureFolder(folder);
         copies.push({ name, kind: parsed.kind, createdAt: parsed.at, bytes, truncated });
     }
     return copies.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -57,7 +53,6 @@ export async function resolveSafetyCopy(
 export async function deleteSafetyCopy(folder: string, homeDir: string): Promise<void> {
     await deleteRemoteObjects(folder, homeDir);
     await fsp.rm(folder, { recursive: true, force: true });
-    forgetSafetyCopySize(folder);
 }
 
 // Every object an owner's home and safety copies name on an s3 mount, by bucket, read before the folders go
@@ -94,14 +89,8 @@ export function collectHomeObjects(homeDir: string): { folders: string[]; bucket
 // A key a bucket keeps is reported and the rest go on, since nothing retries them. Nothing aborts the delete: a
 // bucket that is down costs one failed request per thousand keys.
 export async function deleteBucketObjects(buckets: BucketObjects[]): Promise<string[]> {
-    const signal = new AbortController().signal;
-    const kept = await Promise.all(buckets.map(({ storage, keys }) => storage.deleteMany([...keys], signal)));
+    const kept = await Promise.all(buckets.map(({ storage, keys }) => storage.deleteMany([...keys])));
     return kept.flat();
-}
-
-// A later copy can land on the same name (stamps are per second) and would list the old folder's size.
-export function forgetSafetyCopySize(dir: string): void {
-    measuredBytes.delete(dir);
 }
 
 async function measureFolder(dir: string): Promise<FolderSize> {
@@ -117,14 +106,6 @@ async function measureFolder(dir: string): Promise<FolderSize> {
         }
     }
     return { bytes, truncated: false };
-}
-
-async function measureSafetyCopy(dir: string): Promise<FolderSize> {
-    const known = measuredBytes.get(dir);
-    if (known) return known;
-    const size = await measureFolder(dir);
-    measuredBytes.set(dir, size);
-    return size;
 }
 
 // Every folder that stands for a state of the home: the home itself and the safety copies beside it.
@@ -165,15 +146,11 @@ async function deleteRemoteObjects(folder: string, homeDir: string): Promise<voi
             }
         }
 
-        const storage = createMountStorage(config, mountDir);
-        for (const key of storageKeysIn(metadataPath)) {
-            if (referenced.has(key)) continue;
-            // A missing key answers true (a failed restore's keys were staged, never uploaded); false is
-            // an outage, a 403, a rotated key, and the copy stays anyway, so the rest can wait.
-            if (!(await storage.delete(key))) {
-                throw new ApiError(503, 'An object could not be deleted; the safety copy was kept');
-            }
-        }
+        const keys = [...storageKeysIn(metadataPath)].filter((key) => !referenced.has(key));
+        // A missing key counts as deleted (a failed restore's keys were staged, never uploaded); a kept one is an
+        // outage, a 403 or a rotated key.
+        const kept = await createMountStorage(config, mountDir).deleteMany(keys);
+        if (kept.length > 0) throw new ApiError(503, 'An object could not be deleted; the safety copy was kept');
     }
 }
 

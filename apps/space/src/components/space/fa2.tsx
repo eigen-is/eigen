@@ -1,10 +1,11 @@
 // The steps of Space's two-factor page: turning it on (confirm the password, scan the QR code or type the key into an
 // authenticator app, check a code, save the backup codes) and the form that turns it off again. The page keeps which
 // step shows, and each step's form sends its own request. A wrong code reads under its field, and leaving the codes
-// step asks first, since those codes show only once.
+// step asks first, since those codes show only once. Turning it on ends no session, so the codes step points to the
+// page that signs other browsers out.
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { getErrorMessage } from '@workspace/lib/api-error';
 import { isWrongCode, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
@@ -243,6 +244,14 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
                 I've saved my recovery codes
             </Button>
 
+            <p className="text-sm text-muted-foreground text-center">
+                Browsers signed in before stay signed in.{' '}
+                <Link to="/security/browsers" className="text-link hover:underline">
+                    Sign out your other browsers
+                </Link>
+                .
+            </p>
+
             <LeaveGuard active question={LEAVE_CODES_QUESTION} />
         </div>
     );
@@ -277,15 +286,17 @@ export function TwoFactorDisable() {
 
     if (!open) {
         return (
-            <Button variant="destructive" onClick={() => setOpen(true)}>
-                Disable two-factor authentication
-            </Button>
+            <div className="flex justify-end">
+                <Button variant="destructive" onClick={() => setOpen(true)}>
+                    Disable two-factor authentication
+                </Button>
+            </div>
         );
     }
 
     return (
         <Form {...form}>
-            <FormShell autoFocus className="space-y-4 max-w-sm" onSubmit={() => run(onSubmit)}>
+            <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
                 <FormField
                     control={form.control}
                     name="password"
@@ -304,7 +315,7 @@ export function TwoFactorDisable() {
                         </FormItem>
                     )}
                 />
-                <div className="flex gap-3">
+                <div className="flex justify-end gap-3">
                     <Button type="button" variant="outline" onClick={close} disabled={pending}>
                         Cancel
                     </Button>

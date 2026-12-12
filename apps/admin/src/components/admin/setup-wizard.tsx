@@ -16,9 +16,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@work
 import { FieldError } from '@workspace/ui/components/field';
 import { FormShell, useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@workspace/ui/components/input-group';
 import { Label } from '@workspace/ui/components/label';
 import { EmptyState } from '@workspace/ui/components/layout/app';
+import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { CheckCircle2, KeyRound } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -265,19 +265,16 @@ function SetupFieldset({
 
                 <div>
                     <Label htmlFor="adminUsername">Username</Label>
-                    <InputGroup className="mt-1.5">
-                        <InputGroupInput
-                            id="adminUsername"
-                            value={fields.adminUsername}
-                            onChange={(e) => onChange({ adminUsername: e.target.value })}
-                            placeholder="jane"
-                            autoComplete="off"
-                            {...adminUsername.input}
-                        />
-                        <InputGroupAddon align="inline-end">
-                            <InputGroupText>@{mailDomain}</InputGroupText>
-                        </InputGroupAddon>
-                    </InputGroup>
+                    <MailDomainInput
+                        id="adminUsername"
+                        value={fields.adminUsername}
+                        onChange={(e) => onChange({ adminUsername: e.target.value })}
+                        mailDomain={mailDomain}
+                        groupClassName="mt-1.5"
+                        placeholder="jane"
+                        autoComplete="off"
+                        {...adminUsername.input}
+                    />
                     {adminUsername.line}
                 </div>
 

@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, import, excel, xlsx, spreadsheet]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 110
-updated: 2026-12-03
+updated: 2026-12-11
 ---
 
 You can bring an Excel workbook into Sheets in two ways: import it into a spreadsheet you have open, as new sheets or in place of its content, or convert an `.xlsx` file stored in Drive into a new spreadsheet.
@@ -47,7 +47,7 @@ After an import into an open spreadsheet, a message counts what didn't come acro
 
 - Comments and notes.
 - Images placed inside cells, and shapes such as text boxes.
-- Area, scatter, doughnut, combo, and waterfall charts.
+- Scatter, doughnut, combo, and waterfall charts.
 - Rules Sheets has no counterpart for, such as icon sets, or data validation with a custom formula.
 - A formula Sheets can't calculate keeps the result Excel saved. A copy of it in another cell shows an error.
 

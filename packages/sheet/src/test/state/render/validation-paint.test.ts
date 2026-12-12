@@ -157,12 +157,12 @@ describe('the painter and a tick box with its own values', () => {
     const redMarks = (calls: Call[]) =>
         calls.filter((call) => call.name === 'fill' && call.fillStyle === INDICATOR_RED);
 
-    test('draws the box alone and centred, ticked, unticked and empty alike', () => {
+    test('draws the box alone, centred across and at the bottom, ticked, unticked and empty alike', () => {
         const calls = paint([{ v: 'Yes', m: 'Yes' }, { v: 'No', m: 'No' }, null]);
         expect(boxesAt(calls)).toEqual([
-            [105.5, 5],
-            [105.5, 25],
-            [105.5, 45],
+            [105.5, 7.5],
+            [105.5, 27.5],
+            [105.5, 47.5],
         ]);
         expect(texts(calls)).toEqual([]);
         expect(redMarks(calls)).toHaveLength(0);
@@ -171,7 +171,7 @@ describe('the painter and a tick box with its own values', () => {
             ({ name, args }, i) =>
                 name === 'strokeRect' && args[2] === BOX_STROKE && calls[i + 1]?.name === 'beginPath',
         );
-        expect(ticked.map(({ args }) => args[1])).toEqual([5]);
+        expect(ticked.map(({ args }) => args[1])).toEqual([7.5]);
     });
 
     test("the cell's own alignment moves the box to that side, and a code of none of the three centres it", () => {
@@ -190,7 +190,7 @@ describe('the painter and a tick box with its own values', () => {
             { v: 'Maybe', m: 'Maybe' },
             { v: 'Yes', m: 'Yes' },
         ]);
-        expect(boxesAt(calls)).toEqual([[105.5, 25]]);
+        expect(boxesAt(calls)).toEqual([[105.5, 27.5]]);
         expect(texts(calls)).toEqual(['Maybe']);
         expect(redMarks(calls)).toHaveLength(1);
     });

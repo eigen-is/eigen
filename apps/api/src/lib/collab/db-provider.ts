@@ -9,6 +9,7 @@ import * as Y from 'yjs';
 import { setLoopLabel } from '../../utils/loop-lag';
 import { timeSync } from '../../utils/timing';
 import type { ManagedDatabase } from '../core';
+import { storageGone } from '../core';
 import { compressBlob, compressBlobAsync } from './blob-codec';
 import * as schema from './schema';
 import { loadYjsState } from './yjs-loader';
@@ -34,12 +35,16 @@ export class DbProvider {
     private foldTimer: ReturnType<typeof setImmediate> | undefined;
     private closed = false;
 
-    // The stored state loads before the document hands over updates, so loading saves nothing.
+    // The stored state loads before the document hands over updates, so loading saves nothing. A blob that fails to load
+    // refuses the open as gone data, because the next fold would store the document without it and delete it.
     public constructor(doc: Y.Doc, label: string, managedDb: ManagedDatabase<typeof schema>) {
         this.db = managedDb.db;
         this.doc = doc;
         this.label = label;
-        const { snapshotRawBytes, updatesApplied, bytesApplied } = loadYjsState(managedDb, doc, label);
+        const { snapshotRawBytes, updatesApplied, bytesApplied, blobsSkipped } = loadYjsState(managedDb, doc, label);
+        if (blobsSkipped > 0) {
+            throw storageGone(new Error(`${label} has ${blobsSkipped} unreadable Yjs blobs`));
+        }
         this.snapshotRawBytes = snapshotRawBytes;
         this.updatesSinceSnapshot = updatesApplied;
         this.bytesSinceSnapshot = bytesApplied;
@@ -59,16 +64,16 @@ export class DbProvider {
         }
     }
 
-    // Never throws. It runs inside the cleanup of a Yjs transaction, and a throw there leaves that cleanup unfinished,
-    // so every later update would be neither saved nor sent. The next snapshot fills the gap with the whole state.
+    // Never throws: it runs in a Yjs transaction's cleanup, which a throw leaves unfinished for every later update. A
+    // row that fails still counts, so the next snapshot fills the gap.
     public storeUpdate(update: Uint8Array): void {
+        this.updatesSinceSnapshot++;
+        this.bytesSinceSnapshot += update.byteLength;
         try {
             this.db
                 .insert(schema.docUpdates)
                 .values({ updateData: compressBlob(update) })
                 .run();
-            this.updatesSinceSnapshot++;
-            this.bytesSinceSnapshot += update.byteLength;
 
             const foldBytes = Math.max(FOLD_MIN_BYTES, this.snapshotRawBytes / FOLD_SNAPSHOT_SHARE);
             if (this.folding || (this.updatesSinceSnapshot < FOLD_MAX_UPDATES && this.bytesSinceSnapshot < foldBytes)) {
@@ -97,18 +102,19 @@ export class DbProvider {
         }
     }
 
-    // The state and the newest row are read together, so the snapshot holds exactly the rows up to that one.
+    // Read with the state in one turn, so the snapshot holds exactly the rows up to the newest. The count covers every
+    // row since the snapshot, loaded or new, and every failed one.
     private capture(): Fold | null {
+        if (this.updatesSinceSnapshot === 0) return null;
         const lastUpdate = this.db
             .select({ id: schema.docUpdates.id })
             .from(schema.docUpdates)
             .orderBy(desc(schema.docUpdates.id))
             .limit(1)
             .get();
-        if (!lastUpdate) return null;
         return {
             state: Y.encodeStateAsUpdate(this.doc),
-            lastUpdateId: lastUpdate.id,
+            lastUpdateId: lastUpdate?.id ?? 0,
             updates: this.updatesSinceSnapshot,
             bytes: this.bytesSinceSnapshot,
         };

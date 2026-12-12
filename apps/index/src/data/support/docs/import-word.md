@@ -5,7 +5,7 @@ type: how-to
 tags: [docs, import, word, docx]
 related: [docs/export, docs/create-and-edit, docs/page-setup]
 order: 100
-updated: 2026-12-03
+updated: 2026-12-11
 ---
 
 You can import a `.docx` file into an open document. The import replaces everything in the document with the content from the Word file: its text and formatting, headings, lists, tables, page breaks, images, charts, and equations.
@@ -49,7 +49,7 @@ After an import into an open document, a message counts what didn't come across.
 - Tracked changes come in as if you had accepted them all.
 - A watermark, or a letterhead picture behind the text from the header, is left out.
 - A SmartArt graphic comes in as its text.
-- An area, scatter, doughnut, or combo chart becomes a line that names the chart, for example **Scatter chart not imported**.
+- A scatter, doughnut, or combo chart becomes a line that names the chart, for example **Scatter chart not imported**.
 - A WMF, EMF, or BMP picture, which older Office files often use, shows as a broken image. You can delete it.
 
 A password-protected Word file can't be imported. Open it in Word, remove the password, save it, and import it again.

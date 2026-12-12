@@ -9,12 +9,6 @@ import { API_HOST, getSpaceLogin2faUrl, safeRedirect } from '../../api';
 
 export const authClient = createAuthClient({
     baseURL: `${API_HOST}/auth`,
-    session: {
-        cookieCache: {
-            enabled: true,
-            maxAge: 5 * 60,
-        },
-    },
     plugins: [
         twoFactorClient({
             // Space may be on another origin, so it takes a page load and a full URL to come back to.

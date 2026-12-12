@@ -1,10 +1,9 @@
-// The event stream of one user's own Home, which the SSE route hands to a signed-in tab. It passes on every event
-// the Home broadcasts, and it holds the Home, so the Home stays open while the tab is. When the Home closes anyway,
-// such as for a restore or the shutdown, the stream ends and the browser reconnects to the next Home. When it opens,
-// it sends the server's restart notice, or word that there is none, and the data epochs. A keepalive every 15
-// seconds keeps a proxy from closing the connection. The data epochs go out again with it, and it ends the stream
-// once its session is gone.
+// The event stream of one user's own Home, which the SSE route hands to a signed-in tab. It passes on every event the
+// Home broadcasts and holds the Home open while the tab is; when the Home closes anyway, such as for a restore, the
+// stream ends and the browser reconnects. It opens with the restart notice and the data epochs, and a keepalive resends
+// the epochs and ends the stream once its session is gone. A tab that stops reading is dropped and catches up later.
 
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { sse } from 'elysia';
 import { buildRestartNoticeEvent } from '../config/restart-notice';
@@ -15,6 +14,8 @@ import { buildDataEpochsEvent } from './sse-events';
 // A named event with no data: the browser never dispatches it to onmessage, but its bytes keep a proxy awake.
 const keepaliveItem = () => sse({ event: 'keepalive' });
 const KEEPALIVE_INTERVAL_MS = 15_000;
+// A bulk change of a full selection broadcasts one event per item in one turn, which must not drop a reading tab.
+const MAX_BACKLOG = 3 * MAX_BULK_IDS;
 
 type StreamItem = SSEvent | ReturnType<typeof keepaliveItem>;
 
@@ -26,7 +27,8 @@ export function createSSEStream(home: Home, sessionId: string): ReadableStream<S
     let releaseHome: (() => void) | undefined;
     let isClosed = false;
 
-    // Runs once, whichever way the stream ends: the client leaves, the Home closes, the session ends, or a send fails.
+    // Runs once, whichever way the stream ends: the client leaves or stops reading, the Home closes, the session ends,
+    // or a send fails.
     const teardown = () => {
         if (isClosed) return;
         isClosed = true;
@@ -41,6 +43,13 @@ export function createSSEStream(home: Home, sessionId: string): ReadableStream<S
             streamController.enqueue(item);
         } catch {
             teardown();
+            return;
+        }
+        // Bun stops pulling from a stalled socket, such as a sleeping laptop's, so the queue would grow until the
+        // socket times out. An error drops the queue, where a close would keep it.
+        if ((streamController.desiredSize ?? 0) < -MAX_BACKLOG) {
+            teardown();
+            streamController.error(new Error(`[SSE] ${userId} stopped reading its stream`));
         }
     };
 

@@ -46,8 +46,16 @@ import { ApiError } from '../../lib/core';
 import type { Home } from '../../lib/home';
 import * as dataEpochModule from '../../lib/home/data-epoch';
 import { getDataEpoch } from '../../lib/home/data-epoch';
-import { clearHomeRestoring, evictHome, getHome, loadedHome, markHomeRestoring } from '../../lib/home/get-home';
+import {
+    clearHomeRestoring,
+    evictHome,
+    getHome,
+    loadedHome,
+    markHomeRestoring,
+    refuseShutHome,
+} from '../../lib/home/get-home';
 import { createSSEStream } from '../../lib/home/sse-stream';
+import * as dovecotModule from '../../lib/mail/dovecot';
 import { createMountConfig } from '../../lib/mount';
 import { paths } from '../../lib/mount/schema';
 import { getEigenDb } from '../../lib/share/db';
@@ -74,6 +82,7 @@ import {
     getTestContext,
     listenOnPort,
     openMountMetadata,
+    present,
     rejectionOf,
     stopListening,
     TEST_DATA_DIR,
@@ -288,12 +297,22 @@ describe('Backup restoreHome', () => {
         // A thumbnail is written once, at upload, and never regenerated — the drive route 404s for a
         // file whose thumbnail is gone — so a restore has to bring it back. Written here rather than
         // waited for, because the upload route generates it in the background.
-        const keptMount = (await getHome(target.id)).drive.getMounts().find((m) => m.id === mountId);
-        expect(keptMount).toBeTruthy();
-        keptThumbPath = join(keptMount!.thumbsDir, `${kept.id}.webp`);
+        const keptMount = present(
+            (await getHome(target.id)).drive.getMounts().find((m) => m.id === mountId),
+            'the kept mount',
+        );
+        keptThumbPath = join(keptMount.thumbsDir, `${kept.id}.webp`);
         expect(
-            (await saveThumbnail(keptMount!.thumbsDir, kept.id, Buffer.from(TEST_PNG_BYTES), 'image/png', 'kept.png'))
-                ?.fileName,
+            (
+                await saveThumbnail(
+                    keptMount.thumbsDir,
+                    kept.id,
+                    Buffer.from(TEST_PNG_BYTES),
+                    'image/png',
+                    'kept.png',
+                    keptMount.downloads.signal,
+                )
+            )?.fileName,
         ).toBe(`${kept.id}.webp`);
         // A trashed file and two version snapshots: both live in the paths table under their own key
         // shapes (`.trash/{id}.{ext}`, `{container}/versions/*.db`), so both have to come back.
@@ -563,6 +582,20 @@ describe('Backup restoreHome', () => {
         await restoreHome(artifact, target.id, `restore-epoch-${Date.now()}`);
         expect(getDataEpoch(target.id)).not.toBe(before);
         expect(getDataEpoch(ctx.alice.user.id)).toBe(other);
+    });
+
+    test("ends the owner's IMAP sessions while the home refuses new logins", async () => {
+        const kicked: string[] = [];
+        const spy = spyOn(dovecotModule, 'kickImap').mockImplementation(async (user) => {
+            expect(() => refuseShutHome(target.id)).toThrow('Restore in progress');
+            kicked.push(user.email);
+        });
+        try {
+            await restoreHome(artifact, target.id, `restore-kick-${Date.now()}`);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(kicked).toEqual([target.email]);
     });
 
     // Every tab of the owner reloads, whatever app it shows. The restore ends each open stream with the home it held,

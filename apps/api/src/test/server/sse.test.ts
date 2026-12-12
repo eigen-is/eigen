@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
+import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import type { SSEvent, SSEventDrive } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { announceRestart, clearRestartNotice } from '../../lib/config/restart-notice';
@@ -6,7 +7,15 @@ import { createSSEStream, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import type { TestContext } from '../setup';
-import { authedRequest, collectSSE, createTestUser, getTestContext, sessionIdOf } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    collectSSE,
+    createTestUser,
+    findOrFail,
+    getTestContext,
+    sessionIdOf,
+} from '../setup';
 
 describe('SSE', () => {
     let ctx: TestContext;
@@ -339,6 +348,42 @@ describe('SSE', () => {
             expect(released).toBe(true);
         });
 
+        // Bun stops pulling once a stalled socket's buffer is full, so a tab that stops reading, such as a sleeping
+        // laptop's, would have the stream queue every event until the socket times out.
+        test('a stream nobody reads drops its backlog and lets go of its Home', async () => {
+            const home = await newHome('stalled');
+            const hold = home.hold.bind(home);
+            let released = false;
+            spyOn(home, 'hold').mockImplementation((onClosing) => {
+                const release = hold(onClosing);
+                return () => {
+                    released = true;
+                    release();
+                };
+            });
+            const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
+            for (let i = 0; i < 100_000; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
+
+            expect(released).toBe(true);
+            await expect(reader.read()).rejects.toThrow();
+            await home.close();
+        });
+
+        // A bulk change of a full selection, such as a move of that many mails, broadcasts one event per item in one turn.
+        test('a stream that reads keeps a full bulk change queued in one turn', async () => {
+            const home = await newHome('bulk');
+            const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
+            for (let i = 0; i < MAX_BULK_IDS; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
+
+            let read = 0;
+            while (read < MAX_BULK_IDS) {
+                await reader.read();
+                read++;
+            }
+            await reader.cancel();
+            await home.close();
+        });
+
         test('a stream opened on a closing Home fails with a 503 and leaves nothing running', async () => {
             const home = await newHome('closing');
             const closing = home.close();
@@ -446,6 +491,36 @@ describe('SSE', () => {
 
             expect(await ends(firstStream)).toBe(true);
             expect(await ends(secondStream)).toBe(true);
+        });
+
+        // Pins existing behaviour, on the clock: Space's Signed-in browsers signs a browser out from another one.
+        test("signing a browser out from another ends that browser's stream within the 15-second keepalive", async () => {
+            const email = `sse-revoke-${crypto.randomUUID()}@test.eigen.is`;
+            const phone = await createTestUser(email, 'pw-12345678', 'S');
+            const desk = await createTestUser(email, 'pw-12345678', 'S');
+            const phoneId = await sessionIdOf(phone.sessionToken);
+            const listed = await authedRequest(desk.sessionToken, '/auth/list-sessions');
+            const { token } = findOrFail(
+                await assertJson<{ id: string; token: string }[]>(listed),
+                (row) => row.id === phoneId,
+            );
+            jest.useFakeTimers();
+            try {
+                const body = (await authedRequest(phone.sessionToken, `/sse/${phone.id}/events`)).body;
+                if (!body) throw new Error('the stream has no body');
+                const stream = body.getReader();
+                await readOpeningFrames(stream);
+                const revoked = await authedRequest(desk.sessionToken, '/auth/revoke-session', {
+                    ...authPost(),
+                    body: JSON.stringify({ token }),
+                });
+                expect(revoked.status).toBe(200);
+                jest.advanceTimersByTime(15_000);
+                jest.useRealTimers();
+                expect(await ends(stream)).toBe(true);
+            } finally {
+                jest.useRealTimers();
+            }
         });
 
         test('a password change that keeps the sessions ends nothing', async () => {

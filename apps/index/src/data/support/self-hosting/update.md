@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, update, rollback, release, breaking]
 related: [self-hosting/back-up-and-restore, self-hosting/commands-and-files]
 order: 80
-updated: 2026-12-03
+updated: 2026-12-12
 ---
 
 An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had. The update to 0.5.0 is the exception: read [The update to 0.5.0](#the-update-to-050) before you run it.
@@ -27,7 +27,7 @@ In the install folder, run:
    When the new version adds a part yours lacks, such as the spam filter, that part downloads now, while Eigen still runs.
 5. Eigen stops, switches to the new version, and starts again.
 
-Eigen is down only for the switch. Meanwhile the open tabs say that Eigen is updating. When it is back, every open browser tab reloads by itself onto the new version. Anything a tab had not saved yet is lost, such as text typed while Eigen was down or a comment not yet sent. What people change between the end of the backup and the stop is not in the backup, so the update prints the time the backup ends. A part that downloads after the backup makes that time a little longer. When it is done, it removes older images. It keeps the images of the version before, so `./eigen rollback` can go back to it.
+Eigen is down only for the switch. Meanwhile the open tabs say that Eigen is updating, and if Eigen hosts your mail, other mail servers get a temporary error, such as a 451, and send again on their own, so no mail is lost. When it is back, every open browser tab reloads by itself onto the new version. Anything a tab had not saved yet is lost, such as text typed while Eigen was down or a comment not yet sent. What people change between the end of the backup and the stop is not in the backup, so the update prints the time the backup ends. A part that downloads after the backup makes that time a little longer. When it is done, it removes older images. It keeps the images of the version before, so `./eigen rollback` can go back to it.
 
 To see whether there is an update, and what it brings, without installing it: `./eigen update --check`. To install a specific release: `./eigen update 1.2.3`.
 
@@ -72,6 +72,8 @@ When the version before cannot open the data, the rollback puts back the backup 
 When the check itself stops before it can tell, for example because the server ran out of memory or a database stayed busy, the rollback stops too, and Eigen keeps running on your data as it is. Only a database the version before finds damaged, or one too new for it, makes the rollback put the backup back. Fix what it says, then run `./eigen rollback` again. When the second check stops, Eigen starts again on the version you updated to. If you press Ctrl+C at the question, the rollback stops and changes nothing.
 
 `./eigen rollback --yes` skips the questions, for scripts. A rollback goes back one update, not further. To go back further, `./eigen rollback --help` lists the backups earlier updates made that Eigen kept, and `./eigen restore <file>` puts one of them back.
+
+A rollback to a version from before **Deactivate** lets the people you deactivated sign in again, so deactivate them again after you update.
 
 ## The update to 0.5.0
 

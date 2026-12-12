@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { collabStateEpoch } from '@workspace/lib/collab/collab-state';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { eq } from 'drizzle-orm';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
@@ -250,7 +251,8 @@ describe('the body is the merged state', () => {
         expect(await isOpen(doc.id)).toBe(false);
     });
 
-    test("a corrupt stored row is skipped, as a member's load skips it", async () => {
+    // A member's open refuses it instead, since its next fold would delete the row.
+    test("a corrupt stored row is skipped, and a member's open is refused", async () => {
         const doc = await newPublicDoc();
         const { write } = await member(doc.id);
         await write('kept');
@@ -261,15 +263,24 @@ describe('the body is the merged state', () => {
         const dataDb = await mount.getChildByName(doc.id, CONTAINER_DATA_DB);
         if (!dataDb) throw new Error('the container lacks its data.db');
         // The zstd magic and then nothing a decoder reads.
-        await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async ({ db }) => {
-            db.insert(schema.docUpdates)
+        const corrupt = await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async ({ db }) =>
+            db
+                .insert(schema.docUpdates)
                 .values({ updateData: Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3]) })
-                .run();
-        });
-
-        expect((await docOf(await visit(doc.id))).getText('probe').toString()).toBe('kept');
-        expect((await serverDoc(doc.id)).getText('probe').toString()).toBe('kept');
-        await drive.closeCollabDocument(mountId, doc.id);
+                .returning({ id: schema.docUpdates.id })
+                .get(),
+        );
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            expect((await docOf(await visit(doc.id))).getText('probe').toString()).toBe('kept');
+            await expect(serverDoc(doc.id)).rejects.toMatchObject({ status: 410 });
+        } finally {
+            errors.mockRestore();
+            // The home is the whole suite's, and a later backup fails a home holding a document it cannot read.
+            await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async ({ db }) => {
+                db.delete(schema.docUpdates).where(eq(schema.docUpdates.id, corrupt.id)).run();
+            });
+        }
     });
 });
 

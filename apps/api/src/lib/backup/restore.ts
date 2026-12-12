@@ -15,9 +15,10 @@ import { getAvatarsDir, PATHS } from '../config/paths';
 import { ApiError } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
+import { kickImap } from '../mail/dovecot';
 import { addRegistryEntry, storedTarget } from '../share/registry';
 import { getTeamExists } from '../team/team';
-import { getOwnerExists } from '../user/user';
+import { getOwnerExists, getUserById } from '../user/user';
 import { readUnpackedHome } from './archive';
 import { requireArtifact, unpackArtifact } from './artifacts';
 import { authRowsToRestore, restoreAuthRows } from './auth-rows';
@@ -42,7 +43,7 @@ import {
     freeSafetyCopyStamp,
 } from './paths';
 import { dropRestoringMarker, putHomeBack, wipeRestoreStagingDir, writeRestoringMarker } from './recovery';
-import { forgetSafetyCopySize, resolveSafetyCopy } from './safety-copy';
+import { resolveSafetyCopy } from './safety-copy';
 import { requireVerified, verifyFolder } from './verify';
 
 // The first versions in which no row names a member by address, which only the update to 0.5.0 could convert. Fixed
@@ -112,7 +113,7 @@ export async function restoreHome(
             );
             // The rows outside the home folder are judged before the home is taken.
             const judged = {
-                authRows: authRowsToRestore(ownerId, manifest, folder),
+                authRows: await authRowsToRestore(ownerId, manifest, folder),
                 shares: readShares(folder),
             };
             // An s3 mount's restored files take fresh keys from this stamp. The job id makes it this restore's alone,
@@ -159,9 +160,6 @@ export async function restoreSafetyCopy(
     const install: InstallHome = async () => {
         onProgress?.('home files', 0, 1);
         fs.renameSync(folder, homeDir);
-        // The copy is not at that path any more. A later one can land on the same name, since the
-        // stamp has one-second steps, and it would then list the size measured for this folder.
-        forgetSafetyCopySize(folder);
         onProgress?.('home files', 1, 1);
         // Only once the copy is in place. A refusal here can leave some of the copy's trash re-dated, which only
         // lengthens its retention.
@@ -240,6 +238,9 @@ async function replaceHomeFolder<Judged>(
         // Throws when another restore or a deletion of this home holds it, before anything below runs.
         markHomeRestoring(ownerId);
         try {
+            // An open IMAP session would act on the old Maildir's UIDs once the new one is in. A team has no login.
+            const user = await getUserById(ownerId);
+            if (user) await kickImap(user);
             await evictHome(ownerId);
 
             // Picked now, so the safety copies are dated by the swap, however long the unpack took.

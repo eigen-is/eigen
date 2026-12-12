@@ -143,12 +143,10 @@ describe.skipIf(!live)('S3Storage (MinIO)', () => {
     test('deleteMany removes every key in DeleteObjects requests and keeps none', async () => {
         const keys = [...Array.from({ length: 1004 }, (_, i) => `batch/${i}.txt`), 'batch/a & b.txt'];
         await Promise.all(keys.map((key) => storage.write(key, Buffer.from('x'))));
-        expect(await storage.deleteMany([...keys, 'batch/never-written.txt'], new AbortController().signal)).toEqual(
-            [],
-        );
+        expect(await storage.deleteMany([...keys, 'batch/never-written.txt'])).toEqual([]);
         for (const key of [keys[0], keys[1003], 'batch/a & b.txt']) expect(await storage.exists(key)).toBe(false);
         const missingBucket = new S3Storage({ ...s3Config, bucket: `missing-${crypto.randomUUID()}` });
-        expect(await missingBucket.deleteMany(['batch/x'], new AbortController().signal)).toEqual([]);
+        expect(await missingBucket.deleteMany(['batch/x'])).toEqual([]);
     });
 
     // Pins the audit item-7 fix: size() goes through stat() — S3File.size is a synchronous NaN.
@@ -572,14 +570,15 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         const storageKey = await mount.getStorageKey(fileId); // capture before the row disappears
 
         await mount.trashPath(fileId);
-        await mount.permanentlyDeleteFromTrash(fileId);
+        await mount.removeObjects((await mount.permanentlyDeleteFromTrash(fileId)) ?? []);
 
         expect(await mount.getPath(fileId)).toBeNull();
         expect(await mount.storage.exists(storageKey)).toBe(false);
     });
 
-    // A copy inside the mount's bucket is made by the bucket, signed for a key that needs encoding, and never read here.
-    test('a copy of a file is made by the bucket and holds the hash and size of its bytes', async () => {
+    // A copy inside the mount's bucket is made by the bucket, signed for a key that needs encoding, and never read here,
+    // so nothing hashes its bytes: the copy keeps the source row's size and holds no hash.
+    test('a copy of a file is made by the bucket and holds its size but no hash', async () => {
         const data = Buffer.from('copied-in-s3');
         const fileId = await seedFile(mount, rootId, "odd.é+ (1)!'", 'text/plain', data.length, data);
         createdKeys.push(await mount.getStorageKey(fileId));
@@ -595,7 +594,7 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         createdKeys.push(await mount.getStorageKey(copied.id));
         const bytes = new Uint8Array((await mount.readBytes(copied.id)) ?? new ArrayBuffer(0));
         expect(new TextDecoder().decode(bytes)).toBe('copied-in-s3');
-        expect([copied.hash, copied.size]).toEqual([sha256(bytes), bytes.length]);
+        expect([copied.hash, copied.size]).toEqual([null, bytes.length]);
     });
 
     test('a copy of an object that is gone answers 410', async () => {

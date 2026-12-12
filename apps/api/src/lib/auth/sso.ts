@@ -1,7 +1,8 @@
 // Eigen's rules around the SSO plugin's sign-in. Only a proven provider signs anyone in, and provenSsoDomains names
 // their domains. validateSsoLogin checks every SSO login before better-auth writes anything, such as that the login
 // system's own address is a plain one on its domain, and an existing account is linked only once an admin marked it.
-// revokeSignIns ends every way in but the password, such as for an admin's password reset. No provider tokens are kept.
+// revokeSignIns ends every way in but the password, open IMAP sessions included, such as for an admin's password reset.
+// No provider tokens are kept.
 
 import type { ValidateUserInfoResult, ValidateUserInfoSource } from '@better-auth/core';
 import type { User as AuthUser } from '@better-auth/core/db';
@@ -9,9 +10,11 @@ import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
 import { addressDomain, isSsoAddress } from '@workspace/lib/validation';
 import { and, eq, ne } from 'drizzle-orm';
-import { account, apikey, ssoProvider, user } from '../../../auth-schema';
+import { account, ssoProvider, user } from '../../../auth-schema';
+import { kickImap } from '../mail/dovecot';
+import type { User } from '../user';
 import { getOrgRole, getUserById, isGuest } from '../user';
-import { auth, getAuthDrizzleDb } from './auth';
+import { deleteSignIns, getAuthDrizzleDb } from './auth';
 
 // The scopes can't bind a sign-in and nothing in Eigen reads a provider's tokens, so better-auth's account hooks write
 // these over whatever a login brings.
@@ -51,8 +54,12 @@ export async function validateSsoLogin(data: {
         };
     }
     if (source.action === 'create-user' || !incoming.id) return;
+    const existing = await getUserById(incoming.id);
+    if (existing?.deactivatedAt) {
+        return { error: SSO_REFUSALS.accountDeactivated, errorDescription: 'This account is deactivated' };
+    }
     // A guest's account counts as marked, so once the domain is proven the plugin would link it.
-    if (isGuest(await getUserById(incoming.id))) {
+    if (isGuest(existing)) {
         return {
             error: SSO_REFUSALS.addressNotAllowed,
             errorDescription: 'A guest account signs in with an emailed code',
@@ -72,15 +79,17 @@ export async function validateSsoLogin(data: {
     if (login) return { error: SSO_REFUSALS.accountTaken, errorDescription: 'This account is linked to another login' };
 }
 
-// Ends every way in but the password: the sessions, the app passwords and the SSO logins. The mark goes too, or the
+// Ends every way in but the password: deleteSignIns, then the SSO logins and the mark. The mark goes too, or the
 // provider would link the account again at its next sign-in.
-export async function revokeSignIns(userId: string): Promise<void> {
+export async function revokeSignIns(target: User): Promise<void> {
+    await deleteSignIns(target.id);
     const db = getAuthDrizzleDb();
-    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
-    db.delete(apikey).where(eq(apikey.referenceId, userId)).run();
-    db.update(user).set({ emailVerified: false }).where(eq(user.id, userId)).run();
-    // Last, so a step that fails leaves the login for a retry to find, such as a second password reset.
+    db.update(user).set({ emailVerified: false }).where(eq(user.id, target.id)).run();
+    // After the other steps, so one that fails leaves the login for a retry to find, such as a second password reset.
     db.delete(account)
-        .where(and(eq(account.userId, userId), ne(account.providerId, CREDENTIAL_PROVIDER_ID)))
+        .where(and(eq(account.userId, target.id), ne(account.providerId, CREDENTIAL_PROVIDER_ID)))
         .run();
+    // Last, since it waits on Dovecot: a sign-in meanwhile finds no way in, and a mail app that reconnects meets the
+    // new state.
+    await kickImap(target);
 }

@@ -19,7 +19,7 @@
     "apps/api/src/lib/contacts/contacts.ts": 2,
     "apps/api/src/lib/drive/drive.ts": 1,
     "apps/api/src/lib/mail/maildir-store.ts": 1,
-    "apps/api/src/lib/notification-center/notification-center.ts": 2,
+    "apps/api/src/lib/notification-center/notification-center.ts": 1,
     "packages/ui/src/lib/eigenAppRouter.tsx": 1
   },
   "interface-decls": 1,
@@ -205,6 +205,7 @@
     "apps/api/src/test/server/seed-demo.test.ts": 1,
     "apps/api/src/test/server/server-files.test.ts": 1,
     "apps/api/src/test/server/setup-token.test.ts": 5,
+    "apps/api/src/test/server/shutdown-drain.test.ts": 2,
     "apps/api/src/test/shared/sharp-resize.test.ts": 2,
     "apps/api/src/test/webdav/locks.test.ts": 1
   }

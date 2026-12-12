@@ -17,9 +17,8 @@ import { AppError, onMutationError } from '../../api-error';
 import { driveKeys, invalidateItemCreated } from '../../drive/hooks/keys';
 import { mountMimeContentQueryConfig, useAggregateMimeContent } from '../../drive/hooks/reads';
 import { CREATE_TIMEOUT_MS, createWithReconcile, fetchListingOnce } from '../../drive/reconcile-create';
-import { chatKeys, invalidateChatMatches, invalidateMessages } from './keys';
+import { appendNewMessages, chatKeys, invalidateChatMatches, invalidateMessages, MESSAGE_PAGE_SIZE } from './keys';
 
-const MESSAGE_PAGE_SIZE = 50;
 const CHAT_MIME_SLUG = EIGEN_DOC_TYPE_INFO.chat.urlSlug;
 
 type ChatSections = {
@@ -103,9 +102,9 @@ export function usePostMessage(ownerId: string, mountId: string, chatId: string)
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: () => {
-            invalidateMessages(queryClient, ownerId, mountId, chatId);
-        },
+        // The answer is the stored row, not the viewer's phrasing, and a member's message may have landed just before
+        // it, so the room reads what came after, as on the echo.
+        onSuccess: () => appendNewMessages(queryClient, ownerId, mountId, chatId),
         onError: onMutationError,
     });
 }

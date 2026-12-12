@@ -17,6 +17,8 @@ export type ConfirmDialogProps = {
     cancelText?: string;
     confirmText?: string;
     destructive?: boolean;
+    // A text of three lines or more reads cramped in the narrow box, so it takes the wide one.
+    size?: 'sm' | 'lg';
     // Where the focus goes as the dialog closes, for a host with no trigger to hand it back to.
     onCloseAutoFocus?: (event: Event) => void;
 };
@@ -30,13 +32,14 @@ export function ConfirmDialog({
     cancelText = 'Cancel',
     confirmText = 'Confirm',
     destructive = false,
+    size = 'sm',
     onCloseAutoFocus,
 }: ConfirmDialogProps) {
     const { pending, run, handleOpenChange } = useDialogPending({ open, onOpenChange });
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
+            <DialogContent size={size} onCloseAutoFocus={onCloseAutoFocus}>
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>

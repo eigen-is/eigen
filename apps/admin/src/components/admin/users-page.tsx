@@ -8,7 +8,7 @@ import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useState } from 'react';
-import { UserDetail, UserDetailToolbar } from './user-detail';
+import { UserDetail } from './user-detail';
 import { AdminUsersTable, AdminUsersToolbar } from './users-table';
 
 type AdminUsersPageProps = {
@@ -38,21 +38,18 @@ export function AdminUsersPage({ users, isLoading, userId, usage, guests }: Admi
         <AdminUsersToolbar searchQuery={searchQuery} onSearchChange={setSearchQuery} guests={guests} users={users} />
     );
 
-    // key: each user's toolbar and detail start fresh, so a dialog left open can't confirm on the next user shown.
-    const detailToolbar = selected ? <UserDetailToolbar key={selected.id} user={selected} guest={guests} /> : null;
-
     return (
         <ListDetailLayout
             listToolbar={listToolbar}
             detail={
                 userId &&
                 (selected ? (
+                    // key: each user's detail starts fresh, so a dialog left open can't confirm on the next user shown.
                     <UserDetail key={selected.id} user={selected} usage={usage?.[selected.id]} guest={guests} />
                 ) : (
                     <EmptyState message={guests ? 'Guest not found' : 'User not found'} />
                 ))
             }
-            detailToolbar={detailToolbar}
             onClose={detail.close}
         >
             <AdminUsersTable

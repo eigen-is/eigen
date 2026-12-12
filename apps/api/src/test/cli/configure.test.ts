@@ -186,6 +186,14 @@ describe('configure entries', () => {
         const rerun = configureEntries(new Map([['RSPAMD_PASSWORD', made]]), { ...ANSWERS, mail: false });
         expect(rerun.get('RSPAMD_PASSWORD')).toBe(made);
     });
+
+    test('the doveadm key is made once, of its own for each install, and kept from then on', () => {
+        const made = configureEntries(new Map(), ANSWERS).get('DOVEADM_API_KEY') ?? '';
+        expect(made).toMatch(/^[\w-]{32}$/);
+        expect(configureEntries(new Map(), ANSWERS).get('DOVEADM_API_KEY')).not.toBe(made);
+        const rerun = configureEntries(new Map([['DOVEADM_API_KEY', made]]), { ...ANSWERS, mail: false });
+        expect(rerun.get('DOVEADM_API_KEY')).toBe(made);
+    });
 });
 
 describe('subnet choice', () => {
@@ -263,12 +271,13 @@ describe('configure command', () => {
         );
         expect(flagRun.code).toBe(0);
         const written = readFileSync(join(piped, '.env.production'), 'utf8');
-        // Each install makes a password of its own.
-        const ownPassword = /^RSPAMD_PASSWORD=.+\n/m;
-        expect(readFileSync(join(flagged, '.env.production'), 'utf8').replace(ownPassword, '')).toBe(
-            written.replace(ownPassword, ''),
+        // Each install makes secrets of its own.
+        const ownSecrets = /^(RSPAMD_PASSWORD|DOVEADM_API_KEY)=.+\n/gm;
+        expect(readFileSync(join(flagged, '.env.production'), 'utf8').replace(ownSecrets, '')).toBe(
+            written.replace(ownSecrets, ''),
         );
-        expect(written).toMatch(ownPassword);
+        expect(written).toMatch(/^RSPAMD_PASSWORD=.+\n/m);
+        expect(written).toMatch(/^DOVEADM_API_KEY=.+\n/m);
         expect(written).toContain(`SMTP_RELAY_PASSWORD="pa$$$$word 'q\\""\n`);
         expect(written).toContain('EIGEN_SUBNET=172.31.0.0/24\n');
         expect(statSync(join(piped, '.env.production')).mode & 0o777).toBe(0o600);
@@ -361,8 +370,9 @@ describe('configure command', () => {
         ]) {
             expect(written).toContain(`\n${line}\n`);
         }
-        // An install from before the spam filter gets its password from the update.
+        // An install from before the spam filter and the doveadm key gets both from the update.
         expect(written).toMatch(/\nRSPAMD_PASSWORD=[\w-]{32}\n/);
+        expect(written).toMatch(/\nDOVEADM_API_KEY=[\w-]{32}\n/);
 
         const again = await runConfigure(dir, ['--backfill'], undefined, update);
         expect(again.code).toBe(0);

@@ -188,7 +188,7 @@ export function CanvasToolbar({
                                         {CHART_TYPE_OPTIONS.map((option) => (
                                             <DropdownMenuItem
                                                 key={option.value}
-                                                onClick={() => canvasRef.current?.insertChart(option.value)}
+                                                onClick={() => canvasRef.current?.insertChart(option.preset)}
                                             >
                                                 <option.icon className="h-4 w-4" /> {option.label}
                                             </DropdownMenuItem>

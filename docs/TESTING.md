@@ -63,7 +63,7 @@ Setup is lazy: the setup wizard runs once per file, when a test first awaits `en
 
 ## The preload clears the timers that pin a file's module graph
 
-Each Home's idle timeout and Elysia's sucrose cache sweep are unref'd timers whose callbacks keep a finished file's whole app alive. The preload's `afterAll` clears them with `shutdownAllHomes()`, in a file that loaded the homes, and `clearSucroseCache(0)`; a `(fail) (unnamed) hook timed out` after the last file is that hook. `--isolate` needs Bun 1.4.1 or newer (`.bun-version`): older Bun leaks every finished file's globals.
+Each Home's idle timeout and Elysia's sucrose cache sweep are unref'd timers whose callbacks keep a finished file's whole app alive. The preload's `afterAll` clears them with `shutdownAllHomes()`, in a file that loaded the homes, and `clearSucroseCache(0)`; a `(fail) (unnamed) hook timed out` after the last file is that hook. No home opens after a shutdown, so a test that shuts the homes comes last in its file, and a test that only needs a home closed uses `evictHome`. `--isolate` needs Bun 1.4.1 or newer (`.bun-version`): older Bun leaks every finished file's globals.
 
 A native Worker that outlives its test file crashes the parallel suite with `panic: NAPI FATAL ERROR: napi_define_properties`. Start such a job through `Mount.runInBackground`, as a thumbnail does, so `closeAllDatabases` waits for it. Never add `documentTransformRunner.close()` to the preload.
 
@@ -174,7 +174,7 @@ A push to `main` runs no gates and publishes `:main`. A newer push waits for a r
 
 Bump them and read `bun audit` right after a `v*` tag, never in the days before one, so an upstream break surfaces with weeks to fix it. Run `bun update --recursive` (a plain run updates only the root's dependencies), then `bun dedupe`. The one exception before a tag is a security fix the owner asks for, bumped on its own.
 
-better-auth refuses to boot when `apps/api/auth-schema.ts` misses a plugin's column, so a better-auth minor that adds one lands together with the column, the DDL in `apps/api/src/lib/setup/setup.ts` and `ensureAuthSchemaColumns` ([DATABASE.md](DATABASE.md)).
+A better-auth minor that adds a column lands with it, since better-auth refuses to boot without it ([DATABASE.md § Databases come in three kinds](DATABASE.md#databases-come-in-three-kinds)).
 
 ## See also
 

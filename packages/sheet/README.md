@@ -20,44 +20,30 @@ was removed and the code became internal. The package is now treated as
 **owned code** — remaining work is tracked in
 [`docs/SHEETS-TODO.md`](../../docs/SHEETS-TODO.md).
 
-## What changed since the fork
+## How it is built
 
-- Pure formula evaluator extracted under `src/engine/` with **zero
-  imports from `state/`**. Importable server-side via the
-  `@workspace/sheet/engine` subpath export — used by xlsx/PDF/HTML export
-  and the document-load replay layer in `apps/api`.
-- `Cell`, `Sheet`, `Op`, `CellMatrix`, `Range`, `SingleRange`, `ConditionalFormatRule`, `MergeCell`, `CellBorderSides`, `DataValidationRule` etc. canonicalized into `@workspace/lib/sheets`; the sheet package re-exports the canonicals to keep the FE↔BE type chain honest.
-- Many `any`-typed APIs tightened to discriminated unions (conditional-format rules, freeze-pane data, range or whole-axis selections, …).
-- All `/** */` JSDoc/doc-comment blocks removed; comments only where the
-  *why* is non-obvious.
-- lodash → [es-toolkit](https://github.com/toss/es-toolkit) (zero lodash
-  dependency).
-- biome enforced across the whole package (zero errors / zero warnings).
-- shadcn dialogs, dropdowns and popovers adopted for chrome (toolbar,
-  context menus, sheet-tab right-click, sort/split-column dialogs,
-  conditional-format rule manager, formula autocomplete, …).
-- Multi-language (i18n) layer collapsed to English-only.
-- React 19 / TanStack patterns; no `"use client"` directives, no
-  Next.js-isms.
-- `@workspace/sheet/engine` server-side replay path: BE can re-apply
-  per-cell ops on snapshot read so unflushed edits survive a reload and
-  are visible in xlsx/PDF/HTML exports.
-
-In-progress work (see SHEETS-TODO.md for the canonical list):
-
-- One CSS file still un-Tailwindized (`SheetOverlay/index.css`).
-- Grammar parser (`engine/parser/grammar-parser/grammar-parser.ts`)
-  regeneration from upstream jison.
+- Formulas are computed by [`@workspace/formula`](../formula/README.md)
+  ([FORMULA.md](../../docs/FORMULA.md)); this package has no parser or
+  evaluator of its own. Only `src/engine/book/` imports the engine's root.
+- The shapes a workbook is made of (ops, cell records, looks, rule
+  records, the snapshot codec) live in `@workspace/lib/sheets`, so the
+  editor and the API share one type chain.
+- An editor's workbook lives in a worker; the tab's `Session`
+  (`src/state/session.ts`) keeps the copy the grid paints, and every edit
+  is one batch of ops ([SHEETS.md](../../docs/SHEETS.md#an-edit-goes-through-one-door)).
+- English-only UI, [es-toolkit](https://github.com/toss/es-toolkit) in
+  place of lodash, biome across the package, shadcn for the chrome.
 
 ## Architecture
 
-| Subpath           | Role                                                                                                                                              |
-|-------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
-| `src/engine/`     | DOM-free formula evaluator, parser, dependency graph, ref shifter, conditional-format evaluator. **No imports from `state/`.** Server-importable. |
-| `src/state/`      | Workbook context + immer reducers + DOM-coupled orchestration (selection, paste, drag-fill, cut/copy, image, hyperlink). Imports from `engine/`.  |
-| `src/components/` | React UI — `Workbook`, `Sheet`, `WorkbookMenuBar`, `SheetOverlay`, `FxEditor`, `SheetTab`, `ContextMenu`, `DataValidation`, `LinkEditCard`, `FloatingObjects`.  |
-| `src/hooks/`      | Shared React hooks (`useFormulaAutocomplete`, …).                                                                                                 |
-| `src/index.ts`    | Package entry — re-exports `Workbook` and the public surface.                                                                                     |
+| Subpath             | Role                                                                                                                                                              |
+|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `src/engine/book/`  | The headless workbook: the formula engine plus everything else a sheet holds. Applies ops, loads and writes snapshots, and runs the tab's log and undo in the worker. |
+| `src/engine/`       | With `book/`, the half the API imports as `@workspace/sheet/engine`: A1 notation, formats, conditional formats and charts. No DOM, **no imports from `state/`**.      |
+| `src/state/`        | The tab's `Session` and Context, the writers that turn a gesture into one batch (`state/writers/`), events, and the canvas render (`state/render/`).                  |
+| `src/components/`   | React UI: `Workbook`, `Sheet`, `MenuBar`, `SheetOverlay`, `FxEditor`, `SheetTab`, `ContextMenu`, `DataValidation`, `ConditionFormat`, `FloatingObjects` and dialogs.  |
+| `src/hooks/`        | Shared React hooks (`useFormulaAutocomplete`, …).                                                                                                                   |
+| `src/index.ts`      | Package entry: re-exports `Workbook` and the public surface.                                                                                                        |
 
 For component / canvas / overlay / z-index layering see
 [`RENDERING.md`](./RENDERING.md). For broader sheets-domain architecture

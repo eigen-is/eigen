@@ -1,8 +1,8 @@
-// A rename or a move refreshes what the item itself names: its own drive, its real parent folder and the
-// breadcrumbs below it. The view it was started from plays no part, because a search result, a recent file or
+// A rename or a move refreshes what the item itself names: its own owner's listings and the breadcrumbs below
+// it. The view it was started from plays no part, because a search result, a recent file or
 // a row of another owner's drive sits in a view whose folder is not the item's parent. The viewer's lists that
-// gather items of several owners, such as Shared with me and Recent, refresh too. A batch refetches an open
-// listing once, however many of its items changed.
+// gather items of several owners, such as Shared with me and Recent, refresh too. The refresh waits for the burst the
+// write joins, and a batch refetches an open listing once, however many of its items changed.
 import { beforeEach, expect, test } from 'bun:test';
 import { QueryObserver } from '@tanstack/react-query';
 import { driveKeys } from '../../../../core/drive/hooks/keys';
@@ -59,7 +59,7 @@ type Writes = {
 };
 
 // Runs one write on a client that already holds the breadcrumb of an open document below `projects`, with the
-// item's folder open on screen, whose fetches it counts.
+// item's folder open on screen, whose fetches it counts, and waits out the burst after it.
 async function write(run: (writes: Writes) => Promise<unknown>) {
     const { act } = await import('react');
     const { useDeletePaths, useMovePaths, useRenamePath } = await import('../../../../core/drive/hooks/writes');
@@ -89,7 +89,7 @@ async function write(run: (writes: Writes) => Promise<unknown>) {
     }, queryClient);
     await act(async () => {
         await run(latest);
-        await Bun.sleep(10);
+        await Bun.sleep(400);
     });
     unsubscribe();
     await unmount();
@@ -98,19 +98,18 @@ async function write(run: (writes: Writes) => Promise<unknown>) {
 
 const three = ['one', 'two', 'three'].map((id) => path({ id }));
 
-test('a rename goes to the item’s own drive and refreshes its real parent folder', async () => {
+test('a rename goes to the item’s own drive and refreshes its owner’s listings', async () => {
     const { invalidated } = await write(({ rename }) => rename(report, 'Minutes.eigendoc'));
     expect(requests).toEqual([`/drive/${TEAM}/${MOUNT}/path/report/rename`]);
-    expect(hasKey(invalidated, driveKeys.folder(TEAM, MOUNT, 'real-parent'))).toBe(true);
-    expect(hasKey(invalidated, driveKeys.path(TEAM, MOUNT, 'report'))).toBe(true);
+    expect(hasKey(invalidated, driveKeys.folders(TEAM))).toBe(true);
     expect(hasKey(invalidated, driveKeys.mimeTypes(TEAM))).toBe(true);
 });
 
-test('a move goes to each item’s own drive and refreshes the folder it left and the one it entered', async () => {
+// A folder row shows the size of all below it, so the folders above the one it left and the one it entered go too.
+test('a move goes to each item’s own drive and refreshes every folder of its owner', async () => {
     const { invalidated } = await write(({ move }) => move([report], 'archive'));
     expect(requests).toEqual([`/drive/${TEAM}/${MOUNT}/path/move`]);
-    expect(hasKey(invalidated, driveKeys.folder(TEAM, MOUNT, 'real-parent'))).toBe(true);
-    expect(hasKey(invalidated, driveKeys.folder(TEAM, MOUNT, 'archive'))).toBe(true);
+    expect(hasKey(invalidated, driveKeys.folders(TEAM))).toBe(true);
 });
 
 test('renaming a folder refreshes the breadcrumb of an open item below it', async () => {

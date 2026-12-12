@@ -53,7 +53,7 @@ function TwoFaComponent() {
     return (
         <SettingsPage title="Two-factor authentication">
             <div className="space-y-8 pb-20">
-                <p className="text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     Add an extra layer of security to your account by enabling two-factor authentication.
                 </p>
                 <Separator />

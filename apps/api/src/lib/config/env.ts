@@ -25,6 +25,11 @@ export function isBundledCaddy(): boolean {
     return hasComposeProfile('edge');
 }
 
+// The `mail` docker profile runs the bundled Postfix, which asks the API who is behind an address on the mail domain.
+export function isBundledMailServer(): boolean {
+    return hasComposeProfile('mail');
+}
+
 // The `spam` docker profile runs rspamd, which marks spam in the headers of arriving mail and learns from the user's
 // reports. Without it nothing writes that mark, so the API ignores a forged one and has nobody to teach.
 export function isSpamFilterEnabled(): boolean {

@@ -37,10 +37,11 @@ import { ApiError, isSafePathSegment, NOT_AN_EMAIL_FILE, payloadTooLarge } from 
 import type { Home } from '../home';
 import { renderAttachmentLinksText } from '../mailer/mail-template';
 import type { OutboundMail } from '../mailer/mailer';
-import { sendMail } from '../mailer/mailer';
+import { trySendMail } from '../mailer/mailer';
 import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
+import { calendarPersonOf } from '../user/references';
 import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
 import type { PartHeaders } from './mail-parser';
@@ -72,10 +73,20 @@ function blankAttachmentBytes<T extends Pick<Email, 'attachments'>>(email: T): T
     return email;
 }
 
+// A send nobody took: a server that refused every recipient names a typo the user can fix, anything else is ours.
+function unsentError(refused: readonly string[]): ApiError {
+    return refused.length
+        ? new ApiError(400, `Delivery to ${refused.join(', ')} failed`)
+        : new ApiError(500, 'Failed to send email');
+}
+
 // What a moved message still needs once the move is done.
 type MoveFollowUp = { id: string; rescue: boolean; learnAs?: 'spam' | 'ham' };
 
 export class Mail {
+    // Upkeep that runs beside the open, awaited by destruct, so it never reads a folder a home deletion is removing.
+    private upkeep: Promise<unknown> = Promise.resolve();
+
     public constructor(
         public readonly home: Home,
         private readonly store: MaildirStore,
@@ -124,8 +135,10 @@ export class Mail {
             const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
             if (welcome) await this.store.append(MAILBOX_INBOX, welcome, parseMail(welcome));
         }
-        this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err));
-        this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err));
+        this.upkeep = Promise.all([
+            this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err)),
+            this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err)),
+        ]);
     }
 
     // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
@@ -137,6 +150,7 @@ export class Mail {
 
     public async destruct(): Promise<void> {
         await this.store.unwatch();
+        await this.upkeep;
         return this.store.destruct();
     }
 
@@ -243,7 +257,7 @@ export class Mail {
         // Summarize invite parts while the parsed content is still in memory, then blank it.
         for (const a of message.attachments) {
             if (isCalendarPart(a)) {
-                a.calendarInvite = summarizeCalendarInvite(a);
+                a.calendarInvite = summarizeCalendarInvite(a, calendarPersonOf(this.home.user));
             }
         }
         blankAttachmentBytes(message);
@@ -533,9 +547,9 @@ export class Mail {
             // One send with bare links, no per-recipient envelope.
             message.html = appendReferenceLinks(baseHtml, refs);
             message.text = baseText + renderAttachmentLinksText(refs);
-            if (!(await sendMail(message))) {
-                throw new ApiError(500, 'Failed to send email');
-            }
+            const { sent, refused } = await trySendMail(message);
+            if (!sent) throw unsentError(refused);
+            failedRecipients.push(...refused);
         } else {
             // One SMTP envelope per guest, so a leaked `?email=` link can never reach the wrong person.
             const { bcc: _bcc, ...base } = message;
@@ -556,14 +570,15 @@ export class Mail {
                 copies.push(buildCopy(guest.address, [guest.address]));
             }
 
-            let anyAccepted = false;
+            let anySent = false;
+            let anyUnreached = false;
             for (const copy of copies) {
-                if (await sendMail(copy)) anyAccepted = true;
-                else failedRecipients.push(...copy.envelope.to);
+                const { sent, refused } = await trySendMail(copy);
+                anySent ||= sent;
+                anyUnreached ||= !sent && !refused.length;
+                failedRecipients.push(...(sent ? refused : copy.envelope.to));
             }
-            if (!anyAccepted) {
-                throw new ApiError(500, 'Failed to send email');
-            }
+            if (!anySent) throw unsentError(anyUnreached ? [] : failedRecipients);
         }
 
         // From here the mail is out, and an error would make the user send it twice. So a failure to file it in Sent or

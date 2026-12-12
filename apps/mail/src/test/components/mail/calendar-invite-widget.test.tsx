@@ -1,5 +1,5 @@
 // An invitation's card offers View in Calendar, except for one the spam filter held in Spam, whose event is not on the
-// calendar yet: its card says that Not spam adds it.
+// calendar yet: its card says that Not spam adds it. One that isn't for the reader files nowhere and offers neither.
 import { afterEach, expect, test } from 'bun:test';
 import type { CalendarInvite } from '@workspace/lib/types/mail';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -15,6 +15,7 @@ afterEach(() => unmount());
 
 const invite: CalendarInvite = {
     method: 'REQUEST',
+    forRecipient: true,
     uid: 'meeting-1',
     summary: 'Planning',
     startTime: new Date('2026-01-05T14:00:00Z'),
@@ -25,8 +26,10 @@ const invite: CalendarInvite = {
     organizer: { email: 'ann@example.com' },
 };
 
-async function card(held: boolean) {
-    const rendered = await renderInDocument(createElement(CalendarInviteWidget, { invite, held }));
+async function card(held: boolean, forRecipient = true) {
+    const rendered = await renderInDocument(
+        createElement(CalendarInviteWidget, { invite: { ...invite, forRecipient }, held }),
+    );
     unmount = rendered.unmount;
     return rendered.container;
 }
@@ -41,4 +44,14 @@ test('a held invitation says Not spam adds it, and offers no meeting to open', a
     const container = await card(true);
     expect(container.querySelector('a')).toBeNull();
     expect(container.textContent).toContain('In Spam. Not spam adds it to your calendar.');
+});
+
+test('an invitation that is not for the reader offers neither, held or not', async () => {
+    for (const held of [false, true]) {
+        const container = await card(held, false);
+        expect(container.querySelector('a')).toBeNull();
+        expect(container.textContent).not.toContain('Not spam');
+        expect(container.textContent).toContain('Planning');
+        await unmount();
+    }
 });

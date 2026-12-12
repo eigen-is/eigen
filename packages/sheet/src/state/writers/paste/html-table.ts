@@ -107,10 +107,10 @@ function cellLook(td: HTMLTableCellElement, rules: ReadonlyMap<string, Record<st
     // A cell without an alignment is left to its value, so a number lands on the right.
     const ht = HORIZONTAL_ALIGNS.findIndex((align) => align === style.textAlign);
     if (ht >= 0) look.ht = ht;
-    // An alignment the sheet has no name for, such as baseline, lands at the bottom.
-    const vertical = style.verticalAlign || 'top';
+    // A cell without an alignment the sheet names, such as baseline, keeps the sheet's default, the bottom.
+    const vertical = style.verticalAlign;
     const vt = VERTICAL_ALIGNS.findIndex((align) => align === (vertical === 'text-top' ? 'top' : vertical));
-    look.vt = vt >= 0 ? vt : VERTICAL_ALIGNS.indexOf('bottom');
+    if (vt >= 0) look.vt = vt;
     const rotate = Number.parseFloat(declared['mso-rotate'] ?? '');
     if (rotate >= -90 && rotate <= 90) look.rt = rotate;
     for (const [key, side] of SIDES) {

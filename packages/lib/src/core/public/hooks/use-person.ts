@@ -1,9 +1,8 @@
-// How a stored reference is shown, such as a Drive item's owner or a team row, by reference for every kind: usePerson
-// for one, usePeople for many, such as the names in a history row or the members of a chat. Someone signed in asks the
-// lookup, which also knows a former member's name; a visitor on a public link asks the public route, which names only
-// members and teams, so a former member reads as "Deleted account" there. A caller may give the name, photo and
-// address it holds itself, such as a mail header's or a contact card's: they count only for an address or no
-// reference, after the viewer's card.
+// How a stored reference is shown, such as a Drive item's owner or a team row: usePerson for one, usePeople for many,
+// such as the members of a chat. Someone signed in asks the lookup, which also knows a former member's name; a visitor
+// on a public link asks the public route, which names only members and teams. An address takes the name on the
+// viewer's card, so only an address loads the address book. A caller may give the name, photo and address it holds
+// itself, such as a mail header's: they count only for an address or no reference, after the viewer's card.
 
 import { queryOptions, skipToken, useQueries, useQuery } from '@tanstack/react-query';
 import { API_HOST, getPublicAvatarUrl } from '@workspace/lib/api';
@@ -37,15 +36,15 @@ export function usePerson(
 ): ShownPerson & ShownKind & { isLoading: boolean } {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
-    const { data: contacts } = useContacts();
-    const { data: person, isLoading } = useQuery(personQuery(ref, signedIn, isLoadingAuth));
-    // An address shows the caller's name, or itself, until the lookup answers, so a list of thousands draws at once
-    // instead of a loader per row; a member's or a team's name has nothing to show before it.
     const isEmail = ref !== undefined && referenceKind(ref) === 'email';
+    const { data: contacts } = useContacts(isEmail);
+    const { data: person, isLoading } = useQuery(personQuery(ref, signedIn, isLoadingAuth));
 
     return {
         kind: person?.kind,
         ...shownPerson(ref ?? '', person ?? null, contacts ?? [], given),
+        // An address shows the caller's name, or itself, until the lookup answers, so a list of thousands draws at
+        // once instead of a loader per row; a member's or a team's name has nothing to show before it.
         isLoading: !isEmail && (isLoadingAuth || isLoading),
     };
 }
@@ -55,7 +54,7 @@ export function usePerson(
 export function usePeople(refs: readonly Reference[]): Record<string, ShownPerson & ShownKind> {
     const { user, isLoading: isLoadingAuth } = useAuth();
     const signedIn = user !== null;
-    const { data: contacts } = useContacts();
+    const { data: contacts } = useContacts(refs.some((ref) => referenceKind(ref) === 'email'));
     const combine = useCallback(
         (results: { data?: Person | null }[]) =>
             Object.fromEntries(

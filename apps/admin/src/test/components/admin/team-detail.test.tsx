@@ -1,5 +1,5 @@
-// A team's detail offers its deletion in the toolbar, except for the organization's default team, which
-// every user joins and the server refuses to delete: that team shows no bin, and its detail says why. A delete
+// A team's detail offers its deletion in a Danger zone at its foot, except for the organization's default team, which
+// every user joins and the server refuses to delete: that team has no Danger zone, and its detail says why. A delete
 // keeps its question busy until the page has left for the teams list.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
@@ -13,7 +13,7 @@ const DESIGN = 'team1'.padEnd(32, '0');
 
 installHappyDom();
 
-// The public config names the default team. The toolbar's navigate after a delete is a spy, and the
+// The public config names the default team. The navigate after a delete is a spy, and the
 // sections below the settings load data of their own, so they render as their names. Copies, because
 // mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realPublic = { ...(await import('@workspace/lib/public')) };
@@ -49,7 +49,7 @@ afterAll(() => {
 });
 
 const { act, createElement } = await import('react');
-const { TeamDetail, TeamDetailToolbar } = await import('../../../components/admin/team-detail');
+const { TeamDetail } = await import('../../../components/admin/team-detail');
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -63,43 +63,37 @@ async function render(element: Parameters<typeof renderInDocument>[0]) {
     return container;
 }
 
-test('a team an admin made has a delete button and no note', async () => {
-    const toolbar = await render(
-        createElement(TeamDetailToolbar, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }),
-    );
-    expect(toolbar.querySelectorAll('button')).toHaveLength(1);
+const deleteButton = (detail: HTMLElement) =>
+    [...detail.querySelectorAll('button')].find((b) => b.textContent === 'Delete team');
 
-    await unmount();
+test('a team an admin made has Delete team in its Danger zone and no note', async () => {
     const detail = await render(createElement(TeamDetail, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }));
     expect(detail.textContent).toContain('TeamMembersSection');
+    expect(detail.textContent).toContain('Danger zone');
+    expect(deleteButton(detail)?.getAttribute('data-variant')).toBe('destructive');
     expect(detail.textContent).not.toContain(note);
 });
 
-test('the default team has no delete button, and its detail says it is the default team', async () => {
-    const toolbar = await render(
-        createElement(TeamDetailToolbar, { team: team(ACME, 'Acme'), organizationId: 'org-1' }),
-    );
-    expect(toolbar.querySelectorAll('button')).toHaveLength(0);
-
-    await unmount();
+test('the default team has no Danger zone, and its detail says it is the default team', async () => {
     const detail = await render(createElement(TeamDetail, { team: team(ACME, 'Acme'), organizationId: 'org-1' }));
+    expect(detail.textContent).not.toContain('Danger zone');
+    expect(deleteButton(detail)).toBeUndefined();
     expect(detail.textContent).toContain(note);
 });
 
-test('Delete keeps its question busy until the page has left for the teams list', async () => {
+test('Delete keeps its question busy until the page has left for the teams list, past an open settings draft', async () => {
     const { promise: left, resolve: leave } = Promise.withResolvers<void>();
     navigate.mockImplementation(() => left);
-    const toolbar = await render(
-        createElement(TeamDetailToolbar, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }),
-    );
-    await act(async () => toolbar.querySelector('button')?.click());
+    const detail = await render(createElement(TeamDetail, { team: team(DESIGN, 'Design'), organizationId: 'org-1' }));
+    await act(async () => deleteButton(detail)?.click());
     const confirm = () =>
         [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) =>
             b.textContent?.includes('Delete'),
         );
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('This cannot be undone.');
     await act(async () => confirm()?.click());
     expect(removeTeam.mock.calls).toEqual([[DESIGN]]);
-    expect(navigate.mock.calls).toEqual([[{ to: '/teams', search: {} }]]);
+    expect(navigate.mock.calls).toEqual([[{ to: '/teams', search: {}, ignoreBlocker: true }]]);
     expect(confirm()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => leave());
     expect(confirm()).toBeUndefined();

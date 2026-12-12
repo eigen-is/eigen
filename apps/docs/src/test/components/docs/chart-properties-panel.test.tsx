@@ -41,7 +41,7 @@ async function mount(doc = new Y.Doc()) {
         ],
     });
     if (editor.state.doc.nodeAt(1)?.type.name === 'chart') editor.commands.setNodeSelection(1);
-    else editor.commands.insertChart('column');
+    else editor.commands.insertChart({ type: 'column', orientation: 'vertical' });
     undoManager.stopCapturing();
     undoManager.captureTimeout = 0;
     function Host() {
@@ -335,7 +335,7 @@ test('a title typed into the panel writes only the title part', async () => {
 
 test("a title typed into the panel keeps what this build doesn't know: a key on a part, on an axis, a legend", async () => {
     const { stored, store } = await mount();
-    const sample = sampleChartSpec('column');
+    const sample = sampleChartSpec({ type: 'column', orientation: 'vertical' });
     const raw = {
         ...sample,
         chart: { ...sample.chart, future: 1 },
@@ -350,7 +350,7 @@ test("a title typed into the panel keeps what this build doesn't know: a key on 
 test("Edit data's Apply applies onto the node as it is then, so a peer's colours and title while it was open stay", async () => {
     const { spec, store } = await mount();
     await click(button(document.body, 'Edit data'));
-    const sample = sampleChartSpec('column');
+    const sample = sampleChartSpec({ type: 'column', orientation: 'vertical' });
     const series = { ...sample.series, 's-2': { ...sample.series['s-2'], color: '#00ff00' } };
     const points = { 's-1': { 1: { color: '#000002' } } };
     await store({ ...sample, title: { text: 'Peer title' }, series, points });
@@ -420,7 +420,9 @@ describe('two editors on one chart, each through its own panel', () => {
         await act(async () => void a.undoManager.undo());
         await sync();
         for (const peer of [a, b]) {
-            expect(peer.spec()?.title.text).toBe(sampleChartSpec('column').title.text);
+            expect(peer.spec()?.title.text).toBe(
+                sampleChartSpec({ type: 'column', orientation: 'vertical' }).title.text,
+            );
             expect(colorsOf(peer.spec())).toEqual([null, color, null]);
         }
     });

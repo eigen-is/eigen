@@ -57,8 +57,8 @@ export function readYjsStatePayload(managedDb: ManagedDatabase<typeof schema>): 
     return readPayload(managedDb.db);
 }
 
-// The ids that name the stored state, read without a blob. A row id is never used twice in one data.db, so the newest
-// snapshot and the last update name one state.
+// The ids that name the stored state, read without a blob. A data.db never reuses a row id, so they name one state,
+// until a version restore copies an older file and its counters in.
 export type YjsStateVersion = { snapshotId: number; lastUpdateId: number };
 
 export function readYjsStateVersion(managedDb: ManagedDatabase<typeof schema>): YjsStateVersion {
@@ -87,8 +87,8 @@ type Materialized = {
     blobsSkipped: number;
 };
 
-// A corrupt blob is skipped and counted, so a live document still opens; whether a skip is tolerable is the
-// caller's decision.
+// A corrupt blob is skipped and counted, so a reader such as a preview still gets the rest; whether a skip is
+// tolerable is the caller's decision.
 export function materializeYjsState(payload: YjsStatePayload, doc: Y.Doc = new Y.Doc(), label?: string): Materialized {
     return timeSync(`materializeYjsState ${label ?? ''}`, () => {
         let snapshotRawBytes = 0;

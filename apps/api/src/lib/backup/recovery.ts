@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
-import { getDataRoot, homeDirUnder, TEAM_HOMES_DIR, USER_HOMES_DIR } from '../config/paths';
+import { GUEST_HOMES_DIR, getDataRoot, homeDirUnder, TEAM_HOMES_DIR, USER_HOMES_DIR } from '../config/paths';
 import { markHomeRestoring } from '../home/get-home';
 import { describeError } from './errors';
 import { buildRestoreStagingDir, isRestoreStagingName, wipeBackupStaging } from './paths';
@@ -59,10 +59,10 @@ export async function wipeRestoreStagingDir(homeDir: string, jobId: string): Pro
     await fsp.rm(restoreDir, { recursive: true, force: true });
 }
 
-// Every folder a per-home restore staged beside the homes is one whose job never ended, since a job removes its own.
-// Its note is acted on first, and then it goes, because nothing resumes the job.
+// Every folder staged beside the homes is one whose job or home deletion never ended, since each removes its own.
+// A restore's note is acted on first, and then the folder goes, because nothing resumes the work.
 function recoverInterruptedRestores(): void {
-    for (const kind of [USER_HOMES_DIR, TEAM_HOMES_DIR]) {
+    for (const kind of [USER_HOMES_DIR, TEAM_HOMES_DIR, GUEST_HOMES_DIR]) {
         const homesDir = path.join(getDataRoot(), kind);
         if (!fs.existsSync(homesDir)) continue;
         for (const name of fs.readdirSync(homesDir)) {
