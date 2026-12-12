@@ -6,11 +6,11 @@
 import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { AccessChange, Expected } from './access';
-import { endChange, expectedAccess, levelIn, mustChange, pathOf, settleGrant, startChange } from './access';
+import { accessFor, endChange, levelIn, mustChange, pathOf, settleGrant, startChange } from './access';
 import type { Client } from './client';
 import { must, said } from './client';
-import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './lib';
-import { canaryToken, judge, persisted, record, say, teamDrive, UNCERTAIN } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './harness';
+import { canaryToken, judge, persisted, record, say, teamDrive, UNCERTAIN } from './harness';
 
 type Post = { by: number; acked: boolean };
 type Room = PathAt & { posts: Record<string, Post> };
@@ -70,8 +70,6 @@ export function makeChat(run: Run): Domain {
     };
     const chatOf = (user: Client, room: Room) =>
         user.api.chat({ ownerId: room.ownerId })({ mountId: room.mountId })({ chatId: room.pathId });
-    const accessOf = (room: MemberRoom, op: OpSpec) =>
-        expectedAccess(room.access, { from: op.from, to: Date.now() }, run.windows);
 
     async function post(user: User): Promise<void> {
         const room = roomOf();
@@ -83,8 +81,9 @@ export function makeChat(run: Run): Domain {
     }
 
     async function read(user: User): Promise<void> {
+        const op = spec('read', true);
         const answer = await chatOf(user, roomOf()).messages.get({ query: { limit: 50 } });
-        await judge(run, user, spec('read', true), answer);
+        await judge(run, user, op, answer);
     }
 
     async function memberPost(user: User): Promise<void> {
@@ -93,14 +92,14 @@ export function makeChat(run: Run): Domain {
         room.posts[marker] = { by: user.i, acked: false };
         const op = spec('member post', false);
         const answer = await chatOf(user, room).messages.post({ content: `${marker} from u${user.i}` });
-        settlePost(room, marker, await judge(run, user, op, answer, accessOf(room, op)));
+        settlePost(room, marker, await judge(run, user, op, answer, accessFor(room.access, op, run.windows)));
     }
 
     async function memberRead(user: User): Promise<void> {
         const room = memberRoom((r) => r.member === user.i);
         const op = spec('member read', false);
         const answer = await chatOf(user, room).messages.get({ query: { limit: 50 } });
-        await judge(run, user, op, answer, accessOf(room, op));
+        await judge(run, user, op, answer, accessFor(room.access, op, run.windows));
     }
 
     // A change without a clear answer is settled first by the room's ACL, whose entry makes the member. The search
@@ -125,7 +124,7 @@ export function makeChat(run: Run): Domain {
         const rooms = user.api.chat({ ownerId: user.id }).rooms;
         const answer = await rooms['by-members'].get({ query: { members: member.id } });
         if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return;
-        const access = accessOf(room, op);
+        const access = accessFor(room.access, op, run.windows);
         const listed = answer.data.matches.some((match) => match.path.id === room.pathId);
         if (!membershipAgrees(access, listed)) {
             const detail = `room ${room.pathId} ${listed ? 'found' : 'not found'} by u${member.i}, who is ${access}`;

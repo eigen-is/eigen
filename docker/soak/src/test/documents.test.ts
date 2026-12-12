@@ -19,7 +19,7 @@ import {
     uncertainOf,
     writeMarker,
 } from '../documents';
-import { isTolerated } from '../lib';
+import { isTolerated } from '../harness';
 
 function belief(type: DocBelief['type']): DocBelief {
     const at = { ownerId: 'o', mountId: 'm', pathId: 'p' };

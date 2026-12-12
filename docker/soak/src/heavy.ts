@@ -10,17 +10,24 @@ import type { Answer } from './client';
 import { must, said } from './client';
 import type { Upload } from './drive';
 import { uploadFiles } from './drive';
-import type { Domain, OpSpec, Problem, Run, User } from './lib';
-import { inChaos, ownRoot, persisted, poll, record, say, sha256 } from './lib';
+import type { Domain, OpSpec, Problem, Run, User } from './harness';
+import { inChaos, makeFolder, ownRoot, persisted, poll, record, say, sha256 } from './harness';
 
 const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;
+const HEAVY_FILES = 30_000;
+const HEAVY_DEPTH = 8;
+const HEAVY_BIG = 3;
+// Under the API's upload cap, UPLOAD_CAP_MAX_MB.
+const HEAVY_BIG_MB = 500;
 
-// A level stops branching once it holds this many folders, so the depth knob alone never makes the tree explode.
+// A level stops branching once it holds this many folders, so the depth alone never makes the tree explode.
 const WIDEST_LEVEL = 64;
 const UPLOAD_BATCH = 100;
 const PARALLEL_UPLOADS = 4;
 const POLL_MS = 5000;
+// A job still running after this long has hung, and the run must still end with a verdict.
+const BACKUP_MAX_MIN = 60;
 
 // `parent` indexes the plan, and a parent always comes before its children; -1 is the user's drive root.
 type PlannedFolder = { name: string; parent: number; files: number };
@@ -75,7 +82,7 @@ export function makeHeavy(run: Run): Domain {
     // One random megabyte repeated behind a random head, so the file is unique without a big file's worth of random.
     function big(): Upload {
         const block = user.tools.bytes(2 ** 20);
-        const parts = [user.tools.bytes(64), ...Array.from({ length: run.knobs.heavyBigMB }, () => block)];
+        const parts = [user.tools.bytes(64), ...Array.from({ length: HEAVY_BIG_MB }, () => block)];
         const hasher = new Bun.CryptoHasher('sha256');
         for (const part of parts) hasher.update(part);
         return { file: new File(parts, `big${++counter}.bin`), sha: hasher.digest('hex') };
@@ -83,15 +90,11 @@ export function makeHeavy(run: Run): Domain {
 
     async function seed(): Promise<void> {
         let from = Date.now();
-        const plan = treePlan(run.knobs.heavyFiles, run.knobs.heavyDepth);
+        const plan = treePlan(HEAVY_FILES, HEAVY_DEPTH);
         const ids: string[] = [];
         for (const folder of plan) {
             const parent = folder.parent < 0 ? await ownRoot(user) : ids[folder.parent];
-            const made = await must(
-                `heavy mkdir ${folder.name}`,
-                drive.folder({ pathId: parent }).post({ folderName: folder.name }),
-            );
-            ids.push(made.id);
+            ids.push(await makeFolder(user, { owner: user.id, mount: DEFAULT_MOUNT_ID }, parent, folder.name));
         }
         timed('seed tree', from, plan.length);
         from = Date.now();
@@ -108,10 +111,10 @@ export function makeHeavy(run: Run): Domain {
                     .map(({ parent, n }) => upload(parent, Array.from({ length: n }, small))),
             );
         }
-        timed('seed files', from, run.knobs.heavyFiles);
+        timed('seed files', from, HEAVY_FILES);
         from = Date.now();
-        for (let k = 0; k < run.knobs.heavyBig; k++) await upload(ids[0], [big()]);
-        timed('seed big files', from, run.knobs.heavyBig);
+        for (let k = 0; k < HEAVY_BIG; k++) await upload(ids[0], [big()]);
+        timed('seed big files', from, HEAVY_BIG);
         save();
         say(`heavy drive seeded: ${plan.length} folders, ${Object.keys(state.files).length} files for u${user.i}`);
     }
@@ -153,7 +156,7 @@ export async function backups(run: Run): Promise<void> {
 }
 
 // Starts a job and polls it to its end. One that fails, doesn't verify, is lost or ends done with warnings, its own or
-// its archive's, is a FAIL_BACKUP, unless a restart or a kill fell inside it.
+// its archive's, is a FAIL_BACKUP, unless a restart or a kill fell inside it; so is one that never ends.
 async function backup(
     run: Run,
     user: User,
@@ -165,14 +168,20 @@ async function backup(
     let answer: Answer<BackupJob> = { ...started, data: null };
     if (started.data !== null) {
         const jobs = run.admin.api.admin.backup.jobs({ id: started.data.jobId });
+        const until = Date.now() + BACKUP_MAX_MIN * 60_000;
         answer = await poll(
-            Number.POSITIVE_INFINITY,
+            until,
             POLL_MS,
             () => jobs.get(),
             (a) => a.data?.state !== 'running',
         );
     }
     const job = answer.data;
+    if (job?.state === 'running') {
+        const detail = `still running after ${BACKUP_MAX_MIN} min`;
+        record(run, user, op, { status: answer.status, cls: 'FAIL_BACKUP', detail });
+        return undefined;
+    }
     if (job?.state === 'done') {
         const warnings = [...(job.warnings ?? []), ...(await archiveWarnings(run, job))];
         const detail = warnings.join('; ').slice(0, 300);

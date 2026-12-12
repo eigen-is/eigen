@@ -1,15 +1,14 @@
 // The soak's health probe, a worker thread with an event loop of its own, so a busy worker loop never delays a
 // sample. Every 50 ms it times /health into the run's lag log. Every 30 s it logs, all from outside eigen-api's
-// process, its Bun's memory, threads and open fds, `docker stats` of the run's containers, the free disk and Postfix's
-// queue with its oldest row's age, and less often the database files' sizes and the data root's size. The run starts
-// it beside the users and ends it with them.
+// process, its Bun's memory and open fds, the free disk and Postfix's queue with its oldest row's age, and less often
+// the database files' sizes and the data root's size. The run starts it beside the users and ends it with them.
 
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
 import { chaosEvent } from './chaos';
-import { ipOf, signIn } from './client';
-import type { Run } from './lib';
-import { jsonl, sh } from './lib';
+import { ipOf, jsonl, signIn } from './client';
+import type { Run } from './harness';
+import { sh } from './harness';
 import { DATA_ROOT, mailQueue } from './queues';
 import type { HealthRow, LagRow } from './summary';
 
@@ -19,9 +18,9 @@ const LAG_EVERY_MS = 50;
 const SAMPLE_EVERY_MS = 30_000;
 const FILES_EVERY = 2;
 const DATA_ROOT_EVERY = 10;
-// Per Bun process its VmRSS and VmHWM in kB, threads and open fds; the API's is the largest, a check script's smaller.
+// Per Bun process its VmRSS in kB and open fds; the API's is the largest, a check script's smaller.
 const PROC =
-    'for d in /proc/[0-9]*; do awk -v fds="$(ls $d/fd 2>/dev/null | wc -l)" \'/^Name:/{n=$2} /^VmRSS:/{r=$2} /^VmHWM:/{h=$2} /^Threads:/{t=$2} END{if (n ~ /^bun/ && r) print r, h, t, fds + 0}\' $d/status 2>/dev/null; done';
+    'for d in /proc/[0-9]*; do awk -v fds="$(ls $d/fd 2>/dev/null | wc -l)" \'/^Name:/{n=$2} /^VmRSS:/{r=$2} END{if (n ~ /^bun/ && r) print r, fds + 0}\' $d/status 2>/dev/null; done';
 const FILES = `find ${DATA_ROOT} \\( -name '*.db' -o -name '*.db-wal' \\) -printf '%s %P\\n'`;
 
 async function probeLag({ dir, stack }: Probe): Promise<void> {
@@ -50,19 +49,10 @@ async function sample({ dir, stack }: Probe): Promise<void> {
     const inApi = (script: string) => output(['docker', 'exec', stack.api, 'sh', '-c', script]);
     const spec = { dir, stack, name: 'health', ip: ipOf('admin'), ratePerMin: 10 };
     const admin = await signIn(spec, stack.adminEmail, stack.adminPassword);
-    const format = '{{.Name}}={{.MemUsage}} {{.CPUPerc}}';
     for (let i = 0; ; i++) {
         const t = Date.now();
-        const ids = await output([
-            'docker',
-            'ps',
-            '-q',
-            '--filter',
-            `label=com.docker.compose.project=${stack.project}`,
-        ]);
-        const [procs, stats, status, queue, files, du] = await Promise.all([
+        const [procs, status, queue, files, du] = await Promise.all([
             inApi(PROC),
-            output(['docker', 'stats', '--no-stream', '--format', format, ...(ids ?? []), stack.minio]),
             admin.api.settings.status.get(),
             mailQueue(stack).catch(() => undefined),
             i % FILES_EVERY === 0 ? inApi(FILES) : undefined,
@@ -74,8 +64,7 @@ async function sample({ dir, stack }: Probe): Promise<void> {
             .at(0);
         const row: HealthRow = {
             t,
-            stats: (stats ?? []).join('; '),
-            ...(api && { rss: api[0] * 1024, hwm: api[1] * 1024, threads: api[2], fds: api[3] }),
+            ...(api && { rss: api[0] * 1024, fds: api[1] }),
             diskFree: status.data?.diskFree,
             mailQueue: queue?.length,
             mailQueueAgeS: queue && Math.max(0, ...queue.map((row) => Math.round(t / 1000 - row.arrival_time))),

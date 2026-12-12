@@ -1,9 +1,10 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { referenceOf } from '@workspace/lib/types/owner';
 import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
 import { grantDelta, levelIn } from '../access';
@@ -13,6 +14,7 @@ import {
     addItem,
     certainLive,
     copiesIn,
+    mayMove,
     membersProblem,
     move,
     moveOut,
@@ -22,13 +24,13 @@ import {
     rename,
     restorable,
     restore,
-    shareAccess,
+    settleMove,
     trash,
     unsure,
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
-import type { Window } from '../lib';
-import { sha256 } from '../lib';
+import type { Problem } from '../harness';
+import { sha256 } from '../harness';
 import { fakeRun } from './fake';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));
@@ -234,8 +236,26 @@ function area() {
     addItem(a, { id: 'f3', type: 'file', name: 'f3.bin', parent: 'B', sha: 's3' });
     return a;
 }
-// The names a restore reads back when the mount gave each item its old name.
-const sameNames = (a: Area, ids: readonly string[]) => new Map(ids.map((id) => [id, a.items[id].name]));
+// What a read of an item answers: its folder and its name.
+const pathIn = (parentId: string, name: string): DrivePath => ({
+    id: name,
+    name,
+    mountId: 'default',
+    type: 'file',
+    parentId,
+    ownerId: 'u',
+    mimeType: 'application/octet-stream',
+    size: 0,
+    hash: null,
+    thumbnail: null,
+    acl: null,
+    visibility: 'private',
+    sharingRestricted: false,
+    details: null,
+    trashedAt: null,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+});
 const state = (a: Area, id: string) => {
     const item = a.items[id];
     return `${item.state} ${item.parent}${item.trashedFrom ? ` from ${item.trashedFrom}` : ''}${item.uncertain ? ' ?' : ''}`;
@@ -257,7 +277,7 @@ test('a trash takes the subtree along, a restore brings it back where it came fr
     expect(state(a, 'A')).toBe('trashed M from R');
     expect(state(a, 'f1')).toBe('trashed A');
     expect(state(a, 'f3')).toBe('trashed B');
-    restore(a, ['A'], [], sameNames(a, ['A']));
+    restore(a, ['A'], []);
     expect(state(a, 'A')).toBe('live R');
     for (const id of ['f1', 'B', 'f3']) expect(a.items[id].state).toBe('live');
 });
@@ -266,7 +286,7 @@ test('what was trashed on its own stays in the trash when its folder comes back'
     const a = area();
     trash(a, ['f3'], []);
     trash(a, ['B'], []);
-    restore(a, ['B'], [], sameNames(a, ['B']));
+    restore(a, ['B'], []);
     expect(state(a, 'B')).toBe('live A');
     expect(state(a, 'f3')).toBe('trashed M from B');
 });
@@ -275,10 +295,10 @@ test('a restore whose folder is in the trash or gone lands at the mount root', (
     const a = area();
     trash(a, ['f1'], []);
     trash(a, ['A'], []);
-    restore(a, ['f1'], [], sameNames(a, ['f1']));
+    restore(a, ['f1'], []);
     expect(state(a, 'f1')).toBe('live M');
     trash(a, ['f2'], []);
-    restore(a, ['f2'], ['f2'], sameNames(a, ['f2']));
+    restore(a, ['f2'], ['f2']);
     expect(state(a, 'f2')).toBe('trashed M from R');
 });
 
@@ -290,7 +310,7 @@ test('a delete for good takes the subtree, and a plain item trashed from inside 
     for (const id of ['A', 'f1', 'B']) expect(a.items[id].state).toBe('gone');
     expect(state(a, 'f3')).toBe('trashed M from B');
     expect(state(a, 'f2')).toBe('live R');
-    restore(a, ['f3'], [], sameNames(a, ['f3']));
+    restore(a, ['f3'], []);
     expect(state(a, 'f3')).toBe('live M');
 });
 
@@ -312,24 +332,45 @@ test('only an unanswered delete for good leaves an item maybe gone', () => {
     for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
 });
 
-test('a delete for good leaves maybe gone what an unanswered move may have put under it, and nothing else', () => {
+test('a delete for good leaves an item an unclear move left pending to its read, not maybe gone', () => {
     const a = area();
-    unsure(a, ['f2']);
-    unsure(a, ['B'], 'moved');
-    purge(a, [], []);
-    expect(a.items.f2.mayBeGone).toBeUndefined();
-    for (const id of ['B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
+    mayMove(a, ['B'], 'R');
+    trash(a, ['f2'], []);
+    purge(a, ['f2'], []);
+    for (const id of ['B', 'f3']) expect(a.items[id].mayBeGone).toBeUndefined();
+    expect([state(a, 'B'), state(a, 'f3')]).toEqual(['live A ?', 'live B']);
 });
 
-test('a restore whose folder is uncertain makes the item uncertain', () => {
+test('a read settles an unclear move: under its parent or the other folder, else or when gone a problem', () => {
+    const a = area();
+    mayMove(a, ['f1', 'f2', 'B', 'A'], 'R');
+    expect(settleMove(a, 'f1', pathIn('A', 'f1.bin'))).toBeNull();
+    expect(settleMove(a, 'f2', pathIn('R', 'f2.bin'))).toBeNull();
+    expect([state(a, 'f1'), state(a, 'f2')]).toEqual(['live A', 'live R']);
+    expect(settleMove(a, 'B', pathIn('M', 'B'))).toContain('sits under M, believed under A or R');
+    expect(state(a, 'B')).toBe('live M');
+    expect(settleMove(a, 'A', undefined)).toContain('answers 404');
+    expect(state(a, 'A')).toBe('gone R');
+});
+
+test('a move out of a share that stayed in it settles under the share folder', () => {
+    const s = shareArea();
+    const own = area();
+    moveOut(s, own, 'g2', 'A');
+    mayMove(own, ['g2'], 'S');
+    expect(settleMove(own, 'g2', pathIn('S', 'g2.bin'))).toBeNull();
+    expect(state(own, 'g2')).toBe('live S');
+});
+
+test('a restore whose folder is uncertain may land in it or at the mount root, until a read settles which', () => {
     const a = area();
     trash(a, ['f1'], []);
-    unsure(a, ['B']);
     a.items.A.uncertain = true;
-    restore(a, ['f1'], [], sameNames(a, ['f1']));
-    expect(a.items.f1.uncertain).toBe(true);
-    purge(a, [], []);
-    expect(a.items.f1.mayBeGone).toBe(true);
+    restore(a, ['f1'], []);
+    expect(state(a, 'f1')).toBe('live A ?');
+    expect(a.items.f1.orUnder).toBe('M');
+    expect(settleMove(a, 'f1', pathIn('M', 'f1.bin'))).toBeNull();
+    expect(state(a, 'f1')).toBe('live M');
 });
 
 test('restorable drops a root whose folder lies in another chosen root', () => {
@@ -354,7 +395,8 @@ test('a restore takes the name the server gave, so a copy of its folder finds ea
     addItem(a, { id: 'r', type: 'file', name: 'x.md', parent: 'A' });
     trash(a, ['r'], []);
     addItem(a, { id: 'c', type: 'file', name: 'x.md', parent: 'A' });
-    restore(a, ['r'], [], new Map([['r', 'x (2).md']]));
+    restore(a, ['r'], []);
+    settleMove(a, 'r', pathIn('A', 'x (2).md'));
     const sources = certainLive(a).filter((item) => item.parent === 'A');
     const listing = [
         { id: 'copy-f1', type: 'file', name: 'f1.bin' },
@@ -368,13 +410,14 @@ test('a restore takes the name the server gave, so a copy of its folder finds ea
     expect(found.size).toBe(sources.length);
 });
 
-test('a restored item whose name read got no answer is uncertain', () => {
+test('a restored item takes the name and folder read back, which must be the one it left', () => {
     const a = area();
     trash(a, ['f1', 'f2'], []);
-    restore(a, ['f1', 'f2'], [], new Map([['f2', 'f2 (2).bin']]));
-    expect(state(a, 'f1')).toBe('live A ?');
+    restore(a, ['f1', 'f2'], []);
+    expect(settleMove(a, 'f2', pathIn('R', 'f2 (2).bin'))).toBeNull();
     expect(state(a, 'f2')).toBe('live R');
     expect(a.items.f2.name).toBe('f2 (2).bin');
+    expect(settleMove(a, 'f1', pathIn('M', 'f1.bin'))).toContain('believed under A');
 });
 
 // A member's reference, which an id of 32 letters or digits makes.
@@ -398,19 +441,6 @@ function shareArea(): Area {
     addItem(s, { id: 'g2', type: 'file', name: 'g2.bin', parent: 'S', sha: 't2' });
     return s;
 }
-
-test("a grantee's op is judged by the share's log, and a write under read-only access as one under none", () => {
-    const s = shareArea();
-    expect(shareAccess(s, { from: 20, to: 30 }, [], false)).toBe('rw');
-    expect(shareAccess(s, { from: 20, to: 30 }, [], true)).toBe('rw');
-    expect(shareAccess(s, { from: 50, to: 60 }, [], false)).toBe('r');
-    expect(shareAccess(s, { from: 50, to: 60 }, [], true)).toBe('none');
-    expect(shareAccess(s, { from: 38, to: 42 }, [], true)).toBe('race');
-    const kill: Window = { kind: 'kill', start: 0, back: 5, end: 100 };
-    s.access.push({ from: 70, to: 75, level: 'unknown' });
-    expect(shareAccess(s, { from: 80, to: 90 }, [kill], false)).toBe('race');
-    expect(shareAccess(area(), { from: 20, to: 30 }, [], true)).toBeUndefined();
-});
 
 test('a change to a share is one entry for the grantee, and the level reads back from the stored ACL', () => {
     expect(grantDelta('rw', 'j')).toEqual({ add: [{ id: 'j', read: true, write: true }] });
@@ -492,3 +522,84 @@ test('the revoke runs again on a kept stack, each time with a canary of its own 
     expect(tokens).toHaveLength(2);
     expect(new Set(tokens).size).toBe(2);
 });
+
+test('a move out of a share with no clear answer goes back to the share once a read finds it there', async () => {
+    const dir = mkdtempSync(join(root, 'run-'));
+    const own = area();
+    own.owner = 'u0';
+    const share = shareArea();
+    share.owner = 'u0';
+    delete share.items.g1;
+    writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas: [own, share], canaries: [] }));
+    const { run, stop } = fakeRun(dir, (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.endsWith('/path/move')) return new Response('Unavailable', { status: 503 });
+        if (pathname.endsWith('/path/g2')) return Response.json({ id: 'g2', parentId: 'S', name: 'g2.bin' });
+        return Response.json([]);
+    });
+    const drive = makeDrive(run);
+    const op = (name: string) => drive.ops.find((o) => o.name === name)?.run(run.users[0]);
+    await op('moveOut');
+    await op('list');
+    stop();
+    drive.save();
+    const saved: { areas: Area[] } = JSON.parse(readFileSync(join(dir, 'drive.json'), 'utf8'));
+    expect(saved.areas[0].items.g2).toBeUndefined();
+    expect(state(saved.areas[1], 'g2')).toBe('live S');
+});
+
+// A `docker` on PATH that takes the copy of the drive check, then reports a torn copy's problem on the first check
+// only when `torn`.
+function fakeDocker(torn: boolean): string {
+    const bin = mkdtempSync(join(root, 'bin-'));
+    const first = JSON.stringify([{ label: 'u0', problems: torn ? [{ kind: 'orphan', n: 1, examples: [] }] : [] }]);
+    const clean = JSON.stringify([{ label: 'u0', problems: [] }]);
+    const script = `#!/bin/sh
+cat > /dev/null
+case "$*" in *"sh -c"*) exit 0;; esac
+if [ -f "${bin}/ran" ]; then echo '${clean}'; else touch "${bin}/ran"; echo '${first}'; fi
+`;
+    writeFileSync(join(bin, 'docker'), script, { mode: 0o755 });
+    return bin;
+}
+
+// Drive's final check against a fake Eigen whose path reads answer `statuses` by id, and a fake drive check. Bun.spawn
+// finds `docker` on the PATH the process started with, so the check runs in a child given the fake.
+async function finalWith(areas: Area[], statuses: Record<string, number>, torn = false): Promise<Problem[]> {
+    const dir = mkdtempSync(join(root, 'run-'));
+    writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas, canaries: [] }));
+    const code = `
+        import { makeDrive } from '../drive';
+        import { fakeRun } from './fake';
+        const team = { id: 't'.repeat(32), mounts: [{ name: 'Soak S3', id: 'm', rootPathId: 'r' }] };
+        const statuses = ${JSON.stringify(statuses)};
+        const { run, stop } = fakeRun(${JSON.stringify(dir)}, (request) => {
+            const id = new URL(request.url).pathname.split('/path/')[1] ?? '';
+            if (id in statuses) return new Response('{}', { status: statuses[id] });
+            return Response.json(request.url.includes('my-teams') ? [team] : []);
+        });
+        console.log(JSON.stringify(await makeDrive(run).final()));
+        stop();
+    `;
+    const env = { ...process.env, PATH: `${fakeDocker(torn)}:${process.env.PATH}` };
+    const child = Bun.spawn(['bun', '-e', code], { cwd: import.meta.dir, env, stdout: 'pipe', stderr: 'pipe' });
+    const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+    if (!out.trim()) throw new Error(err);
+    return JSON.parse(out.trim().split('\n').at(-1) ?? '');
+}
+
+test('the rows check runs again when a copy of metadata.db may have been torn', async () => {
+    expect(await finalWith([], {}, true)).toEqual([]);
+}, 20_000);
+
+test('an item deleted for good must answer 404 or 403; any other status is a problem', async () => {
+    const a = area();
+    a.owner = 'u0';
+    a.items.f1.state = 'gone';
+    a.items.f2.state = 'gone';
+    delete a.items.A;
+    delete a.items.B;
+    delete a.items.f3;
+    const problems = await finalWith([a], { f1: 404, f2: 503 });
+    expect(problems.map((p) => p.detail)).toEqual(['u0 own: f2 f2.bin believed deleted for good, answers 503']);
+}, 20_000);

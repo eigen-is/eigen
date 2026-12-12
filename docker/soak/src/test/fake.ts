@@ -3,14 +3,13 @@
 
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
-import type { Run, User } from '../lib';
-import { readKnobs, rng, tools } from '../lib';
+import type { Run, User } from '../harness';
+import { readKnobs, rng, tools } from '../harness';
 
 export function fakeRun(dir: string, answer: (request: Request) => Response | Promise<Response>, rand?: () => number) {
     const eigen = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: answer });
     const stack: Stack = {
         run: 'test',
-        project: 'test',
         base: `http://127.0.0.1:${eigen.port}`,
         origin: 'http://localhost',
         api: '',

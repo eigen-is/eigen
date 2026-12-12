@@ -3,10 +3,12 @@
 // and the attachments it may read. The Mail domain keeps one mailbox per user and compares it with every message the
 // final check pages.
 
-import type { Problem } from './lib';
-import { CANARY_TOKEN, DOVECOT_TWO_FOLDERS, UNCERTAIN } from './lib';
+import type { Problem } from './harness';
+import { CANARY_TOKEN, DOVECOT_TWO_FOLDERS, UNCERTAIN } from './harness';
 
 type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'Drafts' | 'gone';
+// The heavy run's move over IMAP, so a race with it may leave a message in these two folders and no others.
+export const IMAP_MOVE = { from: 'INBOX', to: 'Archive' } as const;
 // An uncertain send or delete for good may have left the message nowhere; any other uncertain op leaves it somewhere.
 // A raced one was moved over IMAP while Eigen flagged it.
 type MailMark = {
@@ -74,8 +76,14 @@ export function compareMail(box: Mailbox, found: readonly Found[]): Problem[] {
     for (const [marker, mark] of Object.entries(box.marks)) {
         const here = byMarker.get(marker) ?? [];
         if (here.length > 1) {
-            const detail = `u${box.user} ${marker} in two folders: ${here.map((f) => f.folder).join(', ')}`;
-            problems.push({ what: mark.raced ? DOVECOT_TWO_FOLDERS : 'mail markers', detail });
+            const folders = here.map((f) => f.folder);
+            const detail = `u${box.user} ${marker} in two folders: ${folders.join(', ')}`;
+            const raceLeft =
+                mark.raced &&
+                folders.length === 2 &&
+                folders.includes(IMAP_MOVE.from) &&
+                folders.includes(IMAP_MOVE.to);
+            problems.push({ what: raceLeft ? DOVECOT_TWO_FOLDERS : 'mail markers', detail });
         }
         if (mark.uncertain) {
             problems.push({ what: UNCERTAIN, detail: `u${box.user} mail ${marker}` });

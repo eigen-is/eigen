@@ -44,6 +44,10 @@ test('a NO or BAD fails its command, and a closed connection fails every one wai
     const login = reader.expect('a1');
     reader.push('a1 NO [UNAVAILABLE] Temporary authentication failure.\r\n');
     await expect(login).rejects.toThrow('IMAP a1: NO [UNAVAILABLE] Temporary authentication failure.');
+    await expect(login).rejects.toMatchObject({ status: 'NO', code: 'UNAVAILABLE' });
+    const plain = reader.expect('a9');
+    reader.push('a9 NO Mailbox does not exist.\r\n');
+    await expect(plain).rejects.toMatchObject({ status: 'NO', code: undefined });
     const select = reader.expect('a2');
     const append = reader.expect('a3');
     reader.failAll(new Error('IMAP connection closed'));

@@ -32,11 +32,11 @@ import { newFrameId, topmostIndex, writeElementInDoc, writeFrameInDoc } from '@w
 import { BLANK_SHEET_ID } from '@workspace/sheet/engine';
 import * as Y from 'yjs';
 import type { AccessChange, ShareLevel } from './access';
-import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant, writeAccess } from './access';
+import { accessFor, changeGrant, levelIn, setGrant, settleGrant } from './access';
 import { must, said } from './client';
 import type { Ended, Outcome, Tab } from './collab';
 import { openTab } from './collab';
-import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './harness';
 import {
     CANARY_TOKEN,
     canaryToken,
@@ -46,11 +46,12 @@ import {
     persisted,
     poll,
     record,
+    SEARCH_SETTLE_S,
     say,
     searchFor,
     teamDrive,
     UNCERTAIN,
-} from './lib';
+} from './harness';
 
 export const DOCUMENT_TYPES: readonly DriveCollabType[] = [
     DRIVE_TYPE_SHEETS,
@@ -217,7 +218,7 @@ export function makeDocuments(run: Run): Domain {
     // document.
     const grantAccess = (b: DocBelief, user: User, op: OpSpec) => {
         if (b.grant?.grantee !== user.i) return undefined;
-        return writeAccess(expectedAccess(b.grant.access, { from: op.from, to: Date.now() }, run.windows), 'rw');
+        return accessFor(b.grant.access, op, run.windows, 'rw');
     };
 
     async function edit(user: User): Promise<void> {
@@ -268,8 +269,7 @@ export function makeDocuments(run: Run): Domain {
         const grantee = run.users[b.grant.grantee];
         const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
         if (!(await settleGrant(run, user, spec(b, 'grant read'), b.at, access, levelOf))) return;
-        const now = Date.now();
-        if (expectedAccess(access, { from: now, to: now }, run.windows) !== 'rw') {
+        if (accessFor(access, { from: Date.now() }, run.windows) !== 'rw') {
             await changeGrant(run, user, spec(b, 'grant rw'), b.at, grantee, access, 'rw');
             return;
         }
@@ -453,7 +453,7 @@ export function makeDocuments(run: Run): Domain {
         const problems = (await Promise.all(state.docs.map(finalDoc))).flat();
         const sheets = state.docs.filter((b) => b.type === DRIVE_TYPE_SHEETS);
         problems.push(...(await Promise.all(sheets.map(folded))).flat());
-        const deadline = Date.now() + run.knobs.searchSettleS * 1000;
+        const deadline = Date.now() + SEARCH_SETTLE_S * 1000;
         problems.push(...(await Promise.all(state.docs.map((b) => searched(b, deadline)))).flat());
         return problems;
     }

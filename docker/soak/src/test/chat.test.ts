@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AccessChange } from '../access';
 import { chatMarkerOf, compareChat, makeChat, membershipAgrees } from '../chat';
-import type { OpRow } from '../lib';
-import { isTolerated, lines } from '../lib';
+import type { OpRow } from '../harness';
+import { isTolerated, lines } from '../harness';
 import { fakeRun } from './fake';
 
 test('a marker sits in the message', () => {
@@ -33,11 +33,12 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 type Seen = { method: string; path: string; query: string; body: string };
 
 // Two users against a fake Eigen: u0 owns a room u1 is a member of, with the access log `access`.
-async function chatRun(access: AccessChange<'member'>[], answer: (seen: Seen) => Response) {
+async function chatRun(access: AccessChange<'member'>[], answer: (seen: Seen) => Response | Promise<Response>) {
     const seen: Seen[] = [];
     const dir = mkdtempSync(join(root, 'run-'));
     const room = { ownerId: 'u0', mountId: 'default', pathId: 'c0', posts: {}, owner: 0, member: 1, access };
-    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ counter: 0, room: null, rooms: [room], canaries: [] }));
+    const team = { ownerId: 't', mountId: 'm', pathId: 'c1', posts: {} };
+    writeFileSync(join(dir, 'chat.json'), JSON.stringify({ counter: 0, room: team, rooms: [room], canaries: [] }));
     const { run, stop } = fakeRun(
         dir,
         async (request) => {
@@ -195,4 +196,14 @@ test('after a change without a clear answer the owner reads the room ACL first, 
         'POST /chat/u0/default/c0/invite',
     ]);
     expect(run.saved().access.map((c: AccessChange<'member'>) => c.level)).toEqual(['member', 'none', 'member']);
+});
+
+test("a read's span runs from before its request to its answer", async () => {
+    const slow = await chatRun(removed, async () => {
+        await Bun.sleep(30);
+        return Response.json({ messages: [] });
+    });
+    await slow.op('read', 0);
+    slow.stop();
+    expect(slow.rows().find((row) => row.op === 'read')?.ms).toBeGreaterThanOrEqual(30);
 });

@@ -2,8 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { OpRow } from '../lib';
-import { apiRoutes } from '../routes';
+import type { OpRow } from '../harness';
 import type { HealthRow, RunLogs } from '../summary';
 import { MIN_ACKED_OPS, report, trend, verdict } from '../summary';
 
@@ -35,8 +34,7 @@ function clean(): RunLogs {
         preflight: { burst429: true, userStatus: 200 },
         final: { problems: [] },
         interrupted: false,
-        health: [{ t: 0, stats: '' }],
-        warmupShare: 0.2,
+        health: [{ t: 0 }],
     };
 }
 
@@ -181,8 +179,8 @@ test("a restart Docker's policy made after a crash fails, summed over the counts
 const MB = 2 ** 20;
 
 // One health row every 30 s, as the probe writes them; with a warm-up share of 0.2, ten rows leave eight after it.
-const healthRows = (values: readonly Omit<HealthRow, 't' | 'stats'>[]): HealthRow[] =>
-    values.map((row, i) => ({ t: i * 30_000, stats: '', ...row }));
+const healthRows = (values: readonly Omit<HealthRow, 't'>[]): HealthRow[] =>
+    values.map((row, i) => ({ t: i * 30_000, ...row }));
 
 test('a trend takes start, end and peak from every sample and the medians from the thirds after the warm-up', () => {
     const series = [100, 50, 10, 12, 11, 13, 20, 22, 21, 30, 31, 36].map((v, i) => ({ t: i, v }));
@@ -270,15 +268,8 @@ test('each enabled domain needs enough acknowledged ops, and tolerated answers m
     expect(verdict(logs).reasons).toEqual(['chat: 31 of 61 ops tolerated, over 50%']);
 });
 
-// A run folder as soak.sh starts it, the API served under /eigen.
-function runDir(): string {
-    const dir = mkdtempSync(join(tmpdir(), 'soak-summary-'));
-    writeFileSync(join(dir, 'stack.env'), "BASE='http://localhost:9/eigen'\n");
-    return dir;
-}
-
 test('the summary names the seed the run logged, near the top', () => {
-    const dir = runDir();
+    const dir = mkdtempSync(join(tmpdir(), 'soak-summary-'));
     try {
         writeFileSync(
             join(dir, 'chaos.jsonl'),
@@ -287,41 +278,6 @@ test('the summary names the seed the run logged, near the top', () => {
         report(dir);
         const head = readFileSync(join(dir, 'summary.txt'), 'utf8').split('\n').slice(0, 5);
         expect(head).toContain('seed 123456789 — replay with SEED=123456789');
-    } finally {
-        rmSync(dir, { recursive: true, force: true });
-    }
-});
-
-test('the route table is every route call in the API, its paths literal', () => {
-    const routes = apiRoutes();
-    expect(routes.length).toBeGreaterThan(150);
-    expect(routes.every((route) => route.path.startsWith('/'))).toBe(true);
-    const named = routes.map((route) => `${route.method} ${route.path}`);
-    expect(named).toContain('GET /drive/:ownerId/:mountId/root');
-    expect(new Set(named).size).toBe(named.length);
-});
-
-test('the summary counts the routes the requests reached, a literal segment over a parameter', () => {
-    const dir = runDir();
-    try {
-        const rows = [
-            { method: 'GET', path: '/eigen/drive/u1/default/root', s: 200 },
-            { method: 'GET', path: '/eigen/drive/u1/default/root', s: 200 },
-            { method: 'GET', path: '/eigen/drive/u1/mime/trash', s: 200 },
-            { method: 'POST', path: '/eigen/auth/sign-in/email', s: 200 },
-        ];
-        writeFileSync(join(dir, 'req-u0.jsonl'), rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
-        report(dir);
-        const text = readFileSync(join(dir, 'summary.txt'), 'utf8');
-        const counted = apiRoutes().filter((route) => route.logged).length;
-        expect(text).toContain(`routes used 2/${counted}; never used, by area:`);
-        const drive = text.split('\n').find((line) => line.startsWith('    drive: '));
-        const unused = drive?.slice('    drive: '.length).split(', ');
-        expect(unused).not.toContain('GET /drive/:ownerId/:mountId/root');
-        expect(unused).not.toContain('GET /drive/:ownerId/mime/:mimeType');
-        expect(unused).toContain('GET /drive/:ownerId/:mountId/trash');
-        expect(text).toContain('WS /ws/collab/:ownerId/:mountId/:pathId');
-        expect(text).toContain('POST /mail/deliver/:to');
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }

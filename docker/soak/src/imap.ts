@@ -11,13 +11,16 @@ const GREETING = '*';
 type Answer = { text: string; untagged: string[] };
 type Waiter = { tag: string; untagged: string[]; done: (answer: Answer) => void; fail: (error: Error) => void };
 
-// A tagged NO or BAD: the server answered and refused, so unlike a dropped connection the session still holds.
+// A tagged NO or BAD: the server answered and refused, so unlike a dropped connection the session still holds. `code`
+// is the response code the text opens with, such as EXPUNGEISSUED.
 export class ImapRefusal extends Error {
     public readonly status: string;
+    public readonly code?: string;
 
     public constructor(tag: string, status: string, text: string) {
         super(`IMAP ${tag}: ${status} ${text}`);
         this.status = status;
+        this.code = text.match(/^\[([A-Z-]+)/)?.[1];
     }
 }
 

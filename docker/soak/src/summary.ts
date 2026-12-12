@@ -5,10 +5,8 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readStack } from './client';
-import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated, lines, readKnobs, TOLERATED_CLASSES } from './lib';
-import { apiRoutes, coverage } from './routes';
+import type { OpRow, Problem, Window, WindowKind } from './harness';
+import { FAIL_CLASSES, isTolerated, lines, TOLERATED_CLASSES } from './harness';
 
 const CHAOS_FAIL_CLASSES = ['FAIL_DRAIN', 'FAIL_CHAOS'] as const;
 
@@ -30,17 +28,14 @@ export type ChaosRow = {
 
 export type LagRow = { t: number; ms: number; err?: string };
 
-// One line of a client's req-<name>.jsonl; the path is the URL's, under the proxy's prefix.
-type RequestRow = { method: string; path: string; s: number };
+// One line of a client's req-<name>.jsonl, its status.
+type RequestRow = { s: number };
 
 // One line of health.jsonl, in bytes, seconds or a count. A probe that failed, such as during a restart, or that runs
 // less often leaves its field out.
 export type HealthRow = {
     t: number;
-    stats: string;
     rss?: number;
-    hwm?: number;
-    threads?: number;
     fds?: number;
     diskFree?: number;
     mailQueue?: number;
@@ -62,8 +57,6 @@ export type RunLogs = {
     final?: { problems: Problem[] };
     interrupted: boolean;
     health: HealthRow[];
-    // The share of the run, by its health rows, that warms up before the trends start.
-    warmupShare: number;
 };
 
 type Gap = { samples: number; max: number; p50: number; p99: number; errors: number };
@@ -87,11 +80,13 @@ type Verdict = {
     health: SeriesTrend[];
 };
 
-// Memory follows the data the users add: a 2-hour, 20-user run grows about 1.2 times from the first third to the last.
+// Memory follows the data the users add, so only growth well past that fails.
 const GROWTH_BAR = 1.5;
 // A WAL file keeps its largest size until its database closes, and a checkpoint only reuses it, so the bar is on the
-// peak: a 2-hour, 20-user run peaks near 64 MB, and a stuck checkpoint grows one without end.
+// peak, which only a stuck checkpoint grows without end.
 const WAL_BAR_BYTES = 256 * 2 ** 20;
+// The share of the run, by its health rows, that warms up before the trends start.
+const WARMUP_SHARE = 0.2;
 // Postfix retries a deferred row within about 10 min, twice that if the API is down again then; an older one is stuck.
 const QUEUE_AGE_BAR_S = 30 * 60;
 // The work each domain the users pick must show: ops answered ok, and at most this share tolerated, such as chaos or
@@ -109,8 +104,6 @@ const sizeOf = (row: HealthRow, suffix: string): number | undefined =>
 const SERIES: { name: string; of: (row: HealthRow) => number | undefined; bytes?: true; grows?: true }[] = [
     { name: 'API RSS', of: (row) => row.rss, bytes: true, grows: true },
     { name: 'API open fds', of: (row) => row.fds, grows: true },
-    { name: 'API peak RSS', of: (row) => row.hwm, bytes: true },
-    { name: 'API threads', of: (row) => row.threads },
     { name: 'SQLite .db', of: (row) => sizeOf(row, '.db'), bytes: true },
     { name: 'SQLite WAL', of: (row) => sizeOf(row, '.db-wal'), bytes: true },
     { name: 'data root', of: (row) => row.dataRoot, bytes: true },
@@ -148,7 +141,7 @@ function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
         reasons.push('health: no samples, so the probe never ran');
         return [];
     }
-    const warmEnd = rows[0].t + logs.warmupShare * (rows[rows.length - 1].t - rows[0].t);
+    const warmEnd = rows[0].t + WARMUP_SHARE * (rows[rows.length - 1].t - rows[0].t);
     const out: SeriesTrend[] = [];
     for (const { name, of, bytes, grows } of SERIES) {
         const series = rows.flatMap((row) => {
@@ -270,7 +263,6 @@ export function report(dir: string): Verdict {
         final: json<{ problems: Problem[] }>(join(dir, 'final-check.json')),
         interrupted: existsSync(join(dir, 'interrupted')),
         health: lines<HealthRow>(join(dir, 'health.jsonl')),
-        warmupShare: readKnobs().warmupShare,
     };
     const v = verdict(logs);
     const out: string[] = [v.pass ? 'PASS' : `FAIL: ${v.reasons.join('; ')}`, ''];
@@ -326,14 +318,6 @@ export function report(dir: string): Verdict {
     if (logs.preflight) {
         add(`  preflight: burst drew a 429: ${logs.preflight.burst429}; a user after it: ${logs.preflight.userStatus}`);
     }
-    const routes = coverage(apiRoutes(), all, new URL(readStack(join(dir, 'stack.env')).base).pathname);
-    const named = (list: readonly { method: string; path: string }[]) =>
-        list.map((route) => `${route.method} ${route.path}`).join(', ');
-    add(`  routes used ${routes.used}/${routes.total}; never used, by area:`);
-    for (const [area, unused] of Map.groupBy(routes.unused, (route) => route.path.split('/')[1])) {
-        add(`    ${area}: ${named(unused)}`);
-    }
-    add(`  not counted, as no request log sees them: ${named(routes.unlogged)}`);
 
     add('\nHEALTH');
     if (v.gap) {
@@ -343,7 +327,7 @@ export function report(dir: string): Verdict {
     }
     if (v.health.length > 0) {
         add(
-            `  after a ${Math.round(logs.warmupShare * 100)}% warm-up: start → end (peak); first-third → last-third median, their ratio`,
+            `  after a ${Math.round(WARMUP_SHARE * 100)}% warm-up: start → end (peak); first-third → last-third median, their ratio`,
         );
     }
     for (const { name, bytes, trend: t } of v.health) {
@@ -360,10 +344,6 @@ export function report(dir: string): Verdict {
         }
     }
     if (largest.bytes > 0) add(`  largest WAL: ${largest.wal} ${Math.round(largest.bytes / 2 ** 20)} MB`);
-    if (logs.health.length > 0) {
-        add(`  docker stats first: ${logs.health[0].stats}`);
-        add(`  docker stats last:  ${logs.health[logs.health.length - 1].stats}`);
-    }
     if (existsSync(join(dir, 'api.log'))) {
         const apiLines = readFileSync(join(dir, 'api.log'), 'utf8').split('\n');
         const errors = apiLines.filter((line) => /\b(error|Error|ERROR|panic|Unhandled|SQLITE_\w+)\b/.test(line));

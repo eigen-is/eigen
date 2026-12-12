@@ -8,25 +8,37 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { Answer } from './client';
 import { must, said } from './client';
-import { HEAVY_MAIL_USER } from './heavy';
-import type { Imap } from './imap';
-import { ImapRefusal, imapLogin } from './imap';
-import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './harness';
 import {
     canaryToken,
     isTolerated,
     judge,
+    makeFolder,
     neighbours,
     ownRoot,
     persisted,
     poll,
     record,
+    sameBytes,
     say,
     settleBulk,
     sha256,
-} from './lib';
+} from './harness';
+import { HEAVY_MAIL_USER } from './heavy';
+import type { Imap } from './imap';
+import { ImapRefusal, imapLogin } from './imap';
 import type { Attachment, Draft, Found, Mailbox } from './mail-beliefs';
-import { compareMail, drafted, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from './mail-beliefs';
+import {
+    compareMail,
+    drafted,
+    flagged,
+    IMAP_MOVE,
+    mailMarkerOf,
+    moved,
+    newMailbox,
+    sent,
+    unsureMarks,
+} from './mail-beliefs';
 
 const appended = (user: User, marker: string): string =>
     [
@@ -44,6 +56,8 @@ const WORK_FOLDERS = ['INBOX', 'Archive', 'Trash'] as const;
 const SEED_MAILS = 2;
 const APPEND_BATCH = 200;
 const APPEND_SESSIONS = 4;
+// Delivery goes through Postfix, so a check waits this long for the markers to match.
+const MAIL_SETTLE_S = 180;
 // What each IMAP move appends, so later moves find messages with known UIDs.
 const APPEND_SUPPLY = 5;
 
@@ -124,7 +138,7 @@ export function makeMail(run: Run): Domain {
     }
 
     // A save under the draft's id replaces it and keeps its attachment. A crash may leave its old file beside the new
-    // one, but the index holds one row per id and a sync keeps the newer file, so even an unclear save leaves one draft.
+    // one, but the index holds one row per id and a sync keeps the newer file, so an unclear save leaves one draft.
     async function resaveDraft(user: User): Promise<void> {
         const box = state.boxes[user.i];
         const markers = Object.keys(box.drafts);
@@ -156,7 +170,7 @@ export function makeMail(run: Run): Domain {
         const op = spec('attachment');
         const answer = await user.fetch(`/mail/${user.id}/message/${id}/attachment/0/${encodeURIComponent(name)}`);
         if ((await judge(run, user, op, answer)) !== 'ok') return;
-        await sameBytes(user, op, answer, sha, `${marker}'s attachment`);
+        await sameBytes(run, user, op, answer, sha, `${marker}'s attachment`);
         const toDrive = spec('save to drive');
         const saved = await mail(user)
             .message({ id })
@@ -170,23 +184,16 @@ export function makeMail(run: Run): Domain {
         const back = spec('read saved');
         const copy = await user.fetch(`/drive/${user.id}/${DEFAULT_MOUNT_ID}/file/${saved.data[0].id}/download`);
         if ((await judge(run, user, back, copy)) === 'ok')
-            await sameBytes(user, back, copy, sha, `${marker}'s saved copy`);
-    }
-
-    async function sameBytes(user: User, op: OpSpec, answer: Response, sha: string, what: string): Promise<void> {
-        const got = sha256(await answer.arrayBuffer());
-        if (got !== sha) {
-            const detail = `${what}: sha ${got.slice(0, 12)}, sent ${sha.slice(0, 12)}`;
-            record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
-        }
+            await sameBytes(run, user, back, copy, sha, `${marker}'s saved copy`);
     }
 
     // The user's own messages in one folder as the list shows them, whose markers it believes there for sure.
     async function listed(user: User, folder: WorkFolder) {
+        const op = spec('list');
         const answer = await mail(user)
             .mailbox({ mailboxPath: folder })
             .get({ query: { limit: 100 } });
-        if ((await judge(run, user, spec('list'), answer)) !== 'ok' || answer.data === null) return [];
+        if ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null) return [];
         const box = state.boxes[user.i];
         const canaries = canaryMarkers();
         return answer.data.emails.flatMap((email) => {
@@ -209,7 +216,7 @@ export function makeMail(run: Run): Domain {
         mayBeGone = false,
     ): Promise<void> {
         const list = await listed(user, folder);
-        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
+        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length));
         if (chosen.length === 0) return;
         const box = state.boxes[user.i];
         const markersOf = (ids: readonly string[]) => chosen.filter((c) => ids.includes(c.id)).map((c) => c.marker);
@@ -274,8 +281,8 @@ export function makeMail(run: Run): Domain {
     async function imapMove(user: User): Promise<void> {
         const box = state.boxes[user.i];
         const op = spec('imap-move');
-        const list = (await listed(user, 'INBOX')).filter((m) => box.uids[m.marker] !== undefined);
-        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
+        const list = (await listed(user, IMAP_MOVE.from)).filter((m) => box.uids[m.marker] !== undefined);
+        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length));
         const raced = chosen.filter(() => user.tools.rand() < 0.5);
         const calm = chosen.filter((c) => !raced.includes(c)).map((c) => c.marker);
         const ids = raced.map((c) => c.id);
@@ -287,24 +294,26 @@ export function makeMail(run: Run): Domain {
         try {
             imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
             if (chosen.length > 0) {
-                await imap.select('INBOX');
+                await imap.select(IMAP_MOVE.from);
                 const uids = chosen.map((c) => box.uids[c.marker]);
+                const flagOp = spec('imap-move flag', ids.length);
                 const [took, flags] = await Promise.all([
-                    imap.uidMove(uids, 'Archive').catch((error: unknown) => {
-                        if (ids.length > 0 && error instanceof ImapRefusal && error.status === 'NO') return error;
+                    imap.uidMove(uids, IMAP_MOVE.to).catch((error: unknown) => {
+                        if (ids.length > 0 && error instanceof ImapRefusal && error.code === 'EXPUNGEISSUED')
+                            return error;
                         throw error;
                     }),
                     ids.length > 0 ? mail(user).message.flags.put({ ids, flagged: true }) : undefined,
                 ]);
                 // The raced messages are uncertain already, so a refusal the race causes is no finding.
-                if (flags) await judge(run, user, spec('imap-move flag', ids.length), flags);
+                if (flags) await judge(run, user, flagOp, flags);
                 if (took instanceof ImapRefusal) {
                     unsureMarks(box, calm);
                     record(run, user, op, { status: 0, cls: 'DOVECOT_RACE', detail: took.message });
                     return;
                 }
                 const moves = calm.filter((marker) => took.includes(box.uids[marker]));
-                moved(box, moves, 'Archive');
+                moved(box, moves, IMAP_MOVE.to);
                 for (const c of chosen) delete box.uids[c.marker];
             }
             await appendMarked(imap, user, APPEND_SUPPLY);
@@ -384,13 +393,12 @@ export function makeMail(run: Run): Domain {
         return { found, inbox, problems };
     }
 
-    // Delivery goes through Postfix, so a check waits up to MAIL_SETTLE_S for the markers to match.
     async function settled(user: User) {
         const compared = async () => {
             const read = await readAll(user);
             return { ...read, all: [...read.problems, ...compareMail(state.boxes[user.i], read.found)] };
         };
-        return poll(Date.now() + run.knobs.mailSettleS * 1000, 5000, compared, ({ all }) => all.every(isTolerated));
+        return poll(Date.now() + MAIL_SETTLE_S * 1000, 5000, compared, ({ all }) => all.every(isTolerated));
     }
 
     async function seed(): Promise<void> {
@@ -398,9 +406,8 @@ export function makeMail(run: Run): Domain {
             for (const j of neighbours(user.i, run.users.length)) {
                 for (let k = 0; k < SEED_MAILS; k++) await send(user, [run.users[j]]);
             }
-            const home = await ownRoot(user);
-            const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).folder({ pathId: home });
-            state.saves[user.i] = (await must(`u${user.i}'s mail-saves`, root.post({ folderName: 'mail-saves' }))).id;
+            const own = { owner: user.id, mount: DEFAULT_MOUNT_ID };
+            state.saves[user.i] = await makeFolder(user, own, await ownRoot(user), 'mail-saves');
         }
         for (const user of run.users) {
             const token = canaryToken(user);

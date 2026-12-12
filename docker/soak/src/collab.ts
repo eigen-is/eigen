@@ -18,7 +18,7 @@ import {
 } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import type { Caller } from './client';
-import type { PathAt } from './lib';
+import type { PathAt } from './harness';
 
 // A cold open on the S3 drive downloads the document first.
 const SYNC_TIMEOUT_MS = 60_000;

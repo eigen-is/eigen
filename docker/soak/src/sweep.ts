@@ -6,8 +6,8 @@
 
 import type { Client } from './client';
 import { said } from './client';
-import type { CanaryToken, Domain, Problem, Run } from './lib';
-import { hasContent, neighbours, poll, searchFor } from './lib';
+import type { CanaryToken, Domain, Problem, Run } from './harness';
+import { hasContent, neighbours, poll, SEARCH_SETTLE_S, searchFor } from './harness';
 
 const REFUSED = new Set([401, 403, 404]);
 
@@ -29,7 +29,7 @@ export async function sweep(run: Run, domains: readonly Domain[]): Promise<Probl
             }
         }
     }
-    const deadline = Date.now() + run.knobs.searchSettleS * 1000;
+    const deadline = Date.now() + SEARCH_SETTLE_S * 1000;
     const finds = (answer: Awaited<ReturnType<typeof searchFor>>) =>
         answer.data !== null && answer.data.mail.length + answer.data.file.length > 0;
     for (const canary of canaries.filter((c) => c.searchable)) {

@@ -18,7 +18,6 @@ export type S3Config = {
 
 export type Stack = {
     run: string;
-    project: string;
     base: string;
     origin: string;
     api: string;
@@ -44,7 +43,6 @@ export function readStack(file: string): Stack {
     );
     return {
         run: env.RUN,
-        project: env.PROJECT,
         base: env.BASE,
         origin: env.ORIGIN,
         api: env.API_CONTAINER,
@@ -104,9 +102,8 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
     const { stack, ip } = spec;
     const log = join(spec.dir, `req-${spec.name}.jsonl`);
     const stamps: number[] = [];
-    const logged = (row: object) => appendFileSync(log, `${JSON.stringify(row)}\n`);
 
-    // Stays under the API's RATE_LIMIT_PER_MINUTE per address with room to spare, so a 429 to a user is a finding.
+    // At most ratePerMin requests in any 60 s, as the API's per-address limit counts them.
     async function gate(): Promise<void> {
         for (;;) {
             const now = Date.now();
@@ -131,10 +128,10 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
         try {
             const response = await fetch(request, { signal: AbortSignal.timeout(TIMEOUT_MS) });
             const body = await response.arrayBuffer();
-            logged({ ...row, s: response.status, ms: Date.now() - row.t });
+            jsonl(log, { ...row, s: response.status, ms: Date.now() - row.t });
             return new Response(NULL_BODY_STATUSES.has(response.status) ? null : body, response);
         } catch (error) {
-            logged({ ...row, s: 0, ms: Date.now() - row.t, err: String(error).slice(0, 200) });
+            jsonl(log, { ...row, s: 0, ms: Date.now() - row.t, err: String(error).slice(0, 200) });
             return Response.error();
         }
     }
@@ -147,7 +144,7 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
         fetch: (path, init) => send(`${stack.base}${path}`, init),
         socket: async (path) => {
             await gate();
-            // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+            // Bun's WebSocket takes headers, but the API's dependencies load the DOM's type, which takes none.
             const socket: WebSocket = Reflect.construct(WebSocket, [
                 `${stack.base.replace(/^http/, 'ws')}${path}`,
                 { headers },
@@ -155,6 +152,10 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
             return socket;
         },
     };
+}
+
+export function jsonl(file: string, row: object): void {
+    appendFileSync(file, `${JSON.stringify(row)}\n`);
 }
 
 // better-auth's routes, which the Eden types don't cover: a JSON POST that must answer 200.

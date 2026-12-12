@@ -5,19 +5,19 @@ import { join } from 'node:path';
 import type { FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { AccessChange, CalendarLevel } from '../access';
 import { expectedAccess } from '../access';
-import type { Belief, ListedEvent } from '../calendar';
+import { makeCalendar } from '../calendar';
+import type { Belief, ListedEvent } from '../calendar-beliefs';
 import {
     calendarMarkerOf,
     compareCalendar,
-    makeCalendar,
     newEvent,
     rangeProblem,
     settleSharedCreate,
     sharedWithMeProblem,
     wrote,
-} from '../calendar';
-import type { Window } from '../lib';
-import { isTolerated } from '../lib';
+} from '../calendar-beliefs';
+import type { Window } from '../harness';
+import { isTolerated } from '../harness';
 import { fakeRun } from './fake';
 
 const restart: Window = { kind: 'restart', start: 50_000, back: 55_000, end: 60_000 };

@@ -3,10 +3,10 @@
 // grant's access log, which judges the grantee's ops and the members the server answers. The Drive domain keeps one
 // area per user and drive and compares them with the server at the end.
 
+import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
-import type { AccessChange, Expected, ShareLevel } from './access';
-import { entryLevel, expectedAccess, writeAccess } from './access';
-import type { Window } from './lib';
+import type { AccessChange, ShareLevel } from './access';
+import { entryLevel } from './access';
 
 type ItemState = 'live' | 'trashed' | 'gone';
 
@@ -23,8 +23,8 @@ type Item = {
     uncertain?: boolean;
     // That op was a delete for good, so the item may be gone too.
     mayBeGone?: boolean;
-    // That op was a move, so the item may sit under what a later delete for good takes.
-    mayHaveMoved?: boolean;
+    // That op was a move, so the item sits under its parent or this folder until a read of it settles which.
+    orUnder?: string;
 };
 
 export type Area = {
@@ -47,18 +47,6 @@ type NewItem = Pick<Item, 'id' | 'type' | 'name' | 'parent' | 'sha'>;
 
 export function newArea(spec: Omit<Area, 'items' | 'access'>): Area {
     return { ...spec, items: {}, access: [] };
-}
-
-// What the grantee may count on through an op's span on a share; undefined on an area no grant reaches.
-export function shareAccess(
-    area: Area,
-    span: { from: number; to: number },
-    windows: readonly Window[],
-    write: boolean,
-): Expected<ShareLevel> | undefined {
-    if (area.kind !== 'share') return undefined;
-    const level = expectedAccess(area.access, span, windows);
-    return write ? writeAccess(level, 'rw') : level;
 }
 
 // What is wrong with a share's members for the level the grantee certainly has, or null: only its owner, with full
@@ -117,33 +105,21 @@ export function trash(area: Area, ids: readonly string[], failed: readonly strin
     }
 }
 
-// `names` holds each name read back, as the mount may give a restored item a free name; one missing there is
-// uncertain. The ids come through restorable(), so their order can't matter.
-export function restore(
-    area: Area,
-    ids: readonly string[],
-    failed: readonly string[],
-    names: ReadonlyMap<string, string>,
-): void {
+// The mount puts a trash root back in the folder it left while that is live, else at the mount root, so one whose
+// folder is uncertain may sit in either. The ids come through restorable(), so their order can't matter.
+export function restore(area: Area, ids: readonly string[], failed: readonly string[]): void {
     for (const id of ids) {
         const item = area.items[id];
         if (failed.includes(id) || item.trashedFrom === undefined) continue;
-        // The mount puts it back in the folder it left while that is live, else at the mount root.
         const from = item.trashedFrom;
         const folder = from === area.root || from === area.mountRoot ? undefined : area.items[from];
-        if (folder?.uncertain) {
-            unsure(area, [id], 'moved');
-            continue;
-        }
         const parent = folder === undefined || folder.state === 'live' ? from : area.mountRoot;
         Object.assign(item, { state: 'live', parent, trashedFrom: undefined });
+        if (folder?.uncertain) mayMove(area, [id], parent === from ? area.mountRoot : from);
         for (const under of below(area, id).slice(1)) {
             const child = area.items[under];
             if (child.state === 'trashed' && child.trashedFrom === undefined) child.state = 'live';
         }
-        const name = names.get(id);
-        if (name === undefined) unsure(area, [id]);
-        else item.name = name;
     }
 }
 
@@ -154,20 +130,37 @@ export function purge(area: Area, ids: readonly string[], failed: readonly strin
         if (failed.includes(id)) continue;
         for (const gone of below(area, id)) area.items[gone].state = 'gone';
     }
-    for (const item of Object.values(area.items)) if (item.mayHaveMoved) item.mayBeGone = true;
 }
 
-// `gone` for a delete for good, `moved` for a move or a restore that may have landed elsewhere.
-export type Risk = 'gone' | 'moved';
-
-export function unsure(area: Area, ids: readonly string[], risk?: Risk): void {
+// `gone` for a delete for good, which may have taken the items.
+export function unsure(area: Area, ids: readonly string[], risk?: 'gone'): void {
     for (const id of ids) {
         for (const under of below(area, id)) {
             area.items[under].uncertain = true;
             if (risk === 'gone') area.items[under].mayBeGone = true;
-            if (risk === 'moved') area.items[under].mayHaveMoved = true;
         }
     }
+}
+
+// A move without a clear answer leaves each item under its parent or `orUnder`; its subtree went along either way.
+export function mayMove(area: Area, ids: readonly string[], orUnder: string): void {
+    for (const id of ids) Object.assign(area.items[id], { uncertain: true, orUnder });
+}
+
+// Settles where an item sits by a read of it, undefined for a 404, taking the name read too, as a restore may give a
+// free one. Answers what was wrong, or null: the read must find it under its parent or `orUnder`.
+export function settleMove(area: Area, id: string, path: DrivePath | undefined): string | null {
+    const item = area.items[id];
+    const { parent, orUnder } = item;
+    const believed = orUnder === undefined ? parent : `${parent} or ${orUnder}`;
+    Object.assign(item, { uncertain: undefined, orUnder: undefined });
+    if (path === undefined) {
+        item.state = 'gone';
+        return `${item.type} ${id} ${item.name} believed under ${believed} answers 404`;
+    }
+    Object.assign(item, { parent: path.parentId ?? parent, name: path.name });
+    if (path.parentId === parent || path.parentId === orUnder) return null;
+    return `${item.type} ${id} ${item.name} sits under ${path.parentId}, believed under ${believed}`;
 }
 
 // Trash roots to restore at once whose landing no other chosen root holds, so the order of the restore can't matter.

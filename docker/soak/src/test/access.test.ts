@@ -1,9 +1,10 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, setSystemTime, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AccessChange } from '../access';
 import {
+    accessFor,
     endChange,
     entryLevel,
     expectedAccess,
@@ -12,18 +13,19 @@ import {
     settleChanges,
     settleGrant,
     startChange,
-    writeAccess,
 } from '../access';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
-import type { Domain, OpClass, OpRow, Run, User, Window } from '../lib';
-import { classify, judge, lines, readKnobs, tools } from '../lib';
+import type { Domain, OpClass, OpRow, Run, User, Window } from '../harness';
+import { classify, judge, lines, readKnobs, tools } from '../harness';
 import { checkDomains } from '../run';
 
 type Drive = 'rw' | 'r';
 
 const span = (from: number, to: number) => ({ from, to, s3: false });
 const granted: AccessChange<Drive> = { from: 0, to: 10, level: 'rw' };
+
+afterEach(() => setSystemTime());
 
 test('a grant with no change gives none, and one changed before an op gives that change', () => {
     expect(expectedAccess<Drive>([], span(20, 30), [])).toBe('none');
@@ -83,14 +85,17 @@ test('a change is logged in flight as it is sent, then ends with its answer, unk
     expect(unclear.to).toBeLessThan(Number.POSITIVE_INFINITY);
 });
 
-test('a write may count only on a level that writes, so read only and free-busy are none to it', () => {
-    expect(writeAccess<Drive>('rw', 'rw')).toBe('rw');
-    expect(writeAccess<Drive>('r', 'rw')).toBe('none');
-    expect(writeAccess<Drive>('none', 'rw')).toBe('none');
-    expect(writeAccess<Drive>('race', 'rw')).toBe('race');
-    expect(writeAccess<'write' | 'read' | 'free-busy'>('write', 'write')).toBe('write');
-    expect(writeAccess<'write' | 'read' | 'free-busy'>('read', 'write')).toBe('none');
-    expect(writeAccess<'write' | 'read' | 'free-busy'>('free-busy', 'write')).toBe('none');
+test('an op counts on its grant from its start until now, and a write only on a level that writes', () => {
+    setSystemTime(new Date(60));
+    const log: AccessChange<Drive>[] = [granted, { from: 40, to: 45, level: 'r' }];
+    expect(accessFor(log, { from: 50 }, [])).toBe('r');
+    expect(accessFor(log, { from: 50 }, [], 'rw')).toBe('none');
+    expect(accessFor(log, { from: 30 }, [], 'rw')).toBe('race');
+    expect(accessFor([granted], { from: 50 }, [], 'rw')).toBe('rw');
+    expect(accessFor<Drive>([], { from: 50 }, [], 'rw')).toBe('none');
+    const calendar: AccessChange<'write' | 'read' | 'free-busy'>[] = [{ from: 0, to: 10, level: 'free-busy' }];
+    expect(accessFor(calendar, { from: 50 }, [])).toBe('free-busy');
+    expect(accessFor(calendar, { from: 50 }, [], 'write')).toBe('none');
 });
 
 test('an ACL entry and an effective member give their level the same way', () => {
@@ -130,6 +135,15 @@ test('a log whose last change answered clearly is settled already, without a rea
     expect(unclear[1].level).toBe('r');
 });
 
+test('a change sent in the millisecond a settle ended gets its own level', async () => {
+    setSystemTime(new Date(1000));
+    const log: AccessChange<Drive>[] = [granted, { from: 20, to: 25, level: 'unknown' }];
+    await settleChanges(log, async () => 'r');
+    endChange(startChange(log, 'none'), 'ok');
+    setSystemTime(new Date(1020));
+    expect(expectedAccess(log, span(1010, 1020), [])).toBe('none');
+});
+
 test('under an expected level a refusal is right when access is gone, a race when it changed, else a FAIL', () => {
     for (const status of [403, 404]) {
         expect(classify(status, span(0, 10), [], 'none')).toBe('refused');
@@ -161,7 +175,6 @@ function runWith(base: string): { run: Run; user: User } {
     const dir = mkdtempSync(join(root, 'run-'));
     const stack: Stack = {
         run: 'test',
-        project: 'test',
         base,
         origin: 'http://localhost',
         api: '',

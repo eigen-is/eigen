@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
-import type { OpRow, Run, User } from '../lib';
-import { isTolerated, lines, readKnobs, sha256, tools } from '../lib';
+import type { OpRow, Run, User } from '../harness';
+import { isTolerated, lines, readKnobs, sha256, tools } from '../harness';
 import { makeMail } from '../mail';
 import type { Found, Mailbox } from '../mail-beliefs';
 import { compareMail, drafted, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from '../mail-beliefs';
@@ -123,6 +123,22 @@ test('a message an IMAP move raced with a flag change may sit in either folder, 
     expect(problems.filter(isTolerated).map((p) => p.what)).toEqual(['uncertain', 'DOVECOT_TWO_FOLDERS', 'uncertain']);
 });
 
+test('a raced message may sit in INBOX and Archive, the move it raced, but in no other two folders', () => {
+    const b = boxes();
+    for (const m of ['a', 'b']) sent(b, null, [1], m);
+    raced(b[1], ['a', 'b']);
+    const problems = compareMail(b[1], [
+        found('a', 'Archive'),
+        found('a', 'INBOX'),
+        found('b', 'INBOX'),
+        found('b', 'Trash'),
+    ]);
+    expect(problems.filter((p) => p.what !== 'uncertain').map((p) => [p.what, p.detail])).toEqual([
+        ['DOVECOT_TWO_FOLDERS', 'u1 a in two folders: Archive, INBOX'],
+        ['mail markers', 'u1 b in two folders: INBOX, Trash'],
+    ]);
+});
+
 test('a raced message still has to be somewhere', () => {
     const b = boxes();
     sent(b, null, [1], 'a');
@@ -195,7 +211,7 @@ type Seen = { method: string; path: string; body: string };
 
 // Users u0 and up against a fake Eigen that answers `answer`, with the mail beliefs `boxes`; each user's random
 // tools answer `rand`.
-function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response, imapsPort = 0) {
+function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response | Promise<Response>, imapsPort = 0) {
     const seen: Seen[] = [];
     const eigen = Bun.serve({
         port: 0,
@@ -211,7 +227,6 @@ function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response
     writeFileSync(join(dir, 'mail.json'), JSON.stringify({ counter: 1, boxes, canaries: [], saves }));
     const stack: Stack = {
         run: 'test',
-        project: 'test',
         base: `http://127.0.0.1:${eigen.port}`,
         origin: 'http://localhost',
         api: '',
@@ -282,6 +297,13 @@ test('Dovecot refusing a move nothing raced fails with its text, and the session
     expect(rows.map((row) => [row.cls, row.detail])).toEqual([['FAIL_STATUS', `IMAP a3: ${EXPUNGED}`]]);
     expect(mark.uncertain).toBe(true);
     expect(dovecot.seen).toEqual(['LOGIN', 'SELECT', 'UID MOVE', 'LOGOUT']);
+    await dovecot.closed;
+});
+
+test('Dovecot refusing a raced move for any reason but an expunge fails with its text', async () => {
+    const quota = 'NO [OVERQUOTA] Quota exceeded.';
+    const { rows, dovecot } = await imapMoveOnce(quota, 0);
+    expect(rows.map((row) => [row.cls, row.detail])).toEqual([['FAIL_STATUS', `IMAP a3: ${quota}`]]);
     await dovecot.closed;
 });
 
@@ -405,4 +427,41 @@ test('an attachment or its saved copy with other bytes fails', async () => {
     const other = new Uint8Array([9]);
     expect((await readAttachment(other, bytes)).rows).toContainEqual(['attachment', 'FAIL_OUTCOME']);
     expect((await readAttachment(bytes, other)).rows).toContainEqual(['read saved', 'FAIL_OUTCOME']);
+});
+
+test("a listing's span runs from before its request to its answer", async () => {
+    const box = { ...newMailbox(0), marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } } };
+    const fake = mailRun([box], 0, async (s) => {
+        await Bun.sleep(30);
+        return s.path.endsWith('/mailbox/INBOX')
+            ? Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] })
+            : Response.json({ failed: [] });
+    });
+    await fake.op('move', 0);
+    fake.stop();
+    expect(fake.rows(0).find((row) => row.op === 'list')?.ms).toBeGreaterThanOrEqual(30);
+});
+
+test('the flag change an IMAP move races has its span from before its request', async () => {
+    const dovecot = fakeDovecot('OK Moved.');
+    const box = {
+        ...newMailbox(0),
+        marks: { 'soak-u0-1': { folder: 'INBOX', read: false, flagged: false } },
+        uids: { 'soak-u0-1': 7 },
+    };
+    const fake = mailRun(
+        [box],
+        0,
+        async (s) => {
+            if (s.path.endsWith('/mailbox/INBOX'))
+                return Response.json({ emails: [{ id: 'e1', subject: '[soak] soak-u0-1' }] });
+            await Bun.sleep(30);
+            return Response.json({ failed: [] });
+        },
+        dovecot.server.port,
+    );
+    await fake.op('imap-move', 0);
+    fake.stop();
+    dovecot.server.stop(true);
+    expect(fake.rows(0).find((row) => row.op === 'imap-move flag')?.ms).toBeGreaterThanOrEqual(30);
 });

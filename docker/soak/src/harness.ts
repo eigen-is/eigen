@@ -1,18 +1,18 @@
-// What every part of the soak shares beyond its client: the knobs, an answer classed against the chaos windows and,
-// for an op through a grant, the level its access log gives, with each op's class logged, the seeded random tools, the
-// seam each domain, such as Drive or Mail, plugs into, and the helpers several domains share, such as the team's drive.
+// The core of the soak harness, which every domain, such as Drive or Mail, is built on: the Run they share, with its
+// knobs and chaos windows, the Domain seam each plugs into, and judge, which classes an op's answer against the windows
+// and the grant it went through and logs it. The run's process, the sweep and the summary work on the same types.
 
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { Expected, Level } from './access';
 import type { Answer, Client, Stack } from './client';
-import { must, said } from './client';
+import { jsonl, must, said } from './client';
 
 // A knob is a number from the environment, which a person wrote.
-export function knob(name: string, fallback: number): number {
+function knob(name: string, fallback: number): number {
     const raw = Bun.env[name];
     const value = raw === undefined || raw === '' ? fallback : Number(raw);
     if (!Number.isFinite(value) || value < 0) throw new Error(`${name}=${raw} is not a number of zero or more`);
@@ -29,24 +29,11 @@ export function readKnobs() {
         users: knob('USERS', 20),
         // Unset, a fresh 31-bit seed, so each run makes other choices; the run logs it for a replay.
         seed: knob('SEED', 1 + Math.floor(Math.random() * (2 ** 31 - 1))),
-        thinkMs: knob('THINK_MS', 400),
-        userRate: knob('USER_RATE', 600),
-        maxBulk: knob('MAX_BULK', 50),
         chaosEveryS: knob('CHAOS_EVERY_S', 600),
         chaosPauseS: knob('CHAOS_PAUSE_S', 60),
-        chaosGraceS: knob('CHAOS_GRACE_S', 180),
         apiChaosEveryS: knob('API_CHAOS_EVERY_S', 900),
-        drainMaxS: knob('DRAIN_MAX_S', 300),
-        mailSettleS: knob('MAIL_SETTLE_S', 180),
-        finalDrainS: knob('FINAL_DRAIN_S', 300),
-        searchSettleS: knob('SEARCH_SETTLE_S', 180),
         heavy: knob('HEAVY', 0) > 0,
-        heavyFiles: knob('HEAVY_FILES', 30_000),
-        heavyDepth: knob('HEAVY_DEPTH', 8),
-        heavyBig: knob('HEAVY_BIG', 3),
-        heavyBigMB: knob('HEAVY_BIG_MB', 500),
         heavyMails: knob('HEAVY_MAILS', 100_000),
-        warmupShare: knob('WARMUP_SHARE', 0.2),
     };
 }
 
@@ -112,6 +99,8 @@ export function rng(seed: number): () => number {
 
 type Tools = ReturnType<typeof tools>;
 
+const MAX_BULK = 50;
+
 export function tools(rand: () => number) {
     const int = (lo: number, hi: number): number => lo + Math.floor(rand() * (hi - lo + 1));
     function pick<T>(items: readonly T[]): T {
@@ -135,9 +124,9 @@ export function tools(rand: () => number) {
         }
         return live[0];
     }
-    // One item most of the time, else a bulk of 2 up to max, skewed small.
-    const subsetSize = (available: number, max: number): number =>
-        Math.max(1, Math.min(available, rand() < 0.4 ? 1 : 2 + Math.floor(rand() * rand() * max)));
+    // One item most of the time, else a bulk of 2 up to MAX_BULK, skewed small.
+    const subsetSize = (available: number): number =>
+        Math.max(1, Math.min(available, rand() < 0.4 ? 1 : 2 + Math.floor(rand() * rand() * MAX_BULK)));
     function bytes(n: number): Uint8Array<ArrayBuffer> {
         const out = new Uint8Array(n);
         for (let i = 0; i < n; i++) out[i] = Math.floor(rand() * 256);
@@ -161,10 +150,6 @@ export function sha256(bytes: Uint8Array | ArrayBuffer): string {
 
 export function say(...parts: unknown[]): void {
     console.log(new Date().toISOString(), ...parts);
-}
-
-export function jsonl(file: string, row: object): void {
-    appendFileSync(file, `${JSON.stringify(row)}\n`);
 }
 
 // The rows of a .jsonl file the soak wrote; none when it doesn't exist yet.
@@ -267,6 +252,9 @@ export function persisted<T>(run: Pick<Run, 'dir'>, name: string, initial: () =>
     return { state, save: () => writeFileSync(file, JSON.stringify(state)) };
 }
 
+// How long a final check waits for the search index to find what it holds.
+export const SEARCH_SETTLE_S = 180;
+
 export function searchFor(client: Client, q: string) {
     return client.api.search({ ownerId: client.id }).get({ query: { q, teams: '1', limit: 50 } });
 }
@@ -277,6 +265,12 @@ export type PathAt = { ownerId: string; mountId: string; pathId: string };
 export async function ownRoot(user: Client): Promise<string> {
     const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).root.get();
     return (await must(`${user.email}'s drive root`, root)).id;
+}
+
+// A folder a seed or a canary needs, which must be made; answers its id.
+export async function makeFolder(user: Client, at: { owner: string; mount: string }, parent: string, name: string) {
+    const folder = user.api.drive({ ownerId: at.owner })({ mountId: at.mount }).folder({ pathId: parent });
+    return (await must(`mkdir ${name}`, folder.post({ folderName: name }))).id;
 }
 
 // The name of the team's S3 drive the Drive seed adds, which every domain finds among the user's teams.
@@ -296,7 +290,7 @@ export async function teamDrive(user: Client): Promise<TeamDrive> {
 
 export type Domain = {
     name: string;
-    // The default of its W_<NAME> knob: how often a user's loop picks this domain.
+    // How often a user's loop picks this domain; 0 never.
     weight: number;
     seed: () => Promise<void>;
     ops: readonly { name: string; weight: number; run: (user: User) => Promise<void> }[];
@@ -366,8 +360,16 @@ export function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, '
         say(`${row.cls} u${user.i} ${row.domain} ${row.op} ${row.status} ${row.detail}`);
 }
 
+// The bytes an op read back must be the ones sent, or the op records a FAIL_OUTCOME beside its own row.
+export async function sameBytes(run: Run, user: User, op: OpSpec, answer: Response, sha: string, what: string) {
+    const got = sha256(await answer.arrayBuffer());
+    if (got === sha) return;
+    const detail = `${what}: sha ${got.slice(0, 12)}, sent ${sha.slice(0, 12)}`;
+    record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
+}
+
 // Null with every target uncertain when the answer isn't clear; else the refused ids, uncertain when `fails` names one
-// (a FAIL_OUTCOME) or chaos may have half changed them.
+// or chaos may have half changed them. A refusal `fails` names is a FAIL_OUTCOME outside chaos.
 export async function settleBulk(
     run: Run,
     user: User,
@@ -384,10 +386,11 @@ export async function settleBulk(
     const { failed } = answer.data;
     if (failed.length === 0) return [];
     const failing = failed.some(fails);
+    const chaos = inChaos({ from: op.from, to: Date.now(), s3: op.s3 ?? false }, run.windows);
     const refusals = { ...op, op: `${op.op}-refused`, n: failed.length };
-    const detail = JSON.stringify(failed.slice(0, 3));
-    record(run, user, refusals, { status: answer.status, cls: failing ? 'FAIL_OUTCOME' : 'ok', detail });
+    const cls = !failing ? 'ok' : chaos ? 'chaos' : 'FAIL_OUTCOME';
+    record(run, user, refusals, { status: answer.status, cls, detail: JSON.stringify(failed.slice(0, 3)) });
     const refused = failed.map((f) => f.id);
-    if (failing || inChaos({ from: op.from, to: Date.now(), s3: op.s3 ?? false }, run.windows)) unsure(refused);
+    if (failing || chaos) unsure(refused);
     return refused;
 }
