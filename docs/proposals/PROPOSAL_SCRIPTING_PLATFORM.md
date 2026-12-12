@@ -132,7 +132,7 @@ The server tells a tab nothing when it drops an edit or can't store it, because 
 
 ### Live changes come with scripts that react
 
-A script could also follow the document as a tab does and see every change while it runs. The soak client on `chore/soak` (`docker/soak/src/collab.ts`) shows that this works without a browser. It is not in the first version: a run lasts a minute at most, and a live copy doesn't stop the mistake with Anna's row when the author forgets to look again. It also needs more: a stand-in for the socket, an access check every 15 seconds, a hold on the Home and a way to follow the log.
+A script could also follow the document as a tab does and see every change while it runs. The soak's collab client (`docker/soak/src/collab.ts`) shows that this works without a browser. It is not in the first version: a run lasts a minute at most, and a live copy doesn't stop the mistake with Anna's row when the author forgets to look again. It also needs more: a stand-in for the socket, an access check every 15 seconds, a hold on the Home and a way to follow the log.
 
 A script that reacts, such as "when this cell changes, send a mail", does need it. It can be added then without changing how a script is written.
 
