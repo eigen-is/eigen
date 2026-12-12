@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
     COLLAB_ACCESS_LOST_CLOSE,
     COLLAB_ACCESS_LOST_REASON,
+    COLLAB_REFUSED_CLOSE,
     COLLAB_STORAGE_UNAVAILABLE_CLOSE,
     COLLAB_STORAGE_UNAVAILABLE_REASON,
 } from '@workspace/lib/constants/collab';
@@ -95,7 +96,7 @@ test('a frame that is no sync message reads as null', () => {
 // `refused` closes at once, `busy` closes as a store that is down does and `denied` as access lost does.
 const docs = new Map<string, Y.Doc>();
 const REFUSALS: Record<string, { code: number; reason: string } | undefined> = {
-    refused: { code: 1008, reason: 'Failed to open document' },
+    refused: { code: COLLAB_REFUSED_CLOSE, reason: 'Failed to open document' },
     busy: { code: COLLAB_STORAGE_UNAVAILABLE_CLOSE, reason: COLLAB_STORAGE_UNAVAILABLE_REASON },
     denied: { code: COLLAB_ACCESS_LOST_CLOSE, reason: COLLAB_ACCESS_LOST_REASON },
 };
@@ -187,7 +188,7 @@ test('a tab whose access the server revoked keeps a dropped change unacknowledge
 
 test('a refused open says how it closed, with the status its close code stands for', async () => {
     expect(await openTab(client, at('refused'))).toEqual({
-        failed: 'closed 1008 Failed to open document',
+        failed: `closed ${COLLAB_REFUSED_CLOSE} Failed to open document`,
         status: 400,
     });
     expect(await openTab(client, at('busy'))).toEqual({ failed: 'closed 1013 storage-unavailable', status: 503 });

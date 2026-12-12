@@ -144,7 +144,7 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
         fetch: (path, init) => send(`${stack.base}${path}`, init),
         socket: async (path) => {
             await gate();
-            // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+            // Bun's WebSocket takes headers, but the API's dependencies load the DOM's type, which takes none.
             const socket: WebSocket = Reflect.construct(WebSocket, [
                 `${stack.base.replace(/^http/, 'ws')}${path}`,
                 { headers },

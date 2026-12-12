@@ -138,7 +138,7 @@ export function makeMail(run: Run): Domain {
     }
 
     // A save under the draft's id replaces it and keeps its attachment. A crash may leave its old file beside the new
-    // one, but the index holds one row per id and a sync keeps the newer file, so even an unclear save leaves one draft.
+    // one, but the index holds one row per id and a sync keeps the newer file, so an unclear save leaves one draft.
     async function resaveDraft(user: User): Promise<void> {
         const box = state.boxes[user.i];
         const markers = Object.keys(box.drafts);

@@ -87,7 +87,8 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     return await finalCheck(run, domains);
 }
 
-// One cheap request past the limit from one address must draw a 429, and a user's next request from its own address must not.
+// One cheap request past the limit from one address must draw a 429, and a user's next request from its own address
+// must not.
 async function preflightBurst(dir: string, stack: Stack, admin: Client): Promise<Preflight> {
     const burst = makeClient({ dir, stack, name: 'burst', ip: ipOf('burst'), ratePerMin: 10 * BURST });
     let burst429 = false;
