@@ -11,7 +11,7 @@ import type {
     SharedWithMeCalendar,
 } from '@workspace/lib/types/calendar';
 import type { AccessChange, CalendarLevel } from './access';
-import { endChange, expectedAccess, mustChange, settleChanges, startChange, writeAccess } from './access';
+import { accessFor, endChange, mustChange, settleChanges, startChange } from './access';
 import { must, said } from './client';
 import type { CanaryToken, Domain, OpClass, OpSpec, Problem, Run, User, Window } from './lib';
 import {
@@ -236,8 +236,6 @@ export function makeCalendar(run: Run): Domain {
     const sharedWith = (user: User) => state.shares.find((s) => s.grantee === user.i);
     const ownerOf = (share: Share) => run.users[share.owner];
     const shareTitle = (share: Share) => `${SHARED_TITLE} ${share.token}`;
-    const access = (share: Share, op: OpSpec) =>
-        expectedAccess(share.log, { from: op.from, to: Date.now() }, run.windows);
 
     async function create(user: User, recurring: boolean): Promise<void> {
         const n = ++state.counter;
@@ -330,7 +328,7 @@ export function makeCalendar(run: Run): Domain {
             .calendars({ calId: share.calId })
             ['event-range']({ from: String(RANGE.from) })({ to: String(RANGE.to) })
             .get();
-        const level = access(share, op);
+        const level = accessFor(share.log, op, run.windows);
         const cls = await judge(run, user, op, range, level);
         if (cls === 'ok' && range.data !== null && level !== 'race' && level !== 'none') {
             const titles = Object.values(state.events)
@@ -342,7 +340,7 @@ export function makeCalendar(run: Run): Domain {
         }
         const listOp = spec('shared with me');
         const list = await owner['shared-with-me'].get();
-        const now = access(share, listOp);
+        const now = accessFor(share.log, listOp, run.windows);
         if ((await judge(run, user, listOp, list)) === 'ok' && list.data !== null && now !== 'race') {
             const wrong = sharedWithMeProblem(now, list.data, share.calId);
             if (wrong) record(run, user, listOp, { status: list.status, ...wrong });
@@ -367,8 +365,7 @@ export function makeCalendar(run: Run): Domain {
                 endTime: new Date(start + 3_600_000),
                 allDay: false,
             });
-        const level = access(share, op);
-        const cls = await judge(run, user, op, answer, writeAccess(level, 'write'));
+        const cls = await judge(run, user, op, answer, accessFor(share.log, op, run.windows, 'write'));
         settleSharedCreate(belief, cls, answer.data);
     }
 

@@ -5,9 +5,8 @@
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
-import type { AccessChange, Expected, ShareLevel } from './access';
-import { entryLevel, expectedAccess, writeAccess } from './access';
-import type { Window } from './lib';
+import type { AccessChange, ShareLevel } from './access';
+import { entryLevel } from './access';
 
 type ItemState = 'live' | 'trashed' | 'gone';
 
@@ -48,18 +47,6 @@ type NewItem = Pick<Item, 'id' | 'type' | 'name' | 'parent' | 'sha'>;
 
 export function newArea(spec: Omit<Area, 'items' | 'access'>): Area {
     return { ...spec, items: {}, access: [] };
-}
-
-// What the grantee may count on through an op's span on a share; undefined on an area no grant reaches.
-export function shareAccess(
-    area: Area,
-    span: { from: number; to: number },
-    windows: readonly Window[],
-    write: boolean,
-): Expected<ShareLevel> | undefined {
-    if (area.kind !== 'share') return undefined;
-    const level = expectedAccess(area.access, span, windows);
-    return write ? writeAccess(level, 'rw') : level;
 }
 
 // What is wrong with a share's members for the level the grantee certainly has, or null: only its owner, with full

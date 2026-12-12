@@ -10,7 +10,7 @@ import type { DriveACL } from '@workspace/lib/types/drive-access';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { ShareLevel } from './access';
-import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
+import { accessFor, changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
 import type { Answer, Client } from './client';
 import { authPost, must, said } from './client';
 import type { Area } from './drive-beliefs';
@@ -30,7 +30,6 @@ import {
     restorable,
     restore,
     settleMove,
-    shareAccess,
     trash,
     unsure,
 } from './drive-beliefs';
@@ -40,10 +39,12 @@ import {
     canaryToken,
     inContainer,
     judge,
+    makeFolder,
     neighbours,
     ownRoot,
     persisted,
     record,
+    sameBytes,
     say,
     settleBulk,
     sha256,
@@ -75,9 +76,9 @@ export function makeDrive(run: Run): Domain {
     const userOf = (area: Area): User => run.users[area.user];
     const tree = (area: Area, client: Client = userOf(area)) =>
         client.api.drive({ ownerId: area.owner })({ mountId: area.mount });
-    // What a grantee's op on a share may count on through its span; undefined off a share.
-    const accessOf = (area: Area, op: OpSpec, write: boolean) =>
-        shareAccess(area, { from: op.from, to: Date.now() }, run.windows, write);
+    // What a grantee's op on a share may count on; undefined off a share.
+    const accessOf = (area: Area, op: { from: number }, write: boolean) =>
+        area.kind === 'share' ? accessFor(area.access, op, run.windows, write ? 'rw' : undefined) : undefined;
     const spec = (area: Area, op: string, n = 1): OpSpec => ({
         domain: 'drive',
         op: `${area.kind} ${op}`,
@@ -164,22 +165,15 @@ export function makeDrive(run: Run): Domain {
     }
 
     async function readBack(user: User, area: Area): Promise<void> {
-        const known = certainLive(area).filter((item) => item.sha !== undefined);
+        const known = certainLive(area).flatMap((item) => (item.sha === undefined ? [] : [{ item, sha: item.sha }]));
         if (known.length === 0) return upload(user, area);
-        const item = user.tools.pick(known);
+        const { item, sha } = user.tools.pick(known);
         const op = spec(area, 'read back');
         const answer = await user.fetch(`/drive/${area.owner}/${area.mount}/file/${item.id}/download`);
         // A file gone from the area meanwhile is one its owner moved out of the share during the read.
         const access = item.id in area.items ? accessOf(area, op, false) : 'race';
         if ((await judge(run, user, op, answer, access)) !== 'ok') return;
-        const got = sha256(await answer.arrayBuffer());
-        if (got !== item.sha) {
-            record(run, user, op, {
-                status: 200,
-                cls: 'FAIL_OUTCOME',
-                detail: `${item.id} ${item.name}: sha ${got.slice(0, 12)}, uploaded ${item.sha?.slice(0, 12)}`,
-            });
-        }
+        await sameBytes(run, user, op, answer, sha, `${item.id} ${item.name}`);
     }
 
     async function list(user: User, area: Area): Promise<void> {
@@ -376,8 +370,7 @@ export function makeDrive(run: Run): Domain {
         const grantee = userOf(area);
         const levelOf = (acl: readonly DriveACL[] | null) => levelIn(acl, grantee.id);
         if (!(await settleGrant(run, user, spec(area, 'grant read'), rootOf(area), area.access, levelOf))) return;
-        const now = Date.now();
-        const current = expectedAccess(area.access, { from: now, to: now }, run.windows);
+        const current = accessFor(area.access, { from: Date.now() }, run.windows);
         const level = user.tools.pick(SHARE_LEVELS.filter((l) => l !== current));
         const op = spec(area, `grant ${level}`);
         const change = await changeGrant(run, user, op, rootOf(area), grantee, area.access, level);
@@ -437,15 +430,9 @@ export function makeDrive(run: Run): Domain {
         async (user: User) => {
             const area = areaFor(user, withShare);
             if (!(await settledBefore(user, area))) return;
-            const now = Date.now();
-            if (shareAccess(area, { from: now, to: now }, run.windows, false) === 'none') return probe(user, area);
+            if (accessOf(area, { from: Date.now() }, false) === 'none') return probe(user, area);
             return act(user, area);
         };
-
-    async function makeFolder(user: User, at: Pick<Area, 'owner' | 'mount'>, parent: string, name: string) {
-        const folder = user.api.drive({ ownerId: at.owner })({ mountId: at.mount }).folder({ pathId: parent });
-        return (await must(`mkdir ${name}`, folder.post({ folderName: name }))).id;
-    }
 
     // The token in the folder's name too, so a final check run again on a kept stack adds one beside it.
     async function canary(user: User, at: Pick<Area, 'owner' | 'mount'>, parent: string, label: string) {

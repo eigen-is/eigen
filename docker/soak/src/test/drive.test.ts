@@ -25,12 +25,11 @@ import {
     restorable,
     restore,
     settleMove,
-    shareAccess,
     trash,
     unsure,
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
-import type { Problem, Window } from '../lib';
+import type { Problem } from '../lib';
 import { sha256 } from '../lib';
 import { fakeRun } from './fake';
 
@@ -442,19 +441,6 @@ function shareArea(): Area {
     addItem(s, { id: 'g2', type: 'file', name: 'g2.bin', parent: 'S', sha: 't2' });
     return s;
 }
-
-test("a grantee's op is judged by the share's log, and a write under read-only access as one under none", () => {
-    const s = shareArea();
-    expect(shareAccess(s, { from: 20, to: 30 }, [], false)).toBe('rw');
-    expect(shareAccess(s, { from: 20, to: 30 }, [], true)).toBe('rw');
-    expect(shareAccess(s, { from: 50, to: 60 }, [], false)).toBe('r');
-    expect(shareAccess(s, { from: 50, to: 60 }, [], true)).toBe('none');
-    expect(shareAccess(s, { from: 38, to: 42 }, [], true)).toBe('race');
-    const kill: Window = { kind: 'kill', start: 0, back: 5, end: 100 };
-    s.access.push({ from: 70, to: 75, level: 'unknown' });
-    expect(shareAccess(s, { from: 80, to: 90 }, [kill], false)).toBe('race');
-    expect(shareAccess(area(), { from: 20, to: 30 }, [], true)).toBeUndefined();
-});
 
 test('a change to a share is one entry for the grantee, and the level reads back from the stored ACL', () => {
     expect(grantDelta('rw', 'j')).toEqual({ add: [{ id: 'j', read: true, write: true }] });

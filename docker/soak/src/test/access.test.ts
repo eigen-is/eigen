@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AccessChange } from '../access';
 import {
+    accessFor,
     endChange,
     entryLevel,
     expectedAccess,
@@ -12,7 +13,6 @@ import {
     settleChanges,
     settleGrant,
     startChange,
-    writeAccess,
 } from '../access';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
@@ -85,14 +85,17 @@ test('a change is logged in flight as it is sent, then ends with its answer, unk
     expect(unclear.to).toBeLessThan(Number.POSITIVE_INFINITY);
 });
 
-test('a write may count only on a level that writes, so read only and free-busy are none to it', () => {
-    expect(writeAccess<Drive>('rw', 'rw')).toBe('rw');
-    expect(writeAccess<Drive>('r', 'rw')).toBe('none');
-    expect(writeAccess<Drive>('none', 'rw')).toBe('none');
-    expect(writeAccess<Drive>('race', 'rw')).toBe('race');
-    expect(writeAccess<'write' | 'read' | 'free-busy'>('write', 'write')).toBe('write');
-    expect(writeAccess<'write' | 'read' | 'free-busy'>('read', 'write')).toBe('none');
-    expect(writeAccess<'write' | 'read' | 'free-busy'>('free-busy', 'write')).toBe('none');
+test('an op counts on its grant from its start until now, and a write only on a level that writes', () => {
+    setSystemTime(new Date(60));
+    const log: AccessChange<Drive>[] = [granted, { from: 40, to: 45, level: 'r' }];
+    expect(accessFor(log, { from: 50 }, [])).toBe('r');
+    expect(accessFor(log, { from: 50 }, [], 'rw')).toBe('none');
+    expect(accessFor(log, { from: 30 }, [], 'rw')).toBe('race');
+    expect(accessFor([granted], { from: 50 }, [], 'rw')).toBe('rw');
+    expect(accessFor<Drive>([], { from: 50 }, [], 'rw')).toBe('none');
+    const calendar: AccessChange<'write' | 'read' | 'free-busy'>[] = [{ from: 0, to: 10, level: 'free-busy' }];
+    expect(accessFor(calendar, { from: 50 }, [])).toBe('free-busy');
+    expect(accessFor(calendar, { from: 50 }, [], 'write')).toBe('none');
 });
 
 test('an ACL entry and an effective member give their level the same way', () => {

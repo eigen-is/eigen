@@ -271,6 +271,12 @@ export async function ownRoot(user: Client): Promise<string> {
     return (await must(`${user.email}'s drive root`, root)).id;
 }
 
+// A folder a seed or a canary needs, which must be made; answers its id.
+export async function makeFolder(user: Client, at: { owner: string; mount: string }, parent: string, name: string) {
+    const folder = user.api.drive({ ownerId: at.owner })({ mountId: at.mount }).folder({ pathId: parent });
+    return (await must(`mkdir ${name}`, folder.post({ folderName: name }))).id;
+}
+
 // The name of the team's S3 drive the Drive seed adds, which every domain finds among the user's teams.
 export const TEAM_MOUNT = 'Soak S3';
 
@@ -356,6 +362,14 @@ export function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, '
     jsonl(join(run.dir, `ops-w${user.i}.jsonl`), row);
     if (row.cls !== 'ok' && row.cls !== 'refused' && row.cls !== 'chaos')
         say(`${row.cls} u${user.i} ${row.domain} ${row.op} ${row.status} ${row.detail}`);
+}
+
+// The bytes an op read back must be the ones sent, or the op records a FAIL_OUTCOME beside its own row.
+export async function sameBytes(run: Run, user: User, op: OpSpec, answer: Response, sha: string, what: string) {
+    const got = sha256(await answer.arrayBuffer());
+    if (got === sha) return;
+    const detail = `${what}: sha ${got.slice(0, 12)}, sent ${sha.slice(0, 12)}`;
+    record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
 }
 
 // Null with every target uncertain when the answer isn't clear; else the refused ids, uncertain when `fails` names one

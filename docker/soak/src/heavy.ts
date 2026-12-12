@@ -11,7 +11,7 @@ import { must, said } from './client';
 import type { Upload } from './drive';
 import { uploadFiles } from './drive';
 import type { Domain, OpSpec, Problem, Run, User } from './lib';
-import { inChaos, ownRoot, persisted, poll, record, say, sha256 } from './lib';
+import { inChaos, makeFolder, ownRoot, persisted, poll, record, say, sha256 } from './lib';
 
 const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;
@@ -94,11 +94,7 @@ export function makeHeavy(run: Run): Domain {
         const ids: string[] = [];
         for (const folder of plan) {
             const parent = folder.parent < 0 ? await ownRoot(user) : ids[folder.parent];
-            const made = await must(
-                `heavy mkdir ${folder.name}`,
-                drive.folder({ pathId: parent }).post({ folderName: folder.name }),
-            );
-            ids.push(made.id);
+            ids.push(await makeFolder(user, { owner: user.id, mount: DEFAULT_MOUNT_ID }, parent, folder.name));
         }
         timed('seed tree', from, plan.length);
         from = Date.now();

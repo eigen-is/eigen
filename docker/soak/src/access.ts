@@ -42,9 +42,16 @@ export function expectedAccess<L extends Level>(
     return level;
 }
 
-// What a write may count on: a level that doesn't let it write, such as read only, is none.
-export function writeAccess<L extends Level>(level: Expected<L>, writes: L): Expected<L> {
-    return level === writes || level === 'race' ? level : 'none';
+// What an op through a grant may count on from its start until now. A write passes the level it needs, and any
+// other, such as read only, is none to it.
+export function accessFor<L extends Level>(
+    log: readonly AccessChange<L>[],
+    op: { from: number },
+    windows: readonly Window[],
+    writes?: L,
+): Expected<L> {
+    const level = expectedAccess(log, { from: op.from, to: Date.now() }, windows);
+    return writes === undefined || level === writes || level === 'race' ? level : 'none';
 }
 
 export function startChange<L extends Level>(log: AccessChange<L>[], level: L | 'none'): AccessChange<L> {

@@ -16,11 +16,13 @@ import {
     canaryToken,
     isTolerated,
     judge,
+    makeFolder,
     neighbours,
     ownRoot,
     persisted,
     poll,
     record,
+    sameBytes,
     say,
     settleBulk,
     sha256,
@@ -168,7 +170,7 @@ export function makeMail(run: Run): Domain {
         const op = spec('attachment');
         const answer = await user.fetch(`/mail/${user.id}/message/${id}/attachment/0/${encodeURIComponent(name)}`);
         if ((await judge(run, user, op, answer)) !== 'ok') return;
-        await sameBytes(user, op, answer, sha, `${marker}'s attachment`);
+        await sameBytes(run, user, op, answer, sha, `${marker}'s attachment`);
         const toDrive = spec('save to drive');
         const saved = await mail(user)
             .message({ id })
@@ -182,15 +184,7 @@ export function makeMail(run: Run): Domain {
         const back = spec('read saved');
         const copy = await user.fetch(`/drive/${user.id}/${DEFAULT_MOUNT_ID}/file/${saved.data[0].id}/download`);
         if ((await judge(run, user, back, copy)) === 'ok')
-            await sameBytes(user, back, copy, sha, `${marker}'s saved copy`);
-    }
-
-    async function sameBytes(user: User, op: OpSpec, answer: Response, sha: string, what: string): Promise<void> {
-        const got = sha256(await answer.arrayBuffer());
-        if (got !== sha) {
-            const detail = `${what}: sha ${got.slice(0, 12)}, sent ${sha.slice(0, 12)}`;
-            record(run, user, op, { status: answer.status, cls: 'FAIL_OUTCOME', detail });
-        }
+            await sameBytes(run, user, back, copy, sha, `${marker}'s saved copy`);
     }
 
     // The user's own messages in one folder as the list shows them, whose markers it believes there for sure.
@@ -412,9 +406,8 @@ export function makeMail(run: Run): Domain {
             for (const j of neighbours(user.i, run.users.length)) {
                 for (let k = 0; k < SEED_MAILS; k++) await send(user, [run.users[j]]);
             }
-            const home = await ownRoot(user);
-            const root = user.api.drive({ ownerId: user.id })({ mountId: DEFAULT_MOUNT_ID }).folder({ pathId: home });
-            state.saves[user.i] = (await must(`u${user.i}'s mail-saves`, root.post({ folderName: 'mail-saves' }))).id;
+            const own = { owner: user.id, mount: DEFAULT_MOUNT_ID };
+            state.saves[user.i] = await makeFolder(user, own, await ownRoot(user), 'mail-saves');
         }
         for (const user of run.users) {
             const token = canaryToken(user);
