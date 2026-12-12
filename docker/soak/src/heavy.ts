@@ -21,6 +21,8 @@ const WIDEST_LEVEL = 64;
 const UPLOAD_BATCH = 100;
 const PARALLEL_UPLOADS = 4;
 const POLL_MS = 5000;
+// A job still running after this long has hung, and the run must still end with a verdict.
+const BACKUP_MAX_MIN = 60;
 
 // `parent` indexes the plan, and a parent always comes before its children; -1 is the user's drive root.
 type PlannedFolder = { name: string; parent: number; files: number };
@@ -153,7 +155,7 @@ export async function backups(run: Run): Promise<void> {
 }
 
 // Starts a job and polls it to its end. One that fails, doesn't verify, is lost or ends done with warnings, its own or
-// its archive's, is a FAIL_BACKUP, unless a restart or a kill fell inside it.
+// its archive's, is a FAIL_BACKUP, unless a restart or a kill fell inside it; so is one that never ends.
 async function backup(
     run: Run,
     user: User,
@@ -165,14 +167,20 @@ async function backup(
     let answer: Answer<BackupJob> = { ...started, data: null };
     if (started.data !== null) {
         const jobs = run.admin.api.admin.backup.jobs({ id: started.data.jobId });
+        const until = Date.now() + BACKUP_MAX_MIN * 60_000;
         answer = await poll(
-            Number.POSITIVE_INFINITY,
+            until,
             POLL_MS,
             () => jobs.get(),
             (a) => a.data?.state !== 'running',
         );
     }
     const job = answer.data;
+    if (job?.state === 'running') {
+        const detail = `still running after ${BACKUP_MAX_MIN} min`;
+        record(run, user, op, { status: answer.status, cls: 'FAIL_BACKUP', detail });
+        return undefined;
+    }
     if (job?.state === 'done') {
         const warnings = [...(job.warnings ?? []), ...(await archiveWarnings(run, job))];
         const detail = warnings.join('; ').slice(0, 300);

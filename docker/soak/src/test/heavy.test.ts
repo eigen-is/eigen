@@ -1,5 +1,15 @@
-import { expect, test } from 'bun:test';
-import { treePlan } from '../heavy';
+import { afterAll, afterEach, expect, setSystemTime, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { backups, treePlan } from '../heavy';
+import type { OpRow } from '../lib';
+import { lines } from '../lib';
+import { fakeRun } from './fake';
+
+const root = mkdtempSync(join(tmpdir(), 'soak-heavy-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => setSystemTime());
 
 // How deep a planned folder sits below the plan's root folder.
 const depthOf = (plan: ReturnType<typeof treePlan>, k: number): number =>
@@ -31,4 +41,20 @@ test('a level stops branching at 64 folders, so a deep tree grows by one folder 
     const atDepth = (d: number) => plan.filter((_, k) => depthOf(plan, k) === d).length;
     expect([atDepth(5), atDepth(6), atDepth(7), atDepth(20)]).toEqual([32, 64, 64, 64]);
     expect(plan.length).toBe(1 + 2 + 4 + 8 + 16 + 32 + 64 * 15);
+});
+
+test('a backup still running after an hour is a FAIL_BACKUP, so the run still ends', async () => {
+    setSystemTime(new Date(1_000_000));
+    const { run, stop } = fakeRun(mkdtempSync(join(root, 'run-')), (request) => {
+        if (request.method === 'POST') return Response.json({ jobId: 'j' });
+        setSystemTime(new Date(Date.now() + 61 * 60_000));
+        return Response.json({ id: 'j', state: 'running' });
+    });
+    await backups(run);
+    stop();
+    const rows = lines<OpRow>(join(run.dir, 'ops-w0.jsonl'));
+    expect(rows.map((row) => [row.op, row.cls, row.detail])).toEqual([
+        ['server backup', 'FAIL_BACKUP', 'still running after 60 min'],
+        ['home backup', 'FAIL_BACKUP', 'still running after 60 min'],
+    ]);
 });
