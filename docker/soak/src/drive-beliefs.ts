@@ -147,7 +147,7 @@ export function mayMove(area: Area, ids: readonly string[], orUnder: string): vo
     for (const id of ids) Object.assign(area.items[id], { uncertain: true, orUnder });
 }
 
-// Settles where an item sits by a read of it, undefined for a 404, taking the name read too, as a restore may give a
+// Settles where an item sits by a read of it, undefined when the item is missing, taking the name read too, as a restore may give a
 // free one. Answers what was wrong, or null: the read must find it under its parent or `orUnder`.
 export function settleMove(area: Area, id: string, path: DrivePath | undefined): string | null {
     const item = area.items[id];
@@ -156,7 +156,7 @@ export function settleMove(area: Area, id: string, path: DrivePath | undefined):
     Object.assign(item, { uncertain: undefined, orUnder: undefined });
     if (path === undefined) {
         item.state = 'gone';
-        return `${item.type} ${id} ${item.name} believed under ${believed} answers 404`;
+        return `${item.type} ${id} ${item.name} believed under ${believed} is missing`;
     }
     Object.assign(item, { parent: path.parentId ?? parent, name: path.name });
     if (path.parentId === parent || path.parentId === orUnder) return null;

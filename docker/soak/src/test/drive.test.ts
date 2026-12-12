@@ -349,7 +349,7 @@ test('a read settles an unclear move: under its parent or the other folder, else
     expect([state(a, 'f1'), state(a, 'f2')]).toEqual(['live A', 'live R']);
     expect(settleMove(a, 'B', pathIn('M', 'B'))).toContain('sits under M, believed under A or R');
     expect(state(a, 'B')).toBe('live M');
-    expect(settleMove(a, 'A', undefined)).toContain('answers 404');
+    expect(settleMove(a, 'A', undefined)).toContain('is missing');
     expect(state(a, 'A')).toBe('gone R');
 });
 
@@ -565,7 +565,12 @@ if [ -f "${bin}/ran" ]; then echo '${clean}'; else touch "${bin}/ran"; echo '${f
 
 // Drive's final check against a fake Eigen whose path reads answer `statuses` by id, and a fake drive check. Bun.spawn
 // finds `docker` on the PATH the process started with, so the check runs in a child given the fake.
-async function finalWith(areas: Area[], statuses: Record<string, number>, torn = false): Promise<Problem[]> {
+// A status answers with a body; 'missing' answers as the API does to an owner whose item is gone: 200 and null.
+async function finalWith(
+    areas: Area[],
+    statuses: Record<string, number | 'missing'>,
+    torn = false,
+): Promise<Problem[]> {
     const dir = mkdtempSync(join(root, 'run-'));
     writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas, canaries: [] }));
     const code = `
@@ -575,7 +580,9 @@ async function finalWith(areas: Area[], statuses: Record<string, number>, torn =
         const statuses = ${JSON.stringify(statuses)};
         const { run, stop } = fakeRun(${JSON.stringify(dir)}, (request) => {
             const id = new URL(request.url).pathname.split('/path/')[1] ?? '';
-            if (id in statuses) return new Response('{}', { status: statuses[id] });
+            const status = statuses[id];
+            if (status === 'missing') return Response.json(null);
+            if (status !== undefined) return new Response('{}', { status });
             return Response.json(request.url.includes('my-teams') ? [team] : []);
         });
         console.log(JSON.stringify(await makeDrive(run).final()));
@@ -592,14 +599,14 @@ test('the rows check runs again when a copy of metadata.db may have been torn', 
     expect(await finalWith([], {}, true)).toEqual([]);
 }, 20_000);
 
-test('an item deleted for good must answer 404 or 403; any other status is a problem', async () => {
+test('an item deleted for good must be missing: 404, 403, or 200 with no item as its owner reads it', async () => {
     const a = area();
     a.owner = 'u0';
-    a.items.f1.state = 'gone';
-    a.items.f2.state = 'gone';
+    for (const id of ['f1', 'f2', 'B', 'f3']) a.items[id].state = 'gone';
     delete a.items.A;
-    delete a.items.B;
-    delete a.items.f3;
-    const problems = await finalWith([a], { f1: 404, f2: 503 });
-    expect(problems.map((p) => p.detail)).toEqual(['u0 own: f2 f2.bin believed deleted for good, answers 503']);
+    const problems = await finalWith([a], { f1: 404, f2: 503, B: 200, f3: 'missing' });
+    expect(problems.map((p) => p.detail)).toEqual([
+        'u0 own: f2 f2.bin believed deleted for good, answers 503',
+        'u0 own: B B believed deleted for good, answers 200',
+    ]);
 }, 20_000);

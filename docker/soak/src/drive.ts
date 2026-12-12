@@ -54,6 +54,10 @@ import {
 } from './harness';
 import { DATA_ROOT, DRIVE_CHECK, mountPath } from './queues';
 
+// A read of an item that is gone: 404, 403 through a share or a team, and 200 with no item to its owner.
+const missing = (answer: Pick<Answer, 'status' | 'data'>): boolean =>
+    answer.status === 404 || answer.status === 403 || (answer.status === 200 && answer.data === null);
+
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
 const SHARE_LEVELS: readonly (ShareLevel | 'none')[] = ['rw', 'r', 'none'];
 // The drive check copies metadata.db and then its WAL while the API may write, so one copy may be torn; a real problem
@@ -119,9 +123,9 @@ export function makeDrive(run: Run): Domain {
             pending.map(async (item) => {
                 const op = spec(area, 'settle move');
                 const answer = await tree(area, user).path({ pathId: item.id }).get();
-                if (answer.status !== 404 && ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null))
-                    return false;
-                const problem = settleMove(area, item.id, answer.data ?? undefined);
+                const gone = missing(answer);
+                if (!gone && ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null)) return false;
+                const problem = settleMove(area, item.id, gone ? undefined : (answer.data ?? undefined));
                 if (problem) report(problem, answer.status);
                 const share = sharesOf(user).find((s) => s.root === item.parent || item.parent in s.items);
                 if (share) moveOut(area, share, item.id, item.parent);
@@ -588,7 +592,7 @@ export function makeDrive(run: Run): Domain {
         )) {
             const answer = await tree(area, reader).path({ pathId: item.id }).get();
             const path = answer.data;
-            if (item.state === 'gone' && answer.status !== 404 && answer.status !== 403)
+            if (item.state === 'gone' && !missing(answer))
                 problem(`${item.id} ${item.name} believed deleted for good, answers ${answer.status}`);
             if (item.state === 'trashed' && !path?.trashedAt)
                 problem(
