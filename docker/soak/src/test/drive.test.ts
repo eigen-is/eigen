@@ -565,7 +565,7 @@ if [ -f "${bin}/ran" ]; then echo '${clean}'; else touch "${bin}/ran"; echo '${f
 
 // Drive's final check against a fake Eigen whose path reads answer `statuses` by id, and a fake drive check. Bun.spawn
 // finds `docker` on the PATH the process started with, so the check runs in a child given the fake.
-// A status answers with a body; 'missing' answers as the API does to an owner whose item is gone: 200 and null.
+// A status answers with a body; 'missing' answers as the API does to an owner whose item is gone: 200, no body.
 async function finalWith(
     areas: Area[],
     statuses: Record<string, number | 'missing'>,
@@ -581,7 +581,7 @@ async function finalWith(
         const { run, stop } = fakeRun(${JSON.stringify(dir)}, (request) => {
             const id = new URL(request.url).pathname.split('/path/')[1] ?? '';
             const status = statuses[id];
-            if (status === 'missing') return Response.json(null);
+            if (status === 'missing') return new Response('', { status: 200 });
             if (status !== undefined) return new Response('{}', { status });
             return Response.json(request.url.includes('my-teams') ? [team] : []);
         });

@@ -54,9 +54,10 @@ import {
 } from './harness';
 import { DATA_ROOT, DRIVE_CHECK, mountPath } from './queues';
 
-// A read of an item that is gone: 404, 403 through a share or a team, and 200 with no item to its owner.
+// A read of an item that is gone: 404, 403 through a share or a team, and to its owner 200 with an empty body, which
+// Eden reads as an empty string.
 const missing = (answer: Pick<Answer, 'status' | 'data'>): boolean =>
-    answer.status === 404 || answer.status === 403 || (answer.status === 200 && answer.data === null);
+    answer.status === 404 || answer.status === 403 || (answer.status === 200 && !answer.data);
 
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
 const SHARE_LEVELS: readonly (ShareLevel | 'none')[] = ['rw', 'r', 'none'];
@@ -124,7 +125,7 @@ export function makeDrive(run: Run): Domain {
                 const op = spec(area, 'settle move');
                 const answer = await tree(area, user).path({ pathId: item.id }).get();
                 const gone = missing(answer);
-                if (!gone && ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null)) return false;
+                if (!gone && ((await judge(run, user, op, answer)) !== 'ok' || !answer.data)) return false;
                 const problem = settleMove(area, item.id, gone ? undefined : (answer.data ?? undefined));
                 if (problem) report(problem, answer.status);
                 const share = sharesOf(user).find((s) => s.root === item.parent || item.parent in s.items);
@@ -321,8 +322,10 @@ export function makeDrive(run: Run): Domain {
                 .filter((id) => !failed.includes(id))
                 .map(async (id) => {
                     const path = await tree(area).path({ pathId: id }).get();
-                    if (path.data === null) return mayMove(area, [id], area.items[id].orUnder ?? area.items[id].parent);
-                    const problem = settleMove(area, id, path.data);
+                    const gone = missing(path);
+                    if (!gone && !path.data)
+                        return mayMove(area, [id], area.items[id].orUnder ?? area.items[id].parent);
+                    const problem = settleMove(area, id, gone ? undefined : (path.data ?? undefined));
                     if (problem) record(run, user, op, { status: path.status, cls: 'FAIL_OUTCOME', detail: problem });
                 }),
         );
