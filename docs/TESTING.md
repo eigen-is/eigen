@@ -132,7 +132,7 @@ The drive resilience suites run on doubles at the `src/test/` root, each listing
 - `launcher` runs `docker/test-launcher.sh`.
 - `cli` runs `docker/test-cli.sh` on a built install, with the checks that Docker Desktop's file share skips on a Mac.
 
-`.github/workflows/soak.yml` runs the soak ([TESTING-DOCKER.md § The soak runs alone, for hours](TESTING-DOCKER.md#the-soak-runs-alone-for-hours)) on `develop` with 20 users: two hours each night at 02:17 UTC, and by hand from the Actions tab for 1 to 300 minutes. GitHub fires a schedule only from the workflow file on `main`, so the nightly starts once a release carries it. The run folder is the artifact `soak-<run id>`, kept 14 days, on every outcome; the job fails unless the summary opens with `PASS`.
+`.github/workflows/soak.yml` runs the soak ([TESTING-DOCKER.md § The soak runs alone, for hours](TESTING-DOCKER.md#the-soak-runs-alone-for-hours)) on `develop` with 20 users: two hours each night at 02:17 UTC, and by hand from the Actions tab for 1 to 300 minutes. The run folder is the artifact `soak-<run id>`, kept 14 days, on every outcome; the job fails unless the summary opens with `PASS`.
 
 `bun run check` (`scripts/check.ts`) runs the same gates and every workspace's suite locally, the API's on eight isolated workers, so a test that leans on an earlier file's leftovers fails both. A step starts only while the cores it takes are free, the API suite taking one per worker, since tests that time a run or sit near the timeout fail by turns on a machine with more processes than cores, and all at once the steps would run some fifty on a ten-core Mac. Every step runs to its end and the summary names each failure. It runs under `--no-env-file`, since the root `.env.development` would hand every suite `PRODUCTION` and `MAIL_DOMAIN`. The gates: dedupe, lint, typecheck, a typecheck of the repo's own `scripts/` (`scripts/tsconfig.json`, which no workspace covers), home imports, test layout, docs links (a relative link or a backtick'd `apps/`, `packages/`, `docker/` or `scripts/` path that doesn't exist), the ratcheting standards check ([CODE-STANDARDS.md § Standards Gates](CODE-STANDARDS.md#standards-gates)) and the primitives index.
 
@@ -154,6 +154,8 @@ jq -s '{version: 1, files: (map(.files) | add | to_entries | sort_by(.key) | fro
 ## Work lands on develop, and main moves only for a release
 
 Every change and pull request targets `develop`. `main` moves only on the owner's word, by a fast-forward (`git switch main && git merge --ff-only develop`), and a push to it publishes the `:main` images, so `:main` and the release tags carry only code the owner chose to ship. A release bumps the version and its CHANGELOG section on `develop`, fast-forwards `main` and tags `main`; `bun run release` prints the commands.
+
+The nightly soak is read at two moments, since a red run nobody opens proves nothing: before a push to `develop`, a red latest run is told to the owner in one line with its reason, and before `main` moves, the latest run's verdict, commit and age always are; a red or missing one waits for the owner's word. `gh run list --workflow soak.yml --branch develop --limit 1` finds it, and `gh run view <id>` shows a failed run's reasons.
 
 ## A GitHub release says what changed in a few lines
 

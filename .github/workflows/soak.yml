@@ -1,8 +1,7 @@
 name: Soak
 
 # The soak (docker/soak/) on develop: 20 users for two hours each night, or for as long as a manual run asks. GitHub
-# fires a schedule only from the workflow file on the default branch, main, which moves only for a release: the nightly
-# starts once a release carries this file. A manual run works from develop at once.
+# fires a schedule and offers a manual run only from the workflow file on the default branch, develop.
 on:
   schedule:
     # 02:17 UTC: night in Europe, done before the working day, and off the hour, when GitHub's schedules queue up.
@@ -40,10 +39,7 @@ jobs:
           fi
           echo "DURATION_MIN=$DURATION" >>"$GITHUB_ENV"
 
-      # A schedule runs on main; the soak is of develop, where the work lands.
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'develop' || github.ref }}
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -66,3 +62,13 @@ jobs:
           path: ${{ runner.temp }}/soak
           # Two weeks of nightlies, to compare a failure with the runs before it.
           retention-days: 14
+
+      # A failed run names its verdict and reasons as an annotation, which `gh run view` prints without the artifact.
+      - name: Verdict
+        if: failure()
+        run: |
+          summary=$(find "$RUNNER_TEMP/soak" -name summary.txt | head -1)
+          [ -n "$summary" ] || exit 0
+          reasons=$(awk 'NR == 1 { print; next } /^OPS$/ { ops = 1 } ops && /^$/ { ops = 0; next } /^CHAOS$/ { exit } !ops && NF' "$summary" | head -c 4000)
+          reasons=${reasons//%/%25}
+          echo "::error title=Soak::${reasons//$'\n'/%0A}"
