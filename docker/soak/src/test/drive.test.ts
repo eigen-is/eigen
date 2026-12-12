@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { referenceOf } from '@workspace/lib/types/owner';
 import { MOUNT_DB_CONFIG } from '../../../../apps/api/src/lib/mount/db-config';
 import { grantDelta, levelIn } from '../access';
@@ -236,6 +237,26 @@ function area() {
     addItem(a, { id: 'f3', type: 'file', name: 'f3.bin', parent: 'B', sha: 's3' });
     return a;
 }
+// What a read of an item answers: its folder and its name.
+const pathIn = (parentId: string, name: string): DrivePath => ({
+    id: name,
+    name,
+    mountId: 'default',
+    type: 'file',
+    parentId,
+    ownerId: 'u',
+    mimeType: 'application/octet-stream',
+    size: 0,
+    hash: null,
+    thumbnail: null,
+    acl: null,
+    visibility: 'private',
+    sharingRestricted: false,
+    details: null,
+    trashedAt: null,
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+});
 const state = (a: Area, id: string) => {
     const item = a.items[id];
     return `${item.state} ${item.parent}${item.trashedFrom ? ` from ${item.trashedFrom}` : ''}${item.uncertain ? ' ?' : ''}`;
@@ -324,10 +345,10 @@ test('a delete for good leaves an item an unclear move left pending to its read,
 test('a read settles an unclear move: under its parent or the other folder, else or when gone a problem', () => {
     const a = area();
     mayMove(a, ['f1', 'f2', 'B', 'A'], 'R');
-    expect(settleMove(a, 'f1', { parentId: 'A', name: 'f1.bin' })).toBeNull();
-    expect(settleMove(a, 'f2', { parentId: 'R', name: 'f2.bin' })).toBeNull();
+    expect(settleMove(a, 'f1', pathIn('A', 'f1.bin'))).toBeNull();
+    expect(settleMove(a, 'f2', pathIn('R', 'f2.bin'))).toBeNull();
     expect([state(a, 'f1'), state(a, 'f2')]).toEqual(['live A', 'live R']);
-    expect(settleMove(a, 'B', { parentId: 'M', name: 'B' })).toContain('sits under M, believed under A or R');
+    expect(settleMove(a, 'B', pathIn('M', 'B'))).toContain('sits under M, believed under A or R');
     expect(state(a, 'B')).toBe('live M');
     expect(settleMove(a, 'A', undefined)).toContain('answers 404');
     expect(state(a, 'A')).toBe('gone R');
@@ -338,7 +359,7 @@ test('a move out of a share that stayed in it settles under the share folder', (
     const own = area();
     moveOut(s, own, 'g2', 'A');
     mayMove(own, ['g2'], 'S');
-    expect(settleMove(own, 'g2', { parentId: 'S', name: 'g2.bin' })).toBeNull();
+    expect(settleMove(own, 'g2', pathIn('S', 'g2.bin'))).toBeNull();
     expect(state(own, 'g2')).toBe('live S');
 });
 
@@ -349,7 +370,7 @@ test('a restore whose folder is uncertain may land in it or at the mount root, u
     restore(a, ['f1'], []);
     expect(state(a, 'f1')).toBe('live A ?');
     expect(a.items.f1.orUnder).toBe('M');
-    expect(settleMove(a, 'f1', { parentId: 'M', name: 'f1.bin' })).toBeNull();
+    expect(settleMove(a, 'f1', pathIn('M', 'f1.bin'))).toBeNull();
     expect(state(a, 'f1')).toBe('live M');
 });
 
@@ -376,7 +397,7 @@ test('a restore takes the name the server gave, so a copy of its folder finds ea
     trash(a, ['r'], []);
     addItem(a, { id: 'c', type: 'file', name: 'x.md', parent: 'A' });
     restore(a, ['r'], []);
-    settleMove(a, 'r', { parentId: 'A', name: 'x (2).md' });
+    settleMove(a, 'r', pathIn('A', 'x (2).md'));
     const sources = certainLive(a).filter((item) => item.parent === 'A');
     const listing = [
         { id: 'copy-f1', type: 'file', name: 'f1.bin' },
@@ -394,10 +415,10 @@ test('a restored item takes the name and folder read back, which must be the one
     const a = area();
     trash(a, ['f1', 'f2'], []);
     restore(a, ['f1', 'f2'], []);
-    expect(settleMove(a, 'f2', { parentId: 'R', name: 'f2 (2).bin' })).toBeNull();
+    expect(settleMove(a, 'f2', pathIn('R', 'f2 (2).bin'))).toBeNull();
     expect(state(a, 'f2')).toBe('live R');
     expect(a.items.f2.name).toBe('f2 (2).bin');
-    expect(settleMove(a, 'f1', { parentId: 'M', name: 'f1.bin' })).toContain('believed under A');
+    expect(settleMove(a, 'f1', pathIn('M', 'f1.bin'))).toContain('believed under A');
 });
 
 // A member's reference, which an id of 32 letters or digits makes.

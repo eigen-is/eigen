@@ -162,11 +162,7 @@ export function mayMove(area: Area, ids: readonly string[], orUnder: string): vo
 
 // Settles where an item sits by a read of it, undefined for a 404, taking the name read too, as a restore may give a
 // free one. Answers what was wrong, or null: the read must find it under its parent or `orUnder`.
-export function settleMove(
-    area: Area,
-    id: string,
-    path: Pick<DrivePath, 'parentId' | 'name'> | undefined,
-): string | null {
+export function settleMove(area: Area, id: string, path: DrivePath | undefined): string | null {
     const item = area.items[id];
     const { parent, orUnder } = item;
     const believed = orUnder === undefined ? parent : `${parent} or ${orUnder}`;
