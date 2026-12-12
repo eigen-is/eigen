@@ -10,6 +10,7 @@ import {
     COLLAB_ACCESS_LOST_REASON,
     COLLAB_HOME_REPLACED_CLOSE,
     COLLAB_HOME_REPLACED_REASON,
+    COLLAB_REFUSED_CLOSE,
     COLLAB_STORAGE_GONE_CLOSE,
     COLLAB_STORAGE_GONE_REASON,
     COLLAB_STORAGE_UNAVAILABLE_CLOSE,
@@ -253,7 +254,7 @@ export const collabRouter = new Elysia({
                     // Terminal: the stored object is gone, so the client stops retrying.
                     ws.close(COLLAB_STORAGE_GONE_CLOSE, COLLAB_STORAGE_GONE_REASON);
                 } else {
-                    ws.close(1008, 'Failed to open document');
+                    ws.close(COLLAB_REFUSED_CLOSE, 'Failed to open document');
                 }
             } finally {
                 stopHeartbeat?.();

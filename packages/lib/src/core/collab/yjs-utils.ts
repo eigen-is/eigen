@@ -51,9 +51,7 @@ function forceTypeRoot(doc: Y.Doc, name: string, kind: YjsRootKind): void {
     }
 }
 
-// Yjs makes AbstractType generic over its event type, so `Y.AbstractType<unknown>` accepts neither a Y.Map<T> nor a
-// Y.XmlFragment. The walker tells the types apart with `instanceof` at runtime, so it takes `any` here.
-// biome-ignore lint/suspicious/noExplicitAny: see comment above
+// biome-ignore lint/suspicious/noExplicitAny: Y types are generic over their event; the walker narrows with instanceof
 type AnyYType = Y.AbstractType<any>;
 
 // What y-tiptap writes as a node's attribute: a JSON value, which Yjs keeps as it is.

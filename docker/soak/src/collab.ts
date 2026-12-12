@@ -4,7 +4,11 @@
 // clock rolled back to before the change asks for exactly what the server applied of it, and the server stores an
 // update as it applies it.
 
-import { COLLAB_STORAGE_UNAVAILABLE_CLOSE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
+import {
+    COLLAB_REFUSED_CLOSE,
+    COLLAB_STORAGE_UNAVAILABLE_CLOSE,
+    COLLAB_SYNC_MESSAGE,
+} from '@workspace/lib/constants/collab';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import {
@@ -21,8 +25,6 @@ const SYNC_TIMEOUT_MS = 60_000;
 const ACK_TIMEOUT_MS = 60_000;
 const ACK_RETRY_MS = 250;
 const REMOTE = Symbol('remote');
-// RFC 6455's policy close, which the server sends for an open it refuses, such as a document in the trash.
-const REFUSED_CLOSE = 1008;
 
 // A copy on its own ArrayBuffer, which a WebSocket send takes.
 export function syncMessage(step: number, payload: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -75,7 +77,7 @@ export type Tab = {
 // 4400 band mirrors HTTP's 4xx, and a close without a code of the server's own is a dropped connection, status 0.
 function statusOf(code: number): number {
     if (code === COLLAB_STORAGE_UNAVAILABLE_CLOSE) return 503;
-    if (code === REFUSED_CLOSE) return 400;
+    if (code === COLLAB_REFUSED_CLOSE) return 400;
     return code >= 4400 && code < 4500 ? code - 4000 : 0;
 }
 

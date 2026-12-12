@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
@@ -6,9 +7,6 @@ import * as Y from 'yjs';
 import { getHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
-
-// The y-websocket message type of a sync frame.
-const MESSAGE_SYNC = 0;
 
 // Bun negotiates permessage-deflate but only deflates a frame when send() gets compress=true, so the
 // spy records that flag.
@@ -35,7 +33,7 @@ function updateFrame(text: string): Uint8Array {
     const doc = new Y.Doc();
     doc.getMap('state').set(crypto.randomUUID(), text);
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
     doc.destroy();
     return encoding.toUint8Array(encoder);
@@ -44,7 +42,7 @@ function updateFrame(text: string): Uint8Array {
 // What a fresh y-websocket client sends: sync step 1 with an empty state vector.
 function syncStep1Frame(): Uint8Array {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeSyncStep1(encoder, new Y.Doc());
     return encoding.toUint8Array(encoder);
 }

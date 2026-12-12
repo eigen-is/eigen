@@ -115,13 +115,15 @@ export class ContentReindexQueue {
                     if (this.stopped) return;
                     // A row trashed since the batch read has no live data.db. Its restore drains it again.
                     if ((await this.mount.getPath(path.id))?.trashedAt) continue;
-                    // The index can always be built again, so one bad body only logs and never stops the loop.
-                    // A busy runner refuses many extracts in a row, and its stack says nothing.
-                    if (err instanceof ApiError && err.status === 503 && err.message === BUSY_MESSAGE) {
-                        console.warn(`[content-reindex] extract refused for ${path.id}: ${err.message}`);
-                    } else {
-                        console.error(`[content-reindex] extract failed for ${path.id}:`, err);
+                    // A busy runner would refuse the rest of the batch too, and has logged its refusal, so the
+                    // pass ends and the queue drains again once this row is due.
+                    if (err instanceof ApiError && err.message === BUSY_MESSAGE) {
+                        markContentIndexed(this.mount, path.id);
+                        this.scheduleRetry(CONTENT_REINDEX_CAP_SECONDS * 1000);
+                        return;
                     }
+                    // The index can always be built again, so one bad body only logs and never stops the loop.
+                    console.error(`[content-reindex] extract failed for ${path.id}:`, err);
                 }
                 // Stamped after a failure too, so the cap holds off the retry and a short storage outage is
                 // retried on a later drain.
