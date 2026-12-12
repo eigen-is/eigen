@@ -87,9 +87,11 @@ type Verdict = {
     health: SeriesTrend[];
 };
 
-// The bars the 2-hour, 20-user baseline run checks.
+// Memory follows the data the users add: a 2-hour, 20-user run grows about 1.2 times from the first third to the last.
 const GROWTH_BAR = 1.5;
-const WAL_BAR_BYTES = 64 * 2 ** 20;
+// A WAL file keeps its largest size until its database closes, and a checkpoint only reuses it, so the bar is on the
+// peak: a 2-hour, 20-user run peaks near 64 MB, and a stuck checkpoint grows one without end.
+const WAL_BAR_BYTES = 256 * 2 ** 20;
 // Postfix retries a deferred row within about 10 min, twice that if the API is down again then; an older one is stuck.
 const QUEUE_AGE_BAR_S = 30 * 60;
 // The work each domain the users pick must show: ops answered ok, and at most this share tolerated, such as chaos or
@@ -164,12 +166,15 @@ function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
     const queueAge = Math.max(...rows.map((row) => (row.t >= warmEnd ? (row.mailQueueAgeS ?? 0) : 0)));
     if (queueAge > QUEUE_AGE_BAR_S)
         reasons.push(`mail queue held a row ${queueAge} s old, over the ${QUEUE_AGE_BAR_S} s bar`);
-    const sampled = rows.flatMap((row) => (row.t >= warmEnd && row.files ? [row.files] : []));
-    const wals = new Set(sampled.flatMap((files) => Object.keys(files).filter((file) => file.endsWith('.db-wal'))));
-    for (const wal of wals) {
-        if (sampled.every((files) => (files[wal] ?? 0) > WAL_BAR_BYTES))
-            reasons.push(`WAL ${wal} stayed over ${WAL_BAR_BYTES / 2 ** 20} MB after the warm-up`);
-    }
+    const walPeaks = new Map<string, number>();
+    for (const row of rows)
+        for (const [file, bytes] of Object.entries(row.files ?? {}))
+            if (file.endsWith('.db-wal')) walPeaks.set(file, Math.max(bytes, walPeaks.get(file) ?? 0));
+    for (const [wal, peak] of walPeaks)
+        if (peak > WAL_BAR_BYTES)
+            reasons.push(
+                `WAL ${wal} reached ${Math.round(peak / 2 ** 20)} MB, over the ${WAL_BAR_BYTES / 2 ** 20} MB bar`,
+            );
     return out;
 }
 

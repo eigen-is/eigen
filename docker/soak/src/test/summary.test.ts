@@ -226,14 +226,14 @@ test('a steady leak from the start fails, though no third is far over the one be
     expect(verdict(logs).reasons).toEqual(['API RSS grew 2.52 times from the first third to the last and still rises']);
 });
 
-test('a WAL over the bar after the warm-up fails, one that shrinks once passes', () => {
+test('a WAL that passes the bar in one sample fails, during the warm-up too; one just under it throughout passes', () => {
     const logs = clean();
     const wal = 'home/u0/mounts/m/metadata.db-wal';
-    logs.health = healthRows(Array.from({ length: 10 }, () => ({ files: { [wal]: 100 * MB } })));
-    expect(verdict(logs).reasons).toEqual([`WAL ${wal} stayed over 64 MB after the warm-up`]);
-    const shrunk = (i: number): Record<string, number> => (i === 7 ? {} : { [wal]: 100 * MB });
-    logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ files: shrunk(i) })));
+    logs.health = healthRows(Array.from({ length: 10 }, () => ({ files: { [wal]: 250 * MB } })));
     expect(verdict(logs).reasons).toEqual([]);
+    const spike = (i: number): Record<string, number> => ({ [wal]: i === 1 ? 300 * MB : 10 * MB });
+    logs.health = healthRows(Array.from({ length: 10 }, (_, i) => ({ files: spike(i) })));
+    expect(verdict(logs).reasons).toEqual([`WAL ${wal} reached 300 MB, over the 256 MB bar`]);
 });
 
 test('a mail queue that holds one deferred row through the last third passes while the row is young', () => {
