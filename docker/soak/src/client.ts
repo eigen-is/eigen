@@ -102,7 +102,6 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
     const { stack, ip } = spec;
     const log = join(spec.dir, `req-${spec.name}.jsonl`);
     const stamps: number[] = [];
-    const logged = (row: object) => appendFileSync(log, `${JSON.stringify(row)}\n`);
 
     // At most ratePerMin requests in any 60 s, as the API's per-address limit counts them.
     async function gate(): Promise<void> {
@@ -129,10 +128,10 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
         try {
             const response = await fetch(request, { signal: AbortSignal.timeout(TIMEOUT_MS) });
             const body = await response.arrayBuffer();
-            logged({ ...row, s: response.status, ms: Date.now() - row.t });
+            jsonl(log, { ...row, s: response.status, ms: Date.now() - row.t });
             return new Response(NULL_BODY_STATUSES.has(response.status) ? null : body, response);
         } catch (error) {
-            logged({ ...row, s: 0, ms: Date.now() - row.t, err: String(error).slice(0, 200) });
+            jsonl(log, { ...row, s: 0, ms: Date.now() - row.t, err: String(error).slice(0, 200) });
             return Response.error();
         }
     }
@@ -153,6 +152,10 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
             return socket;
         },
     };
+}
+
+export function jsonl(file: string, row: object): void {
+    appendFileSync(file, `${JSON.stringify(row)}\n`);
 }
 
 // better-auth's routes, which the Eden types don't cover: a JSON POST that must answer 200.

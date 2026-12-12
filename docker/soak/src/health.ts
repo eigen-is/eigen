@@ -6,9 +6,9 @@
 import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
 import { chaosEvent } from './chaos';
-import { ipOf, signIn } from './client';
+import { ipOf, jsonl, signIn } from './client';
 import type { Run } from './lib';
-import { jsonl, sh } from './lib';
+import { sh } from './lib';
 import { DATA_ROOT, mailQueue } from './queues';
 import type { HealthRow, LagRow } from './summary';
 

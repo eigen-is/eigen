@@ -2,14 +2,14 @@
 // for an op through a grant, the level its access log gives, with each op's class logged, the seeded random tools, the
 // seam each domain, such as Drive or Mail, plugs into, and the helpers several domains share, such as the team's drive.
 
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { Expected, Level } from './access';
 import type { Answer, Client, Stack } from './client';
-import { must, said } from './client';
+import { jsonl, must, said } from './client';
 
 // A knob is a number from the environment, which a person wrote.
 function knob(name: string, fallback: number): number {
@@ -150,10 +150,6 @@ export function sha256(bytes: Uint8Array | ArrayBuffer): string {
 
 export function say(...parts: unknown[]): void {
     console.log(new Date().toISOString(), ...parts);
-}
-
-export function jsonl(file: string, row: object): void {
-    appendFileSync(file, `${JSON.stringify(row)}\n`);
 }
 
 // The rows of a .jsonl file the soak wrote; none when it doesn't exist yet.
