@@ -34,7 +34,7 @@ import {
     unsure,
 } from './drive-beliefs';
 import type { CheckInput, MountReport } from './drive-check';
-import type { CanaryToken, Domain, OpSpec, PathAt, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpSpec, PathAt, Problem, Run, User } from './harness';
 import {
     canaryToken,
     inContainer,
@@ -51,7 +51,7 @@ import {
     TEAM_MOUNT,
     teamDrive,
     UNCERTAIN,
-} from './lib';
+} from './harness';
 import { DATA_ROOT, DRIVE_CHECK, mountPath } from './queues';
 
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];

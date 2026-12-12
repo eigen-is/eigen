@@ -5,8 +5,8 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated, lines, TOLERATED_CLASSES } from './lib';
+import type { OpRow, Problem, Window, WindowKind } from './harness';
+import { FAIL_CLASSES, isTolerated, lines, TOLERATED_CLASSES } from './harness';
 
 const CHAOS_FAIL_CLASSES = ['FAIL_DRAIN', 'FAIL_CHAOS'] as const;
 

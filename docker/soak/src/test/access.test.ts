@@ -16,8 +16,8 @@ import {
 } from '../access';
 import type { Stack } from '../client';
 import { ipOf, makeClient } from '../client';
-import type { Domain, OpClass, OpRow, Run, User, Window } from '../lib';
-import { classify, judge, lines, readKnobs, tools } from '../lib';
+import type { Domain, OpClass, OpRow, Run, User, Window } from '../harness';
+import { classify, judge, lines, readKnobs, tools } from '../harness';
 import { checkDomains } from '../run';
 
 type Drive = 'rw' | 'r';

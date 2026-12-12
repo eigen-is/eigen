@@ -6,8 +6,8 @@
 
 import type { Client } from './client';
 import { said } from './client';
-import type { CanaryToken, Domain, Problem, Run } from './lib';
-import { hasContent, neighbours, poll, SEARCH_SETTLE_S, searchFor } from './lib';
+import type { CanaryToken, Domain, Problem, Run } from './harness';
+import { hasContent, neighbours, poll, SEARCH_SETTLE_S, searchFor } from './harness';
 
 const REFUSED = new Set([401, 403, 404]);
 

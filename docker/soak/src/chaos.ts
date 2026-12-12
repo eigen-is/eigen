@@ -7,8 +7,8 @@
 import { join } from 'node:path';
 import type { Stack } from './client';
 import { jsonl } from './client';
-import type { Run, Window, WindowKind } from './lib';
-import { poll, rng, say, sh } from './lib';
+import type { Run, Window, WindowKind } from './harness';
+import { poll, rng, say, sh } from './harness';
 import { drained } from './queues';
 import type { ChaosRow } from './summary';
 

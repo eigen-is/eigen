@@ -36,7 +36,7 @@ import { accessFor, changeGrant, levelIn, setGrant, settleGrant } from './access
 import { must, said } from './client';
 import type { Ended, Outcome, Tab } from './collab';
 import { openTab } from './collab';
-import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './harness';
 import {
     CANARY_TOKEN,
     canaryToken,
@@ -51,7 +51,7 @@ import {
     searchFor,
     teamDrive,
     UNCERTAIN,
-} from './lib';
+} from './harness';
 
 export const DOCUMENT_TYPES: readonly DriveCollabType[] = [
     DRIVE_TYPE_SHEETS,

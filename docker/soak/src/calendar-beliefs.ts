@@ -4,8 +4,8 @@
 
 import type { CalendarEvent, FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { CalendarLevel } from './access';
-import type { OpClass, Problem, Window } from './lib';
-import { CANARY_TOKEN, RELAY_LOST, UNCERTAIN } from './lib';
+import type { OpClass, Problem, Window } from './harness';
+import { CANARY_TOKEN, RELAY_LOST, UNCERTAIN } from './harness';
 
 // What the last write to one guest should have left, a copy or none after a removal or a delete, and when its answer
 // came, after which the home relay pushes it.

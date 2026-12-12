@@ -2,9 +2,9 @@ import { afterAll, afterEach, expect, setSystemTime, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { OpRow } from '../harness';
+import { lines } from '../harness';
 import { backups, treePlan } from '../heavy';
-import type { OpRow } from '../lib';
-import { lines } from '../lib';
 import { fakeRun } from './fake';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-heavy-'));

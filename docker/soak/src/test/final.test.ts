@@ -2,8 +2,8 @@ import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Domain, Problem } from '../lib';
-import * as lib from '../lib';
+import type { Domain, Problem } from '../harness';
+import * as harness from '../harness';
 import { fakeRun } from './fake';
 
 // Every docker command goes through `sh`, so a fake one stands in for the stack's containers. Postfix holds the row
@@ -21,8 +21,8 @@ let flushed = false;
 let delivered = false;
 
 // Each wait tries once, as one at its bound would, so a queue still holding then is what the check reports.
-mock.module('../lib', () => ({
-    ...lib,
+mock.module('../harness', () => ({
+    ...harness,
     poll: <T>(_until: number, _everyMs: number, attempt: () => Promise<T>) => attempt(),
     sh: async (cmd: readonly string[]) => {
         const line = cmd.join(' ');

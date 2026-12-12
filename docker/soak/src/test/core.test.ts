@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gapMs } from '../chaos';
 import { ipOf } from '../client';
-import type { OpRow, Window } from '../lib';
-import { classify, lines, neighbours, readKnobs, rng, settleBulk, tools } from '../lib';
+import type { OpRow, Window } from '../harness';
+import { classify, lines, neighbours, readKnobs, rng, settleBulk, tools } from '../harness';
 import { fakeRun } from './fake';
 
 const minio: Window = { kind: 'minio', start: 1000, back: 1500, end: 2000 };

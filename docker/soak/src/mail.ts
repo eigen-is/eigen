@@ -8,10 +8,7 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { Answer } from './client';
 import { must, said } from './client';
-import { HEAVY_MAIL_USER } from './heavy';
-import type { Imap } from './imap';
-import { ImapRefusal, imapLogin } from './imap';
-import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
+import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './harness';
 import {
     canaryToken,
     isTolerated,
@@ -26,7 +23,10 @@ import {
     say,
     settleBulk,
     sha256,
-} from './lib';
+} from './harness';
+import { HEAVY_MAIL_USER } from './heavy';
+import type { Imap } from './imap';
+import { ImapRefusal, imapLogin } from './imap';
 import type { Attachment, Draft, Found, Mailbox } from './mail-beliefs';
 import {
     compareMail,

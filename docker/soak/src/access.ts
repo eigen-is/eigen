@@ -6,8 +6,8 @@ import type { CalendarShare } from '@workspace/lib/types/calendar';
 import type { DriveACL, DriveACLDelta } from '@workspace/lib/types/drive-access';
 import type { Answer, Client } from './client';
 import { must } from './client';
-import type { OpClass, OpSpec, PathAt, Run, Span, User, Window } from './lib';
-import { judge, overlap } from './lib';
+import type { OpClass, OpSpec, PathAt, Run, Span, User, Window } from './harness';
+import { judge, overlap } from './harness';
 
 // What a grant gives: a drive ACL entry's read and write or read only, a chat room's member or a calendar share's
 // level. What an op through a grant may count on is one of them, none, or a race.

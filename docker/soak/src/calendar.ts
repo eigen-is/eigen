@@ -18,8 +18,8 @@ import {
     wrote,
 } from './calendar-beliefs';
 import { must, said } from './client';
-import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './lib';
-import { canaryToken, isTolerated, judge, neighbours, persisted, poll, record, say } from './lib';
+import type { CanaryToken, Domain, OpSpec, Problem, Run, User } from './harness';
+import { canaryToken, isTolerated, judge, neighbours, persisted, poll, record, say } from './harness';
 
 const RANGE = { from: Date.UTC(2030, 0, 1) / 1000, to: Date.UTC(2030, 2, 1) / 1000 };
 const DAY_MS = 86_400_000;

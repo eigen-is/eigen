@@ -3,8 +3,8 @@
 // and the attachments it may read. The Mail domain keeps one mailbox per user and compares it with every message the
 // final check pages.
 
-import type { Problem } from './lib';
-import { CANARY_TOKEN, DOVECOT_TWO_FOLDERS, UNCERTAIN } from './lib';
+import type { Problem } from './harness';
+import { CANARY_TOKEN, DOVECOT_TWO_FOLDERS, UNCERTAIN } from './harness';
 
 type Folder = 'INBOX' | 'Archive' | 'Trash' | 'Sent' | 'Drafts' | 'gone';
 // The heavy run's move over IMAP, so a race with it may leave a message in these two folders and no others.

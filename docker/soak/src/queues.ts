@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import type { Stack } from './client';
 import type { CheckInput, PendingReport } from './drive-check';
-import { inContainer, jsonLines, poll, sh } from './lib';
+import { inContainer, jsonLines, poll, sh } from './harness';
 
 // Where eigen-api keeps its data inside its container, and where a mount's database and bytes sit under it.
 export const DATA_ROOT = '/app/data';

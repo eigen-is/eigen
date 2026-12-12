@@ -16,8 +16,8 @@ import {
     sharedWithMeProblem,
     wrote,
 } from '../calendar-beliefs';
-import type { Window } from '../lib';
-import { isTolerated } from '../lib';
+import type { Window } from '../harness';
+import { isTolerated } from '../harness';
 import { fakeRun } from './fake';
 
 const restart: Window = { kind: 'restart', start: 50_000, back: 55_000, end: 60_000 };

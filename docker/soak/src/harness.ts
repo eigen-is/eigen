@@ -1,6 +1,6 @@
-// What every part of the soak shares beyond its client: the knobs, an answer classed against the chaos windows and,
-// for an op through a grant, the level its access log gives, with each op's class logged, the seeded random tools, the
-// seam each domain, such as Drive or Mail, plugs into, and the helpers several domains share, such as the team's drive.
+// The core of the soak harness, which every domain, such as Drive or Mail, is built on: the Run they share, with its
+// knobs and chaos windows, the Domain seam each plugs into, and judge, which classes an op's answer against the windows
+// and the grant it went through and logs it. The run's process, the sweep and the summary work on the same types.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

@@ -9,8 +9,8 @@ import type { AccessChange, Expected } from './access';
 import { accessFor, endChange, levelIn, mustChange, pathOf, settleGrant, startChange } from './access';
 import type { Client } from './client';
 import { must, said } from './client';
-import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './lib';
-import { canaryToken, judge, persisted, record, say, teamDrive, UNCERTAIN } from './lib';
+import type { CanaryToken, Domain, OpClass, OpSpec, PathAt, Problem, Run, User } from './harness';
+import { canaryToken, judge, persisted, record, say, teamDrive, UNCERTAIN } from './harness';
 
 type Post = { by: number; acked: boolean };
 type Room = PathAt & { posts: Record<string, Post> };

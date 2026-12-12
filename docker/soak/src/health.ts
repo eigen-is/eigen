@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { isMainThread, workerData } from 'node:worker_threads';
 import { chaosEvent } from './chaos';
 import { ipOf, jsonl, signIn } from './client';
-import type { Run } from './lib';
-import { sh } from './lib';
+import type { Run } from './harness';
+import { sh } from './harness';
 import { DATA_ROOT, mailQueue } from './queues';
 import type { HealthRow, LagRow } from './summary';
 

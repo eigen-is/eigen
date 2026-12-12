@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AccessChange } from '../access';
 import { chatMarkerOf, compareChat, makeChat, membershipAgrees } from '../chat';
-import type { OpRow } from '../lib';
-import { isTolerated, lines } from '../lib';
+import type { OpRow } from '../harness';
+import { isTolerated, lines } from '../harness';
 import { fakeRun } from './fake';
 
 test('a marker sits in the message', () => {

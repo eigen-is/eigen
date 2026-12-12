@@ -29,8 +29,8 @@ import {
     unsure,
 } from '../drive-beliefs';
 import type { CheckInput, MountReport, PendingReport } from '../drive-check';
-import type { Problem } from '../lib';
-import { sha256 } from '../lib';
+import type { Problem } from '../harness';
+import { sha256 } from '../harness';
 import { fakeRun } from './fake';
 
 const root = mkdtempSync(join(tmpdir(), 'soak-drive-test-'));
