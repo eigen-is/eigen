@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // The API exports no subpath for its mount schema; a test may reach into another workspace's source.
@@ -13,6 +13,7 @@ import {
     addItem,
     certainLive,
     copiesIn,
+    mayMove,
     membersProblem,
     move,
     moveOut,
@@ -22,6 +23,7 @@ import {
     rename,
     restorable,
     restore,
+    settleMove,
     shareAccess,
     trash,
     unsure,
@@ -234,8 +236,6 @@ function area() {
     addItem(a, { id: 'f3', type: 'file', name: 'f3.bin', parent: 'B', sha: 's3' });
     return a;
 }
-// The names a restore reads back when the mount gave each item its old name.
-const sameNames = (a: Area, ids: readonly string[]) => new Map(ids.map((id) => [id, a.items[id].name]));
 const state = (a: Area, id: string) => {
     const item = a.items[id];
     return `${item.state} ${item.parent}${item.trashedFrom ? ` from ${item.trashedFrom}` : ''}${item.uncertain ? ' ?' : ''}`;
@@ -257,7 +257,7 @@ test('a trash takes the subtree along, a restore brings it back where it came fr
     expect(state(a, 'A')).toBe('trashed M from R');
     expect(state(a, 'f1')).toBe('trashed A');
     expect(state(a, 'f3')).toBe('trashed B');
-    restore(a, ['A'], [], sameNames(a, ['A']));
+    restore(a, ['A'], []);
     expect(state(a, 'A')).toBe('live R');
     for (const id of ['f1', 'B', 'f3']) expect(a.items[id].state).toBe('live');
 });
@@ -266,7 +266,7 @@ test('what was trashed on its own stays in the trash when its folder comes back'
     const a = area();
     trash(a, ['f3'], []);
     trash(a, ['B'], []);
-    restore(a, ['B'], [], sameNames(a, ['B']));
+    restore(a, ['B'], []);
     expect(state(a, 'B')).toBe('live A');
     expect(state(a, 'f3')).toBe('trashed M from B');
 });
@@ -275,10 +275,10 @@ test('a restore whose folder is in the trash or gone lands at the mount root', (
     const a = area();
     trash(a, ['f1'], []);
     trash(a, ['A'], []);
-    restore(a, ['f1'], [], sameNames(a, ['f1']));
+    restore(a, ['f1'], []);
     expect(state(a, 'f1')).toBe('live M');
     trash(a, ['f2'], []);
-    restore(a, ['f2'], ['f2'], sameNames(a, ['f2']));
+    restore(a, ['f2'], ['f2']);
     expect(state(a, 'f2')).toBe('trashed M from R');
 });
 
@@ -290,7 +290,7 @@ test('a delete for good takes the subtree, and a plain item trashed from inside 
     for (const id of ['A', 'f1', 'B']) expect(a.items[id].state).toBe('gone');
     expect(state(a, 'f3')).toBe('trashed M from B');
     expect(state(a, 'f2')).toBe('live R');
-    restore(a, ['f3'], [], sameNames(a, ['f3']));
+    restore(a, ['f3'], []);
     expect(state(a, 'f3')).toBe('live M');
 });
 
@@ -312,24 +312,45 @@ test('only an unanswered delete for good leaves an item maybe gone', () => {
     for (const id of ['A', 'f1', 'B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
 });
 
-test('a delete for good leaves maybe gone what an unanswered move may have put under it, and nothing else', () => {
+test('a delete for good leaves an item an unclear move left pending to its read, not maybe gone', () => {
     const a = area();
-    unsure(a, ['f2']);
-    unsure(a, ['B'], 'moved');
-    purge(a, [], []);
-    expect(a.items.f2.mayBeGone).toBeUndefined();
-    for (const id of ['B', 'f3']) expect(a.items[id].mayBeGone).toBe(true);
+    mayMove(a, ['B'], 'R');
+    trash(a, ['f2'], []);
+    purge(a, ['f2'], []);
+    for (const id of ['B', 'f3']) expect(a.items[id].mayBeGone).toBeUndefined();
+    expect([state(a, 'B'), state(a, 'f3')]).toEqual(['live A ?', 'live B']);
 });
 
-test('a restore whose folder is uncertain makes the item uncertain', () => {
+test('a read settles an unclear move: under its parent or the other folder, else or when gone a problem', () => {
+    const a = area();
+    mayMove(a, ['f1', 'f2', 'B', 'A'], 'R');
+    expect(settleMove(a, 'f1', { parentId: 'A', name: 'f1.bin' })).toBeNull();
+    expect(settleMove(a, 'f2', { parentId: 'R', name: 'f2.bin' })).toBeNull();
+    expect([state(a, 'f1'), state(a, 'f2')]).toEqual(['live A', 'live R']);
+    expect(settleMove(a, 'B', { parentId: 'M', name: 'B' })).toContain('sits under M, believed under A or R');
+    expect(state(a, 'B')).toBe('live M');
+    expect(settleMove(a, 'A', undefined)).toContain('answers 404');
+    expect(state(a, 'A')).toBe('gone R');
+});
+
+test('a move out of a share that stayed in it settles under the share folder', () => {
+    const s = shareArea();
+    const own = area();
+    moveOut(s, own, 'g2', 'A');
+    mayMove(own, ['g2'], 'S');
+    expect(settleMove(own, 'g2', { parentId: 'S', name: 'g2.bin' })).toBeNull();
+    expect(state(own, 'g2')).toBe('live S');
+});
+
+test('a restore whose folder is uncertain may land in it or at the mount root, until a read settles which', () => {
     const a = area();
     trash(a, ['f1'], []);
-    unsure(a, ['B']);
     a.items.A.uncertain = true;
-    restore(a, ['f1'], [], sameNames(a, ['f1']));
-    expect(a.items.f1.uncertain).toBe(true);
-    purge(a, [], []);
-    expect(a.items.f1.mayBeGone).toBe(true);
+    restore(a, ['f1'], []);
+    expect(state(a, 'f1')).toBe('live A ?');
+    expect(a.items.f1.orUnder).toBe('M');
+    expect(settleMove(a, 'f1', { parentId: 'M', name: 'f1.bin' })).toBeNull();
+    expect(state(a, 'f1')).toBe('live M');
 });
 
 test('restorable drops a root whose folder lies in another chosen root', () => {
@@ -354,7 +375,8 @@ test('a restore takes the name the server gave, so a copy of its folder finds ea
     addItem(a, { id: 'r', type: 'file', name: 'x.md', parent: 'A' });
     trash(a, ['r'], []);
     addItem(a, { id: 'c', type: 'file', name: 'x.md', parent: 'A' });
-    restore(a, ['r'], [], new Map([['r', 'x (2).md']]));
+    restore(a, ['r'], []);
+    settleMove(a, 'r', { parentId: 'A', name: 'x (2).md' });
     const sources = certainLive(a).filter((item) => item.parent === 'A');
     const listing = [
         { id: 'copy-f1', type: 'file', name: 'f1.bin' },
@@ -368,13 +390,14 @@ test('a restore takes the name the server gave, so a copy of its folder finds ea
     expect(found.size).toBe(sources.length);
 });
 
-test('a restored item whose name read got no answer is uncertain', () => {
+test('a restored item takes the name and folder read back, which must be the one it left', () => {
     const a = area();
     trash(a, ['f1', 'f2'], []);
-    restore(a, ['f1', 'f2'], [], new Map([['f2', 'f2 (2).bin']]));
-    expect(state(a, 'f1')).toBe('live A ?');
+    restore(a, ['f1', 'f2'], []);
+    expect(settleMove(a, 'f2', { parentId: 'R', name: 'f2 (2).bin' })).toBeNull();
     expect(state(a, 'f2')).toBe('live R');
     expect(a.items.f2.name).toBe('f2 (2).bin');
+    expect(settleMove(a, 'f1', { parentId: 'M', name: 'f1.bin' })).toContain('believed under A');
 });
 
 // A member's reference, which an id of 32 letters or digits makes.
@@ -491,4 +514,29 @@ test('the revoke runs again on a kept stack, each time with a canary of its own 
     const tokens = drive.canaryTokens().map((canary) => canary.token);
     expect(tokens).toHaveLength(2);
     expect(new Set(tokens).size).toBe(2);
+});
+
+test('a move out of a share with no clear answer goes back to the share once a read finds it there', async () => {
+    const dir = mkdtempSync(join(root, 'run-'));
+    const own = area();
+    own.owner = 'u0';
+    const share = shareArea();
+    share.owner = 'u0';
+    delete share.items.g1;
+    writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas: [own, share], canaries: [] }));
+    const { run, stop } = fakeRun(dir, (request) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.endsWith('/path/move')) return new Response('Unavailable', { status: 503 });
+        if (pathname.endsWith('/path/g2')) return Response.json({ id: 'g2', parentId: 'S', name: 'g2.bin' });
+        return Response.json([]);
+    });
+    const drive = makeDrive(run);
+    const op = (name: string) => drive.ops.find((o) => o.name === name)?.run(run.users[0]);
+    await op('moveOut');
+    await op('list');
+    stop();
+    drive.save();
+    const saved: { areas: Area[] } = JSON.parse(readFileSync(join(dir, 'drive.json'), 'utf8'));
+    expect(saved.areas[0].items.g2).toBeUndefined();
+    expect(state(saved.areas[1], 'g2')).toBe('live S');
 });

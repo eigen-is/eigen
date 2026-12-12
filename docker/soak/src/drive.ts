@@ -13,12 +13,13 @@ import type { ShareLevel } from './access';
 import { changeGrant, expectedAccess, levelIn, setGrant, settleGrant } from './access';
 import type { Answer, Client } from './client';
 import { authPost, must, said } from './client';
-import type { Area, Risk } from './drive-beliefs';
+import type { Area } from './drive-beliefs';
 import {
     addItem,
     below,
     certainLive,
     copiesIn,
+    mayMove,
     membersProblem,
     move,
     moveOut,
@@ -28,6 +29,7 @@ import {
     rename,
     restorable,
     restore,
+    settleMove,
     shareAccess,
     trash,
     unsure,
@@ -101,16 +103,33 @@ export function makeDrive(run: Run): Domain {
         user: User,
         answer: Answer<BulkResult>,
         ids: readonly string[],
-        risk?: Risk,
-    ) =>
-        settleBulk(
-            run,
-            user,
-            op,
-            answer,
-            ids,
-            (unsureIds) => unsure(area, unsureIds, risk),
-            (f) => f.message === BULK_CHANGE_FAILED,
+        unsureOf = (unsureIds: readonly string[]) => unsure(area, unsureIds),
+    ) => settleBulk(run, user, op, answer, ids, unsureOf, (f) => f.message === BULK_CHANGE_FAILED);
+
+    // Reads where each item an unclear move left between two folders sits, which nothing but this user's loop can
+    // have changed since; one that stayed in a share goes back to it. False when a read got no clear answer.
+    async function settleMoves(user: User, area: Area, report: (detail: string, status: number) => void) {
+        const pending = Object.values(area.items).filter((item) => item.orUnder !== undefined);
+        const answered = await Promise.all(
+            pending.map(async (item) => {
+                const op = spec(area, 'settle move');
+                const answer = await tree(area, user).path({ pathId: item.id }).get();
+                if (answer.status !== 404 && ((await judge(run, user, op, answer)) !== 'ok' || answer.data === null))
+                    return false;
+                const problem = settleMove(area, item.id, answer.data ?? undefined);
+                if (problem) report(problem, answer.status);
+                const share = sharesOf(user).find((s) => s.root === item.parent || item.parent in s.items);
+                if (share) moveOut(area, share, item.id, item.parent);
+                return true;
+            }),
+        );
+        return answered.every(Boolean);
+    }
+
+    // Before an op in an area; an op whose area holds a move no read settled waits for the next turn.
+    const settledBefore = (user: User, area: Area) =>
+        settleMoves(user, area, (detail, status) =>
+            record(run, user, spec(area, 'settle move'), { status, cls: 'FAIL_OUTCOME', detail }),
         );
 
     async function upload(user: User, area: Area): Promise<void> {
@@ -267,14 +286,8 @@ export function makeDrive(run: Run): Domain {
         const target = user.tools.pick(targets);
         const ids = picked.chosen.map((item) => item.id);
         const op = spec(area, 'move', ids.length);
-        const failed = await settle(
-            area,
-            op,
-            user,
-            await tree(area).path.move.put({ ids, targetParentId: target }),
-            ids,
-            'moved',
-        );
+        const answer = await tree(area).path.move.put({ ids, targetParentId: target });
+        const failed = await settle(area, op, user, answer, ids, (unclear) => mayMove(area, unclear, target));
         if (failed) move(area, ids, target, failed);
     }
 
@@ -299,16 +312,18 @@ export function makeDrive(run: Run): Domain {
         const op = spec(area, 'restore', ids.length);
         const failed = await settle(area, op, user, await tree(area).trash.restore.post({ ids }), ids);
         if (!failed) return;
-        const names = new Map<string, string>();
+        restore(area, ids, failed);
+        // The mount may give a restored item a free name, such as `x (2).md`, so each is read back.
         await Promise.all(
             ids
                 .filter((id) => !failed.includes(id))
                 .map(async (id) => {
                     const path = await tree(area).path({ pathId: id }).get();
-                    if (path.data) names.set(id, path.data.name);
+                    if (path.data === null) return mayMove(area, [id], area.items[id].orUnder ?? area.mountRoot);
+                    const problem = settleMove(area, id, path.data);
+                    if (problem) record(run, user, op, { status: path.status, cls: 'FAIL_OUTCOME', detail: problem });
                 }),
         );
-        restore(area, ids, failed, names);
     }
 
     async function purgeSome(user: User, area: Area): Promise<void> {
@@ -316,7 +331,8 @@ export function makeDrive(run: Run): Domain {
         if (roots.length === 0) return trashSome(user, area);
         const ids = user.tools.sample(roots, user.tools.subsetSize(roots.length, run.knobs.maxBulk));
         const op = spec(area, 'delete for good', ids.length);
-        const failed = await settle(area, op, user, await tree(area).trash.delete.post({ ids }), ids, 'gone');
+        const answer = await tree(area).trash.delete.post({ ids });
+        const failed = await settle(area, op, user, answer, ids, (unclear) => unsure(area, unclear, 'gone'));
         if (failed) purge(area, ids, failed);
     }
 
@@ -390,13 +406,14 @@ export function makeDrive(run: Run): Domain {
         const own = state.areas.find((a) => a.kind === 'own' && a.user === user.i);
         const files = certainLive(area).filter((item) => item.type === 'file');
         if (!own || files.length === 0) return changeShare(user);
+        if (!(await settledBefore(user, own))) return;
         const item = user.tools.pick(files);
         const from = item.parent;
         const target = user.tools.pick(folders(own));
         const op = spec(area, 'move out');
         moveOut(area, own, item.id, target);
         const answer = await tree(area, user).path.move.put({ ids: [item.id], targetParentId: target });
-        const failed = await settle(own, op, user, answer, [item.id], 'moved');
+        const failed = await settle(own, op, user, answer, [item.id], (unclear) => mayMove(own, unclear, from));
         if (failed === null) return;
         if (failed.length > 0) {
             if (!own.items[item.id].uncertain) moveOut(own, area, item.id, from);
@@ -413,8 +430,9 @@ export function makeDrive(run: Run): Domain {
         user.tools.pick(state.areas.filter((area) => area.user === user.i && (withShare || area.kind !== 'share')));
     const on =
         (act: (user: User, area: Area) => Promise<void>, withShare = false) =>
-        (user: User) => {
+        async (user: User) => {
             const area = areaFor(user, withShare);
+            if (!(await settledBefore(user, area))) return;
             const now = Date.now();
             if (shareAccess(area, { from: now, to: now }, run.windows, false) === 'none') return probe(user, area);
             return act(user, area);
@@ -589,8 +607,18 @@ export function makeDrive(run: Run): Domain {
         return problems;
     }
 
+    // Every move is settled first, as one may hand an item back to a share another area's check reads.
     async function final(): Promise<Problem[]> {
-        const problems = (await Promise.all(state.areas.map(finalArea))).flat();
+        const problems: Problem[] = [];
+        await Promise.all(
+            state.areas.map(async (area) => {
+                const problem = (detail: string) =>
+                    problems.push({ what: 'drive beliefs', detail: `u${area.user} ${area.kind}: ${detail}` });
+                if (!(await settleMoves(run.users[area.by], area, problem)))
+                    problem('a read of an unclear move failed');
+            }),
+        );
+        problems.push(...(await Promise.all(state.areas.map(finalArea))).flat());
         const believedOn = (owner: string) =>
             state.areas
                 .filter((area) => area.owner === owner)
