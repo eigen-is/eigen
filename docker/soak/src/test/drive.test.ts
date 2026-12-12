@@ -540,3 +540,36 @@ test('a move out of a share with no clear answer goes back to the share once a r
     expect(saved.areas[0].items.g2).toBeUndefined();
     expect(state(saved.areas[1], 'g2')).toBe('live S');
 });
+
+// A `docker` on PATH that takes the copy of the drive check, then reports a torn copy's problem on the first check only.
+function fakeDocker(): string {
+    const bin = mkdtempSync(join(root, 'bin-'));
+    const torn = JSON.stringify([{ label: 'u0', problems: [{ kind: 'orphan', n: 1, examples: [] }] }]);
+    const clean = JSON.stringify([{ label: 'u0', problems: [] }]);
+    const script = `#!/bin/sh
+cat > /dev/null
+case "$*" in *"sh -c"*) exit 0;; esac
+if [ -f "${bin}/ran" ]; then echo '${clean}'; else touch "${bin}/ran"; echo '${torn}'; fi
+`;
+    writeFileSync(join(bin, 'docker'), script, { mode: 0o755 });
+    return bin;
+}
+
+// Bun.spawn finds `docker` on the PATH the process started with, so the final check runs in a child given the fake.
+test('the rows check runs again when a copy of metadata.db may have been torn', async () => {
+    const dir = mkdtempSync(join(root, 'run-'));
+    writeFileSync(join(dir, 'drive.json'), JSON.stringify({ counter: 0, areas: [], canaries: [] }));
+    const code = `
+        import { makeDrive } from '../drive';
+        import { fakeRun } from './fake';
+        const team = { id: 't'.repeat(32), mounts: [{ name: 'Soak S3', id: 'm', rootPathId: 'r' }] };
+        const { run, stop } = fakeRun(${JSON.stringify(dir)}, () => Response.json([team]));
+        console.log(JSON.stringify(await makeDrive(run).final()));
+        stop();
+    `;
+    const env = { ...process.env, PATH: `${fakeDocker()}:${process.env.PATH}` };
+    const child = Bun.spawn(['bun', '-e', code], { cwd: import.meta.dir, env, stdout: 'pipe', stderr: 'pipe' });
+    const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+    expect(err).not.toContain('error');
+    expect(JSON.parse(out.trim().split('\n').at(-1) ?? '')).toEqual([]);
+}, 20_000);

@@ -55,6 +55,10 @@ import { DATA_ROOT, DRIVE_CHECK, mountPath } from './queues';
 
 const EXTENSIONS = ['.bin', '.txt', '.md', ''];
 const SHARE_LEVELS: readonly (ShareLevel | 'none')[] = ['rw', 'r', 'none'];
+// The drive check copies metadata.db and then its WAL while the API may write, so one copy may be torn; a real problem
+// shows in every try.
+const ROWS_CHECK_TRIES = 3;
+const ROWS_CHECK_GAP_MS = 3000;
 
 type DriveState = { counter: number; areas: Area[]; canaries: CanaryToken[] };
 export type Upload = { file: File; sha: string };
@@ -645,14 +649,24 @@ export function makeDrive(run: Run): Domain {
                 },
             ],
         };
-        const reports: MountReport[] = JSON.parse(await inContainer(run.stack, DRIVE_CHECK, JSON.stringify(input)));
-        for (const report of reports) {
+        for (const report of await checkRows(input)) {
             for (const p of report.problems) {
                 const detail = `${report.label} ${p.kind} ×${p.n}: ${JSON.stringify(p.examples)}`;
                 problems.push({ what: 'drive rows vs bytes', detail });
             }
         }
         return problems;
+    }
+
+    async function checkRows(input: CheckInput, triesLeft = ROWS_CHECK_TRIES - 1): Promise<MountReport[]> {
+        try {
+            const reports: MountReport[] = JSON.parse(await inContainer(run.stack, DRIVE_CHECK, JSON.stringify(input)));
+            if (triesLeft === 0 || reports.every((report) => report.problems.length === 0)) return reports;
+        } catch (e) {
+            if (triesLeft === 0) throw e;
+        }
+        await Bun.sleep(ROWS_CHECK_GAP_MS);
+        return checkRows(input, triesLeft - 1);
     }
 
     // Each share goes to none for good and gets a canary inside, which its grantee may no longer reach.
