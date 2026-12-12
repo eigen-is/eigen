@@ -1,8 +1,12 @@
-import { expect, test } from 'bun:test';
+import { afterAll, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gapMs } from '../chaos';
 import { ipOf } from '../client';
-import type { Window } from '../lib';
-import { classify, neighbours, readKnobs, rng, tools } from '../lib';
+import type { OpRow, Window } from '../lib';
+import { classify, lines, neighbours, readKnobs, rng, settleBulk, tools } from '../lib';
+import { fakeRun } from './fake';
 
 const minio: Window = { kind: 'minio', start: 1000, back: 1500, end: 2000 };
 const restart: Window = { kind: 'restart', start: 5000, back: 5500, end: 6000 };
@@ -151,4 +155,31 @@ test('a chaos gap is drawn uniformly from half to one and a half times its inter
     expect(Math.max(...gaps)).toBeGreaterThan(1_250_000);
     expect(schedule(7)).toEqual(gaps);
     expect(schedule(8)).not.toEqual(gaps);
+});
+
+const root = mkdtempSync(join(tmpdir(), 'soak-core-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+test("a bulk's refusals a chaos window may have caused are chaos, and outside one a FAIL_OUTCOME", async () => {
+    const { run, stop } = fakeRun(mkdtempSync(join(root, 'run-')), () => new Response());
+    stop();
+    const user = run.users[0];
+    const answer = { status: 200, data: { failed: [{ id: 'x', message: 'failed' }] }, error: null };
+    const unsure: string[] = [];
+    const bulk = () =>
+        settleBulk(
+            run,
+            user,
+            { domain: 'mail', op: 'move', from: Date.now() },
+            answer,
+            ['x', 'y'],
+            (ids) => unsure.push(...ids),
+            () => true,
+        );
+    expect(await bulk()).toEqual(['x']);
+    run.windows.push({ kind: 'kill', start: Date.now() - 10, back: Date.now(), end: Date.now() + 60_000 });
+    expect(await bulk()).toEqual(['x']);
+    expect(unsure).toEqual(['x', 'x']);
+    const rows = lines<OpRow>(join(run.dir, 'ops-w0.jsonl')).filter((row) => row.op === 'move-refused');
+    expect(rows.map((row) => row.cls)).toEqual(['FAIL_OUTCOME', 'chaos']);
 });

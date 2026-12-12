@@ -367,7 +367,7 @@ export function record(run: Run, user: User, spec: OpSpec, result: Pick<OpRow, '
 }
 
 // Null with every target uncertain when the answer isn't clear; else the refused ids, uncertain when `fails` names one
-// (a FAIL_OUTCOME) or chaos may have half changed them.
+// or chaos may have half changed them. A refusal `fails` names is a FAIL_OUTCOME outside chaos.
 export async function settleBulk(
     run: Run,
     user: User,
@@ -384,10 +384,11 @@ export async function settleBulk(
     const { failed } = answer.data;
     if (failed.length === 0) return [];
     const failing = failed.some(fails);
+    const chaos = inChaos({ from: op.from, to: Date.now(), s3: op.s3 ?? false }, run.windows);
     const refusals = { ...op, op: `${op.op}-refused`, n: failed.length };
-    const detail = JSON.stringify(failed.slice(0, 3));
-    record(run, user, refusals, { status: answer.status, cls: failing ? 'FAIL_OUTCOME' : 'ok', detail });
+    const cls = !failing ? 'ok' : chaos ? 'chaos' : 'FAIL_OUTCOME';
+    record(run, user, refusals, { status: answer.status, cls, detail: JSON.stringify(failed.slice(0, 3)) });
     const refused = failed.map((f) => f.id);
-    if (failing || inChaos({ from: op.from, to: Date.now(), s3: op.s3 ?? false }, run.windows)) unsure(refused);
+    if (failing || chaos) unsure(refused);
     return refused;
 }
