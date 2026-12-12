@@ -1,7 +1,8 @@
 // The better-auth instance on the server-wide users database: password and SSO sign-in, sessions, two-factor codes,
 // app passwords and the organization with its teams. Its hooks keep Eigen in step, such as joining a new account to
-// the default org or tearing down a deleted user's data, and import those modules lazily because they import this
-// file. It opens the one connection to that database as it loads, and holds the helpers that reach it directly.
+// the default org, refusing a deactivated account's sign-in or tearing down a deleted user's data, and import those
+// modules lazily because they import this file. It opens the one connection to that database as it loads, and holds
+// the helpers that reach it directly.
 
 import { Database } from 'bun:sqlite';
 import { apiKey } from '@better-auth/api-key';
@@ -17,7 +18,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { organization, twoFactor } from 'better-auth/plugins';
-import { and, eq, like, lt } from 'drizzle-orm';
+import { and, eq, isNull, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
@@ -127,6 +128,16 @@ export const auth = betterAuth({
     databaseHooks: {
         session: {
             create: {
+                // Every way in makes a session here, such as a password, a 2FA code, SSO or a guest's emailed code.
+                // The code sends an SSO sign-in back to the login page, which says it in words.
+                before: async (session) => {
+                    if ((await getUserById(session.userId))?.deactivatedAt) {
+                        throw new APIError('FORBIDDEN', {
+                            message: 'This account is deactivated. Ask your administrator.',
+                            code: SSO_REFUSALS.accountDeactivated,
+                        });
+                    }
+                },
                 after: async (session) => {
                     // A session is created at sign-in and only updated when it refreshes, so this is the last
                     // sign-in, not the last activity.
@@ -261,8 +272,12 @@ export const auth = betterAuth({
     },
     user: {
         validateUserInfo: validateSsoLogin,
-        // Only the guest marker: an Eigen write sets 'guest', and no request can set it.
-        additionalFields: { role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false } },
+        // Eigen's own columns, which only Eigen writes: the guest marker in `role`, and when an admin deactivated the
+        // account.
+        additionalFields: {
+            role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false },
+            deactivatedAt: { type: 'date', required: false, input: false },
+        },
     },
     session: {
         // Space lists the signed-in browsers from a session of any age.
@@ -435,6 +450,21 @@ export async function deleteSignIns(userId: string): Promise<void> {
     await (await auth.$context).internalAdapter.deleteUserSessions(userId);
     getAuthDrizzleDb().delete(authSchema.apikey).where(eq(authSchema.apikey.referenceId, userId)).run();
     forgetTrustedDevices(userId);
+}
+
+// Deactivate keeps the app passwords and trusted browsers for a Reactivate to give back. The column goes first, so
+// a sign-in between the steps is refused, and a repeat keeps the first date.
+export async function setUserActive(userId: string, active: boolean): Promise<void> {
+    const db = getAuthDrizzleDb();
+    if (active) {
+        db.update(authSchema.user).set({ deactivatedAt: null }).where(eq(authSchema.user.id, userId)).run();
+        return;
+    }
+    db.update(authSchema.user)
+        .set({ deactivatedAt: new Date() })
+        .where(and(eq(authSchema.user.id, userId), isNull(authSchema.user.deactivatedAt)))
+        .run();
+    await (await auth.$context).internalAdapter.deleteUserSessions(userId);
 }
 
 // The server backup's copy, through the handle the server writes with.

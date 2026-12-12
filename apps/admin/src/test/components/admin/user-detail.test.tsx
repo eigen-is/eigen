@@ -11,9 +11,15 @@
 // behind it, so it can't come back by itself when 2FA is on again. Sign out everywhere shows for anyone but the owner
 // and yourself, guests included, and asks first in red. Its question names what still lets the person back in: their
 // password while 2FA is off, the login system only for a member who may use SSO, and an emailed code for a guest.
+// Deactivate shows for the same accounts, or Reactivate once deactivated. Deactivate asks in red and names what stops
+// and what stays, for a member or a guest; Reactivate asks too, not in red. The question keeps its words while it
+// closes, though the row it was opened on turns over behind it. A deactivated account shows when, beside the other
+// states. Its Sign out everywhere names what that deletes instead of what lets them back in, and its Reset password
+// says they stay deactivated.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -23,6 +29,7 @@ installHappyDom();
 // User ids as the server makes them, since the page asks who its user is by reference.
 const OWNER = 'owner'.padEnd(32, '0');
 const USER = 'user'.padEnd(32, '0');
+const DEACTIVATED_AT = new Date('2026-11-20T10:00:00Z');
 
 // The signed-in account is the test's to pick. The delete's navigate is a spy, and the sections load
 // data of their own, so they render as their names. Copies, because mock.module rewrites a loaded module's exports
@@ -38,12 +45,14 @@ const setRole = mock(async (_input: { userId: string; role: string; password?: s
 const allowSso = mock(async (_userIds: readonly string[]) => {});
 const removeTwoFactor = mock(async (_userId: string) => {});
 const signOutEverywhere = mock(async (_userId: string) => {});
+const setUserActive = mock(async (_input: { userId: string; active: boolean }) => {});
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useAllowSso: () => ({ mutateAsync: allowSso, isPending: false }),
     useRemoveTwoFactor: () => ({ mutateAsync: removeTwoFactor, isPending: false }),
     useSignOutEverywhere: () => ({ mutateAsync: signOutEverywhere, isPending: false }),
+    useSetUserActive: () => ({ mutateAsync: setUserActive, isPending: false }),
     useDeleteUser: () => ({ mutateAsync: deleteUser, isPending: false }),
     useSetMemberRole: () => ({ mutateAsync: setRole, isPending: false }),
 }));
@@ -321,6 +330,16 @@ test('Reset password on a member who signs in with SSO says it ends their SSO si
     expect(prompt()?.textContent).toContain('Their SSO sign-in ends too');
 });
 
+test('Reset password on a deactivated account says they stay deactivated', async () => {
+    me = { id: 'admin-1' };
+    let container: HTMLElement;
+    ({ container, unmount } = await renderInDocument(
+        createElement(UserDetailToolbar, { user: { ...account(USER, 'member'), deactivatedAt: DEACTIVATED_AT } }),
+    ));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Reset password"]')?.click());
+    expect(prompt()?.textContent).toContain('They stay deactivated until you reactivate them.');
+});
+
 async function renderToolbar(user: AdminUserRow, guest?: boolean) {
     let container: HTMLElement;
     ({ container, unmount } = await renderInDocument(createElement(UserDetailToolbar, { user, guest })));
@@ -449,4 +468,141 @@ test('the question says what still lets them back in, for every way they sign in
     expect(await signOutText({ ...member, sso: 'eligible' })).toBe(LEAD + PASSWORD);
     // A member without a password whose domain is no longer proven has no SSO state, so nothing promises it.
     expect(await signOutText({ ...member, twoFactor: 'sso' })).toBe(LEAD);
+});
+
+test("a deactivated account's question says what it deletes, not that they can sign back in", async () => {
+    me = { id: 'admin-1' };
+    const cases: [AdminUserRow, boolean, string][] = [
+        [
+            { ...account(USER, 'member'), twoFactor: 'on', sso: 'linked' },
+            false,
+            'Ada is deactivated, so this deletes their app passwords and makes trusted browsers ask for the 2FA code again. After you reactivate them they make new app passwords.',
+        ],
+        [
+            account(USER, 'member'),
+            false,
+            'Ada is deactivated, so this deletes their app passwords. After you reactivate them they make new app passwords.',
+        ],
+        [
+            account(USER, null),
+            true,
+            "Ada is deactivated, so they are already signed out and can't sign in until you reactivate them.",
+        ],
+    ];
+    for (const [user, guest, text] of cases) {
+        const toolbar = await renderToolbar({ ...user, deactivatedAt: DEACTIVATED_AT }, guest);
+        await act(async () => signOutButton(toolbar)?.click());
+        expect(prompt()?.textContent).toContain(text);
+        expect(prompt()?.textContent).not.toMatch(/sign back in|signs in again|still works/);
+        await unmount();
+    }
+});
+
+const deactivateButton = (scope: ParentNode) =>
+    scope.querySelector<HTMLButtonElement>('button[aria-label="Deactivate"]');
+const reactivateButton = (scope: ParentNode) =>
+    scope.querySelector<HTMLButtonElement>('button[aria-label="Reactivate"]');
+
+test('Deactivate shows for anyone but the owner and yourself, and Reactivate once deactivated', async () => {
+    me = { id: 'admin-1' };
+    for (const role of ['admin', 'member'] as const) {
+        const toolbar = await renderToolbar(account(USER, role));
+        expect([deactivateButton(toolbar) !== null, reactivateButton(toolbar) !== null]).toEqual([true, false]);
+        await unmount();
+    }
+    expect(deactivateButton(await renderToolbar(account(USER, null), true))).not.toBeNull();
+    await unmount();
+    const deactivated = await renderToolbar({ ...account(USER, 'member'), deactivatedAt: DEACTIVATED_AT });
+    expect([deactivateButton(deactivated) !== null, reactivateButton(deactivated) !== null]).toEqual([false, true]);
+    await unmount();
+    for (const user of [account(OWNER, 'owner'), account('admin-1', 'admin')]) {
+        expect(deactivateButton(await renderToolbar(user))).toBeNull();
+        await unmount();
+    }
+    me = { id: OWNER };
+    expect(deactivateButton(await renderToolbar(account(OWNER, 'owner')))).toBeNull();
+});
+
+test('Deactivate asks first in red, naming what stops and what stays', async () => {
+    me = { id: 'admin-1' };
+    setUserActive.mockClear();
+    const toolbar = await renderToolbar(account(USER, 'member'));
+    await act(async () => deactivateButton(toolbar)?.click());
+    expect(setUserActive).not.toHaveBeenCalled();
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Deactivate Ada');
+    expect(prompt()?.querySelector('strong')?.textContent).toBe('Ada');
+    expect(prompt()?.textContent).toContain(
+        "Ada is signed out everywhere and can't sign in again, in a browser or in a mail, calendar or file app, until you reactivate the account. Connected mail apps are disconnected. Their files, mail and calendars stay, and mail sent to them still arrives.",
+    );
+    expect(promptButton('Deactivate')?.getAttribute('data-variant')).toBe('destructive');
+    await act(async () => promptButton('Deactivate')?.click());
+    expect(setUserActive.mock.calls).toEqual([[{ userId: USER, active: false }]]);
+    expect(prompt()).toBeNull();
+});
+
+test("a guest's Deactivate says the code stops and what was shared stays", async () => {
+    me = { id: 'admin-1' };
+    const toolbar = await renderToolbar(account(USER, null), true);
+    await act(async () => deactivateButton(toolbar)?.click());
+    expect(prompt()?.textContent).toContain(
+        "Ada is signed out and can't sign in with a code by email until you reactivate them. What was shared with them stays shared.",
+    );
+});
+
+test('Reactivate asks first, not in red, saying they sign in as before', async () => {
+    me = { id: 'admin-1' };
+    setUserActive.mockClear();
+    const toolbar = await renderToolbar({ ...account(USER, 'member'), deactivatedAt: DEACTIVATED_AT });
+    await act(async () => reactivateButton(toolbar)?.click());
+    expect(setUserActive).not.toHaveBeenCalled();
+    expect(prompt()?.querySelector('h2')?.textContent).toBe('Reactivate Ada');
+    expect(prompt()?.textContent).toContain('Ada can sign in again as before.');
+    expect(promptButton('Reactivate')?.getAttribute('data-variant')).not.toBe('destructive');
+    await act(async () => promptButton('Reactivate')?.click());
+    expect(setUserActive.mock.calls).toEqual([[{ userId: USER, active: true }]]);
+    await unmount();
+
+    const guest = await renderToolbar({ ...account(USER, null), deactivatedAt: DEACTIVATED_AT }, true);
+    await act(async () => reactivateButton(guest)?.click());
+    expect(prompt()?.textContent).toContain('Ada can sign in again with a code by email.');
+});
+
+test('the Deactivate question keeps its words while it closes, though the row turns deactivated behind it', async () => {
+    me = { id: 'admin-1' };
+    const release = holdClosingDialogs();
+    try {
+        let setDeactivatedAt: (at: Date | undefined) => void = () => {};
+        function Toolbar() {
+            const [deactivatedAt, set] = useState<Date>();
+            setDeactivatedAt = set;
+            return createElement(UserDetailToolbar, { user: { ...account(USER, 'member'), deactivatedAt } });
+        }
+        setUserActive.mockImplementation(async () => setDeactivatedAt(DEACTIVATED_AT));
+        let container: HTMLElement;
+        ({ container, unmount } = await renderInDocument(createElement(Toolbar)));
+        await act(async () => deactivateButton(container)?.click());
+        await act(async () => promptButton('Deactivate')?.click());
+        expect(closingDialog()?.querySelector('h2')?.textContent).toBe('Deactivate Ada');
+    } finally {
+        setUserActive.mockImplementation(async () => {});
+        release();
+    }
+});
+
+// The value beside "Deactivated", or null when the row is not there.
+const deactivatedRow = (detail: HTMLElement) => {
+    const label = [...detail.querySelectorAll('span')].find((span) => span.textContent === 'Deactivated');
+    return label ? (label.nextElementSibling?.textContent ?? '') : null;
+};
+
+test('a deactivated account shows since when, a member or a guest, and an active one has no such row', async () => {
+    me = { id: 'admin-1' };
+    expect(deactivatedRow(await renderDetail(account(USER, 'member')))).toBeNull();
+    await unmount();
+    expect(deactivatedRow(await renderDetail({ ...account(USER, 'member'), deactivatedAt: DEACTIVATED_AT }))).toBe(
+        '20 Nov 2026',
+    );
+    await unmount();
+    const guest = await renderDetail({ ...account(USER, null), deactivatedAt: DEACTIVATED_AT }, true);
+    expect(deactivatedRow(guest)).toBe('20 Nov 2026');
 });

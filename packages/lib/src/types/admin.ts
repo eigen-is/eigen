@@ -22,6 +22,7 @@ export type AdminUserRow = {
     sso?: 'linked' | 'allowed' | 'eligible'; // only for a plain member on a proven sign-in provider's domain
     promotionNeedsPassword: boolean;
     twoFactor: 'on' | 'off' | 'sso'; // 'sso' for an account without a password, which can't turn 2FA on
+    deactivatedAt?: Date; // only while deactivated
 };
 
 export type OrgMember = {

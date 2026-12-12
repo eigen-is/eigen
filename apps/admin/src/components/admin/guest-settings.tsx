@@ -87,7 +87,7 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
 
             <SettingsSection
                 title="Inactivity cleanup"
-                description="Once a day, guest accounts that have not been active for this many days are deleted. What was shared with them stays, so a guest who signs in again gets it back."
+                description="Once a day, guest accounts that have not been active for this many days are deleted, unless they are deactivated. What was shared with them stays, so a guest who signs in again gets it back."
             >
                 <div className="space-y-1.5">
                     <Label htmlFor={`${fieldId}-days`}>Days of inactivity before deletion</Label>

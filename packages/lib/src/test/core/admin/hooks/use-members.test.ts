@@ -55,6 +55,7 @@ const OK: Reply = { data: { success: true }, error: null, status: 200 };
 let passwordReply = OK;
 let twoFactorReply = OK;
 let signInsReply = OK;
+let activeReply = OK;
 let markReply = OK;
 let roleReply = OK;
 let createReply: Reply = { data: { id: 'new-user' }, error: null, status: 200 };
@@ -84,6 +85,12 @@ mock.module('../../../../core/api', () => ({
                 delete: async () => {
                     authCalls.push(['sign-ins', { userId }]);
                     return signInsReply;
+                },
+            },
+            active: {
+                put: async (body: unknown) => {
+                    authCalls.push(['active', { userId, body }]);
+                    return activeReply;
                 },
             },
         }),
@@ -127,6 +134,7 @@ const {
     useRemoveTwoFactor,
     useResetUserPassword,
     useSetMemberRole,
+    useSetUserActive,
     useSignOutEverywhere,
 } = await import('../../../../core/admin/hooks/use-members');
 
@@ -289,4 +297,21 @@ test('Sign out everywhere signs out exactly this user, says so, and reads the us
     expect(failed.failure).toMatchObject({ status: 400 });
     expect(wasToasted(failed.failure)).toBe(true);
     for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+});
+
+test('Deactivate and Reactivate each send one write, say which, and read the users list again however they end', async () => {
+    toasts.length = 0;
+    const deactivated = await mutate(useSetUserActive, { userId: 'u1', active: false });
+    expect(authCalls).toEqual([['active', { userId: 'u1', body: { active: false } }]]);
+    const reactivated = await mutate(useSetUserActive, { userId: 'u1', active: true });
+    expect(authCalls).toEqual([['active', { userId: 'u1', body: { active: true } }]]);
+    expect(toasts).toEqual(['Account deactivated', 'Account reactivated']);
+    activeReply = refusal(400, "The owner's account can't be deactivated");
+    const failed = await mutate(useSetUserActive, { userId: 'u1', active: false });
+    activeReply = OK;
+    expect(failed.failure).toMatchObject({ status: 400 });
+    expect(wasToasted(failed.failure)).toBe(true);
+    for (const { invalidated } of [deactivated, reactivated, failed]) {
+        expect(hasKey(invalidated, adminKeys.users())).toBe(true);
+    }
 });

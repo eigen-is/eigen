@@ -10,6 +10,7 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { atHome, evictHome, getHome } from '../../lib/home/get-home';
 import type { TestContext } from '../setup';
 import { authedRequest, createTestGuest, getTestContext } from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -88,6 +89,18 @@ describe('Guest cleanup', () => {
         expect(deleted).not.toContain(guest.id);
 
         await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${guest.id}`, { method: 'DELETE' });
+    });
+
+    // Deleted, they could ask for a code and come back as a new guest to the same shares.
+    test('keeps a deactivated guest past the cutoff', async () => {
+        const id = await makeGuest();
+        setUserUpdatedAt(id, new Date(Date.now() - 30 * DAY_MS));
+        setDeactivatedAt(id, new Date());
+
+        const { deleted } = await cleanupInactiveGuests();
+        expect(deleted).not.toContain(id);
+
+        await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${id}`, { method: 'DELETE' });
     });
 
     test('skips guest whose home is currently loaded', async () => {

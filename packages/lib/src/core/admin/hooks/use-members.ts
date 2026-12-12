@@ -1,6 +1,7 @@
 // The Admin app's hooks for an organization's members, such as listing them, changing a member's role, creating or
-// deleting a user, resetting a password, removing 2FA, signing someone out everywhere and allowing SSO. The member
-// list comes from better-auth's organization plugin; every write goes to the API's settings routes, one request each.
+// deleting a user, resetting a password, removing 2FA, signing someone out everywhere, deactivating them and allowing
+// SSO. The member list comes from better-auth's organization plugin; every write goes to the API's settings routes,
+// one request each.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
@@ -128,6 +129,23 @@ export function useSignOutEverywhere() {
         },
         onSuccess: () => {
             toast.success('Signed out everywhere');
+        },
+        onSettled: () => invalidateAdminUsers(queryClient),
+        onError: onMutationError,
+    });
+}
+
+// The users list shows Deactivated and Last active, which this changes, so it reads them again however it ends.
+export function useSetUserActive() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ userId, active }: { userId: string; active: boolean }) => {
+            const response = await settingsApi.user({ userId }).active.put({ active });
+            if (response.error) throw new AppError(response);
+            return response.data;
+        },
+        onSuccess: (_data, { active }) => {
+            toast.success(active ? 'Account reactivated' : 'Account deactivated');
         },
         onSettled: () => invalidateAdminUsers(queryClient),
         onError: onMutationError,

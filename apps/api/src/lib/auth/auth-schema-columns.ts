@@ -29,6 +29,9 @@ export function ensureAuthSchemaColumns(db: Database): void {
     if (missing('user', 'last_login_at')) {
         db.run(`ALTER TABLE "user" ADD COLUMN "last_login_at" integer`);
     }
+    if (missing('user', 'deactivated_at')) {
+        db.run(`ALTER TABLE "user" ADD COLUMN "deactivated_at" integer`);
+    }
     // better-auth keeps a member count per team, so it is seeded from the rows that exist.
     if (missing('team', 'member_count')) {
         db.run(`ALTER TABLE "team" ADD COLUMN "member_count" integer NOT NULL DEFAULT 0`);

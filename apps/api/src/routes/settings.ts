@@ -1,7 +1,7 @@
 // The routes behind the Admin app's settings and users pages, such as the server settings, the test and harden of an S3
 // bucket, the server status, the list of users and guests with their roles and teams, a new member, a member's role, a
-// user's deletion, password reset or 2FA removal, signing a user out everywhere, and the mark that lets a member sign
-// in with SSO. Every route needs an admin or the owner.
+// user's deletion, password reset or 2FA removal, signing a user out everywhere or deactivating them, and the mark that
+// lets a member sign in with SSO. Every route needs an admin or the owner.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -24,7 +24,8 @@ import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
-import { deleteSignIns } from '../lib/auth/auth';
+import { deleteSignIns, setUserActive } from '../lib/auth/auth';
+import { clearProtocolAuthFailures } from '../lib/auth/protocol-rate-limit';
 import { resolveBackupUpload } from '../lib/backup/upload';
 import { getOrgName } from '../lib/config/server-config';
 import {
@@ -412,6 +413,24 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return { success: true };
         },
         { auth: true },
+    )
+
+    .put(
+        '/settings/user/:userId/active',
+        async ({ params, body, user }): Promise<{ success: boolean }> => {
+            await requireAdmin(user.id);
+            const target = await getUserById(params.userId);
+            if (!target) throw new ApiError(404, 'User not found');
+            if (target.id === user.id) throw new ApiError(400, "You can't change your own account's access here");
+            if ((await getOrgRole(target.id)) === 'owner') {
+                throw new ApiError(400, "The owner's account can't be deactivated");
+            }
+            await setUserActive(target.id, body.active);
+            if (body.active) clearProtocolAuthFailures(target.email);
+            else await kickImap(target);
+            return { success: true };
+        },
+        { body: t.Object({ active: t.Boolean() }), auth: true },
     )
 
     .put(
