@@ -3108,29 +3108,40 @@ describe('content reindex failure handling', () => {
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
     });
 
-    // A busy server refuses many extracts in a row, and a stack trace for each one buries the real failures.
-    test('an extract the busy runner refuses logs one line and retries after the cap', async () => {
-        const txt = await mount.touchFile(rootId, 'reindex-busy.txt', 'text/plain');
+    test('a busy refusal ends the pass, and the retry extracts the paths after it', async () => {
+        const first = await mount.touchFile(rootId, 'reindex-busy-1.txt', 'text/plain');
+        const second = await mount.touchFile(rootId, 'reindex-busy-2.txt', 'text/plain');
+        const third = await mount.touchFile(rootId, 'reindex-busy-3.txt', 'text/plain');
+        const extracted: string[] = [];
         const queue = new ContentReindexQueue({
             mount,
             label: 'busy-test',
-            extract: async () => {
-                throw new ApiError(503, BUSY_MESSAGE);
+            extract: async (_m, path) => {
+                extracted.push(path.id);
+                if (extracted.length === 1) throw new ApiError(503, BUSY_MESSAGE);
+                return 'zibbleretry body text';
             },
         });
         const errors = spyOn(console, 'error');
-        const warnings = spyOn(console, 'warn');
+        const timers = spyOn(globalThis, 'setTimeout');
         try {
             await queue.drain();
-            await queue.close();
+            expect(extracted).toHaveLength(1);
             expect(errors.mock.calls).toEqual([]);
-            expect(warnings.mock.calls).toEqual([[`[content-reindex] extract refused for ${txt}: ${BUSY_MESSAGE}`]]);
+            expect(timers.mock.calls.map((call) => call[1])).toContain(CONTENT_REINDEX_CAP_SECONDS * 1000);
+            // What the retry timer runs: the refused path waits for the cap, the paths after it are due now.
+            await queue.drain();
+            await queue.close();
         } finally {
             errors.mockRestore();
-            warnings.mockRestore();
+            timers.mockRestore();
         }
-        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(txt);
-        expect(getContentDirtyPaths(mount, CONTENT_REINDEX_CAP_SECONDS, 100).map((p) => p.id)).not.toContain(txt);
+        const refused = extracted[0];
+        expect(new Set(extracted)).toEqual(new Set([first, second, third]));
+        expect(extracted.slice(1)).not.toContain(refused);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(refused);
+        const hits = mount.searchPaths({ q: 'zibbleretry', limit: 20 }).map((h) => h.id);
+        expect(hits.sort()).toEqual(extracted.slice(1).sort());
     });
 
     test('an extract that fails on storage logs the error with its cause', async () => {
