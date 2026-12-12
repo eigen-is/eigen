@@ -5,17 +5,17 @@ import { join } from 'node:path';
 import type { FreeBusyBlock, SharedWithMeCalendar } from '@workspace/lib/types/calendar';
 import type { AccessChange, CalendarLevel } from '../access';
 import { expectedAccess } from '../access';
-import type { Belief, ListedEvent } from '../calendar';
+import { makeCalendar } from '../calendar';
+import type { Belief, ListedEvent } from '../calendar-beliefs';
 import {
     calendarMarkerOf,
     compareCalendar,
-    makeCalendar,
     newEvent,
     rangeProblem,
     settleSharedCreate,
     sharedWithMeProblem,
     wrote,
-} from '../calendar';
+} from '../calendar-beliefs';
 import type { Window } from '../lib';
 import { isTolerated } from '../lib';
 import { fakeRun } from './fake';
