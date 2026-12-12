@@ -26,7 +26,17 @@ import {
     sha256,
 } from './lib';
 import type { Attachment, Draft, Found, Mailbox } from './mail-beliefs';
-import { compareMail, drafted, flagged, mailMarkerOf, moved, newMailbox, sent, unsureMarks } from './mail-beliefs';
+import {
+    compareMail,
+    drafted,
+    flagged,
+    IMAP_MOVE,
+    mailMarkerOf,
+    moved,
+    newMailbox,
+    sent,
+    unsureMarks,
+} from './mail-beliefs';
 
 const appended = (user: User, marker: string): string =>
     [
@@ -275,7 +285,7 @@ export function makeMail(run: Run): Domain {
     async function imapMove(user: User): Promise<void> {
         const box = state.boxes[user.i];
         const op = spec('imap-move');
-        const list = (await listed(user, 'INBOX')).filter((m) => box.uids[m.marker] !== undefined);
+        const list = (await listed(user, IMAP_MOVE.from)).filter((m) => box.uids[m.marker] !== undefined);
         const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
         const raced = chosen.filter(() => user.tools.rand() < 0.5);
         const calm = chosen.filter((c) => !raced.includes(c)).map((c) => c.marker);
@@ -288,12 +298,13 @@ export function makeMail(run: Run): Domain {
         try {
             imap = await imapLogin(run.stack.imapsPort, user.email, user.password);
             if (chosen.length > 0) {
-                await imap.select('INBOX');
+                await imap.select(IMAP_MOVE.from);
                 const uids = chosen.map((c) => box.uids[c.marker]);
                 const flagOp = spec('imap-move flag', ids.length);
                 const [took, flags] = await Promise.all([
-                    imap.uidMove(uids, 'Archive').catch((error: unknown) => {
-                        if (ids.length > 0 && error instanceof ImapRefusal && error.status === 'NO') return error;
+                    imap.uidMove(uids, IMAP_MOVE.to).catch((error: unknown) => {
+                        if (ids.length > 0 && error instanceof ImapRefusal && error.code === 'EXPUNGEISSUED')
+                            return error;
                         throw error;
                     }),
                     ids.length > 0 ? mail(user).message.flags.put({ ids, flagged: true }) : undefined,
@@ -306,7 +317,7 @@ export function makeMail(run: Run): Domain {
                     return;
                 }
                 const moves = calm.filter((marker) => took.includes(box.uids[marker]));
-                moved(box, moves, 'Archive');
+                moved(box, moves, IMAP_MOVE.to);
                 for (const c of chosen) delete box.uids[c.marker];
             }
             await appendMarked(imap, user, APPEND_SUPPLY);

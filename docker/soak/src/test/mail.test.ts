@@ -123,6 +123,22 @@ test('a message an IMAP move raced with a flag change may sit in either folder, 
     expect(problems.filter(isTolerated).map((p) => p.what)).toEqual(['uncertain', 'DOVECOT_TWO_FOLDERS', 'uncertain']);
 });
 
+test('a raced message may sit in INBOX and Archive, the move it raced, but in no other two folders', () => {
+    const b = boxes();
+    for (const m of ['a', 'b']) sent(b, null, [1], m);
+    raced(b[1], ['a', 'b']);
+    const problems = compareMail(b[1], [
+        found('a', 'Archive'),
+        found('a', 'INBOX'),
+        found('b', 'INBOX'),
+        found('b', 'Trash'),
+    ]);
+    expect(problems.filter((p) => p.what !== 'uncertain').map((p) => [p.what, p.detail])).toEqual([
+        ['DOVECOT_TWO_FOLDERS', 'u1 a in two folders: Archive, INBOX'],
+        ['mail markers', 'u1 b in two folders: INBOX, Trash'],
+    ]);
+});
+
 test('a raced message still has to be somewhere', () => {
     const b = boxes();
     sent(b, null, [1], 'a');
@@ -282,6 +298,13 @@ test('Dovecot refusing a move nothing raced fails with its text, and the session
     expect(rows.map((row) => [row.cls, row.detail])).toEqual([['FAIL_STATUS', `IMAP a3: ${EXPUNGED}`]]);
     expect(mark.uncertain).toBe(true);
     expect(dovecot.seen).toEqual(['LOGIN', 'SELECT', 'UID MOVE', 'LOGOUT']);
+    await dovecot.closed;
+});
+
+test('Dovecot refusing a raced move for any reason but an expunge fails with its text', async () => {
+    const quota = 'NO [OVERQUOTA] Quota exceeded.';
+    const { rows, dovecot } = await imapMoveOnce(quota, 0);
+    expect(rows.map((row) => [row.cls, row.detail])).toEqual([['FAIL_STATUS', `IMAP a3: ${quota}`]]);
     await dovecot.closed;
 });
 
