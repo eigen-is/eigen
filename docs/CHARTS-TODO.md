@@ -2,7 +2,7 @@
 
 This is the backlog for chart kinds and chart features: what Office files hold that Eigen can't draw yet, in the order to add it, and where Eigen draws a chart it does read unlike Office or Google. [CHARTS.md](CHARTS.md) describes how charts work today. Data-loss bugs and work shared across apps are in [ROADMAP.md](ROADMAP.md).
 
-Eigen draws four kinds: column, bar, line and pie, with column and bar stacked or 100% stacked. `readChart` (`apps/api/src/lib/ooxml/ooxml-chart.ts`) reads 3-D bar, line and pie flat, and brings every other chart in as "<Name> chart not imported" with its title. That includes a combo, a second value axis, a log or reversed value axis and a stacked line. A chartex part (`cx:`, Excel 2016's waterfall, treemap and the rest) has no reader at all.
+Eigen draws five kinds: column, bar, line, area and pie, with column, bar and area stacked or 100% stacked. A bar chart is a column chart on its side (`chart.orientation`), so bar options live once, on `plots.column`. `readChart` (`apps/api/src/lib/ooxml/ooxml-chart.ts`) reads 3-D bar, line, area and pie flat, and brings every other chart in as "<Name> chart not imported" with its title. That includes a combo, a second value axis, a log or reversed value axis and a stacked line. A chartex part (`cx:`, Excel 2016's waterfall, treemap and the rest) has no reader at all.
 
 ## Order to add them
 
@@ -10,20 +10,19 @@ Ranked by how many corpus files hold one (xlsx, docx and pptx together; files, n
 
 | # | What | Files (xlsx / docx / pptx) | Effort | Notes |
 |---|---|---|---|---|
-| 1 | **Second value axis and combo** (column plus line is the usual pair) | 52 with a second axis (33 / 7 / 12), 34 with a combo (21 / 5 / 8) | L | Not a new renderer: a per-series plot type and a per-series axis in the layout. Today these charts are dropped whole, so this brings back the most charts. |
+| 1 | **Second value axis and combo** (column plus line is the usual pair) | 52 with a second axis (33 / 7 / 12), 34 with a combo (21 / 5 / 8) | L | Not a new renderer: the layout draws each series in its own `type` and on its own `yAxis`, which the spec already holds, within one family (`chartFamily`). Today these charts are dropped whole, so this brings back the most charts. |
 | 2 | **Scatter** | 32 (18 / 4 / 10) | M | A new kind with a numeric x axis; the line renderer and its ticks carry over. |
-| 3 | **Area**, plain, stacked and 100% | 18 (11 / 3 / 4) | S | A line filled to its baseline, on the stacking column and bar already have. |
-| 4 | **Doughnut** | 6 (2 / 1 / 3) | S | A pie with an inner radius. |
-| 5 | **Bubble** | 9 (3 / 0 / 6) | S | Scatter plus a size per point, once scatter is in. |
-| 6 | **Radar** | 9 (3 / 2 / 4) | M | A new polar layout. |
-| 7 | **Trendline** | 5 (4 / 0 / 1) | S | A linear fit, once scatter is in. Lost without a note today. |
-| 8 | **Stacked and 100% line** | 3 (2 / 0 / 1) | S | The stacking the bars have. |
-| 9 | **Pie of pie, bar of pie** | 6 (5 / 1 / 0) | M | |
-| 10 | **Waterfall** (chartex) | 7 (1 / 4 / 2) | M | A stacked column with an invisible base, plus the first `cx:` reader. |
-| 11 | **The other chartex kinds**: box and whisker, funnel, treemap, sunburst, region map | 5, 4, 3, 3, 1 | L each | A new layout each. |
-| 12 | **Stock, surface** | 3 (docx), 4 | M each | |
+| 3 | **Doughnut** | 6 (2 / 1 / 3) | S | A pie with an inner radius. |
+| 4 | **Bubble** | 9 (3 / 0 / 6) | S | Scatter plus a size per point, once scatter is in. |
+| 5 | **Radar** | 9 (3 / 2 / 4) | M | A new polar layout. |
+| 6 | **Trendline** | 5 (4 / 0 / 1) | S | A linear fit, once scatter is in. Lost without a note today. |
+| 7 | **Stacked and 100% line** | 3 (2 / 0 / 1) | S | The stacking the bars have: a `stacking` on `plots.line`, which has none yet. |
+| 8 | **Pie of pie, bar of pie** | 6 (5 / 1 / 0) | M | |
+| 9 | **Waterfall** (chartex) | 7 (1 / 4 / 2) | M | A stacked column with an invisible base, plus the first `cx:` reader. |
+| 10 | **The other chartex kinds**: box and whisker, funnel, treemap, sunburst, region map | 5, 4, 3, 3, 1 | L each | A new layout each. |
+| 11 | **Stock, surface** | 3 (docx), 4 | M each | |
 
-A new field should nest inside a part the spec already stores, a per-series field in its series and a per-chart one in its axis, so a tab that doesn't know it keeps it.
+A new field nests inside a part the spec already stores, a per-series field in its series and a per-chart one in its axis, and a default that depends on the type is stored as `null` ([CHARTS.md § A stored spec follows six design rules](CHARTS.md#a-stored-spec-follows-six-design-rules)).
 
 ## Lost without a note
 
@@ -42,7 +41,7 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 | # | What | Effort | Notes |
 |---|---|---|---|
 | 1 | **Pie labels spread with leader lines** | M | Today a label that would touch one placed before it hides, and a slice under 5% has none (`layoutPie`, `packages/lib/src/charts/pie.ts`). Split the labels into left and right halves, spread each half one line apart within the frame, and draw a two-segment leader from the arc to each moved label, as ECharts' `shiftLayoutOnXY` and Highcharts' `distribute` do. |
-| 2 | **Bar gap and overlap** | S–M | The spec has no gap or overlap, so a category's bars always fill Google's 61.8% of its band, the reader drops `c:gapWidth` and `c:overlap`, and the writer writes a gap of 150 (`apps/api/src/lib/ooxml/ooxml-chart-writer.ts`): an xlsx chart round-trips with bars wider than Excel drew them, and Excel opens Eigen's export at its 40%. Add both to `plots.column` and `plots.bar` in Excel's percent units, read and write them, and size the slot by LibreOffice's `band / (n + gap + overlap·(n−1))`, a chart that stores neither keeping 61.8%. |
+| 2 | **Bar gap and overlap** | S–M | The spec has no gap or overlap, so a category's bars always fill Google's 61.8% of its band and the reader drops `c:gapWidth` and `c:overlap`: a chart from Excel draws its bars wider than Excel did, and its export writes them at that width. The writer derives `c:gapWidth` from `BAR_GROUP_WIDTH` and the bar count (`groupXml` in `apps/api/src/lib/ooxml/ooxml-chart-writer.ts`), so Eigen's own charts open in Office at their own width. Add both to `plots.column`, which bar charts share, in Excel's percent units, read and write them, and size the slot by LibreOffice's `band / (n + gap + overlap·(n−1))`, a chart that stores neither keeping 61.8%. |
 | 3 | **Text widths outside Latin-1** | S | `measureLabel` has advances for Basic Latin and Latin-1 only, and every other character measures about one em, so a Cyrillic or Greek name reserves about 60% too much (`Москва` 5.96 em against Inter's 3.74) and turns, ellipsizes or drops a legend entry early. Extend `TEXT_WIDTH_RANGES` (`packages/lib/src/vector/text-width.ts`) and `apps/api/src/scripts/chart-text-widths.ts` to Latin Extended-A, Greek, Cyrillic, General Punctuation (`…`, `–`, curly quotes) and currency symbols, which the bundled fonts carry. The layout's own ellipsis then measures right too. |
 | 4 | **Hover tooltips** | M | A chart's hit test is its box, so no app shows a value under the pointer. The layout's shape ids already name the series and point (`bar:<series>:<index>`, `marker:…`, `slice:0:<index>`): hit-test bars and slices by containment and line points within a few pixels, and show series, category and value. Sheets first, as Google Sheets shows them. |
 | 5 | **`#N/A` draws through a line, as Excel's does** | S | `resolveRangeChartData` (`packages/sheet/src/engine/chart-data.ts`) reads every cell that isn't a number as blank, errors included, so `#N/A` breaks a line under the gap setting. Excel bridges `#N/A` in line, scatter and radar charts whatever its blanks setting, and users put `NA()` in a cell for exactly that. Mark `#N/A` apart from a blank and read `c16r3:dispNaAsBlank`, which turns it off. |

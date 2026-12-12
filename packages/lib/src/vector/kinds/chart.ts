@@ -36,7 +36,7 @@ export const chartKind = defineKind<VectorChartElement>({
     // The host's font goes into the spec, which every label reads it from. The axes take the host's stroke and the bars
     // its hatch, but the chart area starts solid, so the first background color a user picks draws solid.
     defaults: (style) => ({
-        ...newChartSpecParts(sampleChartSpec('column', style.fontFamily)),
+        ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }, style.fontFamily)),
         fill: serializeFill(TRANSPARENT_FILL),
         corners: style.corners,
         color: style.color,

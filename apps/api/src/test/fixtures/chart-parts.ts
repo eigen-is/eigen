@@ -2,11 +2,32 @@
 // hand-written part, so a change to the parts reaches every suite through one helper.
 
 import { chartSeriesStyle, defaultChartSpec, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
-import type { ChartSpec, ChartType } from '@workspace/lib/types/chart';
+import type { ChartPreset, ChartSpec, ChartType } from '@workspace/lib/types/chart';
 
 // The sample chart of a type, stored as a new chart's parts.
 export function sampleChartParts(type: ChartType, fontFamily?: string) {
-    return newChartSpecParts(sampleChartSpec(type, fontFamily));
+    return newChartSpecParts(sampleChartSpec({ type, orientation: 'vertical' }, fontFamily));
+}
+
+// A row of the Type menu: a type upright, or Bar, a column chart on its side.
+export type ChartRow = ChartType | 'bar';
+
+export function presetOf(row: ChartRow): ChartPreset {
+    return row === 'bar' ? { type: 'column', orientation: 'horizontal' } : { type: row, orientation: 'vertical' };
+}
+
+// A new chart of this data, of a row of the Type menu.
+export function defaultsOf(row: ChartRow, data: ChartSpec['data']): ChartSpec {
+    const { type, orientation } = presetOf(row);
+    const defaults = defaultChartSpec(type, data);
+    return { ...defaults, chart: { ...defaults.chart, orientation } };
+}
+
+// The sample of a Type menu row with its category axis's direction stored, Excel's maxMin as true.
+export function directedChartParts(row: ChartRow, reversed: boolean | null) {
+    const spec = sampleChartSpec(presetOf(row));
+    const { x } = spec.axes;
+    return newChartSpecParts({ ...spec, axes: { ...spec.axes, x: { ...x, scale: { ...x.scale, reversed } } } });
 }
 
 const DEFAULT_AXES = defaultChartSpec('column', { source: 'inline', categories: [], series: [] }).axes;

@@ -289,7 +289,7 @@ describe('eigensheets preview (charts)', () => {
                         width: 400,
                         height: 300,
                         ...newChartSpecParts({
-                            ...sampleChartSpec('column'),
+                            ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
                             title: { text: 'Scores' },
                             series: { 's-1': { ...DEFAULT_CHART_SERIES_STYLE, color: '#2a78d6' } },
                             data: {
@@ -332,7 +332,7 @@ describe('eigensheets preview (charts)', () => {
                     y,
                     width: 400,
                     height: 300,
-                    ...newChartSpecParts(sampleChartSpec('column')),
+                    ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
                 },
             },
         },
@@ -356,7 +356,7 @@ describe('eigensheets preview (charts)', () => {
         const charts: Record<string, ChartRecord> = {};
         const orders = generateNKeysBetween(null, null, MAX_PREVIEW_FLOATING);
         for (let i = 0; i < MAX_PREVIEW_FLOATING; i++) {
-            const spec = sampleChartSpec('line');
+            const spec = sampleChartSpec({ type: 'line', orientation: 'vertical' });
             charts[`c${i}`] = {
                 index: orders[i],
                 x: 0,
@@ -541,4 +541,4 @@ describe('eigensheets export and preview (hidden sheets)', () => {
 // Recorded from the deterministic golden fixture. Regenerate (and justify) only on
 // an intentional renderer or preview-budget change. Last move: the read computes the formulas the fixture stores
 // uncomputed (2026-11-30).
-const GOLDEN_BODY_SHA256 = 'b6ee8b2d821a035d81a6011c2ba86143b2fcf0bda9893794229a43cebc56b4eb';
+const GOLDEN_BODY_SHA256 = 'c76d628243aa3310f2b463269ecefc9502acbaca47e03ea4daf128e8177a1ff0';

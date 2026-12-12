@@ -19,7 +19,7 @@ import type { PaintedSeries } from './cartesian';
 import { layoutCartesian } from './cartesian';
 import type { Context, Frame } from './context';
 import { CHART_TITLE_SCALE, chartContext } from './context';
-import { chartColor, chartSeriesStyle } from './defaults';
+import { chartColor, chartLegendPosition, chartSeriesStyle } from './defaults';
 import { fit, label } from './labels';
 import type { LegendItem } from './legend';
 import { placeLegend } from './legend';
@@ -37,10 +37,8 @@ export const CHART_MESSAGES = {
     tooManyPoints: 'Too much data for a chart',
 };
 
-// Past this many points a chart's data marks (bars, slices, lines, markers) draw flat, while its background, gridlines,
-// axes and legend keep the sketch. A rough or hatched mark costs ~20x a flat one: at 2000 x 1200, cross-hatched, 200
-// points take 35-55 ms and 1.5-3.8 MB of SVG to draw on the server, and 400 points 70-110 ms and 3-7.5 MB, which every
-// viewer then parses and paints, and a doc copies as an <img> and prints.
+// Past this many points a chart's data marks draw flat, while its frame and legend keep the sketch: a rough or hatched
+// mark costs far more than a flat one, and every viewer, copy and export draws it again.
 export const MAX_SKETCH_POINTS = 200;
 
 // Keeps sums and spans finite whatever a cell holds; nothing plots past it anyway.
@@ -85,7 +83,7 @@ export function layoutChart({ spec, data, sourceFormat, ...box }: ChartLayoutInp
         type === 'pie'
             ? categories.map((name, i) => ({ name, color: sliceColor(spec, pieId, i) }))
             : series.map(({ name, color }) => ({ name, color }));
-    const legend = placeLegend(ctx, spec.legend.position, items, placeTitle(ctx, spec.title.text));
+    const legend = placeLegend(ctx, chartLegendPosition(spec), items, placeTitle(ctx, spec.title.text));
     const frame = legend.frame;
 
     // Past MAX_SKETCH_POINTS the data marks draw unsketched and solid, their labels still the chart's. An unfilled

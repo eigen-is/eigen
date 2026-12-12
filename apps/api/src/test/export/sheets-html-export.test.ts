@@ -98,7 +98,7 @@ describe('Sheets HTML export — fonts', () => {
             y: 0,
             width: 400,
             height: 300,
-            ...newChartSpecParts(sampleChartSpec('column', 'Excalifont')),
+            ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Excalifont')),
         };
         expect(embedded(bookOf({ records: { chart: { c1: chart } } }))).toEqual(['Inter', 'Excalifont']);
     });
@@ -128,7 +128,7 @@ describe('Sheets HTML export — class-based styles', () => {
         const out = renderSheetsHtml(read, NO_MEDIA, 'screen');
         expect(out.html).not.toContain('style="');
         // The moved base td style lives in the stylesheet exactly once.
-        expect(out.css).toContain('td{overflow:hidden;white-space:nowrap;padding:1px 2px}');
+        expect(out.css).toContain('td{overflow:hidden;white-space:nowrap;padding:1px 2px;vertical-align:bottom}');
     });
 
     test('identical cell styles dedupe into one class referenced by every cell', () => {
@@ -382,6 +382,30 @@ describe('Sheets HTML export — wrap text', () => {
         expect(html).toMatch(/<td style="[^"]*line-height:0[^"]*"><div style="[^"]*"><div style="[^"]*">twelve<\/div>/);
         expect(html.match(/line-height:0/g)).toHaveLength(1);
         expect(html).not.toContain('vertical-align:middle');
+    });
+
+    test('a cell without a vertical alignment sits at the bottom, and one named middle keeps it', () => {
+        const read = bookOf({ cells: { A1: 'plain', A2: 'middle' }, looks: [['A2', { vt: 0 }]] });
+        const { html } = renderSheetsPreviewHtml(read, NO_MEDIA);
+        expect(html).toMatch(/<td style="[^"]*vertical-align:bottom[^"]*">plain<\/td>/);
+        expect(html).toMatch(/<td style="[^"]*vertical-align:middle[^"]*">middle<\/td>/);
+    });
+
+    // The canvas shows the top of text taller than its cell; a wrapped text's height is unknown here.
+    test('one line taller than its rows shows its top, whatever its alignment', () => {
+        const read = bookOf({
+            cells: { A1: 'tall', A2: 'tall middle', A3: 'wrapped' },
+            looks: [
+                ['A1', { fs: 24 }],
+                ['A2', { fs: 24, vt: 0 }],
+                ['A3', { tb: '2' }],
+            ],
+        });
+        const { html } = renderSheetsPreviewHtml(read, NO_MEDIA);
+        for (const text of ['tall', 'tall middle']) {
+            expect(html).toMatch(new RegExp(`<div style="[^"]*top:2px;margin-top:-0.17em">${text}</div>`));
+        }
+        expect(html).toMatch(/<div style="[^"]*bottom:2px">wrapped<\/div>/);
     });
 
     // An empty cell has nothing to clip, however tall its font.

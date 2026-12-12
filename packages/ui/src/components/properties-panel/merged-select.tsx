@@ -1,15 +1,16 @@
 // The properties panel's select, such as a chart's type or a table of contents' levels. It shows a merged value: the
-// option all selected objects share, or a '—' placeholder when they disagree. A numeric value goes through numToStr
-// first, as a select holds strings.
+// option all selected objects share, or a '—' placeholder when they disagree. An option may carry an icon, which shows
+// before its label. A numeric value goes through numToStr first, as a select holds strings.
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import type { LucideIcon } from 'lucide-react';
 import type { MergedValue } from './merged-value';
 import { isMixed } from './merged-value';
 
 type MergedSelectProps<T extends string> = {
     value: MergedValue<T>;
     onChange: (v: T) => void;
-    options: readonly { value: T; label: string }[];
+    options: readonly { value: T; label: string; icon?: LucideIcon }[];
 };
 
 export function MergedSelect<T extends string>({ value, onChange, options }: MergedSelectProps<T>) {
@@ -29,9 +30,10 @@ export function MergedSelect<T extends string>({ value, onChange, options }: Mer
                 <SelectValue placeholder={mixed ? '—' : undefined} />
             </SelectTrigger>
             <SelectContent>
-                {options.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                        {o.label}
+                {options.map(({ value: option, label, icon: Icon }) => (
+                    <SelectItem key={option} value={option}>
+                        {Icon && <Icon />}
+                        {label}
                     </SelectItem>
                 ))}
             </SelectContent>

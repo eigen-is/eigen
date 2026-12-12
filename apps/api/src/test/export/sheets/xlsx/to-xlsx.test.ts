@@ -473,7 +473,7 @@ describe('the export keeps what a plain writer loses', () => {
                         y: 40,
                         width: 300,
                         height: 200,
-                        ...newChartSpecParts(sampleChartSpec('column')),
+                        ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'vertical' })),
                     },
                 },
             },

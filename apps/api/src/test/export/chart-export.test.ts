@@ -27,7 +27,7 @@ const TITLE = 'Q1 <draft> & more';
 
 function chartElement(style: StyleDefaults, over: Partial<VectorChartElement> = {}): VectorChartElement {
     // In the host's font, as Insert → Chart places one.
-    const spec = sampleChartSpec('column', style.fontFamily);
+    const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' }, style.fontFamily);
     return {
         ...baseDefaultsFor('chart', style),
         ...ELEMENT_KINDS.chart.defaults(style),
@@ -88,7 +88,7 @@ describe('a chart in the canvas exports', () => {
     });
 
     test("a series' data labels print as SVG text, in the PDF and a deck's HTML", async () => {
-        const spec = sampleChartSpec('column', VECTOR_STYLE_DEFAULTS.fontFamily);
+        const spec = sampleChartSpec({ type: 'column', orientation: 'vertical' }, VECTOR_STYLE_DEFAULTS.fontFamily);
         const series = { ...spec.series, 's-2': { ...DEFAULT_CHART_SERIES_STYLE, labels: { visible: true } } };
         const labelled = chartElement(VECTOR_STYLE_DEFAULTS, newChartSpecParts({ ...spec, series }));
         const pdf = decode(

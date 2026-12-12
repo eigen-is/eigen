@@ -1430,7 +1430,10 @@ test.each([
 function writeChart() {
     const paragraph = new Y.XmlElement('paragraph');
     const chart = new Y.XmlElement('chart');
-    const parts = newChartSpecParts({ ...sampleChartSpec('column'), title: { text: 'Light / dark' } });
+    const parts = newChartSpecParts({
+        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        title: { text: 'Light / dark' },
+    });
     for (const [key, text] of Object.entries(parts)) chart.setAttribute(key, text);
     chart.setAttribute('color', '#123456');
     paragraph.insert(0, [chart]);

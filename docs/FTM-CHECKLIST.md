@@ -271,7 +271,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 136 | Font, colour, borders, alignment, number formats | Yes | | |
 | 137 | Formulas and functions | Yes | [FORMULA.md](FORMULA.md) | |
 | 138 | Pivot tables | No | | None |
-| 139 | Charts | Yes | Column, bar, line and pie | ROADMAP-POST-1.md "Charts: more types, mark-bound arrows and linked data" |
+| 139 | Charts | Yes | Column, bar, line, area and pie | ROADMAP-POST-1.md "Charts: more types, mark-bound arrows and linked data" |
 | 140 | Conditional formatting | Yes | | |
 | 141 | Data validation, such as dropdowns | Yes | Dropdowns and tick boxes | |
 | 142 | Filter and sort | Yes | | |

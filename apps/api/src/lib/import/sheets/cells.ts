@@ -11,7 +11,7 @@ import { ApiError } from '../../core/errors';
 import type { XmlElement } from '../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren, xmlText } from '../../core/xml';
 import { isOn, SML_NS } from '../../ooxml/ooxml';
-import { DAY_MS, DAYS_1904, EXCEL_EPOCH_MS } from '../../ooxml/spreadsheetml';
+import { DAY_MS, DAYS_1904, EXCEL_EPOCH_MS, MAX_ROW_HEIGHT_PT } from '../../ooxml/spreadsheetml';
 import { IMPORT_MESSAGES, TOO_MANY_CELLS } from '../messages';
 import type { SharedString } from './strings';
 import { readString, sharedStringText } from './strings';
@@ -97,7 +97,7 @@ export function readGrid(rows: Iterable<XmlElement>, context: GridContext): Grid
     for (const row of rows) {
         const reference = xmlAttr(row, '', 'r');
         r = trackIndex(reference === undefined ? undefined : Number(reference), r, REFERENCE_ROW_COUNT);
-        const height = Number.parseFloat(xmlAttr(row, '', 'ht') ?? '');
+        const height = Math.min(Number.parseFloat(xmlAttr(row, '', 'ht') ?? ''), MAX_ROW_HEIGHT_PT);
         // A custom height that draws no pixel is a row Excel draws as none, as the editor draws a hidden one.
         const pixels = Math.round(ptToPx(height));
         const custom = isOn(xmlAttr(row, '', 'customHeight')) === true;

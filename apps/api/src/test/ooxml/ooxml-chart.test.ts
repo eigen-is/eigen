@@ -97,15 +97,14 @@ const colors = (read: ChartSpec) => read.data.series.map(({ id }) => read.series
 
 describe('a bar chart', () => {
     test('a clustered column chart reads as a column spec with inline data', () => {
-        const none = { stacking: 'none' } as const;
-        const scale = { min: null, max: null, reversed: false };
+        const scale = { min: null, max: null, reversed: null, placement: null };
         expect(spec(space(bar() + AXES))).toEqual({
-            chart: { type: 'column', blanks: 'gap', fontFamily: 'Inter' },
+            chart: { type: 'column', orientation: 'vertical', blanks: 'gap', fontFamily: 'Inter' },
             title: { text: '' },
             legend: { position: 'right' },
             axes: {
                 x: {
-                    kind: 'category',
+                    kind: null,
                     title: { text: '' },
                     visible: true,
                     gridlines: { visible: false },
@@ -113,7 +112,7 @@ describe('a bar chart', () => {
                     scale,
                 },
                 y: {
-                    kind: 'value',
+                    kind: null,
                     title: { text: '' },
                     visible: true,
                     gridlines: { visible: true },
@@ -121,7 +120,7 @@ describe('a bar chart', () => {
                     scale,
                 },
             },
-            plots: { column: none, bar: none, line: none, pie: none },
+            plots: { column: { stacking: 'none' }, line: {}, area: { stacking: 'none', fillOpacity: 30 }, pie: {} },
             series: { 'x-0': styled(ACCENTS[0]), 'x-1': styled(ACCENTS[1]) },
             points: {},
             data: {
@@ -135,11 +134,12 @@ describe('a bar chart', () => {
         });
     });
 
-    test('barDir bar is a bar chart, stacked grouping stacks', () => {
+    test('barDir bar is a column chart on its side, stacked grouping stacks', () => {
         expect(spec(space(bar(TWO_SERIES, { dir: 'bar', grouping: 'stacked' }) + AXES))).toMatchObject({
-            chart: { type: 'bar' },
-            plots: { bar: { stacking: 'stacked' }, column: { stacking: 'none' } },
+            chart: { type: 'column', orientation: 'horizontal' },
+            plots: { column: { stacking: 'stacked' } },
         });
+        expect(spec(space(bar() + AXES)).chart.orientation).toBe('vertical');
     });
 
     test('a 3D bar chart is flattened, its standard grouping read as clustered', () => {
@@ -148,44 +148,44 @@ describe('a bar chart', () => {
     });
 
     // Excel's minMax category axis runs up from the origin, a bar chart's from the bottom, where Google's runs down.
-    test("a horizontal bar chart's category axis is reversed, its data in the file's order", () => {
+    test("a bar chart's direction reads as Excel's, null where it is the bar's own top down, its data in order", () => {
         const minMax = spec(space(bar(TWO_SERIES, { dir: 'bar' }) + AXES));
-        expect(minMax.axes.x.scale.reversed).toBe(true);
+        expect(minMax.axes.x.scale.reversed).toBe(false);
         expect(minMax.data).toMatchObject({
             categories: CATEGORIES,
             series: [{ values: [1, 2, 3] }, { values: [4.5, 5, 6] }],
         });
-        expect(spec(space(bar(TWO_SERIES, { dir: 'bar' }))).axes.x.scale.reversed).toBe(true);
+        expect(spec(space(bar(TWO_SERIES, { dir: 'bar' }))).axes.x.scale.reversed).toBe(false);
         const maxMin = spec(space(bar(TWO_SERIES, { dir: 'bar' }) + AXES.replace('minMax', 'maxMin')));
-        expect(maxMin.axes.x.scale.reversed).toBe(false);
+        expect(maxMin.axes.x.scale.reversed).toBeNull();
         expect(maxMin.data).toMatchObject({ categories: CATEGORIES });
     });
 
-    test('a reversed category axis on a column or line chart is reversed, its data in order', () => {
+    test("a column or line chart's maxMin axis reads true and its minMax null, its data in order", () => {
         const column = spec(space(bar() + AXES.replace('minMax', 'maxMin')));
         expect(column.axes.x.scale.reversed).toBe(true);
         expect(column.data).toMatchObject({
             categories: CATEGORIES,
             series: [{ values: [1, 2, 3] }, { values: [4.5, 5, 6] }],
         });
-        expect(spec(space(bar() + AXES)).axes.x.scale.reversed).toBe(false);
+        expect(spec(space(bar() + AXES)).axes.x.scale.reversed).toBeNull();
         const line = `<c:lineChart><c:grouping val="standard"/>${ser({ idx: 0, name: 'L', values: [1, 2, 3] })}</c:lineChart>`;
         const reversed = spec(space(line + AXES.replace('minMax', 'maxMin')));
         expect(reversed).toMatchObject({ chart: { type: 'line' }, axes: { x: { scale: { reversed: true } } } });
         expect(reversed.data).toMatchObject({ categories: CATEGORIES, series: [{ values: [1, 2, 3] }] });
-        expect(spec(space(line + AXES)).axes.x.scale.reversed).toBe(false);
+        expect(spec(space(line + AXES)).axes.x.scale.reversed).toBeNull();
     });
 
     // python-pptx's sample (fixtures/charts/SOURCES.md): Office draws Category 1 at the bottom and, in each band,
     // Series 1 lowest. A reversed axis turns the bands with it; turning the data turned only the categories.
-    test('a real clustered bar chart reads reversed, with its series and categories in order', async () => {
+    test('a real clustered bar chart reads minMax, with its series and categories in order', async () => {
         const xml = await Bun.file(
             join(import.meta.dir, '../fixtures/charts/python-pptx-cht-chart-type-chart7.xml'),
         ).text();
         const read = spec(xml);
         expect(read).toMatchObject({
-            chart: { type: 'bar' },
-            axes: { x: { scale: { reversed: true }, visible: false } },
+            chart: { type: 'column', orientation: 'horizontal' },
+            axes: { x: { scale: { reversed: false }, visible: false } },
         });
         expect(read.data).toMatchObject({
             categories: ['Category 1', 'Category 2', 'Category 3', 'Category 4'],
@@ -299,8 +299,9 @@ describe('a line chart', () => {
             line: { smooth: true },
             marker: { visible: true },
         });
+        // No markers is a line's own, stored as null.
         const off = spec(space(line('standard', '', '<c:marker val="0"/>') + AXES));
-        expect(off.series['x-0']).toMatchObject({ marker: { visible: false } });
+        expect(off.series['x-0']).toMatchObject({ marker: { visible: null } });
     });
 
     test('a 3D line chart is flattened; a stacked line is no spec', () => {
@@ -308,6 +309,112 @@ describe('a line chart', () => {
         expect(read(space(line('stacked', '') + AXES))).toEqual({
             unsupported: { title: 'Trend', name: 'Stacked Line with Markers' },
         });
+    });
+});
+
+describe('an area chart', () => {
+    const area = (series: Series[], { grouping = '<c:grouping val="stacked"/>', group = 'areaChart' } = {}) =>
+        `<c:${group}>${grouping}<c:varyColors val="0"/>${series.map(ser).join('')}<c:axId val="1"/><c:axId val="2"/></c:${group}>`;
+    const fill = (hex: string, alpha = '', line = '') =>
+        `<c:spPr><a:solidFill><a:srgbClr val="${hex}">${alpha}</a:srgbClr></a:solidFill>${line}</c:spPr>`;
+    const crossing = (between: string) =>
+        AXES.replace('<c:crossAx val="1"/>', `<c:crossAx val="1"/><c:crossBetween val="${between}"/>`);
+    // Excel's own stacked area: solid fills, each with a faint line of its own.
+    const faint = (hex: string, alpha: number) =>
+        `<a:ln w="25400"><a:solidFill><a:srgbClr val="${hex}"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill></a:ln>`;
+    const THREE = [
+        { idx: 0, name: 'Plan', values: [1, 2, 3], extra: fill('4472C4', '', faint('4472C4', 10000)) },
+        { idx: 1, name: 'Actual', values: [4, null, 6], extra: fill('ED7D31', '', faint('ED7D31', 20000)) },
+        { idx: 2, name: 'Spare', values: [7, 8, 9], extra: fill('A5A5A5', '', faint('A5A5A5', 30000)) },
+    ];
+
+    test('a stacked area reads as a stacked area spec, its fills its colours, opaque as the file draws them', () => {
+        const read = spec(space(area(THREE) + crossing('midCat')));
+        expect(read.chart.type).toBe('area');
+        expect(read.plots.area).toEqual({ stacking: 'stacked', fillOpacity: 100 });
+        expect(colors(read)).toEqual([ACCENTS[0], ACCENTS[1], ACCENTS[2]]);
+        expect(read.series['x-0']).toEqual(styled(ACCENTS[0]));
+        expect(read.data.series[1].values).toEqual([4, null, 6]);
+        expect(read.axes.x.scale.placement).toBeNull();
+    });
+
+    test('a grouping reads as stacking, none without one; a 3-D area reads flat', () => {
+        for (const [grouping, stacking] of [
+            ['<c:grouping val="standard"/>', 'none'],
+            ['<c:grouping val="percentStacked"/>', 'percent'],
+            ['', 'none'],
+        ] as const) {
+            expect(spec(space(area(THREE, { grouping }) + AXES)).plots.area.stacking).toBe(stacking);
+        }
+        const flat = spec(space(area(THREE, { group: 'area3DChart' }) + AXES));
+        expect([flat.chart.type, flat.plots.area.stacking]).toEqual(['area', 'stacked']);
+    });
+
+    test("the most opaque series' fill alpha is the fill opacity, and every colour keeps its own alpha relative to it", () => {
+        const translucent = [40000, 70000, 100000].map((alpha, idx) => ({
+            idx,
+            name: `S${idx}`,
+            values: [1, 2, 3],
+            extra: fill('112233', `<a:alpha val="${alpha}"/>`),
+        }));
+        const read = spec(space(area(translucent) + AXES));
+        expect(read.plots.area.fillOpacity).toBe(100);
+        expect(colors(read)).toEqual(['#11223366', '#112233b3', '#112233']);
+        // Google Sheets fades one colour apart per series, as 10%, 20% and 30%.
+        const faded = spec(space(area(translucent.slice(0, 2)) + AXES));
+        expect(faded.plots.area.fillOpacity).toBe(70);
+        expect(colors(faded)).toEqual(['#11223391', '#112233']);
+    });
+
+    test("only a filled series' alpha is the fill opacity; with none filled, or no series, it is the default", () => {
+        const line = (alpha: number) =>
+            `<c:spPr><a:noFill/><a:ln><a:solidFill><a:srgbClr val="112233"><a:alpha val="${alpha}"/></a:srgbClr></a:solidFill></a:ln></c:spPr>`;
+        const unfilled = { idx: 0, name: 'S0', values: [1, 2, 3], extra: line(40000) };
+        const filled = { idx: 1, name: 'S1', values: [1, 2, 3], extra: fill('112233', '<a:alpha val="70000"/>') };
+        expect(spec(space(area([unfilled, filled]) + AXES)).plots.area.fillOpacity).toBe(70);
+        expect(spec(space(area([unfilled]) + AXES)).plots.area.fillOpacity).toBe(30);
+        expect(spec(space(area([]) + AXES)).plots.area.fillOpacity).toBe(30);
+    });
+
+    test("c:crossBetween sets where the points sit, stored only where it is not the type's own", () => {
+        const placement = (plot: string, between: string) =>
+            spec(space(plot + crossing(between))).axes.x.scale.placement;
+        expect(placement(area(THREE), 'midCat')).toBeNull();
+        expect(placement(area(THREE), 'between')).toBe('between');
+        expect(placement(bar(), 'between')).toBeNull();
+        expect(placement(bar(), 'midCat')).toBe('onTicks');
+        expect(spec(space(area(THREE) + AXES)).axes.x.scale.placement).toBeNull();
+    });
+
+    test("an area's gap reads as zero, as Excel draws a blank in one; span stays, and a bar's gap stays a gap", () => {
+        const blanks = (plot: string, as: string) =>
+            spec(space(plot + AXES).replace('<c:dispBlanksAs val="gap"/>', as)).chart.blanks;
+        expect(blanks(area(THREE), '<c:dispBlanksAs val="gap"/>')).toBe('zero');
+        expect(blanks(area(THREE), '')).toBe('zero');
+        expect(blanks(area(THREE), '<c:dispBlanksAs val="span"/>')).toBe('span');
+        expect(blanks(bar(), '<c:dispBlanksAs val="gap"/>')).toBe('gap');
+        // An unknown value reads as a gap first, which an area then draws as zero.
+        expect(blanks(area(THREE), '<c:dispBlanksAs val="nonsense"/>')).toBe('zero');
+        expect(blanks(bar(), '<c:dispBlanksAs val="nonsense"/>')).toBe('gap');
+    });
+
+    test('an area series has no markers or smooth line, whatever it holds', () => {
+        const extra = `${fill('112233')}<c:marker><c:symbol val="circle"/></c:marker><c:smooth val="1"/>`;
+        const read = spec(space(area([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra }]) + AXES));
+        expect(read.series['x-0']).toEqual(styled('#112233'));
+    });
+
+    test("its look: the series line's width when it states one, and none for an unfilled series with a line", () => {
+        const root = (xml: string) => {
+            const parsed = parseOoxml(xml);
+            if (!parsed) throw new Error('no root');
+            return readChartPartLook(parsed, { theme, emuPerPx: 9525, host: 'xlsx' });
+        };
+        expect(root(space(area(THREE) + AXES))).toMatchObject({ seriesFillStyle: 'solid', seriesStrokeWidth: 2.67 });
+        const unfilled =
+            '<c:spPr><a:noFill/><a:ln w="19050"><a:solidFill><a:srgbClr val="112233"/></a:solidFill></a:ln></c:spPr>';
+        const outline = area([{ idx: 0, name: 'Plan', values: [1, 2, 3], extra: unfilled }]);
+        expect(root(space(outline + AXES))).toMatchObject({ seriesFillStyle: 'none', seriesStrokeWidth: 2 });
     });
 });
 
@@ -320,19 +427,22 @@ describe('a pie chart', () => {
             name: 'Share',
             values: [10, 20, 30],
             extra: slice(1, '112233'),
-        })}${ser({ idx: 1, name: 'Ignored', values: [1, 1, 1] })}<c:firstSliceAng val="90"/></c:${group}>`;
+        })}${ser({ idx: 1, name: 'Second', values: [1, 1, 1] })}<c:firstSliceAng val="90"/></c:${group}>`;
 
-    test("reads its first series only, a c:dPt's fill as its first series' point and the accents for the rest", () => {
+    test("reads every series, a c:dPt's fill as its first series' point and the accents for the rest", () => {
         const read = spec(space(pie(), { head: title('Market') }));
         expect(read).toMatchObject({ chart: { type: 'pie' }, title: { text: 'Market' } });
         expect(read.points).toEqual({
             'x-0': { 0: { color: ACCENTS[0] }, 1: { color: '#112233' }, 2: { color: ACCENTS[2] } },
         });
-        expect(read.series).toEqual({ 'x-0': styled(ACCENTS[0]) });
+        expect(read.series).toEqual({ 'x-0': styled(ACCENTS[0]), 'x-1': styled(ACCENTS[1]) });
         expect(read.data).toEqual({
             source: 'inline',
             categories: CATEGORIES,
-            series: [{ id: 'x-0', name: 'Share', values: [10, 20, 30] }],
+            series: [
+                { id: 'x-0', name: 'Share', values: [10, 20, 30] },
+                { id: 'x-1', name: 'Second', values: [1, 1, 1] },
+            ],
         });
     });
 
@@ -518,6 +628,22 @@ describe('the data from the caches', () => {
         ]);
     });
 
+    test('a 1904 chart shifts its cached dates, categories and date values, into the 1900 system', () => {
+        const cat = numRef('Sheet1!$A$2:$A$3', [42369, 42370], 'yyyy-mm-dd');
+        const dates = bar([{ idx: 0, name: 'A', values: [42369, 2], cat }]);
+        const dated = AXES.replace('formatCode="General" sourceLinked="1"', 'formatCode="yyyy-mm-dd" sourceLinked="0"');
+        expect(spec(space(dates + dated, { before: '<c:date1904 val="0"/>' })).data).toMatchObject({
+            categories: ['2015-12-31', '2016-01-01'],
+            series: [{ values: [42369, 2] }],
+        });
+        expect(spec(space(dates + dated, { before: '<c:date1904 val="1"/>' })).data).toMatchObject({
+            categories: ['2020-01-01', '2020-01-02'],
+            series: [{ values: [42369 + 1462, 2 + 1462] }],
+        });
+        const plain = spec(space(dates + AXES, { before: '<c:date1904 val="1"/>' }));
+        expect(plain.data.series[0].values).toEqual([42369, 2]);
+    });
+
     test('a line chart of many series over a long group reads its group once', async () => {
         const series = Array.from({ length: MAX_CHART_SERIES }, (_, idx) => ser({ idx, name: `S${idx}`, values: [1] }));
         const filler = '<c:axId val="1"/>'.repeat(200_000);
@@ -663,12 +789,21 @@ describe('the axes, legend and blanks', () => {
     test('legend positions; top right is right; none without a legend', () => {
         const legend = (pos: string) =>
             spec(space(bar() + AXES, { tail: `<c:legend>${pos}</c:legend>` })).legend.position;
-        expect(legend('<c:legendPos val="t"/>')).toBe('top');
+        expect(legend('<c:legendPos val="t"/>')).toBeNull();
         expect(legend('<c:legendPos val="b"/>')).toBe('bottom');
         expect(legend('<c:legendPos val="l"/>')).toBe('left');
         expect(legend('<c:legendPos val="tr"/>')).toBe('right');
         expect(legend('')).toBe('right');
         expect(spec(space(bar() + AXES, { tail: '' })).legend.position).toBe('none');
+    });
+
+    // A legend where the type would draw one is the type's own, stored as null, so a Type switch brings the new one's.
+    test("a legend at the type's own position reads null, automatic", () => {
+        const legend = (plot: string, tail: string) => spec(space(plot + AXES, { tail })).legend.position;
+        expect(legend(bar(), '<c:legend><c:legendPos val="t"/></c:legend>')).toBeNull();
+        const pie = `<c:pieChart><c:varyColors val="1"/>${ser({ idx: 0, name: 'P', values: [1, 2, 3] })}</c:pieChart>`;
+        expect(legend(pie, '')).toBeNull();
+        expect(legend(pie, LEGEND)).toBe('right');
     });
 
     test('an axis the file deletes, or whose tick labels are none, is hidden', () => {
@@ -877,9 +1012,9 @@ describe('range data for a workbook', () => {
         }
     });
 
-    test('a horizontal bar chart over ranges reads, its axis reversed', () => {
+    test('a horizontal bar chart over ranges reads, its axis minMax', () => {
         const flipped = byRange(space(bar(TWO_SERIES, { dir: 'bar' }) + AXES));
-        expect(flipped.axes.x.scale.reversed).toBe(true);
+        expect(flipped.axes.x.scale.reversed).toBe(false);
         expect(flipped.data.categories).toEqual({ sheetId: 's1', row: [1, 3], column: [0, 0] });
     });
 

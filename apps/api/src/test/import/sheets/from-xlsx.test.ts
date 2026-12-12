@@ -445,6 +445,54 @@ describe('the reader', () => {
         expect(sheet.columns).toEqual([[[0, 1], { size: 100 }]]);
     });
 
+    describe('a book Google Sheets wrote', () => {
+        // Its theme's font scheme is "Sheets", and it has no app properties.
+        const googleBook = (defaultColWidth: string, rels?: string) =>
+            xlsxFixture({
+                sheets: [
+                    {
+                        data: '<row r="1"><c r="A1"><v>1</v></c></row>',
+                        before: `<sheetFormatPr customHeight="1" defaultColWidth="${defaultColWidth}" defaultRowHeight="15.75"/><cols><col customWidth="1" min="1" max="1" width="4.5"/><col customWidth="1" min="2" max="2" width="15.13"/><col customWidth="1" min="3" max="3" width="37.63"/></cols>`,
+                    },
+                ],
+                styles: '<fonts><font><sz val="10.0"/><color rgb="FF000000"/><name val="Arial"/><scheme val="minor"/></font></fonts><cellXfs><xf/></cellXfs>',
+                theme: `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Sheets"><a:themeElements><a:clrScheme name="Sheets">${OFFICE_COLORS}</a:clrScheme><a:fontScheme name="Sheets"><a:majorFont><a:latin typeface="Arial"/><a:ea typeface="Arial"/><a:cs typeface="Arial"/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface="Arial"/><a:cs typeface="Arial"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`,
+                rels,
+            });
+
+        test('draws a width w at 8w - 1 px, as Google does, its default column too', () => {
+            const [sheet] = importedSheets(googleBook('12.63'));
+            expect(sheet.fields.defaultColWidth).toBe(100);
+            expect(sheet.columns).toEqual([
+                [[0, 0], { size: 35 }],
+                [[1, 1], { size: 120 }],
+                [[2, 2], { size: 300 }],
+            ]);
+        });
+
+        test('an older one, whose 100 px default column reads 14.43, counts a 7 px digit', () => {
+            const [sheet] = importedSheets(googleBook('14.43'));
+            expect(sheet.fields.defaultColWidth).toBe(100);
+            expect(sheet.columns).toEqual([
+                [[0, 0], { size: 31 }],
+                [[1, 1], { size: 105 }],
+                [[2, 2], { size: 262 }],
+            ]);
+        });
+
+        test('saved again by another program, which adds its app properties, draws as Excel does', () => {
+            const app =
+                '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>';
+            const [sheet] = importedSheets(googleBook('12.63', app));
+            expect(sheet.fields.defaultColWidth).toBe(88);
+            expect(sheet.columns).toEqual([
+                [[0, 0], { size: 31 }],
+                [[1, 1], { size: 106 }],
+                [[2, 2], { size: 263 }],
+            ]);
+        });
+    });
+
     test('merges, with values, looks and borders on their cells', () => {
         const data = [
             '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" s="8"/><c r="D1" s="3" t="s"><v>1</v></c><c r="E1"><v>7</v></c></row>',

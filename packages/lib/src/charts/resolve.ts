@@ -12,17 +12,25 @@ import type {
     ChartPoint,
     ChartSeriesStyle,
     ChartSpec,
-    ChartType,
     InlineChartData,
     InlineChartSeries,
     RangeChartData,
     RangeChartSeries,
+    StackingChartType,
     StoredChartSpec,
 } from '../types/chart';
-import { CHART_AXIS_KINDS, CHART_BLANKS, CHART_STACKINGS, CHART_TYPES, LEGEND_POSITIONS } from '../types/chart';
+import {
+    CHART_AXIS_KINDS,
+    CHART_BLANKS,
+    CHART_ORIENTATIONS,
+    CHART_PLACEMENTS,
+    CHART_STACKINGS,
+    CHART_TYPES,
+    LEGEND_POSITIONS,
+} from '../types/chart';
 import { bool, color, fontFamily, oneOf, str } from '../vector/kinds/read-fields';
 import { prop } from '../vector/types';
-import { DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
+import { chartFamily, DEFAULT_CHART_SERIES_STYLE, defaultChartSpec } from './defaults';
 import {
     chartPointIndex,
     isChartSeriesId,
@@ -90,16 +98,17 @@ function validChartSpec(v: unknown): ChartSpec {
     const axes = optionalRecord(prop(spec, 'axes'));
     const plots = optionalRecord(prop(spec, 'plots'));
     const series = optionalRecord(prop(spec, 'series'));
-    const plot = (plotType: ChartType) => ({
-        stacking: oneOf(
+    const stacking = (plotType: StackingChartType) =>
+        oneOf(
             prop(optionalRecord(own(plots, plotType)), 'stacking'),
             CHART_STACKINGS,
             defaults.plots[plotType].stacking,
-        ),
-    });
+        );
+    const fillOpacity = prop(optionalRecord(own(plots, 'area')), 'fillOpacity');
     return {
         chart: {
             type,
+            orientation: oneOf(prop(chart, 'orientation'), CHART_ORIENTATIONS, defaults.chart.orientation),
             blanks: oneOf(prop(chart, 'blanks'), CHART_BLANKS, defaults.chart.blanks),
             fontFamily: fontFamily(prop(chart, 'fontFamily'), defaults.chart.fontFamily),
         },
@@ -112,14 +121,25 @@ function validChartSpec(v: unknown): ChartSpec {
             ),
         },
         axes: { x: chartAxis(own(axes, 'x'), defaults.axes.x), y: chartAxis(own(axes, 'y'), defaults.axes.y) },
-        plots: { column: plot('column'), bar: plot('bar'), line: plot('line'), pie: plot('pie') },
-        series: Object.fromEntries(data.series.map(({ id }) => [id, seriesStyle(own(series, id))])),
+        plots: {
+            column: { stacking: stacking('column') },
+            line: {},
+            area: {
+                stacking: stacking('area'),
+                fillOpacity:
+                    typeof fillOpacity === 'number' && fillOpacity >= 0 && fillOpacity <= 100
+                        ? fillOpacity
+                        : defaults.plots.area.fillOpacity,
+            },
+            pie: {},
+        },
+        series: Object.fromEntries(data.series.map(({ id }) => [id, seriesStyle(own(series, id), type)])),
         points: chartPoints(prop(spec, 'points'), data.series),
         data,
     };
 }
 
-// An unknown kind reads its id's, so a later kind on x (a scatter's value axis) still draws as categories.
+// An unknown kind reads as the type's own.
 function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
     const axis = optionalRecord(v);
     const scale = optionalRecord(prop(axis, 'scale'));
@@ -139,17 +159,19 @@ function chartAxis(v: unknown, defaults: ChartAxis): ChartAxis {
             min: ordered ? min : null,
             max: ordered ? max : null,
             reversed: bool(prop(scale, 'reversed'), defaults.scale.reversed),
+            placement: oneOf(prop(scale, 'placement'), CHART_PLACEMENTS, defaults.scale.placement),
         },
     };
 }
 
-// An unknown plot type draws in the chart's. This build draws one value axis, so every series draws on y.
-function seriesStyle(v: unknown): ChartSeriesStyle {
+// A series type that is unknown, or of a family that can't share the chart's plot, draws in the chart's type. Every
+// series draws on y, the one value axis this build draws.
+function seriesStyle(v: unknown, chartType: ChartSpec['chart']['type']): ChartSeriesStyle {
     const style = optionalRecord(v);
-    const plot = prop(style, 'plot');
+    const type = oneOf(prop(style, 'type'), CHART_TYPES, null);
     const defaults = DEFAULT_CHART_SERIES_STYLE;
     return {
-        plot: CHART_TYPES.find((type) => type === plot) ?? defaults.plot,
+        type: type && chartFamily(type) === chartFamily(chartType) ? type : defaults.type,
         yAxis: defaults.yAxis,
         color: color(prop(style, 'color'), defaults.color),
         line: { smooth: bool(prop(optionalRecord(prop(style, 'line')), 'smooth'), defaults.line.smooth) },

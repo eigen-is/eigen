@@ -781,7 +781,10 @@ describe('readVectorFromDoc — ELEMENT_FIELDS drift guard', () => {
         type: 'chart',
         ...paint,
         ...sketch,
-        ...newChartSpecParts({ ...sampleChartSpec('pie'), title: { text: 'Drift' } }),
+        ...newChartSpecParts({
+            ...sampleChartSpec({ type: 'pie', orientation: 'vertical' }),
+            title: { text: 'Drift' },
+        }),
         fontFamily: 'JetBrains Mono',
         corners: 'round',
         color: '#0a0b0c',

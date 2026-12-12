@@ -133,7 +133,10 @@ export function keyOfRule(rule: Records['conditionalFormat'] | undefined): unkno
 }
 
 export function chartOf(data: Omit<RangeChartData, 'source'>): ChartRecord {
-    const spec: ChartSpec = { ...sampleChartSpec('column'), data: { source: 'range', ...data } };
+    const spec: ChartSpec = {
+        ...sampleChartSpec({ type: 'column', orientation: 'vertical' }),
+        data: { source: 'range', ...data },
+    };
     return { index: 'a0', x: 10, y: 20, width: 400, height: 300, ...newChartSpecParts(spec) };
 }
 

@@ -272,7 +272,7 @@ describe('buildSelectionData', () => {
         });
         const item = data.items[1];
         expect(item.type === 'chart' && readChartSpec(item.parts).spec).toEqual(
-            sampleChartSpec('column', 'Excalifont'),
+            sampleChartSpec({ type: 'column', orientation: 'vertical' }, 'Excalifont'),
         );
         expect(readElementsClipboardItem(data.items)?.elements).toEqual([el]);
     });
