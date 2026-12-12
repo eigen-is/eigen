@@ -144,9 +144,6 @@ export function useSetUserActive() {
             if (response.error) throw new AppError(response);
             return response.data;
         },
-        onSuccess: (_data, { active }) => {
-            toast.success(active ? 'Account reactivated' : 'Account deactivated');
-        },
         onSettled: () => invalidateAdminUsers(queryClient),
         onError: onMutationError,
     });

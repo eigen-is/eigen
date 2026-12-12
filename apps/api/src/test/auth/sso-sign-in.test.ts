@@ -193,9 +193,11 @@ describe('signing in through a login system', () => {
         mark(otto.id);
         setDeactivatedAt(otto.id, new Date());
         const before = sessionsOf(otto.id);
+        const logins = loginsOf(otto.id);
         const marked = await signInAs(providerId, { sub: crypto.randomUUID(), email, name: 'Otto' });
         expect(refusal(marked)).toBe('account_deactivated');
         expect(sessionsOf(otto.id)).toBe(before);
+        expect(loginsOf(otto.id)).toEqual(logins);
     });
 
     // better-auth lower-cases an address before the guards see it, and the Kelvin sign lower-cases to a plain k.

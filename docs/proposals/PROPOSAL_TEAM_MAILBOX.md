@@ -135,9 +135,9 @@ A browser tab holds one event stream, to its user's own Home. A team's file chan
 
 ### IMAP logs in as the mailbox's address
 
-Dovecot asks the API whether a login and password are good, through `/internal/auth/verify`. The rule becomes one sentence: the login names the mailbox, and the password proves you may open it. For a person's address that is today's check. For a team's, a new `verifyMailLogin` beside `verifyProtocolAuth` accepts an app password whose maker is a current member. `verifyProtocolAuth` stays as it is, so CalDAV, CardDAV and WebDAV logins don't change. The answer names the mailbox's folder, and `eigen-checkpassword` uses it instead of building `/data/home/<userId>`, since a team lives under its own path. Postfix's rule that a login sends only as itself holds unchanged, because the login is the team's address.
+Dovecot asks the API whether a login and password are good, through `/internal/auth/verify`. The rule becomes one sentence: the login names the mailbox, and the password proves you may open it. For a person's address that is today's check. For a team's, a new `verifyMailLogin` beside `verifyProtocolAuth` accepts an app password whose maker is a current member who is not deactivated. `verifyProtocolAuth` stays as it is, so CalDAV, CardDAV and WebDAV logins don't change. The answer names the mailbox's folder, and `eigen-checkpassword` uses it instead of building `/data/home/<userId>`, since a team lives under its own path. Postfix's rule that a login sends only as itself holds unchanged, because the login is the team's address.
 
-`kickImap` takes an address. A team's address is kicked when a member leaves, when the choice changes, and when the team is deleted or restored. Dovecot's configuration doesn't change: no shared namespaces and no ACL plugin.
+`kickImap` takes an address. A team's address is kicked when a member leaves, when a member is deactivated, when the choice changes, and when the team is deleted or restored. Dovecot's configuration doesn't change: no shared namespaces and no ACL plugin.
 
 Accepted: kicking a team's address disconnects every member's mail app from it, since they all log in as the same address, and the others reconnect on their own. Reopen if teams notice the reconnects.
 
@@ -182,4 +182,4 @@ The one item that needs the owner's yes is the `mailbox` column, a migration. Th
 - A non-member, a guest, an org admin outside the team and a member who just left get 403 on every mail route for the team's owner id, and the leaver's stream stops carrying the team's events.
 - Turning a mailbox off and on again keeps its mail. Switching it to copies keeps the address, and the next message goes to the members.
 - A REQUEST to a team mailbox files nothing in the team's calendar.
-- `docker/test-mail-hardening.sh`: a member logs in to IMAP as the team's address with their app password and submits as the team; after they leave, the login is refused and their open session is cut.
+- `docker/test-mail-hardening.sh`: a member logs in to IMAP as the team's address with their app password and submits as the team; after they leave or are deactivated, the login is refused and their open session is cut.

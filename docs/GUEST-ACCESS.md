@@ -113,7 +113,7 @@ The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vecto
 
 ## Inactive guests are deleted once a day
 
-`cleanupInactiveGuests` (`apps/api/src/lib/auth/guest-cleanup.ts`) runs at startup and every 24 hours (`apps/api/src/lib/scheduler/jobs.ts`). It deletes a guest whose last activity is older than `guests.inactivityDays`, unless an admin deactivated them: a deleted guest could ask for a code and come back as a new guest to the same shares, so a deactivated one stays until an admin reactivates or deletes them ([SERVER-SETTINGS.md § Deactivate closes every way in and keeps everything](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)).
+`cleanupInactiveGuests` (`apps/api/src/lib/auth/guest-cleanup.ts`) runs at startup and every 24 hours (`apps/api/src/lib/scheduler/jobs.ts`). It deletes a guest whose last activity is older than `guests.inactivityDays`, unless an admin deactivated them: a deleted guest could ask for a code and come back as a new guest to the same shares, so a deactivated one stays until an admin reactivates or deletes them, and Reactivate restarts the inactivity count ([SERVER-SETTINGS.md § Deactivate closes every way in and keeps everything](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)).
 
 Activity is the newest of the guest's latest `session.updatedAt`, `user.lastLoginAt` and `user.updatedAt`. Admin's Last active counts the first two. better-auth refreshes a session row when it validates it, so any authenticated request keeps the guest alive. The last sign-in counts too, because a guest may have no session left: signing out, or an admin's Sign out everywhere, deletes them, and a guest's `user.updatedAt` seldom moves after the invite.
 

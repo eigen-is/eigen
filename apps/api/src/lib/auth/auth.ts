@@ -453,11 +453,15 @@ export async function deleteSignIns(userId: string): Promise<void> {
 }
 
 // Deactivate keeps the app passwords and trusted browsers for a Reactivate to give back. The column goes first, so
-// a sign-in between the steps is refused, and a repeat keeps the first date.
+// a sign-in between the steps is refused, and a repeat keeps the first date. Reactivate stamps updatedAt, so the
+// guest sweep counts it as activity.
 export async function setUserActive(userId: string, active: boolean): Promise<void> {
     const db = getAuthDrizzleDb();
     if (active) {
-        db.update(authSchema.user).set({ deactivatedAt: null }).where(eq(authSchema.user.id, userId)).run();
+        db.update(authSchema.user)
+            .set({ deactivatedAt: null, updatedAt: new Date() })
+            .where(eq(authSchema.user.id, userId))
+            .run();
         return;
     }
     db.update(authSchema.user)

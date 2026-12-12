@@ -78,9 +78,7 @@ export async function verifyProtocolAuth(email: string, password: string, ip?: s
         clearProtocolAuthFailures(email);
         return signedIn;
     }
-    // A deactivated person's mail app keeps sending the right password, so it fills only its own address's bucket,
-    // not the one of a shared office IP.
-    recordProtocolAuthFailure(email, found?.deactivatedAt ? undefined : ip);
+    recordProtocolAuthFailure(email, ip);
     throw new ApiError(401, 'Unauthorized');
 }
 

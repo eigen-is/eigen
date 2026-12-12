@@ -299,13 +299,13 @@ test('Sign out everywhere signs out exactly this user, says so, and reads the us
     for (const { invalidated } of [done, failed]) expect(hasKey(invalidated, adminKeys.users())).toBe(true);
 });
 
-test('Deactivate and Reactivate each send one write, say which, and read the users list again however they end', async () => {
+test('Deactivate and Reactivate each send one write, toast nothing, and read the users list again however they end', async () => {
     toasts.length = 0;
     const deactivated = await mutate(useSetUserActive, { userId: 'u1', active: false });
     expect(authCalls).toEqual([['active', { userId: 'u1', body: { active: false } }]]);
     const reactivated = await mutate(useSetUserActive, { userId: 'u1', active: true });
     expect(authCalls).toEqual([['active', { userId: 'u1', body: { active: true } }]]);
-    expect(toasts).toEqual(['Account deactivated', 'Account reactivated']);
+    expect(toasts).toEqual([]);
     activeReply = refusal(400, "The owner's account can't be deactivated");
     const failed = await mutate(useSetUserActive, { userId: 'u1', active: false });
     activeReply = OK;

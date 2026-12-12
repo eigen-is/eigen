@@ -2,9 +2,9 @@
 // column largest or newest first, and a second click flips it. A search matches a name or an email. An
 // account outside the organization says so, and an empty list says whether the search or the server
 // left it empty, naming guests on the guests page. Only a member of the organization joins the selection. A member who
-// signs in with SSO has a badge beside the role, and so has a deactivated account. The toolbar offers Allow SSO for
-// everyone only while a member may be allowed, and it asks first, naming how many and what to do with an account that
-// may not be its member's, then allows exactly those. The 2FA column shows a check for on, a dash for off and SSO for
+// signs in with SSO has a badge beside the role, and a deactivated account's name is struck through, on both pages. The
+// toolbar offers Allow SSO for everyone only while a member may be allowed, and it asks first, naming how many and
+// what to do with an account that may not be its member's, then allows exactly those. The 2FA column shows a check for on, a dash for off and SSO for
 // an account without a password, while a screen reader, which reads the whole row as one button, hears it in words. Its
 // tooltip says it covers password sign-in, it sorts those without 2FA first, and the guests page leaves it out.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
@@ -151,14 +151,31 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
     expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
 });
 
-test('a deactivated account has a Deactivated badge beside the role', async () => {
+// The badges in each row's name cell, the first, which every page and width shows.
+// Each row's name as the eye sees it, struck through or not, and what a screen reader hears beside it.
+const nameStates = (container: HTMLElement) =>
+    [...container.querySelectorAll('button.eigen-list-item')].map((row) => ({
+        struck: !!row.querySelector('.truncate.font-medium.line-through'),
+        spoken: row.children[0]?.querySelector('.sr-only')?.textContent ?? null,
+    }));
+
+test("a deactivated account's name is struck through, and a screen reader hears Deactivated", async () => {
     const table = await renderTable({
         users: [{ ...grace, sso: 'linked', deactivatedAt: new Date('2026-11-20') }, ada],
     });
-    const roleCells = [...table.querySelectorAll('button.eigen-list-item')].map((row) =>
-        [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
-    );
-    expect(roleCells).toEqual([['owner'], ['member', 'SSO', 'Deactivated']]);
+    expect(nameStates(table)).toEqual([
+        { struck: false, spoken: null },
+        { struck: true, spoken: 'Deactivated' },
+    ]);
+    expect(names(table)).toEqual(['Ada Lovelace', 'Grace Hopper']);
+});
+
+test('the guests page strikes a deactivated guest through too', async () => {
+    const table = await renderTable({
+        users: [{ ...linus, deactivatedAt: new Date('2026-11-20') }],
+        guests: true,
+    });
+    expect(nameStates(table)).toEqual([{ struck: true, spoken: 'Deactivated' }]);
 });
 
 // Each row's 2FA cell, the third, as the eye sees it (a check, or its text) and as a screen reader hears it.

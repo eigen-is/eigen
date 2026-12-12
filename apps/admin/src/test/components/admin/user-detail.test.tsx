@@ -9,7 +9,7 @@
 // Remove 2FA shows for a member's account with 2FA on, never an admin's or the owner's, and asks first in red, saying what the
 // person signs in with, that their apps take the password, and the mail. Its question stays in sight when 2FA goes off
 // behind it, so it can't come back by itself when 2FA is on again. Sign out everywhere shows for anyone but the owner
-// and yourself, guests included, and asks first in red. Its question names what still lets the person back in: their
+// and yourself, guests included unless deactivated, and asks first in red. Its question names what still lets the person back in: their
 // password while 2FA is off, the login system only for a member who may use SSO, and an emailed code for a guest.
 // Deactivate shows for the same accounts, or Reactivate once deactivated. Deactivate asks in red and names what stops
 // and what stays, for a member or a guest; Reactivate asks too, not in red. The question keeps its words while it
@@ -423,6 +423,13 @@ test('Sign out everywhere shows for anyone but the owner and yourself', async ()
     expect(signOutButton(await renderToolbar(account(OWNER, 'owner')))).toBeNull();
 });
 
+test('a deactivated guest has no Sign out everywhere, since Deactivate already ended their sign-ins', async () => {
+    me = { id: 'admin-1' };
+    const toolbar = await renderToolbar({ ...account(USER, null), deactivatedAt: DEACTIVATED_AT }, true);
+    expect(signOutButton(toolbar)).toBeNull();
+    expect(toolbar.querySelector('button[aria-label="Reactivate"]')).not.toBeNull();
+});
+
 const LEAD = 'Ada is signed out in every browser and their app passwords stop working.';
 const PASSWORD =
     ' Their password still works, in a browser and in their mail, calendar and file apps, until you reset it.';
@@ -482,11 +489,6 @@ test("a deactivated account's question says what it deletes, not that they can s
             account(USER, 'member'),
             false,
             'Ada is deactivated, so this deletes their app passwords. After you reactivate them they make new app passwords.',
-        ],
-        [
-            account(USER, null),
-            true,
-            "Ada is deactivated, so they are already signed out and can't sign in until you reactivate them.",
         ],
     ];
     for (const [user, guest, text] of cases) {

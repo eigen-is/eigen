@@ -299,6 +299,29 @@ test('sends the username at the mail domain, and a wrong password reads under th
     expect(toasts).toEqual([]);
 });
 
+test('a deactivated account reads above the password form, with no field marked, and goes on the next submit', async () => {
+    const deactivated = 'This account is deactivated. Ask your administrator.';
+    signIn.mockImplementation(async () => {
+        throw new AppError({ status: 403, error: { status: 403, value: { message: deactivated } } });
+    });
+    await renderPage(<LoginPage />);
+    await type('Username', 'anouk');
+    await type('Password', 'secret');
+    await act(async () => pressEnter(field('Password')));
+
+    expect(alertText()).toBe(deactivated);
+    expect(messageUnder('Password')).toBeUndefined();
+    expect(field('Password').getAttribute('aria-invalid')).toBe('false');
+    expect(toasts).toEqual([]);
+
+    signIn.mockImplementation(async () => {
+        throw new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } });
+    });
+    await act(async () => pressEnter(field('Password')));
+    expect(alertText()).toBeNull();
+    expect(messageUnder('Password')).toBe('Invalid');
+});
+
 test('a full address in the username field hides the mail domain and goes as typed, trimmed and lower-cased', async () => {
     await renderPage(<LoginPage />);
     expect(document.body.textContent).toContain('@tuimel.example');
@@ -394,6 +417,17 @@ test('too many wrong codes reads under the code, since only a new one helps', as
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
     expect(messageUnder('One-time code')).toBe('Too many wrong attempts — request a new code');
+    expect(toasts).toEqual([]);
+});
+
+test("a deactivated guest's right code reads above the code form, with no field marked and no toast", async () => {
+    answers['verify-otp'] = refusal('This account is deactivated. Ask your administrator.', 403);
+    await renderPage(<LoginPage email="joris@example.com" />);
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', '123456');
+    await act(async () => pressEnter(field('One-time code')));
+    expect(alertText()).toBe('This account is deactivated. Ask your administrator.');
+    expect(field('One-time code').getAttribute('aria-invalid')).toBe('false');
     expect(toasts).toEqual([]);
 });
 

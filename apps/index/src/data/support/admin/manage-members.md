@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, members, users, roles, password, two-factor, sessions, deactivate]
 related: [admin/teams, admin/guests]
 order: 20
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 Members are the people with full accounts on your Eigen server. You manage them from the [**Users**](/admin/users) page in Admin. You need an admin or owner role to do any of this.
@@ -88,7 +88,7 @@ When someone leaves, or has to stay out for a while, you can lock them out and k
 2. Click the person icon with a cross in the toolbar to open **Deactivate [name]**. It shows for everyone but the owner and yourself.
 3. Click **Deactivate**.
 
-The person is signed out everywhere and can't sign in again: not with their password, not with single sign-on, and not from a mail, calendar or file app, with their password or an app password. Mail apps that are connected are disconnected. Their files, mail and calendars stay, and mail sent to them still arrives in their mailbox. Their detail panel shows **Deactivated** with the date, and the list shows **Deactivated** beside their role.
+The person is signed out everywhere and can't sign in again: not with their password, not with single sign-on, and not from a mail, calendar or file app, with their password or an app password. Mail apps that are connected are disconnected. Their files, mail and calendars stay, and mail sent to them still arrives in their mailbox. Their detail panel shows **Deactivated** with the date, and the list shows their name struck through.
 
 To let them back in, open their detail panel, click the person icon with a check to open **Reactivate [name]**, and click **Reactivate**. They can sign in again as before.
 

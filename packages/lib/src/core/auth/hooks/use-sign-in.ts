@@ -1,8 +1,8 @@
 // Sign-in: a member with a password through useAuth's login or by SSO, which a signed-in page can also send them
 // through again, or a guest who asks for a one-time code by email and sends it back, which sets the guest's session
-// cookie through the public guest sign-in routes. A refusal of what was typed is the form's to show under its field, so
-// these hooks raise no toast for one; any other failure, such as a rate limit or no connection, is a toast. After a
-// sign-in, loadIntoSession loads the next page.
+// cookie through the public guest sign-in routes. A refusal of what was typed is the form's to show under its field,
+// and one of the account itself above the form, so these hooks raise no toast for either; any other failure, such as a
+// rate limit or no connection, is a toast. After a sign-in, loadIntoSession loads the next page.
 
 import { useMutation } from '@tanstack/react-query';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
@@ -15,6 +15,11 @@ import { authClient } from './use-auth-client';
 // Wrong credentials and an unverified email. A rate limit, a server error or no connection is no reason to retype them.
 export function isRefusedCredentials(error: unknown): boolean {
     return error instanceof AppError && (error.status === 400 || error.status === 401);
+}
+
+// The account itself, such as a deactivated one, refused once what was typed checked out, so retyping can't help.
+export function isRefusedAccount(error: unknown): boolean {
+    return error instanceof AppError && error.status === 403;
 }
 
 // An address that is no guest's or has nothing shared with it. A rate limit on asking is no reason to retype it.
@@ -91,7 +96,7 @@ export function usePasswordSignIn() {
             throw new AppError({ status: error.status, error: { status: error.status, value: error } });
         },
         onError: (error) => {
-            if (!isRefusedCredentials(error)) onMutationError(error);
+            if (!isRefusedCredentials(error) && !isRefusedAccount(error)) onMutationError(error);
         },
     });
 }
@@ -142,7 +147,7 @@ export function useVerifyGuestCode() {
             throwFailure(await api['guest-auth']['verify-otp'].post({ email, otp }), 'Verification failed');
         },
         onError: (error) => {
-            if (!isRefusedCode(error)) onMutationError(error);
+            if (!isRefusedCode(error) && !isRefusedAccount(error)) onMutationError(error);
         },
     });
 }

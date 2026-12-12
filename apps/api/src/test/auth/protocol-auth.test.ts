@@ -498,23 +498,6 @@ describe('Protocol Auth', () => {
             expect(other.status).toBe(200);
         });
 
-        test("deactivated people's mail apps on a shared IP do not lock out an active colleague there", async () => {
-            const office = '192.0.2.50';
-            const colleague = await freshMember();
-            for (let i = 0; i < 5; i++) {
-                const leaver = await freshMember();
-                setDeactivatedAt(leaver.id, new Date());
-                for (let j = 0; j < 12; j++) {
-                    await verifyProtocolAuth(leaver.email, 'testpassword123', office).catch(() => {});
-                }
-                await expect(verifyProtocolAuth(leaver.email, 'testpassword123', office)).rejects.toThrow(
-                    'Too many failed',
-                );
-            }
-            const signedIn = await verifyProtocolAuth(colleague.email, 'testpassword123', office);
-            expect(signedIn.id).toBe(colleague.id);
-        });
-
         test('a valid app password is accepted even when the email failure bucket is saturated', async () => {
             const member = await freshMember();
             const email = member.email;

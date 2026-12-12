@@ -310,9 +310,18 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             <UserAvatar
                                 reference={referenceOf({ id: u.id, email: u.email, isGuest: !!guests })}
                                 size="sm"
+                                className={cn(u.deactivatedAt && 'opacity-50')}
                             />
                             <div className="min-w-0">
-                                <div className="truncate font-medium text-foreground">{u.name}</div>
+                                <div
+                                    className={cn(
+                                        'truncate font-medium',
+                                        u.deactivatedAt ? 'text-muted-foreground line-through' : 'text-foreground',
+                                    )}
+                                >
+                                    {u.name}
+                                </div>
+                                {u.deactivatedAt && <span className="sr-only">Deactivated</span>}
                                 <div className="truncate text-xs text-muted-foreground @[550px]:hidden">{u.email}</div>
                             </div>
                         </div>
@@ -330,11 +339,6 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             {u.sso === 'linked' && (
                                 <Badge variant="secondary" className="text-xs">
                                     SSO
-                                </Badge>
-                            )}
-                            {u.deactivatedAt && (
-                                <Badge variant="outline" className="text-xs text-muted-foreground">
-                                    Deactivated
                                 </Badge>
                             )}
                         </div>

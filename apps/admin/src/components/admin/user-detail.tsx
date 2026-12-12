@@ -61,17 +61,22 @@ export function UserDetailToolbar({ user, guest }: UserDetailToolbarProps) {
             )}
             {user.role !== 'owner' && user.id !== me?.id && (
                 <>
-                    <TooltipButton
-                        icon={LogOut}
-                        tooltipText="Sign out everywhere"
-                        onClick={() => setShowSignOutEverywhere(true)}
-                    />
-                    <SignOutEverywhereDialog
-                        open={showSignOutEverywhere}
-                        onOpenChange={setShowSignOutEverywhere}
-                        user={user}
-                        guest={guest}
-                    />
+                    {/* Deactivate ended a guest's sign-ins, and a guest has nothing else to sign out. */}
+                    {!(guest && user.deactivatedAt) && (
+                        <>
+                            <TooltipButton
+                                icon={LogOut}
+                                tooltipText="Sign out everywhere"
+                                onClick={() => setShowSignOutEverywhere(true)}
+                            />
+                            <SignOutEverywhereDialog
+                                open={showSignOutEverywhere}
+                                onOpenChange={setShowSignOutEverywhere}
+                                user={user}
+                                guest={guest}
+                            />
+                        </>
+                    )}
                     {user.deactivatedAt ? (
                         <TooltipButton
                             icon={UserCheck}

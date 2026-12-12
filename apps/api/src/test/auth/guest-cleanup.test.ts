@@ -103,6 +103,30 @@ describe('Guest cleanup', () => {
         await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${id}`, { method: 'DELETE' });
     });
 
+    test('keeps a guest reactivated after a month deactivated', async () => {
+        const guest = await createTestGuest('Reactivated');
+        const setActive = (active: boolean) =>
+            authedRequest(ctx.alice.user.sessionToken, `/settings/user/${guest.id}/active`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ active }),
+            });
+        expect((await setActive(false)).status).toBe(200);
+        await evictHome(guest.id);
+        const monthAgo = new Date(Date.now() - 30 * DAY_MS);
+        getAuthDrizzleDb()
+            .update(userSchema)
+            .set({ updatedAt: monthAgo, lastLoginAt: monthAgo })
+            .where(eq(userSchema.id, guest.id))
+            .run();
+        expect((await cleanupInactiveGuests()).deleted).not.toContain(guest.id);
+
+        expect((await setActive(true)).status).toBe(200);
+        expect((await cleanupInactiveGuests()).deleted).not.toContain(guest.id);
+
+        await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${guest.id}`, { method: 'DELETE' });
+    });
+
     test('skips guest whose home is currently loaded', async () => {
         const id = await makeGuest();
         setUserUpdatedAt(id, new Date(Date.now() - 30 * DAY_MS));

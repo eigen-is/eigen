@@ -1,14 +1,16 @@
 // The sign-in page every app shows a visitor with no session: a member signs in with username and password, or by SSO
 // on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
 // sign-in hook. A refusal of what was typed shows under its field, in the server's words where it gave some; a rate
-// limit, a server error or no connection is the hook's toast. A failed SSO sign-in comes back with a code, shown above
-// the form until the next try, and a config read that fails says the server can't be reached, with a retry button.
+// limit, a server error or no connection is the hook's toast. A refusal of the account itself, such as a deactivated
+// one, and a failed SSO sign-in's code show above the form until the next try. A config read that fails says the server
+// can't be reached, with a retry button.
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from '@tanstack/react-router';
 import { getDemoEnterUrl } from '@workspace/lib/api';
 import { getErrorMessage } from '@workspace/lib/api-error';
 import {
+    isRefusedAccount,
     isRefusedAddress,
     isRefusedCode,
     isRefusedCredentials,
@@ -263,8 +265,10 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
             // A full address is a member on another domain, such as an SSO domain, who was given a password.
             await signIn.mutateAsync({ email: memberAddress(email, mailDomain), password });
         } catch (error) {
-            if (!isRefusedCredentials(error)) throw error;
-            form.setError('password', { message: getErrorMessage(error) }, { shouldFocus: true });
+            if (isRefusedAccount(error)) form.setError('root', { message: getErrorMessage(error) });
+            else if (isRefusedCredentials(error)) {
+                form.setError('password', { message: getErrorMessage(error) }, { shouldFocus: true });
+            } else throw error;
         }
     };
 
@@ -312,7 +316,8 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
 }
 
 // The form and its full-width submit button, which spins while the sign-in runs. A second Enter or Cmd+Enter in that
-// time sends nothing. A failure its hook toasted ends here.
+// time sends nothing. A refusal of the account shows above the fields, and react-hook-form drops it on the next submit.
+// A failure its hook toasted ends here.
 function SignInForm<Values extends FieldValues>({
     form,
     onSubmit,
@@ -325,9 +330,15 @@ function SignInForm<Values extends FieldValues>({
     children: ReactNode;
 }) {
     const { pending, run } = useDialogPending();
+    const refusal = form.formState.errors.root?.message;
     return (
         <Form {...form}>
             <FormShell className="space-y-6" onSubmit={() => run(form.handleSubmit(onSubmit))}>
+                {refusal && (
+                    <Alert variant="destructive">
+                        <AlertDescription>{refusal}</AlertDescription>
+                    </Alert>
+                )}
                 {children}
                 <Button type="submit" className="w-full" pending={pending}>
                     {submitLabel}
@@ -397,8 +408,10 @@ function GuestCodeForm({ email }: { email: string }) {
         try {
             await verifyCode.mutateAsync({ email, otp });
         } catch (error) {
-            if (!isRefusedCode(error)) throw error;
-            form.setError('otp', { message: getErrorMessage(error) }, { shouldFocus: true });
+            if (isRefusedAccount(error)) form.setError('root', { message: getErrorMessage(error) });
+            else if (isRefusedCode(error)) {
+                form.setError('otp', { message: getErrorMessage(error) }, { shouldFocus: true });
+            } else throw error;
             return;
         }
         await loadIntoSession(withoutSsoError(window.location.href).href);

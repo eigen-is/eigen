@@ -46,8 +46,15 @@ afterAll(() => {
 
 const { createElement } = await import('react');
 const { AuthProvider } = await import('../../../../core/auth/auth-context');
-const { isRefusedCredentials, isRefusedSsoAddress, loadIntoSession, ssoErrorMessage, usePasswordSignIn, useSsoSignIn } =
-    await import('../../../../core/auth/hooks/use-sign-in');
+const {
+    isRefusedAccount,
+    isRefusedCredentials,
+    isRefusedSsoAddress,
+    loadIntoSession,
+    ssoErrorMessage,
+    usePasswordSignIn,
+    useSsoSignIn,
+} = await import('../../../../core/auth/hooks/use-sign-in');
 
 beforeEach(() => {
     sent.length = 0;
@@ -75,17 +82,24 @@ test('sends the address and password, and a wrong password raises no toast', asy
     expect(toasts).toEqual([]);
 });
 
-for (const [what, failure, toast] of [
-    [
-        'a deactivated account',
-        {
+test('a deactivated account raises no toast, since the form says it above its fields', async () => {
+    answer = async () => ({
+        data: null,
+        error: {
             status: 403,
             statusText: 'Forbidden',
             code: 'account_deactivated',
             message: 'This account is deactivated. Ask your administrator.',
         },
-        'This account is deactivated. Ask your administrator.',
-    ],
+    });
+    const error = await signIn();
+    expect(isRefusedAccount(error)).toBe(true);
+    expect(isRefusedCredentials(error)).toBe(false);
+    expect(error instanceof Error && error.message).toBe('This account is deactivated. Ask your administrator.');
+    expect(toasts).toEqual([]);
+});
+
+for (const [what, failure, toast] of [
     [
         'a rate limit',
         { status: 429, statusText: 'Too Many Requests', message: 'Too many requests' },
