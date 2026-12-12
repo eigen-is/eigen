@@ -317,7 +317,7 @@ export function makeDrive(run: Run): Domain {
                 .filter((id) => !failed.includes(id))
                 .map(async (id) => {
                     const path = await tree(area).path({ pathId: id }).get();
-                    if (path.data === null) return mayMove(area, [id], area.items[id].orUnder ?? area.mountRoot);
+                    if (path.data === null) return mayMove(area, [id], area.items[id].orUnder ?? area.items[id].parent);
                     const problem = settleMove(area, id, path.data);
                     if (problem) record(run, user, op, { status: path.status, cls: 'FAIL_OUTCOME', detail: problem });
                 }),
