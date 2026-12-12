@@ -135,7 +135,6 @@ afterAll(() => server.stop(true));
 
 const stack: Stack = {
     run: 'test',
-    project: '',
     base: `http://localhost:${server.port}`,
     origin: 'https://localhost',
     api: '',

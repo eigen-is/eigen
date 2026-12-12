@@ -227,7 +227,6 @@ function mailRun(boxes: object[], rand: number, answer: (seen: Seen) => Response
     writeFileSync(join(dir, 'mail.json'), JSON.stringify({ counter: 1, boxes, canaries: [], saves }));
     const stack: Stack = {
         run: 'test',
-        project: 'test',
         base: `http://127.0.0.1:${eigen.port}`,
         origin: 'http://localhost',
         api: '',

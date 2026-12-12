@@ -18,7 +18,6 @@ export type S3Config = {
 
 export type Stack = {
     run: string;
-    project: string;
     base: string;
     origin: string;
     api: string;
@@ -44,7 +43,6 @@ export function readStack(file: string): Stack {
     );
     return {
         run: env.RUN,
-        project: env.PROJECT,
         base: env.BASE,
         origin: env.ORIGIN,
         api: env.API_CONTAINER,

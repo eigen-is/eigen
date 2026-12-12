@@ -35,10 +35,7 @@ type RequestRow = { s: number };
 // less often leaves its field out.
 export type HealthRow = {
     t: number;
-    stats: string;
     rss?: number;
-    hwm?: number;
-    threads?: number;
     fds?: number;
     diskFree?: number;
     mailQueue?: number;
@@ -107,8 +104,6 @@ const sizeOf = (row: HealthRow, suffix: string): number | undefined =>
 const SERIES: { name: string; of: (row: HealthRow) => number | undefined; bytes?: true; grows?: true }[] = [
     { name: 'API RSS', of: (row) => row.rss, bytes: true, grows: true },
     { name: 'API open fds', of: (row) => row.fds, grows: true },
-    { name: 'API peak RSS', of: (row) => row.hwm, bytes: true },
-    { name: 'API threads', of: (row) => row.threads },
     { name: 'SQLite .db', of: (row) => sizeOf(row, '.db'), bytes: true },
     { name: 'SQLite WAL', of: (row) => sizeOf(row, '.db-wal'), bytes: true },
     { name: 'data root', of: (row) => row.dataRoot, bytes: true },
@@ -350,10 +345,6 @@ export function report(dir: string): Verdict {
         }
     }
     if (largest.bytes > 0) add(`  largest WAL: ${largest.wal} ${Math.round(largest.bytes / 2 ** 20)} MB`);
-    if (logs.health.length > 0) {
-        add(`  docker stats first: ${logs.health[0].stats}`);
-        add(`  docker stats last:  ${logs.health[logs.health.length - 1].stats}`);
-    }
     if (existsSync(join(dir, 'api.log'))) {
         const apiLines = readFileSync(join(dir, 'api.log'), 'utf8').split('\n');
         const errors = apiLines.filter((line) => /\b(error|Error|ERROR|panic|Unhandled|SQLITE_\w+)\b/.test(line));

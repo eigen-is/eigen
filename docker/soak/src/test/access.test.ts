@@ -172,7 +172,6 @@ function runWith(base: string): { run: Run; user: User } {
     const dir = mkdtempSync(join(root, 'run-'));
     const stack: Stack = {
         run: 'test',
-        project: 'test',
         base,
         origin: 'http://localhost',
         api: '',

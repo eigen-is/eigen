@@ -34,7 +34,7 @@ function clean(): RunLogs {
         preflight: { burst429: true, userStatus: 200 },
         final: { problems: [] },
         interrupted: false,
-        health: [{ t: 0, stats: '' }],
+        health: [{ t: 0 }],
         warmupShare: 0.2,
     };
 }
@@ -180,8 +180,8 @@ test("a restart Docker's policy made after a crash fails, summed over the counts
 const MB = 2 ** 20;
 
 // One health row every 30 s, as the probe writes them; with a warm-up share of 0.2, ten rows leave eight after it.
-const healthRows = (values: readonly Omit<HealthRow, 't' | 'stats'>[]): HealthRow[] =>
-    values.map((row, i) => ({ t: i * 30_000, stats: '', ...row }));
+const healthRows = (values: readonly Omit<HealthRow, 't'>[]): HealthRow[] =>
+    values.map((row, i) => ({ t: i * 30_000, ...row }));
 
 test('a trend takes start, end and peak from every sample and the medians from the thirds after the warm-up', () => {
     const series = [100, 50, 10, 12, 11, 13, 20, 22, 21, 30, 31, 36].map((v, i) => ({ t: i, v }));

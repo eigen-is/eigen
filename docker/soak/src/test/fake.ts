@@ -10,7 +10,6 @@ export function fakeRun(dir: string, answer: (request: Request) => Response | Pr
     const eigen = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: answer });
     const stack: Stack = {
         run: 'test',
-        project: 'test',
         base: `http://127.0.0.1:${eigen.port}`,
         origin: 'http://localhost',
         api: '',
