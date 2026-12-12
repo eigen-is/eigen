@@ -95,7 +95,7 @@ test('rng replays a sequence from its seed', () => {
 test('tools stay in range and replay', () => {
     const t = tools(rng(3));
     for (let i = 0; i < 500; i++) {
-        const size = t.subsetSize(10, 50);
+        const size = t.subsetSize(10);
         expect(size).toBeGreaterThanOrEqual(1);
         expect(size).toBeLessThanOrEqual(10);
         const k = t.int(2, 6);

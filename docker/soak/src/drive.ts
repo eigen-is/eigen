@@ -218,7 +218,7 @@ export function makeDrive(run: Run): Domain {
         const from = user.tools.pick(folders(area).filter((f) => parents.has(f)));
         if (from === undefined) return null;
         const pool = childrenOf(area, from).filter((item) => item.type === 'file' || user.tools.rand() < folderShare);
-        const chosen = user.tools.sample(pool, user.tools.subsetSize(pool.length, run.knobs.maxBulk));
+        const chosen = user.tools.sample(pool, user.tools.subsetSize(pool.length));
         if (chosen.length === 0) return null;
         const inside = new Set(chosen.flatMap((item) => below(area, item.id)));
         return { from, chosen, targets: folders(area).filter((f) => !inside.has(f)) };
@@ -312,7 +312,7 @@ export function makeDrive(run: Run): Domain {
     async function restoreSome(user: User, area: Area): Promise<void> {
         const roots = trashRoots(area).map((item) => item.id);
         if (roots.length === 0) return trashSome(user, area);
-        const ids = restorable(area, user.tools.sample(roots, user.tools.subsetSize(roots.length, run.knobs.maxBulk)));
+        const ids = restorable(area, user.tools.sample(roots, user.tools.subsetSize(roots.length)));
         const op = spec(area, 'restore', ids.length);
         const failed = await settle(area, op, user, await tree(area).trash.restore.post({ ids }), ids);
         if (!failed) return;
@@ -333,7 +333,7 @@ export function makeDrive(run: Run): Domain {
     async function purgeSome(user: User, area: Area): Promise<void> {
         const roots = trashRoots(area).map((item) => item.id);
         if (roots.length === 0) return trashSome(user, area);
-        const ids = user.tools.sample(roots, user.tools.subsetSize(roots.length, run.knobs.maxBulk));
+        const ids = user.tools.sample(roots, user.tools.subsetSize(roots.length));
         const op = spec(area, 'delete for good', ids.length);
         const answer = await tree(area).trash.delete.post({ ids });
         const failed = await settle(area, op, user, answer, ids, (unclear) => unsure(area, unclear, 'gone'));

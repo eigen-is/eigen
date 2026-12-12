@@ -35,7 +35,6 @@ function clean(): RunLogs {
         final: { problems: [] },
         interrupted: false,
         health: [{ t: 0 }],
-        warmupShare: 0.2,
     };
 }
 

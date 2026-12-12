@@ -12,7 +12,7 @@ import type { Answer, Client, Stack } from './client';
 import { must, said } from './client';
 
 // A knob is a number from the environment, which a person wrote.
-export function knob(name: string, fallback: number): number {
+function knob(name: string, fallback: number): number {
     const raw = Bun.env[name];
     const value = raw === undefined || raw === '' ? fallback : Number(raw);
     if (!Number.isFinite(value) || value < 0) throw new Error(`${name}=${raw} is not a number of zero or more`);
@@ -29,24 +29,11 @@ export function readKnobs() {
         users: knob('USERS', 20),
         // Unset, a fresh 31-bit seed, so each run makes other choices; the run logs it for a replay.
         seed: knob('SEED', 1 + Math.floor(Math.random() * (2 ** 31 - 1))),
-        thinkMs: knob('THINK_MS', 400),
-        userRate: knob('USER_RATE', 600),
-        maxBulk: knob('MAX_BULK', 50),
         chaosEveryS: knob('CHAOS_EVERY_S', 600),
         chaosPauseS: knob('CHAOS_PAUSE_S', 60),
-        chaosGraceS: knob('CHAOS_GRACE_S', 180),
         apiChaosEveryS: knob('API_CHAOS_EVERY_S', 900),
-        drainMaxS: knob('DRAIN_MAX_S', 300),
-        mailSettleS: knob('MAIL_SETTLE_S', 180),
-        finalDrainS: knob('FINAL_DRAIN_S', 300),
-        searchSettleS: knob('SEARCH_SETTLE_S', 180),
         heavy: knob('HEAVY', 0) > 0,
-        heavyFiles: knob('HEAVY_FILES', 30_000),
-        heavyDepth: knob('HEAVY_DEPTH', 8),
-        heavyBig: knob('HEAVY_BIG', 3),
-        heavyBigMB: knob('HEAVY_BIG_MB', 500),
         heavyMails: knob('HEAVY_MAILS', 100_000),
-        warmupShare: knob('WARMUP_SHARE', 0.2),
     };
 }
 
@@ -112,6 +99,8 @@ export function rng(seed: number): () => number {
 
 type Tools = ReturnType<typeof tools>;
 
+const MAX_BULK = 50;
+
 export function tools(rand: () => number) {
     const int = (lo: number, hi: number): number => lo + Math.floor(rand() * (hi - lo + 1));
     function pick<T>(items: readonly T[]): T {
@@ -135,9 +124,9 @@ export function tools(rand: () => number) {
         }
         return live[0];
     }
-    // One item most of the time, else a bulk of 2 up to max, skewed small.
-    const subsetSize = (available: number, max: number): number =>
-        Math.max(1, Math.min(available, rand() < 0.4 ? 1 : 2 + Math.floor(rand() * rand() * max)));
+    // One item most of the time, else a bulk of 2 up to MAX_BULK, skewed small.
+    const subsetSize = (available: number): number =>
+        Math.max(1, Math.min(available, rand() < 0.4 ? 1 : 2 + Math.floor(rand() * rand() * MAX_BULK)));
     function bytes(n: number): Uint8Array<ArrayBuffer> {
         const out = new Uint8Array(n);
         for (let i = 0; i < n; i++) out[i] = Math.floor(rand() * 256);
@@ -267,6 +256,9 @@ export function persisted<T>(run: Pick<Run, 'dir'>, name: string, initial: () =>
     return { state, save: () => writeFileSync(file, JSON.stringify(state)) };
 }
 
+// How long a final check waits for the search index to find what it holds.
+export const SEARCH_SETTLE_S = 180;
+
 export function searchFor(client: Client, q: string) {
     return client.api.search({ ownerId: client.id }).get({ query: { q, teams: '1', limit: 50 } });
 }
@@ -296,7 +288,7 @@ export async function teamDrive(user: Client): Promise<TeamDrive> {
 
 export type Domain = {
     name: string;
-    // The default of its W_<NAME> knob: how often a user's loop picks this domain.
+    // How often a user's loop picks this domain; 0 never.
     weight: number;
     seed: () => Promise<void>;
     ops: readonly { name: string; weight: number; run: (user: User) => Promise<void> }[];

@@ -46,6 +46,7 @@ import {
     persisted,
     poll,
     record,
+    SEARCH_SETTLE_S,
     say,
     searchFor,
     teamDrive,
@@ -453,7 +454,7 @@ export function makeDocuments(run: Run): Domain {
         const problems = (await Promise.all(state.docs.map(finalDoc))).flat();
         const sheets = state.docs.filter((b) => b.type === DRIVE_TYPE_SHEETS);
         problems.push(...(await Promise.all(sheets.map(folded))).flat());
-        const deadline = Date.now() + run.knobs.searchSettleS * 1000;
+        const deadline = Date.now() + SEARCH_SETTLE_S * 1000;
         problems.push(...(await Promise.all(state.docs.map((b) => searched(b, deadline)))).flat());
         return problems;
     }

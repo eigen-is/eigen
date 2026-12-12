@@ -17,7 +17,7 @@ import { makeDocuments } from './documents';
 import { makeDrive } from './drive';
 import { backups, makeHeavy } from './heavy';
 import type { Domain, Problem, Run, User } from './lib';
-import { hex, knob, lines, readKnobs, record, rng, say, sh, tools } from './lib';
+import { hex, lines, readKnobs, record, rng, say, sh, tools } from './lib';
 import { makeMail } from './mail';
 import { drained, mailDrained } from './queues';
 import type { ChaosRow, Preflight } from './summary';
@@ -26,6 +26,11 @@ import { sweep } from './sweep';
 
 const DOMAINS: ((run: Run) => Domain)[] = [makeDrive, makeMail, makeCalendar, makeDocuments, makeChat];
 const BURST = RATE_LIMIT_PER_MINUTE + 1;
+// Requests a minute per user, under the API's per-address limit by construction, so a 429 to a user is a finding.
+const USER_RATE = Math.floor(0.6 * RATE_LIMIT_PER_MINUTE);
+// A user's pause between ops is drawn up to twice this.
+const THINK_MS = 400;
+const FINAL_DRAIN_S = 300;
 const SAVE_EVERY_MS = 30_000;
 
 type Account = { email: string; password: string };
@@ -35,9 +40,7 @@ async function main(dir: string, finalOnly: boolean): Promise<boolean> {
     const stack = readStack(join(dir, 'stack.env'));
     const knobs = readKnobs();
     if (knobs.users < 2 || knobs.users > MAX_USERS) throw new Error(`USERS=${knobs.users}: between 2 and ${MAX_USERS}`);
-    if (knobs.heavyBigMB > UPLOAD_CAP_MAX_MB)
-        throw new Error(`HEAVY_BIG_MB=${knobs.heavyBigMB}: at most ${UPLOAD_CAP_MAX_MB}`);
-    const spec = (name: string, ip: string) => ({ dir, stack, name, ip, ratePerMin: knobs.userRate });
+    const spec = (name: string, ip: string) => ({ dir, stack, name, ip, ratePerMin: USER_RATE });
     const admin = await signIn(spec('admin', ipOf('admin')), stack.adminEmail, stack.adminPassword);
 
     if (!finalOnly) {
@@ -117,15 +120,10 @@ async function createAccounts(dir: string, runName: string, n: number, admin: Cl
     return accounts;
 }
 
-// Each user's loop picks a domain by its W_<NAME> weight, then one of its ops by the op's weight, until the deadline.
+// Each user's loop picks a domain by its weight, then one of its ops by the op's weight, until the deadline.
 async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     const deadline = Date.now() + run.knobs.durationMin * 60_000;
-    const weighted = domains.map((domain) => ({
-        domain,
-        weight: knob(`W_${domain.name.toUpperCase()}`, domain.weight),
-    }));
-    if (weighted.every((w) => w.weight === 0)) throw new Error('every W_<NAME> is 0, so no user has work');
-    const picked = weighted.filter((w) => w.weight > 0 && w.domain.ops.length > 0).map((w) => w.domain.name);
+    const picked = domains.filter((d) => d.weight > 0 && d.ops.length > 0).map((d) => d.name);
     chaosEvent(run, { event: 'work', domains: picked, seed: run.knobs.seed });
     const probe = new Worker(join(import.meta.dir, 'health.ts'), { workerData: { dir: run.dir, stack: run.stack } });
     const chaosDone = chaos(run, deadline);
@@ -137,7 +135,7 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
     await Promise.all(
         run.users.map(async (user) => {
             while (Date.now() < deadline) {
-                const { domain } = user.tools.weighted(weighted);
+                const domain = user.tools.weighted(domains);
                 const op = user.tools.weighted(domain.ops);
                 try {
                     await op.run(user);
@@ -146,7 +144,7 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
                     const crash = { domain: domain.name, op: `${op.name} crash`, from: Date.now() };
                     record(run, user, crash, { status: 0, cls: 'FAIL_OUTCOME', detail: detail.slice(0, 500) });
                 }
-                await Bun.sleep(Math.floor(user.tools.rand() * run.knobs.thinkMs * 2));
+                await Bun.sleep(Math.floor(user.tools.rand() * THINK_MS * 2));
             }
         }),
     );
@@ -168,7 +166,7 @@ export async function finalCheck(run: Run, domains: readonly Domain[]): Promise<
     if (!(await waitHealthy(run.stack)))
         problems.push({ what: 'final restart', detail: `no /health 200 in ${HEALTH_MAX_MS / 60_000} minutes` });
     const since = Date.now();
-    const until = since + run.knobs.finalDrainS * 1000;
+    const until = since + FINAL_DRAIN_S * 1000;
     const [uploads, mail] = await Promise.all([drained(run.stack, since, until), mailDrained(run.stack, until)]);
     if (uploads !== null) problems.push({ what: 'pending uploads left', detail: uploads });
     if (mail !== null) problems.push({ what: 'mail queue left', detail: mail });

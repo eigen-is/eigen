@@ -14,6 +14,10 @@ import type { ChaosRow } from './summary';
 export const HEALTH_MAX_MS = 10 * 60_000;
 // What a graceful restart gives eigen-api to stop before Docker kills it.
 const STOP_GRACE_S = 90;
+// How long a window stays open after its service is back, as a store warms up and queued work retries.
+const CHAOS_GRACE_S = 180;
+// How long the upload queues may take to drain after a MinIO pause.
+const DRAIN_MAX_S = 300;
 
 // The wait from one chaos act's start to the next, uniform from half to one and a half times its interval.
 export function gapMs(rand: () => number, everyS: number): number {
@@ -91,11 +95,11 @@ export async function chaos(run: Run, until: number): Promise<void> {
     };
     const close = (window: Window, at: number) => {
         window.back = at;
-        window.end = at + knobs.chaosGraceS * 1000;
+        window.end = at + CHAOS_GRACE_S * 1000;
         event({ event: 'window', kind: window.kind, window });
     };
     async function drain(since: number): Promise<void> {
-        const left = await drained(stack, since, since + knobs.drainMaxS * 1000);
+        const left = await drained(stack, since, since + DRAIN_MAX_S * 1000);
         if (left === null) event({ event: 'drained', ms: Date.now() - since });
         else event({ event: 'drain-timeout', cls: 'FAIL_DRAIN', ms: Date.now() - since, detail: left.slice(0, 500) });
     }

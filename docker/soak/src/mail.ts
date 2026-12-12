@@ -54,6 +54,8 @@ const WORK_FOLDERS = ['INBOX', 'Archive', 'Trash'] as const;
 const SEED_MAILS = 2;
 const APPEND_BATCH = 200;
 const APPEND_SESSIONS = 4;
+// Delivery goes through Postfix, so a check waits this long for the markers to match.
+const MAIL_SETTLE_S = 180;
 // What each IMAP move appends, so later moves find messages with known UIDs.
 const APPEND_SUPPLY = 5;
 
@@ -220,7 +222,7 @@ export function makeMail(run: Run): Domain {
         mayBeGone = false,
     ): Promise<void> {
         const list = await listed(user, folder);
-        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
+        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length));
         if (chosen.length === 0) return;
         const box = state.boxes[user.i];
         const markersOf = (ids: readonly string[]) => chosen.filter((c) => ids.includes(c.id)).map((c) => c.marker);
@@ -286,7 +288,7 @@ export function makeMail(run: Run): Domain {
         const box = state.boxes[user.i];
         const op = spec('imap-move');
         const list = (await listed(user, IMAP_MOVE.from)).filter((m) => box.uids[m.marker] !== undefined);
-        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length, run.knobs.maxBulk));
+        const chosen = user.tools.sample(list, user.tools.subsetSize(list.length));
         const raced = chosen.filter(() => user.tools.rand() < 0.5);
         const calm = chosen.filter((c) => !raced.includes(c)).map((c) => c.marker);
         const ids = raced.map((c) => c.id);
@@ -397,13 +399,12 @@ export function makeMail(run: Run): Domain {
         return { found, inbox, problems };
     }
 
-    // Delivery goes through Postfix, so a check waits up to MAIL_SETTLE_S for the markers to match.
     async function settled(user: User) {
         const compared = async () => {
             const read = await readAll(user);
             return { ...read, all: [...read.problems, ...compareMail(state.boxes[user.i], read.found)] };
         };
-        return poll(Date.now() + run.knobs.mailSettleS * 1000, 5000, compared, ({ all }) => all.every(isTolerated));
+        return poll(Date.now() + MAIL_SETTLE_S * 1000, 5000, compared, ({ all }) => all.every(isTolerated));
     }
 
     async function seed(): Promise<void> {

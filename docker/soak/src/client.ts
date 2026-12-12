@@ -104,7 +104,7 @@ export function makeClient(spec: ClientSpec, cookie?: string): Caller {
     const stamps: number[] = [];
     const logged = (row: object) => appendFileSync(log, `${JSON.stringify(row)}\n`);
 
-    // Stays under the API's RATE_LIMIT_PER_MINUTE per address with room to spare, so a 429 to a user is a finding.
+    // At most ratePerMin requests in any 60 s, as the API's per-address limit counts them.
     async function gate(): Promise<void> {
         for (;;) {
             const now = Date.now();

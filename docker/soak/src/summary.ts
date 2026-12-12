@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
-import { FAIL_CLASSES, isTolerated, lines, readKnobs, TOLERATED_CLASSES } from './lib';
+import { FAIL_CLASSES, isTolerated, lines, TOLERATED_CLASSES } from './lib';
 
 const CHAOS_FAIL_CLASSES = ['FAIL_DRAIN', 'FAIL_CHAOS'] as const;
 
@@ -57,8 +57,6 @@ export type RunLogs = {
     final?: { problems: Problem[] };
     interrupted: boolean;
     health: HealthRow[];
-    // The share of the run, by its health rows, that warms up before the trends start.
-    warmupShare: number;
 };
 
 type Gap = { samples: number; max: number; p50: number; p99: number; errors: number };
@@ -87,6 +85,8 @@ const GROWTH_BAR = 1.5;
 // A WAL file keeps its largest size until its database closes, and a checkpoint only reuses it, so the bar is on the
 // peak: a 2-hour, 20-user run peaks near 64 MB, and a stuck checkpoint grows one without end.
 const WAL_BAR_BYTES = 256 * 2 ** 20;
+// The share of the run, by its health rows, that warms up before the trends start.
+const WARMUP_SHARE = 0.2;
 // Postfix retries a deferred row within about 10 min, twice that if the API is down again then; an older one is stuck.
 const QUEUE_AGE_BAR_S = 30 * 60;
 // The work each domain the users pick must show: ops answered ok, and at most this share tolerated, such as chaos or
@@ -141,7 +141,7 @@ function healthOf(logs: RunLogs, reasons: string[]): SeriesTrend[] {
         reasons.push('health: no samples, so the probe never ran');
         return [];
     }
-    const warmEnd = rows[0].t + logs.warmupShare * (rows[rows.length - 1].t - rows[0].t);
+    const warmEnd = rows[0].t + WARMUP_SHARE * (rows[rows.length - 1].t - rows[0].t);
     const out: SeriesTrend[] = [];
     for (const { name, of, bytes, grows } of SERIES) {
         const series = rows.flatMap((row) => {
@@ -263,7 +263,6 @@ export function report(dir: string): Verdict {
         final: json<{ problems: Problem[] }>(join(dir, 'final-check.json')),
         interrupted: existsSync(join(dir, 'interrupted')),
         health: lines<HealthRow>(join(dir, 'health.jsonl')),
-        warmupShare: readKnobs().warmupShare,
     };
     const v = verdict(logs);
     const out: string[] = [v.pass ? 'PASS' : `FAIL: ${v.reasons.join('; ')}`, ''];
@@ -328,7 +327,7 @@ export function report(dir: string): Verdict {
     }
     if (v.health.length > 0) {
         add(
-            `  after a ${Math.round(logs.warmupShare * 100)}% warm-up: start → end (peak); first-third → last-third median, their ratio`,
+            `  after a ${Math.round(WARMUP_SHARE * 100)}% warm-up: start → end (peak); first-third → last-third median, their ratio`,
         );
     }
     for (const { name, bytes, trend: t } of v.health) {

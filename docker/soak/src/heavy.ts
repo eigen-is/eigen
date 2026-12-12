@@ -15,8 +15,13 @@ import { inChaos, ownRoot, persisted, poll, record, say, sha256 } from './lib';
 
 const HEAVY_FILES_USER = 0;
 export const HEAVY_MAIL_USER = 1;
+const HEAVY_FILES = 30_000;
+const HEAVY_DEPTH = 8;
+const HEAVY_BIG = 3;
+// Under the API's upload cap, UPLOAD_CAP_MAX_MB.
+const HEAVY_BIG_MB = 500;
 
-// A level stops branching once it holds this many folders, so the depth knob alone never makes the tree explode.
+// A level stops branching once it holds this many folders, so the depth alone never makes the tree explode.
 const WIDEST_LEVEL = 64;
 const UPLOAD_BATCH = 100;
 const PARALLEL_UPLOADS = 4;
@@ -77,7 +82,7 @@ export function makeHeavy(run: Run): Domain {
     // One random megabyte repeated behind a random head, so the file is unique without a big file's worth of random.
     function big(): Upload {
         const block = user.tools.bytes(2 ** 20);
-        const parts = [user.tools.bytes(64), ...Array.from({ length: run.knobs.heavyBigMB }, () => block)];
+        const parts = [user.tools.bytes(64), ...Array.from({ length: HEAVY_BIG_MB }, () => block)];
         const hasher = new Bun.CryptoHasher('sha256');
         for (const part of parts) hasher.update(part);
         return { file: new File(parts, `big${++counter}.bin`), sha: hasher.digest('hex') };
@@ -85,7 +90,7 @@ export function makeHeavy(run: Run): Domain {
 
     async function seed(): Promise<void> {
         let from = Date.now();
-        const plan = treePlan(run.knobs.heavyFiles, run.knobs.heavyDepth);
+        const plan = treePlan(HEAVY_FILES, HEAVY_DEPTH);
         const ids: string[] = [];
         for (const folder of plan) {
             const parent = folder.parent < 0 ? await ownRoot(user) : ids[folder.parent];
@@ -110,10 +115,10 @@ export function makeHeavy(run: Run): Domain {
                     .map(({ parent, n }) => upload(parent, Array.from({ length: n }, small))),
             );
         }
-        timed('seed files', from, run.knobs.heavyFiles);
+        timed('seed files', from, HEAVY_FILES);
         from = Date.now();
-        for (let k = 0; k < run.knobs.heavyBig; k++) await upload(ids[0], [big()]);
-        timed('seed big files', from, run.knobs.heavyBig);
+        for (let k = 0; k < HEAVY_BIG; k++) await upload(ids[0], [big()]);
+        timed('seed big files', from, HEAVY_BIG);
         save();
         say(`heavy drive seeded: ${plan.length} folders, ${Object.keys(state.files).length} files for u${user.i}`);
     }

@@ -20,11 +20,11 @@ let stuck = false;
 let flushed = false;
 let delivered = false;
 
+// Each wait tries once, as one at its bound would, so a queue still holding then is what the check reports.
 mock.module('../lib', () => ({
     ...lib,
+    poll: <T>(_until: number, _everyMs: number, attempt: () => Promise<T>) => attempt(),
     sh: async (cmd: readonly string[]) => {
-        // A docker command takes a moment, so a drain bound of 0 s has passed by its first answer.
-        await Bun.sleep(2);
         const line = cmd.join(' ');
         if (line.endsWith('postqueue -f')) {
             steps.push('flush');
@@ -52,13 +52,12 @@ beforeEach(() => {
     delivered = false;
 });
 
-async function check(finalDrainS: number): Promise<Problem[]> {
+async function check(): Promise<Problem[]> {
     const dir = mkdtempSync(join(tmpdir(), 'soak-final-'));
     dirs.push(dir);
     const { run, stop } = fakeRun(dir, (request) =>
         new URL(request.url).pathname === '/health' ? new Response('ok') : Response.json([]),
     );
-    run.knobs.finalDrainS = finalDrainS;
     const mail: Domain = {
         name: 'mail',
         weight: 1,
@@ -77,14 +76,14 @@ async function check(finalDrainS: number): Promise<Problem[]> {
 }
 
 test('the final check has Postfix retry its queue and waits for it to empty before the mail check', async () => {
-    const problems = await check(300);
+    const problems = await check();
     expect(steps).toEqual(['flush', 'mail final, the queue delivered']);
     expect(problems).toEqual([]);
 });
 
 test('a queue still holding a row at the final drain bound is a problem that names the row', async () => {
     stuck = true;
-    const problems = await check(0);
+    const problems = await check();
     expect(problems).toEqual([
         { what: 'mail queue left', detail: 'AB4B9957FCB to soak8@eigen.test: Command died with status 7' },
     ]);
