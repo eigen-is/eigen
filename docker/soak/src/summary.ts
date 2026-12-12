@@ -5,10 +5,8 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readStack } from './client';
 import type { OpRow, Problem, Window, WindowKind } from './lib';
 import { FAIL_CLASSES, isTolerated, lines, readKnobs, TOLERATED_CLASSES } from './lib';
-import { apiRoutes, coverage } from './routes';
 
 const CHAOS_FAIL_CLASSES = ['FAIL_DRAIN', 'FAIL_CHAOS'] as const;
 
@@ -30,8 +28,8 @@ export type ChaosRow = {
 
 export type LagRow = { t: number; ms: number; err?: string };
 
-// One line of a client's req-<name>.jsonl; the path is the URL's, under the proxy's prefix.
-type RequestRow = { method: string; path: string; s: number };
+// One line of a client's req-<name>.jsonl, its status.
+type RequestRow = { s: number };
 
 // One line of health.jsonl, in bytes, seconds or a count. A probe that failed, such as during a restart, or that runs
 // less often leaves its field out.
@@ -326,14 +324,6 @@ export function report(dir: string): Verdict {
     if (logs.preflight) {
         add(`  preflight: burst drew a 429: ${logs.preflight.burst429}; a user after it: ${logs.preflight.userStatus}`);
     }
-    const routes = coverage(apiRoutes(), all, new URL(readStack(join(dir, 'stack.env')).base).pathname);
-    const named = (list: readonly { method: string; path: string }[]) =>
-        list.map((route) => `${route.method} ${route.path}`).join(', ');
-    add(`  routes used ${routes.used}/${routes.total}; never used, by area:`);
-    for (const [area, unused] of Map.groupBy(routes.unused, (route) => route.path.split('/')[1])) {
-        add(`    ${area}: ${named(unused)}`);
-    }
-    add(`  not counted, as no request log sees them: ${named(routes.unlogged)}`);
 
     add('\nHEALTH');
     if (v.gap) {

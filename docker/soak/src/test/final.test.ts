@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Domain, Problem } from '../lib';
@@ -59,8 +59,6 @@ async function check(finalDrainS: number): Promise<Problem[]> {
         new URL(request.url).pathname === '/health' ? new Response('ok') : Response.json([]),
     );
     run.knobs.finalDrainS = finalDrainS;
-    // The summary reads the stack's base from the run folder, as on a real run.
-    writeFileSync(join(dir, 'stack.env'), `BASE='${run.stack.base}'\n`);
     const mail: Domain = {
         name: 'mail',
         weight: 1,
