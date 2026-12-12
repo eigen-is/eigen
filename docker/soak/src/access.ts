@@ -37,7 +37,8 @@ export function expectedAccess<L extends Level>(
     if (before.length === 0) return 'none';
     const last = before.reduce((a, b) => (b.from > a.from ? b : a));
     const { level } = last;
-    if (level === 'unknown' || before.some((c) => c.to >= last.from && c.level !== level)) return 'race';
+    // One owner sends a grant's changes one at a time, so a change that ended as the next was sent ran before it.
+    if (level === 'unknown' || before.some((c) => c.to > last.from && c.level !== level)) return 'race';
     return level;
 }
 

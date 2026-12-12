@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, setSystemTime, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +24,8 @@ type Drive = 'rw' | 'r';
 
 const span = (from: number, to: number) => ({ from, to, s3: false });
 const granted: AccessChange<Drive> = { from: 0, to: 10, level: 'rw' };
+
+afterEach(() => setSystemTime());
 
 test('a grant with no change gives none, and one changed before an op gives that change', () => {
     expect(expectedAccess<Drive>([], span(20, 30), [])).toBe('none');
@@ -128,6 +130,15 @@ test('a log whose last change answered clearly is settled already, without a rea
     expect(await settleChanges(unclear, read)).toBe(true);
     expect(reads).toBe(1);
     expect(unclear[1].level).toBe('r');
+});
+
+test('a change sent in the millisecond a settle ended gets its own level', async () => {
+    setSystemTime(new Date(1000));
+    const log: AccessChange<Drive>[] = [granted, { from: 20, to: 25, level: 'unknown' }];
+    await settleChanges(log, async () => 'r');
+    endChange(startChange(log, 'none'), 'ok');
+    setSystemTime(new Date(1020));
+    expect(expectedAccess(log, span(1010, 1020), [])).toBe('none');
 });
 
 test('under an expected level a refusal is right when access is gone, a race when it changed, else a FAIL', () => {
