@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { COLLAB_AWARENESS_MESSAGE, COLLAB_EPOCH_MESSAGE } from '@workspace/lib/constants/collab';
+import { COLLAB_AWARENESS_MESSAGE, COLLAB_EPOCH_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import * as decoding from 'lib0/decoding';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home';
@@ -14,9 +14,6 @@ import type { TestContext } from '../setup';
 import { getTestContext, listenOnPort, stopListening } from '../setup';
 
 // Collab opens whose data.db comes over Bun's real S3 client from a fake S3; needs a listening server (app.handle() never upgrades).
-
-// The y-websocket message type of a sync frame.
-const MESSAGE_SYNC = 0;
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-open-from-s3-${Date.now()}`);
 const MOUNT_ID = 'collab-open-s3';
@@ -94,8 +91,12 @@ describe('a stalled download', () => {
             expect(client.ws.readyState).toBe(WebSocket.OPEN);
 
             fakeS3.heal();
-            await waitFor(() => client.frames.includes(MESSAGE_SYNC));
-            expect(client.frames.slice(0, 3)).toEqual([COLLAB_AWARENESS_MESSAGE, COLLAB_EPOCH_MESSAGE, MESSAGE_SYNC]);
+            await waitFor(() => client.frames.includes(COLLAB_SYNC_MESSAGE));
+            expect(client.frames.slice(0, 3)).toEqual([
+                COLLAB_AWARENESS_MESSAGE,
+                COLLAB_EPOCH_MESSAGE,
+                COLLAB_SYNC_MESSAGE,
+            ]);
         } finally {
             fakeS3.heal();
             client.ws.close();

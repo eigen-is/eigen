@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupEntry, BackupManifest } from '@workspace/lib/types/backup';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
@@ -72,7 +73,7 @@ async function sha256Of(filePath: string): Promise<string> {
 
 function syncUpdateMessage(doc: Y.Doc): Uint8Array {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, 0); // MESSAGE_SYNC (mirrors collab-document.ts)
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
     return encoding.toUint8Array(encoder);
 }
