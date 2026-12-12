@@ -63,12 +63,15 @@ jobs:
           # Two weeks of nightlies, to compare a failure with the runs before it.
           retention-days: 14
 
-      # A failed run names its verdict and reasons as an annotation, which `gh run view` prints without the artifact.
+      # A failed run names its verdict and reasons as an annotation, which `gh run view` prints without the artifact. The
+      # step also runs when only the upload failed, or before any run folder exists, and then adds nothing.
       - name: Verdict
         if: failure()
         run: |
-          summary=$(find "$RUNNER_TEMP/soak" -name summary.txt | head -1)
+          [ -d "$RUNNER_TEMP/soak" ] || exit 0
+          summary=$(find "$RUNNER_TEMP/soak" -name summary.txt -print -quit)
           [ -n "$summary" ] || exit 0
+          if [ "$(head -n 1 "$summary")" = PASS ]; then exit 0; fi
           reasons=$(awk 'NR == 1 { print; next } /^OPS$/ { ops = 1 } ops && /^$/ { ops = 0; next } /^CHAOS$/ { exit } !ops && NF' "$summary" | head -c 4000)
           reasons=${reasons//%/%25}
           echo "::error title=Soak::${reasons//$'\n'/%0A}"
