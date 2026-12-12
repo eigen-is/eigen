@@ -12,7 +12,7 @@ The recipient still needs to find what was shared. So when an ACL changes, the o
 
 Three rules sit on top. A client never sends a whole ACL: the route takes a delta, the entries to add and the ids to remove, and the server merges it, so two people sharing at once can't undo each other ([ACL Route](#acl-route)). An editor by name, someone whose write comes from ownership, a team or an ACL entry, can share onward and move the item, unless the path has `sharingRestricted` set, which keeps both to the owner. Write that comes only from `public-write` edits the content: it never changes who has access, moves the item to another folder or mails the people who have it ([Re-Share Prevention](#re-share-prevention)). And a chat inside a document has no list of its own, so inviting someone to it shares the document ([Chat Invite Bubbling](#chat-invite-bubbling)).
 
-The sections run in this order: the types and the check, the rules, visibility and public links, who has access in effect, propagation and the registry, chat invites, and restricted sharing with the ACL route.
+The sections run in this order: the types and the check, the rules, visibility, public links and the routes a visitor reaches, who has access in effect, propagation and the registry, chat invites, and restricted sharing with the ACL route.
 
 ## Types
 
@@ -84,7 +84,13 @@ Strips entries an ancestor's ACL already grants to the same id, and a team entry
 
 ## A public link opens a path to anyone without a login
 
-The link is the item's ordinary URL: the path id is a random UUID, so the URL is the secret, and choosing another General access closes it. The design and its accepted risks are in [PROPOSAL_PUBLIC_LINKS.md](proposals/PROPOSAL_PUBLIC_LINKS.md).
+The link is the item's ordinary URL, the one in the address bar, so an item has one URL for members and visitors alike. `Mount` makes every path id with `crypto.randomUUID()`, 122 random bits, so the URL is the secret; the owner id and the mount id add nothing to it, and choosing another General access closes it. A key in a second URL was the alternative: it needs an ACL entry kind of its own, a cookie and an entry route without a login, and gives one item two links. A visitor carries nothing, so an `<img>`, a media request and the state fetch are plain requests to the item's URL.
+
+**A visitor is no user and holds no session.** A link made into a guest account with a real session would reach better-auth's own routes, every route that only refuses a guest, chat notifications and the bell, and keeping it out of them would be a denylist, where one forgotten route is a leak. A request without a session reaches a route only when that route opts in ([A route answers a visitor only when it says linkAuth](#a-route-answers-a-visitor-only-when-it-says-linkauth)). It is no stand-in user either: one would flow into `getSharedDrive`, the memberships lookup, Recent and every `actor` argument.
+
+Accepted: the URL is a bearer token. It travels through browser history, chat previews, forwarded mail and logs, as Caddy's access log, the `[slow]` line in `app.ts` and `[collab] open path=` hold path ids. There is no Reset link: choosing the link again, a restore from the trash, turning the switch off and on, or a backup restore from when it was public all open the same URL. A password or a reset needs a stored key, a cookie and an entry route of its own; reopen if owners ask for one.
+
+Accepted: a reader learns the id of the folder above what they can read, from its `parentId`, a visitor as a signed-in sharee does, and a move between a private folder and a shared one tells the shared folder's readers the private folder's id in its history line and live event. The id opens nothing while that folder is private, and a public folder is open to everyone who knows its id. Hiding parent ids would split the one chain rule both sides use; reopen if a folder's id must stay secret from the readers beside it.
 
 **Signed in, `link` reads as `public-read`.** `grantsPublicRead` answers true for it, so `canReadFromAncestors` and `checkAccessForEmails` (`lib/drive/sharing.ts`) need no case of their own, and no write follows from it.
 
@@ -103,6 +109,22 @@ Accepted: every signed-in reader gets the access lists of what they can read, in
 **The server switch closes every link for everyone.** `sharing.publicLinks` is on by default and never on a demo server: `arePublicLinksEnabled()` in `lib/config/server-settings.ts` ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)). `LinkDrive` refuses every path while it is off, before it opens the owner's Home, so with links off a request with no login opens no Home and an unknown owner answers 403, and `grantsPublicRead` counts `link` only while it is on, so a signed-in non-member or a guest loses the read too. People with an ACL entry, the owner and the team keep theirs. The stored value stays, so turning the switch on opens the same URLs again.
 
 **`Drive.updateACLDelta` is the one place that refuses a new link**: 403 while public links are off, and 400 on anything but a file, a folder or a collab document (`canHaveLink`) or on a path inside a document. A path that already has `link` saves as before, so its people can still be changed, or the link closed, while the switch is off. Who may turn a link on is who may make any sharing change: write by name, and the owner when sharing is restricted ([Re-Share Prevention](#re-share-prevention)).
+
+Accepted: the read-only `DriveAccessList`, in the details pane and a viewer's Share dialog, names the stored value without reading the switch, so it says "No sign-in needed" for a public item while public links are off. Reopen if a viewer acts on it.
+
+## A route answers a visitor only when it says linkAuth
+
+`routes/auth.ts` has two macros a route can name. `auth: true` resolves `user: User` and answers 401 without a session. `linkAuth: true` resolves `User | null` and goes on. It is built on a third macro, `optionalAuth`, because an Elysia macro's hook sees only what a macro it builds on resolved; no route names `optionalAuth` itself. A route fails closed in two ways: a route nobody touched says `auth: true`, and a `linkAuth` handler holds a `User | null`, which `getSharedDrive` does not take, so it gets `getReadDrive(ownerId, user)`, a `SharedDrive` for a user and a `LinkDrive` for a visitor, and can call only the reads all three drives share. The routes that report rights, the permissions route and the collab info route, ask `getReaderAccess` instead. A login decides, never a per-path choice.
+
+Fourteen reads opt in, each resolving the path id in its own URL through the drive, so each runs the rule for that path: a path, a folder listing, a breadcrumb, the permissions, a download and an embed with byte ranges, the five previews, a thumbnail, and a document's collab info and stored state ([COLLAB.md § A reader who is not live loads the stored state over HTTP](COLLAB.md#a-reader-who-is-not-live-loads-the-stored-state-over-http)). Everything else stays closed, the collab socket, the export, the access list, the history, versions, chats and the comment index among them. `apps/api/src/test/acl/link-routes.test.ts` holds that against its list: it walks the app's route table and expects every other route to answer 401 without a login, or the 422 of a route that validates its input first, and it reads the route files and expects `linkAuth: true` on exactly the listed routes, so a new route is closed until someone adds it there.
+
+A request without a user gets `X-Robots-Tag: noindex` and `Cache-Control: no-store` on every answer, a returned `Response` included: a link is no page for a search engine, and a shared computer's cache must not keep what a closed link showed. `scripts/check-standards.ts` reads `linkAuth` as it reads `auth` for its `:ownerId` gate.
+
+Accepted: any request without a login opens the Home its URL names on every opt-in route, with only the per-IP rate limit in `app.ts` in front, so many addresses can each open a Home and read a few rows. Reopen if visitor traffic shows up in Home churn.
+
+## A link lives and dies with its path's row
+
+A link is one value in one row, so it follows the path with no sweep and no cleanup. A trash closes it, since the rule refuses a chain in the trash, and a restore opens the same URL again. A move stays in its mount and keeps the row, so the URL holds, while a path moved out of a public folder is closed. A copy is a new row with the default `private`. A delete for good, or a deleted owner or team, takes the row or the Home with it.
 
 ## Effective Members
 
@@ -288,5 +310,10 @@ Accepted: **Editors can share** is per item, not inherited, for sharing and movi
 **Team members are co-owners.** No team user logs in, so team members always arrive through `SharedDrive`. `isEffectiveOwner()` uses `parseOwnerId()` plus pre-fetched `memberships.teamIds` to grant them full ACL control on team paths, including toggling the flag itself.
 
 Integration tests: `apps/api/src/test/acl/acl-bubbling.test.ts`, `apps/api/src/test/acl/sharing-restricted.test.ts`, `apps/api/src/test/acl/share-by-name.test.ts`.
+
+## What we could add next
+
+- **Shared by me** could list an item whose only sharing is its General access, and a child of a public folder could say in its own dialog that the link covers it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
+- A visitor on a public link could stop receiving each comment card's text and author ([COMMENTS.md § What we could add next](COMMENTS.md#what-we-could-add-next)).
 
 See: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md) for team ACL details, [CHAT.md](CHAT.md) for the chat system, [SERVER-SETTINGS.md](SERVER-SETTINGS.md) for the email-notification settings, [SCALABILITY.md](SCALABILITY.md) for the home relay, [GUEST-ACCESS.md](GUEST-ACCESS.md) for guests and the share registry, [COLLAB.md](COLLAB.md) for live collab sockets

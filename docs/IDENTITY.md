@@ -59,7 +59,9 @@ The domain docs explain each rule ([ACL.md](ACL.md), [CALENDAR.md](CALENDAR.md),
 
 Together they mean a stored address is always a guest. A stored address never has to turn into an id later. So people who join or leave cause no rewrite.
 
-It also means a guest never becomes a member. Say Jan, a freelancer at jan@other.org, gets hired. He becomes jan@acme.com, a new member with a new id, and people share with him again. A role check alone does not promise this. The guest's account is temporary, and the address in old shares outlives it.
+It also means a guest never becomes a member. Say Jan, a freelancer at jan@other.org, gets hired. Jan becomes jan@acme.com, a new member with a new id. A role check alone does not promise this. The guest's account is temporary, and the address in old shares outlives it.
+
+Accepted: a guest can't be upgraded to a member, and nothing moves a guest's shares to the member they became, so people share with the new member again by hand. A tool that rewrites a guest's address into a member's id in every share would break the rule that a stored address is always a guest, for a rare event. Reopen if hiring guests turns out to be common.
 
 Mail asks its own questions, because it is about delivery, not about who someone is. Which addresses this server delivers to, and whether it keeps the mailbox, are separate functions in the same file as `isMemberDomainAddress`. An SSO domain is a member domain, but the server has no mailboxes there. An account the server keeps no mailbox for gets no Mail ([SSO.md](SSO.md#an-account-the-server-does-not-host-gets-no-mail)). Mail asks `isMemberDomainAddress` where a member's links differ, because they are bare: which copy of a sent mail each recipient gets, and whether a link in a sent mail or a system email carries `?email=` for a guest ([MAIL.md](MAIL.md)).
 
@@ -67,7 +69,7 @@ Mail asks its own questions, because it is about delivery, not about who someone
 
 Once an account exists, its address is fixed. The server refuses any update that gives an account an address no account holds, and admins have no right to set one.
 
-With ids, most of Eigen follows a changed address without trouble. Four things still break. Phones sign in to mail and calendar with the address. Stored calendar lines show the old address. A copied calendar line keeps its person only for the current holder of its address. And mail picks a member as the sender by the date of the account, not the date of the address. Changing an address is designed in [PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md#several-addresses-per-person).
+With ids, most of Eigen follows a changed address without trouble. Four things still break. Phones sign in to mail and calendar with the address. Stored calendar lines show the old address. A copied calendar line keeps its person only for the current holder of its address. And mail picks a member as the sender by the date of the account, not the date of the address. Changing an address is designed with personal aliases ([ROADMAP.md § Mail pack](ROADMAP.md#mail-pack)).
 
 ## An address turns into an id only at the border
 
@@ -133,7 +135,16 @@ Chat, comment and Stickies data were not converted. An address is a valid refere
 - An old assignment is missing from "assigned to me".
 - An own-domain address shows as the plain address, never as today's holder.
 
-Accepted: an access request from a member deleted before 0.5.0 still holds their address. If a new account gets that address and the owner shares from that old request, the new account gets the share. Only the owner's own Save shares, and the dialog shows the plain address first ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md)).
+An access request from a member deleted before 0.5.0 still holds their address, which the owner's share dialog shows as it is ([NOTIFICATION-CENTER.md § Chat and comment tags name the thread](NOTIFICATION-CENTER.md#chat-and-comment-tags-name-the-thread)).
+
+## What we could add next
+
+- A member could have more addresses than one, as aliases that point at their id, kept beside the team addresses ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)).
+- A recovery address outside every member domain, and a Forgot password that mails only it.
+- An extra member domain the owner adds by hand, such as acme.nl beside acme.com.
+- A list of all open comments assigned to me, kept in my own Home.
+
+The detail is in [ROADMAP.md § Security pack](ROADMAP.md#security-pack), [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack) and [ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started).
 
 ## See also
 
@@ -144,4 +155,3 @@ Accepted: an access request from a member deleted before 0.5.0 still holds their
 - [SSO.md](SSO.md): single sign-on, and how an SSO login finds its member.
 - [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md): why the owner and admins sign in with a password.
 - [DATABASE.md](DATABASE.md): the update pass that converted addresses to ids.
-- [PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md): several addresses per person, a recovery address, and other work on top.

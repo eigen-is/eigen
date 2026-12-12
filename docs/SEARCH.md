@@ -98,9 +98,15 @@ Every mail SSE event invalidates search, and so does every Drive event that can 
 
 Each container's `comments.db` carries `comments_fts`, served by the collab comments route rather than by `/search`. The find bar's palette section reads it ([IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md#comment-threads-are-searched-on-the-server)). What it indexes is in [COMMENTS.md](COMMENTS.md#search-reads-a-recomputed-tail-of-each-thread).
 
+## What we could add next
+
+- Calendar events could get an index in `calendar.db`, as mail has in `mail.db` ([ROADMAP.md](ROADMAP.md#packs-from-the-follow-the-money-checklist)).
+- A room's whole chat history could be searchable, not only the newest part Drive indexes ([ROADMAP.md](ROADMAP.md#p2-finish-whats-already-started)).
+- Paths other users shared into the home could be searched too ([ROADMAP.md](ROADMAP.md#p2-finish-whats-already-started)).
+- An optional semantic pass could re-rank what FTS5 finds, never replace it. It needs a GPU sidecar a typical host lacks, so it is research, not a plan ([PROPOSAL_AI.md](proposals/PROPOSAL_AI.md), which surveys other local AI features too).
+
 ## See also
 
-- [ROADMAP.md](ROADMAP.md): calendar search, full chat history, items shared into the home
 - [DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md): the transform process, its deadlines and the background quota
 - [PREVIEWS.md](PREVIEWS.md): the vCard job the `.vcf` extract reuses
 - [HELP-CENTER.md](HELP-CENTER.md): the palette's help search, which runs on the client

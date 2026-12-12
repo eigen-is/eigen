@@ -116,9 +116,9 @@ notification would re-fire on every boot with no in-app action to take. Log only
   memory, are the binding resource; each `eigen-api-1..3` service needs the `ulimits` block)
   are folded into that doc as of 2026-08-04. Nothing left to do here.
 
-Also fix a broken window found while reading: `MaildirStore.watch` swallows *all* `fs.watch`
-errors as "directory may not exist yet". Under fd pressure that hides `EMFILE` — log anything
-that isn't a missing directory.
+`MaildirStore.watch` swallows every `fs.watch` error, which hides `EMFILE` under fd pressure:
+the [ROADMAP.md](../ROADMAP.md#cheap-wins-broken-window-fixes) cheap win "A Maildir watcher
+that fails to attach says nothing".
 
 ## Phase 2 — LRU cap on resident Homes (M, optional, gated on need)
 

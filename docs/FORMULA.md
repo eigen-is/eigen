@@ -34,6 +34,10 @@ Accepted: the transcendental functions, such as `LN`, `EXP`, `LOG`, the trigonom
 
 The root entry is the whole engine, so a biome rule lets `packages/sheet` import it only under `src/engine/book/` and its tests. That code runs in the worker, and the page's bundle does not carry it. `packages/lib`, which every app and the server load, imports only `/format` and a few constants from `/text` ([ARCHITECTURE.md § Dependency direction](ARCHITECTURE.md#dependency-direction)).
 
+## No other engine's code is translated into it
+
+The engine is built from written rules: Excel's recorded answers, and notes on how LibreOffice Calc and HyperFormula solve a problem, written by someone who read their code, never by the one who builds from them. No code of another engine is translated. HyperFormula is GPLv3 and Calc MPL 2.0 and LGPL, while Eigen is MIT, so a translated function would bring its license with it. A fix starts from Excel's recorded answer, not from another engine's source.
+
 ## A formula has three spellings and one tree
 
 One lexer and one Pratt parser in `src/text/` read every spelling into the same immutable tree, and one printer per spelling writes it back.
@@ -256,6 +260,7 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 - `LOOKUP` with a result range shorter than its lookup range is `#N/A`, where Excel reads past the range.
 - `AGGREGATE` with an even option keeps filtered rows, as Excel documents the options.
 - Through an xlsx round trip an unknown function name loses its letter case, a shared formula past the grid's edge is `#REF!` where Excel wraps it, and `TYPE` of a range after import is 64 where Excel says 16.
+- No iterative calculation and no manual calculation mode: a loop Excel would iterate holds `#REF!`, and every edit computes what it reaches.
 
 ## Tests mirror the source, and laws check what examples cannot
 
@@ -270,10 +275,15 @@ bun test ./src/test/functions/lookup.test.ts
 EDIT_LAW_SEED=7 EDIT_LAW_COUNT=5000 bun test ./src/test/recalc/edit-law.test.ts   # a long law run
 ```
 
+## What we could add next
+
+- A formula could spill its array over the cells beside it, with `SORT`, `UNIQUE`, `SEQUENCE` and the other dynamic-array functions ([SHEETS-TODO.md § Arrays and missing functions](SHEETS-TODO.md#arrays-and-missing-functions)).
+- `LET` and `LAMBDA` could name values and functions inside a formula.
+- The financial, statistical and database functions could join the 231 the engine computes.
+
 ## See also
 
 - [SHEETS.md](SHEETS.md), the Sheets app and the workbook that hosts the engine.
 - [EXPORT.md](EXPORT.md), the xlsx import and export around the dialect.
 - `packages/formula/README.md`, the package's own guide, and `packages/formula/FUNCTIONS.md`, every function it computes.
-- [PROPOSAL_FORMULA_ENGINE.md](proposals/PROPOSAL_FORMULA_ENGINE.md), the signed design.
 - [SHEETS-TODO.md § The new formula engine](SHEETS-TODO.md#the-new-formula-engine), the engine's open rows.

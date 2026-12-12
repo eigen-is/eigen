@@ -46,14 +46,14 @@ Most gaps have no plan. The proposals that do exist cover a handful of rows each
 |---|---|---|---|
 | Single sign-on ([SSO.md](SSO.md)) | Built (issue #16). What is left, such as SAML, SCIM and mapping groups to teams, are the "SSO" rows of [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Sign-in to Eigen with the organisation's own identity provider over OIDC, and accounts made on first sign-in, so row 219 in part | Row 224 asks the opposite: Eigen as the identity provider for other services. Eigen's SSO makes Eigen a client of another provider. It builds on the identity change of 0.5.0, which names a member by id |
 | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) | Not started, size L; [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Scripts in JavaScript against an SDK that checks permissions. Its phase 5 opens the same SDK over MCP and OAuth 2.1, so an outside assistant such as Claude Desktop can read and change a user's files, mail and calendar with that user's rights: rows 201 and 202, in part. Its SDK gives rows 226 and 227 a token-based API, and its operator switch is a central off switch, row 203 | It brings no assistant inside Eigen: the user brings their own. The SDK leaves out Chat, so row 228 stays open. Its OAuth server serves MCP clients only, not sign-in elsewhere (row 224) |
-| [PROPOSAL_AI.md](proposals/PROPOSAL_AI.md) | Research only; ROADMAP-POST-1.md shelves it (size XL, needs a GPU sidecar, kept as a grant narrative) | AI that runs in the browser or on the server, so nothing leaves the instance: writing help and summaries (row 201), semantic search (row 202) | It has a per-user setting, not an admin switch (row 203) |
+| [PROPOSAL_AI.md](proposals/PROPOSAL_AI.md) | Research only, not on the roadmap (needs a GPU sidecar); [SEARCH.md § What we could add next](SEARCH.md#what-we-could-add-next) names its semantic pass | AI that runs in the browser or on the server, so nothing leaves the instance: writing help and summaries (row 201), semantic search (row 202) | It has a per-user setting, not an admin switch (row 203) |
 | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md) | Phase 1 in part: a team's address delivers to its members ([MAIL.md](MAIL.md#a-teams-address-delivers-one-copy-to-each-member)); the rest is ROADMAP.md row "Team mail addresses" | A team gets an address whose mail reaches every member (rows 18 and 60, built); phase 2 lets members send as the team (rows 19, 59 and 61, in part). It also lets a team calendar invite outside guests properly | Each member gets their own copy, so it is no shared mailbox with one read state. Personal aliases (rows 20 and 59) stay open |
 | ROADMAP.md rows "rspamd rejects the worst spam at the door" and "A move to or from Junk in a mail client teaches rspamd" | Not built, not estimated. The spam filter itself is built (rows 7 and 9) | Rejection of the worst spam at the door, and training from mail clients over IMAP (row 9, in part) | Malware scanning (row 10) |
-| [PROPOSAL_PUBLIC_LINKS.md](proposals/PROPOSAL_PUBLIC_LINKS.md) | Built, raised by the owner because users ask for it again and again | A view-only link that needs no account (row 106) | Edit links are a possible phase 2 |
+| Public links ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) | Built, raised by the owner because users ask for it again and again | A view-only link that needs no account (row 106) | Edit links are a possible phase 2 |
 | [PROPOSAL_CALENDAR_IMPORT.md](proposals/PROPOSAL_CALENDAR_IMPORT.md) | File import built, subscriptions not; ROADMAP.md row "Calendar subscriptions" | Subscribing to an outside calendar feed (row 82) | Sharing a calendar with outside people (row 81) |
 | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) | Not built; ROADMAP.md row | A document downloaded as one file and uploaded on any Eigen server (row 55, in part) | Chat rooms have no export, and Drive has no folder download as zip |
-| [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) | Not built, waits for SSO; ROADMAP-POST-1.md | Eigen's Mail on a mailbox at another provider, which eases a migration | A one-shot IMAP import (row 220), which it calls separate, smaller work |
-| [PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md) | Not built; ROADMAP-POST-1.md advises waiting until a user asks for JMAP | Its open questions list Sieve, which would bring mail rules and an away reply (rows 63 and 65) | Sieve is deferred inside the proposal too |
+| [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) | Not built, waits for SSO's Microsoft and Google sign-in; a [ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next) P1 row | Eigen's Mail on a mailbox at another provider, which eases a migration | A one-shot IMAP import (row 220), which it calls separate, smaller work |
+| [PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md) | Not built; [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) names it, waiting until a user asks for JMAP | Its open questions list Sieve, which would bring mail rules and an away reply (rows 63 and 65) | Sieve is deferred inside the proposal too |
 | [DOCS-TODO.md](DOCS-TODO.md) "Suggesting mode (track changes)" | Not built, size XL | Suggested changes in Docs (row 128), and part of who changed what (row 112) | |
 | ROADMAP.md "Search: full chat history", "Search: calendar events", "Comments: a mention sends no mail" | Not built, each small | Rows 187, 92 and 127 | |
 
@@ -98,7 +98,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 5 | Encryption at rest | No | Eigen encrypts nothing it stores: files are plain on disk, S3 gets no server-side encryption setting, and backup archives are not encrypted. Disk or bucket encryption is left to the operator | None |
 | 6 | End-to-end encryption | No | None in mail, files or chat; no S/MIME or PGP | None |
 | 7 | SPF, DKIM and DMARC for the mail domains | Yes | Outgoing mail is DKIM-signed by OpenDKIM, and the help center lists the SPF, DKIM and DMARC records. With the spam filter on, which setup adds with mail unless the operator answers no, rspamd checks SPF, DKIM and DMARC on mail that arrives and scores a failure; nothing is rejected for one. Behind Docker Desktop's or rootless Docker's gateway the SPF check is off ([MAIL.md](MAIL.md#the-docker-gateway-is-scored-without-its-address)) | |
-| 8 | A process for account recovery | Partly | Backup codes for 2FA, an admin or `./eigen reset-2fa` can remove 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack), through a recovery address ([PROPOSAL_IDENTITY_NEXT.md](proposals/PROPOSAL_IDENTITY_NEXT.md#the-recovery-address-the-first-use)) |
+| 8 | A process for account recovery | Partly | Backup codes for 2FA, an admin or `./eigen reset-2fa` can remove 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack), through a recovery address |
 | 9 | Spam filtering of incoming mail | Yes | With the spam filter on, rspamd scores mail from other servers and delivery files spam in Junk; Report spam and Not spam in the web app teach it ([MAIL.md](MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Nothing is rejected at the door, and a move to Junk in a mail client over IMAP teaches nothing | [ROADMAP.md](ROADMAP.md) row "A move to or from Junk in a mail client teaches rspamd" |
 | 10 | Malware scanning of mail and stored files | No | No ClamAV or similar | [Security pack](ROADMAP.md#security-pack) |
 | 11 | Backups in more than one physically separate place | Operator | One server backup per day, with retention, which can go to an S3 bucket of its own ([BACKUP.md](BACKUP.md)). Where that bucket lives is up to the operator | |
@@ -138,7 +138,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 
 ## Supplier
 
-Eigen is open-source software, MIT licensed, that an organisation hosts itself or has a hosting partner run. Most of these rows ask about a supplier, and the Eigen project is not one: there is no hosted offering, no paid support and no contract. The first commit is from 7 March 2025, the latest release is 0.4.3, and nearly every commit is by one maintainer, who builds it in their spare time. A hosting partner could take on the SLA, support, DPA and certification rows; the project rows 40 to 42 stay as they are.
+Eigen is open-source software, MIT licensed, that an organisation hosts itself or has a hosting partner run. Most of these rows ask about a supplier, and the Eigen project is not one: there is no hosted offering, no paid support and no contract. The first commit is from 7 March 2025, the latest release is 0.5.1, and nearly every commit is by one maintainer, who builds it in their spare time. A hosting partner could take on the SLA, support, DPA and certification rows; the project rows 40 to 42 stay as they are.
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
@@ -271,7 +271,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 136 | Font, colour, borders, alignment, number formats | Yes | | |
 | 137 | Formulas and functions | Yes | [FORMULA.md](FORMULA.md) | |
 | 138 | Pivot tables | No | | None |
-| 139 | Charts | Yes | Column, bar, line, area and pie | ROADMAP-POST-1.md "Charts: more types, mark-bound arrows and linked data" |
+| 139 | Charts | Yes | Column, bar, line, area and pie | [CHARTS-TODO.md](CHARTS-TODO.md) |
 | 140 | Conditional formatting | Yes | | |
 | 141 | Data validation, such as dropdowns | Yes | Dropdowns and tick boxes | |
 | 142 | Filter and sort | Yes | | |
@@ -290,11 +290,11 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 150 | Export to PDF | Yes | | |
 | 151 | Text, images, shapes, tables and charts on slides | Partly | All but tables: slides have no table element | None |
 | 152 | Slide layouts | No | A new slide is blank; a pptx import flattens its layouts onto each slide | None |
-| 153 | Speaker notes | No | | None |
+| 153 | Speaker notes | No | | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: speaker notes" |
 | 154 | Present mode | Yes | Full screen, with click, keyboard and clicker | |
 | 155 | Comments | Yes | | |
 | 156 | A presenter view on a second screen | No | Present mode is one full-screen view | None |
-| 157 | Import and reuse slides from other presentations | Partly | Import inserts the slides of a .pptx; slides can't be copied between Eigen decks | None |
+| 157 | Import and reuse slides from other presentations | Partly | Import inserts the slides of a .pptx; slides can't be copied between Eigen decks | [CANVAS-TODO.md](CANVAS-TODO.md) "Slides: select, copy and paste slides in the rail" |
 
 ## Video meetings
 

@@ -62,6 +62,11 @@ So each publishing hook stabilises the value itself. Every `run` routes through 
 
 Mod+K is captured on `window`, inside other inputs too, and toggles the dialog (`use-palette-shortcuts.ts`). Like every dialog, the palette gives the focus back on close ([LAYOUT.md § A closing dialog gives the focus back](LAYOUT.md#a-closing-dialog-gives-the-focus-back)), so a Drive listing's keys work without a click. A jump to another app is a full page load, because every app is its own single-page app. The input resets when the dialog opens, not when it closes, so a row that navigates keeps its query on screen until the page changes.
 
+## What we could add next
+
+- A result could open a sheet of its own actions on `→`, such as renaming a file without opening it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
+- The palette could take a pasted or dropped file and offer to save it to Drive or mail it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
+
 ## See also
 
 - [SEARCH.md](SEARCH.md): the search route behind the file and mail sources

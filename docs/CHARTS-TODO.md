@@ -21,6 +21,7 @@ Ranked by how many corpus files hold one (xlsx, docx and pptx together; files, n
 | 9 | **Waterfall** (chartex) | 7 (1 / 4 / 2) | M | A stacked column with an invisible base, plus the first `cx:` reader. |
 | 10 | **The other chartex kinds**: box and whisker, funnel, treemap, sunburst, region map | 5, 4, 3, 3, 1 | L each | A new layout each. |
 | 11 | **Stock, surface** | 3 (docx), 4 | M each | |
+| 12 | **Log-scale value axis** | Not counted | S–M | A `c:logBase` brings the chart in as not imported today. |
 
 A new field nests inside a part the spec already stores, a per-series field in its series and a per-chart one in its axis, and a default that depends on the type is stored as `null` ([CHARTS.md § A stored spec follows six design rules](CHARTS.md#a-stored-spec-follows-six-design-rules)).
 
@@ -31,7 +32,7 @@ These ride on charts Eigen does read, and the import drops them silently. Each n
 - **Data tables** (`c:dTable`): 4 files.
 - **Error bars**: 2 files.
 - **Data labels, per point**: a point's own `c:dLbl` is not read, so a nudged label (291 points in the corpus carry a `c:layout`), a custom text (about 40) and a deleted one (10, in 7 parts) read as their series' label. One gov.uk part shows labels only through per-point `c:dLbl showVal=1` under a series `showVal=0`, and reads as unlabelled.
-- **Data labels, their position, format and text style**: the position is derived from the kind, so 13 imported clustered series at `inEnd` or `inBase` and 31 gov.uk stacked series at `inBase` draw at Eigen's position. A label's own `c:numFmt` (31 parts) reads as the values' format, and its `c:txPr` (492 labelled series, often white text inside dark segments) as the chart's label color, so the gov.uk 100% stacks draw dark text on the palette's dark accents. A `labels.position` key, and a label color that contrasts with its segment, which lib has no helper for yet, would close these.
+- **Data labels, their position, format and text style**: the position is derived from the kind, so 13 imported clustered series at `inEnd` or `inBase` and 31 gov.uk stacked series at `inBase` draw at Eigen's position. A label's own `c:numFmt` (31 parts) reads as the values' format, and its `c:txPr` (492 labelled series, often white text inside dark segments) as the chart's label color, so the gov.uk 100% stacks draw dark text on the palette's dark accents. Eigen's own charts meet the same: every label draws in the look's one color (`packages/lib/src/charts/labels.ts`), so dark text on a black series disappears, in every app. A `labels.position` key, and a label color picked by contrast with the fill it sits on, which lib has no helper for yet, would close these.
 - **Date axis** (`c:dateAx`): 26 files, read as a category axis. Check whether the spacing between dates matters in those files.
 
 ## Drawing as Office and Google do
@@ -53,6 +54,9 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 | 11 | **Dash, hatch and gradient in a written chart's `c:spPr`** | S–M | `writeChart` writes the background, the border as the chart space's `a:ln`, `c:roundedCorners`, the axis and series widths, and an unfilled (`none`) series as `a:noFill` plus a line, and `readChartPartLook` reads each back. It writes solid fills and solid lines only, so a hatched series or background and a dashed axis or border draw plain in Excel, Word and PowerPoint, and a gradient background goes as its middle color. The look has one series fill and width, so a file's per-series and per-point fills read as the first series'. DrawingML holds each: `a:prstDash`, `a:pattFill` and `a:gradFill`. Map them in `writeChart` and `readChartPartLook`, so all three formats gain them together ([Office round trip](#editing-and-the-office-round-trip)). The sketch has no equivalent. |
 | 12 | **A pie's radius is sized from labels it then hides** | S | `layoutPie` (`packages/lib/src/charts/pie.ts`) shrinks the radius until every label of a slice of 5% or more fits the frame, and only then hides the labels that touch one placed before them. So a hidden label can still make the pie smaller. Size the radius from the labels that show, or let row 1's spread decide which show first. |
 | 13 | **A series' or a point's own fill style and line width** | M | The look has one `seriesFillStyle` and one `seriesStrokeWidth` for the whole chart, where Office gives every series and point its own fill and line and ECharts hands patterns out per series from a list (`aria.decal`), as it does colors. Add them as sparse keys in the spec, `series.<id>` and its `points`, where a missing key means the chart's value, as Highcharts cascades its options and as the series color already nests. A per-series pattern list, like the color palette, comes with them. Each key falls back on its own: LibreOffice's tdf#104579 fix makes a point with no shape properties of its own take its series'. Keep missing apart from none (ECharts #15242). The Office reader and writer then map each series' and point's fill and line. |
+| 14 | **A file's manual layout** | S–M | `c:layout` places the plot area, legend and title in 232 pptx and 174 xlsx corpus charts, and the reader drops it, so the layout places them itself. An imported chart whose frame overlaps a slide title draws its plot under the title, where PowerPoint draws it lower. |
+| 15 | **The value axis on the far side** | S | Excel draws the value axis at the top or right when the category axis runs `maxMin` (`c:orientation`) or the value axis crosses at the category axis's max (`c:crosses max`). Eigen always draws it at the bottom or left (`packages/lib/src/charts/cartesian.ts`), so such an imported chart shows it on the other side. |
+| 16 | **A chart on a new deck's title slide loses its first colour** | S | The palette's first colour (`EIGEN_ACCENT_COLORS_SHUFFLED[0]`, `packages/lib/src/charts/defaults.ts`) is also the background of a new deck's title slide (`SEED_BACKGROUND_COLOR`, `apps/slides/src/components/slides/seed-deck.ts`), so a chart placed there draws its first slice or series invisible. Skip a palette colour too close to the background the chart sits on, or seed the title slide in another colour. |
 
 ## Editing and the Office round trip
 
@@ -61,6 +65,20 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 - **Office charts: Edit Data** ([CHARTS.md](CHARTS.md#a-docx-or-pptx-chart-carries-its-numbers-in-a-workbook-of-its-own)) (S–M): Edit Data on a docx or pptx chart is unverified in desktop Word, PowerPoint and Office for the web. Open an exported doc and deck with every chart kind in desktop Office: each draws, and Edit Data opens and redraws. Hatch, gradient and dash are row 11 of [Drawing as Office and Google do](#drawing-as-office-and-google-do).
 
 - **Skip hidden rows and columns (Excel/Google default)** (S–M): `resolveRangeChartData` (`packages/sheet/src/engine/chart-data.ts`) plots hidden rows and columns, so a chart over a filtered table shows the filtered-out rows. Skip what `config.rowhidden` and `colhidden` hide, with a spec field (Excel's `c:plotVisOnly`) carried by the chart panel's Setup and the xlsx writer. The help-center article says hidden cells are included for now.
+
+- **Clearing a row's cells in Edit data leaves an unnamed slice** (S): in a chart's Edit data (`ChartDataDialog`, `packages/ui/src/components/charts/chart-data-dialog.tsx`), emptying every cell of a row without deleting the row keeps the row (`specOf` in `chart-data-grid.ts` writes every row), so a pie draws a slice with no name. Drop a row left empty at Save.
+
+## Linking and annotating
+
+Each waits until users ask for it.
+
+- **An arrow bound to one mark** (S–M): An arrow binds to a whole chart, never to one bar, slice or point; Convert to shapes is the way to annotate a mark. The binding would name the mark by its series and category, kept when the mark goes, never retargeted.
+
+- **A chart that follows another document's sheet** (L): A chart outside Sheets holds inline data only, so none follows another document's sheet range. Linked data needs a permission-checked refresh through the Drive ACL wrapper and the Home relay ([SCALABILITY.md](SCALABILITY.md)). A chart pasted from Sheets would keep its source and offer Update when it changes ([PROPOSAL_COPY_PASTE.md § 6](proposals/PROPOSAL_COPY_PASTE.md#6-a-chart-pasted-from-sheets-remembers-its-source-after-10)). The step before it is a chart's own sheet inside its document ([PROPOSAL_CHART_SHEETS.md](proposals/PROPOSAL_CHART_SHEETS.md)).
+
+## Code debt
+
+- **`parseChartSpec` reads back a spec its caller just built** (M): its one caller outside tests, `readChart` (`apps/api/src/lib/ooxml/ooxml-chart.ts`), stringifies a spec it just built only to parse it again (`packages/lib/src/charts/spec.ts`), and could go through `newChartSpecParts` and `readChartSpec`. About a hundred assertions in eight test files of four workspaces feed `parseChartSpec` forged JSON text, so they move onto the parts first; then the export goes.
 
 ## Measuring
 

@@ -173,7 +173,7 @@ A push to `main` runs no gates and publishes `:main`. A newer push waits for a r
 
 Bump them and read `bun audit` right after a `v*` tag, never in the days before one, so an upstream break surfaces with weeks to fix it. Run `bun update --recursive` (a plain run updates only the root's dependencies), then `bun dedupe`. The one exception before a tag is a security fix the owner asks for, bumped on its own.
 
-better-auth refuses to boot when `apps/api/auth-schema.ts` misses a plugin's column, so a better-auth minor that adds one lands together with the column, the DDL in `apps/api/src/lib/setup/setup.ts` and `ensureAuthSchemaColumns` ([DATABASE.md](DATABASE.md)).
+A better-auth minor that adds a column lands with it, since better-auth refuses to boot without it ([DATABASE.md § Databases come in three kinds](DATABASE.md#databases-come-in-three-kinds)).
 
 ## See also
 

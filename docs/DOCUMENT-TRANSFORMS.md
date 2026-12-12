@@ -96,7 +96,7 @@ The queue holds 16 jobs at two priorities, and a background job starts only when
 
 Admission is checked before the expensive preparation: the Yjs capture, upload copies, the convert source read. A refused job pays for nothing. It gets a readable 503 ("The server is busy…"), which `useExportDocument` shows verbatim.
 
-Costs under-predict a slow job. If every admitted job runs to its deadline, a foreground connection can wait 8 to 10 minutes, but it still ends in a result or an error, never a hang. A queued job holds its full payload, the captured blobs or the upload, rather than a closure that prepares it at start. That is bounded in practice, and the refactor waits for a trigger in [ROADMAP-POST-1.md](ROADMAP-POST-1.md).
+Costs under-predict a slow job. If every admitted job runs to its deadline, a foreground connection can wait 8 to 10 minutes, but it still ends in a result or an error, never a hang. Accepted: a queued job holds its full payload, the captured blobs or the upload, rather than a closure that prepares it when the job starts. The queue and the upload and document caps bound it, and preparing at start would rework the runner's prepare-error and abort-during-prepare paths with their tests. Reopen if queued-payload memory shows up in production.
 
 ## An export's media is prepared inside its job
 

@@ -2,7 +2,7 @@
 
 This proposal offers Stalwart, a mail server that speaks JMAP, as an opt-in replacement for Eigen's Postfix and Dovecot mail stack, behind the same mail routes.
 
-**Status:** not built. `MaildirStore` is the only store, with no interface until a second one lands. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row and notes the proposal's own advice: don't build it until a user asks for JMAP. The cheaper route to its spam and DMARC wins is rspamd ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)).
+**Status:** not built. `MaildirStore` is the only store, with no interface until a second one lands. [MAIL.md § What we could add next](../MAIL.md#what-we-could-add-next) names it, with the proposal's own advice: don't build it until a user asks for JMAP. The cheaper route to its spam and DMARC wins is rspamd ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)).
 
 > **TLDR**: Add Stalwart Mail Server as an **opt-in alternative** to Eigen's current
 > Maildir+Dovecot+Postfix stack. Eigen's BE keeps the same `/mail/*` HTTP routes; behind them, a
@@ -13,8 +13,8 @@ This proposal offers Stalwart, a mail server that speaks JMAP, as an opt-in repl
 > *replace* but not gain: outbound DKIM signing is already in the Postfix container via
 > OpenDKIM. Cost: a second daemon, ~600–900 LOC adapter, a user-provisioning bridge, and the
 > loss of "Maildir on disk is the source of truth." This is a feature, not a migration: existing
-> Maildir users keep working unchanged. **A `rspamd` sidecar on top of the current stack would
-> get the spam/DMARC wins at ~10% of the cost; see *§ Cheaper alternative*.**
+> Maildir users keep working unchanged. **rspamd on the current stack already brings the
+> spam/DMARC wins; see the Status line.**
 
 ## Goals
 
@@ -599,61 +599,19 @@ test coverage in `../../apps/api/src/test/mail/mail.test.ts` running against an 
    scale targets in [SCALABILITY.md](../SCALABILITY.md)? Probably yes — Stalwart's FoundationDB
    backend is built for horizontal scale — but worth re-reading SCALABILITY.md against this.
 
-## Cheaper alternative — `rspamd` sidecar on the existing stack
-
-Most of the *concrete user pain* this proposal solves — inbound spam, DMARC/SPF/ARC
-verification — does not require Stalwart. It requires an inbound filtering daemon. `rspamd` is
-the obvious one: well-maintained, fast (Lua/C), used by everyone from Mailcow to ProtonMail's
-inbound chain, and integrates with Postfix as a milter (same socket protocol OpenDKIM already
-uses).
-
-Sketch:
-
-```
-# docker/rspamd/Dockerfile (new, ~15 lines)
-FROM rspamd/rspamd:stable
-# preload spam corpora, configure DMARC/SPF/DKIM verification on inbound,
-# arc-sign outbound after OpenDKIM signs
-
-# docker/postfix/main.cf.template diff
-smtpd_milters = inet:localhost:8891 inet:rspamd:11332    # add rspamd alongside opendkim
-```
-
-What we get:
-- Inbound SPF check (already in rspamd default config)
-- Inbound DMARC enforcement (already in rspamd default config; configurable reject/quarantine)
-- Inbound ARC verification + outbound ARC signing
-- Statistical + Bayesian spam scoring; rspamd's Greylisting; DNSBL lookups
-- Web UI on `:11334` for tuning (admin-only)
-
-What we don't get:
-- JMAP (still IMAP via Dovecot)
-- Server-side mail FTS (still subject/from-only via SQLite cache)
-- Sieve scripting (deferred)
-- The "all in one server" operational simplicity (we'd have *more* daemons, not fewer)
-
-Cost: ~1 day to wire up. One new container. No code changes in `../../apps/api`.
-
-**The two paths are not mutually exclusive.** Adding rspamd now does not preclude adding the
-Stalwart backend later. If the question is *"how do we make Eigen mail better in 2026Q3"*,
-rspamd is the answer. If the question is *"how do we modernize the mail stack on a 12-month
-horizon"*, the Stalwart adapter is. Pick based on which question you're actually asking.
-
 ## Decision
 
 The Stalwart adapter is technically clean and the seam is well-placed, but the user-facing
-value is narrower than the engineering cost. The biggest "deliverability" wins (DMARC, SPF,
-ARC, inbound spam) are addressable by `rspamd` on top of the existing stack at ~1 day of work
-vs ~6 weeks. JMAP is the one thing only Stalwart gives us, and no one is asking for it today.
+value is narrower than the engineering cost. The spam and DMARC wins come from rspamd on the
+existing stack ([MAIL.md](../MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)).
+JMAP is the one thing only Stalwart gives us, and no one is asking for it today.
 
 Recommendation, in order:
 
-1. **Land the `rspamd` sidecar** (1–2 days). Standalone proposal, no dependency on this one.
-   Fixes the actual mail pain.
-2. **Land Phase 1 — `MailBackend` interface refactor** (half a day). Pure cleanup, no
+1. **Land Phase 1 — `MailBackend` interface refactor** (half a day). Pure cleanup, no
    behavior change, lets the existing `Maildir` class implement an explicit contract. Buys
    optionality for any future backend (Stalwart, JMAP-only Cyrus, future Stalwart fork).
-3. **Defer Phases 2–6** (the actual Stalwart adapter) until either (a) a concrete user asks
+2. **Defer Phases 2–6** (the actual Stalwart adapter) until either (a) a concrete user asks
    for JMAP, or (b) we hit an operational ceiling with the Postfix+Dovecot+rspamd stack that
    Stalwart would clear. The 1–2 day Phase 0 spike against an ephemeral Stalwart Docker stays
    on the table — running it costs nothing and produces evidence for the eventual decision.

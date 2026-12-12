@@ -58,10 +58,10 @@ None of them needs a new item kind to be useful: text and the standard file form
 
 - **Cut across tabs copies.** Docs and the canvas delete on cut, so a paste anywhere carries the content. A sheets cut moves the cells only when pasted in the same tab (`pasteIsCut`); in another tab it acts as a copy and says nothing. SHEETS-TODO's Q8 recommends keeping that and saying so. No cross-tab bus is needed.
 - **Paste special in Sheets**: values only, formats only. Sheets has neither today.
-- **Docs: Edit › Paste and Paste without formatting**, already a ROADMAP-POST-1 row. Reading the clipboard from a menu asks the browser's permission, and the owner chose to wait.
-- **An image URL pasted alone becomes an image** in Docs and on the canvas. The browser can rarely fetch it, since few sites allow cross-origin reads, so this needs the server-side fetch route that ROADMAP's row on doc figures with an external `src` already asks for, and the owner's yes.
+- **Docs: Edit › Paste without formatting**, a row in [DOCS-TODO.md § After 1.0](../DOCS-TODO.md#after-10). Reading the clipboard from a menu asks the browser's permission, and the owner chose to wait.
+- **An image URL pasted alone becomes an image** in Docs and on the canvas. The browser can rarely fetch it, since few sites allow cross-origin reads, so this needs the server-side fetch route that [DOCS-TODO.md](../DOCS-TODO.md#features)'s row on figures with an external `src` already asks for, and the owner's yes.
 - **A canvas copy pastes nothing into mail compose**, a row in [CANVAS-TODO.md](../CANVAS-TODO.md).
-- **A chart linked to a sheet elsewhere in Drive**: [§ 6](#6-a-chart-pasted-from-sheets-remembers-its-source).
+- **A chart linked to a sheet elsewhere in Drive**: [§ 6](#6-a-chart-pasted-from-sheets-remembers-its-source-after-10).
 
 ## 6. A chart pasted from Sheets remembers its source (after 1.0)
 
@@ -73,7 +73,7 @@ A chart copied from Sheets into a doc, a slide or a drawing arrives as its spec 
 - **Nothing updates by itself.** When the values differ, a writer sees "The source has changed" with Update and Unlink on the chart's menu. Update writes the new numbers as an ordinary edit, one undo step, so every reader and every export shows the same stored numbers, and a doc never changes under the people reading it.
 - **Editing the data unlinks it.** Edit data on a linked chart asks first, since the next Update would overwrite the edit.
 
-A range of cells pasted into Docs as a table could carry the same link later. This is the "linked data" of ROADMAP-POST-1's charts row, and [PROPOSAL_CHART_SHEETS.md](PROPOSAL_CHART_SHEETS.md) decides where an unlinked chart's numbers live. M–L: the route that reads a range as a user is most of it.
+A range of cells pasted into Docs as a table could carry the same link later. This is the linked data of [CHARTS-TODO.md](../CHARTS-TODO.md#linking-and-annotating), and [PROPOSAL_CHART_SHEETS.md](PROPOSAL_CHART_SHEETS.md) decides where an unlinked chart's numbers live. M–L: the route that reads a range as a user is most of it.
 
 ## 7. More pastes across apps (ideas)
 

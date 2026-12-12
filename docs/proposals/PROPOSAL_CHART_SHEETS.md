@@ -2,7 +2,7 @@
 
 This proposal gives every chart in Docs, Slides and Vector a real Eigen sheet as its data source, stored inside the document beside its comment threads. Edit data opens that sheet in the Sheets editor, so a chart's numbers can be formulas, formatted and typed with Sheets' own keys, and the chart keeps a copy of the numbers it draws so nothing else has to open the sheet.
 
-**Status:** not built, approved. [ROADMAP.md](../ROADMAP.md) has its row in P2; [ROADMAP-POST-1.md](../ROADMAP-POST-1.md)'s charts row and [CHARTS-TODO.md](../CHARTS-TODO.md)'s "Edit data: embed the Sheets grid" row link here. The decisions below were made by the owner on 2026-10-29. What this proposal says about the code was true on 2026-10-29, as far as a read of the repository could tell. Treat every such claim as a pointer and verify it in the code before building on it.
+**Status:** not built, approved. [ROADMAP.md](../ROADMAP.md) has its row in P2; [CHARTS-TODO.md](../CHARTS-TODO.md)'s "Edit data: embed the Sheets grid" row and its "A chart that follows another document's sheet" row link here. The decisions below were made by the owner on 2026-10-29. What this proposal says about the code was true on 2026-10-29, as far as a read of the repository could tell. Treat every such claim as a pointer and verify it in the code before building on it.
 
 > **TLDR**: A doc's, deck's or drawing's chart holds inline data today, edited in a grid of its own that looks like Sheets but has no formulas, undo or fill handle. This proposal stores one `.eigensheets` per chart in a new `sheets/` folder of the document's container, as comment threads live in `chat/`, and names it from the chart's `data` part. The chart keeps its inline data as a cache of what the sheet computes, so the layout, previews, exports, search, copy and older builds all keep reading inline numbers and never open the sheet. Only Edit data does: it mounts the Workbook on the chart's sheet, and while it is open each change the sheet computes rewrites the chart's cache, so the chart redraws as the user types. The chart reads the block of cells around A1 of the sheet's first tab, laid out as Office lays out a chart's embedded workbook, so there are no cell refs to shift. A chart gets its sheet the first time Edit data opens, filled with the numbers it holds: a new chart, a pasted one and an imported one alike. This is Office's own model, a chart part with a cache beside an embedded workbook, so a docx or pptx export can embed the chart's real workbook, formulas included. No database migration. About 3 weeks in three phases.
 
@@ -17,7 +17,7 @@ This proposal gives every chart in Docs, Slides and Vector a real Eigen sheet as
 
 ## Non-goals
 
-- A chart linked to a sheet elsewhere in Drive, Google's model. That needs a permission-checked refresh through the Drive ACL wrapper and the Home relay, and stays the "linked data" part of the ROADMAP-POST-1 row. This proposal is its building block: a linked chart would be one whose sheet lives outside the container.
+- A chart linked to a sheet elsewhere in Drive, Google's model. That needs a permission-checked refresh through the Drive ACL wrapper and the Home relay, and stays the "A chart that follows another document's sheet" row of [CHARTS-TODO.md](../CHARTS-TODO.md#linking-and-annotating). This proposal is its building block: a linked chart would be one whose sheet lives outside the container.
 - One sheet shared by several charts. The owner chose one sheet per chart ([§ Decisions](#decisions)).
 - Charts in Sheets. A sheet's chart already reads its own cells.
 - Opening a chart's sheet in the Sheets app. It is a child of the document, hidden from Drive lists and search as comment threads are, and only Edit data opens it.
@@ -123,8 +123,8 @@ Phase 1 ends with the domain docs: CHARTS.md's Edit data sections rewritten, MED
 
 ## Risks
 
-- **The cache and the sheet can disagree.** A crashed tab or an edit by an older build that can only read leaves the cache behind its sheet until the next Edit data opens. A version restore does not: the document's version holds the sheet's state too ([PROPOSAL_DOCUMENT_LIFECYCLE.md](PROPOSAL_DOCUMENT_LIFECYCLE.md#a-version-of-a-document-is-a-set)). The chart draws the cache meanwhile, which is the number it showed last, never a wrong one it computed.
-- **A deleted chart leaves its sheet.** As a comment thread stays when its anchor goes, so an undo or a version restore brings the chart back with its sheet. The media sweep of [PROPOSAL_DOCUMENT_LIFECYCLE.md](PROPOSAL_DOCUMENT_LIFECYCLE.md#a-container-keeps-a-part-while-something-names-it) removes a sheet once neither the document nor any retained version names it.
+- **The cache and the sheet can disagree.** A crashed tab or an edit by an older build that can only read leaves the cache behind its sheet until the next Edit data opens. A version restore does not: the document's version holds the sheet's state too ([ROADMAP.md](../ROADMAP.md#p1-high-value-per-effort-start-next), "A version of a document holds the documents it embeds"). The chart draws the cache meanwhile, which is the number it showed last, never a wrong one it computed.
+- **A deleted chart leaves its sheet.** As a comment thread stays when its anchor goes, so an undo or a version restore brings the chart back with its sheet. The media sweep of [MEDIA-REFERENCES.md](../MEDIA-REFERENCES.md#a-file-stays-until-delete-history-or-a-copy-and-then-only-while-the-state-names-it) removes a sheet once neither the document nor any retained version names it.
 - **The Workbook in a dialog is the hard part.** The probe's focus, clipboard and Escape problems are known and the root cause of the first isn't. Phase 1 starts there, so a dead end is found before the rest is built.
 - **Bundle size.** Docs, Slides and Vector load the sheet package only when a dialog opens; a first open waits for it.
 - **A sheets document inside a document is new for collab.** The collab route, `findContainerPath`, version snapshots and `Mount.copyPath` already handle a chat inside a document, and a sheets container is the same shape, but no test covers a collab document nested in another one yet. Phase 1 adds one for each.
@@ -133,7 +133,7 @@ Phase 1 ends with the domain docs: CHARTS.md's Edit data sections rewritten, MED
 
 - **One sheet per chart** (owner, 2026-10-29). A chart and its numbers copy, paste and delete together, as an Office chart and its embedded workbook do. A sheet shared by charts is not offered.
 - **The `sheets/` folder and a chart naming its sheet** (owner, 2026-10-29): a new seam beside `media/` and `chat/`, approved as designed here. A route change for open question 1 still needs its own yes.
-- **A chart's sheet goes back with a version of its document** (owner, 2026-11-04): the document's version is a set that holds the sheet's `data.db` too, and the sheet keeps no versions of its own ([PROPOSAL_DOCUMENT_LIFECYCLE.md](PROPOSAL_DOCUMENT_LIFECYCLE.md#a-version-of-a-document-is-a-set)). Phase 1 builds the set.
+- **A chart's sheet goes back with a version of its document** (owner, 2026-11-04): the document's version is a set that holds the sheet's `data.db` too, and the sheet keeps no versions of its own ([ROADMAP.md](../ROADMAP.md#p1-high-value-per-effort-start-next), "A version of a document holds the documents it embeds"). Phase 1 builds the set.
 
 ## Open questions
 
@@ -148,6 +148,6 @@ Phase 1 ends with the domain docs: CHARTS.md's Edit data sections rewritten, MED
 - [SHEETS.md](../SHEETS.md): the engine, range charts and `currentRegion`
 - [COMMENTS.md](../COMMENTS.md) and [MEDIA-REFERENCES.md](../MEDIA-REFERENCES.md): the `chat/` pattern this copies
 - [PROPOSAL_PORTABLE_DOCUMENTS.md](PROPOSAL_PORTABLE_DOCUMENTS.md): the package would carry `sheets/`
-- [PROPOSAL_SHEETS_YJS_WORKBOOK.md](PROPOSAL_SHEETS_YJS_WORKBOOK.md): how a sheet stores its ops, which a nested sheet shares
+- [SHEETS.md § The Yjs document is a log](../SHEETS.md#the-yjs-document-is-a-log-because-a-cell-has-no-identity-of-its-own): how a sheet stores its ops, which a nested sheet shares
 - [PROPOSAL_COPY_PASTE.md](PROPOSAL_COPY_PASTE.md#2-cells-and-chart-sheets-share-one-block-writer): the clipboard's `cells` item, which fills a sheet with the same block writer as a chart's first Edit data
-- [ROADMAP-POST-1.md](../ROADMAP-POST-1.md): linked data, the chart whose sheet lives elsewhere in Drive
+- [CHARTS-TODO.md](../CHARTS-TODO.md#linking-and-annotating): linked data, the chart whose sheet lives elsewhere in Drive

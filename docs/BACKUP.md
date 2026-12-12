@@ -262,7 +262,7 @@ server-<reason>-<level>-<date>-<time>.tar
 └── manifest.json                                 last
 ```
 
-`<reason>` is `scheduled`, `manual` or `pre-update`, and `<level>` is `full` or `full-s3`. The outer tar is not compressed: its members already are, and a plain tar reads member by member without unpacking. Reason and level are in the name (`parseServerArchiveName` in `packages/lib/src/validation/backup.ts`), so retention and the schedule never open an archive. The manifest (`ServerArchiveManifest` in `packages/lib/src/types/backup.ts`) lists every member with its sha256, each home with its member or why it has none, the orphans, whether `.env.production`, the DKIM key and the TLS certificate are in it, and the images the install pinned.
+`<reason>` is `scheduled`, `manual` or `pre-update`, and `<level>` is `full` or `full-s3`. The outer tar is not compressed: its members already are, and a plain tar reads member by member without unpacking. Reason and level are in the name (`parseServerArchiveName` in `packages/lib/src/validation/backup-names.ts`), so retention and the schedule never open an archive. The manifest (`ServerArchiveManifest` in `packages/lib/src/types/backup.ts`) lists every member with its sha256, each home with its member or why it has none, the orphans, whether `.env.production`, the DKIM key and the TLS certificate are in it, and the images the install pinned.
 
 The server member holds `users3.db`, `eigen.db` and `waitlist.db`, each through `VACUUM INTO` on the server's own handle, and the files `SERVER_FILES` names (`apps/api/src/lib/config/paths.ts`). The runtime files in `SERVER_RUNTIME_FILES` are never captured: the instance lock, the control socket, the setup token and the two data-epoch files. Leaving the epoch out is what reloads every tab after a whole-server restore.
 
@@ -403,6 +403,11 @@ The second check ends the same ways, with Eigen already stopped. Exit 4 puts the
 ## An archive holds what the API can read
 
 The backup runs in the API, whose container mounts `data/`, `backups/` and `.env.production` and nothing else of the install. So `caddy-data/`, `docker-compose.override.yml`, and the Postfix queue and what the spam filter learned, Docker volumes of their own, are not in an archive, and `backups/` would hold itself. Caddy gets its certificates again. A restored TLS certificate is only as fresh as the archive: Caddy exports its own again, and behind another web server the certbot hook runs on the next renewal. The bucket's keys are inside the archives only ([Upload goes to a bucket of its own](#upload-goes-to-a-bucket-of-its-own)). What the operator keeps by hand, in their words: the help center's [What a backup leaves out](https://eigen.is/support/self-hosting/back-up-and-restore#what-a-backup-leaves-out).
+
+## What we could add next
+
+- **Verify** on a server archive copied back from the bucket or another machine, once an operator asks. Such an archive lists with no verdict, cannot be uploaded (`startArchiveUpload` answers 409 without a readable record) and is checked only when `./eigen restore` stages it. The job would stream one member at a time into `extractArtifact`, run `verifyFolder` and wipe it, after a room check for the largest member. Retention skips an archive without a readable record (`pruneLocalArchives`), and the verify writes one, so it also marks the record and retention leaves a marked archive alone.
+- A user could move their own Home to another Eigen server, as Bluesky's PDS lets a user take their account elsewhere, if Eigen ever wants it. Today only a server's owner moves a home, by uploading its archive ([An archive from another machine goes in by upload or scp](#an-archive-from-another-machine-goes-in-by-upload-or-scp)). The hard part is identity: owner ids, shares and mail addresses belong to the old server.
 
 ## See also
 

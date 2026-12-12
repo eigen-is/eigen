@@ -2,7 +2,7 @@
 
 This proposal lets a user automate their own work across Eigen's apps with scripts they write themselves, without leaving Eigen.
 
-**Status:** not started. Its claims about the code were checked on 2026-09-29 (commit `e7cf8739b`), and [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row. The MCP section was written on 2026-10-27 against the MCP 2026-07-28 spec and Anthropic's connector documentation.
+**Status:** not started. Its claims about the code were checked on 2026-09-29 (commit `e7cf8739b`); since then the Sheets rows of its table are out of date, as the server reads a workbook through `readBook` (`apps/api/src/lib/document/sheets.ts`) over a log of batches (`packages/lib/src/sheets/`). [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row. The MCP section was written on 2026-10-27 against the MCP 2026-07-28 spec and Anthropic's connector documentation.
 
 > **TLDR**: Server-side JavaScript automation in the spirit of Google Apps Script. A user writes a script in a new Scripts app, runs it by hand or from a side panel in Docs and Drive, and reaches Eigen through a typed `eigen` SDK that reads and writes Drive, Docs, Sheets, Slides, Mail, Calendar and Contacts. Every run is a fresh Deno subprocess with no filesystem, network, environment or Eigen credentials of its own; everything it does goes back over a framed stdin/stdout protocol to the API, which checks each call against the script's approved manifest **and** the user's ordinary ACLs, then runs it through the existing domain code. Document edits commit through the live collab document, guarded by a revision, so connected editors see them and a concurrent edit becomes a conflict instead of an overwrite. The first release is personal, manual and full read/write; team distribution, cron and event triggers come later on the same execution record and runtime. An AI agent such as Claude Desktop reaches the same SDK over MCP: it writes a script when it needs one and runs it in the same runner, under an OAuth grant whose scopes are the manifest's permission tokens ([§ AI agents over MCP](#ai-agents-over-mcp)). It is automation for trusted users on an operator-controlled instance, not a sandbox for hostile code.
 
@@ -325,7 +325,7 @@ The API image runs source from `/app/apps/api` ([Dockerfile](../../docker/api/Do
 | **4** | Authoring and integration: Scripts app, `ScriptsPanel`, Docs and Drive providers, history, at-most-once actions | The first release | M |
 | **5** | Agents over MCP: OAuth server, `/mcp/:ownerId`, direct tools, then `eigen_run` and script tools | Claude Desktop and Claude Code work with Eigen | M |
 
-The first release is phases 1–4 together; it is not cut down to read-only. Phase 5's direct tools need only phase 2's registry and handler, not the runner, so they can ship before agent code runs in Deno ([§ AI agents over MCP](#ai-agents-over-mcp)). The Sheets writer builds on whatever [PROPOSAL_SHEETS_YJS_WORKBOOK.md](PROPOSAL_SHEETS_YJS_WORKBOOK.md) has shipped by then rather than extracting from a model about to change.
+The first release is phases 1–4 together; it is not cut down to read-only. Phase 5's direct tools need only phase 2's registry and handler, not the runner, so they can ship before agent code runs in Deno ([§ AI agents over MCP](#ai-agents-over-mcp)). The Sheets writer builds on the workbook model as it stands by then ([SHEETS.md § The workbook model](../SHEETS.md#the-workbook-model)) rather than extracting from a model about to change.
 
 ## Later: sharing and triggers
 

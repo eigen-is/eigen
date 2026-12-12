@@ -1,6 +1,6 @@
 # AI Integration Research for Eigen
 
-This is research, not a build plan. It surveys AI features that could run on the user's own browser or server, so that no prompt or document leaves the instance, and sketches how Eigen could add them. The problem it answers: the AI features in mainstream workspaces send user data to a cloud provider, which runs against what Eigen is for. Nothing in it is built. [ROADMAP-POST-1.md](../ROADMAP-POST-1.md) keeps its row and says why it waits.
+This is research, not a build plan. It surveys AI features that could run on the user's own browser or server, so that no prompt or document leaves the instance, and sketches how Eigen could add them. The problem it answers: the AI features in mainstream workspaces send user data to a cloud provider, which runs against what Eigen is for. Nothing in it is built. Its flagship, semantic search, is superseded by the keyword search Eigen has: SQLite FTS5 inside each domain's own database ([SEARCH.md](../SEARCH.md)), which a semantic pass could only re-rank. It is not on the roadmap: it needs a GPU sidecar a typical host lacks, and [SEARCH.md § What we could add next](../SEARCH.md#what-we-could-add-next) names the semantic pass.
 
 ## Why AI Belongs in Eigen
 

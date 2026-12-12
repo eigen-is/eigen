@@ -1,6 +1,6 @@
-# Canvas apps: TODO
+# Canvas apps (Slides and Vector): TODO
 
-The backlog for the canvas apps: Slides, Vector, Stickies and the canvas engine they share. [CANVAS.md](CANVAS.md) describes the engine and Vector; [SLIDES.md](SLIDES.md) and [STICKIES.md](STICKIES.md) the other two apps. Data-loss and security bugs, and work shared across apps, are in [ROADMAP.md](ROADMAP.md).
+The backlog for the canvas apps: Slides, Vector and the canvas engine they share. [CANVAS.md](CANVAS.md) describes the engine and Vector, [SLIDES.md](SLIDES.md) Slides. Stickies is a board of comment cards, not a canvas app: its open work is in [ROADMAP.md](ROADMAP.md) and [STICKIES.md](STICKIES.md#what-we-could-add-next). Data-loss and security bugs, and work shared across apps, are in [ROADMAP.md](ROADMAP.md).
 
 **Legend**: Effort: S / M / L / XL (rough T-shirt size).
 
@@ -42,7 +42,7 @@ The backlog for the canvas apps: Slides, Vector, Stickies and the canvas engine 
 
 - **A comment on the canvas background** (S): The canvas already has document-level comments, a card no element anchors ([COMMENTS.md](COMMENTS.md)), but the background's right-click menu (`backgroundContextMenu` in `CanvasEditor`) has no Comment row, so in Slides and Vector they come only from Insert › Comment. Add the row. Binding the comment to the slide is a stored-format change (a frame has no `commentCardIds`) and waits. Asked on the feedback board.
 
-- **An opened sticky says which column it is in** (S): The card dialog (`CardDetail`, `packages/ui/src/components/cards/card-detail.tsx`) shows Resolve or Reopen but not the card's column, so an opened card doesn't say where its work stands. Show the column name in the meta line, client-side. A per-card move history from the `card-moved` events needs a `cardId` filter on the file-history route, since `useFileHistory` asks for the newest events of the whole file only: owner's yes first. Asked on the feedback board.
+- **Clipart in Slides and Vector** ([proposal](proposals/PROPOSAL_CLIPART.md)) (S–M + M + S–M + M): The `path` kind is built; the `clipart` kind, its catalog, Convert to shapes and the picker are not (`packages/lib/src/vector/kinds/`). In order: the shape gallery of single outlines as plain `path` elements, then the clipart model, `clipart` kind and Convert to shapes, the picker and properties panel, and the full catalog (the proposal's phases 1.5 to 4). Needs the owner's yes on the proposal's three decisions, and on who draws the roughly 75 assets: no AI-made art. Frozen-format: additive, a new `clipart` element kind. The stick figures in empty states and celebrations build on it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
 
 ## Bugs and small fixes
 
@@ -56,7 +56,9 @@ Verified, bounded, cheap to fix on the next touch.
 
 - **Canvas: two files mix several concerns** (S): `packages/ui/src/components/vector/tools/use-drawing-tools.ts` and `packages/ui/src/components/vector/canvas-editor.tsx`, which still holds the pointer-gesture handlers. Split along their seams (per-tool drawing state; in the canvas editor the inserts, text editing, gestures, the chrome around the canvas and its menus) on the next real touch of each, one file per commit. `packages/lib/src/vector/geometry.ts` is off this list: with its binding maths in `binding.ts`, it holds one concern.
 
-- **A canvas shape or image copy pastes nothing into mail compose** (S): ⌘C writes a marker-only `text/html` and no `text/plain`. Mail's LightEditor (`packages/ui/src/components/editor/light-editor.tsx`) has no image node, so the menu copy's `<img>` is dropped too. Fix: an `image/png` flavor on the async copy path, never beside `text/plain` ([CLIPBOARD.md](CLIPBOARD.md#a-copy-never-writes-two-flavors-one-consumer-would-both-accept)). Left for now by the owner: it would fix the menu copy only, not ⌘C.
+- **`useCanvasDoc` has no return type** (XS): `useCanvasDoc` (`packages/ui/src/components/vector/hooks/use-canvas-doc.ts`) is an arrow, and `CanvasDoc` is read back with `ReturnType`. Declare `CanvasDoc` on its own and return it, as `useCanvasCommentHost` does.
+
+- **A canvas shape or image copy pastes nothing into mail compose** (S): ⌘C writes a marker-only `text/html` and no `text/plain`. Mail's LightEditor (`packages/ui/src/components/editor/light-editor.tsx`) has no image node, so the menu copy's `<img>` is dropped too. Fix: an `image/png` flavor on the async copy path, never beside `text/plain` ([CLIPBOARD.md](CLIPBOARD.md#a-copy-never-writes-two-flavors-one-consumer-would-both-accept)). Left for now by the owner: it would fix the menu copy only, not ⌘C. ROADMAP's "Copy a chart or a drawing as a picture" row ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)) would answer it.
 
 - **Vector and Slides: Escape with a toolbar tooltip showing needs two presses** (XS): The canvas's Escape handler (`canvas-editor.tsx` in `packages/ui/src/components/vector/`) skips an Escape with `defaultPrevented`, which a Radix tooltip sets, so the first press only closes the tooltip. Fix: check for an open menu layer instead of the flag, and pin it beside the bar-menu Escape test.
 
@@ -72,6 +74,10 @@ Build only when a trigger appears.
 
 - **SVG-native rich text on the server** (M): A downloaded image writes rich text as `<text>`/`<tspan>` from the browser's layout (`packages/lib/src/vector/rich-text-svg.ts`). A box with no browser measurement still draws its HTML in a `foreignObject` (`scene-to-svg.ts`), which only a browser renders. Build only if a server-side consumer needs SVG text without a browser: it means re-implementing line breaking and a second typography source beside `richTextCssText`.
 
-- **Last-used style memory (canvas apps)** (S–M): Not started. No Eigen app remembers last-used styles; Excalidraw does. If built: one shared store for vector and slides (and stickies where sensible). Decide when canvas usage feedback exists.
+- **Slides: animations and transitions** (M): No transition or animation model in `apps/slides`: every slide renders as a static canvas frame. Animation is a second, timeline-shaped concept layered on the element model, with its own export story (PDF and HTML have nowhere to put it). Present mode works without it.
 
-- **pptx reader: thirteen module caches beside the work budget** (S–M): About thirteen `cachedBy`/`WeakMap` caches in `apps/api/src/lib/import/slides/` (`paint.ts`, `shapes.ts`, `guides.ts`, `lookup.ts`) keep a hostile master linear, but form a second layer to hold in mind. Per-read `Map`s on the `DeckWalk` would read more plainly. Add none without asking whether the work budget alone suffices; fold them in with the one-budget row in P2.
+- **Last-used style memory (canvas apps)** (S–M): Not started. No Eigen app remembers last-used styles; Excalidraw does. If built: one shared store for vector and slides. Decide when canvas usage feedback exists.
+
+- **pptx reader: thirteen module caches beside the work budget** (S–M): About thirteen `cachedBy`/`WeakMap` caches in `apps/api/src/lib/import/slides/` (`paint.ts`, `shapes.ts`, `guides.ts`, `lookup.ts`) keep a hostile master linear, but form a second layer to hold in mind. Per-read `Map`s on the `DeckWalk` would read more plainly. Add none without asking whether the work budget alone suffices; fold them in with the "Office readers: one way to bound a reader's work" row of [ROADMAP-POST-1.md](ROADMAP-POST-1.md#deferred-large-net-new-builds-or-low-value-per-effort-today).
+
+- **Vector: freehand simplification, imperative drag, SVG import as shapes** (S–M each): Three edges of the drawing app, none blocking a workflow. A freehand stroke stores its raw points (`packages/lib/src/vector/kinds/freedraw.ts`, no Douglas-Peucker pass before the commit), which matters only once several people sketch in one document. A drag re-renders the moved layer every frame and re-runs its roughjs path, since only the viewport is imperative; that is unmeasured, and an imperative drag has two traps: a canceled gesture must reset the transform, and a remote edit mid-drag replaces the fragment. A foreign SVG pastes as an image, never as elements (Eigen's own SVG already round-trips as elements); shapes from it need a parser for a small subset.

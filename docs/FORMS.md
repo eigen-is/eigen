@@ -63,7 +63,7 @@ Sign-in, the two-factor step and invite sign-up have no guard: nothing stored is
 
 A dialog or card focuses its first text field as it opens, else its first control, never a colour swatch, a tab or Cancel (`focusFirstField` in `form-shell.tsx`). When the form holds one text field with a value in it, such as a rename or a number to restart a list at, the text is selected, so typing replaces it. `DriveItemNameDialog`, which selects the name without its extension, passes `onOpenAutoFocus`. A page form focuses its first field as it mounts, and a view-first form, such as Team settings or a contact, mounts it when Edit opens it. A section with its own Save that is the first field of its page, such as the Mail signature, takes the focus on mount too.
 
-After a save or a close the focus goes back to what opened the form ([LAYOUT.md § A closing dialog gives the focus back](LAYOUT.md#a-closing-dialog-gives-the-focus-back)). A form opened from another dialog that closes as it opens, such as Edit event from the event's detail, hands the focus to the chip the detail came from.
+After a save or a close the focus goes back to what opened the form ([LAYOUT.md § A closing dialog gives the focus back](LAYOUT.md#a-closing-dialog-gives-the-focus-back)).
 
 ## A problem shows as red text under its field
 
@@ -110,7 +110,7 @@ A delete that Undo or the Trash can bring back acts at once: Move to trash, a Do
 
 ## On a phone a form keeps its desktop shell
 
-A dialog stays a centred box at every width and its footer stays one row: a footer tool with a text label, such as the Share dialog's Share with team, shows only its icon below the `sm` breakpoint ([LAYOUT.md § A dialog is wide unless it is small and has nothing to type in](LAYOUT.md#a-dialog-is-wide-unless-it-is-small-and-has-nothing-to-type-in)). A page form's fields stack in one column below `sm`. Big forms don't open full screen on a phone, and a long page's Save doesn't stay in view: both wait for the detail column ([ROADMAP.md](ROADMAP.md)). Side panels don't exist on a phone ([MOBILE.md § Docs panels need 769px](MOBILE.md#docs-panels-need-769px)).
+A dialog stays a centred box at every width and its footer stays one row: a footer tool with a text label, such as the Share dialog's Share with team, shows only its icon below the `sm` breakpoint ([LAYOUT.md § A dialog is wide unless it is small and has nothing to type in](LAYOUT.md#a-dialog-is-wide-unless-it-is-small-and-has-nothing-to-type-in)). A page form's fields stack in one column below `sm`. Big forms don't open full screen on a phone, and a long page's Save doesn't stay in view ([ROADMAP.md](ROADMAP.md#p2-finish-whats-already-started)). Side panels don't exist on a phone ([MOBILE.md § Docs panels need 769px](MOBILE.md#docs-panels-need-769px)).
 
 ## A composer sends and keeps its own draft
 

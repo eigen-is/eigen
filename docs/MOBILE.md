@@ -40,7 +40,7 @@ Slides and vector set `canEdit = canWrite && !isMobile`. The file menu, the shar
 
 A phone gets the frame-fit canvas, read-only, and pages a deck with a horizontal swipe. The slides rail would take half a phone, so the phone shows its thumbnails as a row under the slide instead, as Google Slides does in portrait: a tap jumps, and there is no drag or menu ([SLIDES.md](SLIDES.md)).
 
-Present mode works without the fullscreen API, which iOS Safari lacks: the overlay is `fixed inset-0` with its own exit X, and it leaves present when fullscreen ends outside its control, such as Android's back gesture.
+Present mode works on a phone without the fullscreen API, which iOS Safari lacks ([SLIDES.md](SLIDES.md#present-mode-replaces-the-editor)).
 
 ## Long-press opens the same context menu as right-click
 
