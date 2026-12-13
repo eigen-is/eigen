@@ -1,7 +1,7 @@
 // The lines of one day of the security log, newest first, as rows drawn only near the view, with the shared keyboard
 // model: the arrows move and Enter opens. A row names who acted, what happened, the kind of line and the address it
 // came from, and its time in UTC like the day, with a red Failed on a refused sign-in. The Security log page passes
-// the lines and opens the one a row picks by its place in the day.
+// the lines and opens the one a row picks by its place in the lines.
 
 import { formatTime } from '@workspace/lib/date';
 import type { Reference } from '@workspace/lib/types/owner';

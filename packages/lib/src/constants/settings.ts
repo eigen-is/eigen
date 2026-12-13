@@ -8,7 +8,7 @@ export const LANDING_LINKS_MAX = 20;
 export const LANDING_LINK_TITLE_MAX = 80;
 export const LANDING_LINK_URL_MAX = 2048;
 
-// How many whole days the security log keeps. One save must not be able to delete the log, the line of that save
+// How many whole days the security log keeps. One save must not empty the log within days, the line of that save
 // included.
 export const SECURITY_LOG_DAYS_MIN = 30;
 export const SECURITY_LOG_DAYS_MAX = 365;

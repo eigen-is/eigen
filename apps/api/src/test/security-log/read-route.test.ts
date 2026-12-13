@@ -147,14 +147,16 @@ describe('reading a day of the security log', () => {
         expect(answer.lines.at(-1)).toMatchObject({ by: admin.id, action: 'security-log.read', day: today() });
     });
 
-    test('a second read of a day, by any tab, writes a second line', async () => {
+    test('every read of a day writes a line, the same tab again included', async () => {
         const day = dayWith([started('1.0.0')]);
         const before = securityLogLines().length;
+        await read(admin, day);
         await read(admin, day);
         await read(admin, day, 'admin');
         await read(ctx.alice.user, day);
         const reads = securityLogLinesSince(before, { action: 'security-log.read' });
         expect(reads.map((line) => [line['by'], line['day']])).toEqual([
+            [admin.id, day],
             [admin.id, day],
             [admin.id, day],
             [ctx.alice.user.id, day],
