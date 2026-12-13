@@ -442,22 +442,26 @@ describe('A move across the Junk boundary teaches rspamd', () => {
         expect(sent.map((l) => l.body.toString())).toEqual(raws.map((r) => r.raw));
     });
 
-    // A learn starts by reading the message, in the same turn as the move, so a move that answered without that read
-    // has nothing left to post.
-    async function moveTeachingNothing(id: string, mailbox: string): Promise<void> {
+    // A learn starts by reading the message after the move answers. Rescuing `rescued` from Junk reads it whatever the
+    // filter, so once that read shows, a read the move started would show too.
+    async function moveTeachingNothing(id: string, mailbox: string, rescued: string): Promise<void> {
         const read = spyOn(MaildirStore.prototype, 'getRawMessage');
         try {
             expect((await move(id, mailbox)).status).toBe(200);
-            expect(read).not.toHaveBeenCalled();
+            expect((await move(rescued, MAILBOX_INBOX)).status).toBe(200);
+            await eventually(async () => read.mock.calls.find(([readId]) => readId === rescued), 'the rescue read');
+            expect(read.mock.calls.map(([readId]) => readId)).not.toContain(id);
         } finally {
             read.mockRestore();
         }
     }
 
     test('with the filter off a move into Junk posts nothing', async () => {
+        // Filed while the filter is on, since only the filter files a delivery into Junk.
+        const rescued = await deliverToJunk('Rescued with no filter');
         process.env['COMPOSE_PROFILES'] = 'edge,mail';
         const { id } = await deliverToInbox('No filter here');
-        await moveTeachingNothing(id, MAILBOX_JUNK);
+        await moveTeachingNothing(id, MAILBOX_JUNK, rescued);
         expect(await subjectsIn('junk')).toContain('No filter here');
         expect(learnsOf('No filter here')).toEqual([]);
     });
@@ -497,7 +501,7 @@ describe('A move across the Junk boundary teaches rspamd', () => {
                 expect((await move(id, to)).status).toBe(200);
                 expect((await learned(subject)).url).toBe(`${RSPAMD}/learn${learnedAs}`);
             } else {
-                await moveTeachingNothing(id, to);
+                await moveTeachingNothing(id, to, await deliverToJunk(`Rescued after ${subject}`));
                 expect(learnsOf(subject)).toEqual([]);
             }
             expect(await subjectsIn(to)).toContain(subject);
