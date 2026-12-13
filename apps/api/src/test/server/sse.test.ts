@@ -374,14 +374,14 @@ describe('SSE', () => {
             const home = await newHome('bulk');
             const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
             for (let i = 0; i < MAX_BULK_IDS; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
-
-            let read = 0;
-            while (read < MAX_BULK_IDS) {
-                await reader.read();
-                read++;
-            }
-            await reader.cancel();
+            // The Home's close ends the stream and keeps its queue, so the read below ends even if an event was lost.
             await home.close();
+
+            let changed = 0;
+            for (let read = await reader.read(); !read.done; read = await reader.read()) {
+                if ('type' in read.value && read.value.type === SSEventType.NOTIFICATION_CHANGED) changed++;
+            }
+            expect(changed).toBe(MAX_BULK_IDS);
         });
 
         test('a stream opened on a closing Home fails with a 503 and leaves nothing running', async () => {
