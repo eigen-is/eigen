@@ -528,3 +528,16 @@ test('a picked contact with no name names the chat by the local part of the addr
     await act(async () => button('Next').click());
     expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('linus & Me');
 });
+
+test('an opened location is no change, so Esc closes without asking', async () => {
+    const { openWith } = await renderStartChat();
+    await openWith([ADA]);
+    await lookUp();
+    await act(async () => button('Next').click());
+    await act(async () => buttonNamed('Change location')?.click());
+    await act(async () => {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(document.body.textContent).not.toContain('Discard changes?');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});

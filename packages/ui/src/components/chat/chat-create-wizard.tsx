@@ -228,7 +228,6 @@ function ChatCreateForm({
         pickedEmails.join(',') !== seeded.map((person) => person.email).join(',') ||
         contactInput.hasText ||
         typedName !== undefined ||
-        locationTouched ||
         teamMode;
     useEffect(() => {
         onChangedChange(changed);
