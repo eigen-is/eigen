@@ -7,6 +7,7 @@ import { formatTime } from '@workspace/lib/date';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { SecurityLogLine } from '@workspace/lib/types/security-log';
 import { Badge } from '@workspace/ui/components/badge';
+import { LIST_SCROLL_ID } from '@workspace/ui/components/layout/app';
 import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { useListVirtualizer } from '@workspace/ui/hooks/use-list-virtualizer';
 import { cn } from '@workspace/ui/lib/utils';
@@ -52,6 +53,7 @@ export function SecurityLogList({ lines, openIndex, nameOf, onOpen }: SecurityLo
 
     return (
         <div
+            data-scroll-restoration-id={LIST_SCROLL_ID}
             className="min-h-0 flex-1 overflow-y-auto outline-none"
             tabIndex={0}
             ref={listRef}

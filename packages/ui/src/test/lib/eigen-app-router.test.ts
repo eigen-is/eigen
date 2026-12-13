@@ -10,7 +10,7 @@ installHappyDom();
 const { act, createElement } = await import('react');
 const router = await import('@tanstack/react-router');
 const { SettingsPage } = await import('../../components/layout/app/settings-page');
-const { PAGE_SCROLL_ID } = await import('../../components/layout/app/column-layout');
+const { LIST_SCROLL_ID, PAGE_SCROLL_ID } = await import('../../components/layout/app/column-layout');
 const { createEigenAppRouter } = await import('../../lib/eigenAppRouter');
 
 const root = router.createRootRoute({ component: router.Outlet });
@@ -20,17 +20,22 @@ const settingsRoute = (path: string) =>
         path,
         validateSearch: (search: Record<string, unknown>): { tab?: string } =>
             typeof search.tab === 'string' ? { tab: search.tab } : {},
-        component: () => createElement(SettingsPage, { title: path, children: 'Sections' }),
+        component: () =>
+            createElement(SettingsPage, {
+                title: path,
+                children: createElement('div', { 'data-scroll-restoration-id': LIST_SCROLL_ID }),
+            }),
     });
 
-const pageBox = () => {
-    const box = document.querySelector(`[data-scroll-restoration-id="${PAGE_SCROLL_ID}"]`);
-    if (!(box instanceof HTMLElement)) throw new Error('no page box');
+const scrollBox = (id: string) => {
+    const box = document.querySelector(`[data-scroll-restoration-id="${id}"]`);
+    if (!(box instanceof HTMLElement)) throw new Error(`no ${id} box`);
     return box;
 };
+const pageBox = () => scrollBox(PAGE_SCROLL_ID);
+const listBox = () => scrollBox(LIST_SCROLL_ID);
 
-function scrollPage(top: number) {
-    const box = pageBox();
+function scrollPage(top: number, box = pageBox()) {
     box.scrollTop = top;
     box.dispatchEvent(new Event('scroll'));
 }
@@ -66,9 +71,11 @@ test('a path change opens the page at its top, back restores it, a search change
     await renderInDocument(createElement(router.RouterProvider, { router: app }));
 
     scrollPage(300);
+    scrollPage(120, listBox());
     await act(async () => app.navigate({ to: '/onboarding' }));
     expect(app.state.location.pathname).toBe('/onboarding');
     expect(pageBox().scrollTop).toBe(0);
+    expect(listBox().scrollTop).toBe(0);
 
     await act(async () => {
         app.history.back();

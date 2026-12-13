@@ -12,7 +12,7 @@ import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Badge } from '@workspace/ui/components/badge';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
 import { DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState } from '@workspace/ui/components/layout/app';
+import { EmptyState, LIST_SCROLL_ID } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import type { SortDir } from '@workspace/ui/components/sort-header';
@@ -222,7 +222,10 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
     }
 
     return (
-        <div className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none">
+        <div
+            data-scroll-restoration-id={LIST_SCROLL_ID}
+            className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none"
+        >
             <SortHeaderRow className={grid}>
                 <SortHeader
                     label="Name"

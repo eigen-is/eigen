@@ -1,7 +1,7 @@
 // The Admin app's navigation sidebar: one link per admin page, grouped under People, Security and Server, such as
 // users, the security log and server settings. The owner also sees the pages only the owner may open, such as guest
-// access, backups and onboarding, and the waitlist while it is on. The root route renders it inside the app shell for every
-// signed-in admin.
+// access, backups and onboarding, and the waitlist while it is on. The root route renders it inside the app shell for
+// every signed-in admin.
 
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import {

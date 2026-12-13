@@ -8,7 +8,7 @@ import { formatDateTime } from '@workspace/lib/date';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ErrorState, LIST_SCROLL_ID, LoadingState } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { UnreadDot } from '@workspace/ui/components/unread-dot';
@@ -202,7 +202,13 @@ export function EmailList({
     return (
         <div className="w-full h-full flex flex-col overflow-hidden bg-background">
             {notice && <p className="shrink-0 border-b app-gutter-x py-2 text-xs text-muted-foreground">{notice}</p>}
-            <div className="flex-1 overflow-y-auto outline-none" tabIndex={0} onKeyDown={handleKeyDown} ref={tableRef}>
+            <div
+                data-scroll-restoration-id={LIST_SCROLL_ID}
+                className="flex-1 overflow-y-auto outline-none"
+                tabIndex={0}
+                onKeyDown={handleKeyDown}
+                ref={tableRef}
+            >
                 {orderedEmails.length > 0 ? (
                     <div style={spacerStyle}>
                         {virtualItems.map((vi) => {

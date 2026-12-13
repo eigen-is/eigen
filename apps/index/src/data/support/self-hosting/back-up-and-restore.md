@@ -19,7 +19,7 @@ The owner turns this on in Eigen itself:
 2. Under **Schedule**, turn on **Back up every night**.
 3. Pick the **Time**. The list shows your own time with UTC beside it.
 4. Set **Nightly backups to keep**. The default is 7.
-5. Click **Save** at the bottom of the page.
+5. Click **Save** under **Backup bucket**.
 
 Each night Eigen makes a Full backup, checks it, and deletes the oldest nightly ones past the number you keep. A night that failed, or one with warnings, never pushes out the last complete backup. If you turn the schedule on after today's time has passed, the first backup starts within a few minutes.
 

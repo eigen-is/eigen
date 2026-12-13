@@ -5,7 +5,7 @@
 import { formatDate } from '@workspace/lib/date';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { EmptyState } from '@workspace/ui/components/layout/app';
+import { EmptyState, LIST_SCROLL_ID } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import type { SortDir } from '@workspace/ui/components/sort-header';
@@ -84,7 +84,10 @@ export function AdminTeamsTable({ teams, searchQuery, activeTeamId, onRowClick }
     }
 
     return (
-        <div className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none">
+        <div
+            data-scroll-restoration-id={LIST_SCROLL_ID}
+            className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none"
+        >
             <SortHeaderRow className={gridCols}>
                 <SortHeader
                     label="Name"
