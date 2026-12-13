@@ -26,7 +26,7 @@ If you already have a chat with that one person, it opens. Otherwise the **New c
 
 ## Reach several people at once
 
-[Select several contacts](/support/contacts/work-with-several-contacts), then right-click one of the selected rows. The menu counts your selection:
+[Select several contacts](/support/contacts/work-with-several-contacts), or several members of a team the same way, then right-click one of the selected rows. The menu counts your selection:
 
 - **Send email to 3 contacts** opens one new message addressed to all of them.
 - **Start chat with 3 contacts** opens the **New chat** dialog with all of them added, for one room with everyone in it.
