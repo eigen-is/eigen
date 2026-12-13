@@ -456,3 +456,18 @@ test('two contacts with one address are one person, by the first name', async ()
     await act(async () => button('Next').click());
     expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('Ada & Grace');
 });
+
+test('a taken name loses its reason once the chat goes to another folder', async () => {
+    const { AppError } = await import('@workspace/lib/api-error');
+    rootLoaded = true;
+    await openSecondStep();
+    await type('Name', 'Plans');
+    createRoom.mockImplementationOnce(async () => {
+        throw new AppError({ error: { status: 409, value: 'Taken' }, status: 409 });
+    });
+    await act(async () => create().click());
+    const name = document.querySelector('#chat-wizard-name');
+    expect(name?.getAttribute('aria-invalid')).toBe('true');
+    await act(async () => buttonNamed('Change location')?.click());
+    expect(name?.getAttribute('aria-invalid')).toBeNull();
+});

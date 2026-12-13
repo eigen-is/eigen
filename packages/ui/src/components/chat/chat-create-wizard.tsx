@@ -264,6 +264,12 @@ function ChatCreateForm({
         setStep(2);
     };
 
+    // The name was taken in the folder the chat leaves, so the reason goes.
+    const moveTo = (next: DriveLocationValue) => {
+        setLocation(next);
+        setCreateError(undefined);
+    };
+
     // An empty name would create a file called just '.eigenchat', so the name field says so instead.
     const createChat = async () => {
         const fileName = name.trim();
@@ -431,7 +437,7 @@ function ChatCreateForm({
                     ) : locationTouched ? (
                         <DriveLocationField
                             value={location}
-                            onChange={setLocation}
+                            onChange={moveTo}
                             expanded={locationExpanded}
                             onExpandedChange={setLocationExpanded}
                             ownMountsOnly
@@ -450,6 +456,7 @@ function ChatCreateForm({
                                         'ml-auto flex shrink-0 items-center gap-0.5',
                                     )}
                                     onClick={() => {
+                                        moveTo(location);
                                         setLocationTouched(true);
                                         setLocationExpanded(true);
                                     }}
