@@ -79,12 +79,16 @@ export async function verifyMailLogin(
     const makerId = await appPasswordMaker(password);
     const isMember = makerId !== null && (await getTeamMemberIds([teamId], [makerId])).length > 0;
     const maker = isMember ? await getUserById(makerId) : null;
-    if (maker && !isGuest(maker) && !maker.deactivatedAt) return { ownerId: who, email: login.toLowerCase() };
+    // Before the limit, as for a person, so nobody locks the team out by guessing.
+    if (maker && !isGuest(maker) && !maker.deactivatedAt) {
+        clearProtocolAuthFailures(login);
+        return { ownerId: who, email: login.toLowerCase() };
+    }
 
-    checkProtocolAuthLimit(null, ip);
+    checkProtocolAuthLimit(login, ip);
     // No account to try, so it only spends the hash every refusal costs.
     await checkAccountPassword(null, password);
-    recordProtocolAuthFailure(null, ip);
+    recordProtocolAuthFailure(login, ip);
     const reason = APP_PASSWORD_SHAPE.test(password) ? 'wrong-app-password' : 'wrong-password';
     writeSecurityLog({ kind: 'sign-in', via: 'mail', outcome: 'failed', reason, who, ip: ip ?? null });
     throw new ApiError(401, 'Unauthorized');

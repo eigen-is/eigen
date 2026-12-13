@@ -207,15 +207,30 @@ describe('Signing a mail app in to a team mailbox', () => {
         expect((await propfind(member.email)).status).toBe(207);
     });
 
-    test("guesses never lock the team out, and fill only the guesser's IP", async () => {
-        const ip = '198.51.100.62';
-        for (let i = 0; i < 50; i++) expect((await verify(address, 'wrongpassword', ip)).status).toBe(401);
-        expect((await verify(address, 'wrongpassword', ip)).status).toBe(429);
-        // Any login from that IP meets its full count, so the team's failures landed there.
-        expect((await verify(member.email, PASSWORD, ip)).status).toBe(429);
+    test("a former member's stale phone fills the team's count, and locks out neither the team nor the office", async () => {
+        const office = '198.51.100.62';
+        // Empties the count the tests above left.
+        expect((await verify(address, appPassword, office)).status).toBe(200);
+        const answers: number[] = [];
+        const stale = 'x'.repeat(APP_PASSWORD_LENGTH);
+        for (let i = 0; i < 60; i++) answers.push((await verify(address, stale, office)).status);
+        expect(answers).toEqual([...Array(10).fill(401), ...Array(50).fill(429)]);
 
-        expect((await verify(address, 'wrongpassword', '198.51.100.63')).status).toBe(401);
-        expect((await verify(address, appPassword, '198.51.100.63')).status).toBe(200);
+        expect((await verify(member.email, PASSWORD, office)).status).toBe(200);
+        // Full for a guess from anywhere, in any case, and still open to a valid app password.
+        expect((await verify(address.toUpperCase(), 'wrongpassword', '198.51.100.63')).status).toBe(429);
+        expect((await verify(address, appPassword, office)).status).toBe(200);
+        // That success emptied the count.
+        expect((await verify(address, 'wrongpassword', office)).status).toBe(401);
+        expect((await verify(address, appPassword, office)).status).toBe(200);
+    });
+
+    test('a guess at a team from a full IP is refused, and a valid app password from there is not', async () => {
+        const ip = '198.51.100.65';
+        for (let i = 0; i < 50; i++) {
+            expect((await verify(`spray-${i}@test.eigen.is`, 'wrongpassword', ip)).status).toBe(401);
+        }
+        expect((await verify(address, 'wrongpassword', ip)).status).toBe(429);
         expect((await verify(address, appPassword, ip)).status).toBe(200);
     });
 
