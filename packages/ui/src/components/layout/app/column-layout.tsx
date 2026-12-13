@@ -15,6 +15,9 @@ type ColumnContextType = {
     mobileColumn: string | null;
 };
 
+// Marks the scroll box of a page's list or sections, which the router puts at the top of a new page and back restores.
+export const PAGE_SCROLL_ID = 'page';
+
 const ColumnContext = createContext<ColumnContextType>({ mobileColumn: null });
 
 type ColumnProps = {

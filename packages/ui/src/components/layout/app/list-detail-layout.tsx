@@ -4,7 +4,7 @@
 // a selection, and opens and closes it through useDetailHistory, so back after a close never reopens the item.
 
 import type { ReactNode } from 'react';
-import { Column, ColumnLayout } from './column-layout';
+import { Column, ColumnLayout, PAGE_SCROLL_ID } from './column-layout';
 import { DetailColumn } from './detail-column';
 
 type ListDetailLayoutProps = {
@@ -30,7 +30,9 @@ export function ListDetailLayout({
     return (
         <ColumnLayout mobileColumn={open ? 'detail' : 'list'}>
             <Column id="list" width={open ? 'large' : 'flex'} onBack="sidebar" toolbar={listToolbar}>
-                <div className="flex h-full flex-col overflow-y-auto">{children}</div>
+                <div data-scroll-restoration-id={PAGE_SCROLL_ID} className="flex h-full flex-col overflow-y-auto">
+                    {children}
+                </div>
             </Column>
             {open && (
                 <DetailColumn width="flex" actions={detailToolbar} onClose={onClose} fill={fillDetail}>

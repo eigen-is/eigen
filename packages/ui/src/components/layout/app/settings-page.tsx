@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import { ToolbarTitle } from '../toolbar/toolbar-title';
-import { Column, ColumnLayout } from './column-layout';
+import { Column, ColumnLayout, PAGE_SCROLL_ID } from './column-layout';
 
 type SettingsPageProps = {
     title: string;
@@ -15,7 +15,7 @@ export function SettingsPage({ title, children }: SettingsPageProps) {
     return (
         <ColumnLayout>
             <Column id="detail" width="flex" onBack="sidebar" toolbar={<ToolbarTitle>{title}</ToolbarTitle>}>
-                <div className="h-full overflow-y-auto">
+                <div data-scroll-restoration-id={PAGE_SCROLL_ID} className="h-full overflow-y-auto">
                     <div className="w-full max-w-3xl app-gutter">{children}</div>
                 </div>
             </Column>

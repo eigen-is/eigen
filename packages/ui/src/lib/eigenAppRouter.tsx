@@ -6,6 +6,7 @@
 import type { AnyRoute, AnyRouter } from '@tanstack/react-router';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
 import { useAuth } from '@workspace/lib/auth';
+import { PAGE_SCROLL_ID } from '../components/layout/app/column-layout';
 import { EigenApp } from '../components/layout/app/eigen-app';
 import { EmptyState } from '../components/layout/app/empty-state';
 import { mountReactApp } from './mountReactApp';
@@ -26,6 +27,8 @@ export function createEigenAppRouter<TRouteTree extends AnyRoute>(options: {
             shownPath = location.pathname;
             return pathChanged;
         },
+        // TanStack carries a box's offset to the box at the same place on the next page, so a new page opens at its top.
+        scrollToTopSelectors: [`[data-scroll-restoration-id="${PAGE_SCROLL_ID}"]`],
         // A mistyped URL lands on the house empty state, not TanStack's bare default page.
         defaultNotFoundComponent: () => <EmptyState message="This page could not be found." />,
         context: {
