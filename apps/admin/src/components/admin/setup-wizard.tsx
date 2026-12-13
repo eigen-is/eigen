@@ -6,7 +6,7 @@
 import { useCheckSetupS3, useCompleteSetup, useHardenSetupS3 } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
-import { SENDER_NAME_MAX } from '@workspace/lib/constants/settings';
+import { ORG_NAME_MAX, SENDER_NAME_MAX } from '@workspace/lib/constants/settings';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupStatus } from '@workspace/lib/types/settings';
@@ -212,6 +212,7 @@ function SetupFieldset({
                         value={fields.orgName}
                         onChange={(e) => onChange({ orgName: e.target.value.trimStart() })}
                         placeholder={ORG_NAME_PLACEHOLDER}
+                        maxLength={ORG_NAME_MAX}
                         className="mt-1.5"
                         {...orgName.input}
                     />
