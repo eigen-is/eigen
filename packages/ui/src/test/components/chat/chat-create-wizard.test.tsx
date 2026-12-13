@@ -162,11 +162,17 @@ test('a picked team has a remove button named after the team, and it goes back t
     });
     await clickRow('Design');
 
-    const removeTeam = buttonNamed('Remove Design');
-    expect(removeTeam).not.toBeNull();
+    expect(buttonNamed('Remove Design')).not.toBeNull();
     expect(buttonNamed('Remove')).toBeNull();
 
-    await act(async () => removeTeam?.click());
+    // Back leaves the focus off the ×, or the next Enter would remove the team.
+    await act(async () => button('Next').click());
+    await act(async () => button('Back').click());
+    expect(buttonNamed('Remove Design')).not.toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).not.toBe('Remove Design');
+
+    await act(async () => buttonNamed('Remove Design')?.click());
+    expect(focusedId()).toBe('chat-wizard-people');
     expect(buttonNamed('Remove Design')).toBeNull();
     expect(document.querySelector('#chat-wizard-people')).not.toBeNull();
 });
@@ -479,6 +485,13 @@ test('the focus goes to the people field after Back and after a remove, and to t
         change?.focus();
         change?.click();
     });
+    expect(focusedId()).toBe('chat-wizard-name');
+    const folders = document.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+    await act(async () => {
+        folders?.focus();
+        folders?.click();
+    });
+    expect(folders).not.toBeNull();
     expect(focusedId()).toBe('chat-wizard-name');
     await act(async () => button('Back').click());
     expect(focusedId()).toBe('chat-wizard-people');

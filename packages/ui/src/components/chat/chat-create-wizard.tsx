@@ -278,9 +278,10 @@ function ChatCreateForm({
 
     return (
         <FormShell
-            // Each step is a form of its own, so it opens on its first field, Back included.
+            // Each step is a form of its own, so it opens on its first field, Back included. A picked team leaves step 1
+            // no field, and the first button there would remove the team.
             key={step}
-            autoFocus
+            autoFocus={step === 2 || !teamMode}
             className="flex flex-1 flex-col min-h-0"
             onSubmit={() => run(step === 1 ? () => advance(true) : createChat)}
         >
