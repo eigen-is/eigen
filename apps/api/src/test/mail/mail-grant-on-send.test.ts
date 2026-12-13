@@ -31,6 +31,7 @@ import {
 let ctx: TestContext;
 let aliceMountId: string;
 let aliceRootId: string;
+let orgId: string;
 
 let sent: mailer.OutboundMail[] = [];
 let spy: ReturnType<typeof spyOn> | undefined;
@@ -40,6 +41,13 @@ beforeAll(async () => {
     ctx = await getTestContext();
     aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
     aliceRootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root')).id;
+    // Creating a team and adding a member both act on alice's active organization.
+    orgId = present(getServerConfig(), 'the server config').orgId;
+    await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ organizationId: orgId }),
+    });
 });
 
 const startCapture = () => {
@@ -232,12 +240,6 @@ describe('Mail — grant access to references at send', () => {
     //     doc the entry must read `team_*`, so reconciliation delivers the team's shared paths.
     test('public team doc: the registry entry is sourced from the path owner, not the sender', async () => {
         const token = ctx.alice.user.sessionToken;
-        const orgId = present(getServerConfig(), 'the server config').orgId;
-        await authedRequest(token, '/auth/organization/set-active', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ organizationId: orgId }),
-        });
         const teamId = await createTeam(ctx, orgId, `Grant Source ${crypto.randomUUID()}`);
         // Alice must be a member to write to (and share from) the team drive.
         await addMember(ctx, teamId, ctx.alice.user.id);
@@ -479,7 +481,7 @@ describe('Mail — grant access to references at send', () => {
     // 14. Mail to a team's address reaches every member, so the grant names the team, as a Drive share with it does.
     test("a team's address grants the team read, so a member opens the doc", async () => {
         startCapture();
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Grant Address ${crypto.randomUUID()}`);
+        const teamId = await createTeam(ctx, orgId, `Grant Address ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.bob.user.id);
         const address = `grant-sales-${crypto.randomUUID()}@test.eigen.is`;
         getAuthDrizzleDb().insert(mailAddress).values({ address, teamId }).run();
@@ -500,7 +502,7 @@ describe('Mail — grant access to references at send', () => {
     test("a team's address on its own drive's doc adds no entry", async () => {
         startCapture();
         const token = ctx.alice.user.sessionToken;
-        const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', `Own Drive ${crypto.randomUUID()}`);
+        const teamId = await createTeam(ctx, orgId, `Own Drive ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Drive');
         const address = `grant-own-${crypto.randomUUID()}@test.eigen.is`;

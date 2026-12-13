@@ -752,17 +752,20 @@ describe('File events: collab edits, client posts, comments', () => {
             const doc = await createDoc('EditServerOrigin');
             const home = await getHome(aliceOwnerId);
             const collab = await home.drive.getCollabDocument(mountId, doc.id);
-            const record = spyOn(home.drive, 'recordFileEvent');
+            collab.subscribe(present(await getUserById(ctx.alice.user.id), 'Alice'), socket());
+            const connB = socket();
+            collab.subscribe(present(await getUserById(ctx.bob.user.id), 'Bob'), connB);
 
-            try {
-                collab.doc.transact(() => {
-                    collab.doc.getMap('m').set('k', 'v');
-                });
-                // The handler asks for the write in the same turn, so no call means no row.
-                expect(record.mock.calls).toEqual([]);
-            } finally {
-                record.mockRestore();
-            }
+            collab.doc.transact(() => {
+                collab.doc.getMap('m').set('k', 'v');
+            });
+            // Bob's edit records its row the same way, after any row the server's update asked for.
+            const edit = new Y.Doc();
+            edit.getMap('m').set('b', '1');
+            await collab.handleMessage(connB, syncUpdateMessage(edit), async () => true);
+
+            const edited = await waitForEdited(doc.id, 1);
+            expect(edited.map((e) => e.actor)).toEqual([testRef(ctx.bob.user.id)]);
         });
     });
 

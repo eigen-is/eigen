@@ -4,7 +4,7 @@ import { beginShutdown, getHome } from '../../lib/home/get-home';
 import { createTestUser, getTestContext, sessionIdOf } from '../setup';
 
 // What the homes do once a graceful shutdown has ended their holders and waits for the running requests. The state is
-// one-way for the process, so only the first test starts before it is set.
+// one-way for the process, so each test that sets it has a file of its own.
 const USER_IDLE_MS = 5 * 60_000;
 
 describe('once the shutdown has ended the holders', () => {
@@ -36,22 +36,5 @@ describe('once the shutdown has ended the holders', () => {
         expect(streamedHome.closing).toBe(false);
         jest.useRealTimers();
         while (!(await reader.read()).done) {}
-    });
-
-    // A new stream or collab socket would hold the wait for the requests until its bound.
-    test('a home refuses a holder that must end, and still takes the holds of running work', async () => {
-        beginShutdown();
-        // Built after the holders ended, as a delivery or a running request builds one.
-        const home = await getHome((await newUser('refuse')).id);
-        let refusal: unknown;
-        try {
-            createSSEStream(home, 'a session no keepalive reads');
-        } catch (err) {
-            refusal = err;
-        }
-        expect(refusal).toMatchObject({ status: 503 });
-        const release = home.hold();
-        release();
-        expect(home.closing).toBe(false);
     });
 });
