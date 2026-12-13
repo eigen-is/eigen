@@ -1,10 +1,10 @@
 // Team settings, opened with Edit, keeps the page contract and saves its email address, name, calendar access and
 // settings through one save, then goes back to the view. An empty name and a quota below the minimum are refused under
 // their fields and nothing is written, the empty name only once Save was pressed, a name put back to the saved one is
-// left out of the save, and Cancel, or Save with nothing changed, goes back unsaved. The email address shows only with
-// hosted mail on, is left out of the save while unchanged, moves off a mail domain the server has left, and a taken
-// one is refused under its field. A saved address
-// that reaches no member with a mailbox here says that its mail goes to the admins.
+// left out of the save, and Cancel, or Save with nothing changed, goes back unsaved. With hosted mail on, a choice gives
+// the team no address, copies to every member or a mailbox: each shows its own fields, keeps the typed address, sends
+// the address only when something changed and warns before Save of what a switch costs. A taken address is refused
+// under its field. The view names the address, its kind and whether its mail reaches anyone.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
@@ -31,8 +31,11 @@ const NO_ADDRESS: TeamSettingsRead = {
 };
 let teamSettings = NO_ADDRESS;
 let mailEnabled = true;
+const ADA = { userId: 'a'.repeat(32), ref: 'a'.repeat(32), email: 'ada@test.eigen.is', name: 'Ada' };
+let teamMembers = [ADA];
 afterEach(() => {
     save.mockClear();
+    teamMembers = [ADA];
     teamSettings = NO_ADDRESS;
     mailEnabled = true;
 });
@@ -42,6 +45,7 @@ const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
     useTeamSettings: () => ({ data: teamSettings }),
+    useTeamMembers: () => ({ data: teamMembers }),
     useSaveTeamSettings: () => ({ mutateAsync: save, isPending: false }),
     isTeamAddressTaken: (error: unknown) => error === takenAddress,
     useUploadTeamAvatar: () => mutation,
@@ -186,22 +190,64 @@ test('Save with nothing changed goes back to the view and writes nothing', async
 });
 
 const INTERNAL_ONLY_HINT = 'Only people with a mailbox on this server can send to it, in the team or not.';
+const OFF_HINT = 'The team has no address, so it gets no mail.';
+const COPIES_HINT = 'Each member gets a copy in their own inbox and answers from their own address.';
+const MAILBOX_HINT = 'Mail lands in one mailbox that every member opens in Mail and answers from as the team.';
 
+const shown = () => document.body.textContent;
 const toggle = (label: string) => act(async () => field(label).click());
 
-test('the email address is off until its switch shows the address and Internal only', async () => {
+// Picks an option of the Email address select, as a press on it and then on the option does.
+async function choose(option: string) {
+    const press = (element: Element | undefined) =>
+        act(async () => {
+            element?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+            element?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+            element?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+    await press(field('Email address'));
+    const row = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === option);
+    if (!row) throw new Error(`no option ${option}`);
+    await press(row);
+    // A closed select gives its focus back on the next timer, which would take it from what the test does next.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+}
+
+const SALES = { ...NO_ADDRESS, address: 'sales@test.eigen.is' };
+const SALES_INTERNAL = { ...SALES, internalOnly: true };
+const SALES_MAILBOX = { ...SALES, mailbox: true };
+
+test('Off shows no address, and says what it does', async () => {
     await openForm();
-    expect(field('Email address').getAttribute('aria-checked')).toBe('false');
+    expect(field('Email address').textContent).toBe('Off');
+    expect(shown()).toContain(OFF_HINT);
     expect(() => field('Address')).toThrow();
-    await toggle('Email address');
+    expect(() => field('Internal only')).toThrow();
+});
+
+test('Copy to every member shows the address and Internal only, and says what it does', async () => {
+    await openForm();
+    await choose('Copy to every member');
+    expect(field('Email address').textContent).toBe('Copy to every member');
+    expect(shown()).toContain(COPIES_HINT);
+    expect(shown()).not.toContain(OFF_HINT);
     expect(field('Address')).toBeDefined();
     expect(field('Internal only').getAttribute('aria-checked')).toBe('false');
-    expect(document.body.textContent).toContain(INTERNAL_ONLY_HINT);
+    expect(shown()).toContain(INTERNAL_ONLY_HINT);
+});
+
+test('Team mailbox shows the address alone, and says what it does', async () => {
+    await openForm();
+    await choose('Team mailbox');
+    expect(field('Email address').textContent).toBe('Team mailbox');
+    expect(shown()).toContain(MAILBOX_HINT);
+    expect(field('Address')).toBeDefined();
+    expect(() => field('Internal only')).toThrow();
 });
 
 test('an address turned on is saved on the mail domain, internal only when switched so', async () => {
     await openForm();
-    await toggle('Email address');
+    await choose('Copy to every member');
     await type('Address', ' Sales ');
     await toggle('Internal only');
     await click('Save');
@@ -217,9 +263,59 @@ test('an address turned on is saved on the mail domain, internal only when switc
     ]);
 });
 
+for (const [from, saved, to, address] of [
+    ['Off', NO_ADDRESS, 'Team mailbox', { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false }],
+    ['copies', SALES, 'Team mailbox', { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false }],
+    [
+        'internal-only copies',
+        SALES_INTERNAL,
+        'Team mailbox',
+        { address: 'sales@test.eigen.is', mailbox: true, internalOnly: false },
+    ],
+    [
+        'a mailbox',
+        SALES_MAILBOX,
+        'Copy to every member',
+        { address: 'sales@test.eigen.is', mailbox: false, internalOnly: false },
+    ],
+    ['copies', SALES_INTERNAL, 'Off', { address: null, mailbox: false, internalOnly: false }],
+    ['a mailbox', SALES_MAILBOX, 'Off', { address: null, mailbox: false, internalOnly: false }],
+] as const) {
+    test(`a switch from ${from} to ${to} is saved`, async () => {
+        teamSettings = saved;
+        await openForm();
+        await choose(to);
+        if (from === 'Off') await type('Address', 'sales');
+        else if (to !== 'Off') expect(field('Address')).toHaveProperty('value', 'sales');
+        await click('Save');
+        expect(save.mock.calls[0]?.[0]).toMatchObject({ address });
+    });
+}
+
+test('a typed address stays across every switch of the choice', async () => {
+    await openForm();
+    await choose('Copy to every member');
+    await type('Address', 'desk');
+    await choose('Team mailbox');
+    expect(field('Address')).toHaveProperty('value', 'desk');
+    await choose('Off');
+    await choose('Copy to every member');
+    expect(field('Address')).toHaveProperty('value', 'desk');
+});
+
+test('a choice put back to the saved one sends no address', async () => {
+    teamSettings = SALES_MAILBOX;
+    await openForm();
+    await choose('Copy to every member');
+    await choose('Team mailbox');
+    await type('Team name', 'Studio');
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: undefined, name: 'Studio' });
+});
+
 test('an address turned on and left empty is refused under its field, and nothing is written', async () => {
     await openForm();
-    await toggle('Email address');
+    await choose('Team mailbox');
     await click('Save');
     expect(save).not.toHaveBeenCalled();
     const address = field('Address');
@@ -232,7 +328,7 @@ test('a taken address is shown under its field, and the form stays', async () =>
         throw takenAddress;
     });
     await openForm();
-    await toggle('Email address');
+    await choose('Team mailbox');
     await type('Address', 'sales');
     await click('Save');
     const address = field('Address');
@@ -241,20 +337,11 @@ test('a taken address is shown under its field, and the form stays', async () =>
     expect(document.activeElement).toBe(address);
     expect(button('Edit')).toBeUndefined();
     await type('Address', 'billing');
-    expect(document.body.textContent).not.toContain(TAKEN);
-});
-
-test('an address turned off is saved as none, which frees it', async () => {
-    teamSettings = { ...NO_ADDRESS, address: 'sales@test.eigen.is', mailbox: false, internalOnly: true };
-    await openForm();
-    expect(field('Address')).toHaveProperty('value', 'sales');
-    await toggle('Email address');
-    await click('Save');
-    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: null, mailbox: false, internalOnly: false } });
+    expect(shown()).not.toContain(TAKEN);
 });
 
 test('a team mailbox stays one when its address is changed', async () => {
-    teamSettings = { ...NO_ADDRESS, address: 'sales@test.eigen.is', mailbox: true };
+    teamSettings = SALES_MAILBOX;
     await openForm();
     await type('Address', 'desk');
     await click('Save');
@@ -263,32 +350,127 @@ test('a team mailbox stays one when its address is changed', async () => {
     });
 });
 
-test('with hosted mail off there is no email address switch', async () => {
+test('with hosted mail off there is no email address choice', async () => {
     mailEnabled = false;
     await openForm();
     expect(() => field('Email address')).toThrow();
 });
 
-const NO_MEMBER_NOTE =
-    "No member has a mailbox on this server, so mail to this address goes to the organization's admins.";
-const SALES = { ...NO_ADDRESS, address: 'sales@test.eigen.is' };
+const CLOSED_WARNING =
+    "The mailbox's mail stays on this server out of sight, and comes back when the mailbox is turned on again. Until then members can't open it, and the team's events stop sending updates to guests outside this server.";
+const RENAMED_WARNING =
+    "The old address is freed at once: mail to it is refused, and so is a guest's answer to an invitation already sent. Members must sign in again with the new address in their mail apps.";
+const OPENED_WARNING = 'Internal only turns off, so people outside this server can write to the team.';
+const NO_MEMBERS_NOTE = 'This team has no members, so nobody can read its mailbox.';
 
-test('an address that reaches no member with a mailbox here says its mail goes to the admins', async () => {
-    teamSettings = { ...SALES, noMemberMailbox: true };
-    await renderPage(Section);
-    expect(document.body.textContent).toContain(NO_MEMBER_NOTE);
+const warnings = () => [...document.querySelectorAll('[role="alert"] p')].map((p) => p.textContent);
+
+for (const choice of ['Copy to every member', 'Off']) {
+    test(`a mailbox switched to ${choice} warns what happens to its mail, until it is switched back`, async () => {
+        teamSettings = SALES_MAILBOX;
+        await openForm();
+        expect(warnings()).toEqual([]);
+        await choose(choice);
+        expect(warnings()).toEqual([CLOSED_WARNING]);
+        await choose('Team mailbox');
+        expect(warnings()).toEqual([]);
+    });
+}
+
+test("a mailbox's new address warns about the old one, until the old one is typed back", async () => {
+    teamSettings = SALES_MAILBOX;
+    await openForm();
+    await type('Address', 'desk');
+    expect(warnings()).toEqual([RENAMED_WARNING]);
+    await type('Address', ' Sales ');
+    expect(warnings()).toEqual([]);
 });
 
-test('an address that reaches a member with a mailbox here has no note', async () => {
+test('an internal-only team warns that a mailbox opens it to people outside', async () => {
+    teamSettings = SALES_INTERNAL;
+    await openForm();
+    await choose('Team mailbox');
+    expect(warnings()).toEqual([OPENED_WARNING]);
+    await choose('Copy to every member');
+    expect(warnings()).toEqual([]);
+    expect(field('Internal only').getAttribute('aria-checked')).toBe('true');
+});
+
+test('a mailbox for a team with no members warns that nobody can read it', async () => {
+    teamMembers = [];
+    await openForm();
+    await choose('Copy to every member');
+    expect(warnings()).toEqual([]);
+    await choose('Team mailbox');
+    expect(warnings()).toEqual([NO_MEMBERS_NOTE]);
+});
+
+test('two warnings at once share one block', async () => {
+    teamSettings = SALES_INTERNAL;
+    teamMembers = [];
+    await openForm();
+    await choose('Team mailbox');
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(warnings()).toEqual([OPENED_WARNING, NO_MEMBERS_NOTE]);
+});
+
+test('copies turned on, changed or turned off, and a mailbox for a team with members, warn of nothing', async () => {
     teamSettings = SALES;
+    await openForm();
+    await type('Address', 'desk');
+    await toggle('Internal only');
+    expect(warnings()).toEqual([]);
+    await choose('Team mailbox');
+    expect(warnings()).toEqual([]);
+    await choose('Off');
+    expect(warnings()).toEqual([]);
+});
+
+const NO_MEMBER_MAILBOX_NOTE =
+    "No member has a mailbox on this server, so mail to this address goes to the organization's admins.";
+
+for (const [kind, settings] of [
+    ['Copy to every member', SALES],
+    ['Copy to every member, internal only', SALES_INTERNAL],
+    ['Team mailbox', SALES_MAILBOX],
+] as const) {
+    test(`the view shows the address and its kind: ${kind}`, async () => {
+        teamSettings = settings;
+        await renderPage(Section);
+        expect(shown()).toContain(`Email addresssales@test.eigen.is (${kind})`);
+        expect(shown()).not.toContain(NO_MEMBER_MAILBOX_NOTE);
+        expect(shown()).not.toContain(NO_MEMBERS_NOTE);
+    });
+}
+
+test('copies that reach no member with a mailbox here say their mail goes to the admins', async () => {
+    teamSettings = { ...SALES, noMemberMailbox: true };
+    teamMembers = [];
     await renderPage(Section);
-    expect(document.body.textContent).toContain('sales@test.eigen.is');
-    expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
+    expect(shown()).toContain(NO_MEMBER_MAILBOX_NOTE);
+    expect(shown()).not.toContain(NO_MEMBERS_NOTE);
+});
+
+test('a mailbox whose members have their mail elsewhere has no note', async () => {
+    teamSettings = { ...SALES_MAILBOX, noMemberMailbox: true };
+    await renderPage(Section);
+    expect(shown()).not.toContain(NO_MEMBER_MAILBOX_NOTE);
+    expect(shown()).not.toContain(NO_MEMBERS_NOTE);
+});
+
+test('a mailbox of a team with no members says nobody can read it', async () => {
+    teamSettings = { ...SALES_MAILBOX, noMemberMailbox: true };
+    teamMembers = [];
+    await renderPage(Section);
+    expect(shown()).toContain(NO_MEMBERS_NOTE);
+    expect(shown()).not.toContain(NO_MEMBER_MAILBOX_NOTE);
 });
 
 test('a team without an address shows None and no note', async () => {
     teamSettings = { ...NO_ADDRESS, noMemberMailbox: true };
+    teamMembers = [];
     await renderPage(Section);
-    expect(document.body.textContent).toContain('Email addressNone');
-    expect(document.body.textContent).not.toContain(NO_MEMBER_NOTE);
+    expect(shown()).toContain('Email addressNone');
+    expect(shown()).not.toContain(NO_MEMBER_MAILBOX_NOTE);
+    expect(shown()).not.toContain(NO_MEMBERS_NOTE);
 });

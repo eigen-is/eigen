@@ -169,10 +169,16 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
             return `Removed ${nameOf(line.member)} from ${nameOf(line.target)}`;
         case 'team.settings-changed':
             return `Changed the settings of ${nameOf(line.target)}: ${paths(line.changed)}`;
-        case 'team.address-changed':
-            return line.to
-                ? `Changed the address of ${nameOf(line.target)} to ${line.to}`
-                : `Removed the address of ${nameOf(line.target)}`;
+        case 'team.address-changed': {
+            const team = nameOf(line.target);
+            if (!line.to) return `Removed the address of ${team}`;
+            const kind = line.mailbox
+                ? 'team mailbox'
+                : `copy to every member, ${line.internalOnly ? 'internal only' : 'from anyone'}`;
+            if (!line.from) return `Gave ${team} the address ${line.to} (${kind})`;
+            if (line.from === line.to) return `Changed the mail of ${team}: ${kind}`;
+            return `Changed the address of ${team} from ${line.from} to ${line.to} (${kind})`;
+        }
         case 'team.mount-added':
             return `Added the drive ${line.name} to ${nameOf(line.target)}`;
         case 'team.mount-changed':
