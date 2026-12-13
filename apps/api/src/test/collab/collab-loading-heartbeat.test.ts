@@ -1,5 +1,6 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as decoding from 'lib0/decoding';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -62,7 +63,7 @@ describe('startLoadingHeartbeat', () => {
         startLoadingHeartbeat(conn)();
 
         const decoder = decoding.createDecoder(conn.sent[0]);
-        expect(decoding.readVarUint(decoder)).toBe(1); // MESSAGE_AWARENESS
+        expect(decoding.readVarUint(decoder)).toBe(COLLAB_AWARENESS_MESSAGE);
         const payload = decoding.readVarUint8Array(decoder);
 
         // A fresh Awareness always carries its own local client state; applying the

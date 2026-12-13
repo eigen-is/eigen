@@ -107,6 +107,8 @@ A config with a `snapshot` key opts into file versioning. `snapshotIfDue` calls 
 
 `close()` syncs and closes strictly. Every statement Drizzle ran is finalized by then (`withStatementCache`), so the file is released before the next open of the same path. The last connection to close removes the `-wal` and `-shm` files, after an exclusive lock proves no connection in any process still has the file. `open` sets `SQLITE_FCNTL_PERSIST_WAL` to 0, because macOS's system SQLite otherwise keeps both files after the last close.
 
+Accepted: an open database's `-wal` keeps its largest size until the last connection closes. Its checkpoints are PASSIVE, the sync's in `ManagedDatabase` or SQLite's own auto-checkpoint on a database without one, which reuse the file from its start without shrinking it, and no `journal_size_limit` is set. The soak fails a run in which any `-wal` passes 256 MB, which would reopen this.
+
 **Never unlink them by hand.** A connection in another process keeps writing into the unlinked WAL, and its writes are lost or corrupt the file.
 
 The one exception is a file with no connection on it that is being thrown away or replaced: a working copy in `tmp/`. Its `-wal` and `-shm` go with it (`Mount.cleanupTemp`), because SQLite replays a leftover `-wal` into whatever main file next appears at that path. A download or a staged-copy recovery runs it before writing the fresh main file, and a download refuses to write while a `-wal` it could not remove is still there.

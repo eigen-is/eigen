@@ -113,7 +113,7 @@ bun run typecheck
 
 Tests live in `src/test/`, one folder per source folder: `edit`, `eval`, `format`, `functions`, `recalc`, `store`, `text` and `values`. `src/test/functions/functions-list.test.ts` fails when FUNCTIONS.md and the registry disagree.
 
-`scripts/oracle.ts` compares the engine with Excel's recorded answers and with the cached values in real xlsx files. Run `bun scripts/oracle.ts --help` to see how.
+The [oracle script](scripts/oracle.ts) compares the engine with Excel's recorded answers and with the cached values in real xlsx files. Run `bun scripts/oracle.ts --help` to see how.
 
 ## Adding a function
 

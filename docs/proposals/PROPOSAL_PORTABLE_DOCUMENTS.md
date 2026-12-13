@@ -118,7 +118,7 @@ Media and thread media are stored, since images and videos are compressed alread
 
 ### The format policy
 
-The server stores documents in a layout it can migrate whenever it likes. A package is different: once it has left the server, nothing can migrate it. So a package freezes its type's Yjs shape, the roots and what is in them, for as long as that package is expected to import. Before 1.0 the shapes still move: sheets has a format break planned with no backward compatibility ([ROADMAP-POST-1.md](../ROADMAP-POST-1.md)), and `.eigenvector` is marked as free to change. Stickies is already frozen, so for stickies this costs nothing.
+The server stores documents in a layout it can migrate whenever it likes. A package is different: once it has left the server, nothing can migrate it. So a package freezes its type's Yjs shape, the roots and what is in them, for as long as that package is expected to import. Stickies is already frozen, so for stickies this costs nothing.
 
 - **Each type has its own `packageFormat`.** A change to a type's Yjs shape that an older package would not satisfy bumps that type's number in `EIGEN_DOC_TYPE_INFO`, and only that type's.
 - **Before 1.0, an older package is refused.** The message names what to do: "This Eigen document was made by an older version of Eigen. Open it there and download it again." No converter is written for a pre-1.0 format.

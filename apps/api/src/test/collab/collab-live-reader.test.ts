@@ -1,6 +1,11 @@
 import type { Mock } from 'bun:test';
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { COLLAB_ACCESS_LOST_CLOSE, COLLAB_ACCESS_LOST_REASON } from '@workspace/lib/constants/collab';
+import {
+    COLLAB_ACCESS_LOST_CLOSE,
+    COLLAB_ACCESS_LOST_REASON,
+    COLLAB_AWARENESS_MESSAGE,
+    COLLAB_SYNC_MESSAGE,
+} from '@workspace/lib/constants/collab';
 import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
@@ -36,8 +41,6 @@ import {
 // y-protocols' own reader, as the browser does. The tests run a keepalive tick by hand: the callback each socket gave
 // setInterval, the real one, with no wait.
 
-const MESSAGE_SYNC = 0;
-const MESSAGE_AWARENESS = 1;
 const STEP_1 = syncProtocol.messageYjsSyncStep1;
 const STEP_2 = syncProtocol.messageYjsSyncStep2;
 
@@ -163,7 +166,7 @@ function frameOf(encoder: encoding.Encoder): Uint8Array<ArrayBuffer> {
 
 function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Array<ArrayBuffer> {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     write(encoder);
     return frameOf(encoder);
 }
@@ -183,7 +186,7 @@ function awarenessFrame(clientId: number, clock: number, state: unknown): Uint8A
     encoding.writeVarUint(update, clock);
     encoding.writeVarString(update, JSON.stringify(state));
     const frame = encoding.createEncoder();
-    encoding.writeVarUint(frame, MESSAGE_AWARENESS);
+    encoding.writeVarUint(frame, COLLAB_AWARENESS_MESSAGE);
     encoding.writeVarUint8Array(frame, encoding.toUint8Array(update));
     return frameOf(frame);
 }
@@ -218,13 +221,13 @@ function connect(user: TestUser | null, pathId: string) {
         if (!(data instanceof ArrayBuffer)) return;
         const decoder = decoding.createDecoder(new Uint8Array(data));
         const messageType = decoding.readVarUint(decoder);
-        if (messageType === MESSAGE_SYNC) {
+        if (messageType === COLLAB_SYNC_MESSAGE) {
             const reply = encoding.createEncoder();
-            encoding.writeVarUint(reply, MESSAGE_SYNC);
+            encoding.writeVarUint(reply, COLLAB_SYNC_MESSAGE);
             const kind = syncProtocol.readSyncMessage(decoder, reply, doc, ws);
             syncFrames.push(kind);
             if (encoding.length(reply) > 1) ws.send(frameOf(reply));
-        } else if (messageType === MESSAGE_AWARENESS) {
+        } else if (messageType === COLLAB_AWARENESS_MESSAGE) {
             const entries = decoding.createDecoder(decoding.readVarUint8Array(decoder));
             const count = decoding.readVarUint(entries);
             if (count === 0) heartbeats++;

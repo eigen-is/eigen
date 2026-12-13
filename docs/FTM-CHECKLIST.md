@@ -45,8 +45,7 @@ Most gaps have no plan. The proposals that do exist cover a handful of rows each
 | Proposal or backlog row | Status | Rows it would close | What it would not close |
 |---|---|---|---|
 | Single sign-on ([SSO.md](SSO.md)) | Built (issue #16). What is left, such as SAML, SCIM and mapping groups to teams, are the "SSO" rows of [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Sign-in to Eigen with the organisation's own identity provider over OIDC, and accounts made on first sign-in, so row 219 in part | Row 224 asks the opposite: Eigen as the identity provider for other services. Eigen's SSO makes Eigen a client of another provider. It builds on the identity change of 0.5.0, which names a member by id |
-| [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) | Not started, size L; [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Scripts in JavaScript against an SDK that checks permissions. Its phase 5 opens the same SDK over MCP and OAuth 2.1, so an outside assistant such as Claude Desktop can read and change a user's files, mail and calendar with that user's rights: rows 201 and 202, in part. Its SDK gives rows 226 and 227 a token-based API, and its operator switch is a central off switch, row 203 | It brings no assistant inside Eigen: the user brings their own. The SDK leaves out Chat, so row 228 stays open. Its OAuth server serves MCP clients only, not sign-in elsewhere (row 224) |
-| [PROPOSAL_AI.md](proposals/PROPOSAL_AI.md) | Research only, not on the roadmap (needs a GPU sidecar); [SEARCH.md § What we could add next](SEARCH.md#what-we-could-add-next) names its semantic pass | AI that runs in the browser or on the server, so nothing leaves the instance: writing help and summaries (row 201), semantic search (row 202) | It has a per-user setting, not an admin switch (row 203) |
+| [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) | Not started, size L; [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Scripts in JavaScript over a list of actions that checks permissions. Phase 2 lets an outside assistant such as Claude write and run scripts over MCP, so it can read and change a user's files, mail and calendar with that user's rights: rows 201 and 202, in part. Its tokens give rows 226 and 227 an API, and its admin switch is a central off switch, row 203 | It brings no assistant inside Eigen: the user brings their own. The actions leave out Chat, so row 228 stays open. Its OAuth server serves MCP clients only, not sign-in elsewhere (row 224) |
 | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md) | Phase 1 in part: a team's address delivers to its members ([MAIL.md](MAIL.md#a-teams-address-delivers-one-copy-to-each-member)); the rest is ROADMAP.md row "Team mail addresses" | A team gets an address whose mail reaches every member (rows 18 and 60, built); phase 2 lets members send as the team (rows 19, 59 and 61, in part). It also lets a team calendar invite outside guests properly | Each member gets their own copy, so it is no shared mailbox with one read state. Personal aliases (rows 20 and 59) stay open |
 | ROADMAP.md rows "rspamd rejects the worst spam at the door" and "A move to or from Junk in a mail client teaches rspamd" | Not built, not estimated. The spam filter itself is built (rows 7 and 9) | Rejection of the worst spam at the door, and training from mail clients over IMAP (row 9, in part) | Malware scanning (row 10) |
 | Public links ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) | Built, raised by the owner because users ask for it again and again | A view-only link that needs no account (row 106) | Edit links are a possible phase 2 |
@@ -82,7 +81,7 @@ Not every gap is worth closing. The checklist measures Google Workspace parity, 
 
 - **Small fixes every organisation expects.** Each is a small unit, and most build on what exists: search mail by date and attachment (the index stores both), folders in the web app, every other week and reminders in Calendar, forgot password by mail, CSV in Sheets, and Autoconfig on the mail domain. They are spread over the packs and P1 so each lands with its domain.
 - **What blocks an organisation of 80 people.** Spam filtering, aliases and team addresses, forwarding and an away reply, a view-and-comment role, handing over a leaver's files, and public links, which users ask for more than anything else. These are the larger rows of the packs and P1.
-- **Connect, don't build.** Video is a link to a Jitsi or BigBlueButton server the admin names (calendar pack). AI is phase 5 of [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md): the user's own assistant works on their data over MCP, under their rights, and Eigen sends nothing to a provider it chose. Notifications on desktop and phone come from a service worker with web push, not from native apps.
+- **Connect, don't build.** Video is a link to a Jitsi or BigBlueButton server the admin names (calendar pack). AI is phase 2 of [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md): the user's own assistant works on their data over MCP, under their rights, and Eigen sends nothing to a provider it chose. Notifications on desktop and phone come from a service worker with web push, not from native apps.
 - **Say no out loud.** Native desktop and mobile apps, ISO certification, failover, end-to-end encryption, booking pages, custom emoji, live transcription and password expiry. The supplier rows are not a code question: who stands behind Eigen, a hosting partner or funding, decides them.
 
 For a newsroom like Follow the Money the security rows weigh most, which is why the security pack comes first.
@@ -354,10 +353,10 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
-| 200 | A built-in AI assistant | No | No AI code | [PROPOSAL_AI.md](proposals/PROPOSAL_AI.md), shelved |
-| 201 | AI to write, rewrite, summarise and analyse | No | | [PROPOSAL_AI.md](proposals/PROPOSAL_AI.md) phase 1, in the browser; [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 5, for an assistant the user brings |
-| 202 | Ask AI about your own files and data | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 5 lets an outside assistant read a user's data over MCP, with that user's rights; [PROPOSAL_AI.md](proposals/PROPOSAL_AI.md) phase 2 |
-| 203 | Admins turn AI on and off centrally | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md)'s operator switch covers MCP |
+| 200 | A built-in AI assistant | No | No AI code | None: the user brings their own assistant, over MCP ([PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 2) |
+| 201 | AI to write, rewrite, summarise and analyse | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 2, for an assistant the user brings |
+| 202 | Ask AI about your own files and data | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) phase 2 lets an outside assistant read a user's data over MCP, with that user's rights |
+| 203 | Admins turn AI on and off centrally | No | | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md)'s admin switch covers MCP |
 
 ## Platforms
 
@@ -395,9 +394,9 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 |---|---|---|---|---|
 | 224 | Eigen as identity provider for SSO into other services | No | | None: Eigen's single sign-on ([SSO.md](SSO.md)) makes Eigen a client of another provider |
 | 225 | See which outside services users reach through SSO | No | | None |
-| 226 | An API to create, read, change, move and delete files and folders | Yes | Over WebDAV with app passwords, under the user's rights. The REST API needs a browser session and has no documentation | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) adds an SDK and tokens |
+| 226 | An API to create, read, change, move and delete files and folders | Yes | Over WebDAV with app passwords, under the user's rights. The REST API needs a browser session and has no documentation | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) adds actions and tokens |
 | 227 | An API to manage access rights | No | WebDAV can't change sharing, and the sharing routes need a browser session | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) |
-| 228 | Post messages to rooms by API or webhook | No | | None: the scripting SDK leaves out Chat |
+| 228 | Post messages to rooms by API or webhook | No | | None: the scripting proposal leaves out Chat |
 
 ## See also
 
