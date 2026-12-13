@@ -82,13 +82,13 @@ better-auth's own rate limit answers 429 before any hook runs, the protocol fail
 
 Every line is our own writer's, so the reader only parses it, and `skipped` counts the lines that do not parse, such as a torn line after a full disk. The page asks no name for a person field that holds no reference, such as `cli`.
 
-**A read writes nothing.** A line for every day stepped to and every tab shown would bury the lines worth finding, and admins are trusted with more than the log shows. The answer's `failingSinceAt` is when this process's writes began to fail, cleared by the next one that lands, so the page can say the log is not being written.
+**A read writes nothing.** A line for every day stepped to and every filter shown would bury the lines worth finding, and admins are trusted with more than the log shows. The answer's `failingSinceAt` is when this process's writes began to fail, cleared by the next one that lands, so the page can say the log is not being written.
 
 Accepted: every admin reads every line, including what owner-only pages hide: the owner's IP addresses and browsers, a backup schedule's numbers, the backup bucket's name and endpoint, an SSO provider's issuer, an accepted waitlist address and server archive names. Secrets are stored only as `changed`, and an admin can already reset any non-owner's password and download a member's home archive. Reopen if a line ever carries something that grants access.
 
 ## The page shows a day in UTC
 
-Admin's Security log page (`apps/admin/src/routes/_auth.security-log.tsx`) is the owner's and every admin's, and its hook `useSecurityLogDay` caches each day and tab like any other query. A row shows its time in UTC like the day, so the list never jumps across the admin's midnight; the open line shows both. A row names its people through the same lookup as the rest of Admin, so a deleted member's line still shows their name. A `?day=` that is no date on the calendar opens today; one the sweep no longer keeps shows an empty day.
+Admin's Security log page (`apps/admin/src/routes/_auth.security-log.tsx`) is the owner's and every admin's, and its hook `useSecurityLogDay` caches each day and filter like any other query. A row shows its time in UTC like the day, so the list never jumps across the admin's midnight; the open line shows both. A row names its people through the same lookup as the rest of Admin, so a deleted member's line still shows their name. A `?day=` that is no date on the calendar opens today; one the sweep no longer keeps shows an empty day.
 
 Accepted: the URL's `line` is the line's place in the answer, so on a cut day, whose answer moves as lines arrive, a kept link can open another line.
 

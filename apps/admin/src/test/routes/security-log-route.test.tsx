@@ -1,8 +1,9 @@
-// The Security log page shows one UTC day, newest line first, each row naming who acted and what happened. A tab
+// The Security log page shows one UTC day, newest line first, each row naming who acted and what happened. The filter
 // reads the day again for its kind, a row opens its line beside the list with its local and UTC time and the line as
-// written, and another tab or day closes it and starts the list at the top. Next day stops at today, and a day that is no date opens today. An empty
-// day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so, and only
-// the All tab's cut day points at the tabs.
+// written, and another filter or day closes it and starts the list at the top. Today, Next day stops at today, and a
+// day that is no date opens today; on a phone the kebab holds Today and the filter. An empty day, a failed read, a cut
+// day, lines that could not be read and a log the server can't write each say so, and only All's cut day points at
+// the filter.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
@@ -131,6 +132,15 @@ async function open(url: string) {
 }
 
 const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
+const click = async (element: Element | null | undefined) => {
+    if (!element) throw new Error('nothing to click');
+    await act(async () => {
+        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await settle();
+};
 const dispatch = async (element: Element | null | undefined, type: 'click' | 'mousedown') => {
     if (!element) throw new Error(`nothing to ${type}`);
     await act(async () => {
@@ -141,7 +151,11 @@ const dispatch = async (element: Element | null | undefined, type: 'click' | 'mo
 const text = () => document.body.textContent ?? '';
 const detailColumn = () => document.querySelector('[data-slot="detail-column"]');
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-const tab = (label: string) => [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label);
+const filter = async (label: string) => {
+    await click(document.querySelector('[data-slot="select-trigger"]'));
+    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === label));
+};
+const textButton = (label: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === label);
 const row = (words: string) =>
     [...document.querySelectorAll('[data-index] > button')].find((r) => r.textContent?.includes(words));
 const utcToday = () => new Date().toISOString().slice(0, 10);
@@ -157,7 +171,8 @@ test('a day shows its lines newest first, each naming who acted, what happened a
     expect(rows[1]).toContain('192.0.2.9');
     expect(rows[1]).toContain('Failed');
     expect(rows[0]).toContain('09:30');
-    expect(text()).toContain('Fri, 2 Jan 2032 (UTC)');
+    expect(text()).toContain('Friday, 2 Jan 2032');
+    expect(text()).not.toContain('(UTC)');
 });
 
 test('a line whose people are no references still shows', async () => {
@@ -170,9 +185,19 @@ test('a line whose people are no references still shows', async () => {
     expect(row('Reset the password')?.textContent).toContain('Reset the password of …');
 });
 
-test('a tab reads the day again for its kind', async () => {
+test('the filter offers every kind and reads the day again for the one picked', async () => {
     const page = await open(`/security-log?day=${DAY}`);
-    await dispatch(tab('Admin'), 'mousedown');
+    await click(document.querySelector('[data-slot="select-trigger"]'));
+    expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual([
+        'All',
+        'Sign-ins',
+        'Own changes',
+        'Admin',
+    ]);
+    await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await filter('Admin');
     expect(page.search()).toEqual({ day: DAY, kind: 'admin' });
     expect(reads.at(-1)).toEqual([DAY, 'admin']);
 });
@@ -188,10 +213,10 @@ test('a row opens its line beside the list with its local and UTC time and the l
     expect(detail).toContain('"action": "user.password-reset"');
 });
 
-test('another tab or another day closes the open line', async () => {
+test('another filter or another day closes the open line', async () => {
     const page = await open(`/security-log?day=${DAY}&line=1`);
     expect(detailColumn()).not.toBeNull();
-    await dispatch(tab('Sign-ins'), 'mousedown');
+    await filter('Sign-ins');
     expect(page.search()).toEqual({ day: DAY, kind: 'sign-in' });
     await unmount();
 
@@ -201,19 +226,43 @@ test('another tab or another day closes the open line', async () => {
     expect(detailColumn()).toBeNull();
 });
 
-test('another tab or another day starts the list at the top, though its lines show at once', async () => {
+test('another filter or another day starts the list at the top, though its lines show at once', async () => {
     await open(`/security-log?day=${DAY}`);
     const scroller = () => row('Reset the password')?.closest('[tabindex="0"]');
     const first = scroller();
     if (!first) throw new Error('no list');
     first.scrollTop = 400;
-    await dispatch(tab('Admin'), 'mousedown');
+    await filter('Admin');
     expect(scroller()?.scrollTop).toBe(0);
     const second = scroller();
     if (!second) throw new Error('no list');
     second.scrollTop = 400;
     await dispatch(button('Previous day'), 'click');
     expect(scroller()?.scrollTop).toBe(0);
+});
+
+test('Today on a past day shows today and keeps the filter', async () => {
+    const page = await open('/security-log?day=2020-02-28&kind=admin');
+    await click(textButton('Today'));
+    expect(page.search()).toEqual({ day: utcToday(), kind: 'admin' });
+    expect(reads.at(-1)).toEqual([utcToday(), 'admin']);
+});
+
+test('on a phone the kebab holds Today and the filter, and picking one reads its kind', async () => {
+    window.happyDOM.setViewport({ width: 390, height: 844 });
+    try {
+        const page = await open(`/security-log?day=${DAY}`);
+        expect(textButton('Today')).toBeUndefined();
+        expect(document.querySelector('[data-slot="select-trigger"]')).toBeNull();
+        await click(button('View options'));
+        const items = () => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')];
+        expect(items().map((item) => item.textContent)).toEqual(['Today', 'All', 'Sign-ins', 'Own changes', 'Admin']);
+        expect(items()[1]?.getAttribute('aria-checked')).toBe('true');
+        await click(items().find((item) => item.textContent === 'Sign-ins'));
+        expect(page.search()).toEqual({ day: DAY, kind: 'sign-in' });
+    } finally {
+        window.happyDOM.setViewport({ width: 1440, height: 900 });
+    }
 });
 
 test('Next day on a past day shows the day after', async () => {
@@ -249,7 +298,7 @@ test('an empty day and an empty kind say so', async () => {
     read = { data: answer({ lines: [] }), isLoading: false, isError: false };
     await open(`/security-log?day=${DAY}`);
     expect(text()).toContain('Nothing was logged on this day.');
-    await dispatch(tab('Own changes'), 'mousedown');
+    await filter('Own changes');
     expect(text()).toContain('Nothing of this kind was logged on this day.');
 });
 
@@ -271,11 +320,11 @@ test('a cut day, lines that could not be read and a log the server cannot write 
     expect(text()).toContain("Eigen hasn't been able to write to the security log since");
 });
 
-test("only the All tab's cut day points at the tabs", async () => {
+test("only All's cut day points at the filter", async () => {
     read = { data: answer({ matched: 12345 }), isLoading: false, isError: false };
     await open(`/security-log?day=${DAY}`);
-    expect(text()).toContain('only the last 2 are shown. A tab narrows them down.');
-    await dispatch(tab('Admin'), 'mousedown');
+    expect(text()).toContain('only the last 2 are shown. A filter narrows them down.');
+    await filter('Admin');
     expect(text()).toContain('only the last 2 are shown.');
-    expect(text()).not.toContain('A tab narrows them down.');
+    expect(text()).not.toContain('A filter narrows them down.');
 });

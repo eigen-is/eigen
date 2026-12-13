@@ -1,6 +1,7 @@
 // The Security log page, for the owner and every admin: one UTC day of the server's security log, newest line first,
-// in tabs by kind. Previous and next day step through the days the log keeps, and the line the URL's `line` names
-// opens beside the list with the whole line as written. Notes above the list say when the day was cut, when lines
+// narrowed by a filter on its kind. Its toolbar is Calendar's: Today and the day at the left, previous and next day
+// with the filter at the right, and on a phone Today and the filter fold into a kebab menu. The line the URL's `line`
+// names opens beside the list with the whole line as written. Notes above the list say when the day was cut, when lines
 // could not be read, and when the server cannot write the log.
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -10,7 +11,15 @@ import { useSecurityLogDay, useServerSettings } from '@workspace/lib/settings';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { SecurityLogDay, SecurityLogLine } from '@workspace/lib/types/security-log';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
+import { Button } from '@workspace/ui/components/button';
 import { CodeBlock, CodeBlockContent } from '@workspace/ui/components/code-block';
+import {
+    ChoiceMenuItems,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+} from '@workspace/ui/components/dropdown-menu';
 import {
     DetailMeta,
     DetailSection,
@@ -18,9 +27,10 @@ import {
     ErrorState,
     ListDetailLayout,
     LoadingState,
+    useLayout,
 } from '@workspace/ui/components/layout/app';
-import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { Tabs, TabsList, TabsTrigger } from '@workspace/ui/components/tabs';
+import { KebabTrigger, Toolbar, ToolbarTitle, TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
@@ -28,22 +38,24 @@ import { describeLine, lineActor, lineReferences } from '../components/admin/sec
 import { SecurityLogList } from '../components/admin/security-log/security-log-list';
 
 // All is no kind, so cap and start lines show only there.
-const TABS = [
+const FILTERS = [
     { kind: undefined, label: 'All' },
     { kind: 'sign-in', label: 'Sign-ins' },
     { kind: 'own-change', label: 'Own changes' },
     { kind: 'admin', label: 'Admin' },
 ] as const;
 
-type SecurityLogTab = NonNullable<(typeof TABS)[number]['kind']>;
+type SecurityLogFilter = NonNullable<(typeof FILTERS)[number]['kind']>;
+
+const FILTER_OPTIONS = FILTERS.map(({ kind, label }) => ({ value: kind ?? 'all', label }));
+
+const toKind = (value: unknown) => FILTERS.find((filter) => filter.kind !== undefined && filter.kind === value)?.kind;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const toKind = (value: unknown) => TABS.find((tab) => tab.kind !== undefined && tab.kind === value)?.kind;
-
 type SecurityLogSearch = {
     day?: string;
-    kind?: SecurityLogTab;
+    kind?: SecurityLogFilter;
     // The open line's place in the lines the day's read returned.
     line?: number;
 };
@@ -63,6 +75,7 @@ export const Route = createFileRoute('/_auth/security-log')({
 function SecurityLogRoute() {
     const { day: dayParam, kind, line } = Route.useSearch();
     const navigate = useNavigate();
+    const { isMobile } = useLayout();
     const today = utcDay(Date.now());
     const day = dayParam ?? today;
     const { data, isLoading, isError } = useSecurityLogDay(day, kind);
@@ -83,26 +96,63 @@ function SecurityLogRoute() {
         navigate({ to: '/security-log', search: (prev) => ({ day: next, kind: prev.kind }) });
     const showKind = (value: string) =>
         navigate({ to: '/security-log', search: (prev) => ({ day: prev.day, kind: toKind(value) }) });
+    // Today is read at the press, so a page left open past midnight doesn't go to yesterday.
+    const showToday = () => showDay(utcDay(Date.now()));
 
     const oldest = logDays === undefined ? undefined : utcDay(Date.now() - logDays * DAY_MS);
     const listToolbar = (
-        <div className="flex items-center gap-1">
-            <TooltipButton
-                icon={ChevronLeft}
-                tooltipText="Previous day"
-                onClick={() => showDay(shiftDay(day, -1))}
-                disabled={oldest !== undefined && day <= oldest}
-            />
-            <TooltipButton
-                icon={ChevronRight}
-                tooltipText="Next day"
-                onClick={() => showDay(shiftDay(day, 1))}
-                disabled={day >= today}
-            />
-            <span className="px-1 text-sm font-medium">
-                {formatDayMonth(dayStart(day), { year: true, weekday: 'short', timeZone: 'UTC' })} (UTC)
-            </span>
-        </div>
+        <Toolbar>
+            <div className="flex items-center gap-2">
+                {!isMobile && (
+                    <Button variant="outline" size="sm" onClick={showToday}>
+                        Today
+                    </Button>
+                )}
+                <ToolbarTitle className="text-lg">
+                    {formatDayMonth(dayStart(day), { weekday: 'long', year: true, timeZone: 'UTC' })}
+                </ToolbarTitle>
+            </div>
+
+            <div className="flex items-center gap-2">
+                <div className="flex items-center">
+                    <TooltipButton
+                        icon={ChevronLeft}
+                        tooltipText="Previous day"
+                        onClick={() => showDay(shiftDay(day, -1))}
+                        disabled={oldest !== undefined && day <= oldest}
+                    />
+                    <TooltipButton
+                        icon={ChevronRight}
+                        tooltipText="Next day"
+                        onClick={() => showDay(shiftDay(day, 1))}
+                        disabled={day >= today}
+                    />
+                </div>
+                {isMobile ? (
+                    <DropdownMenu>
+                        <KebabTrigger title="View options" />
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={showToday}>Today</DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <ChoiceMenuItems value={kind ?? 'all'} options={FILTER_OPTIONS} onChange={showKind} />
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                ) : (
+                    <Select value={kind ?? 'all'} onValueChange={showKind}>
+                        <SelectTrigger className="w-36 h-8">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {FILTER_OPTIONS.map(({ value, label }) => (
+                                <SelectItem key={value} value={value}>
+                                    {label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                )}
+            </div>
+        </Toolbar>
     );
 
     return (
@@ -120,17 +170,6 @@ function SecurityLogRoute() {
             }
             onClose={detail.close}
         >
-            <div className="app-gutter-x py-2">
-                <Tabs value={kind ?? 'all'} onValueChange={showKind}>
-                    <TabsList className="w-full">
-                        {TABS.map((tab) => (
-                            <TabsTrigger key={tab.label} value={tab.kind ?? 'all'} className="flex-1 text-xs">
-                                {tab.label}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </Tabs>
-            </div>
             {isLoading ? (
                 <LoadingState />
             ) : isError || !data ? (
@@ -147,7 +186,7 @@ function SecurityLogRoute() {
                             }
                         />
                     ) : (
-                        // A day or tab read before shows at once, so the key starts its list at the top.
+                        // A day or filter read before shows at once, so the key starts its list at the top.
                         <SecurityLogList
                             key={`${day} ${kind ?? 'all'}`}
                             lines={lines}
@@ -162,7 +201,7 @@ function SecurityLogRoute() {
     );
 }
 
-type SecurityLogNotesProps = { day: SecurityLogDay; kind: SecurityLogTab | undefined; logDays: number | undefined };
+type SecurityLogNotesProps = { day: SecurityLogDay; kind: SecurityLogFilter | undefined; logDays: number | undefined };
 
 function SecurityLogNotes({ day, kind, logDays }: SecurityLogNotesProps) {
     const shown = day.lines.length.toLocaleString();
@@ -180,7 +219,7 @@ function SecurityLogNotes({ day, kind, logDays }: SecurityLogNotesProps) {
                 <Alert variant="warning">
                     <AlertDescription>
                         {day.matched.toLocaleString()} lines match on this day, so only the last {shown} are shown.
-                        {!kind && ' A tab narrows them down.'}
+                        {!kind && ' A filter narrows them down.'}
                     </AlertDescription>
                 </Alert>
             )}

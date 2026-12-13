@@ -23,10 +23,12 @@ A sign-in of a mail, calendar, contacts, or file app that went through is not lo
 
 1. Open [Admin](/admin) and click **Security log** in the sidebar.
 2. The page shows today, newest line first. Each row says who acted, what happened, and the IP address it came from, with its time in UTC. A refused sign-in has a red **Failed**.
-3. To narrow the day down, pick a tab: **Sign-ins**, **Own changes**, or **Admin**. **All** shows every line.
+3. To narrow the day down, pick **Sign-ins**, **Own changes**, or **Admin** from the dropdown in the top-right corner of the toolbar. **All** shows every line.
 4. Click a row to see the whole line, with its time on your clock and in UTC. To close it, click **Close** (the **X**), or press **Esc**.
 
-To see another day, click **Previous day** or **Next day** (the arrows) next to the date. Days run from midnight to midnight UTC, so the date says **(UTC)**. You can go back as far as the log keeps.
+To see another day, click **Previous day** or **Next day**, the arrows at the right of the toolbar, and click **Today** to come back. Days run from midnight to midnight UTC. You can go back as far as the log keeps.
+
+On a phone, **Today** and the four filters fold into the **⋮** button (**View options**) on the right of the toolbar.
 
 ## How long the log is kept
 
@@ -34,7 +36,7 @@ Eigen keeps 90 days of the log. The owner can change this under **Security log**
 
 ## Notes above the list
 
-- A day of more than 5,000 lines shows only its last 5,000, and the page says how many there are. Pick a tab to find the lines you need.
+- A day of more than 5,000 lines shows only its last 5,000, and the page says how many there are. Pick a filter to find the lines you need.
 - A line Eigen can't read, for example one cut off when the server's disk was full, is left out, and the page says how many.
 - When Eigen can't write to the log, a red note says since when. New lines are lost until it can, so check the free disk space on the server.
 
