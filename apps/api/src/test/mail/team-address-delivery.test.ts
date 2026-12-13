@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_INBOX, STANDARD_MAILBOXES } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_INBOX, MAILBOX_JUNK, STANDARD_MAILBOXES } from '@workspace/lib/constants/mailboxes';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -44,10 +44,18 @@ function deliver(to: string, eml: string): Promise<Response> {
 }
 
 // A message as our MTA hands it over: OpenDKIM's verdict on top, and the calendar part beside the text.
-function calendarMail(from: string, to: string, subject: string, method: string, vevent: string[]): string {
+function calendarMail(
+    from: string,
+    to: string,
+    subject: string,
+    method: string,
+    vevent: string[],
+    extra: string[] = [],
+): string {
     return [
         `From: ${from}`,
         `Authentication-Results: ${getMailDomain()}; dkim=pass header.d=${from.split('@')[1]}`,
+        ...extra,
         `To: ${to}`,
         `Subject: ${subject}`,
         'MIME-Version: 1.0',
@@ -98,9 +106,9 @@ async function setAddress(teamId: string, address: string | null, mailbox: boole
 }
 
 // Through the team's Home, where no member's access plays a part.
-async function teamInbox(teamId: string): Promise<EmailSummary[]> {
+async function teamInbox(teamId: string, mailbox = MAILBOX_INBOX): Promise<EmailSummary[]> {
     const home = await getTeamHome(teamOwnerId(teamId));
-    return (await home.mail.mailboxGet(MAILBOX_INBOX)).emails;
+    return (await home.mail.mailboxGet(mailbox)).emails;
 }
 
 const maildirOf = (teamId: string) => join(getTeamHomePath(teamId), PATHS.MAIL.ROOT, PATHS.MAIL.MAILDIR);
@@ -381,15 +389,24 @@ describe('Calendar mail to a team mailbox', () => {
         eventUrl = `${calendars}/${calendar.id}/events/${event.id}`;
     });
 
-    const replyOf = (partstat: string, subject: string) =>
-        calendarMail(GUEST, address, subject, 'REPLY', [
-            `UID:${event.uid}`,
-            'DTSTAMP:20260101T000000Z',
-            'DTSTART:20260415T100000Z',
-            'DTEND:20260415T110000Z',
-            `ATTENDEE;PARTSTAT=${partstat}:mailto:${GUEST}`,
-            `ORGANIZER:mailto:${address}`,
-        ]);
+    restoreEnvAfterEach(['COMPOSE_PROFILES']);
+
+    const replyOf = (partstat: string, subject: string, extra: string[] = []) =>
+        calendarMail(
+            GUEST,
+            address,
+            subject,
+            'REPLY',
+            [
+                `UID:${event.uid}`,
+                'DTSTAMP:20260101T000000Z',
+                'DTSTART:20260415T100000Z',
+                'DTEND:20260415T110000Z',
+                `ATTENDEE;PARTSTAT=${partstat}:mailto:${GUEST}`,
+                `ORGANIZER:mailto:${address}`,
+            ],
+            extra,
+        );
 
     async function guestAnswer(): Promise<string | undefined> {
         const stored = await assertJson<CalendarEvent>(await call(ctx.alice.user, 'GET', eventUrl));
@@ -404,6 +421,40 @@ describe('Calendar mail to a team mailbox', () => {
 
         expect(await guestAnswer()).toBe('accepted');
         expect((await teamInbox(teamId)).map((mail) => mail.subject)).toContain(subject);
+    });
+
+    test('the same REPLY delivered twice leaves one answer and both messages', async () => {
+        const subject = `Tentative ${crypto.randomUUID()}`;
+        for (let i = 0; i < 2; i++) expect((await deliver(address, replyOf('TENTATIVE', subject))).status).toBe(200);
+        expect(await guestAnswer()).toBe('tentative');
+        expect((await teamInbox(teamId)).filter((mail) => mail.subject === subject)).toHaveLength(2);
+    });
+
+    test('a REPLY the spam filter marked waits in Junk and changes nothing', async () => {
+        process.env['COMPOSE_PROFILES'] = 'edge,mail,spam';
+        const before = await guestAnswer();
+        const subject = `Spam ${crypto.randomUUID()}`;
+
+        expect((await deliver(address, replyOf('DECLINED', subject, ['X-Eigen-Spam: Yes']))).status).toBe(200);
+
+        expect(await guestAnswer()).toBe(before);
+        expect((await teamInbox(teamId, MAILBOX_JUNK)).map((mail) => mail.subject)).toEqual([subject]);
+    });
+
+    test("a CANCEL that lists nobody leaves the team's event as it was", async () => {
+        const cancel = calendarMail(GUEST, address, `Canceled ${crypto.randomUUID()}`, 'CANCEL', [
+            `UID:${event.uid}`,
+            'DTSTAMP:20260101T000000Z',
+            'DTSTART:20260415T100000Z',
+            'DTEND:20260415T110000Z',
+            'STATUS:CANCELLED',
+            `ORGANIZER:mailto:${GUEST}`,
+        ]);
+
+        expect((await deliver(address, cancel)).status).toBe(200);
+
+        const stored = await assertJson<CalendarEvent>(await call(ctx.alice.user, 'GET', eventUrl));
+        expect(stored.status).toBe('confirmed');
     });
 
     test("a REQUEST files nothing in the team's calendar, and its card is for nobody", async () => {
@@ -434,13 +485,16 @@ describe('Calendar mail to a team mailbox', () => {
         expect(invites?.map((invite) => [invite.uid, invite.forRecipient])).toEqual([[uid, false]]);
     });
 
-    test("with the team's calendar off, a REPLY still lands in the mailbox", async () => {
+    test("with the team's calendar off, a REPLY still lands in the mailbox and is no error", async () => {
         const settings = `/team/${teamOwnerId(teamId)}/settings`;
         const subject = `While off ${crypto.randomUUID()}`;
         await call(ctx.alice.user, 'PUT', settings, { calendar: { enabled: false } });
+        const errors = spyOn(console, 'error');
         try {
             expect((await deliver(address, replyOf('DECLINED', subject))).status).toBe(200);
+            expect(errors).not.toHaveBeenCalled();
         } finally {
+            errors.mockRestore();
             await call(ctx.alice.user, 'PUT', settings, { calendar: { enabled: true } });
         }
         expect((await teamInbox(teamId)).map((mail) => mail.subject)).toContain(subject);
