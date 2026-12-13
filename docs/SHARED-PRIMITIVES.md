@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2673 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2677 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1288,7 +1288,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1421)
+## Utilities & constants (1425)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1680,6 +1680,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CREDENTIAL_PROVIDER_ID` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `CUT_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `DEFAULT_CALENDAR_COLOR` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
+| `DEFAULT_CARD_COLOR` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `DEFAULT_RELAY_PORT` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `defaultSenderAddress` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `DELETE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
@@ -1744,9 +1745,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_REQUEST_BODY_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `MAX_SEND_RECIPIENTS` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `MAX_SEND_REFERENCES` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
+| `MAX_SHARE_SUBJECT_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `MIN_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `NEW_EVENT_MINUTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `nextFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
+| `ORG_NAME_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `paleTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `PASTE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
@@ -1768,6 +1771,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SECURITY_LOG_DAYS_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `SECURITY_LOG_DAYS_MIN` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `SELECT_ALL_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
+| `SENDER_NAME_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `SETUP_LINK_PARAM` | `@workspace/lib/constants` | packages/lib/src/constants/setup.ts |
 | `SIDEBAR_MAILBOXES` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `SMALL_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |

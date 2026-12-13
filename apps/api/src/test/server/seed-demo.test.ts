@@ -11,7 +11,7 @@ import type { JSONContent } from '@tiptap/core';
 import { yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
 import { utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import { readChartSpec } from '@workspace/lib/charts';
-import { EIGEN_ACCENT_COLORS_SHUFFLED, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import { DEFAULT_CARD_COLOR, EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants';
 import { MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import { textToParagraphHtml } from '@workspace/lib/html';
@@ -765,13 +765,12 @@ describe.skipIf(!runSlow)('seed-demo', () => {
                 attachments: (card.get('attachments') as AttachmentReference[] | undefined) ?? [],
             }));
             expect(cards.length).toBeGreaterThanOrEqual(3);
-            const defaultCardColor = EIGEN_STICKIES_COLORS[0][1].value;
             // A card names its creator by reference, and every persona is a member, so by id.
             const memberIds = new Set(query<{ id: string }>(usersDb, 'SELECT id FROM user').map((row) => row.id));
             const idOf = (key: string) =>
                 query<{ id: string }>(usersDb, `SELECT id FROM user WHERE email = '${key}@${MAIL_DOMAIN}'`)[0]?.id;
             for (const card of cards) {
-                expect(card.color).toBe(defaultCardColor);
+                expect(card.color).toBe(DEFAULT_CARD_COLOR);
                 expect(card.chatName).toEndWith('.eigenchat');
                 expect(memberIds.has(card.creator)).toBe(true);
             }
@@ -792,7 +791,7 @@ describe.skipIf(!runSlow)('seed-demo', () => {
             }));
             expect(tasks.length).toBeGreaterThanOrEqual(8);
             for (const task of tasks) {
-                expect(task.color).toBe(defaultCardColor);
+                expect(task.color).toBe(DEFAULT_CARD_COLOR);
                 expect(task.chatName).toEndWith('.eigenchat');
                 expect(memberIds.has(task.creator)).toBe(true);
             }
