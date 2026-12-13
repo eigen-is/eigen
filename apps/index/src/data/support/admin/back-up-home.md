@@ -9,7 +9,7 @@ order: 90
 updated: 2026-12-13
 ---
 
-Back up one user or one team in Admin. The backup is one archive file that holds everything in that account: files, mail, documents, and settings. For the whole server, see [Server settings](/support/admin/server-settings#backups).
+Back up one user or one team in Admin. The backup is one archive file that holds everything in that account: files, mail, documents, and settings. For the whole server, see [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
 
 Admins can back up users. Only the owner backs up the owner's account, and only the owner creates or downloads a team's backup, since it holds the keys of the team's S3 storage.
 

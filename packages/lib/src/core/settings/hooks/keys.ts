@@ -1,13 +1,17 @@
 // The query keys of the server-wide settings the owner edits in the Admin app, such as the server settings and the
-// sign-in providers, with the invalidations their hooks share. Server-wide data has no ownerId in its key.
+// sign-in providers, and of a day of the security log, with the invalidations their hooks share. Server-wide data has
+// no ownerId in its key.
 
 import type { QueryClient } from '@tanstack/react-query';
+import type { SecurityLogKind } from '@workspace/lib/types/security-log';
 import { invalidatePublicConfig } from '../../public/hooks/keys';
 
 export const settingsKeys = {
     all: ['settings'] as const,
     server: () => [...settingsKeys.all, 'server'] as const,
     status: () => [...settingsKeys.all, 'status'] as const,
+    securityLog: (day: string, kind: SecurityLogKind | undefined) =>
+        [...settingsKeys.all, 'security-log', day, kind ?? 'all'] as const,
 };
 
 // A provider and its DNS step change together, so one prefix holds both.

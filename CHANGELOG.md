@@ -6,7 +6,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Added
 
-- **Security log** — the server writes sign-ins with their IP and browser, failed mail, calendar, contacts and file sign-ins, changes to passwords, 2FA and app passwords, and admin and `./eigen` actions to a file a day in `data/server/security-log/`, kept 90 days and in every backup
+- **Security log** — Eigen logs sign-ins with their IP and browser, refused mail, calendar and file app sign-ins, password and 2FA changes, and admin actions. Admins read it a day at a time under **Security log** in Admin, and the owner keeps it 30 to 365 days in **Settings**. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Team mail addresses** — an admin gives a team an address under **Email address** in its settings, and each member with a mailbox on the server gets one copy of its mail. **Internal only** refuses mail from other servers. A document you link in a mail to it and share with **Share & send** opens for every member. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Remove 2FA in Admin** — a 2FA column in Users shows who has it on, and **Remove 2FA** turns it off for a member who lost their authenticator and codes, never an admin or the owner, and emails them. A locked-out admin or owner uses `./eigen reset-2fa`. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Sign out everywhere in Admin** — ends a person's browser sessions and app passwords, makes trusted browsers ask for the 2FA code again, and closes their open mail connections, without a new password. Thanks to [Tobias Sattler](https://github.com/seitsu)
@@ -16,6 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
+- **Admin's sidebar** — pages are grouped under People, Security and Server, and **Backups** and **Landing page** have pages of their own under Server instead of sections in **Settings**. A new page opens at its top
 - **A user's and a team's page in Admin** — a user's details read as plain text, and **Edit** changes the role, removes 2FA, allows SSO or reactivates. **Reset password** and **Sign out everywhere** are buttons under Sign-in, and **Deactivate**, **Delete user** and **Delete team** sit in a Danger zone at the bottom, where the toolbar had small icons
 - **Large mailboxes** — marking mail read, moving, deleting and receiving it no longer hold up the server for everyone. A mail app marking 10,000 messages read is done at once, where it took about 4 seconds
 - **Mail to an unknown address** — another server sending to an address on your mail domain that nobody holds is refused at once, instead of the mail bouncing later. While Eigen restarts or updates, other servers are told to try again later. Thanks to [Tobias Sattler](https://github.com/seitsu)

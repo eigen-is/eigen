@@ -1,7 +1,8 @@
-// The routes behind the Admin app's settings and users pages, such as the server settings, the test and harden of an S3
-// bucket, the server status, the list of users and guests with their roles and teams, a new member, a member's role, a
-// user's deletion, password reset or 2FA removal, signing a user out everywhere or deactivating them, and the mark that
-// lets a member sign in with SSO. Every route needs an admin or the owner, and each change goes into the security log.
+// The routes behind the Admin app's settings, users and security log pages, such as the server settings, the test and
+// harden of an S3 bucket, the server status, one day of the security log, the list of users and guests with their roles
+// and teams, a new member, a member's role, a user's deletion, password reset or 2FA removal, signing a user out
+// everywhere or deactivating them, and the mark that lets a member sign in with SSO. Every route needs an admin or the
+// owner, and each change goes into the security log.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -10,9 +11,14 @@ import {
     LANDING_LINK_URL_MAX,
     LANDING_LINKS_MAX,
     QUOTA_MIN_MB,
+    SECURITY_LOG_DAYS_MAX,
+    SECURITY_LOG_DAYS_MIN,
 } from '@workspace/lib/constants/settings';
+import { isCalendarDay } from '@workspace/lib/date';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { S3Config } from '@workspace/lib/types/mount';
+import type { SecurityLogDay } from '@workspace/lib/types/security-log';
+import { SECURITY_LOG_KINDS } from '@workspace/lib/types/security-log';
 import type {
     HomeSizeResponse,
     S3CheckResult,
@@ -40,7 +46,7 @@ import { ApiError } from '../lib/core';
 import { kickImap } from '../lib/mail/dovecot';
 import { sendMailOrThrow, storedSender } from '../lib/mailer/mailer';
 import { renameOrganization } from '../lib/org';
-import { logAdmin, settingChanges } from '../lib/security-log/security-log';
+import { logAdmin, readSecurityLogDay, settingChanges } from '../lib/security-log/security-log';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
 import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
@@ -248,6 +254,17 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                         publicLinks: t.Optional(t.Boolean()),
                     }),
                 ),
+                security: t.Optional(
+                    t.Object({
+                        logDays: t.Optional(
+                            t.Integer({
+                                minimum: SECURITY_LOG_DAYS_MIN,
+                                maximum: SECURITY_LOG_DAYS_MAX,
+                                error: `Days to keep the security log must be a whole number from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
+                            }),
+                        ),
+                    }),
+                ),
             }),
             auth: true,
         },
@@ -260,6 +277,21 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             return getServerStatus();
         },
         { auth: true },
+    )
+
+    // One UTC day, so a busy day makes no huge answer.
+    .get(
+        '/settings/security-log/:day',
+        async ({ params, query, user }): Promise<SecurityLogDay> => {
+            await requireAdmin(user.id);
+            if (!isCalendarDay(params.day)) throw new ApiError(422, 'No such day');
+            return readSecurityLogDay(params.day, query.kind);
+        },
+        {
+            params: t.Object({ day: t.String() }),
+            query: t.Object({ kind: optionalEnum(SECURITY_LOG_KINDS) }),
+            auth: true,
+        },
     )
 
     // The web address and the mail domain stay as setup made them: the accounts Eigen makes are on the mail domain, so

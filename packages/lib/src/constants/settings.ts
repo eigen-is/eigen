@@ -1,5 +1,5 @@
 // The bounds on the server and team settings that the settings routes enforce and the Admin app's forms show, such
-// as the smallest storage budget and how many buttons the landing page may carry.
+// as the smallest storage budget, how many buttons the landing page may carry and how long the security log is kept.
 
 // The smallest storage budget in MB: a server default, a team's override or a team mount's size.
 export const QUOTA_MIN_MB = 10;
@@ -7,3 +7,8 @@ export const QUOTA_MIN_MB = 10;
 export const LANDING_LINKS_MAX = 20;
 export const LANDING_LINK_TITLE_MAX = 80;
 export const LANDING_LINK_URL_MAX = 2048;
+
+// How many whole days the security log keeps. One save must not empty the log within days, the line of that save
+// included.
+export const SECURITY_LOG_DAYS_MIN = 30;
+export const SECURITY_LOG_DAYS_MAX = 365;

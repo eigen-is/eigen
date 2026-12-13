@@ -1,11 +1,16 @@
 // The lines of the server's security log, one JSON object per line in a file per UTC day, such as a sign-in with its
 // outcome, a person's change to their own password, an admin's action or a cap that was reached. The API's writer
-// stores them, and no route reads them back. A person is always a reference, never an address someone typed.
+// stores them, and an admin's read of one day returns them to Admin's Security log page. A person is always a
+// reference, never an address someone typed.
 
 import type { AssignableRole } from './admin';
 import type { BackupLevel, BackupReason } from './backup';
 import type { MountStorageType } from './mount';
 import type { Reference } from './owner';
+
+// Every kind of line this version writes.
+export const SECURITY_LOG_KINDS = ['sign-in', 'own-change', 'admin', 'cap-reached', 'started'] as const;
+export type SecurityLogKind = (typeof SECURITY_LOG_KINDS)[number];
 
 // Where a request came from: the client address as the rate limits read it, and the raw User-Agent.
 export type SecurityLogClient = { ip: string; browser: string | null };
@@ -150,3 +155,12 @@ export type SecurityLogEvent =
     | SecurityLogStarted;
 
 export type SecurityLogLine = { at: Date } & SecurityLogEvent;
+
+// `lines` is at most a bound's worth from the end of the day, and `matched` counts all of the asked kind, so a cut day
+// shows. `failingSinceAt` is when this process's writes began to fail.
+export type SecurityLogDay = {
+    lines: SecurityLogLine[];
+    skipped: number;
+    matched: number;
+    failingSinceAt: Date | null;
+};

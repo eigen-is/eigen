@@ -1,14 +1,16 @@
 ---
 title: "Server settings"
-description: "A reference for the Settings page in Admin, covering your organization name, the server status, the sender of Eigen's mail, storage quotas, default storage type, backups of the whole server, email notifications, and the landing page buttons."
+description: "A reference for the Settings page in Admin, covering your organization name, the server status, the sender of Eigen's mail, storage quotas, default storage type, the security log, and email notifications."
 type: reference
-tags: [admin, settings, quotas, storage, notifications, mail, backup]
-related: [admin/get-started, admin/storage-quotas, self-hosting/back-up-and-restore]
+tags: [admin, settings, quotas, storage, notifications, mail, security]
+related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore, admin/landing-page-buttons]
 order: 80
 updated: 2026-12-13
 ---
 
-The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, backups, and notifications. Only the owner sees it: go to [Admin](/admin) and click **Settings** in the sidebar.
+The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, the security log, and notifications. Only the owner sees it: go to [Admin](/admin) and click **Settings** under **Server** in the sidebar.
+
+Backups of the whole server and the landing page have pages of their own next to it, **Backups** and **Landing page**. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore) and [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
 
 The **Save** button appears at the bottom of the page once you change something. **Reset** throws away every unsaved change.
 
@@ -66,22 +68,9 @@ If the connection test reports that bucket versioning is off or suspended, click
 
 </div>
 
-## Backups
+## Security log
 
-A backup of the whole server: every user and team, and the server's own databases and settings. Backups are not encrypted. For how to use them, see [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
-
-| Field | What it controls | Default |
-|---|---|---|
-| **Back up every night** | A Full backup once a day, at the time below | Off |
-| **Time** | When the nightly backup starts, in your own time with UTC beside it | 02:00 UTC |
-| **Nightly backups to keep** | How many good nightly backups stay on the server | 7 |
-| **Include files in S3 buckets** | Shows when a drive is in an S3 bucket. On, the nightly backup copies those files too. Off, the bucket keeps them. | Off |
-| **Upload to a backup bucket** | Sends each verified backup to a private S3 bucket used for nothing else. It shows the same S3 fields and **Test connection** as the storage type. | Off |
-| **Backups to keep in the bucket** | How many nightly backups the bucket keeps | 30 |
-
-When you save a new backup bucket, write its details down somewhere other than this server.
-
-**Back up now** makes a backup straight away. Each backup in the list shows its date, why it was made, its size, and whether it verified and reached the bucket. Hover over a row to **Upload to the bucket** again or **Delete** it. A backup leaves the server by the bucket, or by a copy you make on the server.
+**Days to keep the security log** sets how long Eigen keeps the [security log](/support/admin/security-log): from 30 to 365 days, 90 by default. Eigen keeps today and that many whole days before it, and deletes older days at its next daily cleanup. Backups keep their own copy.
 
 ## Email notifications
 
@@ -95,7 +84,3 @@ Whether Eigen sends an email for each kind of event. Everyone with an account ge
 | **Email users when assigned a comment or card** | A user is assigned a comment or card | Off |
 | **Email users for calendar invites** | A user receives a calendar invitation | On |
 | **Email owner on access request** | Someone clicks **Request access** on a file or folder. The email goes to its owner, or to the team that owns it. | On |
-
-## Landing page
-
-Your own buttons on the public landing page, each with a title and a web address. **Show install section** adds the one-line install command to the page. See [Add your own buttons to the landing page](/support/admin/landing-page-buttons).

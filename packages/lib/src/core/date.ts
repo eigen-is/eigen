@@ -51,6 +51,12 @@ export function formatDateOnly(isoDate: string): string {
     return formatDayMonth(new Date(year, month - 1, day), { year: true });
 }
 
+// Whether a YYYY-MM-DD names a day on the calendar, so "2026-02-30" is refused rather than read as 2 March.
+export function isCalendarDay(day: string): boolean {
+    const time = Date.parse(`${day}T00:00:00Z`);
+    return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === day;
+}
+
 export function isToday(date: Date): boolean {
     const today = new Date();
     return (

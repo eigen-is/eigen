@@ -16,7 +16,7 @@ With the waitlist on, your landing page has a sign-up form where people leave th
 2. Under **Waitlist**, turn on **Enable waitlist**.
 3. Click **Save**.
 
-A **Waitlist** entry appears in the sidebar, and the landing page shows a **Join waitlist** button next to **Log in**.
+A **Waitlist** entry appears in the sidebar under **People**, and the landing page shows a **Join waitlist** button next to **Log in**.
 
 ## Review applications
 

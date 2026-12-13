@@ -50,6 +50,6 @@ Archives and safety copies stay until you delete them. One job runs at a time fo
 
 ## Whole-server backup
 
-The owner backs up the whole server in [Settings](/support/admin/server-settings#backups), every night or by hand. It holds every user and team, and the server's own databases and settings as well. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
+The owner backs up the whole server on the **Backups** page in [Admin](/admin), every night or by hand. It holds every user and team, and the server's own databases and settings as well. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
 
 An archive of one user or team, copied out of a whole-server backup into the backups folder, lists in their **Backup** section like any other. One out of a **Full** backup holds no files of a drive in an S3 bucket, so it doesn't restore on its own, and its row says why.

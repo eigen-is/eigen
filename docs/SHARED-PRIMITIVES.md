@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2661 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2669 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -398,7 +398,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (352)
+## Hooks (353)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -660,6 +660,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useHardenS3Bucket` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-s3-check.ts |
 | `useRemoveSsoProvider` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-sso-providers.ts |
 | `useSaveServerSettingsPage` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-save-server-settings-page.ts |
+| `useSecurityLogDay` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-security-log.ts |
 | `useSendTestMail` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-test-mail.ts |
 | `useServerSettings` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-server-settings.ts |
 | `useServerStatus` | `@workspace/lib/settings` | packages/lib/src/core/settings/hooks/use-server-status.ts |
@@ -755,7 +756,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (525)
+## Types (527)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1148,7 +1149,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ProtocolRefusal` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SecurityLogAdminChange` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SecurityLogClient` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SecurityLogDay` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SecurityLogEvent` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
+| `SecurityLogKind` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SecurityLogLine` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SettingChanges` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `SignInMethod` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
@@ -1285,7 +1288,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1412)
+## Utilities & constants (1417)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1760,6 +1763,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `S3_LIFECYCLE_RULE_ID` | `@workspace/lib/constants` | packages/lib/src/constants/s3.ts |
 | `S3_NONCURRENT_DAYS_DEFAULT` | `@workspace/lib/constants` | packages/lib/src/constants/s3.ts |
 | `S3_NONCURRENT_DAYS_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/s3.ts |
+| `SECURITY_LOG_DAYS_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
+| `SECURITY_LOG_DAYS_MIN` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `SELECT_ALL_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `SETUP_LINK_PARAM` | `@workspace/lib/constants` | packages/lib/src/constants/setup.ts |
 | `SIDEBAR_MAILBOXES` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
@@ -1806,6 +1811,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `formatMonth` | `@workspace/lib/date` | packages/lib/src/core/date.ts |
 | `formatTime` | `@workspace/lib/date` | packages/lib/src/core/date.ts |
 | `formatTimeAgo` | `@workspace/lib/date` | packages/lib/src/core/date.ts |
+| `isCalendarDay` | `@workspace/lib/date` | packages/lib/src/core/date.ts |
 | `isToday` | `@workspace/lib/date` | packages/lib/src/core/date.ts |
 | `deepMerge` | `@workspace/lib/deep-merge` | packages/lib/src/core/deep-merge.ts |
 | `applyPreserveCase` | `@workspace/lib/doc-search` | packages/lib/src/doc-search/preserve-case.ts |
@@ -2235,6 +2241,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `commentMapName` | `@workspace/lib/types/comments` | packages/lib/src/types/comments.ts |
 | `isAttachmentReferenceShape` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
 | `toAttachmentReference` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
+| `SECURITY_LOG_KINDS` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
 | `addressDomain` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `addressLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `BACKUP_ARTIFACT_EXTENSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
@@ -2616,6 +2623,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `focusFirstField` | `@workspace/ui/components/form-shell` | packages/ui/src/components/form-shell.tsx |
 | `STRETCHED_TRIGGER_CLASS` | `@workspace/ui/components/info-block` | packages/ui/src/components/info-block.tsx |
 | `columnWidthPx` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/column-widths.ts |
+| `LIST_SCROLL_ID` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/column-layout.tsx |
 | `createAuthRouteOptions` | `@workspace/ui/components/layout/pages` | packages/ui/src/components/layout/pages/auth-route.tsx |
 | `createLoginRouteOptions` | `@workspace/ui/components/layout/pages` | packages/ui/src/components/layout/pages/login-route.tsx |
 | `guardLinkRoute` | `@workspace/ui/components/layout/pages` | packages/ui/src/components/layout/pages/auth-route.tsx |

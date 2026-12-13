@@ -66,6 +66,9 @@ const HARDENED = { ok: true, message: 'hardened', applied: { versioning: true, l
 // What the route lists hold that a person cannot reach as an action: better-auth's mount under every router.
 const MOUNTED = new Set(betterAuth.routes.map((route) => `${route.method} ${route.path}`));
 
+// The one read that is logged: a home archive's download hands one admin a whole home.
+const LOGGED_READS = new Set(['GET /admin/backup/artifacts/:name']);
+
 // Every route that changes something, or hands out a whole home, and is not logged, with why.
 const NOT_LOGGED: Record<string, string> = {
     'POST /settings/mail/test': 'sends a test mail to the owner and changes nothing',
@@ -480,9 +483,7 @@ describe('the security log of admin actions', () => {
         ];
         const changing = routers
             .flatMap((router) => router.routes.map((route) => `${route.method} ${route.path}`))
-            .filter(
-                (key) => !MOUNTED.has(key) && (!key.startsWith('GET ') || key === 'GET /admin/backup/artifacts/:name'),
-            );
+            .filter((key) => !MOUNTED.has(key) && (!key.startsWith('GET ') || LOGGED_READS.has(key)));
         const unsorted = changing.filter(
             (key) => !(key in LOGGED) && !(key in LOGGED_ELSEWHERE) && !(key in NOT_LOGGED),
         );

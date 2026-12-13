@@ -1,6 +1,6 @@
 ---
 title: "Add your own buttons to the landing page"
-description: "Put extra title-and-link buttons on the public landing page from the Settings page in Admin."
+description: "Put extra title-and-link buttons on the public landing page from Admin."
 type: how-to
 tags: [admin, settings, landing, links]
 related: [admin/server-settings, admin/waitlist]
@@ -12,8 +12,8 @@ The landing page is what visitors see at your server's address before they sign 
 
 ## Add a button
 
-1. Sign in as the owner, go to [Admin](/admin), and click **Settings** in the sidebar.
-2. Scroll down to **Landing page** and click **Add button**.
+1. Sign in as the owner, go to [Admin](/admin), and click **Landing page** under **Server** in the sidebar.
+2. Under **Buttons**, click **Add button**.
 3. Type the button's text in the first box and the full address in the second, such as `https://status.example.com`. If you leave off `https://`, Eigen adds it.
 4. Click **Save** at the bottom of the page.
 
@@ -23,4 +23,4 @@ To change a button, edit its boxes. To take one away, click the trash icon at th
 
 ## Show the install command
 
-Turn on **Show install section** in **Landing page** to add the command that installs Eigen to the landing page, with a button to copy it. It is off by default. Click **Save** to apply it.
+Turn on **Show install section**, above the buttons on the same page, to add the command that installs Eigen to the landing page, with a button to copy it. It is off by default. Click **Save** to apply it.

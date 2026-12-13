@@ -35,18 +35,21 @@ Click **Complete setup**. When you see **Setup complete!**, click **Go to login*
 
 ## What you can do in Admin
 
-Once you are signed in, Eigen opens the admin panel at [/admin](/admin). The sidebar holds:
+Once you are signed in, Eigen opens the admin panel at [/admin](/admin). The sidebar groups it under **People**, **Security**, and **Server**. Every admin sees:
 
 - **Users**: add members and change their roles. See [Add and manage members](/support/admin/manage-members).
 - **Teams**: group members to share with them all at once. See [Create and manage teams](/support/admin/teams).
 - **Guests**: see the people outside your organization you shared files with.
+- **Security log**: who signed in, who failed to, and what changed about accounts, one day at a time. See [Read the security log](/support/admin/security-log).
 
 A user's or team's detail pane also has a **Backup** section. See [Back up a user or team](/support/admin/back-up-home).
 
 As the server owner, you also see:
 
-- **Settings**: the organization name, the sender of Eigen's emails, storage, backups, and email notifications. See [Server settings](/support/admin/server-settings).
-- **Onboarding**: the waitlist, the invite email, and the welcome email for new users.
-- **Guest access**: how guests sign in and how long inactive guest accounts are kept. See [Enable and configure guest access](/support/admin/guests).
-- **Single sign-on**: sign in through your organization's own login system. See [Set up single sign-on](/support/admin/single-sign-on).
-- **Waitlist**: accept or reject sign-up requests, while the waitlist is on. See [Manage the waitlist](/support/admin/waitlist).
+- **Waitlist**, under **People**: accept or reject sign-up requests, while the waitlist is on. See [Manage the waitlist](/support/admin/waitlist).
+- **Single sign-on**, under **Security**: sign in through your organization's own login system. See [Set up single sign-on](/support/admin/single-sign-on).
+- **Guest access**, under **Security**: how guests sign in and how long inactive guest accounts are kept. See [Enable and configure guest access](/support/admin/guests).
+- **Settings**, under **Server**: the organization name, the sender of Eigen's emails, storage, how long the security log is kept, and email notifications. See [Server settings](/support/admin/server-settings).
+- **Backups**, under **Server**: back up the whole server every night or by hand. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
+- **Landing page**, under **Server**: the install command and your own buttons on the public landing page. See [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
+- **Onboarding**, under **Server**: the waitlist, the invite email, and the welcome email for new users.

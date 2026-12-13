@@ -19,6 +19,7 @@ import * as s3Storage from '../../lib/storage/s3-storage';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
+import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, getTestContext, present } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
@@ -370,6 +371,49 @@ describe('owner-only settings', () => {
                 const res = await putBackups(ctx.alice.user.sessionToken, { upload: { enabled: true } });
                 expect(res.status).toBe(400);
             });
+        });
+    });
+
+    describe('the days the security log keeps', () => {
+        const putLogDays = (sessionToken: string, logDays: unknown) =>
+            authedRequest(sessionToken, '/settings/server', {
+                method: 'PUT',
+                headers: JSON_HEADERS,
+                body: JSON.stringify({ security: { logDays } }),
+            });
+
+        afterAll(async () => {
+            await updateServerSettings({ security: { logDays: 90 } });
+        });
+
+        test('start at 90, which an admin reads too', async () => {
+            for (const token of [admin.sessionToken, ctx.alice.user.sessionToken]) {
+                const settings = await assertJson<ServerSettingsView>(await authedRequest(token, '/settings/server'));
+                expect(settings.security).toEqual({ logDays: 90 });
+            }
+        });
+
+        test('the owner sets them, and the security log names the new value', async () => {
+            const before = securityLogLines().length;
+            const saved = await assertJson<ServerSettingsView>(await putLogDays(ctx.alice.user.sessionToken, 30));
+            expect(saved.security.logDays).toBe(30);
+            expect(getServerSettings().security.logDays).toBe(30);
+            const [line] = securityLogLinesSince(before, { kind: 'admin', action: 'settings.changed' });
+            expect(line?.['changed']).toEqual({ 'security.logDays': 30 });
+        });
+
+        test('a number of days that is not whole or not from 30 to 365 is refused with a message that says so', async () => {
+            for (const logDays of [0, 29, 366, 30.5]) {
+                const res = await putLogDays(ctx.alice.user.sessionToken, logDays);
+                expect(res.status).toBe(422);
+                expect(await res.text()).toBe('Days to keep the security log must be a whole number from 30 to 365');
+            }
+        });
+
+        test('an admin cannot change them', async () => {
+            const res = await putLogDays(admin.sessionToken, 60);
+            expect(res.status).toBe(403);
+            expect(getServerSettings().security.logDays).not.toBe(60);
         });
     });
 

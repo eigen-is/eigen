@@ -1,24 +1,27 @@
 // The server's security log: one JSON line per event in a file per UTC day in the server's data folder, such as a
 // failed mail sign-in or a boot. Every part that logs, such as protocol sign-in, writes through writeSecurityLog,
 // which never throws, so a log that cannot be written never stops a sign-in, and an admin's settings save is written as
-// what it changed. Sign-ins and a person's own changes are capped per account and kind a day, and the scheduler's
-// daily sweep deletes the days past the retention.
+// what it changed. Sign-ins and a person's own changes are capped per account and kind a day, the settings route reads
+// one day back for Admin, and the scheduler's daily sweep deletes the days past the retention.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as readline from 'node:readline';
 import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '@workspace/lib/guards';
 import type {
     SecurityLogAdminChange,
+    SecurityLogDay,
     SecurityLogEvent,
+    SecurityLogKind,
     SecurityLogLine,
     SettingChanges,
 } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
+import { getServerSettings } from '../config/server-settings';
 import type { User } from '../user';
 import { referenceOfUser } from '../user/references';
 
-export const SECURITY_LOG_DAYS = 90;
 // A full counter writes one cap-reached line, then none until the next UTC day.
 // Failures that name no account, shared by everyone of one way of signing in, such as mail or web passwords.
 export const UNKNOWN_ADDRESS_FAILURES_PER_DAY = 5000;
@@ -28,6 +31,8 @@ export const ACCOUNT_SIGN_INS_PER_DAY = 500;
 export const OWN_CHANGES_PER_DAY = 100;
 // Every string is cut to this many characters, so a crafted header cannot grow a line.
 export const FIELD_MAX = 256;
+// A read answers at most this many lines, the last of the day, so a flood makes no huge answer.
+export const SECURITY_LOG_READ_MAX = 5000;
 
 const REPORT_EVERY_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,6 +48,8 @@ const counted = new Map<string, number>();
 // When the console last heard of a failed write, and how many failed since.
 let reportedAt: number | null = null;
 let unreported = 0;
+// When this process's writes began to fail, until the next one that lands.
+let failingSince: Date | null = null;
 
 export function writeSecurityLog(event: SecurityLogEvent): void {
     try {
@@ -54,7 +61,9 @@ export function writeSecurityLog(event: SecurityLogEvent): void {
         fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
         const line: SecurityLogLine = { at, ...written };
         fs.appendFileSync(path.join(dir, `${day}.jsonl`), `${JSON.stringify(line, bound)}\n`, { mode: 0o600 });
+        failingSince = null;
     } catch (error) {
+        failingSince ??= new Date();
         reportFailure(error);
     }
 }
@@ -64,12 +73,38 @@ export function logAdmin(by: User | 'cli' | 'setup', change: SecurityLogAdminCha
     writeSecurityLog({ kind: 'admin', by: typeof by === 'string' ? by : referenceOfUser(by), ...change });
 }
 
-// Keeps the SECURITY_LOG_DAYS whole days before today, so every line stays at least that long. The archives keep
+// The day's lines of one kind, or of every kind, read line by line so a flood is never held whole: once twice the bound
+// is kept, the older half goes. A torn line, such as one a full disk cut, is counted and left out.
+export async function readSecurityLogDay(day: string, kind?: SecurityLogKind): Promise<SecurityLogDay> {
+    const file = path.join(getServerDataPath(SERVER_FILES.securityLog), `${day}.jsonl`);
+    let lines: SecurityLogLine[] = [];
+    let skipped = 0;
+    let matched = 0;
+    if (fs.existsSync(file)) {
+        for await (const text of readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity })) {
+            let line: SecurityLogLine;
+            try {
+                const parsed: { at: string } & SecurityLogEvent = JSON.parse(text);
+                line = { ...parsed, at: new Date(parsed.at) };
+            } catch {
+                skipped += 1;
+                continue;
+            }
+            if (kind && line.kind !== kind) continue;
+            matched += 1;
+            lines.push(line);
+            if (lines.length === 2 * SECURITY_LOG_READ_MAX) lines = lines.slice(SECURITY_LOG_READ_MAX);
+        }
+    }
+    return { lines: lines.slice(-SECURITY_LOG_READ_MAX), skipped, matched, failingSinceAt: failingSince };
+}
+
+// Keeps the owner's number of whole days before today, so every line stays at least that long. The archives keep
 // their own copies, so nothing is set aside first.
 export function sweepSecurityLog(): void {
     const dir = getServerDataPath(SERVER_FILES.securityLog);
     if (!fs.existsSync(dir)) return;
-    const oldest = new Date(Date.now() - SECURITY_LOG_DAYS * DAY_MS).toISOString().slice(0, 10);
+    const oldest = new Date(Date.now() - getServerSettings().security.logDays * DAY_MS).toISOString().slice(0, 10);
     for (const name of fs.readdirSync(dir)) {
         const day = DAY_FILE.exec(name)?.[1];
         if (day !== undefined && day < oldest) fs.rmSync(path.join(dir, name), { force: true });
@@ -94,12 +129,12 @@ export function settingChanges(before: unknown, after: unknown, at = ''): Settin
 
 // The event while its counter has room, one cap-reached line in the slot after the last, then nothing.
 function underCap(event: SecurityLogEvent, day: string): SecurityLogEvent | null {
-    const counter = counterOf(event);
-    if (!counter) return event;
     if (day !== countedDay) {
         countedDay = day;
         counted.clear();
     }
+    const counter = counterOf(event);
+    if (!counter) return event;
     const key = `${counter.counted}:${counter.who ?? counter.provider ?? ''}`;
     const count = (counted.get(key) ?? 0) + 1;
     counted.set(key, count);

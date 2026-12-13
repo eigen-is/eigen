@@ -1,7 +1,7 @@
-// The server's settings, such as the storage quotas, the guest and landing page options and which emails go out,
-// kept in a JSON file in the server's data folder. They load once at startup, and routes and background jobs read
-// them through getServerSettings; the org owner changes them through the settings route, and a browser reads a view
-// without the S3 secrets. A value the file doesn't hold has its default here.
+// The server's settings, such as the storage quotas, the guest and landing page options, which emails go out and how
+// long the security log is kept, in a JSON file in the server's data folder. They load once at startup, and routes and
+// background jobs read them through getServerSettings; the org owner changes them through the settings route, and a
+// browser reads a view without the S3 secrets. A value the file doesn't hold has its default here.
 
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3, s3ConfigView } from '@workspace/lib/types/mount';
@@ -73,6 +73,9 @@ const settingsStore = new JsonStore<ServerSettings>(serverFs, SERVER_FILES.setti
     sharing: {
         publicLinks: true,
     },
+    security: {
+        logDays: 90,
+    },
 });
 
 export function getServerSettings(): ServerSettings {
@@ -82,7 +85,7 @@ export function getServerSettings(): ServerSettings {
 // What a browser reads, named group by group: each S3 config as its view, the owner's included, and the backups are
 // the owner's.
 export function serverSettingsView(owner: boolean): ServerSettingsView {
-    const { quotas, defaults, onboarding, guests, landing, notifications, mail, backups, sharing } =
+    const { quotas, defaults, onboarding, guests, landing, notifications, mail, backups, sharing, security } =
         getServerSettings();
     const { storageType, s3Config } = defaults.mount;
     const { schedule, upload } = owner ? backups : DEFAULT_BACKUPS;
@@ -96,6 +99,7 @@ export function serverSettingsView(owner: boolean): ServerSettingsView {
         mail,
         backups: { schedule, upload: { enabled: upload.enabled, s3: s3ConfigView(upload.s3), keep: upload.keep } },
         sharing,
+        security,
     };
 }
 

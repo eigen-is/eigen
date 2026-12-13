@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } fr
 import { join } from 'node:path';
 import type { SecurityLogEvent, SignInMethod } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
+import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import {
     ACCOUNT_SIGN_INS_PER_DAY,
     FIELD_MAX,
     OWN_CHANGES_PER_DAY,
-    SECURITY_LOG_DAYS,
+    readSecurityLogDay,
     sweepSecurityLog,
     UNKNOWN_ADDRESS_FAILURES_PER_DAY,
     writeSecurityLog,
@@ -291,6 +292,31 @@ describe('the security log', () => {
         }
     });
 
+    test('a failed write marks the log as failing since then, and the next good write clears it', async () => {
+        setSystemTime(new Date('2031-01-25T11:00:00Z'));
+        writeSecurityLog(failedProtocol());
+        expect((await readSecurityLogDay('2031-01-25')).failingSinceAt).toBeNull();
+        const folder = getServerDataPath(SERVER_FILES.securityLog);
+        const aside = `${folder}.aside-${crypto.randomUUID()}`;
+        mkdirSync(folder, { recursive: true });
+        renameSync(folder, aside);
+        writeFileSync(folder, 'not a folder');
+        const reported = spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            setSystemTime(new Date('2031-01-25T12:00:00Z'));
+            writeSecurityLog(failedProtocol());
+            setSystemTime(new Date('2031-01-25T12:05:00Z'));
+            writeSecurityLog(failedProtocol());
+            expect((await readSecurityLogDay('2031-01-25')).failingSinceAt).toEqual(new Date('2031-01-25T12:00:00Z'));
+        } finally {
+            reported.mockRestore();
+            rmSync(folder);
+            renameSync(aside, folder);
+        }
+        writeSecurityLog(failedProtocol());
+        expect((await readSecurityLogDay('2031-01-25')).failingSinceAt).toBeNull();
+    });
+
     test('makes the folder 0700 and a day file 0600', () => {
         setSystemTime(new Date('2031-01-19T12:00:00Z'));
         writeSecurityLog(failedProtocol());
@@ -298,22 +324,49 @@ describe('the security log', () => {
         expect(statSync(securityLogDayFile('2031-01-19')).mode & 0o777).toBe(0o600);
     });
 
-    // A day is kept while it is one of the SECURITY_LOG_DAYS whole days before today, so every line stays that long.
+    // A day is kept while it is one of the logDays whole days before today, so every line stays that long.
     describe('the sweep', () => {
         const folder = () => getServerDataPath(SERVER_FILES.securityLog);
+        const dayFile = (day: string) => join(folder(), `${day}.jsonl`);
+        const daysBefore = (days: number) =>
+            new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-        test('deletes day files more than 90 days old and keeps the 90 days before today', () => {
+        afterEach(async () => {
+            await updateServerSettings({ security: { logDays: 90 } });
+        });
+
+        test('by default deletes day files more than 90 days old and keeps the 90 days before today', () => {
             mkdirSync(folder(), { recursive: true });
             for (const day of ['2031-02-28', '2031-03-01', '2031-05-29', '2031-05-30']) {
-                writeFileSync(join(folder(), `${day}.jsonl`), '{}\n');
+                writeFileSync(dayFile(day), '{}\n');
             }
             setSystemTime(new Date('2031-05-30T08:00:00Z'));
-            expect(SECURITY_LOG_DAYS).toBe(90);
+            expect(getServerSettings().security.logDays).toBe(90);
             sweepSecurityLog();
-            expect(existsSync(join(folder(), '2031-02-28.jsonl'))).toBe(false);
-            expect(existsSync(join(folder(), '2031-03-01.jsonl'))).toBe(true);
-            expect(existsSync(join(folder(), '2031-05-29.jsonl'))).toBe(true);
-            expect(existsSync(join(folder(), '2031-05-30.jsonl'))).toBe(true);
+            expect(existsSync(dayFile('2031-02-28'))).toBe(false);
+            expect(existsSync(dayFile('2031-03-01'))).toBe(true);
+            expect(existsSync(dayFile('2031-05-29'))).toBe(true);
+            expect(existsSync(dayFile('2031-05-30'))).toBe(true);
+        });
+
+        test('lowered to 30 days, the next sweep deletes a day 40 days old and keeps one 30 days old', async () => {
+            setSystemTime(new Date('2031-07-10T08:00:00Z'));
+            mkdirSync(folder(), { recursive: true });
+            for (const days of [40, 30]) writeFileSync(dayFile(daysBefore(days)), '{}\n');
+            await updateServerSettings({ security: { logDays: 30 } });
+            sweepSecurityLog();
+            expect(existsSync(dayFile(daysBefore(40)))).toBe(false);
+            expect(existsSync(dayFile(daysBefore(30)))).toBe(true);
+        });
+
+        test('raised to 120 days, the sweep keeps a day 100 days old', async () => {
+            setSystemTime(new Date('2031-08-20T08:00:00Z'));
+            mkdirSync(folder(), { recursive: true });
+            for (const days of [121, 100]) writeFileSync(dayFile(daysBefore(days)), '{}\n');
+            await updateServerSettings({ security: { logDays: 120 } });
+            sweepSecurityLog();
+            expect(existsSync(dayFile(daysBefore(121)))).toBe(false);
+            expect(existsSync(dayFile(daysBefore(100)))).toBe(true);
         });
 
         test('the sweep leaves a file that is not a day file', () => {
