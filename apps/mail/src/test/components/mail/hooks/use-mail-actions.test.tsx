@@ -19,7 +19,7 @@ installHappyDom();
 
 const { act, createElement } = await import('react');
 const realRouter = await import('@tanstack/react-router');
-const realRoute = await import('../../../../routes/_auth.$filterType.$filterId');
+const realRoute = await import('../../../../routes/_auth.$ownerId.$mailbox');
 
 const navigations: NavigateOptions[] = [];
 const navigate = async (options: NavigateOptions) => {
@@ -27,7 +27,7 @@ const navigate = async (options: NavigateOptions) => {
 };
 // No entry here is a detail's own push, so a close replaces.
 const router = { history: { location: { state: {} } } };
-const params = { filterType: 'mailbox', filterId: 'INBOX' };
+const params = { ownerId: 'u1', mailbox: 'INBOX' };
 // The open message, which a test sets.
 const search: { mailId?: string } = {};
 mock.module('@tanstack/react-router', () => ({
@@ -36,7 +36,7 @@ mock.module('@tanstack/react-router', () => ({
     useRouter: () => router,
     useMatch: () => ({ params, search: {} }),
 }));
-mock.module('../../../../routes/_auth.$filterType.$filterId', () => ({
+mock.module('../../../../routes/_auth.$ownerId.$mailbox', () => ({
     ...realRoute,
     Route: { fullPath: realRoute.Route.fullPath, useParams: () => params, useSearch: () => search },
 }));
@@ -89,7 +89,7 @@ globalThis.fetch = Object.assign(
 afterAll(() => {
     globalThis.fetch = realFetch;
     mock.module('@tanstack/react-router', () => realRouter);
-    mock.module('../../../../routes/_auth.$filterType.$filterId', () => realRoute);
+    mock.module('../../../../routes/_auth.$ownerId.$mailbox', () => realRoute);
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 

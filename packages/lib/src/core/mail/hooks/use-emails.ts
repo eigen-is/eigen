@@ -153,11 +153,12 @@ export function useSetEmailFlags() {
 }
 
 export function useOpenWriteEmailTo(): (addresses: string | readonly string[]) => void {
+    const { ownerId } = useMailAccount();
 
     // Several addresses join into one comma-separated `to` field, which the composer splits back into recipients.
     return (addresses) => {
         const to = typeof addresses === 'string' ? addresses : addresses.join(', ');
-        window.location.href = getMailComposeUrl(to);
+        window.location.href = getMailComposeUrl(ownerId, to);
     };
 }
 

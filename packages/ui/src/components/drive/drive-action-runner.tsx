@@ -15,6 +15,7 @@ import {
     useIsEffectiveOwnerOf,
     useMovePaths,
 } from '@workspace/lib/drive';
+import { useMailAccount } from '@workspace/lib/mail';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { DrivePath, EigenDocType, ExportFormat } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
@@ -82,6 +83,7 @@ export function useDriveActionRunner({
     const deletePathsMutation = useDeletePaths();
     const isCoarsePointer = useIsCoarsePointer();
     const isEffectiveOwnerOf = useIsEffectiveOwnerOf();
+    const mailAccount = useMailAccount();
     const actionsFor = useDriveActionsFor(capabilities);
     const { exportPath, isExporting } = useDocumentExport();
     const uploads = useDriveUploadFiles(currentPath, onAfterAction);
@@ -167,7 +169,7 @@ export function useDriveActionRunner({
                 copyToClipboard(getDriveShareUrl(item), 'Link copied to clipboard');
                 return;
             case 'mail-to':
-                openMailComposeWith({ attachments: items });
+                openMailComposeWith(mailAccount.ownerId, { attachments: items });
                 return;
             case 'trash':
             case 'remove-shared':

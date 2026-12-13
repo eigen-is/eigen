@@ -155,7 +155,7 @@ function PaletteRunnerInner() {
             // The same create dialogs as the New menu in the Drive sidebar. The dialog asks
             // the user where to create.
             openDriveCreate: (kind) => setCreateDialog(kind),
-            openMailComposeWith,
+            openMailComposeWith: (opts) => openMailComposeWith(ownerId, opts),
             openPreview: openPathPreview,
             toggleTheme,
         }),

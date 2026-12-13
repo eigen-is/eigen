@@ -27,20 +27,21 @@ import { NotificationBadge } from './notification-badge';
 type PreviewOptions = Parameters<typeof describeNotification>[1];
 
 type NotificationItemProps = {
+    ownerId: string;
     notification: Notification;
     previewOpts: PreviewOptions;
     onMarkRead: (id: string) => void;
     onDismiss: (id: string) => void;
 };
 
-function NotificationItem({ notification, previewOpts, onMarkRead, onDismiss }: NotificationItemProps) {
+function NotificationItem({ ownerId, notification, previewOpts, onMarkRead, onDismiss }: NotificationItemProps) {
     const lines = describeNotification(notification, previewOpts);
     const details = notification.details;
     const pathType = details && 'pathType' in details ? details.pathType : undefined;
 
     const handleOpen = async () => {
         if (!notification.read) onMarkRead(notification.id);
-        const url = await resolveNotificationLink(notification);
+        const url = await resolveNotificationLink(notification, ownerId);
         if (url) window.location.assign(url);
     };
 
@@ -132,6 +133,7 @@ export function NotificationBell() {
                         notifications.map((n) => (
                             <div key={n.id} className="group/item border-b last:border-b-0">
                                 <NotificationItem
+                                    ownerId={ownerId}
                                     notification={n}
                                     previewOpts={previewOpts}
                                     onMarkRead={(id) => markRead.mutate(id)}
