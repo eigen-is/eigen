@@ -5,7 +5,7 @@
 // account, offers no Delete at all, but a copy that only carries your address does. A delete of several cards counts
 // them in its title, is one request and leaves the open one open, a selection that holds your own card deletes the
 // others and its confirm says your own card stays, and a label toggled on several cards is one request too.
-// Opening a contact doesn't sort the book again.
+// Opening a contact doesn't sort the book again. A team member's row has a menu to reach them, and your own has none.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
@@ -26,7 +26,7 @@ const elementPrototype = window.HTMLElement.prototype;
 const clientHeight = Object.getOwnPropertyDescriptor(elementPrototype, 'clientHeight');
 Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, get: () => 900 });
 
-// The route's data, stubbed: three contacts in the book, one of them me, and one team with one member.
+// The route's data, stubbed: three contacts in the book, one of them me, and one team with a colleague and me.
 const ada: Contact = { id: 'c1', firstName: 'Ada', lastName: 'Lovelace', email: [], phone: [], etag: 'e1' };
 const grace: Contact = {
     id: 'c2',
@@ -51,7 +51,10 @@ const teams = {
         {
             id: DESIGN,
             name: 'Design',
-            members: [{ ref: 'u2'.padEnd(32, '0'), email: 'grace@test.eigen.is', name: 'Grace Hopper' }],
+            members: [
+                { ref: 'u2'.padEnd(32, '0'), email: 'grace@test.eigen.is', name: 'Grace Hopper' },
+                { ref: ME, email: session.user.email, name: session.user.name },
+            ],
         },
     ],
     isLoading: false,
@@ -210,6 +213,18 @@ test('a contact that is gone says so and keeps its id in the URL', async () => {
     const page = await open('/all/all?contactId=gone');
     expect(page.text()).toContain('Contact not found');
     expect(page.search()).toEqual({ contactId: 'gone' });
+});
+
+test("a team member's row opens a menu to reach them, and your own row has none", async () => {
+    await open(`/team/${DESIGN}`);
+    const [graceRow, myRow] = document.querySelectorAll('.eigen-list-item');
+    expect(myRow.querySelector('button[aria-label="More actions"]')).toBeNull();
+    await act(async () => void myRow.dispatchEvent(contextMenuEvent('right-click')));
+    expect(menuRows()).toEqual([]);
+
+    expect(graceRow.querySelector('button[aria-label="More actions"]')).not.toBeNull();
+    await act(async () => void graceRow.dispatchEvent(contextMenuEvent('right-click')));
+    expect(menuRows()).toEqual(['Send email', 'Start chat']);
 });
 
 test('a team member who is gone says so too', async () => {

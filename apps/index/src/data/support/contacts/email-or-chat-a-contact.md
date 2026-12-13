@@ -12,7 +12,7 @@ Contacts opens Mail or Chat for you, so you never copy an address across by hand
 
 ## Send an email
 
-1. In Contacts, right-click the person's row, or hover over it and click the **⋮** button.
+1. In Contacts, right-click the person's row, in your own contacts or in a team, or hover over it and click the **⋮** button.
 2. Click **Send email**.
 
 Mail opens a new message addressed to them. The same item is on the **⋮** button in the toolbar of a contact's own page, and of a team member's.

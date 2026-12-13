@@ -16,7 +16,7 @@ export function TeamMemberDetail({ member }: { member: MyTeamMember }) {
     return <ContactDetail contact={memberCard(member, usePerson(member.ref))} />;
 }
 
-function memberCard(
+export function memberCard(
     member: MyTeamMember,
     { resolvedEmail, avatarSrc }: { resolvedEmail: string; avatarSrc: string },
 ): Contact {

@@ -37,6 +37,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Trash in Drive** — the sidebar no longer shows how many items the Trash holds, so opening Drive no longer downloads the whole trash
 - **Emptying the trash on S3 storage** — Empty trash and Delete forever remove files a thousand at a time. Emptying 2,500 files takes 3 storage requests, not 2,500
 - **New chat messages** — a new message loads only that message, not every page of the chat you scrolled through
+- **Team members in Contacts** — right-click a member in a team's list, or click **⋮**, to send them an email or start a chat
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
 - **Vertical alignment in Sheets** — a cell without its own vertical alignment sits at the bottom, as in Excel and Google Sheets, on screen, in downloads and for tick boxes. Such cells in existing spreadsheets move down
