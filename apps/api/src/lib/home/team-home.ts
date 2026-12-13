@@ -10,7 +10,6 @@ import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { MountSettings, TeamQuotaOverrides, TeamSettings } from '@workspace/lib/types/settings';
 import { Calendar } from '../calendar/calendar';
 import { getTeamHomePath } from '../config/paths';
-import { isHostedAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { Drive } from '../drive';
 import { Mail } from '../mail/mail-domain';
@@ -18,7 +17,7 @@ import { MaildirStore } from '../mail/maildir-store';
 import { createMountConfig, newMountSettings } from '../mount';
 import { checkS3Connection } from '../storage';
 import { getTeamMembers } from '../team';
-import { getTeamAddress } from '../team/team-address';
+import { teamMailboxAddress } from '../team/team-address';
 import type { User } from '../user';
 import { makeSyntheticUser } from '../user';
 import { referenceOfUser } from '../user/references';
@@ -60,8 +59,7 @@ export class TeamHome extends Home {
     // Never the stand-in user's email: the calendar takes that as the owner's own, and would file an invitation to the
     // team as one person's.
     public override get mailAddress(): string {
-        const { address, mailbox } = getTeamAddress(this.teamId);
-        return address && mailbox && isHostedAddress(address) ? address : '';
+        return teamMailboxAddress(this.teamId) ?? '';
     }
 
     public override get memberOverrides(): TeamQuotaOverrides {

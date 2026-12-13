@@ -41,6 +41,7 @@ import { trySendMail } from '../mailer/mailer';
 import { MaxFileSizeExceededError, parseMultipartRequest } from '../multipart';
 import type { StorageFile } from '../storage';
 import { streamStorageFile } from '../storage';
+import type { User } from '../user';
 import { calendarPersonOf } from '../user/references';
 import { grantAccessForReferences } from './access-grants';
 import { verifyImipSender } from './imip-auth';
@@ -92,6 +93,11 @@ export class Mail {
         private readonly store: MaildirStore,
     ) {}
 
+    // False for a team on copies, whose mail nobody can open.
+    public get hasMailbox(): boolean {
+        return this.store.hasMailbox;
+    }
+
     public async init(): Promise<void> {
         const isNew = await this.store.init({
             received: (emails, isNewMessage) => {
@@ -126,7 +132,7 @@ export class Mail {
             },
         });
         // The folder watchers start only when somebody has the home open in a tab.
-        if (!this.store.hasMailbox) return;
+        if (!this.hasMailbox) return;
         // A team's stand-in user has no email, and nobody to welcome.
         if (isNew && this.home.user.email) {
             const welcome = await welcomeMail(this.home.user.name, this.home.mailAddress);
@@ -163,7 +169,7 @@ export class Mail {
     }
 
     public search(opts: MailSearchOptions): EmailSummary[] {
-        if (!this.store.hasMailbox) return [];
+        if (!this.hasMailbox) return [];
         // The FTS mailbox filter matches the stored value exactly, so any caller casing is canonicalised first.
         const mailboxes = opts.mailboxes?.map(canonicalMailbox);
         return this.store.search({ ...opts, mailboxes });
@@ -493,8 +499,10 @@ export class Mail {
         );
     }
 
+    // The user is who shares the linked files. The mail itself goes out from the account.
     public async messageSend(
         mailToSend: NewDraft,
+        user: User,
         options?: { grantAccessRefIds?: string[] },
     ): Promise<SentMailResult> {
         // The save hands back the parts' bytes for SMTP, and From pinned to the account.
@@ -526,7 +534,7 @@ export class Mail {
         // access.
         if (options?.grantAccessRefIds?.length) {
             await grantAccessForReferences(
-                this.home.user,
+                user,
                 refs,
                 options.grantAccessRefIds,
                 [...message.to, ...(message.cc ?? [])].map((a) => a.address),
