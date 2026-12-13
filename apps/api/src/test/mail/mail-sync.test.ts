@@ -27,6 +27,7 @@ import {
     boxDir,
     changeUntilHeard,
     fileNameOf,
+    fileUntilHeard,
     fileUntilIndexed,
     mailRootOf,
     makeEml,
@@ -117,6 +118,15 @@ async function announcedWhile(user: TestUser, act: () => Promise<void>): Promise
     // The tab's watchers attach first, so every sync they start queues ahead of the act's own on the store's lock.
     await (await getHome(user.id)).mail.watchFolders();
     await act();
+    // The inbox's watcher hears a file filed now after every file the act wrote, so once the tab hears it indexed, every
+    // announcement those files caused has been made.
+    await fileUntilHeard(
+        sse,
+        user.id,
+        MAILBOX_INBOX,
+        (event, filedId) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === filedId,
+        { dir: 'cur', flags: 'S' },
+    );
     sse.stop();
     return sse.events.flatMap((event) =>
         event.type === SSEventType.NOTIFICATION_CREATED && event.tag === 'mail:new' ? [event.body ?? ''] : [],
