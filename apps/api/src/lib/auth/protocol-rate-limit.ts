@@ -22,11 +22,8 @@ export function recordProtocolAuthFailure(email: string, ip?: string): void {
     if (ip) ipFailures.record(ip);
 }
 
-// A success clears its email's bucket, so a polling client never fills its own. The IP bucket only ages out: if a
-// success cleared it, one valid account could reset the count for guesses across many emails. A full bucket only
-// blocks the account password, because a valid app password is accepted first. One cost is accepted:
-// a flood aimed at an account that uses its account password, and has no app password, locks that account's clients
-// out until the window passes.
+// A success clears its email's bucket, so a polling client never fills its own. The IP's only ages out, or one valid
+// account could reset the count for guesses across many emails.
 export function clearProtocolAuthFailures(email: string): void {
     emailFailures.release(email.toLowerCase());
 }
