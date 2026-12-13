@@ -303,7 +303,6 @@ test('Previous day is off on the oldest day the log keeps', async () => {
     const oldest = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     await open(`/security-log?day=${oldest}`);
     expect(button('Previous day')?.disabled).toBe(true);
-    expect(text()).toContain('kept 30 days');
 });
 
 test('an empty day and an empty kind say so', async () => {

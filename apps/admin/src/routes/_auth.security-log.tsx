@@ -194,7 +194,7 @@ function SecurityLogRoute() {
                 <ErrorState />
             ) : (
                 <>
-                    <SecurityLogNotes day={data} kind={kind} logDays={logDays} />
+                    <SecurityLogNotes day={data} kind={kind} />
                     {lines.length === 0 ? (
                         <EmptyState
                             message={
@@ -219,12 +219,12 @@ function SecurityLogRoute() {
     );
 }
 
-type SecurityLogNotesProps = { day: SecurityLogDay; kind: SecurityLogFilter | undefined; logDays: number | undefined };
+type SecurityLogNotesProps = { day: SecurityLogDay; kind: SecurityLogFilter | undefined };
 
-function SecurityLogNotes({ day, kind, logDays }: SecurityLogNotesProps) {
+function SecurityLogNotes({ day, kind }: SecurityLogNotesProps) {
     const shown = day.lines.length.toLocaleString();
     return (
-        <div className="flex flex-col gap-2 app-gutter-x pb-2">
+        <div className="flex flex-col gap-2 app-gutter-x pb-2 empty:hidden">
             {day.failingSinceAt && (
                 <Alert variant="destructive">
                     <AlertDescription>
@@ -247,9 +247,6 @@ function SecurityLogNotes({ day, kind, logDays }: SecurityLogNotesProps) {
                         ? '1 line could not be read and is left out.'
                         : `${day.skipped.toLocaleString()} lines could not be read and are left out.`}
                 </p>
-            )}
-            {logDays !== undefined && (
-                <p className="text-xs text-muted-foreground">Days run in UTC and are kept {logDays} days.</p>
             )}
         </div>
     );
