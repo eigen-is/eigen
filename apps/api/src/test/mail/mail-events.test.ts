@@ -1,8 +1,8 @@
 // Every mail event but a delete carries the message's list row as it is after the change, so an open tab patches its
 // lists instead of fetching every loaded page again: a move with the new mailbox, a flag change with the new flags,
 // arrived mail, a saved draft and a sent message, and a change a sync finds on disk. The row is the one the list route
-// answers, preview cut included, and like every row the browser gets it names no file. A delete names the message and
-// the mailbox it left, and nothing more.
+// answers, preview cut included, and like every row the browser gets it names no file. A delete names the message alone,
+// and every event names the account.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
@@ -76,12 +76,14 @@ describe('A mail event', () => {
         });
     });
 
-    test('of a bulk move carries each moved row with its new mailbox, and nothing else', async () => {
+    test('of a bulk move carries each moved row with its new mailbox, and its account, and nothing else', async () => {
         const ids = [await deliver('Moved one'), await deliver('Moved two')];
         await listening(async (tab) => {
             expect((await moveMessages(user.sessionToken, user.id, ids, MAILBOX_ARCHIVE)).status).toBe(200);
             const moved = tab.events.filter((event) => 'email' in event && ids.includes(event.email.id));
-            expect(moved.map((event) => Object.keys(event).toSorted())).toEqual(ids.map(() => ['email', 'type']));
+            expect(moved.map((event) => Object.keys(event).toSorted())).toEqual(
+                ids.map(() => ['email', 'ownerId', 'type']),
+            );
             const rows = rowsOf(tab, SSEventType.MAIL_MOVED, ids);
             expect(rows.map((row) => row.id).toSorted()).toEqual(ids.toSorted());
             for (const row of rows) expect(row).toEqual(await listed(MAILBOX_ARCHIVE, row.id));
@@ -148,14 +150,14 @@ describe('A mail event', () => {
         }
     });
 
-    test('of a delete names the message and nothing else', async () => {
+    test('of a delete names the message and its account, and nothing else', async () => {
         const id = await deliver('Deleted');
         await listening(async (tab) => {
             await deleteMessages(user.sessionToken, user.id, [id]);
             const deleted = tab.events.filter(
                 (event) => event.type === SSEventType.MAIL_DELETED && event.messageId === id,
             );
-            expect(deleted).toEqual([{ type: SSEventType.MAIL_DELETED, messageId: id }]);
+            expect(deleted).toEqual([{ type: SSEventType.MAIL_DELETED, ownerId: user.id, messageId: id }]);
         });
     });
 });
