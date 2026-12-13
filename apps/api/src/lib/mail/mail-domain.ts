@@ -362,7 +362,7 @@ export class Mail {
 
     // The verdict is read from our own MTA's header, so it holds only for mail this server delivered.
     private async actOnInvitation(parsed: ParsedMail): Promise<void> {
-        if (!parsed.attachments.some(isCalendarPart)) return;
+        if (!this.home.hasCalendar || !parsed.attachments.some(isCalendarPart)) return;
         const from = parsed.from?.value?.[0]?.address;
         const verdict = verifyImipSender(
             parsed.authenticationResults,

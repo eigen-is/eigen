@@ -3,7 +3,7 @@
 // by stamp, or accepted when the file lists them only as organizer. A stamped guest is the person the stamp names, a
 // former member as deleted, and a bare line is named as any address is: by the viewer's card, else its own name.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
-import type { Attendee } from '@workspace/lib/types/calendar';
+import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
 import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../happy-dom';
 import { testRef } from '../../reference';
@@ -17,9 +17,11 @@ mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session,
 
 const OLGA = testRef('olga'.padEnd(32, '0'));
 const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const SUPPORT = testRef(`team_${'support'.padEnd(32, '0')}`);
 const LOOKUP: Record<string, Person> = {
     [OLGA]: { kind: 'member', name: 'Olga Smit', email: 'olga@example.com', avatar: `p/avatar/${OLGA}` },
     [OLD_ANNA]: { kind: 'former', name: 'Anna Jansen' },
+    [SUPPORT]: { kind: 'team', name: 'Support', avatar: `p/avatar/${SUPPORT}` },
     'ada@else.test': { kind: 'email', email: 'ada@else.test', memberDomain: false },
     'bo@else.test': { kind: 'email', email: 'bo@else.test', memberDomain: false },
 };
@@ -55,12 +57,16 @@ function guest(email: string, status: Attendee['status']): Attendee {
     return { email, status, role: 'required' };
 }
 
-async function copyEmails(attendees: Attendee[], beforeClick: () => Promise<void>): Promise<string[]> {
+async function copyEmails(
+    attendees: Attendee[],
+    beforeClick: () => Promise<void>,
+    organizer?: Organizer,
+): Promise<string[]> {
     const copied: string[] = [];
     spyOn(navigator.clipboard, 'writeText').mockImplementation(async (text: string) => {
         copied.push(text);
     });
-    const { container, unmount } = await renderInDocument(createElement(AttendeeList, { attendees }));
+    const { container, unmount } = await renderInDocument(createElement(AttendeeList, { attendees, organizer }));
     await beforeClick();
     await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Copy emails"]')?.click());
     await unmount();
@@ -171,6 +177,15 @@ test('Copy emails copies a stamped guest under her address today, not the one on
     );
 
     expect(copied).toEqual(['olga@example.com, ada@else.test']);
+});
+
+test('Copy emails copies the address a team-stamped line holds, as a team has no address of its own to look up', async () => {
+    const copied = await copyEmails([guest('ada@else.test', 'pending')], settle, {
+        email: 'support@example.com',
+        ref: SUPPORT,
+    });
+
+    expect(copied).toEqual(['support@example.com, ada@else.test']);
 });
 
 test('Copy emails copies nothing while a stamped guest is still being looked up', async () => {
