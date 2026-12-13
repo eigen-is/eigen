@@ -5,29 +5,25 @@ type: how-to
 tags: [slides, presentation, reorder]
 related: [slides/create-and-edit]
 order: 30
-updated: 2026-10-23
+updated: 2026-12-13
 ---
 
-Each slide in your presentation appears as a numbered thumbnail in the panel on the left. You can add blank slides, duplicate one to reuse its layout, and drag them into any order.
-
-You need editor access to make changes. If you can only view the presentation, the controls below are not available.
+Each slide in your presentation appears as a numbered thumbnail in the panel on the left. Add blank slides, duplicate one to reuse its layout, and drag them into any order.
 
 ## Add a slide
 
-Choose **Insert → New slide** in the toolbar. A blank white slide appears straight after the current slide and becomes the active slide.
+Choose **Insert → New slide**. A blank white slide appears after the current one.
 
-To choose where it goes, right-click a thumbnail in the left panel, or an empty spot on the slide itself, and choose **New slide above** or **New slide below**.
+To choose where it goes, right-click a thumbnail, or an empty spot on the slide, and choose **New slide above** or **New slide below**.
 
 ## Duplicate a slide
 
-Right-click the thumbnail of the slide you want to copy in the left panel, then choose **Duplicate slide**. The copy appears immediately after the original and becomes the active slide. It carries the same background and all the same objects, but without any comments.
+Right-click the slide's thumbnail and choose **Duplicate slide**. The copy appears after the original, with the same background and objects, but without the comments.
 
 ## Delete a slide
 
-Right-click the thumbnail in the left panel and choose **Delete slide**. You cannot delete the last remaining slide in a presentation. If **Delete slide** appears grayed out, the presentation has only one slide.
+Right-click the thumbnail and choose **Delete slide**. A presentation always keeps at least one slide.
 
 ## Reorder slides
 
-Drag a thumbnail in the left panel to a new position. The other thumbnails move aside to show where it will land. Drop it where you want it.
-
-The status bar at the bottom of the canvas shows your current position, for example "Slide 3 of 8", and updates as you move between slides.
+Drag a thumbnail to a new position in the panel. The other thumbnails move aside to show where it will land.

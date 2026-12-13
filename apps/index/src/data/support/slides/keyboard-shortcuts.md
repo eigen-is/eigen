@@ -6,38 +6,34 @@ category: Reference
 tags: [slides, shortcuts, keyboard, search]
 related: [slides/get-started, slides/arrange-and-align, slides/present]
 order: 100
-updated: 2026-11-11
+updated: 2026-12-13
 ---
 
-Slides gives you a keyboard shortcut for every tool and most editing actions, so you can build a deck without reaching for the toolbar. This page covers how to find text across a presentation, and lists every shortcut grouped so you can look one up fast.
+Find text across a presentation, and look up the keyboard shortcuts for tools, editing, and presenting.
 
-Shortcuts are written for macOS and for Windows and Linux. On a Mac, **⌘** is the Command key and **⇧** is Shift. On Windows and Linux, use **Ctrl** where the Mac uses **⌘**.
+On a Mac, **⌘** is the Command key and **⇧** is Shift. On Windows and Linux, use **Ctrl** where the Mac uses **⌘**.
 
 ## Find text in a presentation
 
-Press **⌘F** (or **Ctrl+F**) to open the find bar. It searches the text in every object on every slide, not only the one you're looking at. A term on slide 7 still turns up while you're editing slide 1. Each result is labeled by slide, for example **Slide 3**. Every slide that holds a match gets a ring in the slide panel, so you can see where the matches are at a glance. Press **⌘G** for the next match and **⌘⇧G** for the previous one. Slides jumps to that slide and selects the object. Press **Esc** to close the bar. The bar in Slides finds text only. To replace text as well, see [Find and replace text](/support/docs/find-and-replace), which covers Docs and Sheets.
+Press **⌘F** (or **Ctrl+F**) to open the find bar. It searches the text on every slide, and each result is labeled with its slide, such as **Slide 3**. Slides that hold a match get a ring in the slide panel. Press **⌘G** for the next match and **⌘⇧G** for the previous one: Slides jumps to that slide and selects the object. Press **Esc** to close the bar.
 
 ## Keyboard shortcuts
 
 ### Tools
 
-Press a letter or the matching number to pick a tool. Press `9` to open the image picker.
-
-| Action | Mac | Windows/Linux |
-|---|---|---|
-| Select | `V` or `1` | `V` or `1` |
-| Rectangle | `R` or `2` | `R` or `2` |
-| Diamond | `D` or `3` | `D` or `3` |
-| Ellipse | `O` or `4` | `O` or `4` |
-| Arrow | `A` or `5` | `A` or `5` |
-| Line | `L` or `6` | `L` or `6` |
-| Draw | `P` or `7` | `P` or `7` |
-| Text | `T` or `8` | `T` or `8` |
-| Add image | `9` | `9` |
-| Eraser | `E` or `0` | `E` or `0` |
-| Keep the tool active after drawing | `Q` | `Q` |
-
-By default a tool goes back to **Select** once you've drawn a shape. Press **Q** to lock the tool on, so you can draw several of the same shape in a row.
+| Tool | Key |
+|---|---|
+| Select | `V` or `1` |
+| Rectangle | `R` or `2` |
+| Diamond | `D` or `3` |
+| Ellipse | `O` or `4` |
+| Arrow | `A` or `5` |
+| Line | `L` or `6` |
+| Draw | `P` or `7` |
+| Text | `T` or `8` |
+| Add image | `9` |
+| Eraser | `E` or `0` |
+| Keep the tool active after drawing | `Q` |
 
 ### Editing
 
@@ -55,13 +51,9 @@ By default a tool goes back to **Select** once you've drawn a shape. Press **Q**
 | Nudge the selection by 1px | Arrow keys | Arrow keys |
 | Nudge the selection by 5px | `⇧` + arrow keys | `Shift` + arrow keys |
 | Finish a multi-point arrow or line | `Enter` | `Enter` |
-| Cancel the arrow or line you're drawing | `Esc` | `Esc` |
-
-When you draw an arrow or line by clicking point to point, press **Enter** (or double-click) to finish it, or **Esc** to cancel it.
+| Cancel what you're drawing, or clear the selection | `Esc` | `Esc` |
 
 ### Arrange
-
-These change the stacking order of the selected objects, front to back.
 
 | Action | Mac | Windows/Linux |
 |---|---|---|
@@ -70,7 +62,7 @@ These change the stacking order of the selected objects, front to back.
 | Send to back | `⌘⇧[` | `Ctrl+Shift+[` |
 | Bring to front | `⌘⇧]` | `Ctrl+Shift+]` |
 
-### Find and select
+### Find
 
 | Action | Mac | Windows/Linux |
 |---|---|---|
@@ -78,13 +70,10 @@ These change the stacking order of the selected objects, front to back.
 | Next match | `⌘G` | `Ctrl+G` |
 | Previous match | `⌘⇧G` | `Ctrl+Shift+G` |
 | Close the find bar | `Esc` | `Esc` |
-| Cancel the current action, or clear the selection | `Esc` | `Esc` |
-
-Press **Esc** once to cancel a shape you're drawing or a selection you're dragging. Press it again to clear the selection, and again to return to the **Select** tool.
 
 ### Present mode
 
-Start a presentation with the **Present** button, then use these keys to move through the deck. A presentation clicker sends the same keys.
+A presentation clicker sends the same keys.
 
 | Action | Key |
 |---|---|

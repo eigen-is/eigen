@@ -1,21 +1,21 @@
 ---
 title: "Taking your data with you"
-description: "What you can download from Eigen, in which standard format, and where to find the steps. Chat and Stickies have no download."
+description: "What you can download from Eigen, in which standard format, and where to find the steps."
 type: overview
 category: Basics
 tags: [getting-started, export, download, backup, data]
 related: [chat/share-files, stickies/attach-files-to-a-card, admin/backup-contents, drive/download-files, mail/download-an-email, contacts/export-contacts, calendar/export-events, connect/overview, admin/back-up-home]
 order: 8
-updated: 2026-11-09
+updated: 2026-12-13
 ---
 
-Your data in Eigen is yours, and you can leave with it. Most apps save what you made in a standard format that other programs open. Chat and Stickies are the exceptions. This page lists what you get from each app and links to the steps.
+Your data in Eigen is yours, and you can leave with it. Most apps save what you made in a standard format that other programs open. This page lists what you get from each app and links to the steps.
 
 ## Mail
 
-Save one message at a time as an `.eml` file, with its attachments inside. See [Download an email](/support/mail/download-an-email). The web app has no button that downloads many messages at once.
+Save one message at a time as an `.eml` file, with its attachments inside. See [Download an email](/support/mail/download-an-email).
 
-To take the whole mailbox, connect a mail app such as Thunderbird over IMAP. It sees all your folders. See [Set up Eigen Mail in a mail client](/support/connect/mail-client). If your Eigen doesn't host email, your mail is still where it was.
+To take the whole mailbox, connect a mail app such as Thunderbird over IMAP. It sees all your folders. See [Set up Eigen Mail in a mail client](/support/connect/mail-client).
 
 ## Contacts
 
@@ -36,7 +36,7 @@ Each app downloads a copy in the format other programs use:
 
 ## Chat and Stickies
 
-Chat messages and Stickies boards have no download button, and they have no standard format of their own. Files you attached to a chat message or a card can be downloaded one at a time. See [Share files in chat](/support/chat/share-files) and [Attach files to a card](/support/stickies/attach-files-to-a-card). To take the chats and boards themselves, ask an admin for a backup of your account. See [If you run the server](#if-you-run-the-server).
+Download the files attached to a chat message or a card one at a time. See [Share files in chat](/support/chat/share-files) and [Attach files to a card](/support/stickies/attach-files-to-a-card). For the chats and boards themselves, ask an admin for a backup of your account. See [If you run the server](#if-you-run-the-server).
 
 ## Files
 

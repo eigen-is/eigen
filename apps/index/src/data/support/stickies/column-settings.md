@@ -5,40 +5,29 @@ type: how-to
 tags: [stickies, kanban, columns]
 related: [stickies/get-started, stickies/create-board]
 order: 50
-updated: 2026-11-25
+updated: 2026-12-13
 ---
 
-You can rename any column on a board you have write access to, or delete one you no longer need. Both actions are available from the **Column settings** dialog.
-
-## Open column settings
-
-Click the pencil icon in the column header. The **Column settings** dialog opens for that column.
-
-The pencil icon only appears if you can edit the board. If you have view-only access, the icon is not shown.
+Rename a column on a board, or delete one you no longer need, from its **Column settings**. You need write access to the board.
 
 ## Rename a column
 
-1. Open **Column settings** for the column you want to rename.
-2. Edit the text in the **Title** field.
+1. Click the pencil icon in the column header. **Column settings** opens.
+2. Edit the text in **Title**.
 3. Click **Save**.
-
-The column header updates straight away.
 
 ## Delete a column
 
-Deleting a column removes it and all the cards it contains. Press **Ctrl+Z** (Mac: **⌘Z**) straight after to bring them back.
-
-1. Open **Column settings** for the column you want to remove.
+1. Click the pencil icon in the column header.
 2. Click the trash icon (**Delete column**) in the bottom-left corner.
-3. A confirmation dialog appears. If the column contains cards, it tells you how many will be deleted.
-4. Click **Delete** in the confirmation dialog.
+3. Click **Delete** to confirm. If the column has cards, the dialog says how many go with it.
 
 <div class="eigen-callout">
 
-Deleting a column deletes all the cards inside it, including any comments on those cards. Once you close the board, you can't recover them.
+Deleting a column deletes all its cards, with their comments. Press **Ctrl+Z** (**⌘Z** on a Mac) straight away to bring them back. Once you close the board, you can't. To keep the cards, [move them](/support/stickies/move-cards) to another column first.
 
 </div>
 
 ## Reorder columns
 
-To move a column left or right, drag its header to the new position. Release when the column is where you want it.
+Drag a column's header left or right, and release it where you want it.

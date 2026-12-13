@@ -5,32 +5,25 @@ type: how-to
 tags: [account, password, security]
 related: [account/update-profile, account/two-factor, account/signed-in-browsers]
 order: 20
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
-You can change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You will need to know your current password to complete the change.
-
-If you sign in only with [SSO](/support/account/sign-in-with-sso), Space doesn't show **Change password** or **Two-factor authentication**, because your organization's login system handles both.
+Change your Eigen password at any time from [**Change password**](/space/security/password) in Space. You need your current password to do it. If you sign in only with [SSO](/support/account/sign-in-with-sso), your organization's login system handles your password instead.
 
 ## Change your password
 
 1. Open [**Change password**](/space/security/password) in Space.
-2. Enter your current password in the **Current password** field.
-3. Enter a new password in the **New password** field. It must be at least 8 characters. A strength indicator appears as you type, showing **Weak**, **Good**, or **Strong**.
-4. Re-enter the same password in **Confirm new password**.
-5. The **Sign out all other browsers** box is ticked by default. Leave it ticked to sign out every other browser. Untick it if you want them to stay signed in. You can also sign them out later, one by one, on [Signed-in browsers](/support/account/signed-in-browsers).
-6. Click **Change password**.
+2. Enter your current password in **Current password**.
+3. Enter a new password of at least 8 characters in **New password**, and again in **Confirm new password**.
+4. Leave **Sign out all other browsers** ticked to sign out every other browser, or untick it to keep them signed in.
+5. Click **Change password**.
 
-Eigen returns you to the home page once the change is saved. With **Sign out all other browsers** ticked, documents you have open reload once, within 15 seconds.
+Eigen takes you back to the home page once the change is saved.
 
-Mail apps that are connected are disconnected, ticked or not. One that used your old password asks for the new one, and one on an [app password](/support/connect/app-passwords) signs straight back in.
-
-## If you use two-factor authentication
-
-You still need your current password to change it. Two-factor authentication is a separate setting and is not affected by a password change. See [Set up two-factor authentication](/support/account/two-factor) for more.
+Connected mail apps are signed out. One that used your old password asks for the new one, and one on an [app password](/support/connect/app-passwords) signs straight back in.
 
 <div class="eigen-callout">
 
-Choose a password you don't use anywhere else. If you lose access and cannot log in, contact your Eigen administrator.
+Choose a password you don't use anywhere else. If you lose access and can't sign in, contact your Eigen administrator.
 
 </div>

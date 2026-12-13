@@ -5,59 +5,41 @@ type: how-to
 tags: [sheets, images, pictures, media]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 145
-updated: 2026-12-01
+updated: 2026-12-13
 ---
 
-You can put a picture on top of a spreadsheet. It floats over the grid rather than living inside a cell, and you move and size it with the mouse or with the panel on the right.
+Put a picture on top of a spreadsheet. It floats over the grid, and you move and size it with the mouse or with the panel on the right.
 
 ## Insert an image
 
-1. Click the cell you want the image to start at.
-2. Open the **Insert** menu and click **Image**. Right-clicking a cell and choosing **Insert image** does the same thing.
-3. In the **Insert image** dialog, pick a picture from your Drive and click **Select**, or click **Upload from device** and choose a file from your computer. On a phone, the button shows only its icon.
+1. Click the cell where the image should start.
+2. Open the **Insert** menu and click **Image**.
+3. Pick a picture from your Drive and click **Select**, or click **Upload from device** and choose a file from your computer.
 
-The image appears once it has uploaded, at the top-left corner of the cell that is selected then, scaled down if needed to fit the part of the grid you can see. Until then, a card in the bottom-right corner shows the upload's progress, and its **X** cancels it. If the upload fails, no image is added. If the spreadsheet can't take the image when the upload finishes, for example while a sort is still running, the card says **Not added to the sheet**: insert it again. Sheets keeps its own copy with the spreadsheet, so changing or deleting the original in Drive later leaves the image here untouched.
+The image appears at the top-left corner of the cell once it has uploaded. You can also drag an image file from your computer onto the grid.
 
-You can also drag an image file from your computer and drop it straight onto the grid.
+Sheets keeps its own copy of the image, so changing or deleting the original in Drive leaves this one as it is.
 
 ## Move, resize, and rotate
 
-Click an image to select it. A frame with square handles appears around it.
+Click an image to select it. A frame with handles appears around it.
 
 - Drag the image to move it.
-- Drag a corner or edge handle to resize it. A corner keeps the width and height in proportion; hold **Shift** while you drag to change them freely.
-- Drag the round handle on the short stalk above the image to rotate it. Hold **Shift** while you drag to snap the angle to steps of 15 degrees.
+- Drag a corner or edge handle to resize it. A corner keeps the width and height in proportion.
+- Drag the round handle above the image to rotate it.
 
-On a phone or tablet, tap an image to select it, then drag it. Swiping across an image you haven't selected scrolls the sheet.
+To remove an image, select it and press Delete.
 
-To remove an image, select it and press Delete. Press Esc to deselect it.
+While an image is selected, the **Image** panel on the right gives you exact numbers: **X** and **Y** for its position, **W** and **H** for its size, and **Angle** for its rotation. Type a value to change it.
 
 ## The image menu
 
-Right-click an image, or press and hold it on a touch screen, for its menu:
+Right-click an image for its menu:
 
-- **Cut** and **Copy** put the image on the clipboard, and **Cut** removes it. **Ctrl+C** and **Ctrl+X** (Mac: **⌘C** and **⌘X**) do the same. Paste it here, in another spreadsheet, or in Docs, Slides or Vector.
-- **Duplicate** puts a copy on top, a little down and to the right.
+- **Cut** and **Copy**, to paste the image here, in another spreadsheet, or in Docs, Slides, or Vector.
+- **Duplicate** puts a copy on top.
 - **Order** brings the image in front of the images and charts it overlaps, or sends it behind them.
-- **Download original image** saves the image file at its full size and in its own format. This works with view access too.
+- **Download original image** saves the image file at its full size.
 - **Delete** removes it.
 
-Images and charts stack together. With an image selected, **⌘]** brings it forward a step and **⌘[** sends it back a step, and adding **Shift** brings it to the front or sends it to the back. Use **Ctrl** in place of **⌘** on Windows.
-
-## The image panel
-
-While an image is selected, a panel headed **Image** opens on the right of the editor. Under **Transform** it gives you five numbers:
-
-- **X** and **Y**: the position of the image on the sheet.
-- **W** and **H**: its width and height.
-- **Angle**: its rotation in degrees.
-
-Type a value in any of them to place or size the image exactly. **Keep aspect ratio** is ticked for an image, so the width and height stay in proportion while you resize, whether you drag a corner or type a number. Untick it to change them freely. The **Arrange** buttons move the image in front of or behind other images and charts.
-
-If the comments column is open, it takes the same space. Close it to get the image panel back. On a phone the image panel doesn't open.
-
-<div class="eigen-callout">
-
-Images live in the spreadsheet itself. They appear in the PDF and web page downloads, in the preview of the file in Drive, and in the Excel download, over the same cells and at the same angle.
-
-</div>
+Images come along in the Excel, PDF, and web page downloads, and in the preview of the file in Drive.

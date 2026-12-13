@@ -5,58 +5,44 @@ type: how-to
 tags: [chat, rooms, sharing, permissions, access]
 related: [chat/create-room, chat/personal-and-team-chats]
 order: 90
-updated: 2026-11-26
+updated: 2026-12-13
 ---
 
-You can share a room with specific people, with a whole team, or with anyone on your Eigen server who has the link.
-
-## Open the Share dialog
-
-Open the room and click the **Share** button (the person-with-plus icon) in the toolbar at the top right. The **Share** dialog opens, titled with the name of the room.
+Share a room with people, with a team, or with anyone on your Eigen server who has the link. Everyone who opens a room signs in to Eigen.
 
 ## Add people
 
-1. Type a name or email address in the box at the top of the dialog. Matching contacts appear as you type.
-2. Select the person from the list, or press Enter once you have typed a full email address.
-3. They appear under **People with access** as an **Editor** (they can send messages and read the room).
-4. To change what they can do, open the dropdown next to their name and pick **Editor** or **Viewer**. Viewers can read messages but cannot post.
-5. To remove someone, set their dropdown to **Remove**.
-6. Click **Save**.
+1. Open the room and click the **Share** button (the person-with-plus icon) in the toolbar at the top right.
+2. Type a name or email address and pick the person, or press Enter after a full email address. They appear under **People with access**.
+3. Choose **Editor** or **Viewer** next to their name. Editors send messages; viewers read them.
+4. Click **Save**.
+
+To remove someone later, set their dropdown to **Remove** and click **Save**.
 
 ## Share with a team
 
-If you belong to a team, click **Share with team** at the bottom of the dialog and pick the team from the list. Everyone in that team gets access to the room.
+Click **Share with team** at the bottom of the dialog and pick the team. Everyone in it gets access to the room.
 
 ## Share with a link
 
-Under **General access**, a room starts as **Restricted**: only people you have added can open it.
-
-To let anyone on your Eigen server join, choose **Anyone signed in with the link** from the dropdown under **General access**, then choose **Can view** or **Can edit** beside it, and click **Save**. Copy the link using the copy-link icon next to **People with access** and send it to whoever you like. With **Can edit**, people who join through the link can post, but they can't change who has access. Only the owner and people added by name, or through a team, can do that.
-
-<div class="eigen-callout">
-
-A room always asks the other person to sign in to Eigen. Unlike a file or a document, it can't be opened with a public link.
-
-</div>
+Under **General access**, a room starts as **Restricted**: only the people you added can open it. To let anyone on your Eigen server join, choose **Anyone signed in with the link**, then **Can view** or **Can edit** beside it, and click **Save**. Copy the link with the copy-link icon next to **People with access**, and send it to whoever you like.
 
 ## Let people know by email
 
-After you save, click the envelope icon in the **People with access** toolbar to open the **Email collaborators** dialog. Write a message, then click **Send**. A link to the room is included automatically.
+After you save, click the envelope icon in the **People with access** toolbar. Write a message in the **Email collaborators** dialog and click **Send**. A link to the room is included.
 
 ## Control who can change sharing
 
-If you own the room, you can stop editors from adding or removing people. In the **Share** dialog, untick **Editors can share**. With this off, only you can change who has access. Editors can still post messages, but they cannot invite new people or remove anyone.
+If you own the room, untick **Editors can share** in the **Share** dialog. Then only you can add or remove people. Editors can still post messages.
 
 ## Team rooms
 
-Team rooms belong to a team, so access follows team membership rather than a per-room list. The **Share** button is still available for adding individual guests alongside the team, but you cannot remove or restrict team members through the room's share settings. To add or remove a team member, an admin needs to change their team membership.
+In a team room, access follows team membership. You can still use **Share** to add individual guests alongside the team. To add or remove a team member, an admin changes their team membership.
 
-## Invite someone with a slash command
+## Invite with a slash command
 
-You can also invite someone directly from the message box without opening the dialog. Type `/invite` followed by their email address and press Enter:
+Type `/invite` followed by an email address in the message box and press Enter. The person is added to the room straight away.
 
 ```
 /invite alice@example.com
 ```
-
-If the person already has access, Chat tells you so. Otherwise they are added to the room straight away.

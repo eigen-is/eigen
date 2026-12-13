@@ -5,30 +5,28 @@ type: reference
 tags: [chat, commands, slash, emotes, whisper]
 related: [chat/get-started, chat/mentions, chat/send-messages]
 order: 120
-updated: 2026-11-30
+updated: 2026-12-13
 ---
 
-Chat has a set of slash commands you type directly in the message box. Start typing `/` and a suggestion list appears. Use the arrow keys to browse it, then press Tab or Enter to complete the command.
-
-Send `/help` at any time to print the full command list in the room. The output is only visible to you.
+Type `/` in the message box and a list of commands appears. Use the arrow keys to browse it, then press Tab or Enter to complete the command. Send `/help` to see the full list in the room, visible only to you.
 
 ## Messaging commands
 
 | Command | What it does |
 |---|---|
-| `/whisper [person] [message]` | Sends a private message to one person in the room. Pick them from the list, or type their full email address. Other people in the room see a placeholder and cannot read the content. You can also use `/tell` instead of `/whisper`. |
+| `/whisper [person] [message]` | Sends a private message to one person in the room. Other people in the room see a placeholder instead of the text. `/tell` works too. |
 | `/reply [message]` | Replies to the last whisper you received, without naming the person again. |
-| `/invite [email]` | Invites someone to the room by email address. They gain access to the room straight away. |
+| `/invite [email]` | Invites someone to the room by email address. They gain access straight away. |
 
-Whisper messages appear with a tinted background and an italic **whisper** label so you can tell them apart from regular messages.
+Whispers have a tinted background and an italic **whisper** label.
 
-The person you whisper to, or aim an emote at, must be in the room. After `/whisper ` a list of the people in the room appears. Pick one, and their name goes into the box. You can also type a full email address: once you type a space after it, it turns into the person's name. If nobody in the room has that address, Chat doesn't send the message and tells you why. What you typed stays in the box.
+After `/whisper `, a list of the people in the room appears. Pick one, and their name goes into the box. You can also type the full email address of someone in the room.
 
 ## Inspect a person
 
 | Command | What it does |
 |---|---|
-| `/inspect [email]` | Shows a contact card for that person, visible only to you. You can also use `/look` or `/finger`. |
+| `/inspect [email]` | Shows a contact card for that person, visible only to you. `/look` and `/finger` work too. |
 | `/whoami` | Shows your own contact card, visible only to you. |
 
 The card shows the person's name and, if they are in your Contacts, their company and phone number.
@@ -37,17 +35,13 @@ The card shows the person's name and, if they are in your Contacts, their compan
 
 | Command | What it does |
 |---|---|
-| `/me [action]` | Posts an emote in italics describing your action. For example, `/me stretches and yawns` appears as an italicized line with your name. |
+| `/me [action]` | Posts an emote in italics describing your action. For example, `/me stretches and yawns` appears as an italic line with your name. |
 
 ## Built-in emotes
 
-Chat includes more than 80 named emotes. Type `/` followed by the name to use one. Many of them accept an optional person as a target, which changes the message everyone sees. For example, `/wave` posts a wave to the room, and `/wave` followed by a person in the room directs it at them.
+Type `/` followed by an emote's name to use it. Many emotes take a person in the room as a target, picked the same way as for a whisper: `/wave` waves to the room, and `/wave` followed by a person waves at them. `/trout` needs a target.
 
-A few emotes require a target. `/trout` is one: you must name a person in the room.
-
-The target of an emote works like the person in a whisper: pick them from the list, or type the full address of someone in the room.
-
-The table below lists every emote. Aliases shown alongside the primary name also work.
+Aliases shown beside a name work too.
 
 | Command | Description |
 |---|---|

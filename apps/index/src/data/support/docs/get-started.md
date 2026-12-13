@@ -7,10 +7,10 @@ tags: [docs, getting-started, editor, collaboration, writing]
 related: [docs/export, docs/comments, docs/share-a-document]
 crossSections: [getting-started]
 order: 10
-updated: 2026-11-26
+updated: 2026-12-13
 ---
 
-Docs is where you write in Eigen. You create a document, format it, insert images and tables, and share it with other people who can edit alongside you in real time.
+Docs is where you write in Eigen. You create a document, format it, add images and tables, and share it with people who edit alongside you in real time.
 
 An open document has the toolbar across the top and the page in the middle. Comments open in a column on the right.
 
@@ -19,48 +19,36 @@ An open document has the toolbar across the top and the page in the middle. Comm
 
 ## Create a document
 
-Click **New doc** in the sidebar. A dialog opens where you can give the document a name and choose a location in Drive. Click **Create** and the document opens straight away.
+Click **New doc** in the sidebar, give the document a name, choose where it goes in Drive, and click **Create**. In Drive, click **New** and choose **New doc**. See [Create and edit a document](/support/docs/create-and-edit).
 
-You can also create a document from Drive by clicking **New** and choosing **New doc** from the menu.
+## The toolbar
 
-## The editor and its toolbar
+- The **File** menu, on the left, holds what you do with the document as a whole, such as download, rename, share, version history, page setup, and print.
+- The formatting controls, in the middle, set the paragraph style and font, make text **Bold**, **Italic**, or **Underline**, color it, add a link or an image, and set alignment and lists.
+- **Share** and **Comments** sit on the right.
 
-A new document opens on an A4 page with 2 cm margins, which you can change under **File → Page setup…**. At the top you will find the toolbar, which is the main way to format text and manage the file.
+Next to **File** and **Edit**, the **Insert** and **Format** menus hold every formatting option and everything you can insert, such as a table, an equation, a page break, a [header with page numbers](/support/docs/headers-and-footers), or a [footnote](/support/docs/footnotes). On a narrow window the toolbar shows fewer controls, and these menus have the rest.
 
-The toolbar has three areas:
-
-- **File** menu, on the left. Opens a dropdown with options to create another doc, open an existing one, import a Word file, download, rename, share, email collaborators, view version history, change the page setup, print, and move the document to the trash.
-- **Formatting controls**, in the center. Change the paragraph style (Normal text, Heading 1 through Heading 6) and the font, make text **Bold**, **Italic**, or **Underline**, set text color and highlight color, insert a link or an image, and set alignment and list style (bulleted, numbered, or checklist).
-- **Share** and **Comments** buttons, on the right.
-
-On every screen, writers see the **Insert** and **Format** menus next to **File** and **Edit**. They hold every formatting option, including strikethrough, capitals, and quotes, and everything you can insert, such as an equation, a horizontal rule, a page break, a table, a header with page numbers ([Add headers, footers, and page numbers](/support/docs/headers-and-footers)), or a footnote ([Add footnotes](/support/docs/footnotes)). On a narrower window the center shows fewer controls, dropping them from the right, and on a small screen none. Use the menus for the rest. The **Tools** menu comes after **Format** and holds **Word count** and **Show outline**, which lists the document's headings on the left so you can jump to one ([Jump to a heading with the outline](/support/docs/create-and-edit#jump-to-a-heading-with-the-outline)). Viewers can use it too. On a phone, **Word count** and **Show outline** sit in the **⋮** menu instead.
+The **Tools** menu holds **Word count** and **Show outline**, which lists your headings so you can [jump to one](/support/docs/create-and-edit#jump-to-a-heading-with-the-outline).
 
 ## Your changes save automatically
 
-There is no Save button. Every change you make is saved to the server as you type. You can close the tab at any time without losing work.
+Every change saves as you type, so you can close the tab at any time without losing work.
 
 ## Edit with others
 
-Docs supports real-time editing. Share the document with other people (see [Share a document and set access](/support/docs/share-a-document)), and anyone with **Editor** access can work on it at the same time as you. Their cursor appears in the document labeled with their name.
-
-If you have **Viewer** access to a document, the toolbar shows an eye icon in place of the **Share** button and the text is not editable.
+[Share the document](/support/docs/share-a-document), and everyone with **Editor** access can work on it at the same time as you. Their cursor shows in the document, labeled with their name.
 
 ## Comments
 
-You can attach comments to any piece of text. Select the text, right-click, and choose **Add comment**. A column opens on the right where you can reply and track discussions. Click the **Comments** button in the toolbar to open or close the column. See [Comment and discuss](/support/docs/comments) for details.
+Select some text, right-click, and choose **Add comment**. The **Comments** button in the toolbar opens the column where you reply and resolve. See [Comment and discuss](/support/docs/comments).
 
-## Export and import
+## Download and import
 
-To download a copy of the document, open the **File** menu and go to **Download**. You can export to:
-
-- **Microsoft Word (.docx)**
-- **PDF (.pdf)**
-- **Web page (.html)**
-
-To replace the current document with a Word file, open the **File** menu and choose **Import…**. See [Export to Word, PDF, or HTML](/support/docs/export) and [Import a Word document](/support/docs/import-word) for more.
+**File → Download** saves a copy as **Microsoft Word (.docx)**, **PDF (.pdf)**, or **Web page (.html)**. **File → Import…** replaces the document with a Word file. See [Export to Word, PDF, or HTML](/support/docs/export) and [Import a Word document](/support/docs/import-word).
 
 ## Keep things tidy
 
-- **Rename** a document from the **File** menu or from its context menu in Drive.
-- **Move to trash** to delete it. Deleted documents are not removed immediately and can be restored from the Drive Trash.
-- Use **Version history** in the **File** menu to restore an earlier state of the document.
+- **Rename** a document from the **File** menu, or from its menu in Drive.
+- **Move to trash** deletes it. You can restore it from the Drive Trash.
+- **Version history** in the **File** menu brings back an earlier state. See [Restore a previous version of a document](/support/docs/doc-versions).

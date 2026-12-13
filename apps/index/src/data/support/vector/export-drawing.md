@@ -6,44 +6,26 @@ category: Export
 tags: [vector, export, download, svg, pdf, print]
 related: [vector/get-started, vector/share-and-comment]
 order: 80
-updated: 2026-11-11
+updated: 2026-12-13
 ---
 
-You can download a drawing from Vector as an SVG image or as a PDF. Both formats include the whole drawing, cropped to its content with a small margin around the edges.
+Download a drawing as an SVG image or as a PDF. Both include the whole drawing, cropped to its content with a small margin.
 
 ## Download from the editor
 
 1. Open the drawing in Vector.
-2. Click **File** in the toolbar.
-3. Point to **Download** in the menu.
-4. Click **SVG image (.svg)** or **PDF (.pdf)**.
+2. Click **File** in the toolbar and point to **Download**.
+3. Click **SVG image (.svg)** or **PDF (.pdf)**.
 
-The SVG downloads right away. For a PDF, a progress dialog appears while the file is prepared, and a large drawing can take a moment. The file downloads to your browser's default download folder.
+The file downloads to your browser's download folder. For a PDF, a progress dialog shows while the file is made.
 
-## Download from Drive
+To get a PDF without opening the drawing, right-click it in Drive (or open its **⋮** menu), point to **Download**, and choose **PDF (.pdf)**.
 
-You don't have to open a drawing to download it as a PDF. In Drive, right-click the drawing (or open its **⋮** menu), point to **Download**, and choose **PDF (.pdf)**. You get the same file as from the editor. The SVG image is only in the editor's **File** menu.
+## Pick a format
 
-## SVG image
+- **SVG** scales to any size without losing quality, and opens in web browsers and most design tools. Text stays text. Choose it to place the drawing at any size, or to keep working on it in another tool.
+- **PDF** is best for printing, or for sharing a page that looks the same everywhere. The page is sized to fit the drawing.
 
-SVG scales to any size without losing quality, and it opens in web browsers and most other design tools. Choose it when you want to place the drawing at any size or keep working on it in another tool.
+Both include the drawing's background color. A transparent drawing stays transparent in the SVG, and prints on a white page in the PDF.
 
-Text in the SVG stays text, in the fonts the drawing uses, laid out line for line as on the canvas. Pictures are included as the canvas shows them.
-
-If the drawing has a background color, the SVG includes it. A drawing with a transparent background stays transparent.
-
-To download only part of a drawing, select it, right-click, and choose **Download image**. That SVG has no background, and a chart on its own gets a white one. See [Arrange and align](/support/vector/arrange-and-align#the-right-click-menu).
-
-Right-to-left text, such as Arabic or Hebrew, can look different in the SVG than on the canvas.
-
-## PDF
-
-A PDF is best for printing or for sharing a fixed page that looks the same everywhere. The page is sized to fit the drawing.
-
-If the drawing has a background color, the PDF includes it. A drawing with a transparent background prints on a white page.
-
-<div class="eigen-callout">
-
-Vector downloads to SVG and PDF only. There is no PNG or JPG export. To get a PNG or JPG, download the SVG and export it from another tool.
-
-</div>
+To download only part of a drawing, select it, right-click, and choose **Download image**. See [The right-click menu](/support/vector/arrange-and-align#the-right-click-menu).

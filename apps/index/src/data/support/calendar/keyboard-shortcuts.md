@@ -5,16 +5,12 @@ type: reference
 tags: [calendar, keyboard, shortcuts, navigation]
 related: [calendar/views, calendar/create-event]
 order: 25
-updated: 2026-11-25
+updated: 2026-12-13
 ---
 
-Calendar has single-key shortcuts in the style of Google Calendar: **t** goes to today, **w** shows the week, **c** creates an event. They are on from the start, with nothing to turn on. This page lists every key.
+Calendar has single-key shortcuts in the style of Google Calendar: **t** goes to today, **w** shows the week, **c** creates an event. They are on from the start.
 
-<div class="eigen-callout">
-
-The keys go quiet while a dialog is open, such as **New event**, while a menu or the view list is open, while you type in a field, and while you work in an event's details panel. So typing an **m** in a title never switches the view.
-
-</div>
+The keys rest while a dialog or menu is open and while you type in a field, so typing an **m** in a title never switches the view.
 
 ## Views
 
@@ -41,5 +37,3 @@ Each view key keeps the day you are looking at.
 | Key | What it does |
 |---|---|
 | **c** | New event, at the next quarter hour of today, an hour long |
-
-A key pressed with **⌘**, **Ctrl**, **Alt** or **Shift** held does nothing in Calendar, so the browser's own shortcuts keep working.

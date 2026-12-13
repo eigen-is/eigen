@@ -5,44 +5,34 @@ type: how-to
 tags: [stickies, kanban, cards, filter, assignee]
 related: [stickies/get-started, stickies/assign-and-resolve-cards]
 order: 90
-updated: 2026-11-24
+updated: 2026-12-13
 ---
 
-A busy board is hard to read. The **Filter** menu in the toolbar narrows it down to the cards you care about: the ones assigned to a particular person, the ones in a certain color, or the ones that are still open. Filtering changes what you see, not the board itself, so nobody else's view changes.
+The **Filter** menu in the toolbar narrows a busy board down to the cards you care about: the ones assigned to someone, the ones in a color, or the ones still open. Filtering changes only what you see, not the board, so nobody else's view changes.
 
 ## Filter by assignee
 
-1. Open the **Filter** menu in the toolbar.
+1. Open the **Filter** menu.
 2. Point at **Assigned to**.
-3. Choose **Anyone**, **Me**, or **Unassigned**, or pick a person from the list underneath.
+3. Choose **Me** or **Unassigned**, or pick a person from the list.
 
-The list holds everyone the board is shared with. See [Assign and resolve cards](/support/stickies/assign-and-resolve-cards) for how a card gets an assignee in the first place.
+See [Assign and resolve cards](/support/stickies/assign-and-resolve-cards) for how a card gets an assignee.
 
 ## Filter by color
 
-The **Filter** menu has a **Color** submenu listing every card color. Click a color to switch it on, and a tick appears beside it. Click more colors to add them, and the board shows cards in any of the colors you have ticked. The menu stays open while you pick, so you can choose several in one go.
-
-The middle of the toolbar shows the same colors as a row of swatches. Click a swatch to switch that color on or off. The row needs a wide window, so on a narrow one use the **Filter** menu instead.
+Click a color swatch in the middle of the toolbar to show only the cards in that color. Click more swatches to add colors, and click one again to switch it off. In a narrow window, use **Filter → Color** instead.
 
 ## Filter by status
-
-A card counts as open until someone resolves it.
 
 1. Open the **Filter** menu and point at **Status**.
 2. Choose **Open**, **Resolved**, or **All**.
 
-A board starts on **All**, so resolved cards sit on the board alongside the rest until you change this.
+## Clear the filter
 
-## See what the filter is doing, and clear it
-
-While a filter is on, a short summary sits next to the color swatches, for example "All · assigned to me · 2 colors". Click **Clear** beside it to drop every filter at once and go back to the whole board.
-
-The menu carries the same escape: **Clear filters** appears at the bottom of the **Filter** menu while a filter is active.
-
-Your filter is not saved. Close the board and open it again, and every card is back.
+While a filter is on, a short summary sits next to the color swatches, such as "All · assigned to me · 2 colors". Click **Clear** beside it to see the whole board again. Closing the board also clears it.
 
 <div class="eigen-callout">
 
-The find bar (**Ctrl+F**, or **Cmd+F** on a Mac) only searches the cards the filter is showing. If a card you expected is missing from the results, clear the filter and search again.
+The find bar (**Ctrl+F**, or **Cmd+F** on a Mac) searches only the cards the filter shows. If a card you expected is missing, clear the filter and search again.
 
 </div>

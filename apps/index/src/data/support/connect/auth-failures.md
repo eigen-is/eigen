@@ -6,56 +6,37 @@ category: Authentication
 tags: [authentication, app passwords, imap, caldav, webdav, "401", integrations]
 related: [connect/app-passwords, connect/overview]
 order: 200
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
-If an external client shows a sign-in error or refuses to connect, the cause is almost always one of three things: the wrong password, the wrong username, or a connection over plain HTTP instead of HTTPS. This article covers each case.
+When an app shows a sign-in error or won't connect, the cause is almost always the password, the username, or a connection without HTTPS.
 
 ## 401 Unauthorized
 
-A `401 Unauthorized` error means Eigen received your username and password but could not confirm them.
+A `401 Unauthorized` error means Eigen got your username and password but couldn't confirm them.
 
-**The password was typed or pasted incorrectly.** App passwords are long and easy to mis-copy. Open the [**Integrations**](/space/services) page, find the password in the **App passwords** list, and delete it using the trash icon. Then click **Generate** to create a fresh one. Copy the new password straight from the box.
+**The password was mis-copied.** App passwords are long and easy to get wrong. On the [**Integrations**](/space/services) page, delete the password from the **App passwords** list with the trash icon, click **Generate** for a fresh one, and copy it straight from the box.
 
-**An admin signed you out everywhere or reset your password.** Both delete every app password you had, so the client's one stops working. Make a new one on the [**Integrations**](/space/services) page and enter it in your client.
+**You used your main password.** With two-factor authentication on, apps need an [app password](/support/connect/app-passwords). Create one on the [**Integrations**](/space/services) page and enter it in the app.
 
-**Two-factor authentication is on, but you used your main password.** When two-factor authentication is enabled, external clients cannot use your main Eigen password. An app password is required. Create one on the [**Integrations**](/space/services) page and enter it in your client instead.
+**The username is wrong.** Use your Eigen **email address**, as shown in the **Username** field on the [**Integrations**](/space/services) page.
 
-**The username is wrong.** Use your Eigen **email address** as the username, not a display name or a short login. The email address to use is shown in the **Username** field on the [**Integrations**](/space/services) page.
+**An admin signed you out everywhere or reset your password.** Both delete every app password you had. Make a new one and enter it in the app.
 
-**The app password belongs to a different account.** Each app password is tied to the account that created it. If you have more than one Eigen account, make sure the app password matches the email address you are entering as the username.
+**The app shows `429 Too many failed authentication attempts`.** Too many sign-ins failed, and Eigen stops checking passwords for a while. Switch the app to an app password, which still works, or stop the app that keeps retrying and wait 15 minutes.
 
-**Too many sign-ins have already failed.** After 10 failed sign-ins on one email address within 15 minutes, or 50 from one internet address, Eigen stops checking passwords for a while and answers `429 Too many failed authentication attempts` instead of `401`. Most clients report that as a sign-in failure too. Switch the client to an app password. A valid app password is never refused, even while this limit is active, and a successful sign-in clears the count for your address. Otherwise, stop the client that keeps retrying and wait for the 15 minutes to pass. A client that keeps trying keeps the count up.
+**The account is deactivated or a guest account.** A deactivated account is refused in every app: ask your administrator. A guest account works in the browser only, and apps show `403 Guests cannot access this resource` as a password problem.
 
-**The account is deactivated.** When an administrator deactivates an account, every client is refused, with the right password and with app passwords alike. Ask your administrator.
+## The app can't connect, or the connection times out
 
-**The account is a guest account.** Guest accounts cannot be used from an external client at all. The server answers `403 Guests cannot access this resource`, which most clients show as a password problem. Use Eigen in the browser instead, or ask whoever runs your Eigen server if you need a full account.
+**The address is wrong.** Copy it again from the [**Integrations**](/space/services) page. CalDAV and WebDAV URLs end with a `/`, and Thunderbird uses its own, longer CalDAV URL.
 
-## The client says it cannot connect, or the connection times out
-
-**The URL or server address is wrong.** Check that you copied the correct address from the [**Integrations**](/space/services) page. CalDAV and WebDAV URLs must end with a `/`. WebDAV URLs follow this format:
-
-```
-https://<your-eigen-host>/webdav/<ownerId>/<mountId>/
-```
-
-The CalDAV server URL for most clients is `https://<your-eigen-host>/dav/`. Thunderbird uses a longer URL that includes your user ID; both are listed on the Integrations page.
-
-**The connection is over HTTP instead of HTTPS.** Eigen requires an encrypted connection for all external clients. Change the URL in your client to start with `https://` rather than `http://`. For IMAP, use port `993` with SSL/TLS, not an unencrypted port. For SMTP, use port `465` with SSL/TLS.
-
-<div class="eigen-callout">
-
-Eigen refuses an unencrypted IMAP connection, even when the password is correct.
-
-</div>
+**The connection doesn't use HTTPS.** Start the URL with `https://`. For IMAP, use port `993` with SSL/TLS. For SMTP, use port `465` with SSL/TLS. Eigen refuses an unencrypted connection, even with the right password.
 
 ## Still not working
 
-If none of the above fixes the problem, try these steps:
+1. Delete the app password on the [**Integrations**](/space/services) page.
+2. Generate a new one, with a name that says which app it's for, and copy it.
+3. In your app, remove the account and add it again, with the new app password.
 
-1. Delete the app password from the [**Integrations**](/space/services) page.
-2. Generate a new one, giving it a clear name so you know which client it is for.
-3. Copy the new password immediately from the confirmation box.
-4. In your client, remove the existing account and add it again from scratch, pasting the new app password when prompted.
-
-If you still cannot connect, check that your Eigen host is reachable from your device (try opening it in a browser), and that the server address in your client matches the address you use to sign in to Eigen.
+If it still fails, open your Eigen address in a browser on the same device to check it's reachable, and check that the server address in the app matches it.

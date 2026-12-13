@@ -6,16 +6,16 @@ category: Install
 tags: [self-hosting, install, nginx, apache, caddy, traefik, proxy, https, tunnel]
 related: [self-hosting/install, self-hosting/troubleshooting]
 order: 35
-updated: 2026-09-30
+updated: 2026-12-13
 ---
 
-If your server already runs a web server for other sites, it keeps ports 80 and 443, and it forwards Eigen's traffic to Eigen. The same goes for a tunnel like Cloudflare Tunnel, when you don't want public ports at all. This page shows how to set that up for each web server.
+If your server already runs a web server for other sites, it keeps ports 80 and 443 and forwards Eigen's traffic to Eigen. A tunnel like Cloudflare Tunnel works the same way, with no public ports at all.
 
 ## Choose it at setup
 
-When `./eigen setup` asks **How do people reach Eigen over HTTPS?**, pick **My web server forwards to Eigen**. Then give the address Eigen should listen on for your web server, `127.0.0.1:8080` by default. That address is only reachable from the machine itself.
+When `./eigen setup` asks **How do people reach Eigen over HTTPS?**, pick **My web server forwards to Eigen**. Then give the address Eigen should listen on, `127.0.0.1:8080` by default, which only the machine itself can reach.
 
-Setup then writes a ready-made configuration for three web servers into the install folder, filled in with your web address:
+Setup writes a ready-made configuration for three web servers into the install folder, filled in with your web address:
 
 - `eigen.nginx.conf`: link it into `/etc/nginx/sites-enabled/` and reload nginx.
 - `eigen.apache.conf`: copy it to `/etc/apache2/sites-available/eigen.conf`, run `a2ensite eigen`, and reload Apache.
@@ -25,22 +25,22 @@ The nginx and Apache files expect a certbot certificate for your web address. Ca
 
 ## What the web server must do
 
-The files setup writes do four things. A web server you set up by hand, or another one, must do the same:
+The files setup writes do four things. A web server you set up by hand must do the same:
 
 - **Forward everything** for your web address to the address Eigen listens on, with the original host name.
-- **Keep live connections open and unbuffered.** Live editing in Docs, Sheets, Slides, and Stickies keeps a connection open for as long as the document is. Live updates arrive in small pieces, which a buffering web server holds back.
-- **Set `X-Real-IP` to the visitor's address.** Eigen limits sign-in attempts and codes per visitor by that header. Without it, every visitor shares one limit, and one person guessing passwords locks everyone out. Eigen does not trust `X-Forwarded-For` for this, because a visitor can add their own value to it.
-- **Let large uploads through.** A file you upload arrives in one request, and a backup you upload in Admin can be up to 1 GB. nginx refuses a request over 1 MB unless you raise its limit, as `eigen.nginx.conf` does.
+- **Keep live connections open and unbuffered**, for live editing in Docs, Sheets, Slides, and Stickies.
+- **Set `X-Real-IP` to the visitor's address.** Eigen limits sign-in attempts per visitor by that header, and reads only that one. Without it, every visitor shares one limit, and one person guessing passwords locks everyone out.
+- **Let large uploads through.** A backup you upload in Admin can be up to 1 GB. nginx refuses a request over 1 MB unless you raise its limit, as `eigen.nginx.conf` does.
 
 ### Apache
 
-The top of `eigen.apache.conf` lists the modules to turn on (`a2enmod proxy proxy_http proxy_wstunnel rewrite ssl headers`). It also has the commands to switch from the `mpm_prefork` module to `mpm_event`. Prefork uses one process for every open connection, and Eigen's live connections use up its slots fast.
+The top of `eigen.apache.conf` lists the modules to turn on (`a2enmod proxy proxy_http proxy_wstunnel rewrite ssl headers`), and the commands to switch from `mpm_prefork` to `mpm_event`. Eigen's live connections use up prefork's processes fast.
 
 ## When your web server runs in Docker
 
-Inside Docker, `127.0.0.1` is the web server's own address, not your machine's, so the ready-made files cannot reach Eigen. Two ways to fix that:
+Inside Docker, `127.0.0.1` is the web server's own address, not your machine's. Two ways to reach Eigen:
 
-- **Join Eigen's Docker network** (the better one). Eigen's network is `<project>_eigen`, which is `eigen_eigen` for an install in `/opt/eigen`. Attach your web server to it, and forward to `eigen-static:8080`. Nothing extra is open, and the traffic stays inside Docker. For example, in the Compose file of your web server:
+- **Join Eigen's Docker network** (the better one). Eigen's network is `<project>_eigen`, which is `eigen_eigen` for an install in `/opt/eigen`. Attach your web server to it, and forward to `eigen-static:8080`. The traffic stays inside Docker. For example, in the Compose file of your web server:
 
   ```yaml
   services:
@@ -54,11 +54,11 @@ Inside Docker, `127.0.0.1` is the web server's own address, not your machine's, 
 
 - **Listen on Docker's own address.** Answer `172.17.0.1:8080` when setup asks where Eigen should listen. Your web server in Docker can reach that address, other machines on your network cannot.
 
-**Nginx Proxy Manager:** in the edit dialog of the proxy host, switch on **Websockets Support**. It is off by default, and without it live editing fails to connect without saying so.
+**Nginx Proxy Manager:** in the edit dialog of the proxy host, switch on **Websockets Support**, or live editing fails to connect.
 
 ## Traefik
 
-Setup writes no Traefik file, but Traefik can find Eigen by itself through Docker labels. Put these in `docker-compose.override.yml` in the install folder, which `./eigen` reads on every command and an update leaves alone:
+Traefik finds Eigen through Docker labels. Put these in `docker-compose.override.yml` in the install folder, which an update leaves alone:
 
 ```yaml
 services:
@@ -76,7 +76,7 @@ networks:
     external: true
 ```
 
-Replace `eigen.example.com` with your web address. `traefik` (the Docker network Traefik is on), `websecure` (its HTTPS entry point) and `letsencrypt` (its certificate resolver) are common names: use the ones from your own Traefik setup. Then run `./eigen restart`.
+Replace `eigen.example.com` with your web address, and `traefik` (the Docker network Traefik is on), `websecure` (its HTTPS entry point) and `letsencrypt` (its certificate resolver) with the names from your own Traefik setup. Then run `./eigen restart`.
 
 Traefik runs outside Docker? Add Eigen to its file configuration instead:
 
@@ -96,17 +96,11 @@ http:
           - url: http://127.0.0.1:8080
 ```
 
-Traefik keeps connections open and sets `X-Real-IP` to the visitor's address by itself, so this is all Eigen needs. One setting of Traefik's own is worth changing: it stops reading a request after 60 seconds, which cuts off a large upload on a slow line. Turn that limit off for the entry point Eigen uses, in Traefik's own configuration, like `--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0`.
-
-<div class="eigen-callout">
-
-Eigen's own test setup runs the nginx, Apache, and Caddy files against a real install. This Traefik recipe has not been through that test. If something in it does not work for you, please report it.
-
-</div>
+Traefik keeps connections open and sets `X-Real-IP` by itself. It does stop reading a request after 60 seconds, which cuts off a large upload on a slow line. Turn that off for the entry point Eigen uses, like `--entrypoints.websecure.transport.respondingTimeouts.readTimeout=0`.
 
 ## Cloudflare Tunnel or Tailscale Funnel
 
-A tunnel means no public ports on your machine at all. Pick **My web server forwards to Eigen** and keep `127.0.0.1:8080`. The tunnel then forwards to that address, live connections included.
+Pick **My web server forwards to Eigen** and keep `127.0.0.1:8080`. The tunnel forwards to that address.
 
 **Cloudflare Tunnel**, in the `config.yml` of `cloudflared`:
 
@@ -128,7 +122,7 @@ Neither tunnel sets `X-Real-IP`, so all visitors share one sign-in limit. If tha
 
 ## Mail certificates without Eigen's own web server
 
-Hosting mail behind your own web server? The mail server still needs a certificate for IMAP and for sending, and without Eigen's own web server nothing gets one for it. It reads `data/certs/cert.pem` and `data/certs/key.pem`, and makes a self-signed one when they are missing. Mail apps connect to your web address, so copy the Let's Encrypt certificate for that name there, with a certbot hook that runs after every renewal:
+Hosting mail behind your own web server? The mail server reads its certificate from `data/certs/cert.pem` and `data/certs/key.pem`, and makes a self-signed one when they are missing. Copy the Let's Encrypt certificate of your web address there with a certbot hook that runs after every renewal:
 
 ```bash
 sudo tee /etc/letsencrypt/renewal-hooks/deploy/eigen.sh > /dev/null <<'EOF'
@@ -144,4 +138,4 @@ sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/eigen.sh
 sudo /etc/letsencrypt/renewal-hooks/deploy/eigen.sh
 ```
 
-Replace `eigen.example.com` with your web address. The last line runs the hook once, to put the current certificate in place. The mail server reloads it straight away.
+Replace `eigen.example.com` with your web address. The last line runs the hook once, to put the current certificate in place.
