@@ -180,7 +180,7 @@ Accepted: a trusted sign-in that read 2FA as on, then spans both a removal and a
 
 ## The settings page asks before it drops changes
 
-The Admin settings page (`apps/admin/src/components/admin/server-settings.tsx`) edits a draft on one `PageForm`, which saves every section together and whose `LeaveGuard` asks before the page is left with unsaved changes. What each section does for the owner is in the help center: [Server settings](../apps/index/src/data/support/admin/server-settings.md) and [Storage quotas](../apps/index/src/data/support/admin/storage-quotas.md). The hooks are in `packages/lib/src/core/settings/hooks/`.
+The Admin settings page (`apps/admin/src/components/admin/server-settings.tsx`) edits a draft on one `PageForm`, which saves every section together and whose `LeaveGuard` asks before the page is left with unsaved changes. Backups, Landing page, Guest access and Onboarding are owner pages of their own, each a draft on its own `PageForm` that sends only its part of the settings, since `PUT /settings/server` takes any part alone. So each page stays short, and its Save writes only what it shows. What each section does for the owner is in the help center: [Server settings](../apps/index/src/data/support/admin/server-settings.md), [Storage quotas](../apps/index/src/data/support/admin/storage-quotas.md), [Back up and restore the whole server](../apps/index/src/data/support/self-hosting/back-up-and-restore.md) and [Add your own buttons to the landing page](../apps/index/src/data/support/admin/landing-page-buttons.md). The hooks are in `packages/lib/src/core/settings/hooks/`.
 
 ## Hosted mail and the relay are environment, not settings
 

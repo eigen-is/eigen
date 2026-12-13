@@ -18,7 +18,9 @@ import { Route as AuthMembersRouteImport } from './routes/_auth.members'
 import { Route as AuthSecurityLogRouteImport } from './routes/_auth.security-log'
 import { Route as AuthTeamsRouteImport } from './routes/_auth.teams'
 import { Route as AuthUsersRouteImport } from './routes/_auth.users'
+import { Route as AuthOwnerBackupsRouteImport } from './routes/_auth._owner.backups'
 import { Route as AuthOwnerGuestSettingsRouteImport } from './routes/_auth._owner.guest-settings'
+import { Route as AuthOwnerLandingPageRouteImport } from './routes/_auth._owner.landing-page'
 import { Route as AuthOwnerOnboardingRouteImport } from './routes/_auth._owner.onboarding'
 import { Route as AuthOwnerSettingsRouteImport } from './routes/_auth._owner.settings'
 import { Route as AuthOwnerSsoRouteImport } from './routes/_auth._owner.sso'
@@ -67,9 +69,19 @@ const AuthUsersRoute = AuthUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthRoute,
 } as any)
+const AuthOwnerBackupsRoute = AuthOwnerBackupsRouteImport.update({
+  id: '/backups',
+  path: '/backups',
+  getParentRoute: () => AuthOwnerRoute,
+} as any)
 const AuthOwnerGuestSettingsRoute = AuthOwnerGuestSettingsRouteImport.update({
   id: '/guest-settings',
   path: '/guest-settings',
+  getParentRoute: () => AuthOwnerRoute,
+} as any)
+const AuthOwnerLandingPageRoute = AuthOwnerLandingPageRouteImport.update({
+  id: '/landing-page',
+  path: '/landing-page',
   getParentRoute: () => AuthOwnerRoute,
 } as any)
 const AuthOwnerOnboardingRoute = AuthOwnerOnboardingRouteImport.update({
@@ -101,7 +113,9 @@ export interface FileRoutesByFullPath {
   '/security-log': typeof AuthSecurityLogRoute
   '/teams': typeof AuthTeamsRoute
   '/users': typeof AuthUsersRoute
+  '/backups': typeof AuthOwnerBackupsRoute
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
+  '/landing-page': typeof AuthOwnerLandingPageRoute
   '/onboarding': typeof AuthOwnerOnboardingRoute
   '/settings': typeof AuthOwnerSettingsRoute
   '/sso': typeof AuthOwnerSsoRoute
@@ -115,7 +129,9 @@ export interface FileRoutesByTo {
   '/security-log': typeof AuthSecurityLogRoute
   '/teams': typeof AuthTeamsRoute
   '/users': typeof AuthUsersRoute
+  '/backups': typeof AuthOwnerBackupsRoute
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
+  '/landing-page': typeof AuthOwnerLandingPageRoute
   '/onboarding': typeof AuthOwnerOnboardingRoute
   '/settings': typeof AuthOwnerSettingsRoute
   '/sso': typeof AuthOwnerSsoRoute
@@ -132,7 +148,9 @@ export interface FileRoutesById {
   '/_auth/security-log': typeof AuthSecurityLogRoute
   '/_auth/teams': typeof AuthTeamsRoute
   '/_auth/users': typeof AuthUsersRoute
+  '/_auth/_owner/backups': typeof AuthOwnerBackupsRoute
   '/_auth/_owner/guest-settings': typeof AuthOwnerGuestSettingsRoute
+  '/_auth/_owner/landing-page': typeof AuthOwnerLandingPageRoute
   '/_auth/_owner/onboarding': typeof AuthOwnerOnboardingRoute
   '/_auth/_owner/settings': typeof AuthOwnerSettingsRoute
   '/_auth/_owner/sso': typeof AuthOwnerSsoRoute
@@ -148,7 +166,9 @@ export interface FileRouteTypes {
     | '/security-log'
     | '/teams'
     | '/users'
+    | '/backups'
     | '/guest-settings'
+    | '/landing-page'
     | '/onboarding'
     | '/settings'
     | '/sso'
@@ -162,7 +182,9 @@ export interface FileRouteTypes {
     | '/security-log'
     | '/teams'
     | '/users'
+    | '/backups'
     | '/guest-settings'
+    | '/landing-page'
     | '/onboarding'
     | '/settings'
     | '/sso'
@@ -178,7 +200,9 @@ export interface FileRouteTypes {
     | '/_auth/security-log'
     | '/_auth/teams'
     | '/_auth/users'
+    | '/_auth/_owner/backups'
     | '/_auth/_owner/guest-settings'
+    | '/_auth/_owner/landing-page'
     | '/_auth/_owner/onboarding'
     | '/_auth/_owner/settings'
     | '/_auth/_owner/sso'
@@ -256,11 +280,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthUsersRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_auth/_owner/backups': {
+      id: '/_auth/_owner/backups'
+      path: '/backups'
+      fullPath: '/backups'
+      preLoaderRoute: typeof AuthOwnerBackupsRouteImport
+      parentRoute: typeof AuthOwnerRoute
+    }
     '/_auth/_owner/guest-settings': {
       id: '/_auth/_owner/guest-settings'
       path: '/guest-settings'
       fullPath: '/guest-settings'
       preLoaderRoute: typeof AuthOwnerGuestSettingsRouteImport
+      parentRoute: typeof AuthOwnerRoute
+    }
+    '/_auth/_owner/landing-page': {
+      id: '/_auth/_owner/landing-page'
+      path: '/landing-page'
+      fullPath: '/landing-page'
+      preLoaderRoute: typeof AuthOwnerLandingPageRouteImport
       parentRoute: typeof AuthOwnerRoute
     }
     '/_auth/_owner/onboarding': {
@@ -295,7 +333,9 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthOwnerRouteChildren {
+  AuthOwnerBackupsRoute: typeof AuthOwnerBackupsRoute
   AuthOwnerGuestSettingsRoute: typeof AuthOwnerGuestSettingsRoute
+  AuthOwnerLandingPageRoute: typeof AuthOwnerLandingPageRoute
   AuthOwnerOnboardingRoute: typeof AuthOwnerOnboardingRoute
   AuthOwnerSettingsRoute: typeof AuthOwnerSettingsRoute
   AuthOwnerSsoRoute: typeof AuthOwnerSsoRoute
@@ -303,7 +343,9 @@ interface AuthOwnerRouteChildren {
 }
 
 const AuthOwnerRouteChildren: AuthOwnerRouteChildren = {
+  AuthOwnerBackupsRoute: AuthOwnerBackupsRoute,
   AuthOwnerGuestSettingsRoute: AuthOwnerGuestSettingsRoute,
+  AuthOwnerLandingPageRoute: AuthOwnerLandingPageRoute,
   AuthOwnerOnboardingRoute: AuthOwnerOnboardingRoute,
   AuthOwnerSettingsRoute: AuthOwnerSettingsRoute,
   AuthOwnerSsoRoute: AuthOwnerSsoRoute,
