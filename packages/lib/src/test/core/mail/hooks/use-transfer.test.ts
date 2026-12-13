@@ -60,12 +60,14 @@ describe('useImportMail', () => {
         const { latest, unmount } = await renderHook(() => useImportMail(), queryClient);
 
         await act(async () => {
-            await latest.mutateAsync({ drive: { sourceOwnerId: OWNER, sourceMountId: 'm1', sourcePathId: 'p1' } });
+            await latest.mutateAsync({
+                source: { drive: { sourceOwnerId: OWNER, sourceMountId: 'm1', sourcePathId: 'p1' } },
+            });
             await afterTheRefetchWaits();
         });
         await unmount();
 
-        expect(toasts.at(-1)).toBe('success: Imported to your inbox');
+        expect(toasts.at(-1)).toBe('success: Imported to the inbox');
         expect(hasKey(invalidated, emailKeys.lists(OWNER))).toBe(false);
         expect(hasKey(invalidated, mailboxKeys.lists(OWNER))).toBe(true);
     });
@@ -77,14 +79,14 @@ describe('useImportMail', () => {
         const { latest, unmount } = await renderHook(() => useImportMail(), queryClient);
 
         await act(async () => {
-            await latest.mutateAsync({ url: '/mail/owner/message/m1/attachment/0' });
+            await latest.mutateAsync({ source: { url: '/mail/owner/message/m1/attachment/0' } });
             await afterTheRefetchWaits();
         });
         await unmount();
 
         expect(fetchCalls[0]!.url).toBe('/mail/owner/message/m1/attachment/0');
         expect(fetchCalls[1]!.body).toBeInstanceOf(Blob);
-        expect(toasts.at(-1)).toBe('success: Imported to your inbox');
+        expect(toasts.at(-1)).toBe('success: Imported to the inbox');
         expect(hasKey(invalidated, mailboxKeys.lists(OWNER))).toBe(true);
     });
 });

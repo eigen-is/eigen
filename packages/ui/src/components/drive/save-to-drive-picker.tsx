@@ -87,6 +87,7 @@ export function SaveToDrivePicker({
                 // Awaited so the picker closes on success and stays open, with the failure toast, on error.
                 const saved = mail
                     ? await saveMailAttachments.mutateAsync({
+                          ownerId: mail.ownerId,
                           messageId: mail.messageId,
                           indexes: subjects.flatMap((subject) => (subject.mail ? [subject.mail.index] : [])),
                           ...target,

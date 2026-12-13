@@ -3,15 +3,14 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { mailApi } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
 import { isStandardMailbox } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { AppError } from '../../api-error';
+import { useMailAccount } from '../mail-account';
 import { mailboxKeys } from './keys';
 
 export function useMailboxes() {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useQuery({
         queryKey: mailboxKeys.lists(ownerId),
