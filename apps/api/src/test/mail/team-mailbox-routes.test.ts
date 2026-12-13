@@ -6,7 +6,7 @@ import { EML_MIME } from '@workspace/lib/types/file-kinds';
 import type { DraftAttachmentUpload, Email, EmailSummary } from '@workspace/lib/types/mail';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SearchResponse } from '@workspace/lib/types/search';
-import type { TeamAddress } from '@workspace/lib/types/settings';
+import type { MyTeam, TeamAddress } from '@workspace/lib/types/settings';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getTeamHome } from '../../lib/home';
@@ -473,4 +473,15 @@ describe('Search on a team', () => {
             expect([sources, res.status]).toEqual([sources, 403]);
         }
     });
+});
+
+test("my teams name a team mailbox's address, and none for a team on copies or without an address", async () => {
+    const copies = await makeTeam(fresh('copies'), false, [member]);
+    const none = await createTeam(ctx, orgId, `None ${crypto.randomUUID().slice(0, 8)}`);
+    await addMember(ctx, none, member.id);
+
+    const teams = await assertJson<MyTeam[]>(await call(member, 'GET', `/home/${member.id}/my-teams`));
+
+    const addressOf = (id: string) => findOrFail(teams, (team) => team.id === id).mailAddress;
+    expect([teamId, copies, none].map(addressOf)).toEqual([address, null, null]);
 });
