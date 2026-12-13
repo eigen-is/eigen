@@ -586,9 +586,9 @@ describe('Backup restoreHome', () => {
 
     test("ends the owner's IMAP sessions while the home refuses new logins", async () => {
         const kicked: string[] = [];
-        const spy = spyOn(dovecotModule, 'kickImap').mockImplementation(async (user) => {
+        const spy = spyOn(dovecotModule, 'kickAddress').mockImplementation(async (address) => {
             expect(() => refuseShutHome(target.id)).toThrow('Restore in progress');
-            kicked.push(user.email);
+            kicked.push(address);
         });
         try {
             await restoreHome(artifact, target.id, `restore-kick-${Date.now()}`);

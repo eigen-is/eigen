@@ -8,7 +8,7 @@ import { requireHomeSlotFree } from '../backup/jobs';
 import { getGuestHomePath, getUserHomePath } from '../config/paths';
 import { ApiError } from '../core';
 import { deleteHomeData } from '../home/delete-home';
-import { kickImap, kickTeam } from '../mail/dovecot';
+import { kickAddress, kickTeam } from '../mail/dovecot';
 import { removeEntriesFromSource } from '../share/registry';
 import { isGuest } from './guest';
 import { writeAvatar } from './profile';
@@ -20,7 +20,7 @@ export async function teardownUserData(user: User): Promise<void> {
     const homePath = isGuest(user) ? getGuestHomePath(user.id) : getUserHomePath(user.id);
     const { teamIds } = await getMemberships(user.id);
     // Before the home goes, or an open IMAP session could write a deleted user's Maildir again.
-    await kickImap(user);
+    await kickAddress(user.email, user.id);
     await deleteHomeData(user.id, homePath);
     await writeAvatar(user.id, null);
 
@@ -29,7 +29,7 @@ export async function teardownUserData(user: User): Promise<void> {
 
     // Before the user row, because a member row left without its user would break better-auth's listMembers.
     authDeleteUserReferences(user.id);
-    // Until that line their app password still let a phone back in to a team mailbox.
+    // Only now, because until that line their app password let a phone back in to a team mailbox.
     await Promise.all(teamIds.map(kickTeam));
 }
 

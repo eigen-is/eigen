@@ -489,11 +489,25 @@ describe('ending access to a team mailbox kicks its address', () => {
         expect(await opensTeam()).toBe(false);
     });
 
-    test('deleting a member, before their home goes and again once their membership and app passwords are gone', async () => {
+    test('deleting a member kicks their own address before the home goes, and the team once their app password is gone', async () => {
+        await getHome(mia.id);
+        const homePath = getUserHomePath(mia.id);
+        atKick = async () => ({ home: existsSync(homePath), team: await opensTeam() });
         await assertJson(await call(ctx.alice.user, 'DELETE', `/settings/user/${mia.id}`));
-        expect(masks().slice(0, 2).toSorted()).toEqual([mia.email, mailbox].toSorted());
-        expect(masks().slice(2)).toEqual([mailbox]);
-        expect(kicks[2]?.seen).toBe(false);
+        expect(masks()).toEqual([mia.email, mailbox]);
+        expect(kicks.map((kick) => kick.seen)).toEqual([
+            { home: true, team: true },
+            { home: false, team: false },
+        ]);
+    });
+
+    test("restoring a member's home kicks their own address and no team's", async () => {
+        await getHome(mia.id);
+        await evictHome(mia.id);
+        const copy = `${getUserHomePath(mia.id)}${PRE_RESTORE_SUFFIX}20200101-000000`;
+        cpSync(getUserHomePath(mia.id), copy, { recursive: true });
+        await restoreSafetyCopy(mia.id, basename(copy), `kick-member-${crypto.randomUUID()}`);
+        expect(masks()).toEqual([mia.email]);
     });
 
     test("restoring the team's home, once it refuses new logins", async () => {

@@ -15,7 +15,7 @@ import { getAvatarsDir, PATHS } from '../config/paths';
 import { ApiError } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
-import { kickImap, kickTeam } from '../mail/dovecot';
+import { kickAddress, kickTeam } from '../mail/dovecot';
 import { addRegistryEntry, storedTarget } from '../share/registry';
 import { getTeamExists } from '../team/team';
 import { getOwnerExists, getUserById } from '../user/user';
@@ -241,7 +241,7 @@ async function replaceHomeFolder<Judged>(
             // An open IMAP session would act on the old Maildir's UIDs once the new one is in.
             const owner = parseOwnerId(ownerId);
             const user = await getUserById(ownerId);
-            if (user) await kickImap(user);
+            if (user) await kickAddress(user.email, ownerId);
             else if (owner.type === 'team') await kickTeam(owner.id);
             await evictHome(ownerId);
 
