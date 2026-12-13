@@ -33,7 +33,7 @@ type ToolbarProps = {
     onAddColumn: () => void;
     path: DrivePath;
     filter: ReturnType<typeof useCommentFilter>;
-    members: EffectiveMember[];
+    members: readonly EffectiveMember[];
     onToggleActivity?: () => void;
     activityOpen: boolean;
 };

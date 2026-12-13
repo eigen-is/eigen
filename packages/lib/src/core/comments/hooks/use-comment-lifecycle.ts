@@ -22,7 +22,7 @@ type CommentLifecycle = {
     allComments: CommentEntry[];
     resolveComment: ReturnType<typeof useResolveComment>;
     assignComment: ReturnType<typeof useAssignComment>;
-    members: EffectiveMember[];
+    members: readonly EffectiveMember[];
     cards: Record<string, CommentCard>;
     createCard: ReturnType<typeof useCreateCommentCard>;
     updateCard: ReturnType<typeof useUpdateCommentCard>;
