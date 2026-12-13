@@ -11,6 +11,7 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
+import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
@@ -322,6 +323,71 @@ test('a name another chat has is said under the name, which keeps the focus and 
     expect(document.body.textContent).toContain('A chat named "Plans" already exists here.');
     await type('Name', 'Plans 2');
     expect(name?.getAttribute('aria-invalid')).toBeNull();
+});
+
+type InitialPeople = { email: string; name: string }[];
+const ADA = { email: 'ada@example.com', name: 'Ada' };
+const GRACE = { email: 'grace@example.com', name: 'Grace' };
+
+// The wizard as Contacts keeps it: Start chat opens it with people, or changes the people of an open one.
+async function renderStartChat() {
+    const host = { openWith: (_people: InitialPeople) => {} };
+    function Host() {
+        const [open, setOpen] = useState(false);
+        const [people, setPeople] = useState<InitialPeople>([]);
+        host.openWith = (next) => {
+            setPeople(next);
+            setOpen(true);
+        };
+        return createElement(ChatCreateWizard, { open, onOpenChange: setOpen, initialPeople: people });
+    }
+    await renderInDocument(createElement(Host));
+    return { openWith: (people: InitialPeople) => act(async () => host.openWith(people)) };
+}
+
+const pickedPeople = () =>
+    [...document.querySelectorAll('button[aria-label^="Remove "]')].map((b) =>
+        b.getAttribute('aria-label')?.replace('Remove ', ''),
+    );
+const focusedId = () => document.activeElement?.id;
+
+test('new people for an open dialog replace the ones it lists', async () => {
+    const { openWith } = await renderStartChat();
+    await openWith([GRACE]);
+    await openWith([ADA]);
+    expect(pickedPeople()).toEqual(['ada@example.com']);
+    expect(focusedId()).toBe('chat-wizard-people');
+});
+
+test('an opening while the last one fades out starts clean, and the fade keeps what it showed', async () => {
+    const release = holdClosingDialogs();
+    try {
+        const { openWith } = await renderStartChat();
+        await openWith([GRACE]);
+        await act(async () => button('Cancel').click());
+        expect(closingDialog()).not.toBeNull();
+        expect(pickedPeople()).toEqual(['grace@example.com']);
+        await openWith([ADA]);
+        expect(pickedPeople()).toEqual(['ada@example.com']);
+        expect(focusedId()).toBe('chat-wizard-people');
+    } finally {
+        release();
+    }
+});
+
+test('the same opening again while the last one fades out brings no typed text back', async () => {
+    const release = holdClosingDialogs();
+    try {
+        const { openWith } = await renderStartChat();
+        await openWith([]);
+        await type('People', 'ada@');
+        await act(async () => button('Cancel').click());
+        expect(document.querySelector<HTMLInputElement>('#chat-wizard-people')?.value).toBe('ada@');
+        await openWith([]);
+        expect(document.querySelector<HTMLInputElement>('#chat-wizard-people')?.value).toBe('');
+    } finally {
+        release();
+    }
 });
 
 test('once the last person is removed no chat is offered and Next waits for a person', async () => {

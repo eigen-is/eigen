@@ -75,6 +75,14 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople = [], onNav
     const [changed, setChanged] = useState(false);
     const discard = useDiscardChanges({ open, changed, pending, onDiscard: () => onOpenChange(false) });
 
+    // Radix keeps a closed dialog's content mounted while it fades out, so the form's key counts the openings, and the
+    // times an open dialog got other people.
+    const people = initialPeople.map((person) => person.email).join(',');
+    const [shown, setShown] = useState({ open, people, form: 0 });
+    if (shown.open !== open || (open && shown.people !== people)) {
+        setShown({ open, people, form: open ? shown.form + 1 : shown.form });
+    }
+
     if (!user || isGuest) return null;
 
     return (
@@ -88,6 +96,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople = [], onNav
                         </DialogDescription>
                     </DialogHeader>
                     <ChatCreateForm
+                        key={shown.form}
                         user={user}
                         initialPeople={initialPeople}
                         pending={pending}
@@ -113,7 +122,7 @@ type ChatCreateFormProps = {
     onNavigate?: (path: DrivePath) => void;
 };
 
-// The fields of both steps. It mounts with the dialog, so every opening starts clean.
+// The fields of both steps.
 function ChatCreateForm({
     user,
     initialPeople,
@@ -279,6 +288,7 @@ function ChatCreateForm({
 
     return (
         <FormShell
+            autoFocus
             className="flex flex-1 flex-col min-h-0"
             onSubmit={() => run(step === 1 ? () => advance(true) : createChat)}
         >
