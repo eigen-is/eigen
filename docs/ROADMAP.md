@@ -16,7 +16,7 @@ The first readers of the public repository are self-hosters trying an install. N
 
 - **The zombie media sweep can remove a peer's upload** (S–M): A tab removes every `pending:` placeholder still there after 60 s (`useZombieMediaSweep`), so a peer's slow upload disappears for everyone. The fix (owner): Docs, Slides and Vector store the final file name at once, as Sheets does, and the sweep goes.
 - **The version saved before a replacing import can be gone the same day** (S, maybe a stored mark): `selectSnapshotsToPrune` (`apps/api/src/lib/versioning/retention.ts`) keeps one version per hour, so the way back from an import, a restore or a save by hand can be deleted by the next automatic version. Needs the owner's choice: keep such a version for a set time, or keep every version of the last day.
-- **A reloaded compose window shows an empty body** (S): After a reload, a window on a saved draft opens empty though the server has the text, so a save from it may lose what was typed. Reproduce it in a browser with a network log first.
+- **A reloaded compose window shows an empty body** (S): After a reload, a window on a saved draft opens empty though the server has the text, so a save from it may lose what was typed. Likely cause, not run yet: `EmailDraft` mounts with `email={null}` while `useEmail` still loads, and `useDraft` reads the mail only once, at its mount. Reproduce it in a browser first.
 - **E2E multi-user collab test suite** ([proposal](proposals/PROPOSAL_E2E_COLLAB_TESTING.md)) (M): Playwright with several clients at once, in CI. Phase 1 is four Docs tests.
 
 ### Polish for the first visitors
@@ -57,7 +57,7 @@ Includes the bugs that lose data, leak access or can take the server down.
 
 An admin can see and enforce how people sign in. The rows are in build order.
 
-- **Require 2FA for everyone or for a team** (S–M): After sign-in a user without 2FA sees only its setup, which also says they need app passwords for mail and calendar apps. Requiring it for the owner and admins only is one more choice of the setting, and SSO accounts are exempt.
+- **Require 2FA for everyone or for a team** (S–M): No setting makes 2FA mandatory. With it on, a user without 2FA sees only its setup after sign-in, which also says they need app passwords for mail and calendar apps. Requiring it for the owner and admins only is one more choice of the setting, and SSO accounts are exempt.
 - **A password-length setting and a forced change at next sign-in** (S–M, migration): Today the only rule is a fixed minimum length. Regular password expiry stays out on purpose, since people then choose weaker passwords.
 - **Passkeys and hardware security keys** (M, package, migration): First a key as a second factor, then a setting that requires one for chosen users, through better-auth's passkey plugin.
 - **A recovery address, and forgot password through it** ([proposal](proposals/PROPOSAL_RECOVERY_ADDRESS.md)) (M, migration, routes): Today only an admin or `./eigen reset-password` can help someone who forgot their password. Forgot password mails a link to an outside address the person confirmed before.

@@ -75,7 +75,7 @@ Measured with litmus 0.17, cadaver and vdirsyncer 0.21, unless a row says otherw
 - **`LocalFilesystem` reads every error as "not there"** (S): A permission error or a broken disk looks like a missing file or an empty folder to every caller (`apps/api/src/lib/core/local-filesystem.ts`). Let only `ENOENT` through, and check the callers.
 - **Exports re-encode every picture each time** (S–M): About 0.1 s per picture, on one of the 4 slots uploads and previews share (`prepareMedia` in `apps/api/src/lib/export/media.ts`). Cache the result beside the preview's.
 - **A managed database's row carries no hash** (S–M): So two copies can't be compared by their rows (`onSync` in `apps/api/src/lib/mount/document-db.ts`). Owner's request; measure on a large sheet first.
-- **Decide whether a close still saves a version** (S–M): `skipFinalSnapshot` runs through seven modules so a trash or a delete can turn it off. If versions came only from edits and saves by hand, the flag could go. Owner's call.
+- **Decide whether a close still saves a version** (S–M): `skipFinalSnapshot` runs through nine files so a trash or a delete can turn it off. If versions came only from edits and saves by hand, the flag could go. Owner's call.
 - **A drive's and a mailbox's size each have a cold and a live query** (S): A change to what counts must land in both (`readMountTotalSize` in `apps/api/src/lib/mount/helpers.ts`, `readMailIndexSize`). Sharing the query on a closed file leaked its handles, so it needs a design.
 - **A Mount writes its own folders through many doors** (M): About a dozen places use `node:fs` directly instead of one `LocalFilesystem` the Mount owns. Owner: later.
 
@@ -104,4 +104,4 @@ Measured with litmus 0.17, cadaver and vdirsyncer 0.21, unless a row says otherw
 - **One upload has two hook shapes** (S): `useUploadFile` and `useUploadFiles` (`packages/lib/src/core/drive/hooks/writes.ts`). Keep one.
 - **A test's saved "real" module is the mocked one** (M): About 90 test files save `await import(...)` without a copy, and `mock.module` changes it in place, so the mock leaks into later files. Copy it, then fix the tests that leaned on the leak.
 - **Frontend unit tests are thin** (S–M): Nothing covers `useLongPress`, the drill-in menu and Mail's composer. Pin behavior, not rendering.
-- **The longest domain docs need a cut** (M, a doc at a time): EXPORT.md first, then DOCS, SHEETS, BACKUP and CHARTS, through the [domain-doc skill](../.claude/skills/domain-doc/SKILL.md). ARCHITECTURE.md still carries facts that belong in SELF-HOSTING.md, BACKUP.md and EXPORT.md.
+- **The longest domain docs need a cut** (M, a doc at a time): EXPORT.md first, then DOCS, SHEETS, CALENDAR and BACKUP, through the [domain-doc skill](../.claude/skills/domain-doc/SKILL.md). ARCHITECTURE.md still carries facts that belong in SELF-HOSTING.md, BACKUP.md and EXPORT.md.

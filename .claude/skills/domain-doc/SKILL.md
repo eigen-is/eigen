@@ -60,7 +60,7 @@ A doc gets shorter only by cutting narration, repetition, edge cases and code to
 | What a user sees and clicks | The help center (support-article skill) |
 | Another domain's mechanics | That domain's doc, linked |
 
-**A limit we live with is an `Accepted:` line beside its mechanism.** A known problem, a rare race or a general error message that keeps the code small, which a reviewer would otherwise report again, goes into the section on its mechanism, never a list at the end: one to three sentences opening with `Accepted:` that say what we live with, why, and what would reopen it. "Accepted: a named reader's first preview can be built twice when a visitor asked first. Joining the visitor's background build makes members wait behind strangers. Reopen if duplicate builds show up in load." No dates or history: the line lives and dies with its mechanism. A limit local to one function is a one-line comment there instead, one we mean to fix is a KNOWN-ISSUES row, and a finding below the fix bar that nobody needs again goes nowhere. The list must not grow: whoever adds a line greps the doc's other `Accepted:` lines, checks each against the code, and deletes those no longer true or no longer worth knowing, and the docs claim check at a close does the same. `grep -rn "Accepted:" docs/` lists them all.
+**A limit we live with is an `Accepted:` line beside its mechanism.** A known problem, a rare race or a general error message that keeps the code small, which a reviewer would otherwise report again, goes into the section on its mechanism, never a list at the end: one to three sentences opening with `Accepted:` that say what we live with, why, and what would reopen it. "Accepted: a named reader's first preview can be built twice when a visitor asked first. Joining the visitor's background build makes members wait behind strangers. Reopen if duplicate builds show up in load." No dates or history: the line lives and dies with its mechanism. A limit local to one function is a one-line comment there instead, a bug we don't plan yet is a KNOWN-ISSUES row, and a finding below the fix bar that nobody needs again goes nowhere. The list must not grow: whoever adds a line greps the doc's other `Accepted:` lines, checks each against the code, and deletes those no longer true or no longer worth knowing, and the docs claim check at a close does the same. `grep -rn "Accepted:" docs/` lists them all.
 
 ## Rewriting or merging a doc
 
@@ -82,7 +82,7 @@ f=docs/NAME.md
 grep -nE 'used to|previously|no longer' $f                                  # expect nothing
 grep -n '—' $f                                                              # judge each: slop dashes go, a plain single aside may stay
 grep -nE 'showed|was a|turned every' $f                                     # fix narration: say why it is so now
-grep -nE 'kept for|later|not built|will' $f                                 # deferred work: a ROADMAP row, named at most in "What we could add next"
+grep -nE 'kept for|later|not built|will' $f                                 # deferred work: a ROADMAP or KNOWN-ISSUES row, named at most in "What we could add next"
 grep -nE 'here|above|below|this doc' $f                                     # a section talks about the doc: cut it
 bun scripts/check-docs-links.ts                                             # files exist, not anchors
 ```

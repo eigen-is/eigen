@@ -19,4 +19,4 @@ The truth stays in the document. The list is one query in your own Home, newest 
 
 ## Mentions
 
-No store records a mention outside its own thread, so a mentions view needs a source first. The same table can hold it, written at each post for everyone the message names.
+Outside its own thread a mention lives only in the person's notifications, which are purged, so a mentions view needs a source first. The same table can hold it, written at each post for everyone the message names.
