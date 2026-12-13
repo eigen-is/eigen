@@ -1,0 +1,24 @@
+{
+  "name": "@workspace/soak",
+  "version": "0.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "bun check --no-script",
+    "test": "bun test --isolate"
+  },
+  "dependencies": {
+    "@apps/api": "workspace:*",
+    "@elysiajs/eden": "^1.4.9",
+    "@tiptap/core": "^3.31.3",
+    "@tiptap/y-tiptap": "^3.0.9",
+    "@workspace/lib": "workspace:*",
+    "@workspace/sheet": "workspace:*",
+    "lib0": "^0.2.119",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}

@@ -38,7 +38,8 @@
   },
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "docker/soak"
   ],
   "dependencies": {
     "@elysiajs/server-timing": "^1.4.1",

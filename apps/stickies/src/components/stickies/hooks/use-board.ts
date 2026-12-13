@@ -5,8 +5,8 @@
 
 import { useMyReference } from '@workspace/lib/auth';
 import type { CollabDoc } from '@workspace/lib/collab';
-import { getIdArray, getIdArrayRoot, getItemMapRoot, useCollabDoc } from '@workspace/lib/collab';
-import { isCommentCard, writeCardToDoc } from '@workspace/lib/comments';
+import { getIdArray, getIdArrayRoot, getItemMapRoot, useCollabDoc, writeCardToDoc } from '@workspace/lib/collab';
+import { isCommentCard } from '@workspace/lib/comments';
 import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import type { Reference } from '@workspace/lib/types/owner';

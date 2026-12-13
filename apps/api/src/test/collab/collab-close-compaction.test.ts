@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { batchLog, readBatches, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Op } from '@workspace/lib/sheets/ops';
@@ -44,9 +45,6 @@ function makeSpyConn(): SpyConn {
     };
     return conn as unknown as SpyConn;
 }
-
-// The y-websocket message type of a sync frame.
-const MESSAGE_SYNC = 0;
 
 const USER_IDLE_MS = 5 * 60_000;
 
@@ -115,7 +113,7 @@ function socketEdit(doc: Y.Doc, batch: string): Uint8Array {
     const before = Y.encodeStateVector(client);
     batchLog(client).push([batch]);
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(client, before));
     return encoding.toUint8Array(encoder);
 }

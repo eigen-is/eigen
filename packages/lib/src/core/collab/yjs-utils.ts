@@ -1,22 +1,15 @@
 // Helpers over a collaborative app's Y.Doc. A version restore rebuilds the live doc's roots from a snapshot in one
 // transaction, so connected peers converge through the normal update stream. Typed reads cover the item maps and id
-// arrays that apps such as Slides and Stickies keep, and the cards a Stickies board shows. Callers include the
-// server's collab document, which restores through it, and the Stickies board in the browser and on the server.
+// arrays that apps such as Slides and Stickies keep, and the cards a Stickies board shows; writeCardToDoc writes one
+// comment card. Callers include, for example, the server's collab document, which restores through it, the
+// comment-card hooks and the Stickies board.
 
+import type { CommentCard, CommentMapName } from '@workspace/lib/types/comments';
 import type { YjsRootKind } from '@workspace/lib/types/drive';
 import * as Y from 'yjs';
 
-// Replaces a Y.Doc's declared roots with the contents of a snapshot update, in one transaction. Its update goes out
-// through the doc's normal 'update' event, so connected clients converge through the usual Yjs broadcast. No client
-// reconnects, and no app needs a handler of its own.
-//
-// It handles every Y type an Eigen container uses, nested to any depth: Y.Map, Y.Array, Y.Text and Tiptap's
-// Y.XmlFragment. It rebuilds each value on the live doc rather than moving it, because a Y item belongs to the doc it
-// was made in.
-//
-// `roots` names each top-level root and its kind, as EIGEN_DOC_TYPE_INFO declares them. Both docs' roots get their
-// kind before the walk, because Y.applyUpdate gives a root no concrete type and an `instanceof` check would get it
-// wrong.
+// A Y item belongs to the doc it was made in, so each value is rebuilt on the live doc rather than moved. Both docs'
+// roots get their kind first, because Y.applyUpdate gives a root no concrete type and `instanceof` would misread it.
 export function restoreYjsDoc(yjsDoc: Y.Doc, state: Uint8Array, roots: Record<string, YjsRootKind>): void {
     const tempDoc = new Y.Doc();
     Y.applyUpdate(tempDoc, state);
@@ -58,9 +51,7 @@ function forceTypeRoot(doc: Y.Doc, name: string, kind: YjsRootKind): void {
     }
 }
 
-// Yjs makes AbstractType generic over its event type, so `Y.AbstractType<unknown>` accepts neither a Y.Map<T> nor a
-// Y.XmlFragment. The walker tells the types apart with `instanceof` at runtime, so it takes `any` here.
-// biome-ignore lint/suspicious/noExplicitAny: see comment above
+// biome-ignore lint/suspicious/noExplicitAny: Y types are generic over their event; the walker narrows with instanceof
 type AnyYType = Y.AbstractType<any>;
 
 // What y-tiptap writes as a node's attribute: a JSON value, which Yjs keeps as it is.
@@ -152,11 +143,24 @@ function cloneXmlChildren(source: Y.XmlFragment | Y.XmlElement): (Y.XmlElement |
     });
 }
 
-// The root needs no check. Y.applyUpdate may leave a root without a type, and doc.getMap then gives it the map type in
-// place. Its entries stay unknown, because a peer can write a scalar where a map belongs, so every reader checks for a
-// Y.Map.
+// The entries stay unknown, because a peer can write a scalar where a map belongs, so every reader checks for a
+// Y.Map. The root itself needs no check: doc.getMap gives an untyped root the map type in place.
 export function getItemMapRoot(doc: Y.Doc, name: string): Y.Map<unknown> {
     return doc.getMap<unknown>(name);
+}
+
+// The caller opens the transaction, so the card and its anchor land in one undo step.
+export function writeCardToDoc(doc: Y.Doc, mapName: CommentMapName, card: CommentCard): void {
+    const y = new Y.Map<unknown>();
+    y.set('id', card.id);
+    y.set('title', card.title);
+    y.set('description', card.description);
+    if (card.color) y.set('color', card.color);
+    y.set('chatName', card.chatName);
+    if (card.creator) y.set('creator', card.creator);
+    if (card.createdAt !== undefined) y.set('createdAt', card.createdAt);
+    if (card.attachments?.length) y.set('attachments', card.attachments);
+    getItemMapRoot(doc, mapName).set(card.id, y);
 }
 
 export function getIdArrayRoot(doc: Y.Doc, name: string): Y.Array<string> {

@@ -6,8 +6,9 @@ import type { SQL } from 'drizzle-orm';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig, ManagedDatabase, SchemaType } from '../../lib/core';
-import { ApiError, eventLoopTurn, isEnoent, storageGone } from '../../lib/core';
+import { ApiError, eventLoopTurn, isEnoent, storageGone, storageUnavailable } from '../../lib/core';
 import { captureCollabSource } from '../../lib/document/transform/collab-source';
+import { BUSY_MESSAGE } from '../../lib/document/transform/runner';
 import { getUniqueFileName } from '../../lib/drive/naming';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
 import { CONTENT_REINDEX_CAP_SECONDS, ContentReindexQueue } from '../../lib/mount/content-reindex-queue';
@@ -3105,6 +3106,65 @@ describe('content reindex failure handling', () => {
         await queue.close();
         expect(mount.searchPaths({ q: 'flibberretry', limit: 20 }).some((h) => h.id === txt)).toBe(true);
         expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).not.toContain(txt);
+    });
+
+    test('a busy refusal ends the pass, and the retry extracts the paths after it', async () => {
+        const first = await mount.touchFile(rootId, 'reindex-busy-1.txt', 'text/plain');
+        const second = await mount.touchFile(rootId, 'reindex-busy-2.txt', 'text/plain');
+        const third = await mount.touchFile(rootId, 'reindex-busy-3.txt', 'text/plain');
+        const extracted: string[] = [];
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'busy-test',
+            extract: async (_m, path) => {
+                extracted.push(path.id);
+                if (extracted.length === 1) throw new ApiError(503, BUSY_MESSAGE);
+                return 'zibbleretry body text';
+            },
+        });
+        const errors = spyOn(console, 'error');
+        const timers = spyOn(globalThis, 'setTimeout');
+        try {
+            await queue.drain();
+            expect(extracted).toHaveLength(1);
+            expect(errors.mock.calls).toEqual([]);
+            expect(timers.mock.calls.map((call) => call[1])).toContain(CONTENT_REINDEX_CAP_SECONDS * 1000);
+            // What the retry timer runs: the refused path waits for the cap, the paths after it are due now.
+            await queue.drain();
+            await queue.close();
+        } finally {
+            errors.mockRestore();
+            timers.mockRestore();
+        }
+        const refused = extracted[0];
+        expect(new Set(extracted)).toEqual(new Set([first, second, third]));
+        expect(extracted.slice(1)).not.toContain(refused);
+        expect(getContentDirtyPaths(mount, -1, 100).map((p) => p.id)).toContain(refused);
+        const hits = mount.searchPaths({ q: 'zibbleretry', limit: 20 }).map((h) => h.id);
+        expect(hits.sort()).toEqual(extracted.slice(1).sort());
+    });
+
+    test('an extract that fails on storage logs the error with its cause', async () => {
+        const txt = await mount.touchFile(rootId, 'reindex-outage.txt', 'text/plain');
+        const failure = storageUnavailable(new Error('disk unplugged'));
+        const queue = new ContentReindexQueue({
+            mount,
+            label: 'outage-test',
+            extract: async () => {
+                throw failure;
+            },
+        });
+        const errors = spyOn(console, 'error');
+        const warnings = spyOn(console, 'warn');
+        try {
+            await queue.drain();
+            await queue.close();
+            expect(warnings.mock.calls).toEqual([]);
+            expect(errors.mock.calls).toEqual([[`[content-reindex] extract failed for ${txt}:`, failure]]);
+        } finally {
+            errors.mockRestore();
+            warnings.mockRestore();
+        }
     });
 
     // A gone data.db answers 410 on every open, so retrying it every cap window never ends. It indexes as

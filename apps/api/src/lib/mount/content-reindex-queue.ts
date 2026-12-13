@@ -7,6 +7,7 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { settlesWithin } from '../../utils/timing';
 import { ApiError } from '../core';
+import { BUSY_MESSAGE } from '../document/transform/runner';
 import type { Mount } from './mount';
 import {
     clearContentDirty,
@@ -114,6 +115,13 @@ export class ContentReindexQueue {
                     if (this.stopped) return;
                     // A row trashed since the batch read has no live data.db. Its restore drains it again.
                     if ((await this.mount.getPath(path.id))?.trashedAt) continue;
+                    // A busy runner would refuse the rest of the batch too, and has logged its refusal, so the
+                    // pass ends and the queue drains again once this row is due.
+                    if (err instanceof ApiError && err.message === BUSY_MESSAGE) {
+                        markContentIndexed(this.mount, path.id);
+                        this.scheduleRetry(CONTENT_REINDEX_CAP_SECONDS * 1000);
+                        return;
+                    }
                     // The index can always be built again, so one bad body only logs and never stops the loop.
                     console.error(`[content-reindex] extract failed for ${path.id}:`, err);
                 }
