@@ -433,13 +433,13 @@ export function driveGetList(
     return driveGet<DrivePath[]>(token, ownerId, mountId, ...parts);
 }
 
-export function driveGetPermission(
+export async function driveGetPermission(
     token: string,
     ownerId: string,
     mountId: string,
     pathId: string,
 ): Promise<PermissionResult> {
-    return driveGet<PermissionResult>(token, ownerId, mountId, `path/${pathId}/permissions`);
+    return assertJson(await authedRequest(token, `/drive/${ownerId}/${mountId}/path/${pathId}/permissions`));
 }
 
 export async function drivePost<T = DrivePath>(
@@ -627,8 +627,6 @@ export const TEST_PNG_BYTES = new Uint8Array([
 // Nothing to resolve: a document with no media, a workbook with no floating images.
 export const NO_MEDIA = new Map<string, string>();
 
-export { app, TEST_DATA_DIR };
-
 // The draft attachment round-trip the mail tests share: upload a temp part, then put a draft that keeps it.
 export async function uploadDraftAttachment(
     sessionToken: string,
@@ -661,3 +659,5 @@ export async function putDraft(
     });
     return assertJson(res);
 }
+
+export { app, TEST_DATA_DIR };
