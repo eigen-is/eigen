@@ -1,3 +1,7 @@
+// What the mail tests share when they reach past the API: the Maildir paths of a user's mail, messages and folders
+// written the way Dovecot or another delivery agent leaves them, the message routes that take a list of ids, and
+// waits that change a folder until an open tab hears it. Mail tests call them against the suite's own server.
+
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
@@ -7,8 +11,7 @@ import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
 import type { SSECollector } from './setup';
 import { assertJson, authedRequest, findOrFail, TEST_DATA_DIR } from './setup';
 
-// One spelling of the mail layout for every mail test that reaches past the API and touches the files
-// (the precedent is contacts-test-helpers.ts and its cardsDirOf/avatarsDirOf).
+// One spelling of the mail layout for every mail test that reaches past the API and touches the files.
 export const mailRootOf = (userId: string) => join(TEST_DATA_DIR, 'home', userId, 'eigen.mail');
 export const maildirOf = (userId: string) => join(mailRootOf(userId), 'Maildir');
 export const boxDir = (userId: string, mailbox: string) => maildirFolder(maildirOf(userId), mailbox);
@@ -18,9 +21,6 @@ export function fileNameOf(userId: string, mailbox: string, id: string): string 
     const names = readdirSync(join(boxDir(userId, mailbox), 'cur'));
     return findOrFail(names, (name) => getMailIDfromFileName(name) === id, `no file for ${id} in ${mailbox}`);
 }
-
-// How often changeUntilHeard makes its change again while it waits. The test's own timeout bounds the wait.
-const RETRY_INTERVAL_MS = 500;
 
 // The message routes that take a list of ids, for a test that changes one message or a few. Each answers the ids it
 // changed.
@@ -49,13 +49,13 @@ function sendMessageIds(token: string, path: string, method: string, body: objec
     });
 }
 
-// Fabricates a Maildir++ folder the way Dovecot does: a dot-prefixed directory with cur/new/tmp and
-// the `maildirfolder` marker. Eigen itself makes no folder but the standard six.
 // The rows of a mailbox list page as the route answers it.
 export async function mailboxRows(res: Response): Promise<EmailSummary[]> {
     return (await assertJson<MailboxPage>(res)).emails;
 }
 
+// Fabricates a Maildir++ folder the way Dovecot does: a dot-prefixed directory with cur/new/tmp and
+// the `maildirfolder` marker. Eigen itself makes no folder but the standard six.
 export function seedMaildirFolder(userId: string, mailbox: string): void {
     const folder = boxDir(userId, mailbox);
     for (const sub of ['cur', 'new', 'tmp']) mkdirSync(join(folder, sub), { recursive: true });
@@ -95,6 +95,9 @@ export function seedMaildirFile(
     writeFileSync(filePath, eml);
     return filePath;
 }
+
+// How often changeUntilHeard makes its change again while it waits. The test's own timeout bounds the wait.
+const RETRY_INTERVAL_MS = 500;
 
 // Makes a change on disk until the open tab hears `heard`, making it again when the watcher's event comes late or never,
 // as on macOS under load. `heard` gets what the change returned, since next() also matches an event the tab heard before.
