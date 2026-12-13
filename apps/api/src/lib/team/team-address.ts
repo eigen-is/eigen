@@ -56,6 +56,6 @@ export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promi
 }
 
 // The members' addresses with a mailbox on this server, which the team's address reaches.
-export async function teamMailboxes(teamId: string): Promise<string[]> {
+export async function teamMemberAddresses(teamId: string): Promise<string[]> {
     return (await getTeamMembers(teamId)).map((row) => row.user.email).filter(isInternalAddress);
 }

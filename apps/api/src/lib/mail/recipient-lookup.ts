@@ -5,7 +5,7 @@
 // other address the answer is that none is found.
 
 import { isInternalAddress } from '../config/server-config';
-import { teamMailboxes } from '../team/team-address';
+import { teamMemberAddresses } from '../team/team-address';
 import { getOrgAdmins, isGuest } from '../user';
 import { addressOwner } from '../user/address-owner';
 
@@ -28,7 +28,7 @@ export async function lookupRecipient(map: string, key: string): Promise<string>
     if (map === 'internal') {
         return owner.internalOnly ? 'OK 550 5.7.1 This address only takes mail from inside the organization' : NOTFOUND;
     }
-    const members = await teamMailboxes(owner.teamId);
+    const members = await teamMemberAddresses(owner.teamId);
     const people = members.length ? members : await hostedAdmins();
     return people.length ? `OK ${people.join(',')}` : NOTFOUND;
 }
