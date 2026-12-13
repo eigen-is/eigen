@@ -38,6 +38,7 @@ import * as homeJobs from '../../lib/home/home-jobs';
 import * as homeRelay from '../../lib/home/home-relay';
 import * as alerts from '../../lib/user/alert-owner';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { seedFile } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -107,6 +108,7 @@ describe('Server backup job', () => {
     afterEach(() => {
         for (const spy of spies.splice(0)) spy.mockRestore();
     });
+    restoreEnvAfterEach(['EIGEN_ENV_FILE']);
 
     // The relay, stubbed; an alert is sent after the job settles, so `ownerAlerts` awaits every one raised first.
     const raised: Promise<boolean>[] = [];
@@ -456,15 +458,11 @@ describe('Server backup job', () => {
         spies.push(capture);
         // Docker Desktop's view of a one-file mount whose host file got a new inode: the read fails ENOENT.
         process.env['EIGEN_ENV_FILE'] = join(getBackupsDir(), 'replaced.env.production');
-        try {
-            const started = await startServerBackup({ level: 'full', reason: 'manual' });
-            const job = await waitForJob(started.id);
-            expect(job.state).toBe('failed');
-            expect(job.error).toContain('Run ./eigen restart.');
-            expect(capture).not.toHaveBeenCalled();
-        } finally {
-            delete process.env['EIGEN_ENV_FILE'];
-        }
+        const started = await startServerBackup({ level: 'full', reason: 'manual' });
+        const job = await waitForJob(started.id);
+        expect(job.state).toBe('failed');
+        expect(job.error).toContain('Run ./eigen restart.');
+        expect(capture).not.toHaveBeenCalled();
     });
 
     test('marks a record a restart left running as failed at boot, and alerts the owner once', async () => {

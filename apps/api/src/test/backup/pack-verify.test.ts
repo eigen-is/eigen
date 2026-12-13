@@ -13,7 +13,6 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupJob, BackupManifest, ServerArchiveManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -23,9 +22,6 @@ import {
     parseServerArchiveManifest,
     parseServerArchiveName,
 } from '@workspace/lib/validation';
-import type { ServerWebSocket } from 'elysia/ws/bun';
-import * as encoding from 'lib0/encoding';
-import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import {
     copyArchiveMember,
@@ -78,6 +74,7 @@ import {
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { editorSocket, syncUpdateMessage } from './backup-test-helpers';
 
 const DOC_PROBE = 'pack-verify-probe';
 const EMPTY_DIR = 'home/eigen.mail/Maildir/.Empty/cur';
@@ -86,25 +83,6 @@ const EMPTY_DIR = 'home/eigen.mail/Maildir/.Empty/cur';
 // than passing them without asserting anything.
 const HAS_TAR = Bun.which('tar') !== null;
 const HAS_ZSTD = Bun.which('zstd') !== null;
-
-// A browser tab's socket, as handleMessage takes it. A close the document makes would show in its readyState.
-function editorSocket(): ServerWebSocket<unknown> {
-    const socket: { readyState: number; send(): void; close(): void } = {
-        readyState: WebSocket.OPEN,
-        send() {},
-        close() {
-            socket.readyState = WebSocket.CLOSED;
-        },
-    };
-    return socket as unknown as ServerWebSocket<unknown>;
-}
-
-function syncUpdateMessage(doc: Y.Doc): Uint8Array {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
-    return encoding.toUint8Array(encoder);
-}
 
 async function listFiles(root: string): Promise<string[]> {
     const found: string[] = [];

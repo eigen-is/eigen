@@ -1,16 +1,21 @@
 // What the backup tests share: waiting for a job, writing a server archive's record by hand, holding every capture
-// open, a lock held by another process, and a home shaped like a real install's with the checks of its restore.
-// The tests in this folder call them against the suite's own server.
+// open, a lock held by another process, a browser tab's socket and edit, and a home shaped like a real install's
+// with the checks of its restore. The tests in this folder call them against the suite's own server.
 
 import { Database } from 'bun:sqlite';
 import { expect, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { BackupJob, BackupLevel, BackupManifest, BackupReason } from '@workspace/lib/types/backup';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { SERVER_ARCHIVE_PREFIX } from '@workspace/lib/validation';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { ServerWebSocket } from 'elysia/ws/bun';
+import * as encoding from 'lib0/encoding';
+import * as syncProtocol from 'y-protocols/sync';
+import * as Y from 'yjs';
 import { getBackupJob } from '../../lib/backup/jobs';
 import { buildHomeFolderName, getBackupsDir, serverSidecarPath } from '../../lib/backup/paths';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
@@ -144,6 +149,27 @@ export async function holdLock(
             return proc.exited;
         },
     };
+}
+
+// A browser tab's socket, as handleMessage takes it. A close the document makes shows in its readyState. The document
+// calls only readyState, send and close, so the rest of ServerWebSocket is left out, which takes the one cast.
+export function editorSocket(): ServerWebSocket<unknown> {
+    const socket: { readyState: number; send(): void; close(): void } = {
+        readyState: WebSocket.OPEN,
+        send() {},
+        close() {
+            socket.readyState = WebSocket.CLOSED;
+        },
+    };
+    return socket as unknown as ServerWebSocket<unknown>;
+}
+
+// The frame a tab sends for an edit: the whole of `doc` as one sync update.
+export function syncUpdateMessage(doc: Y.Doc): Uint8Array {
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
+    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
+    return encoding.toUint8Array(encoder);
 }
 
 // A container database of one table, a row per marker, so which copy a capture took reads back by its markers. No

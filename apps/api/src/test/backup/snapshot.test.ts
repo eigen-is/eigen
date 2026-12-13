@@ -2,16 +2,12 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupEntry, BackupManifest } from '@workspace/lib/types/backup';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { parseBackupArtifactName } from '@workspace/lib/validation';
 import { inArray } from 'drizzle-orm';
-import type { ServerWebSocket } from 'elysia/ws/bun';
-import * as encoding from 'lib0/encoding';
-import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { twoFactor as twoFactorScheme } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -45,6 +41,7 @@ import {
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { editorSocket, syncUpdateMessage } from './backup-test-helpers';
 
 const LOCAL_MOUNT_ID = 'backup-local';
 const PROBE_TEXT = 'backup-probe';
@@ -78,25 +75,6 @@ async function sha256Of(filePath: string): Promise<string> {
     const hasher = new Bun.CryptoHasher('sha256');
     hasher.update(new Uint8Array(await Bun.file(filePath).arrayBuffer()));
     return hasher.digest('hex');
-}
-
-// A browser tab's socket, as handleMessage takes it. A close the document makes would show in its readyState.
-function editorSocket(): ServerWebSocket<unknown> {
-    const socket: { readyState: number; send(): void; close(): void } = {
-        readyState: WebSocket.OPEN,
-        send() {},
-        close() {
-            socket.readyState = WebSocket.CLOSED;
-        },
-    };
-    return socket as unknown as ServerWebSocket<unknown>;
-}
-
-function syncUpdateMessage(doc: Y.Doc): Uint8Array {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
-    return encoding.toUint8Array(encoder);
 }
 
 describe('Backup snapshotHome', () => {

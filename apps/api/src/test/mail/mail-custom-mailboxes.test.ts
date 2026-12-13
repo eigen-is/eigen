@@ -436,6 +436,8 @@ describe('A standard folder an IMAP client removes gets its watcher back', () =>
     }
 
     test('a folder deleted and recreated is watched again once listed', async () => {
+        // Proves the listing's re-attach only on Linux: on macOS the removal mostly fires no event, so the old watcher
+        // survives and indexes the recreated folder itself.
         // Opened while every folder still has its watcher, so opening it attaches none.
         const sse = await collectSSE(userId);
         try {

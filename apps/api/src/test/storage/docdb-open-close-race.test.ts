@@ -22,6 +22,7 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
+import { rejectionOf } from '../setup';
 
 // Regression net for the open/close serialization in docs/SYNC.md: every open, create and close of
 // one pathId queues on its mount.documentDbs slot, and tick/close snapshots never park on the
@@ -426,10 +427,10 @@ describe('unchanged paths', () => {
         managed.db.insert(docSchema.items).values({ id: 1, data: 'unsynced' }).run();
 
         const gate = storage.armWrite();
-        const closing = mount.closeDatabase(dataDbId);
+        const closing = rejectionOf(mount.closeDatabase(dataDbId));
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(closing).rejects.toThrow('storage unavailable');
+        expect((await closing).message).toBe('storage unavailable');
         expect(mount.documentDbs.has(dataDbId)).toBe(false);
 
         expect(await readItems(mount, docConfig, dataDbId)).toHaveLength(1);
@@ -448,10 +449,10 @@ describe('unchanged paths', () => {
         }
 
         const gate = storage.armWrite();
-        const closing = mount.closeDatabase(dataDbId);
+        const closing = rejectionOf(mount.closeDatabase(dataDbId));
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(closing).rejects.toThrow('storage unavailable');
+        expect((await closing).message).toBe('storage unavailable');
 
         expect(await storage.size(await mount.getStorageKey(dataDbId))).toBe(storedSize);
         expect((await mount.getPath(dataDbId))?.size).toBe(storedSize ?? -1);
@@ -466,10 +467,10 @@ describe('unchanged paths', () => {
         expect(await mount.getChildByName(containerId, 'versions')).toBeNull();
 
         const gate = storage.armWrite();
-        const closing = mount.closeDatabase(dataDbId);
+        const closing = rejectionOf(mount.closeDatabase(dataDbId));
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(closing).rejects.toThrow('storage unavailable');
+        expect((await closing).message).toBe('storage unavailable');
 
         // Pre-fix the close snapshotted the storage object: row 1 only, stamped now.
         expect(await mount.getChildByName(containerId, 'versions')).toBeNull();
@@ -689,10 +690,10 @@ describe('an open still loading from storage', () => {
         await mount.closeDatabase(dataDbId);
 
         const gate = storage.armRead();
-        const failing = mount.withDatabase(docConfig, dataDbId, async () => {});
+        const failing = rejectionOf(mount.withDatabase(docConfig, dataDbId, async () => {}));
         await gate.parked;
         gate.fail(new ApiError(503, 'storage unavailable'));
-        await expect(failing).rejects.toThrow('storage unavailable');
+        expect((await failing).message).toBe('storage unavailable');
         expect(mount.documentDbs.has(dataDbId)).toBe(false);
 
         expect(await readItems(mount, docConfig, dataDbId)).toHaveLength(1);
