@@ -67,6 +67,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Memory in Sheets** — the tab's memory no longer grows without end while you edit a large sheet full of text formulas
 - **Google Sheets files in Sheets** — an Excel file downloaded from Google Sheets opens with its columns as wide as Google shows them, where they came in about an eighth narrower
 - **Dates written as text in Sheets** — a formula reads a date written the way Google Sheets accepts it, such as "2026JANUARY1" or "January 1 2026", so a calendar made in Google Sheets no longer shows errors
+- **New chat** — **Next** adds a person you typed, where it stayed grey until you added them yourself. Cmd+Enter or Ctrl+Enter in the first step no longer creates the chat before you named it, and a large group's suggested name is short enough to save
 - **Older messages in Chat** — scrolling to the top of a chat keeps loading older messages, where it stopped after one batch
 - **Reply counts on comments** — deleting a reply that another open tab already deleted no longer lowers the comment's reply count a second time
 - **Drive links ending in /root** — the link opens the drive of the owner and mount the address names, where it always opened your own

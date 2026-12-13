@@ -87,6 +87,7 @@ Measured with litmus 0.17, cadaver and vdirsyncer 0.21, unless a row says otherw
 
 ## Interface
 
+- **A dialog reopened while it fades out keeps its old fields** (S–M): Open Rename on one file within 200 ms of closing it on another, and the second title stands above the first name. Radix keeps the content mounted during the fade. New chat counts its openings as a key; `FormDialog` (`packages/ui/src/components/form-dialog.tsx`) and `DriveLocationPicker` need the same, and then set their own focus.
 - **Esc means different things in the side panels' number fields** (S): One field keeps the typed value and the other drops it, and a 0 typed into a width reads 0 while the document holds the minimum (`PropertyNumberInput`, `FontSizeStepper`, [FORMS.md](FORMS.md#every-form-is-one-of-eight-kinds-and-four-have-a-shell)). Needs a ruling on one model.
 - **A refused menu Paste in Docs, Slides and Vector does nothing** (S): Sheets shows a notice to press ⌘V. One clipboard reader in `@workspace/lib/clipboard` for all of them, with that notice.
 - **A hovered list row looks the same as the open row** (S): In every list. A lighter wash on hover, with screenshots for the owner.
