@@ -6,7 +6,7 @@ category: Basics
 tags: [admin, setup, getting-started, configuration]
 related: [admin/manage-members, admin/server-settings]
 order: 10
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 The setup wizard creates your admin account and gets the server ready for everyone else. It opens from the setup link that `./eigen setup` prints when it finishes. This page walks you through what to expect.
@@ -43,7 +43,7 @@ Click **Complete setup**. A field that is empty or wrong says so under it, and n
 
 ## What you can do after signing in
 
-Once you are signed in with your admin account, Eigen opens the admin panel at [/admin](/admin). The sidebar gives you access to the main areas:
+Once you are signed in with your admin account, Eigen opens the admin panel at [/admin](/admin). The sidebar groups the main areas under **People**, **Security** and **Server**. Every admin sees:
 
 - **Users**: view and manage all user accounts, add new users, and change roles.
 - **Teams**: create groups of members to share content with whole teams at once.
@@ -53,10 +53,10 @@ Once you are signed in with your admin account, Eigen opens the admin panel at [
 
 As the server owner, you also see:
 
-- **Settings**: rename the organization, check on the server, set the sender of Eigen's emails and send a test mail, and configure storage quotas, default storage type for new users, how long the security log is kept, and email notifications.
-- **Onboarding**: control the waitlist, the invite email, and the welcome email sent to new users.
-- **Guest access**: control whether guests can sign in without a prior share, and how long inactive guest accounts are kept.
-- **Single sign-on**: add your organization's login system for a domain and verify the domain. See [Set up single sign-on](/support/admin/single-sign-on).
-- **Waitlist**: if the waitlist is enabled, review and accept or reject applications here.
+- **Waitlist**, under **People**: if the waitlist is enabled, review and accept or reject applications here.
+- **Single sign-on**, under **Security**: add your organization's login system for a domain and verify the domain. See [Set up single sign-on](/support/admin/single-sign-on).
+- **Guest access**, under **Security**: control whether guests can sign in without a prior share, and how long inactive guest accounts are kept.
+- **Settings**, under **Server**: rename the organization, check on the server, set the sender of Eigen's emails and send a test mail, and configure storage quotas, default storage type for new users, how long the security log is kept, and email notifications.
+- **Onboarding**, under **Server**: control the waitlist, the invite email, and the welcome email sent to new users.
 
 See [Add and manage members](/support/admin/manage-members) to invite your first users, and [Server settings](/support/admin/server-settings) to adjust quotas and defaults.
