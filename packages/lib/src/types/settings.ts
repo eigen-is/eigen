@@ -246,6 +246,8 @@ export type MyTeam = {
     members: MyTeamMember[];
     mounts: { id: string; name: string; rootPathId: string }[];
     calendars: Pick<CalendarItem, 'id' | 'name' | 'color'>[];
+    // The team mailbox's address, null when the team has no mailbox.
+    mailAddress: string | null;
 };
 
 export type MyTeamMember = { ref: Reference; email: string; name: string };

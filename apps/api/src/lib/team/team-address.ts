@@ -8,7 +8,7 @@ import { addressLocalPart, validateEmailAddress, validateTeamLocalPart } from '@
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { isInternalAddress } from '../config/server-config';
+import { isHostedAddress, isInternalAddress } from '../config/server-config';
 import { ApiError } from '../core/errors';
 import { addressOwner } from '../user/address-owner';
 import { getTeamMembers } from './team';
@@ -23,6 +23,12 @@ export function getTeamAddress(teamId: string): TeamAddress {
         .where(eq(mailAddress.teamId, teamId))
         .get();
     return row ?? NO_ADDRESS;
+}
+
+// The address of the team's own mailbox, or null when its mail goes to the members or this server hosts no mail.
+export function teamMailboxAddress(teamId: string): string | null {
+    const { address, mailbox } = getTeamAddress(teamId);
+    return address && mailbox && isHostedAddress(address) ? address : null;
 }
 
 export async function setTeamAddress(teamId: string, wanted: TeamAddress): Promise<TeamAddress> {

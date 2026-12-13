@@ -1,7 +1,7 @@
-// The teams the signed-in user belongs to, each with its members by reference and today's address, its enabled
-// mounts and its calendars, for the apps' team lists and pickers. It reads the teams from the auth database and asks
-// each team's home for the rest, so a team whose home fails to answer still lists, without what that home would have
-// added. The my-teams route calls it.
+// The teams the signed-in user belongs to, each with its members by reference and today's address, its mailbox's
+// address, its enabled mounts and its calendars, for the apps' team lists and pickers. It asks each team's home for the
+// mounts and the calendars and reads the rest from the auth database, so a team whose home fails to answer still lists,
+// without those two. The my-teams route calls it.
 
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { MyTeam } from '@workspace/lib/types/settings';
@@ -10,6 +10,7 @@ import { getFromHomes } from '../home/home-relay';
 import { getMemberships } from '../user';
 import { referenceOfUser } from '../user/references';
 import { getTeam, getTeamMembers } from './team';
+import { teamMailboxAddress } from './team-address';
 
 export async function listMyTeams(userId: string): Promise<MyTeam[]> {
     const { teamIds } = await getMemberships(userId);
@@ -26,5 +27,6 @@ export async function listMyTeams(userId: string): Promise<MyTeam[]> {
         members: members.map(({ user }) => ({ ref: referenceOfUser(user), email: user.email, name: user.name })),
         mounts: mountsOf.get(teamOwnerId(teamId)) ?? [],
         calendars: (calendarsOf.get(teamOwnerId(teamId)) ?? []).map(({ id, name, color }) => ({ id, name, color })),
+        mailAddress: teamMailboxAddress(teamId),
     }));
 }
