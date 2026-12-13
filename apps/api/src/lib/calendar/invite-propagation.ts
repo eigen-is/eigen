@@ -62,9 +62,11 @@ export async function propagateInvitation(
                 const mail = composeInviteEmail(event, named, [attendee], request, updated);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
             } else if (reach) {
+                // No update rewrites a copy's organizer, so a copy never starts without an address.
+                const stored = named.email ? named : organizer;
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:request',
-                    ...invitationRequest(named, referenceOfUser(user), address, event, series, guestLists),
+                    ...invitationRequest(stored, referenceOfUser(user), address, event, series, guestLists),
                 });
                 if (!updated && getServerSettings().notifications.email.userOnCalendarInvite) {
                     // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
@@ -161,8 +163,8 @@ function referencesOf(organizer: Organizer, attendees: readonly Attendee[]): Ref
     return [organizer.ref, ...attendees.map((a) => a.ref)].filter((ref) => ref !== undefined);
 }
 
-// An address can change, so a message names the one the organizer's stamp holds today, and none for a team whose
-// mailbox is gone. An organizer whose account is gone keeps the address the file stores.
+// An address can change, so a message names the one the organizer's stamp holds today, and a mail none for a team
+// whose mailbox is gone. An organizer whose account is gone keeps the address the file stores.
 function withTodaysAddress<Named extends Organizer>(
     organizerHome: Home,
     organizer: Named,

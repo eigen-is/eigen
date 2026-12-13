@@ -1686,7 +1686,8 @@ describe('The organizer a team event names', () => {
         ['turned off', off],
     ] as const) {
         test(`after the mailbox is ${change}, outside guests hear nothing more while members still do`, async () => {
-            const team = await teamCalendar(mailbox(fresh('contact')));
+            const held = fresh('contact');
+            const team = await teamCalendar(mailbox(held));
             const GUEST = guest();
             const title = `Contact review ${change}`;
             const warn = spyOn(console, 'warn');
@@ -1709,6 +1710,12 @@ describe('The organizer a team event names', () => {
                     });
                     const copy = await eventually(() => bobsCopy(`${title} moved`), "Bob's updated copy");
                     expect(copy.data?.organizer?.ref).toBe(team.owner);
+                    // No update rewrites a copy's organizer, so Charlie's first copy must name the address for good.
+                    const invited = await eventually(
+                        () => copyOf(ctx.charlie.user, `${title} moved`),
+                        "Charlie's copy",
+                    );
+                    expect(invited.data?.organizer).toMatchObject({ email: held, name: team.name, ref: team.owner });
                     // A member's notice goes out from the server's own sender, with no address to reply to.
                     const notice = await mailTo(sent, ctx.charlie.user.email, "Charlie's notice");
                     const options = buildMailOptions(notice);
