@@ -97,7 +97,7 @@ async function setAddress(teamId: string, address: string | null, mailbox: boole
     expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
 }
 
-// No route opens a team's mail yet, so the tests read it through the team's Home.
+// Through the team's Home, where no member's access plays a part.
 async function teamInbox(teamId: string): Promise<EmailSummary[]> {
     const home = await getTeamHome(teamOwnerId(teamId));
     return (await home.mail.mailboxGet(MAILBOX_INBOX)).emails;
@@ -184,7 +184,7 @@ describe('A team mailbox', () => {
         try {
             const draft = await mail.messageHandleDraft(crafted);
             expect(draft.from?.value).toEqual([{ address, name: user.name }]);
-            await mail.messageSend(crafted);
+            await mail.messageSend(crafted, user);
         } finally {
             send.mockRestore();
         }

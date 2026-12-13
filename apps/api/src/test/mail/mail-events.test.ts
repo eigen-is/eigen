@@ -134,12 +134,10 @@ describe('A mail event', () => {
         try {
             await listening(async (tab) => {
                 const to = { value: [{ address: 'friend@example.com', name: '' }], text: 'friend@example.com' };
-                const sent = await home.mail.messageSend({
-                    subject: 'Sent with a row',
-                    to,
-                    text: 'hi',
-                    html: '<p>hi</p>',
-                });
+                const sent = await home.mail.messageSend(
+                    { subject: 'Sent with a row', to, text: 'hi', html: '<p>hi</p>' },
+                    home.user,
+                );
                 const row = await listed(MAILBOX_SENT, sent.id);
                 expect(row.isDraft).toBe(false);
                 expect(rowsOf(tab, SSEventType.MAIL_MOVED, [sent.id])).toEqual([row]);

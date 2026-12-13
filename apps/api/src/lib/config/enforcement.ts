@@ -45,17 +45,17 @@ export async function getUploadMaxSize(ownerId: string, mountId: string): Promis
 
 const MAX_ATTACHMENT_SIZE = 25 * 1024 * 1024;
 
-// Resolves no mount, so a team Home (which has none) meters its calendar here too; every part answers from an in-memory
-// byte counter, so a device sync costs no query per write.
+// Resolves no mount, so a team Home (which has none) meters its calendar and mail here too; every part answers from an
+// in-memory byte counter, so a device sync costs no query per write.
 async function getHomeDataQuotaState(ownerId: string): Promise<{ used: number; max: number }> {
     const home = await getHome(ownerId); // ownerId-routed: this is the Home whose bytes are being charged
     const { teamIds } = await getMemberships(ownerId);
     return { used: await home.dataSize(), max: await resolveHomeDataMax(teamIds) };
 }
 
-// The same for a draft attachment, also held to 25 MB and to what is left of its home's data.
-export async function getMailUploadMaxSize(userId: string): Promise<number> {
-    const { used, max } = await getHomeDataQuotaState(userId);
+// The same for a draft attachment, also held to 25 MB and to what is left of the data budget of the mailbox's owner.
+export async function getMailUploadMaxSize(ownerId: string): Promise<number> {
+    const { used, max } = await getHomeDataQuotaState(ownerId);
     if (used >= max) throw insufficientStorage();
     return Math.min(getMaxUploadSize(), MAX_ATTACHMENT_SIZE, max - used);
 }
