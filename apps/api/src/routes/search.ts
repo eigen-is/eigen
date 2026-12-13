@@ -1,13 +1,16 @@
 // The route that searches a user's mail and files in one request. The caller can limit it to one source, and the
-// results come back as one list of messages and one of files. It is for the user's own Home, and not for guests.
+// results come back as one list of messages and one of files. It is for the user's own Home, or for the mail alone of
+// a team they are in, and not for guests.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { parseOwnerId } from '@workspace/lib/types/owner';
 import type { SearchResponse, SearchSource } from '@workspace/lib/types/search';
 import { SEARCH_SOURCES } from '@workspace/lib/types/search';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf } from '../lib/auth/access';
 import { aggregateFileSearch } from '../lib/drive/aggregate';
 import { getHome } from '../lib/home';
+import { resolveMail } from '../lib/mail/get-mail';
 import { betterAuth } from './auth';
 
 function isSource(value: string): value is SearchSource {
@@ -21,9 +24,6 @@ export const searchRouter = new Elysia({ name: 'search' })
         '/search/:ownerId',
         async ({ params, query, user }): Promise<SearchResponse> => {
             requireNonGuest(user);
-            requireSelf(params.ownerId, user.id);
-            const home = await getHome(params.ownerId);
-
             const sources = query.sources
                 ?.split(',')
                 .map((source) => source.trim())
@@ -37,15 +37,16 @@ export const searchRouter = new Elysia({ name: 'search' })
                 ?.split(',')
                 .map((mailbox) => mailbox.trim())
                 .filter((mailbox) => mailbox.length > 0);
-            const mail = searchMail
-                ? home.mail.search({
-                      q: query.q,
-                      limit,
-                      mailboxes,
-                      from: query.from,
-                      to: query.to,
-                  })
-                : [];
+            const mailSearch = { q: query.q, limit, mailboxes, from: query.from, to: query.to };
+
+            if (parseOwnerId(params.ownerId).type === 'team' && searchMail && !searchFile) {
+                const teamMail = await resolveMail(user, params.ownerId);
+                return { mail: teamMail.search(mailSearch), file: [] };
+            }
+
+            requireSelf(params.ownerId, user.id);
+            const home = await getHome(params.ownerId);
+            const mail = searchMail ? home.mail.search(mailSearch) : [];
 
             let file: DrivePath[] = [];
             if (searchFile) {

@@ -97,7 +97,7 @@ async function setAddress(teamId: string, address: string | null, mailbox: boole
     expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
 }
 
-// No route opens a team's mail yet, so the tests read it through the team's Home.
+// Through the team's Home, where no member's access plays a part.
 async function teamInbox(teamId: string): Promise<EmailSummary[]> {
     const home = await getTeamHome(teamOwnerId(teamId));
     return (await home.mail.mailboxGet(MAILBOX_INBOX)).emails;
@@ -184,7 +184,7 @@ describe('A team mailbox', () => {
         try {
             const draft = await mail.messageHandleDraft(crafted);
             expect(draft.from?.value).toEqual([{ address, name: user.name }]);
-            await mail.messageSend(crafted);
+            await mail.messageSend(crafted, user);
         } finally {
             send.mockRestore();
         }
@@ -215,19 +215,19 @@ describe('A team mailbox', () => {
         const address = fresh('busy');
         await setAddress(teamId, address, true);
         const subjects = Array.from({ length: 20 }, () => `Busy ${crypto.randomUUID()}`);
-        const send = (subject: string) => deliver(address, makeEml(subject));
+        const { mail } = await getTeamHome(teamOwnerId(teamId));
 
-        const answers = Promise.all(subjects.map(send));
-        // Long enough for the deliveries to reach the Home, which the close then waits for.
-        await Bun.sleep(5);
+        const answers = Promise.allSettled(
+            subjects.map((subject) => mail.mailboxDeliver(Buffer.from(makeEml(subject)))),
+        );
         await evictHome(teamOwnerId(teamId));
-        const statuses = (await answers).map(({ status }) => status);
-        expect(statuses.filter((status) => status !== 200 && status !== 503)).toEqual([]);
+        const refused = (await answers).flatMap((answer, index) =>
+            answer.status === 'rejected' ? [{ subject: subjects[index], reason: answer.reason }] : [],
+        );
+        for (const { reason } of refused) expect(reason).toMatchObject({ status: 503 });
 
         // As Postfix does, a message that was not taken comes again.
-        for (const subject of subjects.filter((_, index) => statuses[index] === 503)) {
-            expect((await send(subject)).status).toBe(200);
-        }
+        for (const { subject } of refused) expect((await deliver(address, makeEml(subject))).status).toBe(200);
         expect((await teamInbox(teamId)).map((mail) => mail.subject).sort()).toEqual(subjects.toSorted());
         expect(readdirSync(join(maildirOf(teamId), 'cur'))).toHaveLength(subjects.length);
     });

@@ -230,12 +230,16 @@ test('Cmd+Enter sends, and does nothing while a dialog or an alert dialog is ope
 });
 
 // A draft that links a plan to the recipients, whose access check answers each as given. Resolves once Send was pressed.
-async function sendPlanTo(recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[]) {
+async function sendPlanTo(
+    recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[],
+    { name = 'Plan.eigendoc', canShare = true } = {},
+) {
     const sendDraft = mock(async () => {});
     network = async (url) => {
         if (!url.includes('/access-check')) throw new TypeError(`no route for ${url}`);
         return Response.json({
-            canShare: true,
+            name,
+            canShare,
             recipients: recipients.map((r) => ({ ...r, needsGuestAdmission: r.ref !== null && !r.hasReadAccess })),
         });
     };
@@ -286,6 +290,17 @@ test('a recipient on this server with no account is named in the share question 
     expect(dialog).toContain('Give jan@other.org access to:');
     expect(dialog).toContain('No account with new@test.eigen.is yet, so it gets no access');
     expect(dialog).not.toContain('Give new@test.eigen.is');
+});
+
+test("the share question names a linked document as the server does, not as the draft's writer did", async () => {
+    const outsider = [{ email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false }];
+    for (const canShare of [true, false]) {
+        await sendPlanTo(outsider, { name: 'Salaries.eigendoc', canShare });
+        const dialog = document.querySelector('[role="dialog"]')?.textContent ?? '';
+        expect(dialog).toContain(canShare ? 'access to:Salaries' : "You can't share Salaries.");
+        expect(dialog).not.toContain('Plan');
+        await unmount();
+    }
 });
 
 // As the server answers for a document anyone with its link reads.
