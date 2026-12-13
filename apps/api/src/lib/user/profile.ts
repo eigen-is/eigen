@@ -4,14 +4,20 @@
 // avatarFileName.
 
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { fitMemberName } from '@workspace/lib/validation';
 import { getAvatarsDir, SERVER_DIR, SERVER_FILES } from '../config/paths';
 import { LocalFilesystem } from '../core';
 import { updateUser } from './user';
 
-// When homes live in several processes, this becomes a call to the central server.
+// When homes live in several processes, this becomes a call to the central server. The name comes from the person's
+// own card, which takes any length, so the account keeps as much of it as a form would.
 export async function writeUserProfile(userId: string, name: string, avatarWebP: Buffer | null): Promise<void> {
     await writeAvatar(userId, avatarWebP);
-    await updateUser(userId, name, avatarWebP ? `${SERVER_DIR}/${SERVER_FILES.avatars}/${avatarFileName(userId)}` : '');
+    await updateUser(
+        userId,
+        fitMemberName(name),
+        avatarWebP ? `${SERVER_DIR}/${SERVER_FILES.avatars}/${avatarFileName(userId)}` : '',
+    );
 }
 
 // A team has no row in the auth database to update, so its avatar file is all there is.

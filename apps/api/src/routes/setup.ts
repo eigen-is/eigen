@@ -6,7 +6,7 @@ import { ORG_NAME_MAX } from '@workspace/lib/constants/settings';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { S3CheckResult, S3HardenResult, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
-import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { MEMBER_NAME_MAX, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { logAdmin } from '../lib/security-log/security-log';
 import { completeSetup, getSetupStatus } from '../lib/setup/setup';
@@ -64,7 +64,7 @@ export const setupRouter = new Elysia({ name: 'setup' })
                 s3Config: t.Optional(s3ConfigBody),
                 adminUsername: t.String({ minLength: 1 }),
                 adminPassword: t.String({ minLength: MIN_PASSWORD_LENGTH }),
-                adminName: t.String({ minLength: 1 }),
+                adminName: t.String({ minLength: 1, maxLength: MEMBER_NAME_MAX }),
                 senderName: t.Optional(senderNameSchema),
                 senderAddress: t.Optional(senderAddressSchema),
             }),

@@ -6,7 +6,7 @@
 
 import { generateId } from '@better-auth/core/utils/id';
 import type { SecurityLogClient } from '@workspace/lib/types/security-log';
-import { addressLocalPart, validateEmailAddress } from '@workspace/lib/validation';
+import { addressLocalPart, fitMemberName, validateEmailAddress } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
 import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
@@ -137,7 +137,7 @@ export async function createGuestUser(email: string): Promise<User> {
         .values({
             id: generateId(),
             email,
-            name: addressLocalPart(email),
+            name: fitMemberName(addressLocalPart(email)),
             emailVerified: true,
             role: GUEST_ROLE,
             createdAt: now,

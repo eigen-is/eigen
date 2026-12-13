@@ -1,7 +1,9 @@
 // Invite sign-up keeps the page rules: it opens on Name, Enter creates the account once, Create account spins while it
 // runs, and each problem reads under its own field instead of a browser bubble or a banner. Pinned beside the
-// contract: it sends the invite route the name, the username in lower case and the password, as before.
+// contract: it sends the invite route the name, the username in lower case and the password, as before, and the name
+// stops at the length the route takes.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { MEMBER_NAME_MAX } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -53,6 +55,11 @@ test('sends the name, the username in lower case and the password', async () => 
     expect(register.mutateAsync.mock.calls).toEqual([
         [{ name: 'Ada Lovelace', username: 'ada', password: 'long-enough-password' }],
     ]);
+});
+
+test('the name stops at the length the server takes', async () => {
+    await renderInDocument(form());
+    expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX));
 });
 
 test('the mail domain stays beside the username while a full address is typed', async () => {

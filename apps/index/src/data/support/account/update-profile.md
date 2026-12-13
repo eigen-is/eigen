@@ -13,7 +13,7 @@ Your name and profile picture appear to other people across Eigen: in shared doc
 ## Change your name
 
 1. Open [**Personal info**](/space/user) in Space.
-2. Update the **First name** and **Last name** fields. The last name is optional.
+2. Update the **First name** and **Last name** fields. The last name is optional, and the two together, with the space between them, can have up to 100 characters.
 3. Click **Save**.
 
 ## Change your profile picture

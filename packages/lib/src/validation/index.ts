@@ -45,6 +45,15 @@ export {
     RESTART_MESSAGE_PATTERN,
     RESTART_NOTICE_EXPIRY_MS,
 } from './restart';
-export { CONTROL_CHARS, fitName, isSafeFileName, MAX_NAME_BYTES, NO_CONTROL_PATTERN } from './text';
+export {
+    CONTROL_CHARS,
+    fitLength,
+    fitMemberName,
+    fitName,
+    isSafeFileName,
+    MAX_NAME_BYTES,
+    MEMBER_NAME_MAX,
+    NO_CONTROL_PATTERN,
+} from './text';
 export { ROLE_MAILBOX_LOCAL_PARTS, reservedLocalPart, validateTeamLocalPart, validateUsername } from './username';
 export { resolveWebLink, webLinkHref } from './web-link';

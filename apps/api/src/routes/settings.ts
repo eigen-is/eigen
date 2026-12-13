@@ -30,6 +30,7 @@ import type {
     ServerSettingsView,
 } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
+import { MEMBER_NAME_MAX } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
@@ -382,7 +383,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         },
         {
             body: t.Object({
-                name: t.String({ minLength: 1, maxLength: 100 }),
+                name: t.String({ minLength: 1, maxLength: MEMBER_NAME_MAX }),
                 email: t.String(),
                 password: t.Optional(t.String()),
                 role: roleSchema,

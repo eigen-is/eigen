@@ -12,7 +12,13 @@ import { sso } from '@better-auth/sso';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSO_REFUSALS } from '@workspace/lib/types/sso';
-import { addressLocalPart, isSsoAddress, MIN_PASSWORD_LENGTH, reservedLocalPart } from '@workspace/lib/validation';
+import {
+    addressLocalPart,
+    fitMemberName,
+    isSsoAddress,
+    MIN_PASSWORD_LENGTH,
+    reservedLocalPart,
+} from '@workspace/lib/validation';
 import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -194,9 +200,9 @@ export const auth = betterAuth({
                             code: SSO_REFUSALS.addressReserved,
                         });
                     }
-                    // An identity provider may send no name. A member starts without the SSO mark, whatever the
-                    // provider says of the address.
-                    const name = user.name.trim() === '' ? addressLocalPart(user.email) : user.name;
+                    // An identity provider may send no name, or a longer one than a form takes. A member starts without
+                    // the SSO mark, whatever the provider says of the address.
+                    const name = fitMemberName(user.name.trim() === '' ? addressLocalPart(user.email) : user.name);
                     return { data: { name, emailVerified: false } };
                 },
                 // The row is committed, so a failure here must not turn a created account into a 500. No share waits
@@ -216,12 +222,16 @@ export const auth = betterAuth({
                     if (user.email !== undefined && !(await getUserByEmail(user.email))) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
+                    // A signed-in person may rename themselves through better-auth's own update-user.
+                    const name = typeof user.name === 'string' ? { name: fitMemberName(user.name) } : {};
                     // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
                     // now. Every turn-on is the signed-in user's own, so a missing session means better-auth changed.
-                    if (user['twoFactorEnabled'] !== true) return;
-                    const userId = ctx?.context.session?.user.id;
-                    if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
-                    forgetTrustedDevices(userId);
+                    if (user['twoFactorEnabled'] === true) {
+                        const userId = ctx?.context.session?.user.id;
+                        if (userId === undefined) throw new Error('2FA turned on outside a signed-in request');
+                        forgetTrustedDevices(userId);
+                    }
+                    return { data: { ...user, ...name } };
                 },
             },
             delete: {
