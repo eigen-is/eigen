@@ -7,6 +7,7 @@ import { APP_PASSWORD_LENGTH, auth, getAuthDrizzleDb } from '../../lib/auth/auth
 import { getPublicConfig } from '../../lib/config/server-config';
 import { clearHomeDeleting, clearHomeRestoring, markHomeDeleting, markHomeRestoring } from '../../lib/home/get-home';
 import { basicAuth } from '../dav-test-helpers';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -19,6 +20,7 @@ import {
     createTestGuest,
     createTestUser,
     getTestContext,
+    newDomain,
 } from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 
@@ -62,6 +64,8 @@ describe('Signing a mail app in to a team mailbox', () => {
     }
 
     const statusOf = async (password: string, login = address) => (await verify(login, password)).status;
+
+    restoreEnvAfterEach(['MAIL_ENABLED', 'MAIL_DOMAIN']);
 
     beforeAll(async () => {
         ctx = await getTestContext();
@@ -252,6 +256,20 @@ describe('Signing a mail app in to a team mailbox', () => {
             { ...line, reason: 'wrong-password' },
             { ...line, reason: 'wrong-app-password' },
         ]);
+    });
+
+    test('while this server hosts no mail it answers 403, as it does a person', async () => {
+        process.env['MAIL_ENABLED'] = '0';
+        for (const login of [address, member.email]) {
+            expect(await statusOf(appPassword, login)).toBe(403);
+            expect(await statusOf('wrongpassword', login)).toBe(401);
+        }
+    });
+
+    test("a mail domain that moved on leaves the team's address an unknown login", async () => {
+        process.env['MAIL_DOMAIN'] = newDomain();
+        expect(await statusOf(appPassword)).toBe(401);
+        expect(await statusOf(appPassword, member.email)).toBe(403);
     });
 
     test("it answers 503 while the team's home is restored and 404 while it is deleted", async () => {

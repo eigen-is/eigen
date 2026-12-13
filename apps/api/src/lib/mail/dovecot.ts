@@ -9,7 +9,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { parseJson } from '@workspace/lib/validation';
 import { isMailEnabled } from '../config/env';
 import { isHostedAddress } from '../config/server-config';
-import { getTeamAddress } from '../team/team-address';
+import { teamMailboxAddress } from '../team/team-address';
 import type { User } from '../user';
 import { getMemberships } from '../user';
 
@@ -27,8 +27,8 @@ export async function kickImap(user: User): Promise<void> {
 }
 
 export async function kickTeam(teamId: string): Promise<void> {
-    const { address, mailbox } = getTeamAddress(teamId);
-    if (address && mailbox) await kickAddress(address, teamOwnerId(teamId));
+    const address = teamMailboxAddress(teamId);
+    if (address) await kickAddress(address, teamOwnerId(teamId));
 }
 
 // `ownerId` names the mailbox in the log, which never holds an address.

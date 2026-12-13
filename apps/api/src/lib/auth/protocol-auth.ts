@@ -12,6 +12,7 @@ import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
 import { ApiError } from '../core/errors';
 import { writeSecurityLog } from '../security-log/security-log';
 import { getTeamMemberIds } from '../team';
+import { teamMailboxAddress } from '../team/team-address';
 import type { User } from '../user';
 import { getUserByEmail, getUserById, isGuest } from '../user';
 import { addressOwner } from '../user/address-owner';
@@ -82,7 +83,9 @@ export async function verifyMailLogin(
     // Before the limit, as for a person, so nobody locks the team out by guessing.
     if (maker && !isGuest(maker) && !maker.deactivatedAt) {
         clearProtocolAuthFailures(login);
-        return { ownerId: who, email: login.toLowerCase() };
+        const email = teamMailboxAddress(teamId);
+        if (!email) throw new ApiError(403, 'This team has no mailbox here');
+        return { ownerId: who, email };
     }
 
     checkProtocolAuthLimit(login, ip);
