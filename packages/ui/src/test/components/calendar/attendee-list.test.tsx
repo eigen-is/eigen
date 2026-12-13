@@ -188,6 +188,12 @@ test('Copy emails copies the address a team-stamped line holds, as a team has no
     expect(copied).toEqual(['support@example.com, ada@else.test']);
 });
 
+test("Copy emails leaves out a team whose line holds no address, as a member's copy does once the team's mailbox is off", async () => {
+    const copied = await copyEmails([guest('ada@else.test', 'pending')], settle, { email: '', ref: SUPPORT });
+
+    expect(copied).toEqual(['ada@else.test']);
+});
+
 test('Copy emails copies nothing while a stamped guest is still being looked up', async () => {
     const held = Promise.withResolvers<void>();
     lookupAnswers = held.promise;

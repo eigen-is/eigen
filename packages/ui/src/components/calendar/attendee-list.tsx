@@ -49,8 +49,8 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     if (organizer) statuses.push(organizerReply);
     const title = remaining === 0 ? buildAttendeeSummary(statuses) : `${count} guests`;
 
-    // A stamped line copies its person's address today, as its own may be someone else's now, and a deleted account's
-    // none, but a team's lookup names no address, so its line copies its own. A copy waits for every lookup.
+    // A person copies at their address today, as the line's may be someone else's now, and a deleted account copies
+    // none. A team's lookup names no address, so the line's own is copied.
     const listed = organizer ? [organizer, ...filteredAttendees] : filteredAttendees;
     const refs = listed.flatMap((line) => (line.ref ? [line.ref] : []));
     const people = usePeople(refs);
