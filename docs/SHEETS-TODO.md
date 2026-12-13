@@ -9,7 +9,6 @@ Effort: **S** = under half a day · **M** = one to three days · **L** = its own
 ## Package rulings
 
 - **`packages/sheet` is English-only** (Reinder). There is no i18n layer and none is planned: no `locale()` lookup helper and no `en` string object. UI copy is a plain English literal at its call site, in the same bare-JSX style the menus use for `Cut`/`Copy`/`Paste`. The data tables live in named modules under `state/modules/`: `function-list.ts` (`FUNCTION_LIST`), `currencies.ts` (`CURRENCIES`) and `format-presets.ts` (`NUMBER_MENU_PRESETS`, `DATE_FORMAT_PRESETS`); the font menu lists lib's `EIGEN_FONT_NAMES`. Don't reintroduce a string table; if a string is shown twice in one file, a local `const` is the answer.
-- **Backwards compatibility is not required** (Reinder): stored sheet JSON, the op wire shape and the in-memory shape are all free to change. That holds for live data too, as long as a document keeps its cells: data in a shape the build no longer reads is dropped where it is read, such as the per-cell validation rules of older builds.
 - **The log of batches stays** (Reinder, 11 Nov 2026). A workbook becomes no Yjs grid, and cells get no stable row and column ids, since formulas would then name ids and lose the one text a filled block shares; why is in [SHEETS.md § The Yjs document is a log](SHEETS.md#the-yjs-document-is-a-log-because-a-cell-has-no-identity-of-its-own).
 
 ## Open questions: decide before building
