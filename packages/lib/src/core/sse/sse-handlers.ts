@@ -16,7 +16,7 @@ import { handleRestartNoticeSSEvent } from './restart-notice';
 
 export function handleSSEvent(event: SSEvent, queryClient: QueryClient, userId: string): void {
     handleDriveSSEvent(event, queryClient, userId);
-    handleMailSSEvent(event, queryClient, userId);
+    handleMailSSEvent(event, queryClient);
     handleContactsSSEvent(event, queryClient, userId);
     handleChatSSEvent(event, queryClient);
     handleCalendarSSEvent(event, queryClient, userId);
