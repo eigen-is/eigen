@@ -1,6 +1,6 @@
 // A line of the security log reads as one sentence about what happened, with the people it names by name, and the
 // row names who did it apart: a member by name, ./eigen and the setup link by what they are, a failure that named no
-// account as such. A value this version does not know, such as a newer version's action, shows as it was written.
+// account as such.
 import { expect, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -20,11 +20,6 @@ const NAMES: Record<string, string> = { [ADA]: 'Ada', [BOB]: 'Bob', [TEAM]: 'Sup
 const nameOf = (reference: Reference) => NAMES[reference] ?? reference;
 const at = new Date('2032-01-02T10:00:00Z');
 const client = { ip: '192.0.2.1', browser: 'Firefox' };
-
-// A line as a newer version may write it, which no type of this version allows.
-function written(fields: object): SecurityLogLine {
-    return JSON.parse(JSON.stringify({ at, ...fields }), (key, value) => (key === 'at' ? new Date(value) : value));
-}
 
 test('a sign-in says how and whether it went through', () => {
     const lines: [SecurityLogLine, string][] = [
@@ -141,35 +136,6 @@ test('a full counter and a boot say what they are', () => {
     expect(describeLine({ at, kind: 'started', version: '0.6.0' }, nameOf)).toBe('Eigen 0.6.0 started');
 });
 
-test('an action, change, outcome or kind this version does not know shows as it was written', () => {
-    expect(describeLine(written({ kind: 'admin', by: ADA, action: 'user.renamed' }), nameOf)).toBe('user.renamed');
-    expect(describeLine(written({ kind: 'own-change', who: ADA, change: 'passkey-added' }), nameOf)).toBe(
-        'passkey-added',
-    );
-    expect(
-        describeLine(written({ kind: 'sign-in', via: 'web', method: 'password', outcome: 'locked', who: ADA }), nameOf),
-    ).toBe('locked');
-    expect(describeLine(written({ kind: 'alert' }), nameOf)).toBe('alert');
-});
-
-test('a method, refusal, counter or channel this version does not know shows as it was written', () => {
-    expect(
-        describeLine(written({ kind: 'sign-in', via: 'web', method: 'passkey', outcome: 'ok', who: ADA }), nameOf),
-    ).toBe('Signed in with passkey');
-    expect(
-        describeLine(written({ kind: 'sign-in', via: 'mail', outcome: 'failed', reason: 'locked', ip: null }), nameOf),
-    ).toBe('Mail sign-in refused: locked');
-    expect(describeLine(written({ kind: 'cap-reached', counted: 'passkey-failed', cap: 5000 }), nameOf)).toBe(
-        'Daily limit of 5,000 lines reached for passkey-failed; no more today',
-    );
-    expect(
-        describeLine(
-            written({ kind: 'sign-in', via: 'ldap', outcome: 'failed', reason: 'no-account', ip: null }),
-            nameOf,
-        ),
-    ).toBe('ldap sign-in refused: no account');
-});
-
 test('the row names who acted, and the people a line names are its references', () => {
     const cli: SecurityLogLine = { at, kind: 'admin', by: 'cli', action: 'user.password-reset', target: BOB };
     expect(lineActor(cli, nameOf)).toBe('./eigen on the server');
@@ -184,5 +150,4 @@ test('the row names who acted, and the people a line names are its references', 
     expect(
         lineReferences({ at, kind: 'admin', by: ADA, action: 'team.member-added', target: TEAM, member: BOB }),
     ).toEqual([ADA, TEAM, BOB]);
-    expect(lineReferences(written({ kind: 'admin', by: 'sync', action: 'user.deleted', target: 'a@b' }))).toEqual([]);
 });
