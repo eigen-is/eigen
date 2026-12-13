@@ -45,6 +45,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **A link to a card deleted from its board opens nothing** (S, stored format): A `?card=` link and the card's activity rows carry only the card id ([COMMENTS.md](COMMENTS.md)). Store the chat's name with them, and send the title when the thread is made.
 - **A chat toast shows while you are in that room** (S): `handleNotificationSSEvent` (`packages/lib/src/core/notification/sse-handlers.ts`) raises one for every new message. Skip the toast, not the bell row, for the open room.
+- **New chat has two loose ends** (S): Start chat on one person and, while that lookup is slow, on another, and the slower answer wins (`useStartChatWith` in `packages/lib/src/core/chat/hooks/use-chat.ts`). And a click on Next that adds a typed person disables the button, which drops the focus out of the dialog.
 
 ## WebDAV
 
@@ -84,6 +85,7 @@ Measured with litmus 0.17, cadaver and vdirsyncer 0.21, unless a row says otherw
 - **A person removed from a team loses the paths shared with them by name from Shared with me** (S): They can still open them. `reconcileShares` (`apps/api/src/lib/share/reconciliation.ts`) runs when someone joins a team; run it at a removal too.
 - **A team home that is restoring shrinks its members' quota** (S): `apps/api/src/lib/config/quota.ts` leaves out a team that gives no answer, so a member within the team's raised limit gets a 507, and a calendar invitation to them is lost. Answer a 503 the client can try again.
 - **An address whose domain ends in a dot makes a guest on a member domain** (S): `bob@acme.com.` counts as another domain. The guest sees nothing shared with `bob@acme.com`. Refuse it where an address comes in, not in `EMAIL_REGEX`, which also reads stored references.
+- **Three forms take a text the server then refuses, or never limit it** (S): A mail to the people on a file starts with the file's name as its subject, which may pass the limit of 200. Create user has no limit on the name, while its route stops at 100. Setup has none on the admin's name at all.
 
 ## Interface
 
