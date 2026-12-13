@@ -10,7 +10,7 @@ import type { MyTeam, TeamAddress } from '@workspace/lib/types/settings';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getTeamHome } from '../../lib/home';
-import { clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
+import { atHome, clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { mailRouter } from '../../routes/mail';
 import { searchRouter } from '../../routes/search';
@@ -264,6 +264,13 @@ describe('Every mail route and the mail search, on a team mailbox', () => {
             const answers = await walk(outsider, teamOwnerId(teamId), teamBox);
             expect(answers).toEqual(everyRoute(`403 ${NOT_A_MEMBER}`));
         }
+    });
+
+    test("refuse someone outside the team before they open the team's Home", async () => {
+        const outsider = await freshUser('Stranger');
+        await evictHome(teamOwnerId(teamId));
+        expect(await walk(outsider, teamOwnerId(teamId), teamBox)).toEqual(everyRoute(`403 ${NOT_A_MEMBER}`));
+        expect(atHome(teamOwnerId(teamId))).toBe(false);
     });
 
     test('refuse a guest', async () => {
