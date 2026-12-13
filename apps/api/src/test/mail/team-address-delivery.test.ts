@@ -218,6 +218,40 @@ describe('A team mailbox', () => {
         expect((await mail.mailboxesList()).map(({ path }) => path)).toEqual([...STANDARD_MAILBOXES]);
     });
 
+    test('keeps each message once when its Home closes under the deliveries', async () => {
+        const teamId = await makeTeam();
+        const address = fresh('busy');
+        await setAddress(teamId, address, true);
+        const subjects = Array.from({ length: 20 }, () => `Busy ${crypto.randomUUID()}`);
+        const send = (subject: string) => deliver(address, makeEml(subject));
+
+        const answers = Promise.all(subjects.map(send));
+        // Long enough for the deliveries to reach the Home, which the close then waits for.
+        await Bun.sleep(5);
+        await evictHome(teamOwnerId(teamId));
+        const statuses = (await answers).map(({ status }) => status);
+        expect(statuses.filter((status) => status !== 200 && status !== 503)).toEqual([]);
+
+        // As Postfix does, a message that was not taken comes again.
+        for (const subject of subjects.filter((_, index) => statuses[index] === 503)) {
+            expect((await send(subject)).status).toBe(200);
+        }
+        expect((await teamInbox(teamId)).map((mail) => mail.subject).sort()).toEqual(subjects.toSorted());
+        expect(readdirSync(join(maildirOf(teamId), 'cur'))).toHaveLength(subjects.length);
+    });
+
+    test('refuses a message that reaches it after its Home closed, and writes no file', async () => {
+        const teamId = await makeTeam();
+        const address = fresh('late');
+        await setAddress(teamId, address, true);
+        const { mail } = await getTeamHome(teamOwnerId(teamId));
+        await evictHome(teamOwnerId(teamId));
+
+        const late = mail.mailboxDeliver(Buffer.from(makeEml('Late')));
+        await expect(late).rejects.toMatchObject({ status: 503 });
+        expect(readdirSync(join(maildirOf(teamId), 'cur'))).toEqual([]);
+    });
+
     test('switched off under an open Home bounces mail at once', async () => {
         const teamId = await makeTeam();
         const address = fresh('closing');
