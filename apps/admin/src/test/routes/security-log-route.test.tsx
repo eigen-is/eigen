@@ -1,9 +1,9 @@
 // The Security log page shows one UTC day, newest line first, each row naming who acted and what happened. The filter
 // reads the day again for its kind, a row opens its line beside the list with its local and UTC time and the line as
 // written, and another filter or day closes it and starts the list at the top. Today, Next day stops at today, and a
-// day that is no date opens today; on a phone the kebab holds Today and the filter. An empty day, a failed read, a cut
-// day, lines that could not be read and a log the server can't write each say so, and only All's cut day points at
-// the filter.
+// day that is no date opens today; on a phone and for a narrow list the kebab holds Today and the filter. An empty
+// day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so, and only
+// All's cut day points at the filter.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
@@ -263,6 +263,18 @@ test('on a phone the kebab holds Today and the filter, and picking one reads its
     } finally {
         window.happyDOM.setViewport({ width: 1440, height: 900 });
     }
+});
+
+// Which of the two shows is the list's width, which happy-dom doesn't lay out, so both are in the page.
+test('for a narrow list the toolbar has the short day and the same kebab beside the filter', async () => {
+    const page = await open(`/security-log?day=${DAY}&line=1`);
+    expect(text()).toContain('Fri, 2 Jan 2032');
+    expect(document.querySelector('[data-slot="select-trigger"]')).not.toBeNull();
+    await click(button('View options'));
+    const items = () => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')];
+    expect(items().map((item) => item.textContent)).toEqual(['Today', 'All', 'Sign-ins', 'Own changes', 'Admin']);
+    await click(items().find((item) => item.textContent === 'Admin'));
+    expect(page.search()).toEqual({ day: DAY, kind: 'admin' });
 });
 
 test('Next day on a past day shows the day after', async () => {

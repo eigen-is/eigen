@@ -28,7 +28,7 @@ A sign-in of a mail, calendar, contacts, or file app that went through is not lo
 
 To see another day, click **Previous day** or **Next day**, the arrows at the right of the toolbar, and click **Today** to come back. Days run from midnight to midnight UTC. You can go back as far as the log keeps.
 
-On a phone, **Today** and the four filters fold into the **⋮** button (**View options**) on the right of the toolbar.
+On a phone, and while a line is open beside the list, **Today** and the four filters fold into the **⋮** button (**View options**) on the right of the toolbar.
 
 ## How long the log is kept
 

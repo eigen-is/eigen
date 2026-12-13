@@ -1,8 +1,8 @@
 // The Security log page, for the owner and every admin: one UTC day of the server's security log, newest line first,
 // narrowed by a filter on its kind. Its toolbar is Calendar's: Today and the day at the left, previous and next day
-// with the filter at the right, and on a phone Today and the filter fold into a kebab menu. The line the URL's `line`
-// names opens beside the list with the whole line as written. Notes above the list say when the day was cut, when lines
-// could not be read, and when the server cannot write the log.
+// with the filter at the right, and on a phone or a narrow list Today and the filter fold into a kebab. The line the
+// URL's `line` names opens beside the list with the whole line as written. Notes above the list say when the day was
+// cut, when lines could not be read, and when the server cannot write the log.
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { formatDateTime, formatDayMonth, formatFullDateTime, formatTime, isCalendarDay } from '@workspace/lib/date';
@@ -100,59 +100,77 @@ function SecurityLogRoute() {
     const showToday = () => showDay(utcDay(Date.now()));
 
     const oldest = logDays === undefined ? undefined : utcDay(Date.now() - logDays * DAY_MS);
+    const dayTitle = (weekday: 'long' | 'short') =>
+        formatDayMonth(dayStart(day), { weekday, year: true, timeZone: 'UTC' });
+    const viewMenu = (
+        <DropdownMenu>
+            <KebabTrigger title="View options" />
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={showToday}>Today</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <ChoiceMenuItems value={kind ?? 'all'} options={FILTER_OPTIONS} onChange={showKind} />
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+    // The list's own width decides, since an open line narrows it: the weekday shortens, then the day truncates,
+    // and at the narrowest Today and the filter fold into the phone's kebab.
     const listToolbar = (
-        <Toolbar>
-            <div className="flex items-center gap-2">
-                {!isMobile && (
-                    <Button variant="outline" size="sm" onClick={showToday}>
-                        Today
-                    </Button>
-                )}
-                <ToolbarTitle className="text-lg">
-                    {formatDayMonth(dayStart(day), { weekday: 'long', year: true, timeZone: 'UTC' })}
-                </ToolbarTitle>
-            </div>
-
-            <div className="flex items-center gap-2">
-                <div className="flex items-center">
-                    <TooltipButton
-                        icon={ChevronLeft}
-                        tooltipText="Previous day"
-                        onClick={() => showDay(shiftDay(day, -1))}
-                        disabled={oldest !== undefined && day <= oldest}
-                    />
-                    <TooltipButton
-                        icon={ChevronRight}
-                        tooltipText="Next day"
-                        onClick={() => showDay(shiftDay(day, 1))}
-                        disabled={day >= today}
-                    />
+        <div className="@container flex-1 min-w-0">
+            <Toolbar>
+                <div className="flex items-center gap-2 min-w-0">
+                    {!isMobile && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0 @max-[400px]:hidden"
+                            onClick={showToday}
+                        >
+                            Today
+                        </Button>
+                    )}
+                    <ToolbarTitle className="text-lg min-w-0">
+                        <span className="@max-[520px]:hidden">{dayTitle('long')}</span>
+                        <span className="hidden @max-[520px]:inline">{dayTitle('short')}</span>
+                    </ToolbarTitle>
                 </div>
-                {isMobile ? (
-                    <DropdownMenu>
-                        <KebabTrigger title="View options" />
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={showToday}>Today</DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <ChoiceMenuItems value={kind ?? 'all'} options={FILTER_OPTIONS} onChange={showKind} />
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                ) : (
-                    <Select value={kind ?? 'all'} onValueChange={showKind}>
-                        <SelectTrigger className="w-36 h-8">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {FILTER_OPTIONS.map(({ value, label }) => (
-                                <SelectItem key={value} value={value}>
-                                    {label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                )}
-            </div>
-        </Toolbar>
+
+                <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center">
+                        <TooltipButton
+                            icon={ChevronLeft}
+                            tooltipText="Previous day"
+                            onClick={() => showDay(shiftDay(day, -1))}
+                            disabled={oldest !== undefined && day <= oldest}
+                        />
+                        <TooltipButton
+                            icon={ChevronRight}
+                            tooltipText="Next day"
+                            onClick={() => showDay(shiftDay(day, 1))}
+                            disabled={day >= today}
+                        />
+                    </div>
+                    {isMobile ? (
+                        viewMenu
+                    ) : (
+                        <>
+                            <div className="hidden @max-[400px]:flex">{viewMenu}</div>
+                            <Select value={kind ?? 'all'} onValueChange={showKind}>
+                                <SelectTrigger className="w-36 h-8 @max-[400px]:hidden">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {FILTER_OPTIONS.map(({ value, label }) => (
+                                        <SelectItem key={value} value={value}>
+                                            {label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </>
+                    )}
+                </div>
+            </Toolbar>
+        </div>
     );
 
     return (
