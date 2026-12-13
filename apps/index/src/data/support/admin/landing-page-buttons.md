@@ -1,11 +1,11 @@
 ---
 title: "Add your own buttons to the landing page"
-description: "Put extra title-and-link buttons on the public landing page from the Settings page in Admin."
+description: "Put extra title-and-link buttons on the public landing page from Admin."
 type: how-to
 tags: [admin, settings, landing, links]
 related: [admin/server-settings, admin/waitlist]
 order: 85
-updated: 2026-11-25
+updated: 2026-12-13
 ---
 
 The landing page is what visitors see at the address of your server before they sign in. You can add your own buttons to it, each with a title you choose and a web address it opens. People use them for a status page, a handbook, or the organization's main website.
@@ -14,13 +14,12 @@ Only the server owner can do this.
 
 ## Add a button
 
-1. Sign in as the owner and go to [Admin](/admin), then click **Settings** in the sidebar.
-2. Scroll down to **Landing page**.
-3. Click **Add button**. A new row appears with two boxes.
-4. Type the button's text in the first box, and the full address in the second, for example `https://status.example.com`.
-5. Click **Save** at the bottom of the page, or press Enter in either box.
+1. Sign in as the owner and go to [Admin](/admin), then click **Landing page** under **Server** in the sidebar.
+2. Under **Buttons**, click **Add button**. A new row appears with two boxes.
+3. Type the button's text in the first box, and the full address in the second, for example `https://status.example.com`.
+4. Click **Save** at the bottom of the page, or press Enter in either box.
 
-**Save** and **Reset** only appear once you have changed something. **Reset** throws away every unsaved change on the page, not only the buttons.
+**Save** and **Reset** only appear once you have changed something. **Reset** throws away every unsaved change on the page, the install switch included.
 
 A few things happen when you save:
 
@@ -43,8 +42,8 @@ Visitors who are already signed in never see the landing page. Eigen sends them 
 
 ## Show the install command
 
-Above the buttons in **Landing page**, the **Show install section** switch adds a line to the landing page with the command that installs Eigen and a button to copy it. It is off by default, so turn it on only if you want visitors to install Eigen from your page. Click **Save** to apply it.
+On the same page, above the buttons, the **Show install section** switch adds a line to the landing page with the command that installs Eigen and a button to copy it. It is off by default, so turn it on only if you want visitors to install Eigen from your page. Click **Save** to apply it.
 
 ## Change or remove a button
 
-Open **Settings** again and scroll to **Landing page**. Edit either box to change a button's text or address. To take one away, click the trash icon at the end of its row. Click **Save** when you are done.
+Open **Landing page** again. Edit either box to change a button's text or address. To take one away, click the trash icon at the end of its row. Click **Save** when you are done.

@@ -1,14 +1,16 @@
 ---
 title: "Server settings"
-description: "A reference for the Settings page in Admin, covering your organization name, the server status, the sender of Eigen's mail, storage quotas, default storage type, backups of the whole server, the security log, email notifications, and the landing page buttons."
+description: "A reference for the Settings page in Admin, covering your organization name, the server status, the sender of Eigen's mail, storage quotas, default storage type, the security log, and email notifications."
 type: reference
-tags: [admin, settings, quotas, storage, notifications, mail, backup, security]
-related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore]
+tags: [admin, settings, quotas, storage, notifications, mail, security]
+related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore, admin/landing-page-buttons]
 order: 80
 updated: 2026-12-13
 ---
 
-The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, backups, the security log, and notifications. Only the owner sees it in the sidebar.
+The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, the security log, and notifications. Only the owner sees it in the sidebar.
+
+Backups of the whole server and the landing page have pages of their own, **Backups** and **Landing page**, next to **Settings** under **Server**. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore) and [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
 
 To open it, sign in to Eigen as the owner and go to [Admin](/admin), then click **Settings** in the sidebar.
 
@@ -92,31 +94,6 @@ If the connection test reports that bucket versioning is off or suspended, click
 
 </div>
 
-## Backups
-
-A backup of the whole server: every user and team, and the server's own databases and settings. Backups are not encrypted. For how to use them, see [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
-
-| Field | What it controls | Default |
-|---|---|---|
-| **Back up every night** | A Full backup once a day, at the time below. Turned on after that time, the first one starts within a few minutes. | Off |
-| **Time** | When the nightly backup starts. The list shows your own time with UTC beside it. | 02:00 UTC |
-| **Nightly backups to keep** | How many good nightly backups stay on the server, up to 365. A night that failed never pushes out the last good one. | 7 |
-| **Include files in S3 buckets** | Only there when nightly backups are on and a user or team keeps a drive in an S3 bucket. On, the nightly backup copies every file of those drives. Off, it holds their file list and the bucket keeps the files. | Off |
-| **Upload to a backup bucket** | Sends each backup that verified to a private S3 bucket that holds nothing else of Eigen. Backups made before an update stay on this server. | Off |
-| **Backups to keep in the bucket** | How many nightly backups the bucket keeps, up to 365. It always keeps the newest one that holds every user and team, and backups made by hand stay. | 30 |
-
-With **Upload to a backup bucket** on, the same S3 fields appear as for the storage type, with **Test connection**. The test refuses a bucket or an access key that Eigen keeps files with, and a bucket anyone can read. It warns when no rule cleans up uploads that were cut off halfway. The **Secret access key** is never shown again: leave it empty to keep the saved one. Once you save a new bucket, a notice asks you to write its details down somewhere other than this server, with any warning from the test.
-
-Below the settings, **Back up now** makes a backup at the level you pick: **Full**, or **Full + S3** when a drive is in an S3 bucket. The section shows its progress while it runs. Each backup in the list shows:
-
-- Its date, level, and why it was made: **Scheduled**, **Manual**, or **Before an update**.
-- Its size, and whether it verified and reached the bucket.
-- Under **Not in this backup**, any user or team that failed.
-
-Hover over a row for **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**.
-
-There is no download: a backup leaves the server by the bucket, or by a copy you make on the server, like `scp`.
-
 ## Security log
 
 **Days to keep the security log** sets how long Eigen keeps the [security log](/support/admin/security-log), from 30 to 365 days. It starts at 90. Eigen keeps today and this many whole days before it, and deletes older days at its next daily cleanup, so lowering the number takes up to a day. Backups keep their own copy.
@@ -135,7 +112,3 @@ These toggles control whether Eigen sends an email for each type of event. Anyon
 | **Email owner on access request** | Someone clicks **Request access** on a file or folder they can't open. The email goes to its owner, or to the members of the team that owns it. On by default. |
 
 Click the toggle to change a setting. Click **Reset** to discard all unsaved changes.
-
-## Landing page
-
-Extra buttons on the public landing page, each with a title and a web address. Turn on **Show install section** to add the one-line install command to the landing page. It is off until you turn it on. Click **Add button** for a new one, and the trash icon at the end of a row to take it away. See [Add your own buttons to the landing page](/support/admin/landing-page-buttons).

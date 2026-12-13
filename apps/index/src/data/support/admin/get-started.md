@@ -57,6 +57,8 @@ As the server owner, you also see:
 - **Single sign-on**, under **Security**: add your organization's login system for a domain and verify the domain. See [Set up single sign-on](/support/admin/single-sign-on).
 - **Guest access**, under **Security**: control whether guests can sign in without a prior share, and how long inactive guest accounts are kept.
 - **Settings**, under **Server**: rename the organization, check on the server, set the sender of Eigen's emails and send a test mail, and configure storage quotas, default storage type for new users, how long the security log is kept, and email notifications.
+- **Backups**, under **Server**: back up the whole server every night or now, send each backup to a bucket off the server, and see the backups on the server. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore).
+- **Landing page**, under **Server**: show the install command and add your own buttons on the public landing page. See [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
 - **Onboarding**, under **Server**: control the waitlist, the invite email, and the welcome email sent to new users.
 
 See [Add and manage members](/support/admin/manage-members) to invite your first users, and [Server settings](/support/admin/server-settings) to adjust quotas and defaults.
