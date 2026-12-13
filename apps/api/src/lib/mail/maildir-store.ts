@@ -43,8 +43,7 @@ import {
 
 // The Maildir spec's own age: a `tmp/` file older than this is a crash leftover, never an in-flight write.
 const STALE_MAILDIR_TEMP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
-// Every mail SSE event re-lists the mailboxes, so a non-standard folder's listing-kicked reconcile is throttled to
-// this.
+// Every burst of mail SSE events re-lists the mailboxes, so a listing syncs an unwatched folder at most this often.
 const BACKGROUND_RECONCILE_INTERVAL_MS = 60 * 1000;
 // Sibling of the Maildir tree (not inside it) so Dovecot IMAP doesn't see it as a folder.
 const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';

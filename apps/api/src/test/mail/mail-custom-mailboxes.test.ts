@@ -460,9 +460,9 @@ describe.skipIf(isWindows)('A folder an IMAP client deletes or renames', () => {
 
     test('a deleted one leaves search and the mail size at the next listing, and no other folder does', async () => {
         // One nested under a deleted name, and one whose cur/ can't be read, which is not a folder that is gone.
-        await seedIndexed('Old Plan', 'Old Project', 'Old Project.Kept', 'Unreadable');
+        await seedIndexed(MAILBOX_ARCHIVE, 'Old Project', 'Old Project.Kept', 'Unreadable');
         const before = await (await getHome(userId)).mail.size();
-        rmSync(boxDir(userId, 'Old Plan'), { recursive: true });
+        rmSync(boxDir(userId, MAILBOX_ARCHIVE), { recursive: true });
         rmSync(boxDir(userId, 'Old Project'), { recursive: true });
         rmSync(join(boxDir(userId, 'Unreadable'), 'cur'), { recursive: true });
         writeFileSync(join(boxDir(userId, 'Unreadable'), 'cur'), '');
@@ -472,7 +472,9 @@ describe.skipIf(isWindows)('A folder an IMAP client deletes or renames', () => {
         // Deleted folders sync last, so the others have had theirs once both are gone.
         const left = await eventually(async () => {
             const mailboxes = (await found()).map((message) => message.mailbox);
-            return mailboxes.some((mailbox) => ['Old Plan', 'Old Project'].includes(mailbox)) ? undefined : mailboxes;
+            return mailboxes.some((mailbox) => [MAILBOX_ARCHIVE, 'Old Project'].includes(mailbox))
+                ? undefined
+                : mailboxes;
         }, "the deleted folders' rows dropped");
         expect(left.sort()).toEqual(['Old Project.Kept', 'Unreadable']);
         expect(await (await getHome(userId)).mail.size()).toBeLessThan(before);
