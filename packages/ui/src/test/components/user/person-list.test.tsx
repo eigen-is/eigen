@@ -5,6 +5,7 @@
 // A long list draws only the rows in view, and a key that moves the cursor out of them draws the cursor's row. A
 // search shows its results from the top.
 import { afterAll, expect, test } from 'bun:test';
+import { contextMenuEvent } from '../../context-menu-event';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
 import { menuRows } from '../../menu-rows';
@@ -42,12 +43,13 @@ const PEOPLE: Person[] = [
 ];
 
 // The menu names the people it acts on.
-async function renderList(activeId?: string) {
+async function renderList({ activeId, hasMenu }: { activeId?: string; hasMenu?: (person: Person) => boolean } = {}) {
     const { container } = await renderInDocument(
         createElement(PersonList<Person>, {
             items: PEOPLE,
             searchQuery: '',
             activeId,
+            hasMenu,
             getId: (person) => person.id,
             getName: (person) => person.name,
             getSearchFields: (person) => [person.name],
@@ -76,7 +78,7 @@ test('each row’s ⋮ shows on hover only, Tab skips it, and a click opens that
 });
 
 test('the menu key opens the menu of the row under the cursor, at that row', async () => {
-    const container = await renderList('grace');
+    const container = await renderList({ activeId: 'grace' });
     const list = container.querySelector('[tabindex="0"]');
     const row = container.querySelector('[data-index="1"]');
     if (!list || !(row instanceof HTMLElement)) throw new Error('no list');
@@ -91,8 +93,25 @@ test('the menu key opens the menu of the row under the cursor, at that row', asy
     expect(anchor instanceof HTMLElement && [anchor.style.left, anchor.style.top]).toEqual(['320px', '88px']);
 });
 
+test('a row without a menu opens none, on the menu key or a right-click, and draws no ⋮', async () => {
+    const container = await renderList({ activeId: 'grace', hasMenu: (person) => person.id !== 'grace' });
+    const list = container.querySelector('[tabindex="0"]');
+    const [adaRow, graceRow] = container.querySelectorAll('.eigen-list-item');
+    if (!list) throw new Error('no list');
+    await act(async () => {
+        list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await act(async () => void graceRow.dispatchEvent(contextMenuEvent('right-click')));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(graceRow.querySelector('button[aria-label="More actions"]')).toBeNull();
+
+    await act(async () => void adaRow.dispatchEvent(contextMenuEvent('right-click')));
+    expect(menuRows()).toEqual(['Menu of Ada']);
+});
+
 test('the cursor on another row than the open one has the stripe only', async () => {
-    const container = await renderList('ada');
+    const container = await renderList({ activeId: 'ada' });
     const list = container.querySelector('[tabindex="0"]');
     if (!list) throw new Error('no list');
     // Shift moves the cursor without opening the row.
