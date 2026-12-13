@@ -145,8 +145,9 @@ export class MaildirStore {
             return false;
         }
         const isNew = !(await this.storage.dirExists(this.basePath));
-        if (isNew) {
-            await this.createStandardMailboxes();
+        // Dovecot makes a folder only once a mail app uses it, at times without its cur/, and a mail app can delete one.
+        for (const mailbox of STANDARD_MAILBOXES) {
+            if (!(await this.storage.dirExists(this.curOf(mailbox)))) await this.createMailboxDir(mailbox);
         }
         await this.db.init();
         this.opened = true;
@@ -779,17 +780,6 @@ export class MaildirStore {
     }
 
     // -- Maildir filesystem primitives --
-
-    private async createStandardMailboxes(): Promise<void> {
-        for (const mailbox of STANDARD_MAILBOXES) {
-            if (!(await this.storage.dirExists(this.mailboxDir(mailbox)))) {
-                await this.createMailboxDir(mailbox);
-            }
-        }
-
-        const subscriptions = `${STANDARD_MAILBOXES.filter((m) => m !== MAILBOX_INBOX).join('\n')}\n`;
-        await this.storage.writeAtomic(path.join(this.basePath, 'subscriptions'), subscriptions);
-    }
 
     private async mailboxExists(mailbox: string): Promise<boolean> {
         return this.storage.dirExists(this.mailboxDir(mailbox));

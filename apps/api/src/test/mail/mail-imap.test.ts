@@ -1,8 +1,18 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    unlinkSync,
+    writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
-import { MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, STANDARD_MAILBOXES } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
+import { evictHome, getHome } from '../../lib/home';
 import {
     buildMaildirFilename,
     createUniqueMessageId,
@@ -21,7 +31,7 @@ import {
     setMessageFlags,
 } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTestUser, eventually, findOrFail, getTestContext } from '../setup';
 
 const isWindows = process.platform === 'win32';
 
@@ -180,13 +190,15 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         }
     });
 
-    test('subscriptions file lists all standard folders', () => {
-        const subscriptions = readFileSync(join(maildirOf(charlieId), 'subscriptions'), 'utf-8');
-        expect(subscriptions).toContain('Sent');
-        expect(subscriptions).toContain('Drafts');
-        expect(subscriptions).toContain('Trash');
-        expect(subscriptions).toContain('Junk');
-        expect(subscriptions).toContain('Archive');
+    // Dovecot subscribes a client to the standard folders itself, and the file holds what the client chose.
+    test('the subscriptions file is left to Dovecot', async () => {
+        const subscriptions = join(maildirOf(charlieId), 'subscriptions');
+        expect(existsSync(subscriptions)).toBe(false);
+        writeFileSync(subscriptions, 'V\t2\n\nProjects\n');
+        rmSync(boxDir(charlieId, MAILBOX_SENT), { recursive: true });
+        await evictHome(charlieId);
+        await getHome(charlieId);
+        expect(readFileSync(subscriptions, 'utf-8')).toBe('V\t2\n\nProjects\n');
     });
 
     // -- Filename format --
@@ -506,5 +518,66 @@ describe.skipIf(isWindows)('IMAP/Dovecot Maildir Compatibility', () => {
         // Size hint reflects the real byte count, not a mangled string length.
         const size = Number(deliveredFile.match(/,S=(\d+)/)?.[1]);
         expect(size).toBe(rawEml.byteLength);
+    });
+});
+
+// Dovecot makes a folder only once a mail app uses it, and a mail app can delete one, so an open makes what is missing.
+describe.skipIf(isWindows)('A home opens on a Maildir a mail app made or changed', () => {
+    const SUBDIRS = ['cur', 'new', 'tmp'];
+    const missingIn = (ownerId: string) =>
+        STANDARD_MAILBOXES.flatMap((mailbox) => SUBDIRS.map((subdir) => join(boxDir(ownerId, mailbox), subdir))).filter(
+            (dir) => !existsSync(dir),
+        );
+    const freshUser = (name: string) =>
+        createTestUser(`${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`, 'testpassword123', name);
+
+    beforeAll(async () => {
+        await getTestContext();
+    });
+
+    test('a mail app that came first leaves no folder missing, and a sent mail lands in Sent', async () => {
+        const user = await freshUser('imap-first');
+        // As Dovecot leaves them: a root with only its index, and a folder without its cur/.
+        mkdirSync(join(maildirOf(user.id), '.Archive'), { recursive: true });
+        writeFileSync(join(maildirOf(user.id), 'dovecot.list.index.log'), '');
+
+        const boxes = await assertJson<MaildirMailbox[]>(
+            await authedRequest(user.sessionToken, `/mail/${user.id}/mailboxes`),
+        );
+        expect(boxes.map((box) => box.path)).toEqual([...STANDARD_MAILBOXES]);
+        expect(missingIn(user.id)).toEqual([]);
+
+        const sent = await authedRequest(user.sessionToken, `/mail/${user.id}/message/send`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                mail: {
+                    subject: 'First from the web',
+                    text: 'Hi.',
+                    to: { value: [{ address: user.email, name: '' }], text: user.email },
+                },
+            }),
+        });
+        expect(sent.status).toBe(200);
+        const subjectsIn = async (mailbox: string) =>
+            (await mailboxRows(await authedRequest(user.sessionToken, `/mail/${user.id}/mailbox/${mailbox}`))).map(
+                (row) => row.subject,
+            );
+        expect(await subjectsIn(MAILBOX_SENT)).toEqual(['First from the web']);
+        expect(await subjectsIn(MAILBOX_DRAFTS)).toEqual([]);
+    });
+
+    test('a standard folder a mail app deleted is back at the next open, and no second welcome mail', async () => {
+        const user = await freshUser('imap-deleted');
+        const inboxFiles = () => readdirSync(join(maildirOf(user.id), 'cur'));
+        await getHome(user.id);
+        const before = inboxFiles();
+        expect(before.length).toBe(1);
+
+        await evictHome(user.id);
+        rmSync(boxDir(user.id, MAILBOX_SENT), { recursive: true });
+        await getHome(user.id);
+        expect(missingIn(user.id)).toEqual([]);
+        expect(inboxFiles()).toEqual(before);
     });
 });
