@@ -216,7 +216,7 @@ check_running() {
 # check_channel <commit>: check_running on the build of main at that commit, which is $NEW's code.
 check_channel() { check_running "$NEW ($1) on main" main; }
 
-# build_main <commit>: the seven images of a build of main at that commit, from $NEW's code and cache, each labeled
+# build_main <commit>: the images of a build of main at that commit, from $NEW's code and cache, each labeled
 # with the commit as publish.yml labels them. Pushed as :main and untagged, so the installs pull what they run. Like
 # an install's own pull of a new build, the tag moves off the build an install pins.
 build_main() {
@@ -225,7 +225,8 @@ build_main() {
         --build-arg EIGEN_CHANNEL=main --build-arg "EIGEN_REGISTRY=$REGISTRY" -t "$REGISTRY/api:main" "$SCRATCH/src-$NEW"
     build -f "$SCRATCH/src-$NEW/docker/frontend/Dockerfile" --build-arg "EIGEN_COMMIT=$1" \
         -t "$REGISTRY/frontend:main" "$SCRATCH/src-$NEW"
-    for name in postfix dovecot unbound rspamd valkey; do
+    # Every other image builds from a folder of its own.
+    for name in ${IMAGES#api frontend }; do
         build --build-arg "EIGEN_COMMIT=$1" -t "$REGISTRY/$name:main" "$SCRATCH/src-$NEW/docker/$name"
     done
     for name in $IMAGES; do
@@ -281,10 +282,10 @@ docker run --rm --entrypoint bun -e CELL="$SHEET_CELL" "$REGISTRY/api:$NEW" -e '
     if (typeof book === "string") throw new Error(book);
     process.stdout.write(writeXlsx(engineBook(book), { title: "", media: [], lost: () => {} }));
 ' >"$SCRATCH/seed.xlsx" || abort "this tree's xlsx writer made no seed workbook"
-# One commit for all seven, or the launcher refuses them as images of different builds.
+# One commit for all images, or the launcher refuses them as images of different builds.
 build -f "$SCRATCH/src-$NEW/docker/frontend/Dockerfile" --build-arg EIGEN_COMMIT=harness \
     -t "$REGISTRY/frontend:$NEW" "$SCRATCH/src-$NEW"
-for name in postfix dovecot unbound rspamd valkey; do
+for name in ${IMAGES#api frontend }; do
     build --build-arg EIGEN_COMMIT=harness -t "$REGISTRY/$name:$NEW" "$SCRATCH/src-$NEW/docker/$name"
 done
 tags=("$PREVIOUS" "$NEW" "$BREAKING" latest)
