@@ -1,11 +1,12 @@
 // The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
-// It reads the mailbox and message from the URL and the compose prefill from history state, and hands both to the
-// list, the reader and the composer, which share one set of mail actions and shortcuts.
+// It reads the mailbox and the message from the URL, whose account the root route provides, and the compose prefill from
+// history state. It hands them to the list, the reader and the composer, which share one set of mail actions and
+// shortcuts.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
 import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
-import { useEmail, useEmails, useMailboxes } from '@workspace/lib/mail';
+import { useEmail, useEmails, useMailAccount, useMailboxes } from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -34,7 +35,7 @@ type MailSearchParams = {
     q?: string;
 };
 
-export const Route = createFileRoute('/_auth/$filterType/$filterId')({
+export const Route = createFileRoute('/_auth/$ownerId/$mailbox')({
     component: MailRoute,
     validateSearch: (search: Record<string, unknown>): MailSearchParams => ({
         mailId: typeof search.mailId === 'string' ? search.mailId : undefined,
@@ -47,7 +48,8 @@ export const Route = createFileRoute('/_auth/$filterType/$filterId')({
 });
 
 function MailRoute() {
-    const { filterType, filterId } = Route.useParams();
+    const { mailbox } = Route.useParams();
+    const { ownerId } = useMailAccount();
     const { mailId, mode, to, attach, q } = Route.useSearch();
     const navigate = useNavigate();
     // Reply, Forward and Compose hand the composer its prefill through history state. A new composeSessionKey
@@ -69,14 +71,13 @@ function MailRoute() {
         if (!allSettled) return;
         navigate({
             to: Route.fullPath,
-            params: { filterType, filterId },
+            params: { ownerId, mailbox },
             search: (prev) => ({ ...prev, attach: undefined }),
             state: true,
             replace: true,
         });
-    }, [allSettled, navigate, filterType, filterId]);
+    }, [allSettled, navigate, ownerId, mailbox]);
 
-    const { user } = Route.useRouteContext();
     const [searchQuery, setSearchQuery] = useState('');
     const deleteDialog = useDialogValue<EmailSummary[]>();
     const pendingDeleteEmails = deleteDialog.value;
@@ -87,7 +88,7 @@ function MailRoute() {
         isFetchingNextPage,
         isLoading: isEmailsLoading,
         error: emailsError,
-    } = useEmails(filterId);
+    } = useEmails(mailbox);
     const { data: selectedEmail = null, isPending: isEmailPending } = useEmail(mailId);
     const { data: mailboxes = [] } = useMailboxes();
     const { data: spaceSettings } = useSpaceSettings();
@@ -97,10 +98,10 @@ function MailRoute() {
     // replace the paged list while it runs.
     const isSearching = searchQuery.trim().length > 0;
     const { data: searchData, isLoading: isSearchLoading } = useSearchQuery({
-        ownerId: user.id,
+        ownerId,
         q: searchQuery,
         sources: ['mail'],
-        mailbox: filterId,
+        mailbox,
         limit: 50,
         enabled: isSearching,
     });
@@ -181,8 +182,8 @@ function MailRoute() {
         openEmailId: mailId,
         onRowClick: openEmail,
         closeDetail: actions.closeDetail,
-        navigateToMailbox: (targetFilterId: string) =>
-            navigate({ to: Route.fullPath, params: { filterType: 'box', filterId: targetFilterId }, search: {} }),
+        navigateToMailbox: (target: string) =>
+            navigate({ to: Route.fullPath, params: { ownerId, mailbox: target }, search: {} }),
         onCompose: actions.openCompose,
         focusSearch: () => searchInputRef.current?.focus(),
         openHelp: () => setHelpOpen((o) => !o),
@@ -316,7 +317,7 @@ function MailRoute() {
                     <EmailList
                         // A new mailbox or search text scrolls the list to the top. A refined search
                         // that shrinks the results would otherwise keep a scroll offset past the end.
-                        resetKey={`${filterId}:${searchQuery.trim()}`}
+                        resetKey={`${mailbox}:${searchQuery.trim()}`}
                         orderedEmails={orderedEmails}
                         selection={selection}
                         cursorIndex={cursorIndex}
@@ -342,7 +343,7 @@ function MailRoute() {
                         onReplyAll={actions.handleReplyAllEmail}
                         onForward={actions.handleForwardEmail}
                         notice={
-                            canonicalMailbox(filterId) === MAILBOX_JUNK && !isSearching
+                            canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
                                 ? 'Messages that have been in Spam for more than 30 days are deleted.'
                                 : undefined
                         }

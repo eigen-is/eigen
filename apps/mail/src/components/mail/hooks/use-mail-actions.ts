@@ -4,7 +4,6 @@
 // do the same thing.
 
 import { useNavigate } from '@tanstack/react-router';
-import { useAuth } from '@workspace/lib/auth';
 import {
     canReportSpam,
     MAILBOX_ARCHIVE,
@@ -20,6 +19,7 @@ import {
     formatReplyQuote,
     useDeleteEmails,
     useEmailById,
+    useMailAccount,
     useMoveEmails,
     useSendDraft,
     useSetEmailFlags,
@@ -29,12 +29,11 @@ import type { DraftUpdateOptions, Email, EmailDraft, EmailSummary, NewDraft } fr
 import { isListedFile } from '@workspace/lib/types/mail';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Route } from '../../../routes/_auth.$filterType.$filterId';
+import { Route } from '../../../routes/_auth.$ownerId.$mailbox';
 import { useMailDetail } from './use-mail-detail';
 
-// Undo has one slot, as in Gmail: only the latest reversible action is kept. `done` stops one action from being
-// reversed twice, such as by `z` and then its toast's Undo. `answered` settles once the server answered the action. A
-// flag change keeps the state to go back to.
+// The undo slot's one action, with what it takes to go back. `done` stops a second reverse, such as by `z` and then the
+// toast's Undo, and `answered` settles once the server answered the action.
 type Reversible = { done?: boolean; answered: Promise<unknown> };
 type MoveUndo = Reversible & { kind: 'move'; items: { emailId: string; from: string }[] };
 type Undoable = MoveUndo | (Reversible & { kind: 'flags'; ids: string[]; read?: boolean; flagged?: boolean });
@@ -87,10 +86,10 @@ type MailActions = {
 // `shown` is every row the page shows and the open message: an action finds its emails there, so it sends one request
 // and asks the server for no message first.
 export function useMailActions(shown: readonly EmailSummary[]): MailActions {
-    const { filterType, filterId } = Route.useParams();
+    const { mailbox } = Route.useParams();
     const { mailId } = Route.useSearch();
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { ownerId, address: myAddress } = useMailAccount();
     const moveMails = useMoveEmails();
     const deleteMails = useDeleteEmails();
     const setFlags = useSetEmailFlags();
@@ -107,9 +106,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         return ids.flatMap((id) => byId.get(id) ?? []);
     };
 
-    // Reverses the passed snapshot with the raw mutations, or the undo would record itself, so an old toast undoes the
-    // action it was shown for. It waits for the action's answer, or an undo pressed at once could reach the server
-    // first. A move goes back in one request per mailbox its emails came from.
+    // The raw mutations, or the undo would record itself. It waits for the action's answer, or an undo pressed at once
+    // could reach the server first.
     const reverse = (action: Undoable) => {
         if (action.done) return;
         action.done = true;
@@ -147,9 +145,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         });
     };
 
-    // The slot is taken at once, so `z` undoes the latest action. The toast waits for the answer and counts what moved,
-    // and the undo then covers only that; a move that failed as a whole or for every message gives the slot up and
-    // leaves an undo already pressed nothing to move.
+    // The slot is taken at once, so `z` undoes the latest action. The answer then cuts the undo down to what moved, and
+    // a move of which nothing succeeded gives the slot up.
     const moveWithUndo = (rows: readonly EmailSummary[], mailbox: string, wording: string) => {
         if (rows.length === 0) return;
         const giveUp = () => {
@@ -197,8 +194,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     };
 
     const handleSendEmail = async (mail: NewDraft, grantAccessRefIds?: string[]) => {
-        await sendDraftMutation.mutateAsync({ draft: mail, grantAccessRefIds });
-        detail.close();
+        // As the mutation's callback, so a send that outlives its account's page closes nothing in the next one.
+        await sendDraftMutation.mutateAsync({ draft: mail, grantAccessRefIds }, { onSuccess: detail.close });
     };
 
     // Adds ?mailId=... so a reload lands on the same draft. Mode and history state stay, or the EmailDraft remount key
@@ -206,7 +203,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const handleDraftIdAssigned = (id: string) => {
         navigate({
             to: Route.fullPath,
-            params: { filterType, filterId },
+            params: { ownerId, mailbox },
             search: (prev) => ({ ...prev, mailId: id, mode: 'compose' }),
             state: true,
             replace: true,
@@ -217,7 +214,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const handleForwardedPartsSaved = () => {
         navigate({
             to: Route.fullPath,
-            params: { filterType, filterId },
+            params: { ownerId, mailbox },
             search: true,
             state: (prev) => ({ ...prev, forwardedParts: undefined }),
             replace: true,
@@ -228,8 +225,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         if (mail.mailbox === MAILBOX_TRASH) {
             return { needsConfirmation: true, emails: [mail] };
         }
-        await moveMails.mutateAsync({ ids: [mail.id], mailbox: MAILBOX_TRASH });
-        detail.close();
+        await moveMails.mutateAsync({ ids: [mail.id], mailbox: MAILBOX_TRASH }, { onSuccess: detail.close });
         return { needsConfirmation: false };
     };
 
@@ -269,11 +265,10 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         const email = await getEmailById(emailId);
         if (!email) return;
         const sender = email.replyTo || email.from;
-        const myEmail = user?.email?.toLowerCase();
         const everyone = [sender, email.to, email.cc]
             .flatMap((field) => (Array.isArray(field) ? field : [field]))
             .flatMap((field) => flattenAddresses(field?.value))
-            .filter((addr) => addr.address.toLowerCase() !== myEmail);
+            .filter((addr) => addr.address.toLowerCase() !== myAddress.toLowerCase());
         const prior = email.references ? (Array.isArray(email.references) ? email.references : [email.references]) : [];
         detail.open({
             prefillDraft: {
@@ -290,14 +285,14 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
 
     const handleForwardEmail = async (emailId: string) => {
         const email = await getEmailById(emailId);
-        if (!email || !user) return;
+        if (!email) return;
         // Every part the reader shows as a chip goes along, an inline image included: the quote drops images.
         detail.open({
             prefillDraft: createDraftEmail({ subject: `FW: ${email.subject}`, html: formatEmailQuote(email) }),
             forwardedParts: email.attachments
                 .filter(isListedFile)
                 .map(({ index, filename, contentType, size }) =>
-                    subjectFromMailAttachment(user.id, email.id, index, { filename, contentType, size }),
+                    subjectFromMailAttachment(ownerId, email.id, index, { filename, contentType, size }),
                 ),
         });
     };
@@ -313,9 +308,15 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         handleDeleteEmail,
         confirmDeleteEmails: async (pendingEmails) => {
             const ids = pendingEmails.map((e) => e.id);
-            const { failed } = await deleteMails.mutateAsync({ ids });
-            const kept = new Set(failed.map((f) => f.id));
-            closeIfAmong(ids.filter((id) => !kept.has(id)));
+            await deleteMails.mutateAsync(
+                { ids },
+                {
+                    onSuccess: ({ failed }) => {
+                        const kept = new Set(failed.map((f) => f.id));
+                        closeIfAmong(ids.filter((id) => !kept.has(id)));
+                    },
+                },
+            );
         },
         handleDeleteEmailsByIds,
         handleMoveEmailsToFolderByIds: (emailIds, folderId) => {

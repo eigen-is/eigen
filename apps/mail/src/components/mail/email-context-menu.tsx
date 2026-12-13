@@ -2,7 +2,6 @@
 // such as the message list's right-click show it.
 
 import { getMailMessageDownloadUrl } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
 import {
     canReportSpam,
     MAILBOX_ARCHIVE,
@@ -10,6 +9,7 @@ import {
     mailboxDisplayName,
     specialMailboxFromFlags,
 } from '@workspace/lib/constants/mailboxes';
+import { useMailAccount } from '@workspace/lib/mail';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -64,7 +64,7 @@ export function EmailContextMenu({
     onClose,
     onPrint,
 }: EmailContextMenuProps) {
-    const { user } = useAuth();
+    const { ownerId } = useMailAccount();
     const firstId = messageIds[0] || '';
 
     const run = (fn: () => void) => () => {
@@ -139,9 +139,7 @@ export function EmailContextMenu({
                 isSingleSelect && (
                     <>
                         <DropdownMenuItem
-                            onClick={run(() => {
-                                if (user) window.open(getMailMessageDownloadUrl(user.id, firstId), '_blank');
-                            })}
+                            onClick={run(() => window.open(getMailMessageDownloadUrl(ownerId, firstId), '_blank'))}
                         >
                             <Download />
                             Download

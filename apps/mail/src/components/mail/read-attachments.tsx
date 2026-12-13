@@ -1,8 +1,8 @@
 // The attachments row of a mail being read: a chip per listed file, a click opening its quick look, a
 // right-click or long press offering the file actions, and a button that saves them all.
 
-import { useAuth } from '@workspace/lib/auth';
 import { subjectFromMailAttachment, subjectInfo } from '@workspace/lib/file-subject';
+import { useMailAccount } from '@workspace/lib/mail';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { Attachment } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
@@ -20,9 +20,8 @@ type ReadAttachmentsProps = {
 };
 
 export function ReadAttachments({ emailId, attachments }: ReadAttachmentsProps) {
-    const { user } = useAuth();
+    const { ownerId } = useMailAccount();
     const { openPreview } = usePreview();
-    const ownerId = user?.id ?? '';
 
     // A calendar file still gets a chip beside the invite widget: the file to look at, save or import to Calendar.
     // Each subject keeps the raw part index the mail routes address.
@@ -44,7 +43,7 @@ export function ReadAttachments({ emailId, attachments }: ReadAttachmentsProps) 
     // keeps its "Save all" row.
     const runner = useFileActionRunner(contextMenu.item, subjects);
 
-    if (!user || subjects.length === 0) return null;
+    if (subjects.length === 0) return null;
 
     return (
         <div className="flex items-center gap-2 mb-4" {...bind()}>

@@ -35,9 +35,8 @@ type ResultGroup =
 // What a page has selected: Drive's selected rows, or the open document as a one-item selection.
 export type PaletteSelection = { items: readonly DrivePath[] } | null;
 
-// One row a page offers for its selection, already bound to those items: the menu row it draws, whose
-// label and icon the palette shows, and the run that performs it. The row's menu group orders the
-// palette's rows as the menu orders them. Download as names its format.
+// One row a page offers for its selection, already bound to those items. The row's menu group orders the
+// palette's rows as the menu orders them, and Download as names its format.
 export type PaletteSelectionAction = {
     action: {
         id: string;
@@ -56,14 +55,15 @@ export type PaletteSelectionActions = readonly PaletteSelectionAction[] | null;
 // commands need for their side effects. A helper is added here once a command needs it.
 export type CommandContext = {
     ownerId: string;
-    // False when the user has no mailbox here. Every command and source that leads into Mail checks it, so
-    // no palette row leads into an app that isn't there.
+    // False when the user has no mailbox here. Every command and source that reads or writes the user's own
+    // mail checks it, so no palette row leads to a mailbox that isn't there.
     hasMailbox: boolean;
+    // Whether the Mail app has any account to show, the mailbox of one of the user's teams included.
+    hasMailAccount: boolean;
     selection: PaletteSelection;
     selectionActions: PaletteSelectionActions;
-    // The open document's search controller, which DocSearchProvider publishes. It is null where no
-    // document is open, such as in Drive. The palette's doc: scope searches through it, and Enter opens
-    // the find bar.
+    // The open document's search controller, null where no document is open. The palette's doc: scope
+    // searches through it, and Enter opens the find bar.
     docSearch: DocSearchController | null;
     // The find bar's session in DocSearchProvider. Picking an In document hit hands it the query and
     // shows the match there. It is null when no document is open.
@@ -77,10 +77,8 @@ export type CommandContext = {
     toggleTheme: () => void;
 };
 
-// A catalog entry. The engine wraps these into a `PaletteResult` of kind 'action' after applying
-// availability and boosts. `group: 'selection'` marks a command built from the rows a page published:
-// it renders in the "Selection" section instead of the catalog's "Actions" section, and its subtitle
-// names the selected item.
+// A catalog entry. `group: 'selection'` marks a command built from the rows a page published: it shows in
+// the Selection section instead of Actions, and its subtitle names the selected item.
 export type Command = {
     id: string;
     title: string;

@@ -1,13 +1,14 @@
 // Space's Integrations page: the addresses and usernames that connect a calendar, contacts or mail app to Eigen,
 // and the app passwords those apps sign in with. A confirm with SSO comes back here, with the code of its failure
-// when it failed, for the App passwords card to show. Mail's card shows only to a user with a mailbox here.
+// when it failed, for the App passwords card to show. Mail's card shows only to a user with a mailbox here, their own
+// or a team's.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { API_HOST, DAV_HOST, SERVER_HOSTNAME } from '@workspace/lib/api';
 import { useCalendars } from '@workspace/lib/calendar';
 import { useMounts } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
-import { useHasMailbox } from '@workspace/lib/public';
+import { useMailAccounts } from '@workspace/lib/mail';
 import { teamOwnerId } from '@workspace/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { CopyInput } from '@workspace/ui/components/copy-input';
@@ -21,7 +22,8 @@ export const Route = createFileRoute('/_auth/services')({
 
 function ServicesComponent() {
     const { user } = Route.useRouteContext();
-    const hasMailbox = useHasMailbox();
+    const { accounts: mailAccounts } = useMailAccounts();
+    const hasTeamMailbox = mailAccounts.some((account) => account.ownerId !== user.id);
     const webdavBase = `${API_HOST}/webdav`;
     const { data: personalMounts } = useMounts(user.id);
     // CalDAV serves the viewer's own calendars only, so the per-calendar addresses list no shared or team calendar.
@@ -31,7 +33,7 @@ function ServicesComponent() {
     return (
         <SettingsPage title="Integrations">
             <p className="text-sm text-muted-foreground mb-6">
-                {hasMailbox
+                {mailAccounts.length > 0
                     ? 'Connect your calendars, contacts, mail, and drive to external clients like Thunderbird, Apple Mail, Finder, rclone, or any app that supports CalDAV, CardDAV, IMAP, or WebDAV.'
                     : 'Connect your calendars, contacts, and drive to external clients like Thunderbird, Finder, rclone, or any app that supports CalDAV, CardDAV, or WebDAV.'}
             </p>
@@ -79,7 +81,7 @@ function ServicesComponent() {
                     </CardContent>
                 </Card>
 
-                {hasMailbox && (
+                {mailAccounts.length > 0 && (
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
@@ -88,15 +90,23 @@ function ServicesComponent() {
                             </CardTitle>
                             <CardDescription>
                                 Use these settings to access your Eigen mailbox from an external email client.
+                                {hasTeamMailbox &&
+                                    " A team's mailbox takes the team's address with your own app password."}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="grid grid-cols-2 gap-3">
                             <CopyInput label="IMAP server" value={SERVER_HOSTNAME} />
                             <CopyInput label="IMAP port" value="993" />
-                            <CopyInput label="Security" value="SSL/TLS" />
-                            <CopyInput label="Username" value={user.email} />
                             <CopyInput label="SMTP server" value={SERVER_HOSTNAME} />
                             <CopyInput label="SMTP port" value="465" />
+                            <CopyInput label="Security" value="SSL/TLS" />
+                            {mailAccounts.map((account) => (
+                                <CopyInput
+                                    key={account.ownerId}
+                                    label={mailAccounts.length > 1 ? `Username — ${account.name}` : 'Username'}
+                                    value={account.address}
+                                />
+                            ))}
                         </CardContent>
                     </Card>
                 )}

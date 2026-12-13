@@ -5,7 +5,7 @@
 
 import { getMailComposeUrl } from '@workspace/lib/api';
 import { formatDateTime } from '@workspace/lib/date';
-import { flattenAddresses, NO_SUBJECT, stripRemoteContent } from '@workspace/lib/mail';
+import { flattenAddresses, NO_SUBJECT, stripRemoteContent, useMailAccount } from '@workspace/lib/mail';
 import { usePerson } from '@workspace/lib/public';
 import type { AddressObject } from '@workspace/lib/types/mail';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -129,20 +129,21 @@ export function MessageView({
     );
 }
 
-// A composer link, so a header address is one click from a reply. The URL is the shared cross-app one,
-// which is why this header needs nothing from the app that draws it.
+// A composer link, so a header address is one click from a reply, sent from the account the message is read in. A
+// visitor has no account to write from.
 function MailLink({ email, name }: { email: string; name: string }) {
+    const { ownerId } = useMailAccount();
+    const label = name ? `${name} <${email}>` : email;
+
     return (
         <span className="text-xs text-muted-foreground">
-            <a className="hover:underline" href={getMailComposeUrl(email)} title={email}>
-                {name ? (
-                    <>
-                        {name} &lt;{email}&gt;
-                    </>
-                ) : (
-                    email
-                )}
-            </a>
+            {ownerId ? (
+                <a className="hover:underline" href={getMailComposeUrl(ownerId, email)} title={email}>
+                    {label}
+                </a>
+            ) : (
+                label
+            )}
         </span>
     );
 }

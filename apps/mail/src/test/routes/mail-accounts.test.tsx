@@ -1,0 +1,373 @@
+// The accounts in the Mail app, over the real hooks and a server of our own. The URL names the account: the start page
+// opens the first one's inbox, a link of before goes to the user's own mailbox, both with their search, and an owner
+// id that is no account of the user's shows not found and asks for none of its mail. The switcher shows for two
+// accounts or more, with each inbox's unread count, and switches to an inbox. A team's account writes, replies and
+// forwards as the team. Nothing of one account goes along to the
+// next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
+// selection, the open message, the undo and a send on its way stay behind.
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
+import { type } from '@workspace/ui/test/form-contract';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
+
+installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+
+// happy-dom lays nothing out, and the virtualizer draws no row in a scroller 0 px tall.
+const elementPrototype = HTMLElement.prototype;
+const clientHeight = Object.getOwnPropertyDescriptor(elementPrototype, 'clientHeight');
+Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, get: () => 600 });
+
+const ME = 'a1b2'.repeat(8);
+const SALES_ID = '5a1e'.repeat(8);
+const SALES = `team_${SALES_ID}`;
+const OTHER = `team_${'0000'.repeat(8)}`;
+const SALES_TEAM = { id: SALES_ID, name: 'Sales', mailAddress: 'sales@example.org', members: [], mounts: [] };
+
+const session = { user: { id: ME, email: 'jan@example.org', name: 'Jan' } };
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
+
+const message = (id: string, subject: string) => ({
+    id,
+    subject,
+    fromShort: 'Ada',
+    fromAddress: 'ada@example.com',
+    toShort: '',
+    toAddress: '',
+    recipientsAll: '',
+    textShort: '',
+    date: '2026-01-05T14:30:00.000Z',
+    receivedAt: '2026-01-05T14:30:00.000Z',
+    isRead: true,
+    isFlagged: false,
+    isDraft: false,
+    isReplied: false,
+    hasAttachments: false,
+    mailbox: 'INBOX',
+    size: 1,
+});
+
+// What the server answers, and every request it got as `METHOD path`. A test may hold one path's answers.
+const server = {
+    teams: [SALES_TEAM],
+    asked: [] as string[],
+    saved: [] as { ownerId: string; subject: string; from: string }[],
+    held: new Map<string, (() => void)[]>(),
+};
+const INBOX: Record<string, { id: string; subject: string }> = {
+    [ME]: { id: 'mine', subject: 'My plans' },
+    [SALES]: { id: 'ours', subject: 'A quote' },
+};
+
+async function answer(method: string, path: string, body: string): Promise<unknown> {
+    if (path === '/p/config') return { mailEnabled: true, mailDomain: 'example.org', ssoDomains: [] };
+    if (path === `/home/${ME}/my-teams`) return server.teams;
+    const [, area, ownerId, ...rest] = path.split('/');
+    const route = rest.join('/');
+    const inbox = INBOX[ownerId];
+    if (area === 'search' && inbox) return { files: [], mail: [message(inbox.id, `Found ${inbox.subject}`)] };
+    if (area !== 'mail' || !inbox) return undefined;
+    if (route === 'mailboxes') {
+        const unread = ownerId === ME ? 2 : 5;
+        return [{ path: 'INBOX', flags: ['\\HasNoChildren', '\\Inbox'], total: 9, unread }];
+    }
+    if (route.startsWith('mailbox/')) return { emails: [message(inbox.id, inbox.subject)], nextCursor: null };
+    if (route === 'message/move') return { failed: [] };
+    if (route === 'message/flags') return { failed: [] };
+    if (route === 'message/send') return { failedRecipients: [] };
+    if (method === 'PUT' && route === 'message/draft') {
+        const { mail } = JSON.parse(body);
+        server.saved.push({ ownerId, subject: mail.subject, from: mail.from.value[0].address });
+        return { ...message('draft-1', mail.subject), isDraft: true, mailbox: 'Drafts', attachments: [] };
+    }
+    if (method === 'POST' && route.startsWith('message/draft/')) {
+        return { tempId: 't1', filename: 'quote.pdf', size: 1, contentType: 'application/pdf' };
+    }
+    if (route.startsWith('message/')) {
+        return {
+            ...message(route.slice(8), inbox.subject),
+            from: { value: [{ name: 'Ada', address: 'ada@example.com' }], text: '' },
+            to: {
+                value: [
+                    { name: 'Sales', address: 'Sales@example.org' },
+                    { name: 'Jan', address: 'jan@example.org' },
+                ],
+                text: '',
+            },
+            attachments: [{ filename: 'quote.pdf', contentType: 'application/pdf', size: 1, index: 0, content: {} }],
+            html: null,
+            text: 'Hello',
+        };
+    }
+    return undefined;
+}
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = Object.assign(
+    async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+        const method = init?.method ?? 'GET';
+        const answered = await answer(method, path, String(init?.body ?? ''));
+        server.asked.push(`${method} ${path}`);
+        const held = server.held.get(path);
+        if (held) await new Promise<void>((resolve) => held.push(resolve));
+        return answered === undefined ? Response.json({ message: 'No' }, { status: 403 }) : Response.json(answered);
+    },
+    { preconnect: () => {} },
+);
+
+afterAll(() => {
+    globalThis.fetch = realFetch;
+    if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
+    mock.module('@workspace/lib/auth', () => realAuth);
+});
+
+const { act, createElement } = await import('react');
+const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
+const { routeTree } = await import('../../routeTree.gen');
+
+let unmount = async () => {};
+beforeEach(() => {
+    session.user = { id: ME, email: 'jan@example.org', name: 'Jan' };
+    server.teams = [SALES_TEAM];
+    server.asked.length = 0;
+    server.saved.length = 0;
+    server.held.clear();
+});
+afterEach(async () => {
+    await unmount();
+});
+
+async function open(url: string) {
+    const auth = {
+        isAuthenticated: true,
+        isLoading: false,
+        user: { ...session.user, emailVerified: true, createdAt: new Date(), updatedAt: new Date() },
+        login: async () => ({ success: true }),
+        logout: async () => {},
+    };
+    const history = createMemoryHistory({ initialEntries: [url] });
+    const router = createRouter({ routeTree, history, context: { auth } });
+    await router.load();
+    ({ unmount } = await renderInDocument(
+        createElement(PreviewProvider, null, createElement(RouterProvider, { router })),
+    ));
+    return {
+        href: () => router.state.location.href,
+        goTo: (ownerId: string) =>
+            act(async () => {
+                await router.navigate({ to: '/$ownerId/$mailbox', params: { ownerId, mailbox: 'inbox' } });
+            }),
+        back: () =>
+            act(async () => {
+                history.back();
+                await new Promise((resolve) => setTimeout(resolve, 20));
+            }),
+    };
+}
+
+const shows = (text: string) => document.body.textContent?.includes(text) === true;
+const showing = (text: string) => waitUntil(() => shows(text), `"${text}" on screen`);
+const mailAskedOf = (ownerId: string) => server.asked.filter((request) => request.includes(`/mail/${ownerId}/`));
+const release = (path: string) =>
+    act(async () => {
+        const held = server.held.get(path) ?? [];
+        server.held.delete(path);
+        for (const resolve of held) resolve();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+const hold = (path: string) => server.held.set(path, []);
+
+const switcher = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Account: "]');
+const options = () => [...document.querySelectorAll('[role="menuitemradio"]')];
+async function openSwitcher() {
+    await waitUntil(() => switcher() !== null, 'the account switcher');
+    await act(async () => {
+        switcher()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+}
+const click = (target: Element | null | undefined) =>
+    act(async () => {
+        target?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+const button = (label: string) =>
+    [...document.querySelectorAll('button')].find(
+        (b) => b.textContent === label || b.getAttribute('aria-label') === label,
+    );
+function field(id: string): HTMLInputElement {
+    const element = document.getElementById(id);
+    if (!(element instanceof HTMLInputElement)) throw new Error(`no ${id} field`);
+    return element;
+}
+
+test('the start page opens the inbox of the own account and keeps its search', async () => {
+    const page = await open('/?mailId=mine&q=plans');
+    await waitUntil(() => page.href() === `/${ME}/inbox?mailId=mine&q=plans`, 'the own inbox');
+    await showing('Hello');
+});
+
+test.each([
+    ['/box/sent?mailId=mine&q=plans', `/${ME}/sent?mailId=mine&q=plans`],
+    ['/box/inbox?mode=compose&to=ada%40example.com', `/${ME}/inbox?mode=compose&to=ada%40example.com`],
+    ['/box/Clients.Acme', `/${ME}/Clients.Acme`],
+])('a link of before, %s, goes to the own mailbox with its search', async (before, after) => {
+    const page = await open(before);
+    expect(page.href()).toBe(after);
+});
+
+test("someone with only a team's mailbox opens on it", async () => {
+    session.user = { ...session.user, email: 'jan@elsewhere.example' };
+    const page = await open('/');
+    await waitUntil(() => page.href() === `/${SALES}/inbox`, "the team's inbox");
+    await showing('A quote');
+    expect(switcher()).toBeNull();
+    expect(mailAskedOf(ME)).toEqual([]);
+});
+
+test('an owner id that is no account of the user shows not found and asks for none of its mail', async () => {
+    await open(`/${OTHER}/inbox?mailId=mine`);
+    await showing('This page could not be found.');
+    expect(mailAskedOf(OTHER)).toEqual([]);
+    expect(shows('My plans')).toBe(false);
+});
+
+test("a team's page waits for the teams, and shows no notice and no own mail meanwhile", async () => {
+    hold(`/home/${ME}/my-teams`);
+    await open(`/${SALES}/inbox`);
+    await waitUntil(() => document.querySelector('[aria-label="Loading"]') !== null, 'the loading state');
+    expect(shows('could not be found')).toBe(false);
+    expect(mailAskedOf(ME)).toEqual([]);
+    await release(`/home/${ME}/my-teams`);
+    await showing('A quote');
+});
+
+test('one account shows no switcher', async () => {
+    server.teams = [];
+    await open(`/${ME}/inbox`);
+    await showing('My plans');
+    expect(switcher()).toBeNull();
+});
+
+test('the switcher lists each account with its address and unread count, and opens its inbox', async () => {
+    const page = await open(`/${ME}/sent?q=plans`);
+    await openSwitcher();
+    await waitUntil(() => options().some((o) => o.textContent?.includes('5 unread')), "the team's count");
+    expect(options().map((option) => option.textContent)).toEqual([
+        'Jan2 unreadjan@example.org',
+        'Sales5 unreadsales@example.org',
+    ]);
+    expect(options().map((option) => option.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+
+    await click(options()[1]);
+    await waitUntil(() => page.href() === `/${SALES}/inbox`, "the team's inbox");
+    expect(switcher()?.textContent).toContain('sales@example.org');
+    await showing('A quote');
+    await page.back();
+    expect(page.href()).toBe(`/${ME}/sent?q=plans`);
+    expect(switcher()?.textContent).toContain('jan@example.org');
+});
+
+test("the composer writes from the team's name and address", async () => {
+    await open(`/${SALES}/inbox?mode=compose`);
+    await waitUntil(() => document.getElementById('from') !== null, 'the composer');
+    expect(field('from').value).toBe('Sales <sales@example.org>');
+    await type(field('subject'), 'Our offer');
+    await unmount();
+    await waitUntil(() => server.saved.length === 1, 'the closing save');
+    expect(server.saved).toEqual([{ ownerId: SALES, subject: 'Our offer', from: 'sales@example.org' }]);
+});
+
+test("reply all leaves out the team's address and keeps the person's", async () => {
+    await open(`/${SALES}/inbox?mailId=ours`);
+    await showing('Hello');
+    await click(button('Reply all'));
+    await waitUntil(() => document.getElementById('to') !== null, 'the composer');
+    expect(field('to').value).toBe('Ada <ada@example.com>, Jan <jan@example.org>');
+    expect(field('from').value).toBe('Sales <sales@example.org>');
+});
+
+test("a forward and a chip read the attachment from the team's mailbox", async () => {
+    await open(`/${SALES}/inbox?mailId=ours`);
+    await showing('quote.pdf');
+    const chip = document.querySelector(`[href*="/mail/${SALES}/message/ours/attachment/0/"]`);
+    expect(chip).not.toBeNull();
+    await click(button('Forward'));
+    const part = `GET /mail/${SALES}/message/ours/attachment/0/quote.pdf`;
+    await waitUntil(() => server.asked.includes(part), 'the forward to fetch the attachment');
+    await waitUntil(() => document.getElementById('from') !== null && shows('quote.pdf'), 'the forwarded chip');
+    // The switcher's unread count is all the own mailbox is asked for.
+    expect(mailAskedOf(ME)).toEqual([`GET /mail/${ME}/mailboxes`]);
+});
+
+test("a draft typed on while a save runs lands in its own account's Drafts after a switch", async () => {
+    const page = await open(`/${ME}/inbox?mode=compose`);
+    await waitUntil(() => document.getElementById('subject') !== null, 'the composer');
+    hold(`/mail/${ME}/message/draft`);
+    await type(field('subject'), 'Private');
+    await waitUntilSlow(() => server.saved.length === 1, 'the auto-save');
+    await type(field('subject'), 'Private salary');
+    await page.goTo(SALES);
+    await showing('A quote');
+    await release(`/mail/${ME}/message/draft`);
+    await waitUntil(() => server.saved.length === 2, 'the closing save');
+    expect(server.saved).toEqual([
+        { ownerId: ME, subject: 'Private', from: 'jan@example.org' },
+        { ownerId: ME, subject: 'Private salary', from: 'jan@example.org' },
+    ]);
+    // The answer's id must not bring the composer back.
+    expect(page.href()).toBe(`/${SALES}/inbox`);
+});
+
+test('the search, the selection, the open message and the undo stay behind in their account', async () => {
+    const page = await open(`/${ME}/inbox`);
+    await showing('My plans');
+    const row = () => document.querySelector('.eigen-list-item');
+    await click(row());
+    await showing('Hello');
+    await click(button('Archive'));
+    await waitUntil(() => server.asked.includes(`PUT /mail/${ME}/message/move`), 'the move');
+    const search = document.querySelector('input[placeholder="Search emails..."]');
+    if (!(search instanceof HTMLInputElement)) throw new Error('no search field');
+    await type(search, 'plans');
+    await showing('Found My plans');
+
+    await page.goTo(SALES);
+    await showing('A quote');
+    expect(document.querySelector<HTMLInputElement>('input[placeholder="Search emails..."]')?.value).toBe('');
+    expect(shows('Found')).toBe(false);
+    expect(shows('Hello')).toBe(false);
+    expect(document.querySelector('[aria-selected="true"]')).toBeNull();
+    expect(server.asked.some((request) => request.includes(`/search/${SALES}`))).toBe(false);
+
+    const moves = () => server.asked.filter((request) => request.endsWith('/message/move'));
+    await act(async () => {
+        row()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+        row()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', metaKey: true, bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(moves()).toEqual([`PUT /mail/${ME}/message/move`]);
+});
+
+test('a send that ends after a switch leaves the account on screen alone', async () => {
+    const page = await open(`/${ME}/inbox?mode=compose&to=ada%40example.com`);
+    await waitUntil(() => document.getElementById('subject') !== null, 'the composer');
+    await type(field('subject'), 'Hi');
+    hold(`/mail/${ME}/message/send`);
+    await act(async () => {
+        document.querySelector('#draft-form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await waitUntil(() => server.asked.includes(`POST /mail/${ME}/message/send`), 'the send');
+    await page.goTo(SALES);
+    await release(`/mail/${ME}/message/send`);
+    await showing('A quote');
+    expect(page.href()).toBe(`/${SALES}/inbox`);
+});
+
+// The auto-save waits 2.5 seconds, longer than waitUntil does.
+async function waitUntilSlow(holds: () => boolean, what: string): Promise<void> {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 2_600)));
+    await waitUntil(holds, what);
+}

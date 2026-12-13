@@ -74,8 +74,8 @@ export function canReportSpam(mailbox: string): boolean {
     return mailbox !== MAILBOX_JUNK && mailbox !== MAILBOX_SENT && mailbox !== MAILBOX_DRAFTS;
 }
 
-// The `/box/:filterId` segment and the mailbox part of a list query key. A custom folder travels verbatim:
-// the server case-folds only the standard names, so `Projects` lowercased would address no mailbox at all.
+// The mailbox in Mail's `/:ownerId/:mailbox` URL and in a list query key. A custom folder travels verbatim: the server
+// case-folds only the standard names, so `Projects` lowercased would address no mailbox at all.
 export function mailboxRouteSegment(mailbox: string): string {
     return isStandardMailbox(mailbox) ? mailbox.toLowerCase() : mailbox;
 }
