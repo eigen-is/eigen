@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2671 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2673 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1288,7 +1288,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1419)
+## Utilities & constants (1421)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2258,6 +2258,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FAILED_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `FIELD_MESSAGES` | `@workspace/lib/validation` | packages/lib/src/validation/field-messages.ts |
 | `findMentions` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
+| `fitName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `formatMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -2266,6 +2267,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `isStringList` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `MAX_EMAIL_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `MAX_NAME_BYTES` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `MAX_RESTART_MESSAGE_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
