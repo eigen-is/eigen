@@ -447,3 +447,12 @@ test('a name made from many people is cut to what a file name takes, and one tha
     expect(bytes).toBeLessThanOrEqual(255);
     expect(bytes).toBeGreaterThan(250);
 });
+
+test('two contacts with one address are one person, by the first name', async () => {
+    const { openWith } = await renderStartChat();
+    await openWith([ADA, { email: 'Ada@Example.com', name: 'A. Lovelace' }, GRACE]);
+    expect(pickedPeople()).toEqual(['ada@example.com', 'grace@example.com']);
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('Ada & Grace');
+});

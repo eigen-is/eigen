@@ -138,11 +138,14 @@ function ChatCreateForm({
     const { data: myTeams } = useMyTeams();
 
     const [step, setStep] = useState<1 | 2>(1);
-    // A chat is always with other people, so the prefill drops the user.
+    // A chat is always with other people, so the prefill drops the user. Two contacts can share one address.
     const [seeded] = useState<PickedPerson[]>(() =>
         initialPeople
             .map((person) => ({ email: person.email.toLowerCase(), displayName: person.name?.trim() || person.email }))
-            .filter((person) => person.email !== myEmail),
+            .filter(
+                ({ email }, index, people) =>
+                    email !== myEmail && people.findIndex((other) => other.email === email) === index,
+            ),
     );
     const [picked, setPicked] = useState(seeded);
     const [typedName, setTypedName] = useState<string>();
