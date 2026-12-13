@@ -159,6 +159,7 @@ function ChatCreateForm({
     const [locationExpanded, setLocationExpanded] = useState(false);
     const [createError, setCreateError] = useState<string>();
     const destination = useResolvedDriveLocation(location);
+    const peopleRef = useRef<HTMLDivElement>(null);
     const nameRef = useRef<HTMLInputElement>(null);
 
     const selectedTeam = myTeams?.find((t) => t.id === selectedTeamId) ?? null;
@@ -236,9 +237,7 @@ function ChatCreateForm({
 
     // Step 2 opens on the name, selected, so typing replaces the one made from the people.
     useEffect(() => {
-        if (step !== 2) return;
-        nameRef.current?.focus();
-        nameRef.current?.select();
+        if (step === 2) nameRef.current?.select();
     }, [step]);
 
     // This shared component has no typed router of its own, and openDocument works from any app.
@@ -298,6 +297,8 @@ function ChatCreateForm({
 
     return (
         <FormShell
+            // Each step is a form of its own, so it opens on its first field, Back included.
+            key={step}
             autoFocus
             className="flex flex-1 flex-col min-h-0"
             onSubmit={() => run(step === 1 ? () => advance(true) : createChat)}
@@ -327,7 +328,7 @@ function ChatCreateForm({
                         </div>
                     ) : (
                         <>
-                            <div className="shrink-0 px-6 pb-2">
+                            <div ref={peopleRef} className="shrink-0 px-6 pb-2">
                                 <Label htmlFor="chat-wizard-people" className="sr-only">
                                     People
                                 </Label>
@@ -360,11 +361,12 @@ function ChatCreateForm({
                                                     tooltipText={`Remove ${person.email}`}
                                                     variant="ghost"
                                                     className="h-7 w-7"
-                                                    onClick={() =>
+                                                    onClick={() => {
                                                         setPicked((prev) =>
                                                             prev.filter((other) => other.email !== person.email),
-                                                        )
-                                                    }
+                                                        );
+                                                        peopleRef.current?.querySelector('input')?.focus();
+                                                    }}
                                                 />
                                             </div>
                                         </div>
@@ -440,7 +442,11 @@ function ChatCreateForm({
                             value={location}
                             onChange={moveTo}
                             expanded={locationExpanded}
-                            onExpandedChange={setLocationExpanded}
+                            // The name keeps the focus, so Enter still creates once the folder is picked.
+                            onExpandedChange={(expanded) => {
+                                setLocationExpanded(expanded);
+                                nameRef.current?.focus();
+                            }}
                             ownMountsOnly
                         />
                     ) : (
@@ -460,6 +466,7 @@ function ChatCreateForm({
                                         moveTo(location);
                                         setLocationTouched(true);
                                         setLocationExpanded(true);
+                                        nameRef.current?.focus();
                                     }}
                                 >
                                     <span className="mr-1 text-xs text-muted-foreground">Change</span>

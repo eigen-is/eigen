@@ -472,6 +472,24 @@ test('a taken name loses its reason once the chat goes to another folder', async
     expect(name?.getAttribute('aria-invalid')).toBeNull();
 });
 
+test('the focus goes to the people field after Back and after a remove, and to the name after Change', async () => {
+    await openSecondStep('ada@example.com', 'grace@example.com');
+    const change = buttonNamed('Change location');
+    await act(async () => {
+        change?.focus();
+        change?.click();
+    });
+    expect(focusedId()).toBe('chat-wizard-name');
+    await act(async () => button('Back').click());
+    expect(focusedId()).toBe('chat-wizard-people');
+    const remove = buttonNamed('Remove ada@example.com');
+    await act(async () => {
+        remove?.focus();
+        remove?.click();
+    });
+    expect(focusedId()).toBe('chat-wizard-people');
+});
+
 test('Cmd+Enter while the drive’s root still loads creates nothing', async () => {
     createdRooms.length = 0;
     await openSecondStep();
