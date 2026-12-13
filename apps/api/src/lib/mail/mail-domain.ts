@@ -138,6 +138,9 @@ export class Mail {
         this.upkeep = Promise.all([
             this.store.cleanupStaleTemps().catch((err) => console.error('mail: stale temp cleanup failed', err)),
             this.store.expireJunk().catch((err) => console.error('mail: Junk expiry failed', err)),
+            this.store
+                .dropDeletedMailboxes()
+                .catch((err) => console.error('mail: dropping deleted folders failed', err)),
         ]);
     }
 
