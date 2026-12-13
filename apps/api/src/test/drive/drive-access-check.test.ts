@@ -325,6 +325,29 @@ describe('Drive access check', () => {
         });
     });
 
+    describe('the name', () => {
+        test('is what the path is called now, also for a reader who may not share it', async () => {
+            const folderId = await createFolder('before-rename');
+            await setAcl(folderId, { add: [{ id: ctx.bob.user.email, read: true, write: false }] });
+            const newName = `after-rename-${crypto.randomUUID()}`;
+            await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `path/${folderId}/rename`, {
+                newName,
+            });
+
+            for (const { user } of [ctx.alice, ctx.bob]) {
+                const res = await accessCheck(user.sessionToken, ctx.alice.user.id, folderId, ['probe@example.com']);
+                expect((await assertJson<DriveAccessCheckResult>(res)).name).toBe(newName);
+            }
+        });
+
+        test('is not told to someone who has no access', async () => {
+            const folderId = await createFolder('secret-name');
+            const res = await accessCheck(ctx.charlie.user.sessionToken, ctx.alice.user.id, folderId, []);
+            expect(res.status).toBe(403);
+            expect(await res.text()).not.toContain('secret-name');
+        });
+    });
+
     // 7. Missing path → 404; over the recipient cap → rejected before the handler.
     describe('bounds', () => {
         test('unknown pathId → 404', async () => {

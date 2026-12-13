@@ -469,13 +469,13 @@ export class SharedDrive {
         const path = chain.at(-1);
         if (!path) throw new ApiError(404, 'Path not found');
 
-        const { canShare, recipients } = await this.drive.checkAccessForEmails(mountId, pathId, emails);
+        const check = await this.drive.checkAccessForEmails(mountId, pathId, emails);
         return {
+            ...check,
             canShare:
-                canShare &&
+                check.canShare &&
                 holdsByName(chain, callerOf(this.user, memberships), 'write') &&
                 !this.sharingRestrictedFor(path, memberships),
-            recipients,
         };
     }
 

@@ -10,6 +10,7 @@ import type { MyTeam, TeamAddress } from '@workspace/lib/types/settings';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getTeamHome } from '../../lib/home';
+import { atHome, clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
 import * as mailer from '../../lib/mailer/mailer';
 import { mailRouter } from '../../routes/mail';
 import { searchRouter } from '../../routes/search';
@@ -265,6 +266,13 @@ describe('Every mail route and the mail search, on a team mailbox', () => {
         }
     });
 
+    test("refuse someone outside the team before they open the team's Home", async () => {
+        const outsider = await freshUser('Stranger');
+        await evictHome(teamOwnerId(teamId));
+        expect(await walk(outsider, teamOwnerId(teamId), teamBox)).toEqual(everyRoute(`403 ${NOT_A_MEMBER}`));
+        expect(atHome(teamOwnerId(teamId))).toBe(false);
+    });
+
     test('refuse a guest', async () => {
         const guest = await createTestGuest('Team Guest');
         expect(await walk(guest, teamOwnerId(teamId), teamBox)).toEqual({
@@ -484,4 +492,19 @@ test("my teams name a team mailbox's address, and none for a team on copies or w
 
     const addressOf = (id: string) => findOrFail(teams, (team) => team.id === id).mailAddress;
     expect([teamId, copies, none].map(addressOf)).toEqual([address, null, null]);
+});
+
+test("my teams name a team mailbox's address while a restore keeps the team's Home shut", async () => {
+    const ownerId = teamOwnerId(teamId);
+    const errors = spyOn(console, 'error').mockImplementation(() => {});
+    await evictHome(ownerId);
+    markHomeRestoring(ownerId);
+    try {
+        const teams = await assertJson<MyTeam[]>(await call(member, 'GET', `/home/${member.id}/my-teams`));
+        const team = findOrFail(teams, ({ id }) => id === teamId);
+        expect(team).toMatchObject({ mounts: [], mailAddress: address });
+    } finally {
+        clearHomeRestoring(ownerId);
+        errors.mockRestore();
+    }
 });

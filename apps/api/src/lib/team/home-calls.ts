@@ -7,7 +7,6 @@ import type { Answerers } from '../home/home-relay';
 
 export type TeamQueries = {
     'team:mounts': { ask: null; answer: MyTeam['mounts'] };
-    'team:mail-address': { ask: null; answer: MyTeam['mailAddress'] };
     'team:quota-overrides': { ask: null; answer: TeamQuotaOverrides };
 };
 
@@ -22,6 +21,5 @@ export const answerTeam: Answerers<TeamQueries> = {
             }),
         );
     },
-    'team:mail-address': async (home) => home.mailAddress || null,
     'team:quota-overrides': async (home) => home.memberOverrides,
 };
