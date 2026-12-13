@@ -1,6 +1,6 @@
 // Every read of the security log writes a line of its own, so the page reads a day once when it shows it and never
 // behind the admin's back: not when the queries are invalidated, as the event stream does after a reconnect. Shown
-// again, the day is read again, each tab is its own read, and a failed read is not tried again.
+// again, the day is read again, each tab is its own read, and a failed read is not retried on its own.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { renderHook } from '../../../render-hook';
@@ -8,7 +8,7 @@ import { installTransferHarness } from '../../../transfer-harness';
 
 installTransferHarness();
 
-const DAY = { day: '2032-01-01', lines: [], skipped: 0, matched: 0, failingSinceAt: null };
+const DAY = { lines: [], skipped: 0, matched: 0, failingSinceAt: null };
 const sent: string[] = [];
 const realApiModule = { ...(await import('../../../../core/api')) };
 // A day of FAILING answers an error, as a read the server refuses.
@@ -57,7 +57,7 @@ test('a day shown again is read again', async () => {
     expect(sent).toEqual(['2032-01-01 all', '2032-01-01 all']);
 });
 
-test('a failed read is not tried again, as each try writes a line', async () => {
+test('a failed read is not retried on its own, as each try writes a line', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } });
     const { unmount } = await renderHook(() => useSecurityLogDay(FAILING, undefined), queryClient);
     await settle();

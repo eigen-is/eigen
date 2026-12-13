@@ -1,6 +1,6 @@
 // One UTC day of the server's security log, of one kind or of every kind, for Admin's Security log page. The server
-// writes a line for every read, so the page reads a day when it shows it and never again behind the admin's back,
-// such as when the event stream comes back and refreshes every query on screen, or after a failed read.
+// writes a line for every read, so the page reads a day when it shows it and not again behind the admin's back, such
+// as when the event stream comes back and refreshes every query on screen. A failed read is not retried on its own.
 
 import { useQuery } from '@tanstack/react-query';
 import { settingsApi } from '@workspace/lib/api';
@@ -16,8 +16,8 @@ export function useSecurityLogDay(day: string, kind: SecurityLogKind | undefined
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        // An invalidation skips static data, and a gcTime of 0 drops the day once it is off screen, so only showing it
-        // reads it.
+        // An invalidation skips a day that was read, as static data, and a gcTime of 0 drops it once it is off screen.
+        // A failed read holds no data, so it is not static and an invalidation reads it again.
         staleTime: 'static',
         gcTime: 0,
         retry: false,

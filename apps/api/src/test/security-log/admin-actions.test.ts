@@ -172,7 +172,6 @@ describe('the security log of admin actions', () => {
             return { res, line: { action: 'settings.changed', changed: { 'guests.inactivityDays': 77 } } };
         },
         'GET /settings/security-log/:day': async () => {
-            // A kept day no other test reads, since a reader's second read of a day writes nothing.
             const day = new Date(Date.now() - 61 * 86_400_000).toISOString().slice(0, 10);
             const res = await as('GET', `/settings/security-log/${day}`);
             return { res, line: { action: 'security-log.read', day } };

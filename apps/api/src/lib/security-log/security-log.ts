@@ -17,7 +17,6 @@ import type {
     SecurityLogLine,
     SettingChanges,
 } from '@workspace/lib/types/security-log';
-import { SECURITY_LOG_KINDS } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../config/paths';
 import { getServerSettings } from '../config/server-settings';
 import type { User } from '../user';
@@ -41,8 +40,8 @@ const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
 type Counter = Omit<Extract<SecurityLogEvent, { kind: 'cap-reached' }>, 'kind'>;
 
-// The UTC day the counts are for, each counter's lines that day, and the days each reader read today. Every counter
-// but a few shared ones is an account's, so the map stays as small as the server's accounts and their reads.
+// The UTC day the counts are for, and each counter's lines that day. Every counter but a few shared ones is an
+// account's, so the map stays as small as the server's accounts.
 let countedDay = '';
 const counted = new Map<string, number>();
 
@@ -75,29 +74,29 @@ export function logAdmin(by: User | 'cli' | 'setup', change: SecurityLogAdminCha
 }
 
 // The day's lines of one kind, or of every kind, read line by line so a flood is never held whole: once twice the bound
-// is kept, the older half goes. A torn line, or one a newer version wrote, is counted and left out.
+// is kept, the older half goes. A torn line, such as one a full disk cut, is counted and left out.
 export async function readSecurityLogDay(day: string, kind?: SecurityLogKind): Promise<SecurityLogDay> {
     const file = path.join(getServerDataPath(SERVER_FILES.securityLog), `${day}.jsonl`);
     let lines: SecurityLogLine[] = [];
     let skipped = 0;
-    let seen = 0;
+    let matched = 0;
     if (fs.existsSync(file)) {
         for await (const text of readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity })) {
-            const line = parseLine(text);
-            if (!line) skipped += 1;
-            if (!line || (kind && line.kind !== kind)) continue;
-            seen += 1;
+            let line: SecurityLogLine;
+            try {
+                const parsed: { at: string } & SecurityLogEvent = JSON.parse(text);
+                line = { ...parsed, at: new Date(parsed.at) };
+            } catch {
+                skipped += 1;
+                continue;
+            }
+            if (kind && line.kind !== kind) continue;
+            matched += 1;
             lines.push(line);
             if (lines.length === 2 * SECURITY_LOG_READ_MAX) lines = lines.slice(SECURITY_LOG_READ_MAX);
         }
     }
-    return {
-        day,
-        lines: lines.slice(-SECURITY_LOG_READ_MAX),
-        skipped,
-        matched: seen,
-        failingSinceAt: failingSince,
-    };
+    return { lines: lines.slice(-SECURITY_LOG_READ_MAX), skipped, matched, failingSinceAt: failingSince };
 }
 
 // Keeps the owner's number of whole days before today, so every line stays at least that long. The archives keep
@@ -105,17 +104,11 @@ export async function readSecurityLogDay(day: string, kind?: SecurityLogKind): P
 export function sweepSecurityLog(): void {
     const dir = getServerDataPath(SERVER_FILES.securityLog);
     if (!fs.existsSync(dir)) return;
-    const oldest = oldestKeptDay();
+    const oldest = new Date(Date.now() - getServerSettings().security.logDays * DAY_MS).toISOString().slice(0, 10);
     for (const name of fs.readdirSync(dir)) {
         const day = DAY_FILE.exec(name)?.[1];
         if (day !== undefined && day < oldest) fs.rmSync(path.join(dir, name), { force: true });
     }
-}
-
-// Whether a YYYY-MM-DD is today or a day the sweep keeps. Any other day is gone, due for the next sweep or still to
-// come, and refusing it keeps each reader's reads, which the counters remember for the day, as few as the days kept.
-export function isKeptDay(day: string): boolean {
-    return day >= oldestKeptDay() && day <= new Date().toISOString().slice(0, 10);
 }
 
 // What a save changed, leaf by leaf as dot paths. Only a boolean, a number or a cleared value is kept, so no text, such
@@ -134,23 +127,11 @@ export function settingChanges(before: unknown, after: unknown, at = ''): Settin
     return { [at]: typeof value === 'boolean' || typeof value === 'number' || value === null ? value : 'changed' };
 }
 
-function oldestKeptDay(): string {
-    return new Date(Date.now() - getServerSettings().security.logDays * DAY_MS).toISOString().slice(0, 10);
-}
-
-// The event while its counter has room, one cap-reached line in the slot after the last, then nothing; a reader's
-// read of a day only the first time that day.
+// The event while its counter has room, one cap-reached line in the slot after the last, then nothing.
 function underCap(event: SecurityLogEvent, day: string): SecurityLogEvent | null {
     if (day !== countedDay) {
         countedDay = day;
         counted.clear();
-    }
-    // Paging through Admin's tabs reads a day again and again, so only a reader's first read of a day is written.
-    if (event.kind === 'admin' && event.action === 'security-log.read') {
-        const key = `read:${event.by}:${event.day}`;
-        if (counted.has(key)) return null;
-        counted.set(key, 1);
-        return event;
     }
     const counter = counterOf(event);
     if (!counter) return event;
@@ -173,27 +154,6 @@ function counterOf(event: SecurityLogEvent): Counter | null {
     // Only a configured provider is named, so the SSO counters stay as few as the providers.
     const provider = 'provider' in event ? event.provider : undefined;
     return { counted, provider, cap: UNKNOWN_ADDRESS_FAILURES_PER_DAY };
-}
-
-// Checks only that the line is an object with a time and a kind this version writes: the rest is our writer's shape,
-// and the page shows a value it does not know, such as a newer version's action, as it was written.
-function parseLine(text: string): SecurityLogLine | null {
-    let value: unknown;
-    try {
-        value = JSON.parse(text);
-    } catch {
-        return null;
-    }
-    return isWrittenLine(value) ? { ...value, at: new Date(value.at) } : null;
-}
-
-function isWrittenLine(value: unknown): value is { at: string } & SecurityLogEvent {
-    return (
-        isRecord(value) &&
-        typeof value['at'] === 'string' &&
-        !Number.isNaN(Date.parse(value['at'])) &&
-        SECURITY_LOG_KINDS.some((kind) => kind === value['kind'])
-    );
 }
 
 function bound(_key: string, value: unknown): unknown {

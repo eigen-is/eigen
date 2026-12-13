@@ -60,7 +60,6 @@ describe('reading a day of the security log', () => {
         const day = dayWith([started('1.0.0'), failed('192.0.2.7')]);
         for (const reader of [ctx.alice.user, admin]) {
             const answer = await assertRevivedJson<SecurityLogDay>(await read(reader, day));
-            expect(answer.day).toBe(day);
             expect(answer.lines.map((line) => line.kind)).toEqual(['started', 'sign-in']);
             expect(answer.lines[0]?.at).toEqual(new Date(AT));
             expect(answer).toMatchObject({ skipped: 0, matched: 2, failingSinceAt: null });
@@ -76,10 +75,12 @@ describe('reading a day of the security log', () => {
         expect(securityLogLinesSince(before, { action: 'security-log.read' })).toEqual([]);
     });
 
-    test('a day without a file is an empty day', async () => {
-        const day = daysAgo(85);
-        const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
-        expect(answer).toEqual({ day, lines: [], skipped: 0, matched: 0, failingSinceAt: null });
+    test('a day without a file, such as one swept or still to come, is an empty day', async () => {
+        const { logDays } = getServerSettings().security;
+        for (const day of [daysAgo(85), daysAgo(logDays + 1), daysAgo(-1), '1970-01-01', '9999-12-31']) {
+            const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
+            expect(answer).toEqual({ lines: [], skipped: 0, matched: 0, failingSinceAt: null });
+        }
     });
 
     test('a day that is not YYYY-MM-DD, or a path, is refused', async () => {
@@ -97,24 +98,11 @@ describe('reading a day of the security log', () => {
         expect(securityLogLinesSince(before, { action: 'security-log.read' })).toEqual([]);
     });
 
-    test('a day the sweep no longer keeps, or one after today, is refused before the read is written', async () => {
-        const { logDays } = getServerSettings().security;
-        const before = securityLogLines().length;
-        for (const day of [daysAgo(logDays + 1), daysAgo(-1), '1970-01-01', '9999-12-31']) {
-            expect((await read(admin, day)).status).toBe(422);
-        }
-        expect(securityLogLinesSince(before, { action: 'security-log.read' })).toEqual([]);
-        expect((await read(admin, daysAgo(logDays))).status).toBe(200);
-    });
-
-    test('a torn line, a line that is no JSON object and one of a kind this version does not know are skipped and counted', async () => {
+    test('a line that does not parse, such as a torn one, is skipped and counted', async () => {
         const day = dayWith([
             started('1.0.0'),
             '{"at":"2032-03-04T10:00:00.000Z","kind":"sign-in","via":"ma',
             'not json',
-            '[1,2]',
-            JSON.stringify({ at: AT, kind: 'from-a-newer-version' }),
-            JSON.stringify({ at: 'yesterday', kind: 'started', version: '1' }),
             started('2.0.0'),
         ]);
         const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
@@ -122,17 +110,18 @@ describe('reading a day of the security log', () => {
             '1.0.0',
             '2.0.0',
         ]);
-        expect(answer.skipped).toBe(5);
+        expect(answer.skipped).toBe(2);
     });
 
+    // Past twice the bound, so the reader has dropped an older half on the way.
     test('a day of more lines than the bound answers its last lines and says it is cut', async () => {
-        const lines = Array.from({ length: SECURITY_LOG_READ_MAX + 2 }, (_, i) => started(String(i)));
-        const day = dayWith(lines);
+        const total = 2 * SECURITY_LOG_READ_MAX + 3;
+        const day = dayWith(Array.from({ length: total }, (_, i) => started(String(i))));
         const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
-        expect(answer.matched).toBe(SECURITY_LOG_READ_MAX + 2);
+        expect(answer.matched).toBe(total);
         expect(answer.lines).toHaveLength(SECURITY_LOG_READ_MAX);
-        expect(answer.lines[0]).toMatchObject({ version: '2' });
-        expect(answer.lines.at(-1)).toMatchObject({ version: String(SECURITY_LOG_READ_MAX + 1) });
+        expect(answer.lines[0]).toMatchObject({ version: String(total - SECURITY_LOG_READ_MAX) });
+        expect(answer.lines.at(-1)).toMatchObject({ version: String(total - 1) });
     });
 
     test('a kind finds the admin lines behind a flood of failures', async () => {
@@ -158,19 +147,16 @@ describe('reading a day of the security log', () => {
         expect(answer.lines.at(-1)).toMatchObject({ by: admin.id, action: 'security-log.read', day: today() });
     });
 
-    test('a reader writes one line a day for each day read, however often and by whichever tab', async () => {
+    test('a second read of a day, by any tab, writes a second line', async () => {
         const day = dayWith([started('1.0.0')]);
-        const other = dayWith([started('1.0.0')]);
         const before = securityLogLines().length;
         await read(admin, day);
         await read(admin, day, 'admin');
-        await read(admin, day);
-        await read(admin, other);
         await read(ctx.alice.user, day);
         const reads = securityLogLinesSince(before, { action: 'security-log.read' });
         expect(reads.map((line) => [line['by'], line['day']])).toEqual([
             [admin.id, day],
-            [admin.id, other],
+            [admin.id, day],
             [ctx.alice.user.id, day],
         ]);
     });
