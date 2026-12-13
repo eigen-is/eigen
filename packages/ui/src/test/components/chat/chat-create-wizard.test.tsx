@@ -428,3 +428,22 @@ test('Cmd+Enter and Enter in the empty people field each go on to the second ste
         await unmountAllRoots();
     }
 });
+
+test('a name made from many people is cut to what a file name takes, and one that fits stays whole', async () => {
+    const nameOf = () => document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value ?? '';
+    const { openWith } = await renderStartChat();
+    const people = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({ email: `p${i}@example.com`, name: `Zoë Person ${i + 10}` }));
+    await openWith(people(5));
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(nameOf()).toBe('Zoë Person 10, Zoë Person 11, Zoë Person 12, Zoë Person 13 & Zoë Person 14');
+
+    await openWith(people(40));
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(nameOf()).toStartWith('Zoë Person 10, Zoë Person 11, ');
+    const bytes = new TextEncoder().encode(`${nameOf()}.eigenchat`).length;
+    expect(bytes).toBeLessThanOrEqual(255);
+    expect(bytes).toBeGreaterThan(250);
+});

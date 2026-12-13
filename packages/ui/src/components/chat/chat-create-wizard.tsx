@@ -13,13 +13,13 @@ import { useMyTeams } from '@workspace/lib/home';
 import type { AuthUser } from '@workspace/lib/types/auth';
 import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { EIGEN_DOC_TYPE_INFO, stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
-import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, fitName } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import {
     Dialog,
@@ -534,10 +534,12 @@ function ChatCreateForm({
 }
 
 // Both people see a 1:1 chat under the same file name, so it carries both names. A group lists only the picked people.
+// Cut to what fits in a file name beside the extension.
 function defaultChatName(pickedNames: readonly string[], myName: string): string {
     if (pickedNames.length === 0) return '';
-    if (pickedNames.length === 1) return `${pickedNames[0]} & ${myName}`;
-    return `${pickedNames.slice(0, -1).join(', ')} & ${pickedNames[pickedNames.length - 1]}`;
+    const names = pickedNames.length === 1 ? [...pickedNames, myName] : pickedNames;
+    const name = `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+    return stripEigenExtension(fitName(name, EIGEN_DOC_TYPE_INFO.chat.extension));
 }
 
 function MatchPanel({ title, children }: { title: string; children: ReactNode }) {
