@@ -2,6 +2,7 @@
 // username. Complete setup with fields missing names each under its field and sends nothing, and the success card
 // follows a completed setup.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { ORG_NAME_MAX, SENDER_NAME_MAX } from '@workspace/lib/constants/settings';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -91,6 +92,12 @@ test('Complete setup with fields missing names each under its field and sends no
     expect(messageUnder('Username')).toBe('Add a username');
     expect(messageUnder('Password')).toBe(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     expect(document.activeElement).toBe(field('Organization name'));
+});
+
+test('the organization name and the sender name stop at the length the server takes', async () => {
+    ({ unmount } = await renderInDocument(wizard()));
+    expect(field('Organization name').getAttribute('maxlength')).toBe(String(ORG_NAME_MAX));
+    expect(field('Sender name').getAttribute('maxlength')).toBe(String(SENDER_NAME_MAX));
 });
 
 test('a username the rules refuse and a wrong sender say so as they are typed', async () => {

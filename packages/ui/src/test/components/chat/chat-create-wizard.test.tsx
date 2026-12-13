@@ -70,8 +70,12 @@ const grace: Contact = {
     phone: [],
 };
 const nameless: Contact = { id: 'n', etag: '', firstName: '', lastName: '', email: ['linus@example.com'], phone: [] };
+const homeless: Contact = { ...nameless, id: 'h', firstName: 'Turing', email: ['turing at home'] };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContacts: () => ({ data: [grace, nameless] }) }));
+mock.module('@workspace/lib/contacts', () => ({
+    ...realContacts,
+    useContacts: () => ({ data: [grace, nameless, homeless] }),
+}));
 const realHome = { ...(await import('@workspace/lib/home')) };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 // The root of the viewer's drive, once it has loaded. The browser's other reads fail and draw an empty browser.
@@ -162,11 +166,17 @@ test('a picked team has a remove button named after the team, and it goes back t
     });
     await clickRow('Design');
 
-    const removeTeam = buttonNamed('Remove Design');
-    expect(removeTeam).not.toBeNull();
+    expect(buttonNamed('Remove Design')).not.toBeNull();
     expect(buttonNamed('Remove')).toBeNull();
 
-    await act(async () => removeTeam?.click());
+    // Back leaves the focus off the ×, or the next Enter would remove the team.
+    await act(async () => button('Next').click());
+    await act(async () => button('Back').click());
+    expect(buttonNamed('Remove Design')).not.toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).not.toBe('Remove Design');
+
+    await act(async () => buttonNamed('Remove Design')?.click());
+    expect(focusedId()).toBe('chat-wizard-people');
     expect(buttonNamed('Remove Design')).toBeNull();
     expect(document.querySelector('#chat-wizard-people')).not.toBeNull();
 });
@@ -480,6 +490,13 @@ test('the focus goes to the people field after Back and after a remove, and to t
         change?.click();
     });
     expect(focusedId()).toBe('chat-wizard-name');
+    const folders = document.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+    await act(async () => {
+        folders?.focus();
+        folders?.click();
+    });
+    expect(folders).not.toBeNull();
+    expect(focusedId()).toBe('chat-wizard-name');
     await act(async () => button('Back').click());
     expect(focusedId()).toBe('chat-wizard-people');
     const remove = buttonNamed('Remove ada@example.com');
@@ -527,6 +544,16 @@ test('a picked contact with no name names the chat by the local part of the addr
     await lookUp();
     await act(async () => button('Next').click());
     expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('linus & Me');
+});
+
+test('a picked contact whose address is no address is refused with the reason', async () => {
+    await openWizard();
+    await type('People', 'turing');
+    const people = document.querySelector('#chat-wizard-people');
+    if (!people) throw new Error('the wizard drew no people field');
+    await act(async () => pressEnter(people));
+    expect(pickedPeople()).toEqual([]);
+    expect(people.getAttribute('aria-invalid')).toBe('true');
 });
 
 test('an opened location is no change, so Esc closes without asking', async () => {

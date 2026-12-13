@@ -202,6 +202,8 @@ function ChatCreateForm({
         listed: pickedEmails,
         onAdd: ({ email, displayName, ref }) => {
             if (email === myEmail) return 'You are already in the chat';
+            // A card's address is free text, so a picked one may be no address at all.
+            if (!ref && !emailReference(email)) return FIELD_MESSAGES.invalidEmail;
             setPicked((prev) => [...prev, { email, displayName: displayName || email.split('@')[0], ref }]);
         },
     });
@@ -278,16 +280,17 @@ function ChatCreateForm({
 
     return (
         <FormShell
-            // Each step is a form of its own, so it opens on its first field, Back included.
+            // Each step is a form of its own, so it opens on its first field, Back included. A picked team leaves step 1
+            // no field, and the first button there would remove the team.
             key={step}
-            autoFocus
+            autoFocus={step === 2 || !teamMode}
             className="flex flex-1 flex-col min-h-0"
             onSubmit={() => run(step === 1 ? () => advance(true) : createChat)}
         >
             {step === 1 ? (
                 <div className="-mx-6 flex flex-1 flex-col min-h-0">
                     {teamMode ? (
-                        <div className="shrink-0 px-6 pb-2">
+                        <div className="flex-1 px-6 pb-2">
                             <InfoBlock className="w-full text-sm">
                                 <div className="flex min-w-0 items-center gap-2">
                                     <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -326,41 +329,36 @@ function ChatCreateForm({
                                     placeholder="Add people by name or email…"
                                 />
                             </div>
-                            {picked.length > 0 && (
-                                <div className="shrink-0 px-6 pb-2 max-h-32 space-y-0.5 overflow-y-auto">
-                                    {picked.map((person) => (
-                                        <div
-                                            key={person.email}
-                                            className="group flex items-center justify-between rounded-md pr-1 hover:bg-muted/50"
-                                        >
-                                            <UserItem
-                                                reference={person.ref ?? emailReference(person.email)}
-                                                name={person.displayName}
-                                                email={person.email}
+                            <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-6 pb-2">
+                                {picked.map((person) => (
+                                    <div
+                                        key={person.email}
+                                        className="group flex items-center justify-between rounded-md pr-1 hover:bg-muted/50"
+                                    >
+                                        <UserItem
+                                            reference={person.ref ?? emailReference(person.email)}
+                                            name={person.displayName}
+                                            email={person.email}
+                                        />
+                                        <div className={HOVER_REVEAL_CLASS}>
+                                            <TooltipButton
+                                                icon={X}
+                                                tooltipText={`Remove ${person.email}`}
+                                                variant="ghost"
+                                                className="h-7 w-7"
+                                                onClick={() => {
+                                                    setPicked((prev) =>
+                                                        prev.filter((other) => other.email !== person.email),
+                                                    );
+                                                    peopleRef.current?.querySelector('input')?.focus();
+                                                }}
                                             />
-                                            <div className={HOVER_REVEAL_CLASS}>
-                                                <TooltipButton
-                                                    icon={X}
-                                                    tooltipText={`Remove ${person.email}`}
-                                                    variant="ghost"
-                                                    className="h-7 w-7"
-                                                    onClick={() => {
-                                                        setPicked((prev) =>
-                                                            prev.filter((other) => other.email !== person.email),
-                                                        );
-                                                        peopleRef.current?.querySelector('input')?.focus();
-                                                    }}
-                                                />
-                                            </div>
                                         </div>
-                                    ))}
-                                </div>
-                            )}
+                                    </div>
+                                ))}
+                            </div>
                         </>
                     )}
-
-                    {/* This spacer pushes the existing-chat panel down to just above the footer. */}
-                    <div className="flex-1" />
 
                     {hasMatches && (
                         <MatchPanel

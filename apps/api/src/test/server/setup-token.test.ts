@@ -12,6 +12,7 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { ORG_NAME_MAX } from '@workspace/lib/constants/settings';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { getServerDataPath } from '../../lib/config/paths';
 import { getDomain, getPublicOrigin, getServedOrigin } from '../../lib/config/server-config';
@@ -330,6 +331,9 @@ describe('the /setup routes before setup', () => {
         const reserved = await post('complete', { ...admin, adminUsername: 'Admin', setupToken: newer });
         expect(reserved.status).toBe(400);
         expect(await reserved.text()).toBe('This username is reserved');
+        // Settings would refuse it, so setup does too.
+        const longOrgName = { ...admin, orgName: 'a'.repeat(ORG_NAME_MAX + 1), setupToken: newer };
+        expect((await post('complete', longOrgName)).status).toBe(422);
         const badSender = await post('complete', { ...admin, senderAddress: 'noreply', setupToken: newer });
         expect(badSender.status).toBe(400);
         expect(await badSender.text()).toContain('not a valid sender address');
@@ -339,7 +343,8 @@ describe('the /setup routes before setup', () => {
         // The wizard prefills the sender address with the default, which stays empty, so it follows the domain.
         const sender = { senderName: 'Acme Mail', senderAddress: `noreply@${MAIL_DOMAIN}` };
         const storage = { storageType: 's3', s3Config: { ...bucketConfig, prefix: 'eigen-data' } };
-        const body = { ...admin, ...sender, ...storage, domain: 'elsewhere.example', setupToken: newer };
+        const orgName = 'a'.repeat(ORG_NAME_MAX);
+        const body = { ...admin, orgName, ...sender, ...storage, domain: 'elsewhere.example', setupToken: newer };
         const [done, twice] = (await Promise.all([post('complete', body), post('complete', body)])).sort(
             (a, b) => a.status - b.status,
         );

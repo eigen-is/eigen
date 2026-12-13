@@ -4,6 +4,7 @@
 
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { S3_NONCURRENT_DAYS_MAX } from '@workspace/lib/constants/s3';
+import { SENDER_NAME_MAX } from '@workspace/lib/constants/settings';
 import type { EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
 import type { DriveImportSource } from '@workspace/lib/types/drive-convert';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
@@ -127,5 +128,5 @@ export function toS3Config(body: Static<typeof s3ConfigBody>, saved: S3Config | 
 }
 
 // The system sender, where empty means the org name and noreply@ the mail domain; handlers check the address.
-export const senderNameSchema = t.String({ maxLength: 100, pattern: NO_CONTROL_PATTERN });
+export const senderNameSchema = t.String({ maxLength: SENDER_NAME_MAX, pattern: NO_CONTROL_PATTERN });
 export const senderAddressSchema = t.String({ maxLength: MAX_EMAIL_LENGTH, pattern: '^\\S*$' });

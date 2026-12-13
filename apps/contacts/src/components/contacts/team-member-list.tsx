@@ -1,6 +1,6 @@
 // One team's members as the contacts page's list, by name and address. A member is the person the team holds, not a
-// contact card, so the rows can't be dragged and their menu has only Send email and Start chat. Your own row has no
-// menu. A click opens the member's detail, by reference.
+// contact card, so the rows can't be dragged and their menu has only Send email and Start chat, for one member or the
+// selected ones. Your own row has no menu. A click opens the member's detail, by reference.
 
 import { useMyReference } from '@workspace/lib/auth';
 import type { MyTeamMember } from '@workspace/lib/types/settings';

@@ -7,7 +7,7 @@ import { useMyReference } from '@workspace/lib/auth';
 import type { CollabDoc } from '@workspace/lib/collab';
 import { getIdArray, getIdArrayRoot, getItemMapRoot, useCollabDoc, writeCardToDoc } from '@workspace/lib/collab';
 import { isCommentCard } from '@workspace/lib/comments';
-import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import { DEFAULT_CARD_COLOR } from '@workspace/lib/constants';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import type { Reference } from '@workspace/lib/types/owner';
 import { nanoid } from 'nanoid';
@@ -129,7 +129,7 @@ export const useBoard = (
                     id: taskId,
                     title: WELCOME_CARD.title,
                     description: WELCOME_CARD.description,
-                    color: EIGEN_STICKIES_COLORS[0][1].value,
+                    color: DEFAULT_CARD_COLOR,
                     chatName,
                     creator,
                     createdAt: Date.now(),

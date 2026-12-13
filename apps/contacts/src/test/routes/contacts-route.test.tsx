@@ -6,6 +6,7 @@
 // them in its title, is one request and leaves the open one open, a selection that holds your own card deletes the
 // others and its confirm says your own card stays, and a label toggled on several cards is one request too.
 // Opening a contact doesn't sort the book again. A team member's row has a menu to reach them, and your own has none.
+// Several members are selected and reached at once, as several contacts are, and never you.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
@@ -225,6 +226,27 @@ test("a team member's row opens a menu to reach them, and your own row has none"
     expect(graceRow.querySelector('button[aria-label="More actions"]')).not.toBeNull();
     await act(async () => void graceRow.dispatchEvent(contextMenuEvent('right-click')));
     expect(menuRows()).toEqual(['Send email', 'Start chat']);
+});
+
+test("a team's rows select as the book's do, and the menu of several leaves you out", async () => {
+    teams.data[0].members.push({ ref: 'u3'.padEnd(32, '0'), email: 'alan@test.eigen.is', name: 'Alan Turing' });
+    try {
+        await open(`/team/${DESIGN}`);
+        const team = [...document.querySelectorAll('.eigen-list-item')];
+        const [alan, graceRow, myRow] = team;
+        const selected = () => team.map((row) => row.classList.contains('eigen-list-item-selected'));
+        await act(async () => void graceRow.dispatchEvent(contextMenuEvent('right-click')));
+        expect(selected()).toEqual([false, true, false]);
+
+        for (const row of [alan, myRow]) {
+            await act(async () => void row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+        }
+        expect(selected()).toEqual([true, true, true]);
+        await act(async () => void graceRow.dispatchEvent(contextMenuEvent('right-click')));
+        expect(menuRows()).toEqual(['Send email to 2 contacts', 'Start chat with 2 contacts']);
+    } finally {
+        teams.data[0].members.pop();
+    }
 });
 
 test('a team member who is gone says so too', async () => {
