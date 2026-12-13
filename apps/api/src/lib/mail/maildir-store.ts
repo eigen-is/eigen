@@ -779,6 +779,14 @@ export class MaildirStore {
         await this.reconcileMailbox(MAILBOX_JUNK);
     }
 
+    // A folder an IMAP client deletes is never listed or watched again, so nothing else would sync it, and a sync of a
+    // folder gone from disk drops its rows.
+    public async dropDeletedMailboxes(): Promise<void> {
+        for (const mailbox of this.db.indexedMailboxes()) {
+            if (!(await this.mailboxExists(mailbox))) await this.reconcileMailbox(mailbox);
+        }
+    }
+
     // -- Maildir filesystem primitives --
 
     private async createStandardMailboxes(): Promise<void> {

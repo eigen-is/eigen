@@ -238,4 +238,22 @@ describe('mail.db query plans', () => {
             'SEARCH emails USING COVERING INDEX idx_emails_reconcile (mailbox=?)',
         );
     });
+
+    test('the indexed folders come from a mailbox index alone', async () => {
+        const user = await createTestUser(`mail-plan-boxes-${Date.now()}@test.eigen.is`, 'testpassword123', 'Plan');
+        // The open's upkeep runs the read before its first await, and the connection keeps it prepared for every later call.
+        const spy = spyOn(Database.prototype, 'prepare');
+        let reads: string[];
+        let dbPath: string;
+        try {
+            const home = await getHome(user.id);
+            dbPath = join(home.homeDir, PATHS.MAIL.DB);
+            reads = spy.mock.calls.map(([query]) => query).filter((query) => /^select distinct/i.test(query));
+        } finally {
+            spy.mockRestore();
+        }
+
+        expect(reads).toHaveLength(1);
+        expect(planOf(dbPath, reads[0])).toMatch(/^SCAN emails USING COVERING INDEX idx_emails_mailbox_\w+$/);
+    });
 });

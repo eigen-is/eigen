@@ -22,7 +22,16 @@ import {
     seedMaildirFolder,
     WATCHER_TEST_TIMEOUT_MS,
 } from '../mail-test-helpers';
-import { app, assertJson, authedRequest, collectSSE, createTestUser, ensureServer, findOrFail } from '../setup';
+import {
+    app,
+    assertJson,
+    authedRequest,
+    collectSSE,
+    createTestUser,
+    ensureServer,
+    eventually,
+    findOrFail,
+} from '../setup';
 
 const isWindows = process.platform === 'win32';
 
@@ -421,6 +430,43 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
         }
         expect(messages.map((message) => message.id)).toContain(filedId);
         expect(messages.map((message) => message.id)).toContain(openedId);
+    });
+});
+
+describe.skipIf(isWindows)('A folder an IMAP client deletes leaves nothing in the index', () => {
+    let userId: string;
+    let token: string;
+
+    beforeAll(async () => {
+        const email = `deletedbox-${Date.now()}@test.eigen.is`;
+        const user = await createTestUser(email, 'testpassword123', 'Deleted Box Test');
+        userId = user.id;
+        token = user.sessionToken;
+        await listMailboxes(token, userId);
+        seedMaildirFolder(userId, 'Old Project');
+        seedMaildirFile(userId, 'Old Project', `${Date.now()}.old`, makeEml('Zanzibarquote for the old project'));
+        // Nested under the deleted folder's name, so a match by prefix would take it too.
+        seedMaildirFolder(userId, 'Old Project.Kept');
+        seedMaildirFile(userId, 'Old Project.Kept', `${Date.now()}.kept`, makeEml('Zanzibarquote that stays'));
+        await mailboxWhenCounting(token, userId, 'Old Project', 1);
+        await mailboxWhenCounting(token, userId, 'Old Project.Kept', 1);
+    });
+
+    test('its messages drop out of search and the mail size once the home opens again', async () => {
+        const indexed = await getHome(userId);
+        expect(indexed.mail.search({ q: 'Zanzibarquote', limit: 10 })).toHaveLength(2);
+        const before = await indexed.mail.size();
+
+        await evictHome(userId);
+        rmSync(boxDir(userId, 'Old Project'), { recursive: true });
+        const reopened = await getHome(userId);
+        // The rows drop in the upkeep an open starts beside it.
+        const found = await eventually(async () => {
+            const hits = reopened.mail.search({ q: 'Zanzibarquote', limit: 10 });
+            return hits.length < 2 ? hits : undefined;
+        }, "the deleted folder's rows dropped");
+        expect(found.map((message) => message.subject)).toEqual(['Zanzibarquote that stays']);
+        expect(await reopened.mail.size()).toBeLessThan(before);
     });
 });
 

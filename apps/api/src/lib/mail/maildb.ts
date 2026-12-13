@@ -213,6 +213,14 @@ export class MailDB {
             .all();
     }
 
+    public indexedMailboxes(): string[] {
+        return this.db
+            .selectDistinct({ mailbox: schema.emails.mailbox })
+            .from(schema.emails)
+            .all()
+            .map((row) => row.mailbox);
+    }
+
     public hasRowsWithoutReceivedAt(mailbox: string): boolean {
         return (
             this.db
