@@ -29,13 +29,11 @@ type SecurityLogListProps = {
     openIndex?: number;
     nameOf: (ref: Reference) => string;
     onOpen: (index: number) => void;
-    // Another day or kind, which scrolls the list back to the top.
-    resetKey: string;
 };
 
-export function SecurityLogList({ lines, openIndex, nameOf, onOpen, resetKey }: SecurityLogListProps) {
+export function SecurityLogList({ lines, openIndex, nameOf, onOpen }: SecurityLogListProps) {
     const listRef = useRef<HTMLDivElement>(null);
-    // A row keeps its line's place in the day, which the URL names.
+    // A row keeps its line's place in the lines, which the URL names.
     const rows = useMemo(() => lines.map((line, index) => ({ line, id: String(index) })).reverse(), [lines]);
     const openId = openIndex === undefined ? undefined : String(openIndex);
 
@@ -49,7 +47,6 @@ export function SecurityLogList({ lines, openIndex, nameOf, onOpen, resetKey }: 
         getKey: (row) => row.id,
         scrollRef: listRef,
         estimateSize: () => ROW_HEIGHT,
-        resetKey,
     });
 
     const { selectedIndex, handleKeyDown } = useKeyboardListNavigation({
@@ -74,9 +71,11 @@ export function SecurityLogList({ lines, openIndex, nameOf, onOpen, resetKey }: 
                     const ip = 'ip' in line ? line.ip : null;
                     return (
                         <div key={id} {...rowProps(virtual)}>
-                            <div
+                            <button
+                                type="button"
+                                tabIndex={-1}
                                 className={cn(
-                                    'flex flex-col gap-0.5 app-gutter-x py-3 border-b eigen-list-item',
+                                    'flex w-full flex-col gap-0.5 app-gutter-x py-3 border-b text-left eigen-list-item',
                                     id === openId && 'eigen-list-item-active',
                                     id !== openId && selectedIndex === virtual.index && 'eigen-list-item-cursor',
                                 )}
@@ -95,7 +94,7 @@ export function SecurityLogList({ lines, openIndex, nameOf, onOpen, resetKey }: 
                                 <span className="truncate text-xs text-muted-foreground">
                                     {ip ? `${KINDS[line.kind]} · ${ip}` : KINDS[line.kind]}
                                 </span>
-                            </div>
+                            </button>
                         </div>
                     );
                 })}

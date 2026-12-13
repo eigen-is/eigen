@@ -1,10 +1,8 @@
 // What a line of the security log says in plain words, such as "Signed in with a 2FA code" or "Added Bob to Support",
 // and who it says did it, for the Security log page's rows and its open line. The people a line names come in as
-// references, which the page turns into names. A value this version does not know, such as an action a newer version
-// wrote, reads as it was written.
+// references, which the page turns into names.
 
-import { formatDayMonth } from '@workspace/lib/date';
-import { isRecord } from '@workspace/lib/guards';
+import { formatDateOnly } from '@workspace/lib/date';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import type { ProtocolRefusal, SecurityLogLine, SettingChanges, SignInMethod } from '@workspace/lib/types/security-log';
@@ -56,13 +54,10 @@ export function describeLine(line: SecurityLogLine, nameOf: NameOf): string {
             return describeOwnChange(line);
         case 'admin':
             return describeAdminAction(line, nameOf);
-        case 'cap-reached': {
+        case 'cap-reached':
             return `Daily limit of ${line.cap.toLocaleString()} lines reached for ${describeCounted(line)}; no more today`;
-        }
         case 'started':
             return `Eigen ${line.version} started`;
-        default:
-            return asWritten(line satisfies never, 'kind');
     }
 }
 
@@ -81,7 +76,7 @@ export function lineActor(line: SecurityLogLine, nameOf: NameOf): string {
 }
 
 // Every person or team a line names, so the page can ask for their names at once. A value that is no reference, such
-// as ./eigen's `cli` or one a newer version wrote, names no one.
+// as ./eigen's `cli`, names no one.
 export function lineReferences(line: SecurityLogLine): Reference[] {
     const values = [
         'who' in line ? line.who : undefined,
@@ -93,32 +88,35 @@ export function lineReferences(line: SecurityLogLine): Reference[] {
 }
 
 function describeSignIn(line: LineOf<'sign-in'>): string {
-    if (line.via !== 'web') return `${named(CHANNELS, line.via)} sign-in refused: ${named(REFUSALS, line.reason)}`;
+    if (line.via !== 'web') return `${CHANNELS[line.via]} sign-in refused: ${REFUSALS[line.reason]}`;
     switch (line.outcome) {
         case 'ok':
-            return `Signed in with ${signInMethod(line)}${line.trustedDevice ? ' (trusted browser)' : ''}`;
+            return `Signed in with ${signInMethod(line.method, line.provider)}${line.trustedDevice ? ' (trusted browser)' : ''}`;
         case 'code-needed':
             return 'Right password, 2FA code pending';
         case 'failed':
-            return `Sign-in with ${signInMethod(line)} failed`;
-        default:
-            return asWritten(line satisfies never, 'outcome');
+            return `Sign-in with ${signInMethod(line.method, line.provider)} failed`;
     }
 }
 
-function signInMethod({ method, provider }: { method: string; provider?: string }): string {
-    return method === 'sso' && provider ? `${METHODS.sso} (${provider})` : named(METHODS, method);
+function signInMethod(method: SignInMethod, provider: string | undefined): string {
+    return method === 'sso' && provider ? `${METHODS.sso} (${provider})` : METHODS[method];
 }
 
-// What a full counter counted: one way of signing in with one outcome, or one kind of own change.
+// What a full counter counted: one way of signing in with one outcome, or one kind of own change. A web counter's name
+// is a string, so its method is found by matching, which TypeScript can't prove always succeeds.
 function describeCounted({ counted, provider }: LineOf<'cap-reached'>): string {
-    const channel = /^(mail|dav)-failed$/.exec(counted)?.[1];
-    if (channel) return `refused ${named(CHANNELS, channel).toLowerCase()} sign-ins`;
-    const outcome = Object.entries(OUTCOMES).find(([key]) => counted.startsWith('web-') && counted.endsWith(`-${key}`));
-    if (!outcome) return named(OWN_CHANGES, counted);
-    const [key, [words, after]] = outcome;
-    const method = counted.slice('web-'.length, -key.length - 1);
-    return `${words} with ${signInMethod({ method, provider })}${after}`;
+    if (counted === 'mail-failed' || counted === 'dav-failed') {
+        return `refused ${CHANNELS[counted === 'mail-failed' ? 'mail' : 'dav'].toLowerCase()} sign-ins`;
+    }
+    if (isKeyOf(OWN_CHANGES, counted)) return OWN_CHANGES[counted];
+    for (const [outcome, [words, after]] of Object.entries(OUTCOMES)) {
+        const method = counted.slice('web-'.length, -outcome.length - 1);
+        if (counted.endsWith(`-${outcome}`) && isKeyOf(METHODS, method)) {
+            return `${words} with ${signInMethod(method, provider)}${after}`;
+        }
+    }
+    throw new Error(`The counter ${counted} names no way of signing in`);
 }
 
 function describeOwnChange(line: LineOf<'own-change'>): string {
@@ -137,8 +135,6 @@ function describeOwnChange(line: LineOf<'own-change'>): string {
             return line.turnedOff ? 'Turned off an app password' : 'Changed an app password';
         case 'app-password-deleted':
             return 'Deleted an app password';
-        default:
-            return asWritten(line satisfies never, 'change');
     }
 }
 
@@ -208,7 +204,6 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
             return `Deleted the server archive ${line.archive}`;
         case 'server.archive-upload-started':
             return `Started uploading ${line.archive}`;
-        // An archive whose name holds no home's reference names no home.
         case 'home.backup-started':
             return `Started a backup${line.target ? ` of ${nameOf(line.target)}` : ''}`;
         case 'home.archive-uploaded':
@@ -230,9 +225,7 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
         case 'waitlist.removed':
             return 'Deleted a waitlist entry';
         case 'security-log.read':
-            return `Read the security log of ${formatDayMonth(new Date(`${line.day}T00:00:00Z`), { year: true, timeZone: 'UTC' })}`;
-        default:
-            return asWritten(line satisfies never, 'action');
+            return `Read the security log of ${formatDateOnly(line.day)}`;
     }
 }
 
@@ -240,12 +233,6 @@ function paths(changed: SettingChanges): string {
     return Object.keys(changed).join(', ');
 }
 
-// The words for a value, or the value as written when a newer version wrote one this version has no words for.
-function named(names: Record<string, string>, value: string): string {
-    return Object.hasOwn(names, value) ? (names[value] ?? value) : value;
-}
-
-// The type says no line gets here, but a newer version may have written one, which the reader passed on.
-function asWritten(line: unknown, field: string): string {
-    return isRecord(line) ? String(line[field]) : '';
+function isKeyOf<T extends object>(names: T, value: string): value is Extract<keyof T, string> {
+    return Object.hasOwn(names, value);
 }
