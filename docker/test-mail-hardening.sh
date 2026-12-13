@@ -10,8 +10,9 @@
 # still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
-# mail, and while the API is down new mail waits at RCPT and queued mail still moves. Last, deactivating a user cuts
+# mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
 # off their IMAP session and refuses their password while their mail still arrives, and reactivating lets it in again.
+# Last, a folder deleted over IMAP leaves search and the storage count.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -22,7 +23,7 @@
 #         alice@eigen.test through the setup wizard's API and logs in as her.
 #
 # Probes 8, 13, 16, 17 to 20, 22, 23 and 33 set `defer_transports` and seed queue files, probes 19, 20, 22, 23 and 24
-# change rspamd and Postfix for a moment, probe 21 restarts Valkey, probe 33 stops eigen-api for a while and probe 35 restarts it; the scratch
+# change rspamd and Postfix for a moment, probe 21 restarts Valkey and probe 33 stops eigen-api for a while; the scratch
 # stack goes away afterwards.
 #
 # Up to probe 23 no message is delivered: the submission dialogs stop at RCPT TO, and the messages the other probes
@@ -1866,11 +1867,9 @@ else
 fi
 
 ##############################################################################
-header "Probe 35 — a folder a mail app deletes over IMAP leaves search and the storage count once the home opens again"
+header "Probe 35 — a folder a mail app deletes over IMAP leaves search and the storage count"
 ##############################################################################
-# No watcher sees a custom folder and no listing names it once it is gone, so only the sync a home open runs for every
-# folder the index names that is gone from disk drops its rows. The restart closes Alice's home, and her next request
-# opens it again.
+# No watcher sees a custom folder, so a listing of the mailboxes syncs it, at most once a minute per folder.
 if should_run 35; then
     gone_folder="Gone-$RUN"
     gone_word="vanishprobe$RUN"
@@ -1894,10 +1893,9 @@ if should_run 35; then
     done
     used_before=$(used_bytes)
     deleted=$(imap_as_alice "a2 DELETE \"$gone_folder\"\r\n")
-    dc restart eigen-api >/dev/null 2>&1 || true
-    wait_api || true
     found_after=1
-    for _ in $(seq 1 30); do
+    for _ in $(seq 1 90); do
+        api GET "/mail/$alice_id/mailboxes" >/dev/null
         found_after=$(search_hits)
         [ "$found_after" = 0 ] && break
         sleep 1
@@ -1912,11 +1910,11 @@ if should_run 35; then
     elif ! printf '%s\n' "$deleted" | grep -q '^a2 OK'; then
         fail "deleting $gone_folder over IMAP failed: $(oneline "$deleted")"
     elif [ "$found_after" != 0 ]; then
-        fail "search still finds the message of deleted $gone_folder 30 s after the home opened again"
+        fail "search still finds the message of deleted $gone_folder after 90 s of listings"
     elif [ -z "$used_before" ] || [ -z "$used_after" ] || [ "$used_after" -ge "$used_before" ]; then
         fail "the storage count did not drop after the delete: $used_before before, $used_after after"
     else
-        ok "a folder deleted over IMAP left search and the storage count once the home opened again ($used_before → $used_after bytes)"
+        ok "a folder deleted over IMAP left search and the storage count ($used_before → $used_after bytes)"
     fi
 else
     skip "probe 35 not selected"

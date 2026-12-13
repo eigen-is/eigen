@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, rmSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
     MAILBOX_ARCHIVE,
@@ -10,6 +10,7 @@ import {
 } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import {
     boxDir,
@@ -433,40 +434,66 @@ describe.skipIf(isWindows)('A folder outside the standard six stays fresh withou
     });
 });
 
-describe.skipIf(isWindows)('A folder an IMAP client deletes leaves nothing in the index', () => {
+describe.skipIf(isWindows)('A folder an IMAP client deletes or renames', () => {
     let userId: string;
     let token: string;
 
-    beforeAll(async () => {
-        const email = `deletedbox-${Date.now()}@test.eigen.is`;
-        const user = await createTestUser(email, 'testpassword123', 'Deleted Box Test');
+    const found = async () => (await getHome(userId)).mail.search({ q: 'Zanzibarquote', limit: 10 });
+
+    async function seedIndexed(...mailboxes: string[]): Promise<void> {
+        for (const mailbox of mailboxes) {
+            seedMaildirFolder(userId, mailbox);
+            seedMaildirFile(userId, mailbox, crypto.randomUUID(), makeEml(`Zanzibarquote in ${mailbox}`));
+        }
+        for (const mailbox of mailboxes) await mailboxWhenCounting(token, userId, mailbox, 1);
+        // A new home has synced no folder yet, so its first listing syncs them all.
+        await evictHome(userId);
+    }
+
+    beforeEach(async () => {
+        const email = `gonebox-${crypto.randomUUID()}@test.eigen.is`;
+        const user = await createTestUser(email, 'testpassword123', 'Gone Box Test');
         userId = user.id;
         token = user.sessionToken;
         await listMailboxes(token, userId);
-        seedMaildirFolder(userId, 'Old Project');
-        seedMaildirFile(userId, 'Old Project', `${Date.now()}.old`, makeEml('Zanzibarquote for the old project'));
-        // Nested under the deleted folder's name, so a match by prefix would take it too.
-        seedMaildirFolder(userId, 'Old Project.Kept');
-        seedMaildirFile(userId, 'Old Project.Kept', `${Date.now()}.kept`, makeEml('Zanzibarquote that stays'));
-        await mailboxWhenCounting(token, userId, 'Old Project', 1);
-        await mailboxWhenCounting(token, userId, 'Old Project.Kept', 1);
     });
 
-    test('its messages drop out of search and the mail size once the home opens again', async () => {
-        const indexed = await getHome(userId);
-        expect(indexed.mail.search({ q: 'Zanzibarquote', limit: 10 })).toHaveLength(2);
-        const before = await indexed.mail.size();
-
-        await evictHome(userId);
+    test('a deleted one leaves search and the mail size at the next listing, and no other folder does', async () => {
+        // One nested under a deleted name, and one whose cur/ can't be read, which is not a folder that is gone.
+        await seedIndexed('Old Plan', 'Old Project', 'Old Project.Kept', 'Unreadable');
+        const before = await (await getHome(userId)).mail.size();
+        rmSync(boxDir(userId, 'Old Plan'), { recursive: true });
         rmSync(boxDir(userId, 'Old Project'), { recursive: true });
-        const reopened = await getHome(userId);
-        // The rows drop in the upkeep an open starts beside it.
-        const found = await eventually(async () => {
-            const hits = reopened.mail.search({ q: 'Zanzibarquote', limit: 10 });
-            return hits.length < 2 ? hits : undefined;
-        }, "the deleted folder's rows dropped");
-        expect(found.map((message) => message.subject)).toEqual(['Zanzibarquote that stays']);
-        expect(await reopened.mail.size()).toBeLessThan(before);
+        rmSync(join(boxDir(userId, 'Unreadable'), 'cur'), { recursive: true });
+        writeFileSync(join(boxDir(userId, 'Unreadable'), 'cur'), '');
+
+        await listMailboxes(token, userId);
+
+        // Deleted folders sync last, so the others have had theirs once both are gone.
+        const left = await eventually(async () => {
+            const mailboxes = (await found()).map((message) => message.mailbox);
+            return mailboxes.some((mailbox) => ['Old Plan', 'Old Project'].includes(mailbox)) ? undefined : mailboxes;
+        }, "the deleted folders' rows dropped");
+        expect(left.sort()).toEqual(['Old Project.Kept', 'Unreadable']);
+        expect(await (await getHome(userId)).mail.size()).toBeLessThan(before);
+    });
+
+    test('a renamed one takes its rows along, as a move and not as a delete', async () => {
+        await seedIndexed('Before');
+        const sse = await collectSSE(userId);
+        try {
+            const before = await (await getHome(userId)).mail.size();
+            renameSync(boxDir(userId, 'Before'), boxDir(userId, 'Renamed'));
+
+            await listMailboxes(token, userId);
+
+            await sse.next((event) => event.type === SSEventType.MAIL_MOVED && event.email.mailbox === 'Renamed');
+            expect((await found()).map((message) => message.mailbox)).toEqual(['Renamed']);
+            expect(sse.events.some((event) => event.type === SSEventType.MAIL_DELETED)).toBe(false);
+            expect(await (await getHome(userId)).mail.size()).toBe(before);
+        } finally {
+            sse.stop();
+        }
     });
 });
 
