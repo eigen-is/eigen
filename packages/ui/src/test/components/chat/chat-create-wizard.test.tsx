@@ -541,3 +541,17 @@ test('an opened location is no change, so Esc closes without asking', async () =
     expect(document.body.textContent).not.toContain('Discard changes?');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
+
+test('a click on an existing chat’s Open opens it once', async () => {
+    const plans = drivePath({ name: 'Plans.eigenchat', mimeType: 'application/eigenchat' });
+    existingChats = [{ path: plans, canWrite: false }];
+    const onNavigate = mock((_path: typeof plans) => {});
+    await renderInDocument(
+        createElement(ChatCreateWizard, { open: true, onOpenChange: () => {}, initialPeople: [ADA], onNavigate }),
+    );
+    await lookUp();
+    expect(document.body.textContent).toContain('2 members · view only');
+    const open = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open' && b.type === 'button');
+    await act(async () => open?.click());
+    expect(onNavigate.mock.calls).toEqual([[plans]]);
+});

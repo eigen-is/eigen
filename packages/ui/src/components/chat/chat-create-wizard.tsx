@@ -1,7 +1,7 @@
 // The New chat dialog: step 1 picks people or a team, step 2 names the chat and picks where it lives. Before it
 // creates anything it looks for an existing chat with exactly those members and offers to open that one instead.
-// Person-first surfaces open it, such as the chat sidebar's New chat button or a contact's Start chat. Both steps are
-// one form on FormShell's keys, and a close with people picked or typed asks first. useCreateChatRoom creates the
+// Person-first surfaces open it, such as the chat sidebar's New chat button or a contact's Start chat. Each step is a
+// form on FormShell's keys, and a close with people picked or typed asks first. useCreateChatRoom creates the
 // chat already shared with the picked people.
 
 import { openDocument } from '@workspace/lib/api';
@@ -41,8 +41,7 @@ import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
 import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import { ChevronDown, MessageSquare, User, Users, X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { DriveLocationField } from '../drive/drive-location-field';
@@ -57,13 +56,12 @@ const MATCH_DEBOUNCE_MS = 300;
 
 type PickedPerson = { email: string; displayName: string; ref?: Reference };
 
-// The people a chat starts with, for a caller that already knows them, such as a contact's Start chat.
-type InitialPerson = { email: string; name?: string };
+type InitialPerson = { email: string; name: string };
 
 type ChatCreateWizardProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    initialPeople?: InitialPerson[];
+    initialPeople?: readonly InitialPerson[];
     // Opens the room through the app's typed router. Without it, openDocument loads the room's page.
     onNavigate?: (path: DrivePath) => void;
 };
@@ -114,7 +112,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople = [], onNav
 
 type ChatCreateFormProps = {
     user: AuthUser;
-    initialPeople: InitialPerson[];
+    initialPeople: readonly InitialPerson[];
     pending: boolean;
     run: ReturnType<typeof useDialogPending>['run'];
     onChangedChange: (changed: boolean) => void;
@@ -122,7 +120,6 @@ type ChatCreateFormProps = {
     onNavigate?: (path: DrivePath) => void;
 };
 
-// The fields of both steps.
 function ChatCreateForm({
     user,
     initialPeople,
@@ -132,7 +129,6 @@ function ChatCreateForm({
     onClose,
     onNavigate,
 }: ChatCreateFormProps) {
-    const myOwnerId = user.id;
     const myEmail = user.email.toLowerCase();
 
     const { data: myTeams } = useMyTeams();
@@ -141,7 +137,7 @@ function ChatCreateForm({
     // A chat is always with other people, so the prefill drops the user. Two contacts can share one address.
     const [seeded] = useState<PickedPerson[]>(() =>
         initialPeople
-            .map((person) => ({ email: person.email.toLowerCase(), displayName: person.name?.trim() || person.email }))
+            .map((person) => ({ email: person.email.toLowerCase(), displayName: person.name.trim() || person.email }))
             .filter(
                 ({ email }, index, people) =>
                     email !== myEmail && people.findIndex((other) => other.email === email) === index,
@@ -150,69 +146,56 @@ function ChatCreateForm({
     const [picked, setPicked] = useState(seeded);
     const [typedName, setTypedName] = useState<string>();
     const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
-    const [location, setLocation] = useState<DriveLocationValue>({
-        ownerId: myOwnerId,
-        mountId: DEFAULT_MOUNT_ID,
-        folderId: '',
-    });
-    const [locationTouched, setLocationTouched] = useState(false);
+    // None until the user opens it: the create then names no folder, and the route resolves the `chats` folder.
+    const [location, setLocation] = useState<DriveLocationValue>();
     const [locationExpanded, setLocationExpanded] = useState(false);
     const [createError, setCreateError] = useState<string>();
-    const destination = useResolvedDriveLocation(location);
+    const myDrive = { ownerId: user.id, mountId: DEFAULT_MOUNT_ID, folderId: '' };
+    const destination = useResolvedDriveLocation(location ?? myDrive);
     const peopleRef = useRef<HTMLDivElement>(null);
     const nameRef = useRef<HTMLInputElement>(null);
 
-    const selectedTeam = myTeams?.find((t) => t.id === selectedTeamId) ?? null;
+    const selectedTeam = myTeams?.find((t) => t.id === selectedTeamId);
     const teamMode = !!selectedTeam;
     // Until the user types a name, it follows the picked people. A team chat needs a typed topic.
-    const suggestedName = teamMode
-        ? ''
-        : defaultChatName(
-              picked.map((person) => person.displayName),
-              user.name,
-          );
-    const name = typedName ?? suggestedName;
+    const name = typedName ?? (teamMode ? '' : defaultChatName(picked, user.name));
     // A team's mounts arrive without the disabled ones, so the first is the team drive. A team home has no
     // 'default' mount.
-    const teamMount = selectedTeam?.mounts[0] ?? null;
-    const teamChatOwnerId = selectedTeam ? teamOwnerId(selectedTeam.id) : '';
-    const teamRootId = teamMount?.rootPathId ?? '';
+    const teamMount = selectedTeam?.mounts[0];
     // Only the team-mode panel needs the chat sections, so person mode skips the fetch.
     const { teams: teamSections, isLoading: teamChatsLoading } = useChatSections(teamMode);
     const teamChats = teamSections.find((t) => t.id === selectedTeamId)?.chats ?? [];
 
-    // An untouched location sends no parentId, letting the route resolve the `chats` folder.
-    const createMountId = locationTouched ? location.mountId : DEFAULT_MOUNT_ID;
-    const createRoom = useCreateChatRoom(myOwnerId, createMountId);
-    const createTeamRoom = useCreateChatRoom(teamChatOwnerId, teamMount?.id ?? '');
+    const createRoom = useCreateChatRoom(
+        selectedTeam ? teamOwnerId(selectedTeam.id) : user.id,
+        selectedTeam ? (teamMount?.id ?? '') : destination.mountId,
+    );
 
-    const pickedEmails = useMemo(() => picked.map((person) => person.email), [picked]);
-    const pickedMembers = useMemo(() => picked.map((person) => person.ref ?? person.email), [picked]);
+    const pickedEmails = picked.map((person) => person.email);
+    const pickedMembers = picked.map((person) => person.ref ?? person.email);
     const pickedKey = pickedMembers.join(',');
     const debouncedKey = useDebouncedValue(pickedKey, MATCH_DEBOUNCE_MS);
-    const debouncedMembers = useMemo(() => (debouncedKey ? debouncedKey.split(',') : []), [debouncedKey]);
     const { data: fetchedMatches = [], isPending: matchesPending } = useFindChatByMembers(
-        myOwnerId,
-        teamMode ? [] : debouncedMembers,
+        user.id,
+        teamMode || !debouncedKey ? [] : debouncedKey.split(','),
     );
     // Until the debounce catches up, the fetched chats are those of the people picked before.
     const settled = debouncedKey === pickedKey;
     const matches = settled ? fetchedMatches : [];
-    // With nobody picked the query is disabled, which isPending counts as pending. A failed lookup settles too, and the
-    // wizard falls through to create.
-    const personLookupPending = picked.length > 0 && (!settled || matchesPending);
-
-    // The suggestions leave out the people already picked and the user, as the share dialog's do.
-    const excludeIds = useMemo(() => [...pickedEmails, myEmail], [pickedEmails, myEmail]);
-
-    // Every match has exactly the picked people and me as its members.
-    const memberCount = picked.length + 1;
-    const hasMatches = teamMode ? teamChats.length > 0 : matches.length > 0;
+    // Step 1 waits for the lookup to settle, so a quick Enter can't skip past an existing chat. With nobody picked the
+    // query is disabled, which isPending counts as pending. A failed lookup settles too, and the wizard falls through
+    // to create.
+    const lookupPending = teamMode ? teamChatsLoading : picked.length > 0 && (!settled || matchesPending);
+    const existing: ExistingChat[] = teamMode
+        ? teamChats.map((path) => ({ path }))
+        : matches.map(({ path, canWrite }) => ({
+              path,
+              // Every match has exactly the picked people and the user as its members.
+              details: `${picked.length + 1} members${canWrite ? '' : ' · view only'}`,
+          }));
+    const hasMatches = existing.length > 0;
     // A location the user opened has no folder until its drive's root has loaded.
-    const locationLoading = !teamMode && locationTouched && !destination.folderId;
-    // Step 1 waits for the lookup to settle, so a quick Enter can't skip past an existing chat. A team
-    // without a drive stays on step 1, which says so.
-    const lookupPending = teamMode ? teamChatsLoading : personLookupPending;
+    const locationLoading = !teamMode && !!location && !destination.folderId;
 
     // Someone with no name anywhere is named by the local part of their address.
     const contactInput = useContactInput({
@@ -222,7 +205,9 @@ function ChatCreateForm({
             setPicked((prev) => [...prev, { email, displayName: displayName || email.split('@')[0], ref }]);
         },
     });
-    const step1CanProceed = (teamMode ? !!teamRootId : picked.length > 0 || contactInput.hasText) && !lookupPending;
+    // A team without a drive stays on step 1, which says so.
+    const step1CanProceed =
+        (teamMode ? !!teamMount?.rootPathId : picked.length > 0 || contactInput.hasText) && !lookupPending;
 
     const changed =
         pickedEmails.join(',') !== seeded.map((person) => person.email).join(',') ||
@@ -239,7 +224,6 @@ function ChatCreateForm({
         if (step === 2) nameRef.current?.select();
     }, [step]);
 
-    // This shared component has no typed router of its own, and openDocument works from any app.
     const goToRoom = (path: DrivePath) => {
         onClose();
         if (onNavigate) onNavigate(path);
@@ -255,7 +239,7 @@ function ChatCreateForm({
             if (typed.added) return;
         }
         if (openMatch && hasMatches) {
-            goToRoom(teamMode ? teamChats[0] : matches[0].path);
+            goToRoom(existing[0].path);
             return;
         }
         if (!step1CanProceed) return;
@@ -274,17 +258,15 @@ function ChatCreateForm({
         const fileName = name.trim();
         if (!fileName) return false;
         try {
-            // A team chat takes no members, because the whole team is in it. The server renames a default
-            // name that collides. A name the user typed gets a 409 instead, which shows under the name field.
             goToRoom(
-                teamMode
-                    ? await createTeamRoom.mutateAsync({ fileName, members: [] })
-                    : await createRoom.mutateAsync({
-                          parentId: locationTouched ? destination.folderId : undefined,
-                          fileName,
-                          members: pickedMembers,
-                          dedupeName: typedName === undefined,
-                      }),
+                await createRoom.mutateAsync({
+                    parentId: !teamMode && location ? destination.folderId : undefined,
+                    fileName,
+                    // The whole team is in a team chat.
+                    members: teamMode ? [] : pickedMembers,
+                    // The server renames a suggested name that collides. A name the user typed gets a 409 instead.
+                    dedupeName: typedName === undefined,
+                }),
             );
         } catch (e) {
             // The hook toasted every other failure. A 409 means the typed name is taken, which the name field says.
@@ -321,7 +303,7 @@ function ChatCreateForm({
                                     onClick={() => setSelectedTeamId(null)}
                                 />
                             </InfoBlock>
-                            {!teamRootId && (
+                            {!teamMount?.rootPathId && (
                                 <p className="mt-1.5 text-sm text-muted-foreground">This team has no drive yet.</p>
                             )}
                         </div>
@@ -339,7 +321,8 @@ function ChatCreateForm({
                                     onPick={contactInput.pick}
                                     error={contactInput.error}
                                     emptySubmitsForm
-                                    excludeIds={excludeIds}
+                                    // The suggestions leave out the people already picked and the user, as the share dialog's do.
+                                    excludeIds={[...pickedEmails, myEmail]}
                                     placeholder="Add people by name or email…"
                                 />
                             </div>
@@ -379,37 +362,19 @@ function ChatCreateForm({
                     {/* This spacer pushes the existing-chat panel down to just above the footer. */}
                     <div className="flex-1" />
 
-                    {teamMode
-                        ? teamChats.length > 0 && (
-                              <MatchPanel title={`Chats in ${selectedTeam.name}`}>
-                                  {teamChats.map((chat) => (
-                                      <MatchRow
-                                          key={chat.id}
-                                          name={stripEigenExtension(chat.name)}
-                                          subtitle={null}
-                                          onOpen={() => goToRoom(chat)}
-                                      />
-                                  ))}
-                              </MatchPanel>
-                          )
-                        : matches.length > 0 && (
-                              <MatchPanel
-                                  title={
-                                      matches.length === 1
-                                          ? 'You already have a chat with these people'
-                                          : 'Existing chats with these people'
-                                  }
-                              >
-                                  {matches.map((m) => (
-                                      <MatchRow
-                                          key={m.path.id}
-                                          name={stripEigenExtension(m.path.name)}
-                                          subtitle={`${memberCount} ${memberCount === 1 ? 'member' : 'members'}${m.canWrite ? '' : ' · view only'}`}
-                                          onOpen={() => goToRoom(m.path)}
-                                      />
-                                  ))}
-                              </MatchPanel>
-                          )}
+                    {hasMatches && (
+                        <MatchPanel
+                            title={
+                                teamMode
+                                    ? `Chats in ${selectedTeam.name}`
+                                    : existing.length === 1
+                                      ? 'You already have a chat with these people'
+                                      : 'Existing chats with these people'
+                            }
+                            chats={existing}
+                            onOpen={goToRoom}
+                        />
+                    )}
                 </div>
             ) : (
                 <div className="-mx-6 flex flex-1 flex-col min-h-0">
@@ -437,7 +402,7 @@ function ChatCreateForm({
                                 </span>
                             </InfoBlock>
                         </Field>
-                    ) : locationTouched ? (
+                    ) : location ? (
                         <DriveLocationField
                             value={location}
                             onChange={moveTo}
@@ -463,8 +428,7 @@ function ChatCreateForm({
                                         'ml-auto flex shrink-0 items-center gap-0.5',
                                     )}
                                     onClick={() => {
-                                        moveTo(location);
-                                        setLocationTouched(true);
+                                        moveTo(myDrive);
                                         setLocationExpanded(true);
                                         nameRef.current?.focus();
                                     }}
@@ -553,14 +517,19 @@ function ChatCreateForm({
 
 // Both people see a 1:1 chat under the same file name, so it carries both names. A group lists only the picked people.
 // Cut to what fits in a file name beside the extension.
-function defaultChatName(pickedNames: readonly string[], myName: string): string {
-    if (pickedNames.length === 0) return '';
-    const names = pickedNames.length === 1 ? [...pickedNames, myName] : pickedNames;
+function defaultChatName(picked: readonly PickedPerson[], myName: string): string {
+    if (picked.length === 0) return '';
+    const names = picked.map((person) => person.displayName);
+    if (names.length === 1) names.push(myName);
     const name = `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
     return stripEigenExtension(fitName(name, EIGEN_DOC_TYPE_INFO.chat.extension));
 }
 
-function MatchPanel({ title, children }: { title: string; children: ReactNode }) {
+type ExistingChat = { path: DrivePath; details?: string };
+
+type MatchPanelProps = { title: string; chats: readonly ExistingChat[]; onOpen: (path: DrivePath) => void };
+
+function MatchPanel({ title, chats, onOpen }: MatchPanelProps) {
     return (
         <div className="shrink-0 px-6 pb-2">
             <div className="rounded-md border">
@@ -568,34 +537,29 @@ function MatchPanel({ title, children }: { title: string; children: ReactNode })
                     <MessageSquare className="h-4 w-4 shrink-0" />
                     <span className="min-w-0">{title}</span>
                 </div>
-                <div className="max-h-40 space-y-0.5 overflow-y-auto p-1">{children}</div>
+                <div className="max-h-40 space-y-0.5 overflow-y-auto p-1">
+                    {chats.map(({ path, details }) => (
+                        <div
+                            key={path.id}
+                            className="relative flex items-center justify-between gap-2 rounded-md px-2 py-1.5 eigen-list-item"
+                        >
+                            <div className="min-w-0">
+                                <p className="truncate text-sm font-medium">{stripEigenExtension(path.name)}</p>
+                                {details && <p className="text-xs text-muted-foreground">{details}</p>}
+                            </div>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                // The row draws the focus ring, not the button.
+                                className={cn(STRETCHED_TRIGGER_CLASS, 'focus-visible:ring-0')}
+                                onClick={() => onOpen(path)}
+                            >
+                                Open
+                            </Button>
+                        </div>
+                    ))}
+                </div>
             </div>
-        </div>
-    );
-}
-
-function MatchRow({ name, subtitle, onOpen }: { name: string; subtitle: string | null; onOpen: () => void }) {
-    return (
-        // The whole row opens the chat. The button stops the click there, so one press opens it once.
-        <div
-            className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 eigen-list-item"
-            onClick={onOpen}
-        >
-            <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{name}</p>
-                {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
-            </div>
-            <Button
-                variant="outline"
-                size="sm"
-                className="shrink-0"
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onOpen();
-                }}
-            >
-                Open
-            </Button>
         </div>
     );
 }
