@@ -27,6 +27,8 @@ import type {
     SentMailResult,
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
+import { parseReference } from '@workspace/lib/types/owner';
+import type { SSEventMail } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { addressDomain } from '@workspace/lib/validation';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
@@ -34,7 +36,9 @@ import { enforceHomeDataQuota } from '../config/enforcement';
 import { isDemo, isSpamFilterEnabled } from '../config/env';
 import { getMailDomain, isHostedAddress, isMemberDomainAddress } from '../config/server-config';
 import { ApiError, isSafePathSegment, NOT_AN_EMAIL_FILE, payloadTooLarge } from '../core';
+import { loadedReaders } from '../drive/sse-events';
 import type { Home } from '../home';
+import { broadcastToHomes } from '../home/home-relay';
 import { renderAttachmentLinksText } from '../mailer/mail-template';
 import type { OutboundMail } from '../mailer/mailer';
 import { trySendMail } from '../mailer/mailer';
@@ -99,10 +103,11 @@ export class Mail {
     }
 
     public async init(): Promise<void> {
+        const ownerId = this.home.user.id;
         const isNew = await this.store.init({
             received: (emails, isNewMessage) => {
+                this.broadcast(emails.map((email) => buildMailEvent(SSEventType.MAIL_RECEIVED, ownerId, email)));
                 for (const email of emails) {
-                    this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
                     if (!isNewMessage || !email.fromShort || email.mailbox === MAILBOX_JUNK) continue;
                     this.home.notify({
                         type: 'mail',
@@ -119,15 +124,15 @@ export class Mail {
             },
             // Only the inbox's own rows change its unread count.
             flagsChanged: (emails) => {
-                for (const email of emails) this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
+                this.broadcast(emails.map((email) => buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, ownerId, email)));
                 if (emails.some((email) => email.mailbox === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
             moved: (moved) => {
-                for (const { email } of moved) this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
+                this.broadcast(moved.map(({ email }) => buildMailEvent(SSEventType.MAIL_MOVED, ownerId, email)));
                 if (moved.some(({ from }) => from === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
             deleted: (messages) => {
-                for (const { id } of messages) this.home.broadcast(buildMailDeletedEvent(id));
+                this.broadcast(messages.map(({ id }) => buildMailDeletedEvent(ownerId, id)));
                 if (messages.some(({ mailbox }) => mailbox === MAILBOX_INBOX)) this.readNotificationOnceInboxRead();
             },
         });
@@ -157,7 +162,26 @@ export class Mail {
     }
 
     private emitFlagsChanged(changed: readonly RenamedMessage[]): void {
-        for (const { email } of changed) this.home.broadcast(buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, email));
+        this.broadcast(
+            changed.map(({ email }) => buildMailEvent(SSEventType.MAIL_FLAGS_CHANGED, this.home.user.id, email)),
+        );
+    }
+
+    // Tells the open tabs of one batch of changes. A person's own tabs hear it at once. A team has no event stream, so
+    // its change goes to the members whose Home is loaded, looked up once, and the change never waits for that.
+    private broadcast(events: readonly SSEventMail[]): void {
+        if (events.length === 0) return;
+        const ownerId = this.home.user.id;
+        const owner = parseReference(ownerId);
+        if (owner?.kind !== 'team') {
+            for (const event of events) this.home.broadcast(event);
+            return;
+        }
+        loadedReaders(ownerId, [owner.ref])
+            .then((members) => {
+                for (const event of events) broadcastToHomes(members, event);
+            })
+            .catch((err) => console.error(`mail: telling the members of ${ownerId} failed`, err));
     }
 
     private readNotificationOnceInboxRead(): void {
@@ -292,7 +316,7 @@ export class Mail {
     // so a second tab never fails the rest.
     public async messagesDelete(messageIds: readonly string[]): Promise<BulkResult> {
         const { changed, failed } = await this.store.delete(messageIds);
-        for (const { id } of changed) this.home.broadcast(buildMailDeletedEvent(id));
+        this.broadcast(changed.map(({ id }) => buildMailDeletedEvent(this.home.user.id, id)));
         this.readNotificationOnceInboxRead();
         return { failed };
     }
@@ -300,10 +324,10 @@ export class Mail {
     public async messagesMove(messageIds: readonly string[], targetMailbox: string): Promise<BulkResult> {
         targetMailbox = canonicalMailbox(targetMailbox);
         const { changed, failed } = await this.store.move(messageIds, targetMailbox);
+        this.broadcast(changed.map(({ email }) => buildMailEvent(SSEventType.MAIL_MOVED, this.home.user.id, email)));
 
         const followUps: MoveFollowUp[] = [];
         for (const { email, from } of changed) {
-            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
             // Into Junk from mail we received is a report, and Junk to the inbox a rescue; any other move, such as Junk
             // to Trash, may be tidying.
             const rescue = from === MAILBOX_JUNK && targetMailbox === MAILBOX_INBOX;
@@ -439,7 +463,7 @@ export class Mail {
 
         // A sync may drop the row of a draft an IMAP client replaced since, and then there is nothing to show.
         const row = this.store.getSummary(saved.id);
-        if (row) this.home.broadcast(buildMailEvent(SSEventType.MAIL_DRAFT_UPDATED, row));
+        if (row) this.broadcast([buildMailEvent(SSEventType.MAIL_DRAFT_UPDATED, this.home.user.id, row)]);
 
         // What the composer sent, not the file's copy of it: the file's holds the pills, which a send draws afresh.
         saved.html = cleanHtml;
@@ -594,8 +618,10 @@ export class Mail {
         });
         // A draft another tab or an IMAP client deleted while the mail was on its way leaves nothing to file.
         for (const { email } of filed?.changed ?? []) {
-            this.home.broadcast(buildMailEvent(SSEventType.MAIL_MOVED, email));
-            this.home.broadcast(buildMailEvent(SSEventType.MAIL_SENT, email));
+            this.broadcast([
+                buildMailEvent(SSEventType.MAIL_MOVED, this.home.user.id, email),
+                buildMailEvent(SSEventType.MAIL_SENT, this.home.user.id, email),
+            ]);
         }
         if (mail.repliedToId) {
             await this.messageSetReplied(mail.repliedToId).catch((err) =>

@@ -61,8 +61,7 @@ export const SSEventType = {
 export type SSEventTypeName = (typeof SSEventType)[keyof typeof SSEventType];
 
 export type SSEvent =
-    | SSEventMailDeleted
-    | SSEventMailChanged
+    | SSEventMail
     | SSEventDrive
     | SSEventChat
     | SSEventCalendar
@@ -75,15 +74,20 @@ export type SSEvent =
     | SSEventHomeDataEpochs
     | SSEventRestartNotice;
 
+// The ownerId is the account the mail is in, the user's own or that of a team they are in.
+export type SSEventMail = SSEventMailDeleted | SSEventMailChanged;
+
 export type SSEventMailDeleted = {
     type: typeof SSEventType.MAIL_DELETED;
+    ownerId: string;
     messageId: string;
 };
 
-// Every mail event but a delete carries the message's list row as it is after the change, so a tab patches its lists
-// rather than fetching every loaded page again.
+// It carries the message's list row as it is after the change, so a tab patches its lists rather than fetching every
+// loaded page again.
 export type SSEventMailChanged = {
     type: Exclude<SSEventTypeName & `mail:${string}`, typeof SSEventType.MAIL_DELETED>;
+    ownerId: string;
     email: EmailSummary;
 };
 

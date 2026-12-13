@@ -414,7 +414,11 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
 
         expect(broadcast).toEqual([]);
         expect(sse.events.filter((event) => 'email' in event && event.email.id === id)).toEqual([
-            { type: SSEventType.MAIL_MOVED, email: expect.objectContaining({ id, mailbox: to }) },
+            {
+                type: SSEventType.MAIL_MOVED,
+                ownerId: user.id,
+                email: expect.objectContaining({ id, mailbox: to }),
+            },
         ]);
         expect(mail.messageGetSummary(id)?.mailbox).toBe(to);
     });
