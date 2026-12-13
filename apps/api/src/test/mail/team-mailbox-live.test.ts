@@ -163,7 +163,7 @@ describe("A team mailbox's change", () => {
         }
     });
 
-    // Each lookup is a promise of its own, so an older change whose lookup ends later would put the old row back.
+    // A lookup that took longer than a later one's would put the old row back.
     test('many times over on one message reaches a member in the order it was made', async () => {
         const id = await deliver('Read and unread');
         const reads = Array.from({ length: 200 }, (_, i) => i % 2 === 0);

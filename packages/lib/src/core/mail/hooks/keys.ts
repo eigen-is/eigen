@@ -16,9 +16,6 @@ import { invalidateSearchOwner, searchKeys } from '../../search';
 // Longer than the gaps inside a sync's burst of events and between the reads of someone opening one message after
 // another, so the reconcile waits for the end of either.
 const LIST_RECONCILE_QUIET_MS = 2000;
-// A reconcile asks for every loaded page, and the tabs of one office share the per-IP rate limit, so a stream of
-// batches that never pauses reconciles no more often than this.
-export const LIST_RECONCILE_MAX_WAIT_MS = 30_000;
 
 const FLAGS = ['isRead', 'isFlagged', 'isDraft', 'isReplied'] as const satisfies readonly (keyof EmailFlags)[];
 
@@ -77,17 +74,15 @@ export function invalidateMailAccount(queryClient: QueryClient, ownerId: string)
     refetchMessagesSoon(queryClient, ownerId);
 }
 
-const refetchMessagesSoon = debouncePerOwner(
+const refetchMessagesSoon = oncePerBurst(
     (queryClient, ownerId) => {
         reconcileLists(queryClient, ownerId);
         queryClient.invalidateQueries({ queryKey: emailKeys.details(ownerId) });
     },
-    LIST_RECONCILE_QUIET_MS,
-    { maxWaitMs: LIST_RECONCILE_MAX_WAIT_MS, heldBy: emailKeys.owner },
+    { heldBy: emailKeys.owner },
 );
 
-// A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too: the
-// waits before a reconcile are long enough for one to land.
+// A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too.
 function reconcileLists(queryClient: QueryClient, ownerId: string): void {
     const queryKey = emailKeys.lists(ownerId);
     void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));

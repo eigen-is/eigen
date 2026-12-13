@@ -4,7 +4,7 @@
 // open copy, and a deleted one leaves every list and takes its part previews with it. A stream that empties the loaded
 // rows leaves a list that still pages on to the server's next rows, and the echo of this tab's own change sets nothing.
 // An event reaches the caches of the account it names, such as a team's, and no other's. The event of a whole
-// account names no message: its lists, counts, search and open message are asked again once the changes go quiet, a
+// account names no message: its lists, counts, search and open message are asked again once per burst, a
 // stream of them that never pauses still refetches, and never while this tab's own write is on its way.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
@@ -16,7 +16,7 @@ import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 import { homeKeys } from '../../../core/home';
-import { emailKeys, LIST_RECONCILE_MAX_WAIT_MS, mailboxKeys, patchEmails } from '../../../core/mail/hooks/keys';
+import { emailKeys, mailboxKeys, patchEmails } from '../../../core/mail/hooks/keys';
 import { handleMailSSEvent } from '../../../core/mail/sse-handlers';
 import { searchKeys } from '../../../core/search';
 import { mailRow } from '../../mail-row';
@@ -362,13 +362,23 @@ describe('an event of a whole account', () => {
         close();
     });
 
+    // An undone move of a large batch puts its rows back only through this refetch.
+    test('refetches the lists as soon as the burst is over', async () => {
+        const queryClient = new QueryClient();
+        const { asked, close } = await openInbox(queryClient, 1);
+        accountChanged(queryClient);
+        await advance(300);
+        expect(asked.pages).toBe(1);
+        close();
+    });
+
     test('that keeps coming still refetches the lists, no more often than its longest wait', async () => {
         const queryClient = new QueryClient();
         const { asked, close } = await openInbox(queryClient, 1);
 
-        for (let waited = 0; waited < 3 * LIST_RECONCILE_MAX_WAIT_MS; waited += 1000) {
+        for (let waited = 0; waited < 3 * BURST_MAX_WAIT_MS; waited += 100) {
             accountChanged(queryClient);
-            await advance(1000);
+            await advance(100);
         }
 
         expect(asked.pages).toBeGreaterThanOrEqual(2);
@@ -386,7 +396,7 @@ describe('an event of a whole account', () => {
         });
         void write.mutate();
         accountChanged(queryClient);
-        await advance(2 * LIST_RECONCILE_MAX_WAIT_MS);
+        await advance(2 * BURST_MAX_WAIT_MS);
         expect(asked.pages).toBe(0);
 
         answer();
