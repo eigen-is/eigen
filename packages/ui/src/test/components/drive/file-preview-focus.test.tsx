@@ -63,6 +63,7 @@ async function mountListing() {
         const ctx: CommandContext = {
             ownerId: 'owner-1',
             hasMailbox: false,
+            hasMailAccount: false,
             selection: { items: [item] },
             selectionActions: [
                 {
