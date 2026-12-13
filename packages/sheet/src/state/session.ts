@@ -125,8 +125,8 @@ export class Session {
     private readonly rules = new RuleAnswers((ask) => this.send({ t: 'ask', ...ask }));
     private worker: Worker | undefined;
     private view = new ValueView();
-    // Until the load lands: the blank book.
-    private dress = new DressCopy([blankSheet()]);
+    // Until the load lands: the blank book, on an id no document's sheet has, so the load opens on its first sheet.
+    private dress = new DressCopy([{ ...blankSheet(), id: 'loading' }]);
     private ctx: Context;
     private refusal: RefusalKey | undefined;
     private settled = false;

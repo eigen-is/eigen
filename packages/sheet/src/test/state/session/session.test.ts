@@ -182,8 +182,8 @@ describe('Session.load', () => {
         };
         const session = Session.load(blankView(), documentOf(text, [typed]).stored);
         const first = session.context();
-        expect(first.book.sheets().map(({ id }) => id)).toEqual(['sheet-1']);
-        expect(first.currentSheetId).toBe('sheet-1');
+        expect(first.book.sheets().map(({ id }) => id)).toEqual(['loading']);
+        expect(first.currentSheetId).toBe('loading');
         expect(first.computing).toBe(true);
         let versions = 0;
         session.subscribe(() => {
@@ -482,6 +482,11 @@ describe('Session.load', () => {
             workbookOf({ id: 'a', fields: { hide: 1 } }, { id: 'b', cells: { A1: 1 } }, { id: 'c' }).content(),
         );
         expect(settled(text).currentSheetId).toBe('b');
+    });
+
+    test("opens on the first sheet when another has the blank book's sheet id, as an import's second sheet does", () => {
+        const text = encodeBook(workbookOf({ id: 'sheet-0' }, { id: 'sheet-1' }).content());
+        expect(settled(text).currentSheetId).toBe('sheet-0');
     });
 });
 
