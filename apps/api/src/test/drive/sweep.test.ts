@@ -234,6 +234,7 @@ describe('the sweep', () => {
         await close(M, path);
         await sweepDocument(drive, mount, path, SWEEP_GRACE_MS);
         expect(await threadNames(mount, path.id)).toEqual([replied.name, young.name].sort());
+        expect(await commentRows(M, path.id)).toEqual([replied.name, young.name].sort());
     });
 
     test('a canvas keeps the thread of a document-level card and drops that of a deleted one', async () => {
