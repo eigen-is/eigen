@@ -2,7 +2,22 @@
 
 > **TLDR:** The map of Eigen: where each backend, frontend and tooling concept lives and which doc explains it, then the package boundaries and the pitfalls that bit more than one domain. [AGENTS.md](../AGENTS.md) states the rules in short; [§ Package boundaries](#package-boundaries) and [§ Pitfalls](#pitfalls) give their reasons.
 
-Eigen is one API server (`apps/api`) and web apps (`apps/*`) sharing `packages/`: `lib` for the types, hooks and logic both sides use, `ui` for shared components, `sheet` for the spreadsheet. The API keeps each user's and team's data in a Home, one instance per owner loaded on demand ([STORAGE.md](STORAGE.md#a-home-is-loaded-on-demand-and-dropped-when-idle)). Apps reach it through Eden, typed from the Elysia routes, with TanStack Query hooks and SSE for live changes ([SSE.md](SSE.md)). Read the boundaries and pitfalls before your first change in an area new to you.
+- The pieces. One Bun + Elysia + Drizzle API (`apps/api`) serves the Vite/React web apps in `apps/`. They share `packages/lib` (the types, hooks and logic both sides use), `packages/ui` (components) and `packages/sheet` (our fork of fortune-sheet). `packages/math` and `packages/formula` are leaf packages that import nothing from the others.
+  - Imports run one way: `sheet → ui → lib`.
+  - The backend uses only lib's React-free subpaths.
+- Every owner has a Home: one per user, team, org or guest, with its own folder and its own SQLite databases. It loads when first needed, closes when idle, and stays open only while something holds it ([STORAGE.md](STORAGE.md#a-home-is-loaded-on-demand-and-dropped-when-idle)).
+  - Only three databases are server-wide: auth (`users3.db`), the share registry and the waitlist.
+  - `:ownerId` is the second segment of every authenticated route, so a router could later pin a Home to one process.
+  - Every call from one Home into another goes through `home-relay.ts`, as plain-data messages. That is the one file sharding would have to change ([SCALABILITY.md](SCALABILITY.md)).
+- Drive has four layers: Route → `SharedDrive` → `Drive` → `Mount` ([§ Drive Architecture](#drive-architecture)).
+  - `SharedDrive` wraps `Drive` instead of extending it, so a route can only call a method that has a permission check. `LinkDrive` is the read-only version for a visitor with a public link.
+  - A Mount is a `metadata.db` table of paths over one storage backend: `local`, `local-key` or `s3`.
+  - Each Eigen document is a container: a folder such as `Notes.eigendoc` that holds its own `data.db`, `comments.db`, `media/` and `versions/`. Inside it, people are named by reference and media by file name, so a copy needs no rewriting.
+- Collaborative editing uses Yjs. The server passes each update to the other editors before storing it, and folds the stored updates into one snapshot once they grow large. On the client, `useCollabDoc` owns the editor's lifecycle and waits for `loaded`, never `synced` ([COLLAB.md](COLLAB.md)).
+- The apps call the API through Eden Treaty, typed from the Elysia routes. Data hooks use TanStack Query with keys that always include `ownerId`. Server-sent events invalidate the cache ([SSE.md](SSE.md)), and a write updates the cached copy before it is sent. Pages are built from `ColumnLayout` and `Column`.
+- Where the truth lives: for mail, the Maildir files, which Dovecot serves over IMAP; for calendar and contacts, the stored iCalendar and vCard text, with columns derived from it. CPU-heavy work runs in short-lived child processes ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)).
+
+Read the boundaries and pitfalls before your first change in an area new to you.
 
 ## Backend
 
@@ -168,7 +183,7 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 | **App build** | `vite.shared.config.ts` | `createAppConfig()`, every app's Vite config; chunk groups name third-party packages only, since a workspace-package group drags its ui and lib imports into every page |
 | **Release** | `scripts/release.ts` | `bun run release` bumps the version and drafts the GitHub Release ([TESTING.md](TESTING.md#a-github-release-says-what-changed-in-a-few-lines)) |
 | **Release gate** | `docker/test-release.sh`, `.github/workflows/publish.yml` | Updates the previous release to the candidate images and back before they publish ([TESTING.md](TESTING.md#a-release-publishes-only-the-images-its-gates-tested)) |
-| **Docker harnesses** | `docker/test-*.sh`, `docker/probe-lib.sh` | Install Eigen in a scratch folder and probe the install, update and release path, apart from `bun run test` ([TESTING-DOCKER.md](TESTING-DOCKER.md)) |
+| **Docker harnesses** | `docker/test-*.sh`, `docker/probe-lib.sh`, `docker/soak/` | Install Eigen in a scratch folder and probe the install, update and release path, apart from `bun run test`; the soak is a Bun workspace that runs hours of simulated users ([TESTING-DOCKER.md](TESTING-DOCKER.md)) |
 
 ## Package boundaries
 
@@ -183,6 +198,8 @@ Every Eigen document is a Drive folder with its own `data.db` and `media/`. The 
 `packages/formula` is the second leaf, by the same rules and for the same reason, with one npm package: numfmt, imported only under `src/format/`. It owns its own types. `sheet` imports its `/text`, `/format` and `/names` entries, and its root entry only under `src/engine/book/` and its tests, where the workbook holds the engine and reads its error values; the API imports `/format`, `/text` for the xlsx import's and export's formulas, and the root entry there for `FUNCTIONS`. lib imports only `/format`, and from `/text` only the constants its op validators, limits and grid size read (`MAX_STORED_LENGTH`, `MOST_TEXT`, `GRID_ROWS`, `GRID_COLUMNS`, `ERROR_LITERALS`, `LAST_SERIAL`) and `sheetNameKey`, by which its snapshot codec refuses two sheets a formula would read by one name. A biome rule enforces both for package imports; a relative path into another package's `src` is outside what it checks. So lib carries number display, and takes those seven names from the engine's text entry: a bundled page keeps only those, a server loads that entry ([FORMULA.md](FORMULA.md#it-is-a-leaf-that-computes-the-same-on-every-machine)).
 
 The API imports `sheet` only through `@workspace/sheet/engine`, the half with no DOM and no state, and that half's leaf `engine/a1-notation`. It loads its `Workbook` there (`loadBook`, through `readBook`), so the server reads a workbook with the editor's code. The entry points at TypeScript source, so a DOM or state import in the engine fails the API's type check ([SHEETS.md § The engine is the half the server imports](SHEETS.md#the-engine-is-the-half-the-server-imports)).
+
+The soak (`docker/soak/`) sits on top: it may import the API's route types (`@apps/api`), lib's React-free subpaths and sheet's engine, its tests build the API's mount schema from source, and nothing imports it, so no shipped code depends on a test harness.
 
 ### Backend imports of lib
 

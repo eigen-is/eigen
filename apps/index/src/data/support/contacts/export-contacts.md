@@ -5,7 +5,7 @@ type: how-to
 tags: [contacts, export, download, vcard, vcf]
 related: [contacts/import-contacts, contacts/work-with-several-contacts, connect/contacts-client]
 order: 100
-updated: 2026-11-11
+updated: 2026-12-13
 ---
 
 Contacts can hand you a vCard file, the `.vcf` format address book apps read. Use it to move people into another app, to send someone a card, or to keep a copy of your own.
@@ -16,40 +16,17 @@ Contacts can hand you a vCard file, the `.vcf` format address book apps read. Us
 2. Click the **⋮** button at the top of the list.
 3. Click **Export all contacts**.
 
-Your browser downloads a file called `contacts.vcf` holding every contact in your address book, including your own card.
+Your browser downloads `contacts.vcf`, with every contact in your address book.
 
-## Export one contact
+## Export one or several contacts
 
-1. In the contact list, right-click the contact, or hover over the row and click its **⋮** button.
-2. Click **Export vCard**.
+1. Right-click the contact, or hover over the row and click its **⋮** button. For several, [select them](/support/contacts/work-with-several-contacts) first and right-click one of them.
+2. Click **Export vCard**, or **Export 3 vCards** for a selection.
 
-The file is named after the contact, for example `Jane Smith.vcf`.
+One contact gets a file named after them, such as `Jane Smith.vcf`. A selection comes in one `contacts.vcf`.
 
-## Export several contacts at once
+## What's in the file
 
-1. Select the contacts you want. Hold Cmd (Ctrl on Windows) and click each one, or click the first and Shift-click the last.
-2. Right-click any of the selected rows.
-3. Click **Export 3 vCards**. The number matches your selection.
+The file holds the whole card: names, email addresses, phone numbers, postal addresses, company and job title, birthday, notes, the photo, and labels. Open it in another address book app, or [import it](/support/contacts/import-contacts) into another Eigen account.
 
-You get a single `contacts.vcf` file with all of them in it. See [Work with several contacts at once](/support/contacts/work-with-several-contacts) for more on building a selection.
-
-## What the file contains
-
-The file holds the whole card, so nothing is lost on the way:
-
-- Names, email addresses, phone numbers, postal addresses, company and job title, birthday, and notes.
-- The contact photo, stored inside the file.
-- Labels, stored on the card as its categories.
-- Any field another app put on the card that Contacts does not show you. It is kept and written back out.
-
-The file is plain text in the vCard 3.0 format, the same version phones and desktop address books get when they sync with Eigen.
-
-## What you can do with the file
-
-- Open it in another address book app, or import it into one.
-- Import it into another Eigen account. See [Import contacts from a vCard file](/support/contacts/import-contacts).
-- Keep it as your own copy of your address book.
-
-To keep a phone in step with Eigen continuously, rather than taking a copy now and then, connect it over CardDAV instead. See [Set up Eigen Contacts in a contacts app](/support/connect/contacts-client).
-
-Team members cannot be exported. A team has no **⋮** button above its list, and a member's own page has no export option, because a team member is not a card in your address book.
+To keep a phone in step with Eigen all the time, connect it over CardDAV instead. See [Set up Eigen Contacts in a contacts app](/support/connect/contacts-client).

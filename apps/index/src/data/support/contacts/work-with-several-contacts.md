@@ -5,60 +5,34 @@ type: how-to
 tags: [contacts, select, delete, labels, organize]
 related: [contacts/labels-and-groups, contacts/edit-or-delete, contacts/email-or-chat-a-contact]
 order: 80
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
-You can act on more than one contact at a time. Pick a group in the list, then delete them or change their labels in a single step.
+Select a group of contacts in the list, then delete them, label them, export them, or write to them in one step.
 
 ## Select several contacts
 
-1. Open Contacts and click **My contacts** in the sidebar, or a label if you want to work inside one.
-2. Click the first contact you want.
-3. Hold Cmd (Ctrl on Windows) and click each of the others. Cmd-click a selected contact again to drop it from the selection.
-4. To take a whole run at once, click the first contact, hold Shift, and click the last one. Everything between the two is selected.
+1. Click the first contact you want.
+2. Hold Cmd (Ctrl on Windows) and click each of the others. To take a whole run, hold Shift and click the last one instead.
 
-Selected rows stay highlighted. Clicking with Cmd, Ctrl, or Shift only changes the selection, so the detail panel stays where it is.
+Selected rows stay highlighted. Press Cmd+A (Ctrl+A on Windows) to select everything listed, and **Esc** to clear the selection.
 
-The list also works from the keyboard. Press Cmd+A (Ctrl+A on Windows) to select everything currently listed, use the arrow keys to move through the list, hold Shift with an arrow key to extend the selection, and press **Esc** to clear a selection of two or more. With only the open contact selected, **Esc** closes its detail panel instead.
-
-## Open the menu on your selection
-
-Right-click any of the selected rows, or hover over one and click the **⋮** button. From the keyboard, press Shift+F10 (fn+Shift+F10 on most Mac keyboards) or the Menu key to open it on the row under the cursor. The menu then acts on every contact you selected.
-
-If you right-click a row that is not selected, that row becomes the selection and the menu acts on it alone.
+Right-click any selected row, or hover over one and click the **⋮** button. The menu acts on every contact you selected, and its items count them, such as **Delete 3 contacts**.
 
 ## Delete several contacts
 
-1. Select the contacts you want to remove.
-2. Right-click one of them and click **Delete 3 contacts**. The number matches your selection.
-3. The **Delete contact** dialog asks "Are you sure you want to delete 3 contacts?". Click **Delete** to confirm, or **Cancel** to keep them.
+1. Right-click one of the selected rows and click **Delete 3 contacts**.
+2. Click **Delete** to confirm.
 
-Pressing **Delete** or **Backspace** with the list in focus opens the same dialog on the whole selection.
-
-The contacts leave the list straight away, however many you selected. If some of them can't be deleted, they come back and one message counts them and gives the reason, such as "3 of 200 contacts couldn't be deleted" followed by why.
-
-Deleting is permanent, as it is for a single contact. See [Edit or delete a contact](/support/contacts/edit-or-delete).
-
-Your own contact card cannot be deleted, so Delete leaves it out of the selection and counts only the others. The confirmation says **Your own card stays.** If your own card is the only contact you selected, **Delete** is not offered.
+Your own card stays: the count leaves it out. Deleting is permanent, as it is for a single contact.
 
 ## Assign a label to several contacts
 
-1. Select the contacts.
-2. Right-click one of them and hover over **Assign label**.
-3. Read the mark next to each label name:
-   - A tick means every contact in the selection already has that label.
-   - A dash means only some of them have it.
-   - No mark means none of them has it.
-4. Click a label name. A label with a dash or no mark is added to everyone in the selection. A label with a tick is removed from everyone.
+1. Right-click one of the selected rows and hover over **Assign label**.
+2. Click a label. A label with a tick, which every selected contact has, comes off all of them. Any other label goes on all of them.
 
-The change shows straight away. If some contacts can't be changed, one message counts them and gives the reason.
+A dash next to a label means only some of them have it. You can also drag the selection onto a label in the sidebar. See [Organize contacts with labels](/support/contacts/labels-and-groups).
 
-Labels have to exist before you can assign them, and you can also drag a selection onto a label in the sidebar. See [Organize contacts with labels](/support/contacts/labels-and-groups).
+## Export, email, or chat
 
-## Export your selection
-
-Right-click one of the selected rows and click **Export 3 vCards**. The number matches your selection. Your browser downloads one `contacts.vcf` file holding all of them. A selection can hold up to 10,000 contacts, but a selection of every contact exports at any size. See [Export contacts as a vCard file](/support/contacts/export-contacts).
-
-## Email or chat with your selection
-
-The same menu can start one message or one chat for the whole group. See [Email or chat with a contact](/support/contacts/email-or-chat-a-contact).
+The same menu has **Export 3 vCards**, for one `contacts.vcf` file with all of them, and items to email or chat with the whole group. See [Export contacts as a vCard file](/support/contacts/export-contacts) and [Email or chat with a contact](/support/contacts/email-or-chat-a-contact).

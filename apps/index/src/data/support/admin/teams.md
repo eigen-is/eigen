@@ -5,96 +5,73 @@ type: how-to
 tags: [admin, teams, members, mail]
 related: [admin/manage-members, admin/team-membership]
 order: 30
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
-Teams let you group members together so you can share files, folders, and calendars with everyone in the group at once. You manage teams from the [Admin app](/admin/teams).
+A team groups members, so people can share files, folders, and calendars with all of them at once. You manage teams on the [**Teams**](/admin/teams) page in Admin. What members get from a team is in [How team membership and shared content work](/support/admin/team-membership).
 
 ## Create a team
 
-1. Open the [Admin app](/admin/teams).
-2. The **Teams** page lists every team in your organization. From another Admin page, click **Teams** in the sidebar to get there.
-3. Click the **+** button (**Create team**) next to the search bar at the top of the list.
-4. In the **Create team** dialog, type a name for the team in **Team name**.
-5. Click **Create**, or press Enter. A team needs a name: without one, **Add a name** shows under the field and nothing is created.
+1. On the [**Teams**](/admin/teams) page, click the **+** button (**Create team**) next to the search bar.
+2. Type a name in **Team name**.
+3. Click **Create**.
 
-The new team appears in the list. Click it to open its detail panel on the right. To go back to the full list, click **Close** (the **X**) in the toolbar above the detail panel, or press **Esc**.
+The new team appears in the list. Click it to open its detail panel.
 
 ## Add members to a team
 
-1. On the **Teams** page, click the team in the list.
-2. In the **Members** section of the detail panel, click **Add**.
-3. In the **Add member to team** dialog, search by name or email address.
-4. Click a person to add them. The dialog stays open, so you can add the next one.
-5. Close the dialog when you are done.
+1. On the **Teams** page, click the team.
+2. In the **Members** section, click **Add**.
+3. Search by name or email address, and click a person to add them. The dialog stays open for the next one.
+4. Close the dialog when you are done.
 
-## Add several people at once
-
-1. Open the **Users** page from the sidebar.
-2. Select the people. Hold Shift and click to select a range, or hold Ctrl (Command on a Mac) and click to add people one by one.
-3. Right-click the selection and choose **Add to team…**. On a phone or tablet, press and hold a person's row to add that one person.
-4. In the **Add to team** dialog, search for the team and click it.
-
-Everyone you selected joins that team. An account marked **no organization** can't be selected, because only members of your organization can join a team.
+To add several people at once, select them on the **Users** page, right-click the selection, and choose **Add to team…**.
 
 ## Remove a member from a team
 
-1. On the **Teams** page, click the team in the list.
-2. In the **Members** section, find the person you want to remove.
-3. Click the **×** button to the right of their name.
-4. Click **Remove** to confirm.
+1. On the **Teams** page, click the team.
+2. In the **Members** section, click the **×** button to the right of the person's name.
+3. Click **Remove** to confirm.
 
-The team named after your organization has no **×** button, because every user is in it.
+Everyone is in the team named after your organization, so it has no **×** button.
 
-## Change one person's teams
-
-1. On the [**Users**](/admin/users) page, click the person's name to open their detail panel.
-2. The **Teams** section lists the teams the person is in, the team named after your organization included, since everyone joins it.
-3. To add them to a team, click **Add to team**, then click the team in the **Add to team** dialog. Teams the person is already in are not listed, and neither is the team named after your organization.
-4. To take them out of a team, click the **×** button to the right of the team's name, then click **Remove** to confirm. The team named after your organization has no **×** button.
-
-An account marked **no organization** has no **Teams** section.
+You can also change one person's teams from their detail panel on the [**Users**](/admin/users) page, in its **Teams** section.
 
 ## Edit team settings
 
-1. On the **Teams** page, click the team in the list.
-2. Click **Edit** at the top of the detail panel.
-3. Change the **Team name** if needed. A team needs a name: an empty one shows **Add a name** under the field, and nothing is saved.
-4. Under **Calendar**, turn the team calendar on or off, and set how much access members have: **Can edit**, **Can view**, or **Free/busy**.
-5. If your server hosts its own mail, **Email address** gives the team an address of its own. See [Give a team a mail address](#give-a-team-a-mail-address).
-6. **Notify members** is on for a new team. While it is on, every member gets a notification, and an email if your server sends them, when someone asks for access to a file on the team's Drive. Turn it off and nobody is told. Every new user joins the team named after your organization, so a request on its Drive reaches everyone.
-7. Under **Quota overrides**, you can raise the storage limits of this team's members: **Mail, Contacts & Calendar (MB)** (**Contacts & Calendar (MB)** on a server without mailboxes), and **Default mount (MB)** for each member's own Drive. The team's own Drive keeps its own limit. Leave the fields empty to use the server defaults.
-8. Click **Save**, or press Enter. A message says the team settings are saved. If the server refuses a change, the form stays open with your changes, so you can click **Save** again. **Cancel** closes the form without saving, and if you leave the page with unsaved changes, Eigen asks first.
+1. On the **Teams** page, click the team, then click **Edit** at the top of the detail panel.
+2. Change what you need:
+   - **Team name**.
+   - **Calendar**: turn the team calendar on or off, and choose what members can do: **Can edit**, **Can view**, or **Free/busy**.
+   - **Email address**: give the team an address of its own, if your server hosts its own mail. See [Give a team a mail address](#give-a-team-a-mail-address).
+   - **Notify members**: while it is on, every member gets a notification when someone asks for access to a file on the team's Drive.
+   - **Quota overrides**: raise the storage limits of this team's members. Leave the fields empty to use the server defaults. See [Set storage quotas](/support/admin/storage-quotas).
+3. Click **Save**.
 
 ## Give a team a mail address
 
-A team can have its own address on your organization's mail domain, such as `support@`. Mail to it reaches every member with a mailbox on this server, each in their own inbox. The option shows only when your server hosts its own mail.
+A team can have its own address on your mail domain, such as `support@`. Mail to it reaches every member with a mailbox on this server, each in their own inbox. The option shows when your server hosts its own mail.
 
-1. On the **Teams** page, click the team in the list.
-2. Click **Edit** at the top of the detail panel.
-3. Turn on **Email address**.
-4. In **Address**, type the part before the @. Your mail domain shows after the field.
-5. To keep out mail from other servers, turn on **Internal only**. Only people with a mailbox on this server can then send to the address, in the team or not. Mail from outside is refused, and the sender's mail server tells them so.
-6. Click **Save**.
+1. On the **Teams** page, click the team, then click **Edit**.
+2. Turn on **Email address**.
+3. In **Address**, type the part before the @.
+4. To accept mail only from people with a mailbox on this server, turn on **Internal only**.
+5. Click **Save**.
 
-The detail panel shows the address next to **Email address**, with **(Internal only)** when that is on. To give the address up, edit the team and turn **Email address** off. Mail sent to it is then refused.
+Each member gets one copy. When no member has a mailbox on this server, mail goes to your organization's admins instead, and the detail panel says so.
 
-Each member gets one copy, even when a message also went to them directly or to another of their teams. Members whose address isn't on your mail domain get no copy. When no member has a mailbox on this server, the mail goes to your organization's admins instead, so it still reaches someone. The detail panel then says **No member has a mailbox on this server, so mail to this address goes to the organization's admins.**
-
-A team may take names a person can't, such as `support`, `info` or `help`. A few, such as `admin` and `postmaster`, are reserved for everyone and show **This address is reserved**. An address a person's account already uses shows **This address is already in use**. To hand a shared account such as `sales@` to a team, move its mail out with a mail app first, then delete the account and give its address to the team.
+A team may take names like `support`, `info`, or `help`. To hand a shared account such as `sales@` to a team, move its mail out with a mail app first, then delete the account and give its address to the team.
 
 ## Delete a team
 
-1. On the **Teams** page, click the team in the list.
-2. Under **Danger zone** at the bottom of the detail panel, click **Delete team**.
-3. Read the confirmation message and click **Delete**.
+<div class="eigen-callout">
 
 Deleting a team also deletes its drives with every file on them, and its calendar. It cannot be undone.
 
-The team named after your organization, which everyone joins, can't be deleted. Its detail panel has no **Danger zone**, and says at the bottom that it is your organization's default team.
-
-<div class="eigen-callout">
-
-If you want to understand what access members gain or lose when a team is created or deleted, see [How team membership and shared content work](/support/admin/team-membership).
-
 </div>
+
+1. On the **Teams** page, click the team.
+2. Under **Danger zone**, click **Delete team**.
+3. Read the confirmation and click **Delete**.
+
+The team named after your organization stays: its detail panel has no **Danger zone**.

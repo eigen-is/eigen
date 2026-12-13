@@ -6,39 +6,30 @@ category: Basics
 tags: [mail, attachments, files, drive]
 related: [mail/attach-files, mail/read-and-reply, drive/get-started]
 order: 105
-updated: 2026-11-25
+updated: 2026-12-13
 ---
 
-When someone sends you a file, you can keep it in Drive rather than in your mailbox. Attachments appear as chips above the message in the reading pane. Click one to look at it first, or save it straight to a folder of your choosing.
+When someone sends you a file, keep it in Drive. Attachments appear as chips above the message in the reading pane. Click one to look at it first, or save it straight to a folder.
 
 ## Look at an attachment first
 
-1. Open the message.
-2. Click the chip for the file you want.
+Click the file's chip. It opens in a preview over the message. Use the arrows at the top to step through the other attachments, and press **Escape** to close it.
 
-The file opens in a preview over the message. Use the arrows at the top to step through the other attachments on the message, and press **Escape** to close it.
-
-Pictures, PDFs, video and sound play in the preview. Text and code files (such as `.txt`, `.md`, `.json`, `.yaml`), contact files, forwarded messages and calendar files are shown there too. A `.vcf` reads as the contact cards it holds, an `.eml` as the message it holds and an `.ics` as the events it holds, not as raw text. An invitation attached to the message is a chip like any other, with the invitation card still under the message itself. Anything else shows its name and an icon, with the same buttons along the bottom. Text files over 1 MB show the file card instead.
-
-Along the bottom of the preview are the things you can do with the file. **Download** and **Save to Drive…** are always there. Depending on the file, you also get **Convert to sheet** for an `.xlsx` spreadsheet, **Convert to document** for a `.docx` document, **Convert to Slides** for a `.pptx` presentation, **Import to Contacts** for a `.vcf` contact file, **Import to Mail** for an `.eml` message, or **Import to Calendar** for an `.ics` calendar file. On a message with more than one file the bar ends with **Save all**, followed by the number of files.
+Along the bottom of the preview are **Download** and **Save to Drive…**. Depending on the file, you can also convert a spreadsheet, document, or presentation into an Eigen one, or import a contact, a message, or a calendar file.
 
 ## Save one attachment
 
-1. Open the message.
-2. Right-click the chip for the file you want. On a touch screen, press and hold it instead.
-3. Choose **Save to Drive…**.
-4. In the **Save to Drive** dialog, browse to the folder in Drive where you want it, then click **Save here**.
+1. Right-click the file's chip. On a touch screen, press and hold it.
+2. Choose **Save to Drive…**.
+3. Browse to the folder you want, then click **Save here**.
 
-The same menu holds every action the preview's bottom bar offers, so you can download a file, convert it, or import a contact file without opening it first. When you convert one, Eigen asks for a Drive folder first, saves the file there, and creates the converted copy beside it when you click **Save and convert**. The new spreadsheet, document, or presentation opens straight away, so you leave your mailbox.
+The same menu has every action of the preview, so you can download or convert a file without opening it. When you convert one, Eigen saves the file to the folder you pick, makes the converted copy beside it, and opens that copy.
 
 ## Save all of them at once
 
-1. Open the message.
-2. Click the down-arrow icon to the right of the chips (**Save attachments**).
-3. Browse to the folder you want in the dialog, then click **Save here**.
-
-Every attachment on the message is saved to that folder together. On a message with one attachment the button reads **Save attachment** instead.
+1. Click the down-arrow icon to the right of the chips (**Save attachments**).
+2. Browse to the folder you want, then click **Save here**.
 
 ## Download to your computer instead
 
-If you would rather have the file on your own machine, click **Download instead** in the bottom-left corner of the same dialog. The dialog closes and your browser downloads the files. Nothing is written to Drive. On a phone the button shows only its download icon.
+In the same dialog, click **Download instead** in the bottom-left corner. Your browser downloads the files, and nothing goes to Drive.

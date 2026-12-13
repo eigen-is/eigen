@@ -12,6 +12,7 @@ import {
     writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupJob, BackupManifest, ServerArchiveManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -85,7 +86,7 @@ const HAS_ZSTD = Bun.which('zstd') !== null;
 
 function syncUpdateMessage(doc: Y.Doc): Uint8Array {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, 0); // MESSAGE_SYNC (mirrors collab-document.ts)
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
     return encoding.toUint8Array(encoder);
 }

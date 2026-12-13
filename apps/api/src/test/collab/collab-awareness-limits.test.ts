@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { COLLAB_AWARENESS_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
 
@@ -23,7 +24,7 @@ function makeSpyConn(): SpyConn {
     return conn as unknown as SpyConn;
 }
 
-// Encode a MESSAGE_AWARENESS frame with full control over the entries on the wire — the layout
+// Encode an awareness frame with full control over the entries on the wire — the layout
 // y-protocols' encodeAwarenessUpdate produces: len, then per entry clientId, clock, JSON state.
 function awarenessFrame(entries: { clientId: number; clock: number; state: unknown }[]): Uint8Array {
     const inner = encoding.createEncoder();
@@ -34,7 +35,7 @@ function awarenessFrame(entries: { clientId: number; clock: number; state: unkno
         encoding.writeVarString(inner, JSON.stringify(e.state));
     }
     const outer = encoding.createEncoder();
-    encoding.writeVarUint(outer, 1); // MESSAGE_AWARENESS (mirrors collab-document.ts)
+    encoding.writeVarUint(outer, COLLAB_AWARENESS_MESSAGE);
     encoding.writeVarUint8Array(outer, encoding.toUint8Array(inner));
     return encoding.toUint8Array(outer);
 }

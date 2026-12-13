@@ -5,40 +5,31 @@ type: overview
 tags: [connect, imap, caldav, carddav, webdav, app-passwords, integrations]
 related: [connect/app-passwords, connect/mount-drive-on-your-computer, connect/contacts-client]
 order: 10
-updated: 2026-11-11
+updated: 2026-12-13
 ---
 
-Eigen works in the browser, but your Mail, Calendar, Contacts, and Drive are also available to any standard client app on your computer or phone. This page explains what you can connect and how credentials work.
+Eigen works in the browser, and your Mail, Calendar, Contacts, and Drive also work in the apps on your computer or phone. You sign each app in with an app password.
 
 ## What you can connect
 
-Open the [**Integrations** page](/space/services) in Space to see the connection details for all four protocols.
-
-**Mail (IMAP and SMTP)** Your Eigen mailbox is available over IMAP for reading and SMTP for sending. This lets you use any email client, such as Thunderbird or Apple Mail, alongside or instead of the browser.
-
-**Calendar (CalDAV)** Your Eigen calendars sync over CalDAV. Any calendar app that supports CalDAV, including Thunderbird, Apple Calendar, and most Android and iOS calendar apps, can stay in sync with your events.
-
-**Contacts (CardDAV)** Your Eigen contacts sync over CardDAV. Apple Contacts, DAVx5 on Android, and Thunderbird can keep your contacts in step, both ways. See [Set up Eigen Contacts in a contacts app](/support/connect/contacts-client) for step-by-step instructions.
-
-**Drive (WebDAV)** Each of your drives is accessible over WebDAV. You can browse and edit files in Finder, File Explorer, or any WebDAV client. See [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer) for step-by-step instructions.
+- **Mail (IMAP and SMTP)**: read and send your email in Thunderbird, Apple Mail, or any other mail app. See [Set up Eigen Mail in a mail client](/support/connect/mail-client).
+- **Calendar (CalDAV)**: keep your events in step with Apple Calendar, Thunderbird, and most Android and iOS calendar apps. See [Set up Eigen Calendar in a calendar client](/support/connect/calendar-client).
+- **Contacts (CardDAV)**: sync your contacts both ways with Apple Contacts, DAVx5 on Android, or Thunderbird. See [Set up Eigen Contacts in a contacts app](/support/connect/contacts-client).
+- **Drive (WebDAV)**: open and edit your files in Finder or File Explorer. See [Mount Drive on your computer](/support/connect/mount-drive-on-your-computer).
 
 ## App passwords
 
-To connect an external client you need an **app password**, not your main account password. App passwords are separate credentials you generate specifically for each client app. They keep working when two-factor authentication is enabled, and you can revoke one at any time without changing your main password.
+Each app signs in with an **app password**, not your main password. You can revoke one at any time without changing your main password.
 
-To create an app password, open the [**Integrations** page](/space/services), scroll to **App passwords**, type a name for the password (for example, `Thunderbird` or `iPhone`), and click **Generate**. Copy the password straight away. It is shown only once.
+Open the [**Integrations** page](/space/services) in Space, type a name under **App passwords**, such as `Thunderbird` or `iPhone`, and click **Generate**. Copy the password straight away: it's shown only once. See [Create and manage app passwords](/support/connect/app-passwords).
 
-Your Eigen **email address** is the username for all four protocols: IMAP, CalDAV, CardDAV, and WebDAV.
+Your Eigen **email address** is the username in every app.
 
-## Where to find your connection details
+## Your connection details
 
-All the server addresses, ports, and URLs you need are on the [**Integrations** page](/space/services):
+The [**Integrations** page](/space/services) lists every server address, port, and URL you need:
 
-- **CalDAV (Calendar sync)**: the server URL and a Thunderbird-specific URL.
+- **CalDAV (Calendar sync)**: the server URL, and a longer one for Thunderbird.
 - **CardDAV (Contacts sync)**: the address-book URL.
-- **IMAP (Email sync)**: IMAP server, port, security setting, SMTP server, and SMTP port.
-- **WebDAV (Drive sync)**: one URL per drive, for your personal drives and any team drives you belong to.
-
-The username field on that page is pre-filled with your email address so you can copy it in one click.
-
-Some clients can find the server without being told. Calendar and contacts apps that support automatic discovery reach your calendars and address book from `https://your-domain/.well-known/caldav` and `https://your-domain/.well-known/carddav`. Where whoever runs your Eigen has set it up, a few clients find the server from your email address alone. Support for this varies a lot from client to client, so the addresses on the Integrations page remain the reliable way in.
+- **IMAP (Email sync)**: the IMAP and SMTP servers, ports, and security setting.
+- **WebDAV (Drive sync)**: one URL per drive, for your own drives and your team drives.

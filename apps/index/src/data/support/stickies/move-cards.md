@@ -5,45 +5,27 @@ type: how-to
 tags: [stickies, kanban, drag, cards, columns]
 related: [stickies/add-and-edit-cards, stickies/column-settings]
 order: 40
-updated: 2026-12-07
+updated: 2026-12-13
 ---
 
-You can rearrange cards on a board by dragging them. Drag within a column to change their order, or drag to a different column to move them there. You can reorder columns themselves the same way.
+Rearrange a board by dragging. Drag a card within a column to change its order, or to another column to move it there. Columns move the same way. You need write access to the board.
 
-You need write access to the board to drag anything. If you only have view access, cards are not draggable.
+## Move a card
 
-## Reorder cards within a column
-
-1. Point at the card you want to move. The cursor changes to a grab cursor.
-2. Click and hold, then drag upwards or downwards.
-3. When the card is in the position you want, release.
-
-The other cards shift to make room as you drag.
-
-## Move a card to a different column
-
-1. Click and hold the card, then drag it sideways toward the target column.
-2. Hover over a card in the target column to insert your card above it, or hover over the empty area at the bottom of the column to add it there.
-3. Release to drop it.
+1. Click and hold the card.
+2. Drag it up or down in its column, or sideways to another column. The other cards shift to make room.
+3. Release it where you want it.
 
 ## Reorder columns
 
-The column title bar is the drag handle for the whole column.
-
-1. Click and hold anywhere on the column's title bar (the row that shows the column name and the **+** and pencil buttons).
-2. Drag left or right until the column is in the position you want.
-3. Release to drop it.
+Click and hold a column's title bar, the row with its name and the **+** and pencil buttons. Drag it left or right, and release it where you want it.
 
 ## Undo a move
 
-If you drag something to the wrong place, press **Cmd+Z** (Mac) or **Ctrl+Z** (Windows and Linux) to undo. **Cmd+Y** or **Cmd+Shift+Z** (Mac), or **Ctrl+Y** (Windows and Linux) redo a step you have undone.
+Dragged something to the wrong place? Press **Ctrl+Z** (**Cmd+Z** on a Mac) to undo it.
 
-## On mobile
+## On a phone
 
-Columns are almost as wide as the screen on a phone. Swipe left or right to move between them, and up or down to scroll a column. A swipe that starts on a card scrolls too.
+Swipe left or right to move between columns. To move a card, press and hold it until it lifts, then drag it. To take it to another column, drag it to the edge of the screen and hold it there: the board slides one column at a time.
 
-To move a card, press and hold it until it lifts, then drag it with your finger. A column moves the same way: hold its title bar, then drag.
-
-To take a card to another column, drag it to the left or right edge of the screen and hold it there. The board slides one column. Keep holding to slide one more, then let go where you want the card.
-
-To open a card's menu, press and hold the card until it lifts, then let go without moving it. You get the same menu as with a right-click.
+Press and hold a card, then let go without moving it, to open its menu.

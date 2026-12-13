@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types';
 import type { FileEvent, PathWatchStatus } from '@workspace/lib/types/file-history';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
@@ -668,7 +669,7 @@ describe('File events: collab edits, client posts, comments', () => {
 
     function syncUpdateMessage(doc: Y.Doc): Uint8Array {
         const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, 0); // MESSAGE_SYNC (mirrors collab-document.ts)
+        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
         syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
         return encoding.toUint8Array(encoder);
     }

@@ -6,60 +6,41 @@ category: Sharing
 tags: [stickies, sharing, permissions, collaboration]
 related: [stickies/get-started, getting-started/how-sharing-works]
 order: 70
-updated: 2026-11-27
+updated: 2026-12-13
 ---
 
-A Stickies board is private to you until you share it. You can share with specific people, with a whole team, or with anyone who has the link, and choose whether they can view or also make changes.
+A Stickies board is private to you until you share it. Share it with people, with a team, or with anyone who has the link, and choose whether they can view it or also change it.
 
-## Open the Share dialog
+## Share with people
 
-You can open the **Share** dialog from two places:
-
-- **From inside the board**: click the share button (person-with-plus icon) in the top-right corner of the toolbar. It is only visible when you have write access.
-- **From the board list**: right-click a board (or click its **⋮** menu), open the **Share** submenu, and choose **Share**.
-
-## Share with specific people
-
-1. In the **Share** dialog, type an email address or name in the field at the top.
-2. Select the person from the suggestions. They appear under **People with access**.
-3. New people are added as **Editor** by default. To change that, click the dropdown next to their name and choose **Viewer** (view only) or **Editor** (view and make changes).
+1. On the board, click the share button (person-with-plus icon) in the top-right corner of the toolbar. From the board list, right-click a board, point to **Share**, and click **Share**.
+2. Type a name or email address and pick the person. They appear under **People with access**.
+3. Choose **Editor** or **Viewer** next to their name.
 4. Click **Save**.
 
-To remove someone later, open the same dialog, set their dropdown to **Remove**, and click **Save**.
+To remove someone later, set their dropdown to **Remove** and click **Save**.
 
 ## Share with a team
 
-If you belong to a team, click **Share with team** at the bottom of the dialog and pick the team. Everyone in that team gets access.
+Click **Share with team** at the bottom of the dialog and pick the team. Everyone in it gets access.
 
 ## Share with a link
 
-Under **General access**, a board starts as **Restricted**. Only the people you have added can open it.
+Under **General access**, a board starts as **Restricted**: only the people you added can open it. To share more widely, pick another choice:
 
-To share more widely, pick another choice from the dropdown under **General access**:
+- **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
+- **Anyone with the link**: anyone who has the link can view the board, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
-- **Anyone signed in with the link**: anyone who signs in to Eigen and has the link can open the board. Choose **Can view** or **Can edit** beside it. With **Can edit**, people who get in through the link can change the board, but not who has access. Only the owner and people added by name, or through a team, can do that. With **Can view**, changes from others show up within about 30 seconds, or as soon as they come back to the tab. With **Can edit**, and for people added by name, changes show up live.
-- **Anyone with the link**: anyone who has the link can view the board, with no account and no sign-in ([Share with a public link](/support/drive/share-with-a-public-link)).
-
-To copy the link, click the link icon next to **People with access**. Then click **Save**, which closes the dialog.
-
-<div class="eigen-callout">
-
-With **Anyone signed in with the link**, the other person still signs in to Eigen. Only **Anyone with the link** opens the board to someone without an account, and only to view it.
-
-</div>
+Click the link icon next to **People with access** to copy the link, then click **Save**, and send the link to whoever you like.
 
 ## Let people know
 
-After you save your changes, you can send everyone you have shared with a short message and the link. Open the **File** menu in the board toolbar and choose **Email collaborators**.
+After you save, open the **File** menu in the board toolbar and choose **Email collaborators** to send everyone you shared with a short message and the link.
 
-## See boards others have shared with you
+## Find shared boards
 
-Open the sidebar and look under **Sharing**. Click **Stickies shared with me** to see every board someone else has given you access to.
-
-To see the boards you have shared, click **Stickies shared by me**.
+In the sidebar, under **Sharing**, click **Stickies shared with me** for the boards others shared with you, or **Stickies shared by me** for the ones you shared.
 
 ## Control who can change sharing
 
-If you own the board, you can stop editors from re-sharing it. In the **Share** dialog, turn off **Editors can share**. With it off, only you can add or remove people. Editors can still work on the board, but they cannot change who else has access.
-
-When sharing is restricted, editors who open the **Share** dialog see a read-only list of who has access and cannot make changes.
+If you own the board, turn off **Editors can share** in the **Share** dialog. Then only you can add or remove people. Editors can still work on the board.

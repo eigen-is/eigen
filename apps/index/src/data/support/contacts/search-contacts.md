@@ -5,36 +5,21 @@ type: how-to
 tags: [contacts, search, find, email, name]
 related: [contacts/get-started, contacts/labels-and-groups]
 order: 60
-updated: 2026-10-28
+updated: 2026-12-13
 ---
 
-The search bar in Contacts filters your list as you type, so you can find anyone by first name, last name, or email address without scrolling through the whole list.
+The search bar in Contacts filters your list as you type, so you find anyone by first name, last name, or email address without scrolling.
 
 ## Search your contacts
 
-1. Open [Contacts](/contacts). You land on **My contacts** by default.
-2. Click the search bar at the top of the list. It shows the placeholder text **Search contacts...**.
-3. Type part of a name or email address. The list updates immediately and shows only the contacts that match.
-4. Click the contact you want to open their details.
+1. Open [Contacts](/contacts). You land on **My contacts**.
+2. Type part of a name or email address in the **Search contacts...** bar at the top of the list. The list shows only the contacts that match.
+3. Click the contact you want to open their details.
 
-To clear the search and see everyone again, delete what you typed in the search bar.
+To see everyone again, clear the search bar.
 
-## What the search covers
+Searching for `smith` finds a contact named "Jane Smith" and one whose email is `smith@example.com`, whatever the capitals.
 
-Contacts matches against:
+## Search a team or a label
 
-- First name
-- Last name
-- Any email address stored on the contact (a contact can have more than one)
-
-Searching for `smith` would show a contact named "Jane Smith" and one whose email is `smith@example.com`. The match is not case-sensitive.
-
-## Search team members
-
-If you belong to a team, click the team name in the sidebar. The same search bar applies there. It filters team members by their name and email address.
-
-## Narrow the list with labels
-
-If you use labels to organize your contacts, click a label in the sidebar first. The list already shows only the contacts in that label, and the search bar then filters within that subset.
-
-See [Organize contacts with labels and groups](/support/contacts/labels-and-groups) for more on setting up labels.
+Click a team or a label in the sidebar first. The search bar then filters within that list. See [Organize contacts with labels](/support/contacts/labels-and-groups).

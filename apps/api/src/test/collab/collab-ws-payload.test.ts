@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { connect } from 'node:net';
 import { constants, inflateRawSync } from 'node:zlib';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'bun';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
@@ -26,8 +27,6 @@ import { app } from '../setup';
 // These tests pin the contract through the exact websocket options app.ts
 // passes to Bun.serve (Elysia forwards app.config.websocket verbatim).
 
-const MESSAGE_SYNC = 0;
-
 // The options app.ts hands Bun.serve. Elysia types them with its own socket, which Bun's handlers don't accept.
 function appWebSocketOptions() {
     const { perMessageDeflate, maxPayloadLength, backpressureLimit, closeOnBackpressureLimit } =
@@ -49,7 +48,7 @@ function sheetFlushFrame(jsonBytes: number): Uint8Array<ArrayBuffer> {
     });
     doc.destroy();
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, update);
     const encoded = encoding.toUint8Array(encoder);
     // Re-back on a plain ArrayBuffer: WebSocket.send wants BufferSource.

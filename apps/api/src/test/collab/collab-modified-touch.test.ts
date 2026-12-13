@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
+import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
@@ -30,10 +31,10 @@ function makeSpyConn(): SpyConn {
     return conn as unknown as SpyConn;
 }
 
-// MESSAGE_SYNC (0) + payload, the frames a y-websocket client sends (mirrors collab-document.ts).
+// A sync frame as a y-websocket client sends it.
 function syncFrame(write: (encoder: encoding.Encoder) => void): Uint8Array {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, 0);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     write(encoder);
     return encoding.toUint8Array(encoder);
 }
@@ -107,7 +108,7 @@ describe('CollabDocument Modified touch', () => {
             const awareness = new awarenessProtocol.Awareness(client);
             awareness.setLocalState({ user: { userId: home.user.id, name: home.user.name } });
             const presence = encoding.createEncoder();
-            encoding.writeVarUint(presence, 1); // MESSAGE_AWARENESS
+            encoding.writeVarUint(presence, COLLAB_AWARENESS_MESSAGE);
             encoding.writeVarUint8Array(
                 presence,
                 awarenessProtocol.encodeAwarenessUpdate(awareness, [client.clientID]),

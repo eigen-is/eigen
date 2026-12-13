@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { COLLAB_STORAGE_UNAVAILABLE_CLOSE } from '@workspace/lib/constants/collab';
+import { COLLAB_REFUSED_CLOSE, COLLAB_STORAGE_UNAVAILABLE_CLOSE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { evictHome } from '../../lib/home/get-home';
@@ -93,7 +93,7 @@ describe('collab close log', () => {
             const closed = await new Promise<number>((resolve) => {
                 ws.onclose = ({ code }) => resolve(code);
             });
-            expect(closed).toBe(1008);
+            expect(closed).toBe(COLLAB_REFUSED_CLOSE);
             const refusals = logs.mock.calls.map(([line]) => String(line)).filter((l) => l.includes('refused'));
             expect(refusals).toEqual([`[collab] open refused path=${doc.id} status=404: File is in trash`]);
             expect(errors.mock.calls.some(([line]) => String(line).startsWith('Error opening collab session'))).toBe(

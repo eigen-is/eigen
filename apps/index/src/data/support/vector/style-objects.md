@@ -6,12 +6,12 @@ category: Editing
 tags: [vector, styling, fill, stroke, colors, text]
 related: [vector/draw-shapes-and-text, vector/connect-with-arrows, vector/arrange-and-align]
 order: 50
-updated: 2026-11-30
+updated: 2026-12-13
 ---
 
-Select an object in a drawing and the panel on the right fills with its style controls. The sections change to match what you picked: a shape has a fill, an arrow does not, text has its own typography rows. This page lists every section, in the order it appears, and what each control does.
+Select an object in a drawing and the panel on the right shows its style controls. The sections match what you picked: a shape has a fill, and text has its own rows. This page lists each section, in the order it appears, and what its controls do.
 
-The panel groups the same fields whether you select one object or several. When a value differs across your selection, the control shows a dash until you set it.
+With several objects selected, a control shows a dash where their values differ. For a chart's own sections, see [Draw shapes, freehand lines, and text](/support/vector/draw-shapes-and-text).
 
 ## Transform
 
@@ -26,12 +26,12 @@ Position, size, and rotation. Shown for any selection.
 
 ## Text
 
-Shown for text boxes and for the shapes that hold text: rectangles, diamonds, ellipses, pie slices, and closed freeform shapes from an imported file. **Convert to shapes** on a pie chart makes the pie slices. It styles the text itself. The box or shape behind the text uses the **Fill** and **Stroke** sections below.
+Shown for text boxes and for shapes that hold text. The box or shape behind the text uses the **Fill** and **Stroke** sections below.
 
 | Control | What it does |
 |---|---|
 | **Font** | The typeface |
-| **Size** | Text size in whole pixels, from 8 to 200 |
+| **Size** | Text size in pixels |
 | **Color** | Text color |
 | **Style** | **Bold**, **Italic**, **Underline**, and **Strikethrough** toggles |
 | **Align** | Horizontal alignment: left, center, right, or justify |
@@ -57,7 +57,7 @@ Shown only for image objects.
 
 ## Fill
 
-The color inside a shape. Shown for shapes, text, and charts, and for a line or drawing whose path is closed. Arrows, images, and open lines have no fill.
+The color inside a shape. Shown for shapes, text, and charts, and for a line or drawing whose path is closed.
 
 | Control | What it does |
 |---|---|
@@ -66,17 +66,17 @@ The color inside a shape. Shown for shapes, text, and charts, and for a line or 
 
 ## Stroke
 
-The object's outline. Shown for any selection, because every object is drawn with a stroke.
+The object's outline. Shown for any selection.
 
 | Control | What it does |
 |---|---|
-| **Color** | Outline color. On shapes, text, images, and charts you can set it to **None**. A line or arrow is its stroke, so it always keeps a color. |
+| **Color** | Outline color. On shapes, text, images, and charts you can set it to **None**. |
 | **Width** | Line thickness in pixels. Type any number, such as 1.5 |
-| **Style** | **Solid**, **Dashed**, or **Dotted**. Not shown for freehand drawings. |
+| **Style** | **Solid**, **Dashed**, or **Dotted** |
 
 ## Shape
 
-How corners and joins are drawn. Shown when the selected object has either control.
+How corners and bends are drawn.
 
 | Control | What it does |
 |---|---|
@@ -100,23 +100,6 @@ The hand-drawn look every object is painted with.
 ## Arrange and align
 
 The **Arrange** buttons change stacking order, and **Align** appears when you select two or more objects. See [Arrange and align objects](/support/vector/arrange-and-align).
-
-## Which sections appear
-
-Sections show only where they mean something for the object you picked.
-
-| Section | Shown for |
-|---|---|
-| **Transform**, **Stroke**, **Sketch**, **Appearance** | Every object |
-| **Fill** | Shapes, text, and charts, plus a closed line or drawing |
-| **Axes and gridlines** | Charts other than pie charts, which have no axes |
-| **Labels** | Charts |
-| **Text**, **Spacing** | Text boxes, rectangles, diamonds, ellipses, pie slices, and closed freeform shapes from an imported file |
-| **Image** | Images |
-| **Shape** (**Corners**) | Rectangles, diamonds, text, images, and charts |
-| **Shape** (**Edges**) | Lines |
-
-With only charts selected, **Fill** and **Stroke** are titled **Background** and **Border**. See [Draw shapes and text](/support/vector/draw-shapes-and-text) for a chart's own sections.
 
 ## Nothing selected
 

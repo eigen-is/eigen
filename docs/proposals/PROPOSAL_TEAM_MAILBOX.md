@@ -2,9 +2,9 @@
 
 This proposal lets an org admin choose one of three kinds of mail for a team: none, a copy of each message to every member, or a mailbox of the team's own that its members read and answer from together. It also gives the Mail app an account switcher, so a member moves between their own mail and their team's, and an account at another mail provider can join that switcher later.
 
-**Status:** not built. "Copy to every member" exists as team addresses ([PROPOSAL_TEAM_ADDRESSES.md](PROPOSAL_TEAM_ADDRESSES.md), [ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)), and [#52](https://github.com/eigen-is/eigen/pull/52) lets a team with an open address organize its calendar's events. This proposal builds on both and replaces the team-addresses proposal's phase 2, sending as a group. Mail is described in [MAIL.md](../MAIL.md).
+**Status:** not built. "Copy to every member" exists as team addresses ([PROPOSAL_TEAM_ADDRESSES.md](PROPOSAL_TEAM_ADDRESSES.md), [ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)), and [#52](https://github.com/eigen-is/eigen/pull/52) lets a team with an open address organize its calendar's events. This proposal builds on the first, takes #52's `teamAddress`, moves its organizing onto the team mailbox, and replaces the team-addresses proposal's phase 2, sending as a group. Mail is described in [MAIL.md](../MAIL.md).
 
-> **TLDR:** A team's mail is one choice with three values, stored on the team's row in the address table. **Off**: no row, no address. **Copy to every member**: mail to the team's address lands as a copy in each member's own inbox, and members answer as themselves. **Team mailbox**: mail to the team's address lands in the team's own mailbox, which every member opens in the Mail app and answers from as the team. One sentence holds the model together: **mail to a team's address reaches the team's Home, and only a mailbox keeps it.** So a team organizes its calendar's events with outside guests whenever its address takes mail from outside, in either mode, and a guest's answer acts on the team's calendar. A team mailbox is nothing special in the code: every team's Home builds a `Mail` as a user's Home does, which opens a mailbox only in mailbox mode, and a mail route opens the Home its URL names for its owner or, for a team, its members, as Drive and Calendar already do. You always write from the account you are in, so there is no From picker and no grant to send as anyone.
+> **TLDR:** A team's mail is one choice with three values, stored on the team's row in the address table. **Off**: no row, no address. **Copy to every member**: mail to the team's address lands as a copy in each member's own inbox, and members answer as themselves. **Team mailbox**: mail to the team's address lands in the team's own mailbox, which every member opens in the Mail app and answers from as the team. One sentence holds the model together: **only a team mailbox receives, keeps, sends or organizes anything.** Copy to every member stays what it is today, a rewrite in Postfix's lookup whose mail never reaches the team's Home. A team organizes its calendar's events with outside guests only with a mailbox, as the mailbox's address, and a guest's answer lands in the mailbox and acts on the team's calendar. Internal only belongs to copy mode alone, since a mailbox that writes to the world must hear its answers. A team mailbox is nothing special in the code: every team's Home builds a `Mail` as a user's Home does, which opens a mailbox only in mailbox mode, and a mail route opens the Home its URL names for its owner or, for a team, its members, as Drive and Calendar already do. You always write from the account you are in, so there is no From picker and no grant to send as anyone.
 
 ## Words
 
@@ -25,7 +25,7 @@ Teams use a shared address in two ways. Some want everyone to see a message: `bo
 
 Google's Collaborative Inbox is a group with a queue bolted on: it has no shared Sent folder and lives outside Gmail, and it is the option people complain about most. Microsoft's shared mailbox is a real account that shows up in Outlook beside your own, and it is the one people like. So a team mailbox here is a real account in the Mail app, not a group with extras.
 
-A group that also lets members send as the team would be a third, worse thing. An answer sent as the team from a member's own account lands in that member's Sent only, so nobody else sees it, and two members answer the same customer. Patching that needs a copy to the team, a From picker and rules for which address is whose. **A team that wants to answer as the team takes a team mailbox.** Copy to every member stays receive-only for people; only the team's calendar acts on what arrives.
+A group that also lets members send as the team would be a third, worse thing. An answer sent as the team from a member's own account lands in that member's Sent only, so nobody else sees it, and two members answer the same customer. Patching that needs a copy to the team, a From picker and rules for which address is whose. **A team that wants to answer as the team takes a team mailbox.** Copy to every member stays receive-only, and only the members receive: the team itself gets nothing.
 
 ## What a user sees
 
@@ -39,7 +39,7 @@ In Admin, a team's address section becomes one choice:
 | Copy to every member | Each member gets a copy in their own inbox and answers from their own address |
 | Team mailbox | Lands in the team's mailbox, which every member opens in Mail and answers from as the team |
 
-With either of the last two the admin picks the address, and Internal only refuses mail from other servers, as it does today. The choice shows only while hosted mail is on. Switching between the last two keeps the address, so senders notice nothing.
+With either of the last two the admin picks the address. Internal only, which refuses mail from other servers as it does today, shows under Copy to every member alone. It exists so that one outside message can't become a copy in every member's inbox, and a mailbox keeps one copy. A mailbox also writes to people outside, so it must take their answers, as a person's address does. Switching an internal-only team to a mailbox turns Internal only off, and Admin says so before saving. The choice shows only while hosted mail is on. Switching between the last two keeps the address, so senders notice nothing.
 
 Turning a team mailbox off, or switching it to copies, keeps its mail on disk out of sight, as a team calendar that is turned off keeps its events, and it still counts toward the team's storage. Admin says so before saving. Turning the mailbox on again shows it as it was. Deleting the team deletes its mailbox with its files. Admin also says when a team mailbox has no members, since its mail then reaches nobody.
 
@@ -76,7 +76,7 @@ Accepted: any member can delete a message for good, and nothing records who did.
 
 ### An invitation to the team is mail
 
-An invitation sent to a team mailbox's address shows in the mailbox as a message and files nothing in the team's calendar, and its card in Mail doesn't offer to open it in Calendar. A team answering as one attendee needs one answer for many people. A team whose address takes mail from outside organizes its calendar's events, in either mode ([#52](https://github.com/eigen-is/eigen/pull/52)). A guest's REPLY to such an event reaches the team's Home like any other mail to it, and acts on the team's calendar there, as a REPLY to a user acts on theirs. In copy mode that REPLY also lands in every member's inbox, which is what a copy to every member means. A team with an internal-only address, or none, leaves its events to the member who first adds guests, as today, and an outside guest's answer then reaches that member as mail without acting on the team's event.
+An invitation sent to a team mailbox's address shows in the mailbox as a message and files nothing in the team's calendar, and its card in Mail doesn't offer to open it in Calendar. A team answering as one attendee needs one answer for many people. A team with a mailbox organizes its calendar's events as the mailbox's address. A guest's REPLY to such an event lands in the mailbox like any other mail, and acts on the team's calendar there, as a REPLY to a user acts on theirs. A team in copy mode, or with no address, leaves its events to the member who first adds guests, as today, and a guest's answer reaches that member. A copy-mode address doesn't organize, because its mail never reaches the team's Home.
 
 ### Mail apps on a phone or a desktop
 
@@ -88,13 +88,13 @@ A member adds the team mailbox to their phone or Thunderbird as an account of it
 
 The `mail_address` table in `users3.db` already maps an address to the team or user that owns it, and Postfix's lookup reads it on every message. Its row gets one flag, `mailbox`:
 
-| Choice | Address row | The team's Home gets the mail | The team's `Mail` has a mailbox | The team organizes events with outside guests |
+| Choice | Address row | Postfix's lookup delivers to | The team's `Mail` has a mailbox | The team organizes events with outside guests |
 |---|---|---|---|---|
-| Off | none | no | no | no |
-| Copy to every member | `mailbox = 0` | while the address takes outside mail, and keeps none of it | no | while the address takes outside mail |
-| Team mailbox | `mailbox = 1` | always, and keeps all of it | yes | while the address takes outside mail |
+| Off | none | nobody: an unknown address | no | no |
+| Copy to every member | `mailbox = 0`, Internal only on or off | the members' own addresses | no | no |
+| Team mailbox | `mailbox = 1`, Internal only off | the team's mailbox | yes | yes, as the mailbox's address |
 
-Internal only stays its own flag beside the mode, so a row has four states, the choice five with no row, and each means something. `PUT /team/:ownerId/address` takes the flag beside the address and Internal only. A change of mode closes the loaded team Home, as a drive's change does, because the mail store decides once, when it opens, whether there is a mailbox. A change of address needs no close, since the address is read on each call.
+Internal only stays its own flag on the row, set only beside `mailbox = 0`, so a row has three states and the choice four with no row. `PUT /team/:ownerId/address` takes the flag beside the address and Internal only, and refuses Internal only on a mailbox. A change of mode closes the loaded team Home, as a drive's change does, because the mail store decides once, when it opens, whether there is a mailbox. A change of address needs no close, since the address is read on each call.
 
 The column needs the owner's yes. The `mail_address` table is in no tagged release, but installs that run the `:main` images have it, so the column goes into its `CREATE TABLE` in `ensureAuthSchemaColumns` and is added by an `ALTER TABLE` there like every other column. The alternative, the choice in the team's `settings.json`, needs no migration, but Postfix's lookup would open a team Home for every message, and the facts about one address would live in two places.
 
@@ -102,9 +102,9 @@ The column needs the owner's yes. The `mail_address` table is in no tagged relea
 
 A Home knows its owner as `home.user`, written for people. A team's Home gets a stand-in from `getSyntheticTeamUser`, with an empty address, and it keeps it: the calendar reads `home.user.email` as the owner's own identity in several places, such as the REQUEST and CANCEL checks in `imip.ts`, the invitation card's "for you" (`calendarPersonOf` in `Mail.messageGet`), `keepOwnAnswer` and the `selves` list in `propagateInvitation`. With an empty identity a REQUEST never files on a team Home and the card never says "for you", which is what this proposal wants, with no team check of its own.
 
-The team's address comes from `TeamHome.teamAddress` instead, which reads the row on each call and answers none once hosted mail is off or the domain changed ([#52](https://github.com/eigen-is/eigen/pull/52)). `organizerOf` keeps #52's rule: a person organizes as themselves, and a team does while its address is open and hosted. So no team organizes from a dead address.
+The team's address comes from `TeamHome.teamAddress` instead, which reads the row on each call and answers none once hosted mail is off or the domain changed ([#52](https://github.com/eigen-is/eigen/pull/52)).
 
-One getter on `Home` is new: the address its mail account has, a user's own, or the team's address in mailbox mode and none otherwise. `Mail` reads it where it reads `home.user.email` today: `hasMailbox`, the welcome mail, the From line (`writeDraft`, `messageSend`) and `MaildirStore.init`. A team out of mailbox mode then takes the no-mailbox path `MaildirStore` already has for a user whose address is elsewhere: no Maildir and no index, while `Home.dataSize` still counts the mail kept on disk.
+One getter on `Home` is new: the address its mail account has, a user's own, or the team's address in mailbox mode and none otherwise. `Mail` reads it where it reads `home.user.email` today: `hasMailbox`, the welcome mail, the From line (`writeDraft`, `messageSend`) and `MaildirStore.init`. `organizerOf` reads it too, in place of its `organizerHome.user.email`: a person organizes as themselves, a team as its mailbox's address, and a team without a mailbox leaves its events to the member who adds guests. One getter answers both the From line and the organizer, so a team never organizes from an address that keeps nothing, or from a dead one. This replaces #52's rule, that a team organizes while its address is open. A team out of mailbox mode then takes the no-mailbox path `MaildirStore` already has for a user whose address is elsewhere: no Maildir and no index, while `Home.dataSize` still counts the mail kept on disk.
 
 ### `Mail` asks its Home, and is told who acts
 
@@ -128,12 +128,11 @@ Search takes a team's owner id for mail only, through the same function. Sending
 `addressOwner` answers who owns an address, and both delivery paths use it. Postfix's lookup (`lookupRecipient`) answers:
 
 - **Team mailbox**: the `mailbox` map says yes, and there is no expansion.
-- **Copy, open address**: the `alias` map lists the members and the address itself, so the team's Home gets one copy too ([#52](https://github.com/eigen-is/eigen/pull/52)).
-- **Copy, internal only**: the `alias` map lists the members alone, since no guest's answer can come to it.
+- **Copy to every member**: as today, the `alias` map lists the members, or the org admins when the team has none, whether the address is open or internal only. The address doesn't list itself, so copy-mode mail never reaches the team's Home.
 
-`mailboxDeliver` opens the owner's Home through `addressOwner` ([#52](https://github.com/eigen-is/eigen/pull/52)). A Home whose `Mail` has a mailbox stores the message, so the spam verdict, Junk and the calendar check run for a team mailbox as for a person. A team Home without one acts on a calendar part and stores nothing, as #52 builds it. Postfix's configuration doesn't change.
+`mailboxDeliver` opens the owner's Home through `addressOwner` ([#52](https://github.com/eigen-is/eigen/pull/52)). A Home whose `Mail` has a mailbox stores the message, so the spam verdict, Junk and the calendar check run for a team mailbox as for a person. A team Home without one answers 404, as an unknown address does, and `eigen-deliver` turns that into a bounce. Postfix's configuration doesn't change.
 
-Accepted: a message Postfix expanded under one mode and delivers after a switch to the other meets a Home built for the new mode, so a message for a mailbox can land as a copy-mode delivery and be dropped. It takes a deferred queue and a mode switch at once. Reopen if a switch is ever made under load.
+Accepted: a message held in Postfix's deferred queue while the team switches from a mailbox to copies, or to off, bounces back to its sender, since the team's Home no longer has a mailbox. A switch the other way delivers the held copies to the members. Nothing is dropped without the sender hearing. Reopen if a switch is ever made under load.
 
 ### A team mailbox counts against the team's home-data budget
 
@@ -177,7 +176,6 @@ A `MailAccountProvider` at the root of the app reads the owner id from the URL a
 
 ## More cases, each accepted
 
-- Accepted: an internal-only team mailbox can write to people outside, whose answers are then refused with 5.7.1. Admin's hint under Internal only says so.
 - Accepted: on the default team, a mailbox shows every new user all of its history, as on any team.
 - Accepted: a renamed team keeps its old From name until its Home next opens.
 - Accepted: in copy mode a member who writes to their own team's address gets the message back in their inbox, since the expansion names every member and doesn't know the sender.
@@ -199,17 +197,19 @@ A `MailAccountProvider` at the root of the app reads the owner id from the URL a
 
 | Step | What | Size |
 |---|---|---|
-| 1 | The `mailbox` flag; every team Home builds `Mail`; `Mail` asks its Home for notifications, skips the welcome mail for a team, takes the acting user and meters the account; the account-address getter; `resolveMail` and the shared member check on the mail and search routes; the lookup's mailbox answer. The Admin choice stays hidden | M |
+| 1 | The `mailbox` flag; every team Home builds `Mail`; `Mail` asks its Home for notifications, skips the welcome mail for a team, takes the acting user and meters the account; the account-address getter, which `organizerOf` reads; `resolveMail` and the shared member check on the mail and search routes; the lookup's mailbox answer. The Admin choice stays hidden | M |
 | 2 | The owner id on mail events, the relay to members per batch and the "account changed" event, the unread counts; the URL, `MailAccountProvider`, the hooks and the switcher; **the Admin choice** | M–L |
 | 3 | `verifyMailLogin`, the folder in the verify answer, `kickImap` over a member's team mailboxes, `kickAddress`, the `afterRemoveTeamMember` hook | S–M |
 
-Each step carries its docs, help-center articles, changelog entry and `docker/test-mail-hardening.sh` cases. The Admin choice ships with the switcher, so no admin can turn on a mailbox before members have a screen to read it. Steps 2 and 3 ship in one release, so no team switched to a mailbox loses the members who read it only on their phones. [#52](https://github.com/eigen-is/eigen/pull/52) goes first: its delivery branch and organizer rule are the copy-mode half of this design, and its `teamAddress` is where the team's address lives.
+Each step carries its docs, help-center articles, changelog entry and `docker/test-mail-hardening.sh` cases. The Admin choice ships with the switcher, so no admin can turn on a mailbox before members have a screen to read it. Steps 2 and 3 ship in one release, so no team switched to a mailbox loses the members who read it only on their phones. From [#52](https://github.com/eigen-is/eigen/pull/52), `teamAddress` goes first, since it is where the team's address lives. Its organizing lands with step 1, reading the account-address getter, and its delivery branch that acts on a calendar part and stores nothing is dropped.
 
 The one item that needs the owner's yes is the `mailbox` column. No route and no package is added. The verify answer gains a field, so the API and Dovecot images update together.
 
 ## Testing
 
-- A message to a team mailbox's address lands once, in the team's mailbox, and in no member's own inbox. A message to a copy-to-members address lands in each member's inbox, and an open one also acts on the team's calendar.
+- A message to a team mailbox's address lands once, in the team's mailbox, and in no member's own inbox. A message to a copy-to-members address lands in each member's inbox and opens no team Home.
+- A team mailbox organizes an event as its own address, and a guest's REPLY lands in the mailbox and updates the team's event. A copy-mode team leaves the event to the member who adds guests.
+- `PUT /team/:ownerId/address` refuses Internal only on a mailbox. A delivery to a team Home without a mailbox answers 404, and `eigen-deliver` bounces it.
 - A member reads and answers in the team's mailbox. The answer goes out from the team's address and files in the team's Sent, and another member sees the message read and the answer in Sent.
 - A non-member, a guest, an org admin outside the team and a member who just left get 403 on every mail route for the team's owner id, and the leaver's stream stops carrying the team's events.
 - A new team mailbox has no welcome mail, and a delivery to it raises no notification and doesn't fail.

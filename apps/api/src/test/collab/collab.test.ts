@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { COLLAB_AWARENESS_MESSAGE, COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
@@ -48,14 +49,14 @@ function makeSpyConn(onSend?: () => void): SpyConn & ServerWebSocket<undefined> 
 
 function syncUpdateMessage(doc: Y.Doc): Uint8Array {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, 0); // MESSAGE_SYNC (mirrors collab-document.ts)
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
     return encoding.toUint8Array(encoder);
 }
 
 function awarenessMessage(awareness: awarenessProtocol.Awareness, clientId: number): Uint8Array {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, 1); // MESSAGE_AWARENESS (mirrors collab-document.ts)
+    encoding.writeVarUint(encoder, COLLAB_AWARENESS_MESSAGE);
     encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(awareness, [clientId]));
     return encoding.toUint8Array(encoder);
 }
@@ -126,7 +127,7 @@ describe('Collab', () => {
                 remoteAwareness.setLocalState({ user: { name: 'write-check', userId: home.user.id } });
                 await collab.handleMessage(conn, awarenessMessage(remoteAwareness, remoteDoc.clientID), writer);
                 const step1 = encoding.createEncoder();
-                encoding.writeVarUint(step1, 0); // MESSAGE_SYNC
+                encoding.writeVarUint(step1, COLLAB_SYNC_MESSAGE);
                 syncProtocol.writeSyncStep1(step1, remoteDoc);
                 await collab.handleMessage(conn, encoding.toUint8Array(step1), writer);
                 remoteAwareness.destroy();
@@ -367,7 +368,7 @@ describe('Collab', () => {
                 for (const frame of peer.sent.splice(0)) {
                     if (!(frame instanceof Uint8Array)) continue;
                     const decoder = decoding.createDecoder(frame);
-                    if (decoding.readVarUint(decoder) !== 1) continue; // MESSAGE_AWARENESS
+                    if (decoding.readVarUint(decoder) !== COLLAB_AWARENESS_MESSAGE) continue;
                     awarenessProtocol.applyAwarenessUpdate(peerAwareness, decoding.readVarUint8Array(decoder), null);
                 }
                 return peerAwareness.getStates().has(leaverDoc.clientID);

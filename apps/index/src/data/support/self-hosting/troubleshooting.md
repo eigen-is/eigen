@@ -6,24 +6,24 @@ category: Maintenance
 tags: [self-hosting, troubleshooting, logs, https, mail, docker]
 related: [self-hosting/commands-and-files, self-hosting/behind-your-web-server, self-hosting/mail-relay]
 order: 130
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 Start with `./eigen status`, which shows every service and its health, the disk, and the certificate. `./eigen logs` shows what the services say, and `./eigen logs <service>` shows one. When a step of `./eigen` fails, it prints the last lines of its output, and the full output is in `.eigen/last-step.log`.
 
 ## Docker is not running, or this user cannot use it
 
-`./eigen` checks Docker before it does anything. Start Docker, or run `./eigen` as root or as a user in the `docker` group. Use the same user as for the install.
+Start Docker, or run `./eigen` as root or as a user in the `docker` group. Use the same user as for the install.
 
 When it says Docker Compose is too old, update the Docker Compose plugin to 2.20 or newer.
 
 ## Another ./eigen command is running
 
-`./eigen` runs one command that changes Eigen at a time, so two of them never stop and start Eigen at the same time. Wait for the other command to end, then run yours again. The lock of a command that has ended is taken over by the next one, so you rarely need to do more. If it still stops and no other command runs, remove `.eigen/lock` in the install folder. When it names another user, remove it as that user or as root.
+`./eigen` runs one command that changes Eigen at a time. Wait for the other command to end, then run yours again. If it still stops and no other command runs, remove `.eigen/lock` in the install folder, as root or as the user the message names.
 
 ## The data folders are not writable
 
-Eigen runs as user 1000 and must be able to write in `data/` and `backups/`, and in everything in them. Setup hands the folders over when they are empty, and leaves the owners of folders that already hold files alone. When they hold files that belong to someone else, like a copy you made as root, give them all to user 1000:
+Eigen runs as user 1000 and must be able to write in `data/` and `backups/`, and in everything in them. When they hold files that belong to someone else, like a copy you made as root, give them all to user 1000:
 
 ```bash
 sudo chown -R 1000:1000 data backups
@@ -31,7 +31,7 @@ sudo chown -R 1000:1000 data backups
 
 ## Other users share this folder's group
 
-Every start gives `backups/` the group of the install folder, so you can list your backups and nobody else on the server can. Other users can share that group: the `users` group, a group that lists other members, or a group that is another user's main group. Then `./eigen` leaves `backups/` as it was and says so in yellow on every start. Give the install folder a group that only you are in, then run `./eigen restart`. On most Linux systems your own group has your user name:
+`backups/` gets the group of the install folder, so you can list your backups and nobody else on the server can. When other users share that group, like the `users` group, `./eigen` says so in yellow on every start. Give the install folder a group that only you are in, then run `./eigen restart`. On most Linux systems your own group has your user name:
 
 ```bash
 sudo chgrp <your user name> /opt/eigen
@@ -39,23 +39,23 @@ sudo chgrp <your user name> /opt/eigen
 
 ## A backup or restore stops with an error
 
-**"Eigen runs as uid 1000, which cannot read" a backup.** A restore reads the backup as user 1000. A copy made as root is often readable by root alone. Give it the file, as the message says:
+**"Eigen runs as uid 1000, which cannot read" a backup.** A restore reads the backup as user 1000. Give it the file, as the message says:
 
 ```bash
 sudo chown 1000:1000 <backup>
 ```
 
-**"A full backup needs up to …; the backups folder has … free".** A backup checks for room before it starts, and needs room for everything uncompressed while it works. Free space on the disk of `backups/`, or delete backups you no longer need in **Settings → Backups**, then try again. A restore checks the disk of `data/` the same way, and says "Staging <backup> needs up to …".
+**"A full backup needs up to …; the backups folder has … free".** Free space on the disk of `backups/`, or delete backups you no longer need in **Settings → Backups**, then try again. A restore that says "Staging <backup> needs up to …" needs the same on the disk of `data/`.
 
-**"The swap of <backup> stopped halfway and cannot go on".** A restore moves folders in place one by one, and something in the way stopped it. `.eigen/restore-swap` lists every move, and the message names where the old data went aside. Put `data/` right by hand from those two, then delete `.eigen/restore-swap`. Until you do, every `./eigen` command other than `logs`, `reset-password`, `reset-2fa`, and `help` tries to finish the restore first.
+**"The swap of <backup> stopped halfway and cannot go on".** `.eigen/restore-swap` lists every move the restore made, and the message names where the old data went aside. Put `data/` right by hand from those two, then delete `.eigen/restore-swap`.
 
-**"data/ is in use by Eigen or by another restore".** Something still has `data/` open while the restore wants to swap it: another restore, or an Eigen that `./eigen` did not start. Wait for it to end, or stop it, then run `./eigen restore` again.
+**"data/ is in use by Eigen or by another restore".** Another restore, or an Eigen that `./eigen` did not start, still has `data/` open. Wait for it to end, or stop it, then run `./eigen restore` again.
 
-**"… is on another disk than …".** A restore moves folders by renaming them, which works only within one disk. `data/` and `data/.restoring/` must be on the disk of the install folder, not mounted from another one. Restore checks them before it stops Eigen, so Eigen keeps running. Move them there, then run `./eigen restore` again.
+**"… is on another disk than …".** `data/` and `data/.restoring/` must be on the disk of the install folder, not mounted from another one. Eigen keeps running. Move them there, then run `./eigen restore` again.
 
 ## Eigen does not start: pool overlaps
 
-The message `pool overlaps with other one on this address space` means another Docker network uses the same addresses as Eigen's. Setup picks free ones, but a network added later, or a move to another server, can clash. Set two other values in `.env.production`, then run `./eigen setup` again:
+The message `pool overlaps with other one on this address space` means another Docker network uses the same addresses as Eigen's. Set two other values in `.env.production`, then run `./eigen setup` again:
 
 ```
 EIGEN_SUBNET=172.30.0.0/24
@@ -76,11 +76,11 @@ Eigen's own web server gets the certificate by itself. When it does not, it is u
 
 ## Live editing does not connect
 
-Behind your own web server, documents open but other people's changes do not appear, or editing says it cannot connect. The web server does not keep live connections open. Use the file setup wrote for it, or compare yours with it. In Nginx Proxy Manager, switch on **Websockets Support** for the proxy host.
+Behind your own web server, documents open but other people's changes do not appear, or editing says it cannot connect. Your web server must keep live connections open: use the file setup wrote for it, or compare yours with it. In Nginx Proxy Manager, switch on **Websockets Support** for the proxy host.
 
 ## Everyone is locked out at once
 
-Behind your own web server or a tunnel, one person's wrong passwords lock everyone out of signing in. The web server does not pass on the visitor's address, so Eigen sees all visitors as one. Set `X-Real-IP` to the visitor's address, as the files setup writes do.
+Behind your own web server or a tunnel, one person's wrong passwords lock everyone out of signing in. Eigen sees all visitors as one: set `X-Real-IP` to the visitor's address, as the files setup writes do.
 
 ## Mail does not arrive
 

@@ -5,27 +5,23 @@ type: troubleshooting
 tags: [drive, upload, storage, quota]
 related: [drive/upload-files]
 order: 200
-updated: 2026-12-04
+updated: 2026-12-13
 ---
 
-When a Drive upload fails, a card appears at the bottom-right of the screen showing **Upload failed**, and a separate message says why, such as **Upload too large**. Two common causes are a file that exceeds the maximum size limit, and a drive that has reached its storage quota.
+When an upload fails, a card at the bottom right of the screen shows **Upload failed**, and a message says why. The usual causes are a file that is too large, or a drive that is full.
 
 ## The file is too large
 
-Each Eigen installation has a maximum size for a single uploaded file. If your file is over that limit, the upload fails as soon as Drive tries to receive it.
-
-**What to do:** Check the size of the file you are trying to upload. If it is very large, you may need to compress it, split it into smaller parts, or find another way to transfer it. The exact limit depends on how your Eigen server is configured. If you are not sure what the limit is, ask your administrator.
+**Upload too large** usually means the file is over your server's size limit for one upload. Compress the file or split it into smaller parts. To find out the limit, ask your administrator.
 
 ## Your storage is full
 
-Each drive has a storage quota. If the drive is already at or near its limit, an upload fails with **Not enough storage left**, even if the file itself is small enough. A file larger than the space that is left fails part-way through with **Upload too large**.
+**Not enough storage left** means the drive has reached its storage quota, even if the file is small. A file larger than the space that is left fails part way through with **Upload too large**.
 
-**How to check your storage:** The **Storage** bar at the very bottom of the left sidebar in Drive shows how much space you have used and how much is available.
+The **Storage** bar at the bottom of the sidebar in Drive shows how much space you have used.
 
-**What to do:** Free up space by permanently deleting files you no longer need. See [Delete files and use the Trash](/support/drive/use-the-trash).
+Free up space by permanently deleting files you no longer need. See [Delete files and use the Trash](/support/drive/use-the-trash). If you need more, ask your administrator.
 
-If you have freed up space and still cannot upload, your quota has been reached. Contact your administrator to ask for more storage.
+## Nothing happens when you drop a folder
 
-## Folder upload is not supported
-
-Drive accepts individual files but not whole folders. If you drag a folder onto Drive, nothing is uploaded. To recreate a folder structure, create the folders first and then upload files into each one.
+Drive uploads files, one or many at a time. To upload a folder of files, create the folder in Drive first, then upload the files into it.

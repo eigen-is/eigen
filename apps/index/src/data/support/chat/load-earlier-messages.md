@@ -5,20 +5,13 @@ type: how-to
 tags: [chat, messages, history, scroll]
 related: [chat/get-started, chat/send-messages]
 order: 60
-updated: 2026-06-08
+updated: 2026-12-13
 ---
 
-When you open a chat room, Chat shows the most recent messages. To read older ones, scroll up through the history.
+A chat room opens on its most recent messages. To read older ones, scroll up.
 
-## Scroll back to read earlier messages
+1. Open the chat room.
+2. Scroll up toward the top of the messages. Chat loads older messages as you get near the top.
+3. Keep scrolling until you reach the messages you're looking for.
 
-1. Open the chat room you want to read.
-2. Scroll up toward the top of the message list.
-3. When you reach near the top, Chat automatically loads the next batch of older messages. A spinner appears briefly at the top of the list while they load.
-4. Continue scrolling up to load more. Repeat until you reach the messages you are looking for.
-
-When there are no more messages to load, scrolling to the top does nothing further. You have reached the beginning of the conversation.
-
-## New messages while you scroll
-
-If a new message arrives while you are reading back through history, Chat does not scroll you back to the bottom. You can continue reading at your current position. To jump back to the latest messages, scroll down to the bottom of the list.
+When a new message arrives while you read back, Chat keeps you where you are. Scroll down to the bottom to get back to the latest messages.

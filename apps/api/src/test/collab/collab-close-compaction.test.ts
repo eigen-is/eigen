@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { batchLog, readBatches, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
 import type { Op } from '@workspace/lib/sheets/ops';
@@ -45,9 +46,6 @@ function makeSpyConn(): SpyConn {
     };
     return conn as unknown as SpyConn;
 }
-
-// The y-websocket message type of a sync frame.
-const MESSAGE_SYNC = 0;
 
 const USER_IDLE_MS = 5 * 60_000;
 
@@ -116,7 +114,7 @@ function socketEdit(doc: Y.Doc, batch: string): Uint8Array {
     const before = Y.encodeStateVector(client);
     batchLog(client).push([batch]);
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(client, before));
     return encoding.toUint8Array(encoder);
 }
@@ -1222,9 +1220,9 @@ describe('a version restore on a workbook nobody has open', () => {
             expect(snapshotValues(live.doc)).toEqual([[0, 0, 1]]);
             expect(batchLog(live.doc).length).toBe(0);
             // The sync step 1 at the subscribe, then the restored book as an update.
-            expect(conn.sent.map(syncKind).filter(([type]) => type === MESSAGE_SYNC)).toEqual([
-                [MESSAGE_SYNC, syncProtocol.messageYjsSyncStep1],
-                [MESSAGE_SYNC, syncProtocol.messageYjsUpdate],
+            expect(conn.sent.map(syncKind).filter(([type]) => type === COLLAB_SYNC_MESSAGE)).toEqual([
+                [COLLAB_SYNC_MESSAGE, syncProtocol.messageYjsSyncStep1],
+                [COLLAB_SYNC_MESSAGE, syncProtocol.messageYjsUpdate],
             ]);
             live.unsubscribe(conn);
         } finally {

@@ -7,92 +7,63 @@ tags: [calendar, caldav, sync, integrations, app-passwords, thunderbird, apple-c
 related: [connect/app-passwords, connect/overview]
 crossSections: [calendar]
 order: 40
-updated: 2026-11-11
+updated: 2026-12-13
 ---
 
-Eigen Calendar syncs over CalDAV, so you can keep your events in step with Apple Calendar, Thunderbird, or any other CalDAV-compatible app on your computer or phone.
+Keep your Eigen calendars in step with Apple Calendar, Thunderbird, or any other CalDAV app on your computer or phone. Events you add on either side appear on the other within a minute or two.
 
 ## Before you start
 
-You need two things: the CalDAV server address, and an app password.
+You need the server address and an app password.
 
-**Find the server address.** Open the [**Integrations** page](/space/services) in Space and look at the **CalDAV (Calendar sync)** section. Three kinds of address are listed there:
+**Copy the server address.** Open the [**Integrations** page](/space/services) in Space. Under **CalDAV (Calendar sync)** you find:
 
-- **Server URL**: the address to use in most CalDAV clients.
-- **Server URL (Thunderbird)**: a longer address that points straight at your calendars. Use this one in Thunderbird and in any other client that cannot find your calendars on its own.
-- **Calendar — …**: one address per calendar, named after it. Use it to add a single calendar to a client that subscribes to calendars one at a time, or to add a calendar you created after you connected.
+- **Server URL**: the address for most apps.
+- **Server URL (Thunderbird)**: a longer address that points straight at your calendars, for Thunderbird.
+- **Calendar — …**: one address per calendar, to add a single calendar.
 
-Copy the address from the page rather than typing it. A single wrong character stops the connection.
+Copy the address rather than typing it: one wrong character stops the connection.
 
-**Generate an app password.** App passwords are separate credentials you give to external clients instead of your main Eigen password. If you have two-factor authentication switched on, an app password is required; your main password will not work for CalDAV.
+**Make an [app password](/support/connect/app-passwords).** On the same page, type a name under **App passwords**, such as `My phone`, and click **Generate**. Copy the password now: it's shown only once.
 
-1. On the same [**Integrations** page](/space/services), scroll down to **App passwords**.
-2. Type a name in the field, such as `Apple Calendar` or `My phone`, then click **Generate**.
-3. Copy the password now. It is shown only once.
+You sign in with your Eigen **email address** as the username and the app password as the password.
 
-## Connect in Apple Calendar (macOS or iOS)
+## Connect in Apple Calendar
 
 ### macOS
 
-1. Open the **Calendar** app and go to **File → Add Account**.
+1. Open the **Calendar** app and choose **File → Add Account**.
 2. Choose **Other CalDAV Account** and click **Continue**.
 3. Set **Account Type** to **Manual**.
-4. Enter your Eigen **email address** as the username.
-5. Paste the **Server URL** you copied from the Integrations page.
-6. Paste your app password into the **Password** field.
-7. Click **Sign In**.
+4. Enter your Eigen **email address**, your app password, and the **Server URL**.
+5. Click **Sign In**.
 
 ### iOS
 
-1. Open **Settings** and scroll to **Calendar → Accounts → Add Account**.
+1. Open **Settings** and go to **Calendar → Accounts → Add Account**.
 2. Choose **Other**, then **Add CalDAV Account**.
-3. In the **Server** field, paste the **Server URL** from the Integrations page.
-4. Enter your Eigen **email address** as the username.
-5. Paste the app password into the **Password** field.
-6. Tap **Next**. iOS discovers your calendars automatically.
+3. Paste the **Server URL** into **Server**, and enter your Eigen **email address** and your app password.
+4. Tap **Next**. iOS finds your calendars on its own.
 
 ## Connect in Thunderbird
 
-Thunderbird needs the longer **Server URL (Thunderbird)** from the Integrations page.
+1. In Thunderbird, open the **Calendar** tab and click **New Calendar**.
+2. Select **On the Network** and click **Next**.
+3. Choose **CalDAV** as the format.
+4. Paste the **Server URL (Thunderbird)** into **Location**, and click **Find Calendars**.
+5. Enter your Eigen **email address** and the app password when asked.
+6. Tick the calendars you want and click **Subscribe**.
 
-1. In Thunderbird, open the **Calendar** tab.
-2. Click the **New Calendar** button (or right-click the calendar list and choose **New Calendar**).
-3. Select **On the Network** and click **Next**.
-4. Choose **CalDAV** as the format.
-5. Paste the **Server URL (Thunderbird)** into the **Location** field. To add one calendar only, paste that calendar's own **Calendar — …** address instead.
-6. Click **Find Calendars**.
-7. Enter your Eigen **email address** as the username and the app password when prompted.
-8. Thunderbird lists your calendars. Tick the ones you want to subscribe to and click **Subscribe**.
+To add a calendar you make in Eigen later, add it as a new calendar in Thunderbird with its **Calendar — …** address.
 
-Thunderbird remembers the calendars it found when you connected. A calendar you create in Eigen later does not appear on its own: add it as a new calendar with its **Calendar — …** address.
+## Which calendars sync
 
-## Sign in
+Your app shows the calendars you own. Calendars shared with you and team calendars stay in [Calendar](/calendar) in the browser.
 
-For all clients, use:
+## If it doesn't connect
 
-- **Username**: your Eigen email address
-- **Password**: the app password you generated (not your main Eigen password)
+**The server address is refused**: copy the full address again, with the `/` at the end. Thunderbird needs the **Server URL (Thunderbird)**.
 
-## What syncs over CalDAV
+**No calendars appear**: sign out of the account in your app and back in, so it looks for your calendars again.
 
-CalDAV gives access to the calendars you own. Calendars that other people have shared with you, and team calendars, do not appear in an external client. You can see those by opening [Calendar](/calendar) in the browser.
-
-You can create a new calendar from your client and it appears in Eigen straight away. Deleting a calendar in your client removes it from Eigen too. Your default calendar is the exception: it stays, and the client is told the delete was refused.
-
-<div class="eigen-callout">
-
-Events created in your calendar client appear in Eigen within a minute or two, and vice versa. Many clients sync on a schedule rather than instantly.
-
-</div>
-
-## Troubleshooting
-
-**The client asks for a password again and again.** The app password was probably not copied correctly. Delete it on the [**Integrations** page](/space/services), generate a new one, and update your calendar client.
-
-**The server address is rejected.** Make sure you copied the full address including the trailing `/`. Some clients, including Thunderbird, need the **Server URL (Thunderbird)** rather than the shorter **Server URL**.
-
-**Only one calendar syncs.** Each calendar is its own subscription in Thunderbird. Add the missing one as a new calendar, using its **Calendar — …** address from the Integrations page.
-
-**No calendars appear after connecting.** Try signing out and back in to force your client to rediscover your calendar list. If you still see nothing, check that you are using the right address for your client.
-
-**401 Unauthorized.** Your username or password is wrong. Confirm the username is your Eigen email address and the password is the app password, not your main account password.
+**Your name or password is refused**: see [Fix authentication failures](/support/connect/auth-failures).

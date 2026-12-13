@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
@@ -22,8 +23,6 @@ import {
 // A varuint has more than one encoding: 0x82 0x00 reads as 2, an update, but its first byte is 130. A reader's sync
 // frame is judged by the type the server applies it as, so no spelling of a step 2 or an update gets a reader's edit
 // into the document, to another socket or into data.db. Needs a real listening server.
-
-const MESSAGE_SYNC = 0;
 
 let ctx: TestContext;
 let port: number | undefined;
@@ -74,7 +73,7 @@ async function openSocket(user: TestUser, docId: string) {
     ws.onmessage = ({ data }) => {
         if (!(data instanceof ArrayBuffer)) return;
         const decoder = decoding.createDecoder(new Uint8Array(data));
-        if (decoding.readVarUint(decoder) !== MESSAGE_SYNC) return;
+        if (decoding.readVarUint(decoder) !== COLLAB_SYNC_MESSAGE) return;
         syncFrames.push({ type: decoding.readVarUint(decoder), payload: decoding.readVarUint8Array(decoder) });
     };
     await waitFor(() => syncFrames.some((frame) => frame.type === syncProtocol.messageYjsSyncStep1), 10_000);
@@ -86,7 +85,7 @@ type Socket = Awaited<ReturnType<typeof openSocket>>;
 // A sync frame whose type is spelled with the given bytes, so a test can send a varuint in an over-long form.
 function syncFrame(typeBytes: number[], payload: Uint8Array): Uint8Array<ArrayBuffer> {
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, MESSAGE_SYNC);
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     for (const byte of typeBytes) encoding.writeUint8(encoder, byte);
     encoding.writeVarUint8Array(encoder, payload);
     return new Uint8Array(encoding.toUint8Array(encoder));

@@ -5,59 +5,34 @@ type: how-to
 tags: [sheets, formatting, conditional formatting, color]
 related: [sheets/format-cells]
 order: 70
-updated: 2026-11-25
+updated: 2026-12-13
 ---
 
-Conditional formatting changes the color of a cell whenever its value meets a rule you set. You can highlight cells that cross a threshold, pick out duplicates, or color a whole range with a gradient that reflects the spread of values.
+Conditional formatting colors a cell when its value meets a rule you set. Highlight values above a threshold, pick out duplicates, or shade a range by the spread of its values.
 
-## Add a highlight rule
+## Highlight cells that match a rule
 
-Highlight rules apply a text color or background color to cells that match a specific condition.
+1. Select the cells.
+2. Open **Format → Conditional formatting → Highlight cell rules** and choose a condition, such as **Greater than**, **Text contains**, or **Duplicate value**.
+3. Enter the value to compare with. To compare with another cell, start with `=`, such as `=B1`. Write `=$B$1` to compare every selected cell with that same cell.
+4. Tick **Text color** or **Cell color**, and click the swatch next to it to pick a color.
+5. Click **Apply**.
 
-1. Select the cells you want to format.
-2. Open the **Format** menu and choose **Conditional formatting**.
-3. Point to **Highlight cell rules** to open its submenu. Choose a condition:
-   - **Greater than** or **Less than**: enter a number as the threshold.
-   - **Between**: enter a lower and upper bound.
-   - **Equal to**: enter an exact value or text.
-   - **Text contains**: enter a text string.
-   - **Date is**: pick a date.
-   - **Duplicate value**: flag duplicate or unique values in the selection.
+## Highlight the top or bottom values
 
-   To compare with the value in another cell, start with `=`, such as `=B1` or `=Data!B1`. The rule reads that cell each time, so it follows the cell when its value changes. Write `=$B$1` to compare every selected cell with B1: without the `$` signs, the reference moves from cell to cell, as it does in a copied formula. A value without `=` is used as typed, so `FY2024` is text, not a cell.
-4. In the dialog that opens, set the colors you want to apply. Tick **Text color** to change the text color, or **Cell color** to fill the background, then click the color swatch next to each to pick a color.
-5. Click **Apply**. If the value can't be used, such as text where the rule needs a number, the dialog stays open and says why under the field.
+**Item selection rules**, in the same menu, highlights the **Top 10**, the **Last 10%**, or the cells **Above average** or **Below average**. For a top or bottom rule, change the number in the dialog to highlight more or fewer cells. Then set the colors and click **Apply**.
 
-## Add an item selection rule
+## Shade cells by value
 
-Item selection rules highlight the top or bottom values in a range, or cells above or below the average.
+Select a range, open **Format → Conditional formatting**, and pick a preset:
 
-1. Select the cells you want to format.
-2. Open the **Format** menu, choose **Conditional formatting**, then point to **Item selection rules**.
-3. Choose a condition: **Top 10**, **Top 10%**, **Last 10**, **Last 10%**, **Above average**, or **Below average**.
-4. For the top/bottom rules, change the number in the dialog if you want more or fewer items highlighted. It takes a whole number from 1 to 1000.
-5. Set the colors and click **Apply**.
+- **Color scale** shades the cells with a gradient: one color for high values, another for low ones.
+- **Data bar** draws a bar inside each cell that grows with its value.
 
-## Apply a color scale
-
-A color scale shades cells with a gradient that reflects their value relative to the rest of the range. Higher values get one color, lower values another.
-
-1. Select the range.
-2. Open **Format → Conditional formatting → Color scale**.
-3. Choose one of the preset gradients from the submenu. The range is colored immediately.
-
-## Apply a data bar
-
-A data bar draws a colored bar inside each cell proportional to its value.
-
-1. Select the range.
-2. Open **Format → Conditional formatting → Data bar**.
-3. Choose a color preset. The bars appear in the cells straight away.
+The cells change straight away.
 
 ## View and delete rules
 
-To see all the rules on the current sheet, open **Format → Conditional formatting → Manage rules**. The dialog lists every rule, shows a color preview, and shows the range it applies to. A rule that compares with another cell is listed as **Custom formula**, with its formula. To delete a rule, click the trash icon next to it, then click **Delete** to confirm.
+**Format → Conditional formatting → Manage rules** lists every rule on the sheet, with a color preview and the range it applies to. To delete a rule, click the trash icon next to it, then **Delete**.
 
-A sheet holds up to 1,024 conditional formatting rules. A rule past that is not added.
-
-To remove all conditional formatting from the current sheet at once, open **Format → Conditional formatting → Delete rule → Delete sheet rules**.
+To remove all conditional formatting from the sheet, choose **Format → Conditional formatting → Delete rule → Delete sheet rules**.

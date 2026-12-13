@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { RATE_LIMIT_PER_MINUTE } from '@workspace/lib/constants/rate-limit';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { EXPORT_SUMMARY_HEADER } from '@workspace/lib/types/drive-convert';
 import { authedRequest, driveGet, driveUpload, getTestContext } from './setup';
@@ -38,5 +39,21 @@ describe('The rate limit', () => {
         const session = await authedRequest(user.sessionToken, '/auth/get-session');
         expect(session.status).toBe(200);
         expect(session.headers.get('RateLimit-Limit')).toBeNull();
+    });
+
+    // Each file runs isolated with a fresh bucket, and no other test here sends these addresses.
+    test('keys on the client address, so one client at the limit leaves another one through', async () => {
+        const ctx = await getTestContext();
+        const { user } = ctx.alice;
+        const path = `/mail/${user.id}/mailboxes`;
+        const from = (ip: string) => authedRequest(user.sessionToken, path, { headers: { 'X-Real-IP': ip } });
+
+        for (let sent = 0; sent < RATE_LIMIT_PER_MINUTE; sent += 100) {
+            const size = Math.min(100, RATE_LIMIT_PER_MINUTE - sent);
+            const batch = await Promise.all(Array.from({ length: size }, () => from('198.18.0.1')));
+            expect(batch.every((res) => res.status === 200)).toBe(true);
+        }
+        expect((await from('198.18.0.1')).status).toBe(429);
+        expect((await from('198.18.0.2')).status).toBe(200);
     });
 });

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
@@ -20,13 +21,12 @@ import {
     stopListening,
 } from '../setup';
 
-// A genuine Yjs sync-update frame (MESSAGE_SYNC=0 + messageYjsUpdate), the exact
-// shape the client sends and CollabDocument.handleMessage applies to the shared doc.
+// A genuine Yjs sync-update frame, the exact shape the client sends and CollabDocument.handleMessage applies.
 function syncUpdateMessage(value: string): Uint8Array<ArrayBuffer> {
     const edit = new Y.Doc();
     edit.getMap('edited-events-test').set(value, value);
     const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, 0); // MESSAGE_SYNC (mirrors collab-document.ts)
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
     return new Uint8Array(encoding.toUint8Array(encoder));
 }

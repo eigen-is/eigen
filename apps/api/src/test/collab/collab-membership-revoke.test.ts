@@ -5,6 +5,7 @@ import {
     COLLAB_ACCESS_LOST_REASON,
     COLLAB_STORAGE_UNAVAILABLE_CLOSE,
     COLLAB_STORAGE_UNAVAILABLE_REASON,
+    COLLAB_SYNC_MESSAGE,
 } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -42,9 +43,6 @@ import {
 // Read is checked when a collab socket opens and again on its 15 s keepalive, along with its session. So a socket that
 // lost read or whose session ended closes at the next tick, whichever way the row went. Needs a real listening server.
 // The tests run a tick by hand: the callback each socket gave setInterval, the real one, with no wait.
-
-// The y-websocket message type of a sync frame.
-const MESSAGE_SYNC = 0;
 
 const REVOKED = { code: COLLAB_ACCESS_LOST_CLOSE, reason: COLLAB_ACCESS_LOST_REASON };
 
@@ -147,7 +145,7 @@ function connect(user: TestUser, ownerId: string, mountId: string, docId: string
         if (!(data instanceof ArrayBuffer)) return;
         frames++;
         const decoder = decoding.createDecoder(new Uint8Array(data));
-        if (decoding.readVarUint(decoder) === MESSAGE_SYNC) syncFrames.push(decoding.readVarUint(decoder));
+        if (decoding.readVarUint(decoder) === COLLAB_SYNC_MESSAGE) syncFrames.push(decoding.readVarUint(decoder));
     };
     const closed = new Promise<{ code: number; reason: string }>((resolve) => {
         ws.onclose = ({ code, reason }) => resolve({ code, reason });
@@ -458,7 +456,7 @@ describe('a share that goes', () => {
         const edit = new Y.Doc();
         edit.getMap('probe').set(key, 'typed');
         const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, MESSAGE_SYNC);
+        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
         syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
         return encoding.toUint8Array(encoder);
     }
@@ -604,7 +602,7 @@ describe('an open that is still loading the document', () => {
     // A client's own step 1, which asks for the whole document in reply.
     function syncStep1Frame(): Uint8Array {
         const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, MESSAGE_SYNC);
+        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
         syncProtocol.writeSyncStep1(encoder, new Y.Doc());
         return encoding.toUint8Array(encoder);
     }
@@ -645,7 +643,7 @@ describe('an open that is still loading the document', () => {
         const edit = new Y.Doc();
         edit.getMap('probe').set('edit', 'from the deleted user');
         const encoder = encoding.createEncoder();
-        encoding.writeVarUint(encoder, MESSAGE_SYNC);
+        encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
         syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
 
         // The frame waits for the open, which ends before the close reaches the client. So once the socket is closed,
@@ -724,7 +722,7 @@ describe('a frame whose handling throws', () => {
             const edit = new Y.Doc();
             edit.getMap('probe').set('edit', 'dropped');
             const encoder = encoding.createEncoder();
-            encoding.writeVarUint(encoder, MESSAGE_SYNC);
+            encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
             syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
             socket.ws.send(encoding.toUint8Array(encoder));
 

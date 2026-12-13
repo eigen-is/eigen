@@ -5,44 +5,37 @@ type: troubleshooting
 tags: [calendar, caldav, sync, troubleshooting, app-passwords]
 related: [calendar/get-started]
 order: 200
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
-If you use an external calendar app alongside Eigen Calendar, the two stay in step via CalDAV. Most sync problems come down to one of three things: wrong server address, wrong password, or a calendar that CalDAV does not show. This page covers those in order.
+A calendar app such as Apple Calendar or Thunderbird stays in step with Eigen over CalDAV. Most sync problems come down to the wrong address, the wrong password, or a calendar that CalDAV doesn't show.
 
-## Get the right connection settings
+## Check the connection settings
 
-Eigen shows the exact CalDAV settings you need. Open the [**Integrations** page](/space/services) in Space and look at the **CalDAV (Calendar sync)** section. You will see three fields:
+Open the [**Integrations** page](/space/services) in Space and find **CalDAV (Calendar sync)**:
 
-- **Server URL**: the address to use in most CalDAV clients.
-- **Server URL (Thunderbird)**: a longer address that points straight at your calendars. Thunderbird and some other apps need it, because they do not find your calendars from the short address on their own.
+- **Server URL**: the address for most calendar apps.
+- **Server URL (Thunderbird)**: a longer address that points straight at your calendars, for Thunderbird and other apps that need it.
 - **Username**: your Eigen email address.
 
 Copy the address from the page rather than typing it. A single wrong character stops the connection.
 
 ## Sign in with an app password
 
-Your main account password works if you do not have two-factor authentication switched on. If you do have it switched on, your main password will not work: you must use an app password. If you sign in with SSO, you have no main password, so you always use an app password: see [If you sign in with SSO](/support/connect/app-passwords#if-you-sign-in-with-sso).
-
-App passwords are separate passwords you create for external apps. You can revoke one at any time without changing your main password.
-
-To create one:
+Sign in with an [app password](/support/connect/app-passwords). You can revoke one at any time without changing your main password.
 
 1. Open the [**Integrations** page](/space/services) in Space.
-2. Scroll to **App passwords**.
-3. Type a name for the password, such as "Apple Calendar" or "My phone", then click **Generate**.
-4. Copy the password now. It is shown only once.
+2. Under **App passwords**, type a name, such as "Apple Calendar", and click **Generate**.
+3. Copy the password now. It is shown only once.
 
-Use your Eigen **email address** as the username and the app password as the password in your calendar app. If you are not sure your existing app password was copied correctly, delete it on the Integrations page and generate a new one.
+In your calendar app, use your Eigen email address as the username and the app password as the password.
 
 ## Common problems
 
-**The client asks for a password again and again.** The most likely cause is a wrong app password. Passwords are only shown once when you create them. Delete the old one on the Integrations page, generate a new one, and update it in your calendar app.
+**The app asks for a password again and again, or shows `401 Unauthorized`.** The username or password is wrong. Check that the username is your Eigen email address. Then delete the app password on the Integrations page, generate a new one, and enter it in your calendar app.
 
-**The server URL is rejected or the client cannot find the account.** Check that you are using the correct **Server URL** from the Integrations page. Some clients, including Thunderbird, need the longer **Server URL (Thunderbird)** that ends with your user ID. Try switching to that address.
+**The address is refused, or the app can't find the account.** Copy the **Server URL** from the Integrations page again. Some apps, including Thunderbird, need **Server URL (Thunderbird)**: try that one.
 
-**The client connects but shows no calendars.** CalDAV only shows the calendars you own. Calendars that other people have shared with you, and team calendars, are not available over CalDAV. You can see those by opening [Calendar](/calendar) in the browser, but they do not appear in an external client.
+**The app connects but shows no calendars.** CalDAV shows the calendars you own. Calendars shared with you and team calendars are in [Calendar](/calendar) in the browser.
 
-**Events created in the external app do not appear in Eigen, or vice versa.** Check that the calendar app has finished syncing. Many apps sync every few minutes rather than instantly. If events still do not appear after a minute or two, reconnect the account in your calendar app's settings, so it syncs everything again.
-
-**401 Unauthorized errors.** This means the username or password is wrong. Confirm your username is your Eigen email address, and that the password is the app password, not your main account password.
+**Events don't appear on the other side.** Many apps sync every few minutes rather than straight away. If events still don't appear after a minute or two, reconnect the account in your calendar app's settings, so it syncs everything again.

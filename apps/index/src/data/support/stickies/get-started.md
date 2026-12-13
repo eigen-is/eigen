@@ -7,7 +7,7 @@ tags: [stickies, kanban, cards, columns, getting-started]
 related: [stickies/create-board, stickies/add-and-edit-cards, stickies/move-cards, stickies/card-comments]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-02
+updated: 2026-12-13
 ---
 
 Stickies is a board of cards in columns, also called a kanban board. You move cards from column to column as the work moves on, and each card has its own comment thread for the people you share the board with.
@@ -19,46 +19,30 @@ A board shows its columns from left to right, with the cards stacked in each, un
 
 ## The board
 
-When you open a board for the first time it comes with three columns: **To Do**, **In Progress**, and **Done**. A welcome card sits in the first column to show you how things work.
+A new board comes with three columns, **To Do**, **In Progress**, and **Done**, and a welcome card in the first one. See [Create a board and add columns](/support/stickies/create-board).
 
-Each card shows its title, a preview of its description, and a reply count if there are comments on it. To open a card and read its full content, click it.
+Each card shows its title, a preview of its description, and a reply count if there are comments on it. Click a card to open it.
 
-You can see who else is on the board. When someone has a card open or is dragging it, their name appears above that card and it gets an outline in their color.
+When someone else has a card open or is dragging it, their name appears above that card and it gets an outline in their color.
 
 ## Columns
 
-Columns run left to right across the board. Each one has a header with its title and two small buttons: a plus icon to add a card, and a pencil icon to open **Column settings** where you can rename the column or delete it.
-
-To add a new column, open the **Insert** menu in the toolbar and choose **Column**.
-
-You can reorder columns by dragging their header left or right.
+To add a column, open the **Insert** menu and choose **Column**. To rename or delete one, click the pencil icon in its header. See [Customize columns](/support/stickies/column-settings).
 
 ## Cards
 
-To add a card to a column, click **Add a card** at the bottom of that column (or the plus icon in the column header). The **Add card** dialog opens, where you fill in a title, an optional description, and pick a color. Click **Add card** to save it.
+To add a card, click **Add a card** at the bottom of a column. Give it a title, and if you like a description and a color, then click **Add card**. To change it later, open the card and click the pencil icon. See [Add and edit cards](/support/stickies/add-and-edit-cards).
 
-To edit a card you have already added, open it by clicking on it, then click the pencil icon in the card detail view.
-
-Cards have a color to help you group related work at a glance. You can change a card's color while you edit it, or right-click a card and choose a color from the context menu.
-
-## Moving cards
-
-Drag a card to a different column to change its status. You can also drag it up or down within the same column to reorder it. Drag a column header to reorder whole columns.
+Drag a card to another column as its work moves on, or up and down to reorder it. Drag a column header to reorder whole columns. **Edit → Undo** puts back a move you didn't mean. See [Move and reorder cards](/support/stickies/move-cards).
 
 ## Comments
 
-Each card has a built-in comment thread. Open a card and type in the box at the bottom to leave a message. Everyone who has access to the board can read and reply. The card face shows a reply count so you can see at a glance which cards have active discussion.
+Each card has its own comment thread. Open a card and type in the box at the bottom to leave a message. Everyone who has access to the board can read it. See [Discuss a card with comments](/support/stickies/card-comments).
 
-See [Discuss a card with comments](/support/stickies/card-comments) for more detail.
+## Find your cards
 
-## Filtering by color
-
-The toolbar shows a row of color swatches. Click one to show only the cards with that color. Click it again, or click **Clear**, to clear the filter.
-
-## Undo and redo
-
-**Ctrl+Z** (Mac: **⌘Z**) undoes the last change. **Ctrl+Y** or **Ctrl+Shift+Z** (Mac: **⇧⌘Z**) redoes it. The **Edit** menu in the toolbar also has **Undo** and **Redo**.
+Click one of the color swatches in the toolbar to show only the cards with that color, or use the **Filter** menu to see only the cards assigned to you. See [Filter the cards on a board](/support/stickies/filter-a-board).
 
 ## Sharing
 
-Boards are private to you until you share them. Click the share button in the top-right corner of the toolbar to give other people access and choose whether they can view or also edit. See [Share a board and manage access](/support/stickies/share-board) for the details.
+Boards are private to you until you share them. Click the share button in the top-right corner of the toolbar to give other people access and choose whether they can view or also edit. See [Share a board and manage access](/support/stickies/share-board).

@@ -1,12 +1,11 @@
-// Enforce that documentation links and backtick'd repo paths point at things that exist.
-//
-// Docs drift when files move and their references don't. Two checks: relative markdown links
-// (the target must resolve on disk) and inline `apps/…`|`packages/…`|`docker/…`|`scripts/…`
-// code paths (the file must exist). See docs/TESTING.md.
+// Fails when a doc's relative link or backtick'd repo path names a file that does not exist, because docs drift
+// when files move and their references don't. It reads the docs, every workspace's README and the
+// skills, and runs as one of the checks of `bun run check`.
 
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Glob } from 'bun';
+import { listWorkspaces } from './workspaces';
 
 const files: string[] = ['AGENTS.md', 'README.md'];
 for await (const entry of new Glob('**/*.md').scan('docs')) {
@@ -16,6 +15,8 @@ for await (const entry of new Glob('**/*.md').scan('docs')) {
 }
 for await (const entry of new Glob('*/SKILL.md').scan('.claude/skills'))
     files.push(`.claude/skills/${entry.replaceAll('\\', '/')}`);
+for (const workspace of await listWorkspaces())
+    if (existsSync(`${workspace}/README.md`)) files.push(`${workspace}/README.md`);
 files.sort();
 
 // A backtick'd repo path: one of the four roots, an extension we care about, no glob/placeholder chars.

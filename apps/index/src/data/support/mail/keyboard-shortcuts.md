@@ -6,10 +6,10 @@ category: Basics
 tags: [mail, keyboard, shortcuts, settings]
 related: [mail/archive-delete-spam, mail/work-with-several-emails, mail/get-started]
 order: 130
-updated: 2026-12-07
+updated: 2026-12-13
 ---
 
-Mail has a set of single-key shortcuts in the style of Gmail: **j** and **k** move through the list, **e** archives, **c** starts a new message. They are switched off until you ask for them. This page shows where to turn them on and lists every key.
+Mail has single-key shortcuts in the style of Gmail: **j** and **k** move through the list, **e** archives, **c** starts a new message. Turn them on, and look up every key below.
 
 ## Turn the shortcuts on
 
@@ -17,17 +17,13 @@ Mail has a set of single-key shortcuts in the style of Gmail: **j** and **k** mo
 2. Scroll to **Keyboard and navigation**.
 3. Turn on **Keyboard shortcuts**.
 
-Below the switch you can also set **After archiving, deleting, or reporting spam**, which decides where you land after acting on a message you have open.
-
 ## Open the cheat sheet
 
-Press **?** anywhere in Mail to open the **Keyboard shortcuts** sheet with the same list you see below. This key only works once the shortcuts are turned on.
-
-The sheet is also in the message list: click the **⋮** button next to the **Search emails...** box and choose **Keyboard shortcuts**. That way works whether the shortcuts are on or off, so you can read the list first and decide afterwards. When they are off, the sheet says so and links to the setting.
+Press **?** anywhere in Mail to open the **Keyboard shortcuts** sheet. You can also click the **⋮** button next to the **Search emails...** box and choose **Keyboard shortcuts**, which works with the shortcuts on or off.
 
 <div class="eigen-callout">
 
-The keys go quiet while you are writing a message and while the cheat sheet is open, so typing an **e** in a reply never archives anything.
+The keys go quiet while you write a message, so typing an **e** in a reply never archives anything.
 
 </div>
 
@@ -83,13 +79,9 @@ Press **\***, then the second key. Each pair replaces the current selection with
 | **[** | Archive & older |
 | **z** | Undo last action |
 
-Archive, delete, report spam, star, and the two mark keys act on the messages you have selected, however many that is, and whether or not a message is open. With nothing selected they act on the message you have open, and failing that on the row under the cursor.
+Archive, delete, report spam, star, and the two mark keys work on the messages you've selected. With nothing selected, they work on the message you have open.
 
-The **Delete** and **Backspace** keys also send a message to the Trash, and they pick their target the same way. Those two are not part of the set above: they work whether or not the shortcuts are turned on.
-
-**Ctrl+Z** (**⌘Z** on a Mac) also undoes the last action, and it too works whether or not the shortcuts are turned on. In the search box or a message you are writing it undoes your typing instead.
-
-With the message list in focus, **Shift+F10** (**fn+Shift+F10** on most Mac keyboards) or the Menu key opens the menu of the row under the cursor, the same menu a right-click opens. These keys also work whether or not the shortcuts are turned on.
+**Delete** or **Backspace** sends a message to the Trash, and **Ctrl+Z** (**⌘Z** on a Mac) undoes the last action, with the shortcuts on or off.
 
 ## Conversation
 

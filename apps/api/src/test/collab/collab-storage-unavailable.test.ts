@@ -7,6 +7,7 @@ import {
     COLLAB_STORAGE_GONE_REASON,
     COLLAB_STORAGE_UNAVAILABLE_CLOSE,
     COLLAB_STORAGE_UNAVAILABLE_REASON,
+    COLLAB_SYNC_MESSAGE,
 } from '@workspace/lib/constants/collab';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import * as decoding from 'lib0/decoding';
@@ -23,9 +24,6 @@ import { assertJson, authedRequest, getTestContext, listenOnPort, present, stopL
 // Any server-side (5xx) failure closes the collab WS with 1013 'storage-unavailable', unreachable storage
 // or a local one, a stored object that is gone with 4410 'storage-gone', every other failed open with 1008.
 // The mount's real S3Storage talks to a FakeS3Server. Needs a real listening server: app.handle() never completes the upgrade.
-
-// The y-websocket message type of a sync frame.
-const MESSAGE_SYNC = 0;
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-unavailable-${Date.now()}`);
 const MOUNT_ID = 'fault-collab';
@@ -235,7 +233,7 @@ describe('Collab WS open whose download fails', () => {
         fakeS3.faults.set(dataKey, 'cut');
         const client = openCollabClient(docId);
         expect((await client.closed).code).toBe(COLLAB_STORAGE_UNAVAILABLE_CLOSE);
-        expect(client.frames).not.toContain(MESSAGE_SYNC);
+        expect(client.frames).not.toContain(COLLAB_SYNC_MESSAGE);
         expect(existsSync(mount.getTempPath(dataDbId))).toBe(false);
         expect(await storedBytes(dataKey)).toBe(before);
 
@@ -252,7 +250,7 @@ describe('Collab WS open whose download fails', () => {
         fakeS3.faults.set(dataKey, 'empty');
         const client = openCollabClient(docId);
         expect((await client.closed).code).toBe(COLLAB_STORAGE_UNAVAILABLE_CLOSE);
-        expect(client.frames).not.toContain(MESSAGE_SYNC);
+        expect(client.frames).not.toContain(COLLAB_SYNC_MESSAGE);
         await mount.uploadQueue?.drain({ flushNow: true });
         expect(await storedBytes(dataKey)).toBe(before);
 

@@ -7,7 +7,7 @@ tags: [slides, getting-started, presentation, canvas]
 related: [slides/create-and-edit, slides/draw-shapes-and-arrows, slides/present, slides/share-and-comment]
 crossSections: [getting-started]
 order: 10
-updated: 2026-11-25
+updated: 2026-12-13
 ---
 
 Slides is where you build presentations in Eigen. You fill slides with text, shapes, and images, and present the deck in full screen from the browser.
@@ -19,57 +19,38 @@ An open presentation has the slides as thumbnails on the left, the slide you edi
 
 ## Create a presentation
 
-Open Slides from the app switcher. Your presentations are stored in Drive, so the main view shows your existing files. Click **New slide** to create a new presentation and open it straight away.
-
-You can also create a presentation from Drive, or from any other Eigen app that shows the **New** button.
+Open Slides from the app switcher. Your presentations are stored in Drive, so the main view shows your existing files. Click **New slide**, give the presentation a name, and click **Create**. It opens straight away. See [Create and edit a presentation](/support/slides/create-and-edit).
 
 ## The editor layout
 
-When you open a presentation, the editor has three areas:
-
-- **Slide panel** on the left: thumbnails of every slide in order. Click a thumbnail to make that slide active.
-- **Canvas** in the center: the editing surface for the active slide, at 1920×1080 pixels, or 1920×1440 in a 4:3 presentation. To switch between the two, see [Change the slide size](/support/slides/create-and-edit#change-the-slide-size).
-- **Properties panel** on the right: changes to reflect whatever you have selected. With nothing selected, it shows the slide background options. With an object selected, it shows that object's properties.
+- **Slide panel** on the left: thumbnails of every slide in order. Click one to work on that slide.
+- **Canvas** in the center: the slide you're editing. A presentation is widescreen 16:9 or standard 4:3: see [Change the slide size](/support/slides/create-and-edit#change-the-slide-size).
+- **Properties panel** on the right: the options for whatever you've selected. With nothing selected, it shows the slide background.
 
 ## Add content to a slide
 
-The toolbar across the top holds, from left to right, a cluster of drawing tools, an **Add image** button, and **Present**:
+The toolbar holds the tools you build slides with: **Select**, **Text**, the shapes **Rectangle**, **Diamond**, and **Ellipse**, **Arrow**, **Line**, **Draw**, and **Eraser**. Pick **Text**, then click the slide to place a box and start typing. **Add image** adds a picture from your computer or from Drive.
 
-- The tool cluster in the middle has **Select** for picking objects up, **Text** for a text box, and the shape and line tools **Rectangle**, **Diamond**, **Ellipse**, **Arrow**, **Line**, and **Draw**. **Eraser** deletes objects you drag across. Pick **Text**, then click the canvas to place a box and start typing.
-- **Add image** opens a picker where you can upload an image from your computer or pick one from Drive.
+See [Insert text and images](/support/slides/insert-content) and [Draw shapes and arrows](/support/slides/draw-shapes-and-arrows).
 
-You can also drag an image file from your computer and drop it directly onto the canvas. To learn more about the shapes and arrows, see [Draw shapes and arrows](/support/slides/draw-shapes-and-arrows).
+## Arrange and style objects
 
-## Edit text
+Click an object to select it, then drag it to move it or drag its handles to resize or rotate it. The properties panel sets its color, outline, and text. Hold **Shift** and click to select more than one, and the panel adds an **Align** section to line them up.
 
-Double-click a text box to enter edit mode. A floating toolbar appears with **Bold**, **Italic**, **Bullet list**, **Numbered list**, **Quote**, and **Link**. Click outside the text box to leave edit mode.
+See [Select, arrange, and align objects](/support/slides/arrange-and-align) and [Style shapes, text, and images](/support/slides/style-objects).
 
-Select a text box without double-clicking, and the properties panel on the right shows the full range of text options: **Font**, **Size**, **Color**, **Bold**, **Italic**, **Underline**, **Strikethrough**, **Align**, **Vertical**, **Letter** spacing, **Line** height, and **Padding**.
+## Slides and backgrounds
 
-## Move, resize, and rotate objects
+Choose **Insert → New slide** to add a slide after the current one, and drag the thumbnails to reorder them. See [Add, duplicate, and reorder slides](/support/slides/add-slides).
 
-Click an object to select it. Handles appear at the edges and corners. Drag the object to move it, drag a corner or edge handle to resize it, and drag the rotation handle at the top to rotate it. You can also type exact values into the **X**, **Y**, **W**, **H**, and rotation fields in the properties panel.
-
-Hold **Shift** and click additional objects to select more than one. With two or more objects selected, the properties panel adds an **Align** section where you can align objects to each other, distribute them evenly, and match their size.
-
-Use the arrow keys to nudge a selected object by one pixel at a time. Press **Delete** or **Backspace** to remove a selected object.
-
-Right-click any object for a context menu with **Cut**, **Copy**, **Paste**, **Duplicate**, **Order** (**Bring to front**, **Bring forward**, **Send backward**, **Send to back**), **Add comment**, and **Delete**.
-
-## Change the slide background
-
-With no object selected, the properties panel shows background options for the active slide. You can set a solid color, a gradient, or an image from your computer or from Drive. A change lands on the current slide at once, and **Apply to following slides** or **Apply to all slides** copies it to the rest.
-
-## Manage slides
-
-Choose **Insert → New slide** to add a blank slide straight after the current one. Drag a thumbnail in the slide panel to reorder the slides. Right-click a thumbnail, or an empty spot on the slide, to add a **New slide above** or **New slide below** it, or to **Duplicate slide** or **Delete slide**. The status bar at the bottom of the canvas shows the current slide number and the total.
+With nothing selected, the properties panel sets the slide's background: a color, a gradient, or an image. See [Change a slide's background](/support/slides/slide-backgrounds).
 
 ## Present
 
-Click the **Present** button in the toolbar to enter full-screen presentation mode. Click anywhere to advance to the next slide. Right-click to go back. Slides exits presentation mode automatically after the last slide, or press **Escape** at any time to return to the editor.
+Click **Present** in the toolbar to show the deck in full screen. Click to go to the next slide, and press **Escape** to return to the editor. See [Present your slides](/support/slides/present).
 
 ## Share and export
 
-Open the **File** menu in the toolbar to rename your presentation, share it with other people, or download it. Slides can export to PowerPoint, to PDF, or as a web page (**File → Download → Microsoft PowerPoint (.pptx)**, **PDF (.pdf)**, or **Web page (.html)**). To bring in a PowerPoint file, use **File → Import…** or **Convert to Slides** in Drive: see [Import a PowerPoint presentation](/support/slides/import-powerpoint).
+Click **Share** in the top-right corner of the toolbar to give other people access. See [Share a presentation and comment](/support/slides/share-and-comment).
 
-To share, use **File → Share** or the **Share** button in the top-right corner of the toolbar. See [Share a presentation and comment](/support/slides/share-and-comment) for the full sharing options.
+**File → Download** saves the presentation as a PowerPoint file, a PDF, or a web page. See [Export a presentation](/support/slides/export-slides). To bring in a PowerPoint file, see [Import a PowerPoint presentation](/support/slides/import-powerpoint).

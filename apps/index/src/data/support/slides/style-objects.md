@@ -6,14 +6,12 @@ category: Editing
 tags: [slides, styling, fill, stroke, colors, text]
 related: [slides/insert-content, slides/draw-shapes-and-arrows, slides/arrange-and-align]
 order: 50
-updated: 2026-11-30
+updated: 2026-12-13
 ---
 
-Select an object on a slide and the panel on the right fills with its style controls. This page lists every section, top to bottom, and what each control does.
+Select an object on a slide and the panel on the right shows its style controls. This page lists each section, top to bottom, and what its controls do.
 
-Which sections you see depends on the object. **Stroke**, **Sketch**, and **Appearance** show for everything. **Fill** shows for shapes, text boxes, and charts, not for images or arrows. With only charts selected, **Fill** and **Stroke** are titled **Background** and **Border**, and the chart's own sections, **Axes and gridlines** and **Labels** among them, come before **Background** ([Add a chart](/support/slides/insert-content)). The **Text**, **Image**, and arrow sections each show only for their own kind of object. **Text** shows for text boxes and for shapes. With more than one object selected, you see the controls they share.
-
-With nothing selected, the panel shows the slide background instead. See [Slide backgrounds](/support/slides/slide-backgrounds).
+The sections match the object you picked: an image has an **Image** section, a shape or text box has **Fill** and **Text**. With more than one object selected, you see the controls they share. With nothing selected, the panel shows the slide background: see [Change a slide's background](/support/slides/slide-backgrounds). For a chart's own sections, see [Insert text and images](/support/slides/insert-content).
 
 ## Transform
 
@@ -28,12 +26,12 @@ Position, size, and rotation, in slide units.
 
 ## Text
 
-Shows for a text box and for a shape that holds text: a rectangle, diamond, ellipse, pie slice, or closed freeform shape from an imported file. **Convert to shapes** on a pie chart makes the pie slices. Controls the type itself; the box or shape behind it uses the **Fill** and **Stroke** sections below.
+Shows for a text box and for a shape that holds text. The box or shape behind the text uses the **Fill** and **Stroke** sections below.
 
 | Control | What it does |
 |---|---|
 | **Font** | The typeface |
-| **Size** | Font size in points. Type a size, or click the minus or plus button to change it by one point; with several text boxes selected, each changes from its own size |
+| **Size** | Font size in points. Type a size, or click the minus or plus button |
 | **Color** | Text color |
 | **Style** | **Bold**, **Italic**, **Underline**, and **Strikethrough** |
 | **Align** | Left, center, right, or justified |
@@ -53,7 +51,7 @@ Shows for a text box and for a shape that holds text: a rectangle, diamond, elli
 
 ## Image
 
-Shows for an image. Sets how the picture sits in its box.
+Sets how a picture sits in its box.
 
 | Control | What it does |
 |---|---|
@@ -63,7 +61,7 @@ Shows for an image. Sets how the picture sits in its box.
 
 ## Arrows
 
-An arrow has its own sections in place of **Fill**. If the arrow has a label, a **Text** section with **Font** and **Size** appears above them.
+An arrow has its own sections in place of **Fill**.
 
 **Arrow**:
 
@@ -87,7 +85,7 @@ The color inside a shape or text box. Set a solid color or a gradient between tw
 |---|---|
 | **Style** | How the fill is drawn: **Solid**, **Hachure**, **Cross-hatch**, or **Zigzag** |
 
-The hatch styles draw the fill as loose pen strokes rather than a flat block, to match the hand-drawn look.
+The hatch styles draw the fill as loose pen strokes, to match the hand-drawn look.
 
 ## Stroke
 
@@ -101,7 +99,7 @@ The outline of the object.
 
 ## Shape
 
-Shows for shapes, images, and charts that carry a corner or edge treatment.
+How corners and bends are drawn.
 
 | Control | What it does |
 |---|---|
@@ -114,7 +112,7 @@ Shows for shapes, images, and charts that carry a corner or edge treatment.
 |---|---|
 | **Style** | How rough the drawing looks: **Architect** (clean), **Artist**, or **Cartoonist** (loosest) |
 
-Every object is drawn with a hand-sketched line. This setting controls how much it wobbles.
+Every object is drawn with a hand-sketched line. This sets how much it wobbles.
 
 ## Appearance
 

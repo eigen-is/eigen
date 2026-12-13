@@ -5,52 +5,24 @@ type: how-to
 tags: [sheets, export, download, excel, xlsx, pdf]
 related: [sheets/import-excel, sheets/get-started]
 order: 160
-updated: 2026-11-11
+updated: 2026-12-13
 ---
 
-You can download a copy of any spreadsheet to your computer without removing it from Eigen. Three formats are available: Excel, PDF, and web page.
+Download a copy of a spreadsheet to your computer as an Excel workbook, a PDF, or a web page. The spreadsheet stays in Eigen.
 
 ## Download a spreadsheet
 
-1. Open the spreadsheet in Sheets.
-2. Click **File** in the top-left of the menu bar.
-3. Hover over **Download** to open the submenu.
-4. Choose the format you want:
-   - **Microsoft Excel (.xlsx)** saves the workbook in the standard Excel format. All sheets are included, and hidden sheets stay hidden.
-   - **PDF (.pdf)** saves each visible sheet as a page in a single PDF document.
-   - **Web page (.html)** saves the visible sheets as an HTML file you can open in a browser.
-5. An **Exporting document** progress bar appears while Eigen prepares the file. When it is ready, your browser downloads it automatically.
+1. Open the spreadsheet and choose **File → Download**.
+2. Choose a format:
+   - **Microsoft Excel (.xlsx)** to share with people who use Excel or another spreadsheet app, or to keep a backup you can edit elsewhere. It holds every sheet.
+   - **PDF (.pdf)** to send a version people read rather than change, such as a report. Each visible sheet becomes a page.
+   - **Web page (.html)** to open the visible sheets in a browser.
+3. Your browser downloads the file, named after the spreadsheet.
 
-The downloaded file takes the name of the spreadsheet.
+A very large spreadsheet is cut short in the PDF and the web page, and a message after the download says what was left out. To keep everything, download it as Excel.
 
-A PDF or web page shows a cell that mixes several styles in the cell's own style. A very large spreadsheet is cut short in the PDF and the web page. They leave out the cells and sheets past a size limit. They also leave out the charts and images past the first 1,000, or once the images in the file add up to about 200 MB. A PDF of a very large spreadsheet, or one with many charts or large images, can take too long to make and fail. A sheet cut short in the PDF keeps the columns one page holds, 192 at the default width, because the page would cut off the rest. The web page keeps more columns while all of the sheet's rows fit. To keep everything, download it as Excel.
+To get a CSV file, download as Excel, then save it as CSV from Excel or another spreadsheet app.
 
-In the PDF and the web page, text that doesn't fit its cell's row is cut off at the row's edge, as it is in the spreadsheet.
+## What the Excel file keeps
 
-When the file leaves something out, cuts it short, or draws it simpler, a message says so after the download, for example "2 sheets were cut to fit." An Excel file says so too when a text or formula is longer than Excel allows, or a sheet has a name Excel refuses, for example "1 sheet was renamed."
-
-## What carries over to Excel
-
-When you download as **Microsoft Excel (.xlsx)**, the following are preserved:
-
-- Cell values: text, numbers, booleans, dates, and formulas
-- Number formats
-- Merged cells
-- Column widths and row heights
-- Cell borders
-- Text formatting: bold, italic, underline, strikethrough, font, font size, text color, and fill color, also where one cell mixes several styles
-- Text alignment, text wrapping, and text rotation
-- The sheet tab names, colors, and order
-- Hidden gridlines (if you hid them)
-- Conditional formatting rules, data validation rules, and hyperlinks (Google Sheets doesn't show top or bottom, above-average, duplicate or data-bar rules)
-- Charts, as charts you can edit in Excel (a rotated chart sits upright)
-- Images, over the same cells and at the same angle, in front of or behind the charts as in Sheets. A WebP image is saved as PNG or JPEG, since Word, PowerPoint and Google's editors can't show WebP
-- Frozen rows and columns, and the range a filter covers (the values ticked in each column's dropdown are not carried over)
-
-## What to use each format for
-
-- **Excel**: share with people who use Microsoft Excel or another spreadsheet app, or keep an offline backup you can edit elsewhere.
-- **PDF**: send a version people cannot easily change, such as a report or a table for a presentation.
-- **Web page**: embed the spreadsheet in a web page or archive its appearance at a point in time.
-
-There is no CSV export. To get data out as CSV, download as Excel and then save as CSV from Excel or another spreadsheet app.
+The Excel file keeps the values and formulas, number formats, text styles, colors, borders, merged cells, and the sizes of rows and columns. It also keeps the sheet tabs, frozen rows and columns, conditional formatting, data validation, and links. Charts come along as charts you can edit in Excel, and images sit over the same cells.

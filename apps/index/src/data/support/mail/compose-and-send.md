@@ -6,55 +6,37 @@ category: Basics
 tags: [mail, email, compose, send]
 related: [mail/read-and-reply, mail/get-started]
 order: 90
-updated: 2026-11-25
+updated: 2026-12-13
 ---
 
-Composing a message in Mail takes a few seconds: add who it's going to, write a subject and a message, and click **Send**. This page walks through writing a brand-new email from start to finish.
+Write a new email: add who it's going to, a subject and a message, and click **Send**.
 
-## Start a new message
+## Write and send a message
 
-Click the **Compose** button at the top of the sidebar. A blank message opens next to your folder list, ready for you to fill in.
+1. Click **Compose** at the top of the sidebar.
+2. In the **To** field, type a name or email address. Pick the person from the suggestions, or type the full address. Keep typing to add the next one.
+3. Type a **Subject**, then press Enter and write your message.
+4. Click **Send**.
 
-The **From** line shows your own name and email address. You send as your own account, so this line can't be changed.
+Mail sends the email and keeps a copy in your **Sent** folder.
 
-## Add the people you're writing to
+If you've set up a [signature](/support/mail/email-signature), it's added to the bottom of the message. To make text bold, add a list, or insert a link, see [Format your message](/support/mail/format-your-message). To send a file, see [Attach files to an email](/support/mail/attach-files).
 
-Type a name or email address in the **To** field. As you type, Mail suggests matching contacts and people on your team. Pick one from the list (click it, or use the arrow keys and press Enter), or finish typing the full address yourself.
+## Cc and Bcc
 
-You can add more than one recipient. After you pick or type an address, keep typing to add the next one.
+- **Cc** is for people you want to keep in the loop. Everyone sees who's in **Cc**.
+- **Bcc** is for recipients you want to hide. The others can't see who you added to **Bcc**.
 
-- **To** is for the main recipients.
-- **Cc** ("carbon copy") is for people you want to keep in the loop. Everyone can see who's in **Cc**.
-- **Bcc** ("blind carbon copy") is for recipients you want to hide. People in **To** and **Cc** can't see who you added to **Bcc**.
+Both work the same way as **To**. Leave them empty if you don't need them.
 
-The **Cc** and **Bcc** fields work the same way as **To**, with the same contact suggestions. Leave them empty if you don't need them.
+## Before it goes out
 
-## Write your subject and message
-
-Click the **Subject** field and type a short summary of what the email is about. Press Enter to move on to the message.
-
-Click in the large area below and write your message. If you've set up an email signature, it's added to the bottom of the message for you. You can format the text, add lists, and insert links from the toolbar in the message area.
-
-## Attach a file
-
-To send a file with your message, click the paperclip (**Attach file**) button in the toolbar. You can pick a file from your computer or one already in Drive. You can also drag a file from your desktop and drop it onto the message.
-
-## Send it
-
-When the message is ready, click **Send**. Mail sends the email and takes you back to your folder list. Mail keeps a copy in your **Sent** folder.
-
-A couple of checks happen before the email goes out:
-
-- If you haven't added anyone to **To**, Mail says **Add at least one recipient** under it and puts your cursor there.
-- If you've left the subject empty but written a message, Mail asks **Send without subject?** first. Click **Send** to send it anyway, or close the question to go back and add one.
-- If the subject and the message are both empty, Mail says **Add a subject or a message** under **Subject**.
+If you've left the subject empty, Mail asks **Send without subject?** first. Click **Send** to send it anyway, or close the question to add one. If there's no recipient, or neither a subject nor a message, Mail says so under the field. See [Why an email will not send](/support/mail/email-wont-send).
 
 <div class="eigen-callout">
 
-You don't have to finish a message in one sitting. Mail saves your draft as you type and keeps it in the **Drafts** folder. Open it from there later to carry on, then send it the same way. If you close the tab before your last change is saved, your browser asks before it closes.
+Mail saves your draft as you type and keeps it in **Drafts**. Open it there later to carry on.
 
 </div>
 
-## Reply instead of starting fresh
-
-If you're answering a message you've received rather than writing a new one, you don't need to compose from scratch. Open the email and use **Reply**, **Reply all**, or **Forward**. See [Read and reply to email](/support/mail/read-and-reply) for how that works.
+To answer a message you've received, use **Reply**, **Reply all**, or **Forward**. See [Read and reply to email](/support/mail/read-and-reply).
