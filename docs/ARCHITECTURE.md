@@ -2,7 +2,22 @@
 
 > **TLDR:** The map of Eigen: where each backend, frontend and tooling concept lives and which doc explains it, then the package boundaries and the pitfalls that bit more than one domain. [AGENTS.md](../AGENTS.md) states the rules in short; [§ Package boundaries](#package-boundaries) and [§ Pitfalls](#pitfalls) give their reasons.
 
-Eigen is one API server (`apps/api`) and web apps (`apps/*`) sharing `packages/`: `lib` for the types, hooks and logic both sides use, `ui` for shared components, `sheet` for the spreadsheet. The API keeps each user's and team's data in a Home, one instance per owner loaded on demand ([STORAGE.md](STORAGE.md#a-home-is-loaded-on-demand-and-dropped-when-idle)). Apps reach it through Eden, typed from the Elysia routes, with TanStack Query hooks and SSE for live changes ([SSE.md](SSE.md)). Read the boundaries and pitfalls before your first change in an area new to you.
+- The pieces. One Bun + Elysia + Drizzle API (`apps/api`) serves the Vite/React web apps in `apps/`. They share `packages/lib` (the types, hooks and logic both sides use), `packages/ui` (components) and `packages/sheet` (our fork of fortune-sheet). `packages/math` and `packages/formula` are leaf packages that import nothing from the others.
+  - Imports run one way: `sheet → ui → lib`.
+  - The backend uses only lib's React-free subpaths.
+- Every owner has a Home: one per user, team, org or guest, with its own folder and its own SQLite databases. It loads when first needed, closes when idle, and stays open only while something holds it ([STORAGE.md](STORAGE.md#a-home-is-loaded-on-demand-and-dropped-when-idle)).
+  - Only three databases are server-wide: auth (`users3.db`), the share registry and the waitlist.
+  - `:ownerId` is the second segment of every authenticated route, so a router could later pin a Home to one process.
+  - Every call from one Home into another goes through `home-relay.ts`, as plain-data messages. That is the one file sharding would have to change ([SCALABILITY.md](SCALABILITY.md)).
+- Drive has four layers: Route → `SharedDrive` → `Drive` → `Mount` ([§ Drive Architecture](#drive-architecture)).
+  - `SharedDrive` wraps `Drive` instead of extending it, so a route can only call a method that has a permission check. `LinkDrive` is the read-only version for a visitor with a public link.
+  - A Mount is a `metadata.db` table of paths over one storage backend: `local`, `local-key` or `s3`.
+  - Each Eigen document is a container: a folder such as `Notes.eigendoc` that holds its own `data.db`, `comments.db`, `media/` and `versions/`. Inside it, people are named by reference and media by file name, so a copy needs no rewriting.
+- Collaborative editing uses Yjs. The server passes each update to the other editors before storing it, and folds the stored updates into one snapshot once they grow large. On the client, `useCollabDoc` owns the editor's lifecycle and waits for `loaded`, never `synced` ([COLLAB.md](COLLAB.md)).
+- The apps call the API through Eden Treaty, typed from the Elysia routes. Data hooks use TanStack Query with keys that always include `ownerId`. Server-sent events invalidate the cache ([SSE.md](SSE.md)), and a write updates the cached copy before it is sent. Pages are built from `ColumnLayout` and `Column`.
+- Where the truth lives: for mail, the Maildir files, which Dovecot serves over IMAP; for calendar and contacts, the stored iCalendar and vCard text, with columns derived from it. CPU-heavy work runs in short-lived child processes ([DOCUMENT-TRANSFORMS.md](DOCUMENT-TRANSFORMS.md)).
+
+Read the boundaries and pitfalls before your first change in an area new to you.
 
 ## Backend
 
