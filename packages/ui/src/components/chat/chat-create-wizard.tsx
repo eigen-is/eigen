@@ -182,10 +182,12 @@ function ChatCreateForm({
         myOwnerId,
         teamMode ? [] : debouncedMembers,
     );
-    // isPending also covers the idle frame before the fetch starts, which isLoading misses. A failed lookup
-    // settles too, and the wizard falls through to create.
-    const personLookupPending = debouncedKey !== pickedKey || matchesPending;
-    const matches = personLookupPending ? [] : fetchedMatches;
+    // Until the debounce catches up, the fetched chats are those of the people picked before.
+    const settled = debouncedKey === pickedKey;
+    const matches = settled ? fetchedMatches : [];
+    // With nobody picked the query is disabled, which isPending counts as pending. A failed lookup settles too, and the
+    // wizard falls through to create.
+    const personLookupPending = picked.length > 0 && (!settled || matchesPending);
 
     // The suggestions leave out the people already picked and the user, as the share dialog's do.
     const excludeIds = useMemo(() => [...pickedEmails, myEmail], [pickedEmails, myEmail]);

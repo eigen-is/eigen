@@ -7,7 +7,8 @@
 // and Tab reaches and shows it. The Location bar of the second step is a button that opens the folder browser, and a
 // chat made after that goes into the folder it shows. A typed address that is one of the user's contacts names the
 // chat by the contact's name. Every opening starts clean, and with the people its caller names.
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
@@ -20,7 +21,7 @@ const DESIGN_TEAM = {
     id: 'design0123456789abcdefghijklmnop',
     name: 'Design',
     mounts: [{ id: 'design-drive', rootPathId: 'design-root' }],
-    members: [],
+    members: [{ ref: 'bob00000000000000000000000000000', email: 'bob@test.eigen.is', name: 'Bob' }],
 };
 // A real 32-character id, because the contact suggestions read the user's own reference.
 const ME_ID = 'me000000000000000000000000000000';
@@ -32,6 +33,14 @@ const createRoom = mock(async (room: unknown) => {
 });
 // One object, so the effects that depend on it settle.
 const createRoomMutation = { mutateAsync: createRoom, isPending: false };
+// The chats the user has with whoever is picked, and the members each look for them asked about.
+let existingChats: ChatMatch[] = [];
+const lookups: string[][] = [];
+afterEach(() => {
+    existingChats = [];
+    myTeams = [];
+    rootLoaded = false;
+});
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -45,7 +54,11 @@ mock.module('@workspace/lib/chat', () => ({
     ...realChat,
     useChatSections: () => ({ teams: [], isLoading: false }),
     useCreateChatRoom: () => createRoomMutation,
-    useFindChatByMembers: () => ({ data: [], isPending: false }),
+    // A query with nobody to look for is disabled, which TanStack calls pending for as long as it is.
+    useFindChatByMembers: (_ownerId: string, members: string[]) => {
+        lookups.push(members);
+        return members.length > 0 ? { data: existingChats, isPending: false } : { data: undefined, isPending: true };
+    },
 }));
 const grace: Contact = {
     id: 'grace',
@@ -55,8 +68,9 @@ const grace: Contact = {
     email: ['Grace@example.com'],
     phone: [],
 };
+const nameless: Contact = { id: 'n', etag: '', firstName: '', lastName: '', email: ['linus@example.com'], phone: [] };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContacts: () => ({ data: [grace] }) }));
+mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContacts: () => ({ data: [grace, nameless] }) }));
 const realHome = { ...(await import('@workspace/lib/home')) };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 // The root of the viewer's drive, once it has loaded. The browser's other reads fail and draw an empty browser.
@@ -266,7 +280,6 @@ test("a typed contact's address names the chat by the contact, and an unknown on
 });
 
 test('the wizard starts clean each time it opens, with the people its caller names', async () => {
-    myTeams = [];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     let show = (_people: { email: string; name: string }[] | null) => {};
     function Host() {
@@ -309,4 +322,19 @@ test('a name another chat has is said under the name, which keeps the focus and 
     expect(document.body.textContent).toContain('A chat named "Plans" already exists here.');
     await type('Name', 'Plans 2');
     expect(name?.getAttribute('aria-invalid')).toBeNull();
+});
+
+test('once the last person is removed no chat is offered and Next waits for a person', async () => {
+    existingChats = [
+        { path: drivePath({ name: 'Plans.eigenchat', mimeType: 'application/eigenchat' }), canWrite: true },
+    ];
+    await openWizard();
+    await pick('ada@example.com');
+    await lookUp();
+    expect(document.body.textContent).toContain('You already have a chat with these people');
+    await act(async () => buttonNamed('Remove ada@example.com')?.click());
+    expect(document.body.textContent).not.toContain('You already have a chat with these people');
+    expect(button('Next').disabled).toBe(true);
+    await type('People', 'ada@example.com');
+    expect(button('Next').disabled).toBe(false);
 });
