@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
@@ -129,8 +129,10 @@ describe('owner-only settings', () => {
             });
         }
 
-        afterAll(async () => {
+        // A destination left on fails every later save's check, so each test starts from the defaults.
+        afterEach(async () => {
             await updateServerSettings({
+                defaults: { mount: { s3Config: undefined } },
                 backups: {
                     schedule: { enabled: false, hourUtc: 2, withS3: false, keep: 7 },
                     upload: { enabled: false, s3: CLEARED_S3, keep: 30 },
@@ -194,9 +196,6 @@ describe('owner-only settings', () => {
                 schedule: { enabled: false, hourUtc: 2, withS3: false, keep: 7 },
                 upload: { enabled: false, s3: shown(EMPTY_S3), keep: 30 },
             });
-            await updateServerSettings({
-                backups: { schedule: { enabled: false, hourUtc: 2 }, upload: { enabled: false } },
-            });
         });
 
         test("the destination's secret reaches nobody, the owner included, nor a save's answer", async () => {
@@ -254,13 +253,6 @@ describe('owner-only settings', () => {
             beforeAll(async () => {
                 fake = new FakeS3Server(new LocalStorage(mkdtempSync(join(TEST_DATA_DIR, 'settings-bucket-'))));
                 bucket = { ...(await fake.start()), bucket: 'eigen-backups', prefix: '', accessKeyId: 'backup-key-id' };
-            });
-
-            beforeEach(async () => {
-                await updateServerSettings({
-                    defaults: { mount: { s3Config: undefined } },
-                    backups: { upload: { enabled: false, s3: CLEARED_S3, keep: 30 } },
-                });
             });
 
             afterAll(async () => {
@@ -332,7 +324,6 @@ describe('owner-only settings', () => {
                 });
                 expect(onto.status).toBe(400);
                 expect(getServerSettings().defaults.mount.s3Config).toBeUndefined();
-                await updateServerSettings({ backups: { upload: { enabled: false, s3: CLEARED_S3, keep: 30 } } });
             });
 
             test('a backup bucket that is down blocks no change to the default storage, but its name still does', async () => {
