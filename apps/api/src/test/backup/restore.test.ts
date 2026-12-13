@@ -505,8 +505,8 @@ describe('Backup restoreHome', () => {
 
         // An empty Maildir folder: no file implies it, so only a directory entry in the tar carries
         // it — and MaildirStore.watch installs no fs.watch on a `new/` that is not there, which
-        // stops mail syncing in silence. Nothing recreates it either: createStandardMailboxes only
-        // runs when the whole Maildir is missing.
+        // stops mail syncing in silence. An open does not make it either: a folder with its `cur/`
+        // counts as whole.
         expect(existsSync(join(TEST_DATA_DIR, 'home', target.id, 'eigen.mail', 'Maildir', '.Archive', 'new'))).toBe(
             true,
         );
