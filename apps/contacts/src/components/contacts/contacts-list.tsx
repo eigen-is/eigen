@@ -98,8 +98,8 @@ type ContactsListProps = {
     activeContactId?: string;
     labels?: Label[];
     onEdit?: (contact: Contact) => void;
-    onDelete?: (contacts: Contact[]) => void;
-    onToggleLabel?: (contacts: Contact[], labelId: string) => void;
+    onDelete?: (contacts: readonly Contact[]) => void;
+    onToggleLabel?: (contacts: readonly Contact[], labelId: string) => void;
     onRowClick?: (contactId: string) => void;
 };
 

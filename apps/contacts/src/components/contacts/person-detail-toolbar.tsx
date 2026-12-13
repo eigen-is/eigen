@@ -13,14 +13,13 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { isOwnCard, useContactMenu } from './contact-menu';
 
 type PersonDetailToolbarProps = {
-    // A team member's card is built for the menu, not stored.
     contact: Contact;
     // Absent for team members, who can't be edited. Delete also hides on your own card.
     editSearch?: { filterType: string; filterId: string; contactId: string };
     onDeleteClick?: () => void;
     // Absent for team members, who have no labels.
     labels?: Label[];
-    onToggleLabel?: (contacts: Contact[], labelId: string) => void;
+    onToggleLabel?: (contacts: readonly Contact[], labelId: string) => void;
 };
 
 export function PersonDetailToolbar({

@@ -12,7 +12,7 @@ type ContactDetailToolbarProps = {
     filterType?: string;
     filterId?: string;
     labels?: Label[];
-    onToggleLabel?: (contacts: Contact[], labelId: string) => void;
+    onToggleLabel?: (contacts: readonly Contact[], labelId: string) => void;
     onDeleteClick: () => void;
 };
 
