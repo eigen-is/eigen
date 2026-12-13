@@ -239,7 +239,7 @@ export function readUserStamp(prop: ICAL.Property): Reference | undefined {
 }
 
 // A team with a mailbox organizes its calendar's events, so this line may name a team as well as a person.
-export function readOrganizerStamp(prop: ICAL.Property): Reference | undefined {
+function readOrganizerStamp(prop: ICAL.Property): Reference | undefined {
     const value = prop.getFirstParameter(EIGEN.user);
     const parsed = typeof value === 'string' ? parseReference(value) : null;
     return parsed?.kind === 'team' || parsed?.kind === 'person' ? parsed.ref : undefined;

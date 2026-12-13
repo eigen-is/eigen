@@ -32,7 +32,6 @@ import {
     projectReminders,
     propTzid,
     readExclusionStamps,
-    readOrganizerStamp,
     readRecurrenceId,
     readReferenceStamp,
     readStamp,
@@ -55,7 +54,7 @@ export type WriteContext = { now: Date; actorIsOrganizer: boolean; sequence?: nu
 
 export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
 
-// An organizer as an event names it: its address, and the person or team its stamp names.
+// An organizer as an event names it: its address, and the person its stamp names.
 export type StoredOrganizer = { address: string; ref?: Reference };
 
 type TrustedStamps = {
@@ -331,13 +330,13 @@ export function storedRecurrenceIds(resource: ICAL.Component): Map<string | null
 }
 
 // The inbound-REQUEST rule matches the sender against this, so the imported organizer wins over the ORGANIZER the
-// file carries. Either line names its person or team by its stamp, and an outsider by the address alone.
+// file carries. Either line names its person by its stamp, and an outsider by the address alone.
 export function storedOrganizer(resource: ICAL.Component): StoredOrganizer | null {
     const vevent = keyVEvents(resource).get(null);
     const line = vevent?.getFirstProperty(EIGEN.importedOrganizer) ?? vevent?.getFirstProperty('organizer');
     if (!line) return null;
     const address = calAddress(line.getFirstValue()).toLowerCase();
-    return address ? { address, ref: readOrganizerStamp(line) } : null;
+    return address ? { address, ref: readUserStamp(line) } : null;
 }
 
 // The link comes from trusted message fields only: the relay envelope, or the address of a DKIM-aligned iMIP sender.
