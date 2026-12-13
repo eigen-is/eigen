@@ -2,7 +2,7 @@
 // contact card, so the rows can't be dragged and their menu has only Send email and Start chat. Your own row has no
 // menu. A click opens the member's detail, by reference.
 
-import { useAuth } from '@workspace/lib/auth';
+import { useMyReference } from '@workspace/lib/auth';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
@@ -21,7 +21,7 @@ type TeamMemberListProps = {
 };
 
 export function TeamMemberList({ members, activeMemberRef, searchQuery, onRowClick }: TeamMemberListProps) {
-    const { user } = useAuth();
+    const me = useMyReference();
     const contactMenu = useContactMenu();
 
     return (
@@ -38,12 +38,11 @@ export function TeamMemberList({ members, activeMemberRef, searchQuery, onRowCli
                     <EmptyState message={members.length === 0 ? 'No members in this team' : 'No members found'} />
                 }
                 renderPerson={(member) => <UserItem reference={member.ref} className="flex-1" />}
-                hasMenu={(member) => member.ref !== user?.id}
+                hasMenu={(member) => member.ref !== me}
                 renderMenuItems={(pressed, close) =>
                     contactMenu.renderItems(
-                        pressed.map((member) => memberCard(member, { resolvedEmail: member.email, avatarSrc: '' })),
+                        pressed.map((member) => memberCard(member)),
                         close,
-                        {},
                     )
                 }
             />

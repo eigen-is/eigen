@@ -1,6 +1,6 @@
-// A team member's page in Contacts: the shared contact detail and its toolbar, drawn from who the member is today. A
-// member is not a stored card, so the card here is made up from usePerson: its id is the member's reference, and
-// nothing edits, labels or deletes it, so the toolbar keeps only Send email, Start chat and Print.
+// A team member's page in Contacts: the shared contact detail and its toolbar. A member is not a stored contact, so
+// memberCard makes up the card that both show, and the card a member's row menu acts on. Its id is the member's
+// reference, and nothing edits, labels or deletes it, so the toolbar keeps only Send email, Start chat and Print.
 
 import { usePerson } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -9,24 +9,21 @@ import { ContactDetail } from './contact-detail';
 import { PersonDetailToolbar } from './person-detail-toolbar';
 
 export function TeamMemberDetailToolbar({ member }: { member: MyTeamMember }) {
-    return <PersonDetailToolbar contact={memberCard(member, usePerson(member.ref))} />;
+    return <PersonDetailToolbar contact={memberCard(member)} />;
 }
 
 export function TeamMemberDetail({ member }: { member: MyTeamMember }) {
-    return <ContactDetail contact={memberCard(member, usePerson(member.ref))} />;
+    return <ContactDetail contact={memberCard(member, usePerson(member.ref).avatarSrc)} />;
 }
 
-export function memberCard(
-    member: MyTeamMember,
-    { resolvedEmail, avatarSrc }: { resolvedEmail: string; avatarSrc: string },
-): Contact {
+export function memberCard(member: MyTeamMember, avatar?: string): Contact {
     return {
         id: member.ref,
         etag: '',
         firstName: member.name,
         lastName: '',
-        email: resolvedEmail ? [resolvedEmail] : [],
+        email: [member.email],
         phone: [],
-        avatar: avatarSrc,
+        avatar,
     };
 }

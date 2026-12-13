@@ -40,11 +40,11 @@ export function reachesYou(contact: Contact, user: AuthUser | null): boolean {
     return myEmail.length > 0 && contact.email.some((email) => email.trim().toLowerCase() === myEmail);
 }
 
-export type ContactMenuActions = {
+type ContactMenuActions = {
     labels?: Label[];
     onEdit?: (contact: Contact) => void;
-    onDelete?: (contacts: Contact[]) => void;
-    onToggleLabel?: (contacts: Contact[], labelId: string) => void;
+    onDelete?: (contacts: readonly Contact[]) => void;
+    onToggleLabel?: (contacts: readonly Contact[], labelId: string) => void;
     // Print clones the on-screen [data-document] detail pane, so it belongs only where one contact's detail shows: the
     // detail kebab, never the list.
     showPrint?: boolean;
@@ -55,7 +55,7 @@ export type ContactMenuActions = {
 
 // The caller mounts `dialogs` outside the menu content, which unmounts when the menu closes.
 export function useContactMenu(): {
-    renderItems: (contacts: Contact[], close: () => void, actions: ContactMenuActions) => ReactNode;
+    renderItems: (contacts: readonly Contact[], close: () => void, actions?: ContactMenuActions) => ReactNode;
     dialogs: ReactNode;
 } {
     const openWriteEmailTo = useOpenWriteEmailTo();
@@ -71,8 +71,11 @@ export function useContactMenu(): {
         if (result !== 'opened') chatWizard.openDialog([{ email: result.email, name }]);
     };
 
-    const renderItems = (contacts: Contact[], close: () => void, actions: ContactMenuActions): ReactNode => {
-        const { labels = [], onEdit, onDelete, onToggleLabel, showPrint, showExport } = actions;
+    const renderItems = (
+        contacts: readonly Contact[],
+        close: () => void,
+        { labels = [], onEdit, onDelete, onToggleLabel, showPrint, showExport }: ContactMenuActions = {},
+    ): ReactNode => {
         const single = contacts.length === 1 ? contacts[0] : undefined;
         const deletable = withoutOwnCard(contacts, user);
         const reachable = contacts

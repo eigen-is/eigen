@@ -132,7 +132,7 @@ Drive is a place-first surface. Its **New** menu, list context menu and mobile t
 
 ### Step 1 works like the share dialog
 
-Adding members is an ACL edit, so step 1 uses the share dialog's `ContactAddRow` with its `+` button, shows suggestions only after typing, and puts the **Team chat** dropdown where the share dialog puts **Share with team**. Consistency across the product beats a bespoke picker.
+Adding members is an ACL edit, so step 1 uses the share dialog's `ContactAddRow` with its `+` button, shows suggestions only after typing, takes a picked member by reference, and puts the **Team chat** dropdown where the share dialog puts **Share with team**. Consistency across the product beats a bespoke picker.
 
 ### Matching compares effective member sets
 
@@ -155,7 +155,7 @@ The panel suggests; it never guards. Two point-in-time misses are accepted:
 
 `POST /chat/:ownerId/:mountId/rooms {parentId?, fileName, members?, dedupeName?}` creates the chat and shares it with `{read, write}` per member in one request, then returns the `DrivePath`. A member is a person's reference or a typed address (`acceptReference` with `CHAT_MEMBER_KINDS`), and both wizard routes and the invite check it first. A team is refused, since a team chat lives in the team's drive. An outside address, with or without an account, is allowed, because it becomes an ACL entry exactly like a share; an own-domain address no member holds is refused. A personal chat without members is a 422, before anything is created.
 
-A wizard chat is born shared. If the ACL step fails, the route trashes and purges the fresh container and rethrows, because a created-but-unshared chat is worse than a clean error. `dedupeName` is set for the wizard's generated default names and suffixes a collision (`Name (2)`). A name the user typed omits it, and a duplicate is a 409 shown inline.
+A wizard chat is born shared. If the ACL step fails, the route trashes and purges the fresh container and rethrows, because a created-but-unshared chat is worse than a clean error. The wizard cuts a generated name to what a file name takes (`fitName`). `dedupeName` is set for such a name and suffixes a collision (`Name (2)`). A name the user typed omits it, and a duplicate is a 409 shown inline.
 
 ### Wizard chats land in a `chats` folder resolved by name
 

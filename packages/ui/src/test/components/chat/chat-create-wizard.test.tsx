@@ -7,12 +7,14 @@
 // and Tab reaches and shows it. The Location bar of the second step is a button that opens the folder browser, and a
 // chat made after that goes into the folder it shows. A typed address that is one of the user's contacts names the
 // chat by the contact's name. Every opening starts clean, and with the people its caller names.
-import { afterAll, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
+import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { renderInDocument } from '../../render-in-document';
+import { renderInDocument, unmountAllRoots } from '../../render-in-document';
 
 installHappyDom();
 
@@ -20,7 +22,7 @@ const DESIGN_TEAM = {
     id: 'design0123456789abcdefghijklmnop',
     name: 'Design',
     mounts: [{ id: 'design-drive', rootPathId: 'design-root' }],
-    members: [],
+    members: [{ ref: 'bob00000000000000000000000000000', email: 'bob@test.eigen.is', name: 'Bob' }],
 };
 // A real 32-character id, because the contact suggestions read the user's own reference.
 const ME_ID = 'me000000000000000000000000000000';
@@ -32,6 +34,14 @@ const createRoom = mock(async (room: unknown) => {
 });
 // One object, so the effects that depend on it settle.
 const createRoomMutation = { mutateAsync: createRoom, isPending: false };
+// The chats the user has with whoever is picked, and the members each look for them asked about.
+let existingChats: ChatMatch[] = [];
+const lookups: string[][] = [];
+afterEach(() => {
+    existingChats = [];
+    myTeams = [];
+    rootLoaded = false;
+});
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -45,7 +55,11 @@ mock.module('@workspace/lib/chat', () => ({
     ...realChat,
     useChatSections: () => ({ teams: [], isLoading: false }),
     useCreateChatRoom: () => createRoomMutation,
-    useFindChatByMembers: () => ({ data: [], isPending: false }),
+    // A query with nobody to look for is disabled, which TanStack calls pending for as long as it is.
+    useFindChatByMembers: (_ownerId: string, members: string[]) => {
+        lookups.push(members);
+        return members.length > 0 ? { data: existingChats, isPending: false } : { data: undefined, isPending: true };
+    },
 }));
 const grace: Contact = {
     id: 'grace',
@@ -55,8 +69,9 @@ const grace: Contact = {
     email: ['Grace@example.com'],
     phone: [],
 };
+const nameless: Contact = { id: 'n', etag: '', firstName: '', lastName: '', email: ['linus@example.com'], phone: [] };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContacts: () => ({ data: [grace] }) }));
+mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContacts: () => ({ data: [grace, nameless] }) }));
 const realHome = { ...(await import('@workspace/lib/home')) };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 // The root of the viewer's drive, once it has loaded. The browser's other reads fail and draw an empty browser.
@@ -80,6 +95,7 @@ const { act, createElement, useState } = await import('react');
 const { expectFormContract, type } = await import('../../form-contract');
 const { ChatCreateWizard } = await import('../../../components/chat/chat-create-wizard');
 const { clickRow } = await import('../../menu-rows');
+const { pressEnter } = await import('../../press-enter');
 const { pressKey } = await import('../../press-key');
 const { expectKeyboardReveal } = await import('../../hover-reveal');
 
@@ -266,7 +282,6 @@ test("a typed contact's address names the chat by the contact, and an unknown on
 });
 
 test('the wizard starts clean each time it opens, with the people its caller names', async () => {
-    myTeams = [];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     let show = (_people: { email: string; name: string }[] | null) => {};
     function Host() {
@@ -309,4 +324,234 @@ test('a name another chat has is said under the name, which keeps the focus and 
     expect(document.body.textContent).toContain('A chat named "Plans" already exists here.');
     await type('Name', 'Plans 2');
     expect(name?.getAttribute('aria-invalid')).toBeNull();
+});
+
+type InitialPeople = { email: string; name: string }[];
+const ADA = { email: 'ada@example.com', name: 'Ada' };
+const GRACE = { email: 'grace@example.com', name: 'Grace' };
+
+// The wizard as Contacts keeps it: Start chat opens it with people, or changes the people of an open one.
+async function renderStartChat() {
+    const host = { openWith: (_people: InitialPeople) => {} };
+    function Host() {
+        const [open, setOpen] = useState(false);
+        const [people, setPeople] = useState<InitialPeople>([]);
+        host.openWith = (next) => {
+            setPeople(next);
+            setOpen(true);
+        };
+        return createElement(ChatCreateWizard, { open, onOpenChange: setOpen, initialPeople: people });
+    }
+    await renderInDocument(createElement(Host));
+    return { openWith: (people: InitialPeople) => act(async () => host.openWith(people)) };
+}
+
+const pickedPeople = () =>
+    [...document.querySelectorAll('button[aria-label^="Remove "]')].map((b) =>
+        b.getAttribute('aria-label')?.replace('Remove ', ''),
+    );
+const focusedId = () => document.activeElement?.id;
+
+test('new people for an open dialog replace the ones it lists', async () => {
+    const { openWith } = await renderStartChat();
+    await openWith([GRACE]);
+    await openWith([ADA]);
+    expect(pickedPeople()).toEqual(['ada@example.com']);
+    expect(focusedId()).toBe('chat-wizard-people');
+});
+
+test('an opening while the last one fades out starts clean, and the fade keeps what it showed', async () => {
+    const release = holdClosingDialogs();
+    try {
+        const { openWith } = await renderStartChat();
+        await openWith([GRACE]);
+        await act(async () => button('Cancel').click());
+        expect(closingDialog()).not.toBeNull();
+        expect(pickedPeople()).toEqual(['grace@example.com']);
+        await openWith([ADA]);
+        expect(pickedPeople()).toEqual(['ada@example.com']);
+        expect(focusedId()).toBe('chat-wizard-people');
+    } finally {
+        release();
+    }
+});
+
+test('the same opening again while the last one fades out brings no typed text back', async () => {
+    const release = holdClosingDialogs();
+    try {
+        const { openWith } = await renderStartChat();
+        await openWith([]);
+        await type('People', 'ada@');
+        await act(async () => button('Cancel').click());
+        expect(document.querySelector<HTMLInputElement>('#chat-wizard-people')?.value).toBe('ada@');
+        await openWith([]);
+        expect(document.querySelector<HTMLInputElement>('#chat-wizard-people')?.value).toBe('');
+    } finally {
+        release();
+    }
+});
+
+test('once the last person is removed no chat is offered and Next waits for a person', async () => {
+    existingChats = [
+        { path: drivePath({ name: 'Plans.eigenchat', mimeType: 'application/eigenchat' }), canWrite: true },
+    ];
+    await openWizard();
+    await pick('ada@example.com');
+    await lookUp();
+    expect(document.body.textContent).toContain('You already have a chat with these people');
+    await act(async () => buttonNamed('Remove ada@example.com')?.click());
+    expect(document.body.textContent).not.toContain('You already have a chat with these people');
+    expect(button('Next').disabled).toBe(true);
+    await type('People', 'ada@example.com');
+    expect(button('Next').disabled).toBe(false);
+});
+
+const pressModEnter = (target: Element) =>
+    act(async () => {
+        target.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+test('Cmd+Enter and Enter in the empty people field each go on to the second step, and create nothing', async () => {
+    for (const press of [pressModEnter, (target: Element) => act(async () => pressEnter(target))]) {
+        createdRooms.length = 0;
+        await openWizard();
+        await pick('ada@example.com');
+        await lookUp();
+        const people = document.querySelector('#chat-wizard-people');
+        if (!people) throw new Error('the wizard drew no people field');
+        await press(people);
+        expect(document.querySelector('#chat-wizard-name')).not.toBeNull();
+        expect(createdRooms).toEqual([]);
+        await unmountAllRoots();
+    }
+});
+
+test('a name made from many people is cut to what a file name takes, and one that fits stays whole', async () => {
+    const nameOf = () => document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value ?? '';
+    const { openWith } = await renderStartChat();
+    const people = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({ email: `p${i}@example.com`, name: `Zoë Person ${i + 10}` }));
+    await openWith(people(5));
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(nameOf()).toBe('Zoë Person 10, Zoë Person 11, Zoë Person 12, Zoë Person 13 & Zoë Person 14');
+
+    await openWith(people(40));
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(nameOf()).toStartWith('Zoë Person 10, Zoë Person 11, ');
+    const bytes = new TextEncoder().encode(`${nameOf()}.eigenchat`).length;
+    expect(bytes).toBeLessThanOrEqual(255);
+    expect(bytes).toBeGreaterThan(250);
+});
+
+test('two contacts with one address are one person, by the first name', async () => {
+    const { openWith } = await renderStartChat();
+    await openWith([ADA, { email: 'Ada@Example.com', name: 'A. Lovelace' }, GRACE]);
+    expect(pickedPeople()).toEqual(['ada@example.com', 'grace@example.com']);
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('Ada & Grace');
+});
+
+test('a taken name loses its reason once the chat goes to another folder', async () => {
+    const { AppError } = await import('@workspace/lib/api-error');
+    rootLoaded = true;
+    await openSecondStep();
+    await type('Name', 'Plans');
+    createRoom.mockImplementationOnce(async () => {
+        throw new AppError({ error: { status: 409, value: 'Taken' }, status: 409 });
+    });
+    await act(async () => create().click());
+    const name = document.querySelector('#chat-wizard-name');
+    expect(name?.getAttribute('aria-invalid')).toBe('true');
+    await act(async () => buttonNamed('Change location')?.click());
+    expect(name?.getAttribute('aria-invalid')).toBeNull();
+});
+
+test('the focus goes to the people field after Back and after a remove, and to the name after Change', async () => {
+    await openSecondStep('ada@example.com', 'grace@example.com');
+    const change = buttonNamed('Change location');
+    await act(async () => {
+        change?.focus();
+        change?.click();
+    });
+    expect(focusedId()).toBe('chat-wizard-name');
+    await act(async () => button('Back').click());
+    expect(focusedId()).toBe('chat-wizard-people');
+    const remove = buttonNamed('Remove ada@example.com');
+    await act(async () => {
+        remove?.focus();
+        remove?.click();
+    });
+    expect(focusedId()).toBe('chat-wizard-people');
+});
+
+test('Cmd+Enter while the drive’s root still loads creates nothing', async () => {
+    createdRooms.length = 0;
+    await openSecondStep();
+    await act(async () => buttonNamed('Change location')?.click());
+    const name = document.querySelector('#chat-wizard-name');
+    if (!name) throw new Error('the wizard drew no name field');
+    await pressModEnter(name);
+    expect(createdRooms).toEqual([]);
+});
+
+test('a picked member is looked up and added by reference', async () => {
+    createdRooms.length = 0;
+    lookups.length = 0;
+    await openWizard([DESIGN_TEAM]);
+    await type('People', 'bob');
+    const people = document.querySelector('#chat-wizard-people');
+    if (!people) throw new Error('the wizard drew no people field');
+    await act(async () => pressEnter(people));
+    expect(pickedPeople()).toEqual(['bob@test.eigen.is']);
+    await lookUp();
+    expect(lookups.at(-1)).toEqual([DESIGN_TEAM.members[0].ref]);
+    await act(async () => button('Next').click());
+    await act(async () => create().click());
+    expect(createdRooms).toEqual([
+        expect.objectContaining({ fileName: 'Bob & Me', members: [DESIGN_TEAM.members[0].ref] }),
+    ]);
+});
+
+test('a picked contact with no name names the chat by the local part of the address', async () => {
+    await openWizard();
+    await type('People', 'linus');
+    const people = document.querySelector('#chat-wizard-people');
+    if (!people) throw new Error('the wizard drew no people field');
+    await act(async () => pressEnter(people));
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('linus & Me');
+});
+
+test('an opened location is no change, so Esc closes without asking', async () => {
+    const { openWith } = await renderStartChat();
+    await openWith([ADA]);
+    await lookUp();
+    await act(async () => button('Next').click());
+    await act(async () => buttonNamed('Change location')?.click());
+    await act(async () => {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(document.body.textContent).not.toContain('Discard changes?');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test('a click on an existing chat’s Open opens it once', async () => {
+    const plans = drivePath({ name: 'Plans.eigenchat', mimeType: 'application/eigenchat' });
+    existingChats = [{ path: plans, canWrite: false }];
+    const onNavigate = mock((_path: typeof plans) => {});
+    await renderInDocument(
+        createElement(ChatCreateWizard, { open: true, onOpenChange: () => {}, initialPeople: [ADA], onNavigate }),
+    );
+    await lookUp();
+    expect(document.body.textContent).toContain('2 members · view only');
+    const open = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open' && b.type === 'button');
+    await act(async () => open?.click());
+    expect(onNavigate.mock.calls).toEqual([[plans]]);
 });

@@ -91,25 +91,25 @@ export function ContactsListToolbar({
 }
 
 type ContactsListProps = {
-    filterType?: string;
-    filterId?: string;
+    filterType: string;
+    filterId: string;
     searchQuery: string;
     sortBy: 'firstName' | 'lastName';
     activeContactId?: string;
-    labels?: Label[];
-    onEdit?: (contact: Contact) => void;
-    onDelete?: (contacts: Contact[]) => void;
-    onToggleLabel?: (contacts: Contact[], labelId: string) => void;
-    onRowClick?: (contactId: string) => void;
+    labels: Label[];
+    onEdit: (contact: Contact) => void;
+    onDelete: (contacts: readonly Contact[]) => void;
+    onToggleLabel: (contacts: readonly Contact[], labelId: string) => void;
+    onRowClick: (contactId: string) => void;
 };
 
 export function ContactsList({
-    filterType = 'filter',
-    filterId = 'all',
+    filterType,
+    filterId,
     searchQuery,
     sortBy,
     activeContactId,
-    labels = [],
+    labels,
     onEdit,
     onDelete,
     onToggleLabel,
@@ -140,7 +140,7 @@ export function ContactsList({
                 getId={(c) => c.id}
                 getName={sortBy === 'firstName' ? byFirstName : byLastName}
                 getSearchFields={searchFieldsOf}
-                onRowClick={(id) => onRowClick?.(id)}
+                onRowClick={onRowClick}
                 selectable
                 dragType="contact"
                 emptyState={isLoading ? <LoadingState /> : <EmptyState message="No contacts found" />}
@@ -156,13 +156,9 @@ export function ContactsList({
                         />
                     );
                 }}
-                onDelete={
-                    onDelete
-                        ? (selected) => {
-                              if (withoutOwnCard(selected, user).length > 0) onDelete(selected);
-                          }
-                        : undefined
-                }
+                onDelete={(selected) => {
+                    if (withoutOwnCard(selected, user).length > 0) onDelete(selected);
+                }}
                 renderMenuItems={(contextItems, close) =>
                     // Print copies the open detail pane, so the list has none.
                     contactMenu.renderItems(contextItems, close, {

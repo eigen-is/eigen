@@ -36,7 +36,7 @@ type PersonListProps<T> = {
     // With menu items, a right-click, a long press, a row's ⋮ button or the menu key opens one shared menu. The pressed
     // row joins the selection first, and the menu acts on the whole selection.
     renderMenuItems?: (items: T[], close: () => void) => ReactNode;
-    // Leaves the menu off a row it has nothing for, such as your own in a team's list.
+    // Leaves the menu off a row it has nothing for.
     hasMenu?: (item: T) => boolean;
     // The Delete and Backspace keys call this, as the menu's delete entry does.
     onDelete?: (items: T[]) => void;

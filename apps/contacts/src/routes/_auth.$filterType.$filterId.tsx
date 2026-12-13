@@ -61,7 +61,7 @@ function ContactsRoute() {
 
     const [importOpen, setImportOpen] = useState(false);
     const { user } = useAuth();
-    const deleteDialog = useDialogValue<Contact[]>();
+    const deleteDialog = useDialogValue<readonly Contact[]>();
     // A delete opens on the whole selection; the user's own card stays out of it, and the confirm says so.
     const deleteTargets = deleteDialog.value && withoutOwnCard(deleteDialog.value, user);
     const keepsOwnCard = deleteTargets?.length !== deleteDialog.value?.length;
@@ -77,12 +77,12 @@ function ContactsRoute() {
     );
 
     // The open contact closes at once when it goes, as its row leaves the list before the server answers.
-    const handleConfirmDelete = async (targets: Contact[]) => {
+    const handleConfirmDelete = async (targets: readonly Contact[]) => {
         if (targets.some((c) => c.id === contactId)) detail.close();
         await deleteContacts.mutateAsync({ ids: targets.map((c) => c.id) });
     };
 
-    const handleToggleLabel = (selectedContacts: Contact[], labelId: string) => {
+    const handleToggleLabel = (selectedContacts: readonly Contact[], labelId: string) => {
         const allHaveLabel = selectedContacts.every((c) => (c.labels ?? []).includes(labelId));
         setContactLabel.mutate({ ids: selectedContacts.map((c) => c.id), labelId, labeled: !allHaveLabel });
     };
