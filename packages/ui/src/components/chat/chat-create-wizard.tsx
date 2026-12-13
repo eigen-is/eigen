@@ -10,6 +10,7 @@ import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { useChatSections, useCreateChatRoom, useFindChatByMembers } from '@workspace/lib/chat';
 import { useResolvedDriveLocation } from '@workspace/lib/drive';
 import { useMyTeams } from '@workspace/lib/home';
+import type { AuthUser } from '@workspace/lib/types/auth';
 import { CHATS_FOLDER_NAME } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
@@ -67,20 +68,75 @@ type ChatCreateWizardProps = {
     onNavigate?: (path: DrivePath) => void;
 };
 
-export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate }: ChatCreateWizardProps) {
+export function ChatCreateWizard({ open, onOpenChange, initialPeople = [], onNavigate }: ChatCreateWizardProps) {
     const { user } = useAuth();
     const isGuest = useIsGuest();
+    const { pending, run } = useDialogPending({ open });
+    const [changed, setChanged] = useState(false);
+    const discard = useDiscardChanges({ open, changed, pending, onDiscard: () => onOpenChange(false) });
 
-    const myOwnerId = user?.id ?? '';
-    const myName = user?.name ?? '';
-    const myEmail = (user?.email ?? '').toLowerCase();
+    if (!user || isGuest) return null;
+
+    return (
+        <>
+            <Dialog open={open} onOpenChange={discard.onOpenChange}>
+                <DialogContent className="flex flex-col h-[620px] max-h-[85vh]" onFocus={discard.onFocus}>
+                    <DialogHeader>
+                        <DialogTitle>New chat</DialogTitle>
+                        <DialogDescription className="sr-only">
+                            Choose who to chat with, then name the chat.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <ChatCreateForm
+                        user={user}
+                        initialPeople={initialPeople}
+                        pending={pending}
+                        run={run}
+                        onChangedChange={setChanged}
+                        onClose={() => onOpenChange(false)}
+                        onNavigate={onNavigate}
+                    />
+                </DialogContent>
+            </Dialog>
+            {discard.dialog}
+        </>
+    );
+}
+
+type ChatCreateFormProps = {
+    user: AuthUser;
+    initialPeople: InitialPerson[];
+    pending: boolean;
+    run: ReturnType<typeof useDialogPending>['run'];
+    onChangedChange: (changed: boolean) => void;
+    onClose: () => void;
+    onNavigate?: (path: DrivePath) => void;
+};
+
+// The fields of both steps. It mounts with the dialog, so every opening starts clean.
+function ChatCreateForm({
+    user,
+    initialPeople,
+    pending,
+    run,
+    onChangedChange,
+    onClose,
+    onNavigate,
+}: ChatCreateFormProps) {
+    const myOwnerId = user.id;
+    const myEmail = user.email.toLowerCase();
 
     const { data: myTeams } = useMyTeams();
 
     const [step, setStep] = useState<1 | 2>(1);
-    const [picked, setPicked] = useState<PickedPerson[]>([]);
-    const [name, setName] = useState('');
-    const [nameDirty, setNameDirty] = useState(false);
+    // A chat is always with other people, so the prefill drops the user.
+    const [seeded] = useState<PickedPerson[]>(() =>
+        initialPeople
+            .map((person) => ({ email: person.email.toLowerCase(), displayName: person.name?.trim() || person.email }))
+            .filter((person) => person.email !== myEmail),
+    );
+    const [picked, setPicked] = useState(seeded);
+    const [typedName, setTypedName] = useState<string>();
     const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
     const [location, setLocation] = useState<DriveLocationValue>({
         ownerId: myOwnerId,
@@ -92,17 +148,24 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     const [createError, setCreateError] = useState<string>();
     const destination = useResolvedDriveLocation(location);
     const nameRef = useRef<HTMLInputElement>(null);
-    const { pending, run } = useDialogPending({ open });
 
     const selectedTeam = myTeams?.find((t) => t.id === selectedTeamId) ?? null;
     const teamMode = !!selectedTeam;
+    // Until the user types a name, it follows the picked people. A team chat needs a typed topic.
+    const suggestedName = teamMode
+        ? ''
+        : defaultChatName(
+              picked.map((person) => person.displayName),
+              user.name,
+          );
+    const name = typedName ?? suggestedName;
     // A team's mounts arrive without the disabled ones, so the first is the team drive. A team home has no
     // 'default' mount.
     const teamMount = selectedTeam?.mounts[0] ?? null;
     const teamChatOwnerId = selectedTeam ? teamOwnerId(selectedTeam.id) : '';
     const teamRootId = teamMount?.rootPathId ?? '';
-    // Only the team-mode panel needs the chat sections, so a closed or person-mode wizard skips the fetch.
-    const { teams: teamSections, isLoading: teamChatsLoading } = useChatSections(open && teamMode);
+    // Only the team-mode panel needs the chat sections, so person mode skips the fetch.
+    const { teams: teamSections, isLoading: teamChatsLoading } = useChatSections(teamMode);
     const teamChats = teamSections.find((t) => t.id === selectedTeamId)?.chats ?? [];
 
     // An untouched location sends no parentId, letting the route resolve the `chats` folder.
@@ -117,7 +180,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     const debouncedMembers = useMemo(() => (debouncedKey ? debouncedKey.split(',') : []), [debouncedKey]);
     const { data: fetchedMatches = [], isPending: matchesPending } = useFindChatByMembers(
         myOwnerId,
-        open && !teamMode ? debouncedMembers : [],
+        teamMode ? [] : debouncedMembers,
     );
     // isPending also covers the idle frame before the fetch starts, which isLoading misses. A failed lookup
     // settles too, and the wizard falls through to create.
@@ -125,7 +188,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     const matches = personLookupPending ? [] : fetchedMatches;
 
     // The suggestions leave out the people already picked and the user, as the share dialog's do.
-    const excludeIds = useMemo(() => (myEmail ? [...pickedEmails, myEmail] : pickedEmails), [pickedEmails, myEmail]);
+    const excludeIds = useMemo(() => [...pickedEmails, myEmail], [pickedEmails, myEmail]);
 
     // Every match has exactly the picked people and me as its members.
     const memberCount = picked.length + 1;
@@ -146,39 +209,16 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     });
     const step1CanProceed = (teamMode ? !!teamRootId : picked.length > 0 || contactInput.hasText) && !lookupPending;
 
-    // A caller may pass a new array on every render. Its JSON stays the same, so the reset below doesn't run again
-    // while the user edits.
-    const initialPeopleKey = JSON.stringify(initialPeople ?? []);
-    // A chat is always with other people, so the prefill drops the user.
-    const seeded = useMemo(() => {
-        const seed: InitialPerson[] = JSON.parse(initialPeopleKey);
-        return seed
-            .map((person) => ({ email: person.email.toLowerCase(), displayName: person.name?.trim() || person.email }))
-            .filter((person) => person.email !== myEmail);
-    }, [initialPeopleKey, myEmail]);
-
     const changed =
         pickedEmails.join(',') !== seeded.map((person) => person.email).join(',') ||
         contactInput.hasText ||
-        nameDirty ||
+        typedName !== undefined ||
         locationTouched ||
         teamMode;
-    const discard = useDiscardChanges({ open, changed, pending, onDiscard: () => onOpenChange(false) });
-
-    // The form starts clean each time the dialog opens, and again when its prefill changes.
     useEffect(() => {
-        if (!open) return;
-        setPicked(seeded);
-        setStep(1);
-        contactInput.setValue('');
-        setName('');
-        setNameDirty(false);
-        setSelectedTeamId(null);
-        setLocation({ ownerId: myOwnerId, mountId: DEFAULT_MOUNT_ID, folderId: '' });
-        setLocationTouched(false);
-        setLocationExpanded(false);
-        setCreateError(undefined);
-    }, [open, seeded, myOwnerId, contactInput.setValue]);
+        onChangedChange(changed);
+        return () => onChangedChange(false);
+    }, [changed, onChangedChange]);
 
     // Step 2 opens on the name, selected, so typing replaces the one made from the people.
     useEffect(() => {
@@ -187,25 +227,9 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
         nameRef.current?.select();
     }, [step]);
 
-    // Until the user edits the name, it follows the picked people. A team chat starts with no name, because it needs a
-    // typed topic.
-    useEffect(() => {
-        if (!open || nameDirty) return;
-        setName(
-            teamMode
-                ? ''
-                : defaultChatName(
-                      picked.map((person) => person.displayName),
-                      myName,
-                  ),
-        );
-    }, [open, nameDirty, teamMode, picked, myName]);
-
-    if (!user || isGuest) return null;
-
     // This shared component has no typed router of its own, and openDocument works from any app.
     const goToRoom = (path: DrivePath) => {
-        onOpenChange(false);
+        onClose();
         if (onNavigate) onNavigate(path);
         else openDocument(path);
     };
@@ -240,7 +264,7 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
                           parentId: locationTouched ? destination.folderId : undefined,
                           fileName,
                           members: pickedMembers,
-                          dedupeName: !nameDirty,
+                          dedupeName: typedName === undefined,
                       }),
             );
         } catch (e) {
@@ -252,272 +276,248 @@ export function ChatCreateWizard({ open, onOpenChange, initialPeople, onNavigate
     };
 
     return (
-        <>
-            <Dialog open={open} onOpenChange={discard.onOpenChange}>
-                <DialogContent className="flex flex-col h-[620px] max-h-[85vh]" onFocus={discard.onFocus}>
-                    <DialogHeader>
-                        <DialogTitle>New chat</DialogTitle>
-                        <DialogDescription className="sr-only">
-                            Choose who to chat with, then name the chat.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <FormShell
-                        className="flex flex-1 flex-col min-h-0"
-                        onSubmit={() => run(step === 1 ? () => advance(true) : createChat)}
-                    >
-                        {step === 1 ? (
-                            <div className="-mx-6 flex flex-1 flex-col min-h-0">
-                                {teamMode ? (
-                                    <div className="shrink-0 px-6 pb-2">
-                                        <InfoBlock className="w-full text-sm">
-                                            <div className="flex min-w-0 items-center gap-2">
-                                                <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                                <span className="truncate">
-                                                    Everyone in <span className="font-medium">{selectedTeam.name}</span>{' '}
-                                                    is a member
-                                                </span>
-                                            </div>
-                                            <TooltipButton
-                                                icon={X}
-                                                tooltipText={`Remove ${selectedTeam.name}`}
-                                                variant="ghost"
-                                                className="h-7 w-7 shrink-0"
-                                                onClick={() => setSelectedTeamId(null)}
-                                            />
-                                        </InfoBlock>
-                                        {!teamRootId && (
-                                            <p className="mt-1.5 text-sm text-muted-foreground">
-                                                This team has no drive yet.
-                                            </p>
-                                        )}
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="shrink-0 px-6 pb-2">
-                                            <Label htmlFor="chat-wizard-people" className="sr-only">
-                                                People
-                                            </Label>
-                                            <ContactAddRow
-                                                id="chat-wizard-people"
-                                                value={contactInput.value}
-                                                onChange={contactInput.handleChange}
-                                                onSubmit={contactInput.submit}
-                                                error={contactInput.error}
-                                                onEmptyEnter={() => advance(true)}
-                                                excludeIds={excludeIds}
-                                                placeholder="Add people by name or email…"
-                                            />
-                                        </div>
-                                        {picked.length > 0 && (
-                                            <div className="shrink-0 px-6 pb-2 max-h-32 space-y-0.5 overflow-y-auto">
-                                                {picked.map((person) => (
-                                                    <div
-                                                        key={person.email}
-                                                        className="group flex items-center justify-between rounded-md pr-1 hover:bg-muted/50"
-                                                    >
-                                                        <UserItem
-                                                            reference={person.ref ?? emailReference(person.email)}
-                                                            name={person.displayName}
-                                                            email={person.email}
-                                                        />
-                                                        <div className={HOVER_REVEAL_CLASS}>
-                                                            <TooltipButton
-                                                                icon={X}
-                                                                tooltipText={`Remove ${person.email}`}
-                                                                variant="ghost"
-                                                                className="h-7 w-7"
-                                                                onClick={() =>
-                                                                    setPicked((prev) =>
-                                                                        prev.filter(
-                                                                            (other) => other.email !== person.email,
-                                                                        ),
-                                                                    )
-                                                                }
-                                                            />
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-
-                                {/* This spacer pushes the existing-chat panel down to just above the footer. */}
-                                <div className="flex-1" />
-
-                                {teamMode
-                                    ? teamChats.length > 0 && (
-                                          <MatchPanel title={`Chats in ${selectedTeam.name}`}>
-                                              {teamChats.map((chat) => (
-                                                  <MatchRow
-                                                      key={chat.id}
-                                                      name={stripEigenExtension(chat.name)}
-                                                      subtitle={null}
-                                                      onOpen={() => goToRoom(chat)}
-                                                  />
-                                              ))}
-                                          </MatchPanel>
-                                      )
-                                    : matches.length > 0 && (
-                                          <MatchPanel
-                                              title={
-                                                  matches.length === 1
-                                                      ? 'You already have a chat with these people'
-                                                      : 'Existing chats with these people'
-                                              }
-                                          >
-                                              {matches.map((m) => (
-                                                  <MatchRow
-                                                      key={m.path.id}
-                                                      name={stripEigenExtension(m.path.name)}
-                                                      subtitle={`${memberCount} ${memberCount === 1 ? 'member' : 'members'}${m.canWrite ? '' : ' · view only'}`}
-                                                      onOpen={() => goToRoom(m.path)}
-                                                  />
-                                              ))}
-                                          </MatchPanel>
-                                      )}
-                            </div>
-                        ) : (
-                            <div className="-mx-6 flex flex-1 flex-col min-h-0">
-                                <RequiredTextField
-                                    ref={nameRef}
-                                    id="chat-wizard-name"
-                                    label="Name"
-                                    className="shrink-0 px-6 pb-2"
-                                    value={name}
-                                    onChange={(value) => {
-                                        setNameDirty(true);
-                                        setName(value);
-                                        setCreateError(undefined);
-                                    }}
-                                    message={FIELD_MESSAGES.nameMissing}
-                                    error={createError}
+        <FormShell
+            className="flex flex-1 flex-col min-h-0"
+            onSubmit={() => run(step === 1 ? () => advance(true) : createChat)}
+        >
+            {step === 1 ? (
+                <div className="-mx-6 flex flex-1 flex-col min-h-0">
+                    {teamMode ? (
+                        <div className="shrink-0 px-6 pb-2">
+                            <InfoBlock className="w-full text-sm">
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <span className="truncate">
+                                        Everyone in <span className="font-medium">{selectedTeam.name}</span> is a member
+                                    </span>
+                                </div>
+                                <TooltipButton
+                                    icon={X}
+                                    tooltipText={`Remove ${selectedTeam.name}`}
+                                    variant="ghost"
+                                    className="h-7 w-7 shrink-0"
+                                    onClick={() => setSelectedTeamId(null)}
                                 />
-
-                                {teamMode ? (
-                                    <Field className="shrink-0 px-6 pb-2">
-                                        <FieldLabel>Location</FieldLabel>
-                                        <InfoBlock className="w-full justify-start gap-2 text-sm">
-                                            <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                            <span className="text-xs">
-                                                {selectedTeam.name} team drive › {CHATS_FOLDER_NAME}
-                                            </span>
-                                        </InfoBlock>
-                                    </Field>
-                                ) : locationTouched ? (
-                                    <DriveLocationField
-                                        value={location}
-                                        onChange={setLocation}
-                                        expanded={locationExpanded}
-                                        onExpandedChange={setLocationExpanded}
-                                        ownMountsOnly
-                                    />
-                                ) : (
-                                    <Field className="shrink-0 px-6 pb-2">
-                                        <FieldLabel>Location</FieldLabel>
-                                        <InfoBlock className="relative w-full gap-1.5 text-sm hover:bg-muted">
-                                            <span className="text-xs">My Drive › {CHATS_FOLDER_NAME}</span>
-                                            <button
-                                                type="button"
-                                                aria-label="Change location"
-                                                aria-expanded={false}
-                                                className={cn(
-                                                    STRETCHED_TRIGGER_CLASS,
-                                                    'ml-auto flex shrink-0 items-center gap-0.5',
-                                                )}
-                                                onClick={() => {
-                                                    setLocationTouched(true);
-                                                    setLocationExpanded(true);
-                                                }}
-                                            >
-                                                <span className="mr-1 text-xs text-muted-foreground">Change</span>
-                                                <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                                            </button>
-                                        </InfoBlock>
-                                    </Field>
-                                )}
-
-                                <p className="shrink-0 px-6 pb-2 text-xs text-muted-foreground">
-                                    {teamMode
-                                        ? 'Each chat is saved as a file on the team drive.'
-                                        : 'Each chat is saved as a file in your Drive.'}
-                                </p>
-                            </div>
-                        )}
-
-                        <DialogFooter
-                            start={
-                                step === 1 ? (
-                                    myTeams &&
-                                    myTeams.length > 0 && (
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <FooterTool icon={Users} label="Team chat" />
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="start">
-                                                {selectedTeam && (
-                                                    <DropdownMenuItem onClick={() => setSelectedTeamId(null)}>
-                                                        <User className="h-4 w-4" />
-                                                        Personal chat
-                                                    </DropdownMenuItem>
-                                                )}
-                                                {myTeams.map((team) => (
-                                                    <DropdownMenuItem
-                                                        key={team.id}
-                                                        onClick={() => setSelectedTeamId(team.id)}
-                                                        disabled={team.id === selectedTeamId}
-                                                    >
-                                                        <Users className="h-4 w-4" />
-                                                        {team.name}
-                                                    </DropdownMenuItem>
-                                                ))}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    )
-                                ) : (
-                                    <Button
-                                        variant="outline"
-                                        disabled={pending}
-                                        onClick={() => {
-                                            setCreateError(undefined);
-                                            setStep(1);
-                                        }}
-                                    >
-                                        Back
-                                    </Button>
-                                )
-                            }
-                        >
-                            <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
-                                Cancel
-                            </Button>
-                            {step === 1 ? (
-                                <>
-                                    {hasMatches && (
-                                        <Button
-                                            variant="outline"
-                                            disabled={!step1CanProceed}
-                                            onClick={() => advance(false)}
-                                        >
-                                            Create new chat
-                                        </Button>
-                                    )}
-                                    <Button type="submit" disabled={!step1CanProceed}>
-                                        {hasMatches ? 'Open' : 'Next'}
-                                    </Button>
-                                </>
-                            ) : (
-                                <Button type="submit" disabled={locationLoading} pending={pending}>
-                                    Create
-                                </Button>
+                            </InfoBlock>
+                            {!teamRootId && (
+                                <p className="mt-1.5 text-sm text-muted-foreground">This team has no drive yet.</p>
                             )}
-                        </DialogFooter>
-                    </FormShell>
-                </DialogContent>
-            </Dialog>
-            {discard.dialog}
-        </>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="shrink-0 px-6 pb-2">
+                                <Label htmlFor="chat-wizard-people" className="sr-only">
+                                    People
+                                </Label>
+                                <ContactAddRow
+                                    id="chat-wizard-people"
+                                    value={contactInput.value}
+                                    onChange={contactInput.handleChange}
+                                    onSubmit={contactInput.submit}
+                                    error={contactInput.error}
+                                    onEmptyEnter={() => advance(true)}
+                                    excludeIds={excludeIds}
+                                    placeholder="Add people by name or email…"
+                                />
+                            </div>
+                            {picked.length > 0 && (
+                                <div className="shrink-0 px-6 pb-2 max-h-32 space-y-0.5 overflow-y-auto">
+                                    {picked.map((person) => (
+                                        <div
+                                            key={person.email}
+                                            className="group flex items-center justify-between rounded-md pr-1 hover:bg-muted/50"
+                                        >
+                                            <UserItem
+                                                reference={person.ref ?? emailReference(person.email)}
+                                                name={person.displayName}
+                                                email={person.email}
+                                            />
+                                            <div className={HOVER_REVEAL_CLASS}>
+                                                <TooltipButton
+                                                    icon={X}
+                                                    tooltipText={`Remove ${person.email}`}
+                                                    variant="ghost"
+                                                    className="h-7 w-7"
+                                                    onClick={() =>
+                                                        setPicked((prev) =>
+                                                            prev.filter((other) => other.email !== person.email),
+                                                        )
+                                                    }
+                                                />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </>
+                    )}
+
+                    {/* This spacer pushes the existing-chat panel down to just above the footer. */}
+                    <div className="flex-1" />
+
+                    {teamMode
+                        ? teamChats.length > 0 && (
+                              <MatchPanel title={`Chats in ${selectedTeam.name}`}>
+                                  {teamChats.map((chat) => (
+                                      <MatchRow
+                                          key={chat.id}
+                                          name={stripEigenExtension(chat.name)}
+                                          subtitle={null}
+                                          onOpen={() => goToRoom(chat)}
+                                      />
+                                  ))}
+                              </MatchPanel>
+                          )
+                        : matches.length > 0 && (
+                              <MatchPanel
+                                  title={
+                                      matches.length === 1
+                                          ? 'You already have a chat with these people'
+                                          : 'Existing chats with these people'
+                                  }
+                              >
+                                  {matches.map((m) => (
+                                      <MatchRow
+                                          key={m.path.id}
+                                          name={stripEigenExtension(m.path.name)}
+                                          subtitle={`${memberCount} ${memberCount === 1 ? 'member' : 'members'}${m.canWrite ? '' : ' · view only'}`}
+                                          onOpen={() => goToRoom(m.path)}
+                                      />
+                                  ))}
+                              </MatchPanel>
+                          )}
+                </div>
+            ) : (
+                <div className="-mx-6 flex flex-1 flex-col min-h-0">
+                    <RequiredTextField
+                        ref={nameRef}
+                        id="chat-wizard-name"
+                        label="Name"
+                        className="shrink-0 px-6 pb-2"
+                        value={name}
+                        onChange={(value) => {
+                            setTypedName(value);
+                            setCreateError(undefined);
+                        }}
+                        message={FIELD_MESSAGES.nameMissing}
+                        error={createError}
+                    />
+
+                    {teamMode ? (
+                        <Field className="shrink-0 px-6 pb-2">
+                            <FieldLabel>Location</FieldLabel>
+                            <InfoBlock className="w-full justify-start gap-2 text-sm">
+                                <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                <span className="text-xs">
+                                    {selectedTeam.name} team drive › {CHATS_FOLDER_NAME}
+                                </span>
+                            </InfoBlock>
+                        </Field>
+                    ) : locationTouched ? (
+                        <DriveLocationField
+                            value={location}
+                            onChange={setLocation}
+                            expanded={locationExpanded}
+                            onExpandedChange={setLocationExpanded}
+                            ownMountsOnly
+                        />
+                    ) : (
+                        <Field className="shrink-0 px-6 pb-2">
+                            <FieldLabel>Location</FieldLabel>
+                            <InfoBlock className="relative w-full gap-1.5 text-sm hover:bg-muted">
+                                <span className="text-xs">My Drive › {CHATS_FOLDER_NAME}</span>
+                                <button
+                                    type="button"
+                                    aria-label="Change location"
+                                    aria-expanded={false}
+                                    className={cn(
+                                        STRETCHED_TRIGGER_CLASS,
+                                        'ml-auto flex shrink-0 items-center gap-0.5',
+                                    )}
+                                    onClick={() => {
+                                        setLocationTouched(true);
+                                        setLocationExpanded(true);
+                                    }}
+                                >
+                                    <span className="mr-1 text-xs text-muted-foreground">Change</span>
+                                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                </button>
+                            </InfoBlock>
+                        </Field>
+                    )}
+
+                    <p className="shrink-0 px-6 pb-2 text-xs text-muted-foreground">
+                        {teamMode
+                            ? 'Each chat is saved as a file on the team drive.'
+                            : 'Each chat is saved as a file in your Drive.'}
+                    </p>
+                </div>
+            )}
+
+            <DialogFooter
+                start={
+                    step === 1 ? (
+                        myTeams &&
+                        myTeams.length > 0 && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <FooterTool icon={Users} label="Team chat" />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start">
+                                    {selectedTeam && (
+                                        <DropdownMenuItem onClick={() => setSelectedTeamId(null)}>
+                                            <User className="h-4 w-4" />
+                                            Personal chat
+                                        </DropdownMenuItem>
+                                    )}
+                                    {myTeams.map((team) => (
+                                        <DropdownMenuItem
+                                            key={team.id}
+                                            onClick={() => setSelectedTeamId(team.id)}
+                                            disabled={team.id === selectedTeamId}
+                                        >
+                                            <Users className="h-4 w-4" />
+                                            {team.name}
+                                        </DropdownMenuItem>
+                                    ))}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        )
+                    ) : (
+                        <Button
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() => {
+                                setCreateError(undefined);
+                                setStep(1);
+                            }}
+                        >
+                            Back
+                        </Button>
+                    )
+                }
+            >
+                <Button variant="outline" disabled={pending} onClick={onClose}>
+                    Cancel
+                </Button>
+                {step === 1 ? (
+                    <>
+                        {hasMatches && (
+                            <Button variant="outline" disabled={!step1CanProceed} onClick={() => advance(false)}>
+                                Create new chat
+                            </Button>
+                        )}
+                        <Button type="submit" disabled={!step1CanProceed}>
+                            {hasMatches ? 'Open' : 'Next'}
+                        </Button>
+                    </>
+                ) : (
+                    <Button type="submit" disabled={locationLoading} pending={pending}>
+                        Create
+                    </Button>
+                )}
+            </DialogFooter>
+        </FormShell>
     );
 }
 

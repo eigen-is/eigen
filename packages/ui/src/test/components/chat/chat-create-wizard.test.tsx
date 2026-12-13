@@ -6,7 +6,7 @@
 // removes, never a row of bare "Remove"s, and a click removes only that one. A mouse user sees each × on hover only,
 // and Tab reaches and shows it. The Location bar of the second step is a button that opens the folder browser, and a
 // chat made after that goes into the folder it shows. A typed address that is one of the user's contacts names the
-// chat by the contact's name.
+// chat by the contact's name. Every opening starts clean, and with the people its caller names.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
@@ -263,6 +263,36 @@ test('once the location is opened, the chat waits for the drive’s root and goe
 test("a typed contact's address names the chat by the contact, and an unknown one by its local part", async () => {
     await openSecondStep('ada@example.com', 'grace@example.com');
     expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('ada & Grace Hopper');
+});
+
+test('the wizard starts clean each time it opens, with the people its caller names', async () => {
+    myTeams = [];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    let show = (_people: { email: string; name: string }[] | null) => {};
+    function Host() {
+        const [people, setPeople] = useState<{ email: string; name: string }[] | null>(null);
+        show = setPeople;
+        return createElement(ChatCreateWizard, {
+            open: people !== null,
+            onOpenChange: () => setPeople(null),
+            initialPeople: people ?? [],
+        });
+    }
+    await renderInDocument(createElement(QueryClientProvider, { client }, createElement(Host)));
+
+    await act(async () => show([{ email: 'ada@example.com', name: 'Ada' }]));
+    await lookUp();
+    await act(async () => button('Next').click());
+    await type('Name', 'Plans');
+    await act(async () => button('Cancel').click());
+    expect(document.querySelector('#chat-wizard-name')).toBeNull();
+
+    await act(async () => show([{ email: 'grace@example.com', name: 'Grace' }]));
+    expect(buttonNamed('Remove ada@example.com')).toBeNull();
+    expect(buttonNamed('Remove grace@example.com')).not.toBeNull();
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('Grace & Me');
 });
 
 test('a name another chat has is said under the name, which keeps the focus and the dialog', async () => {
