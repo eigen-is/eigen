@@ -1,6 +1,6 @@
-// Mail's sidebar for the account on screen: the compose button, the special mailboxes such as Inbox and Sent with
-// their unread counts, and the folders made in another mail client. A mailbox row takes a dragged message as a move
-// into it.
+// Mail's sidebar for the account on screen: the account switcher, the compose button, the special mailboxes such as
+// Inbox and Sent with their unread counts, and the folders made in another mail client. A mailbox row takes a dragged
+// message as a move into it.
 
 import {
     mailboxDisplayName,
@@ -16,6 +16,7 @@ import { DroppableSidebarItem } from '@workspace/ui/components/layout/sidebar/dr
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
+import { AccountSwitcher } from './account-switcher';
 import { EmailComposeButton } from './email-compose-button';
 
 type SidebarMailbox = {
@@ -73,6 +74,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
 
     return (
         <SidebarBody>
+            <AccountSwitcher condensed={condensed} />
             <EmailComposeButton condensed={condensed} />
 
             <SidebarSection condensed={condensed} loading={isLoading}>
