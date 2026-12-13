@@ -106,7 +106,7 @@ Accepted: anyone who runs code as the API's user can edit or delete the files. T
 
 ## What we could add next
 
-- A burst of failures against one account could alert the owner ([ROADMAP.md](ROADMAP.md))
+- A burst of failures against one account could alert the owner
 - The log could go to syslog off the box, against tampering
 - People could see their own sign-ins and changes
 

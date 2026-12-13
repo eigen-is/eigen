@@ -1,6 +1,6 @@
 # Canvas apps (Slides and Vector): TODO
 
-The backlog for the canvas apps: Slides, Vector and the canvas engine they share. [CANVAS.md](CANVAS.md) describes the engine and Vector, [SLIDES.md](SLIDES.md) Slides. Stickies is a board of comment cards, not a canvas app: its open work is in [ROADMAP.md](ROADMAP.md) and [STICKIES.md](STICKIES.md#what-we-could-add-next). Data-loss and security bugs, and work shared across apps, are in [ROADMAP.md](ROADMAP.md).
+The backlog for the canvas apps: Slides, Vector and the canvas engine they share. [CANVAS.md](CANVAS.md) describes the engine and Vector, [SLIDES.md](SLIDES.md) Slides. Stickies is a board of comment cards, not a canvas app: its open work is in [ROADMAP.md](ROADMAP.md#comments-and-chat) and [STICKIES.md](STICKIES.md#what-we-could-add-next). Data-loss and security bugs, and work shared across apps, are in [ROADMAP.md](ROADMAP.md).
 
 **Legend**: Effort: S / M / L / XL (rough T-shirt size).
 
@@ -42,7 +42,9 @@ The backlog for the canvas apps: Slides, Vector and the canvas engine they share
 
 - **A comment on the canvas background** (S): The canvas already has document-level comments, a card no element anchors ([COMMENTS.md](COMMENTS.md)), but the background's right-click menu (`backgroundContextMenu` in `CanvasEditor`) has no Comment row, so in Slides and Vector they come only from Insert › Comment. Add the row. Binding the comment to the slide is a stored-format change (a frame has no `commentCardIds`) and waits. Asked on the feedback board.
 
-- **Clipart in Slides and Vector** ([proposal](proposals/PROPOSAL_CLIPART.md)) (S–M + M + S–M + M): The `path` kind is built; the `clipart` kind, its catalog, Convert to shapes and the picker are not (`packages/lib/src/vector/kinds/`). In order: the shape gallery of single outlines as plain `path` elements, then the clipart model, `clipart` kind and Convert to shapes, the picker and properties panel, and the full catalog (the proposal's phases 1.5 to 4). Needs the owner's yes on the proposal's three decisions, and on who draws the roughly 75 assets: no AI-made art. Frozen-format: additive, a new `clipart` element kind. The stick figures in empty states and celebrations build on it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
+- **Clipart in Slides and Vector** ([proposal](proposals/PROPOSAL_CLIPART.md)) (S–M + M + S–M + M): The `path` kind is built; the `clipart` kind, its catalog, Convert to shapes and the picker are not (`packages/lib/src/vector/kinds/`). In order: the shape gallery of single outlines as plain `path` elements, then the clipart model, `clipart` kind and Convert to shapes, the picker and properties panel, and the full catalog (the proposal's phases 1.5 to 4). Needs the owner's yes on the proposal's three decisions, and on who draws the roughly 75 assets: no AI-made art. Frozen-format: additive, a new `clipart` element kind. The stick figures in empty states and celebrations build on it.
+
+- **Stick figures in the empty states, and stick-figure celebrations** ([proposal](proposals/PROPOSAL_CELEBRATIONS.md)) (S, then S–M): Only the confetti burst is built. After clipart's phase 2: stick figures in `EmptyState`, then the celebrations and what triggers them. A person draws the figures, as the clipart: no AI-made art.
 
 ## Bugs and small fixes
 

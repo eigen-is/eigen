@@ -145,6 +145,7 @@ An access request from a member deleted before 0.5.0 still holds their address, 
 - A recovery address outside every member domain, and a Forgot password that mails only it.
 - An extra member domain the owner adds by hand, such as acme.nl beside acme.com.
 - A list of all open comments assigned to me, kept in my own Home.
+- The server could write a verified sender's id into a header of its own at delivery, and strip any such header that comes in. Then a forged From on our own domain shows no colleague, mail a member sends from a phone is covered too, and no id leaves the server.
 
 The detail is in [ROADMAP.md § Security pack](ROADMAP.md#security-pack), [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack) and [ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started).
 

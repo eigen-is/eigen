@@ -40,7 +40,7 @@ The body is bounded at `EVENT_MAX_BYTES` before it is buffered, so a hostile PUT
 
 **A copy of somebody else's event takes only its alarms.** When the stored resource carries `X-EIGEN-ORGANIZER-EVENT`, the PUT keeps the stored component and adopts only the incoming `VALARM`s, matched on UID plus recurrence key. The rule reads the server's stamp, not the `ORGANIZER` address. Apple Calendar and Thunderbird write the account's own address as `ORGANIZER` on every event they create with guests, so the address alone proves nothing ([CALENDAR.md](CALENDAR.md#an-attendee-may-re-alarm-a-copy-and-nothing-more)).
 
-A PUT fans nothing out: `putResource` never calls `invite-propagation.ts` ([CALENDAR.md § An invitation reaches a member](CALENDAR.md#an-invitation-reaches-a-member-as-a-copy-and-a-mailbox-as-mail)). So the guests of an event a device created get no invitation until the owner edits it in the web app ([ROADMAP.md](ROADMAP.md)).
+A PUT fans nothing out: `putResource` never calls `invite-propagation.ts` ([CALENDAR.md § An invitation reaches a member](CALENDAR.md#an-invitation-reaches-a-member-as-a-copy-and-a-mailbox-as-mail)). So the guests of an event a device created get no invitation until the owner edits it in the web app ([ROADMAP.md](ROADMAP.md#calendar-pack)).
 
 ## A request body is read by namespace, and a malformed one is a 400
 
@@ -68,7 +68,7 @@ The shared core in `dav/propfind.ts` returns the requested props it has, and ech
 
 One REPORT serves at most `REPORT_DATA_BUDGET_BYTES` (32 MiB) of calendar data (`dav/report-row.ts`). A resource past the budget still gets its row, with its etag and a 404 propstat for `calendar-data` (RFC 4918 § 9.1), and the client multigets it next. A silently truncated collection would lose events instead.
 
-Partial retrieval is answered whole: a `calendar-data` projection, `expand`, `limit-recurrence-set` and a `sync-collection` `nresults` limit are all parsed past. A client that asked for less pays the full bytes ([ROADMAP.md](ROADMAP.md)).
+Partial retrieval is answered whole: a `calendar-data` projection, `expand`, `limit-recurrence-set` and a `sync-collection` `nresults` limit are all parsed past. A client that asked for less pays the full bytes ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#calendar-and-caldav)).
 
 ## Tests
 

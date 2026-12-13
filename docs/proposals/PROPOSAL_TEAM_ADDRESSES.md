@@ -174,6 +174,16 @@ Once a member may send as `marketing@`, their calendar app may write `ORGANIZER:
 
 An outside organizer who invites `marketing@` gets no answer from the team. The invitation is mail in each member's inbox. Google and Microsoft 365 work the same way: the organizer invites the members, and each answers as themselves. Answering as the team would need one PARTSTAT for all members, `rsvp` and the decline on delete accepting it from any editor, and REQUEST and CANCEL on the team Home. Not planned.
 
+## Personal aliases join the same table
+
+An admin gives a user more addresses. Postfix delivers them to that user, who may also send as them.
+
+- **An alias is a `mail_address` row** with `user_id` set where a team's row sets `team_id`, plus a column that says who proved it: `admin`, or `sso:<providerId>`. That column is a migration.
+- **It is on a member domain and unique** against every `user.email` and team address, because `addressOwner` (`apps/api/src/lib/user/address-owner.ts`) answers for all of them. It reads only team rows today; aliases become one more source in it, not a second function.
+- **The main address stays in better-auth's `user.email`**, never copied.
+- **With SSO**, the provider's `sub` binds the login to the id. When it sends a new address for the same `sub`, the new one becomes `user.email` and the old one an alias proved by `sso:<providerId>`.
+- **An admin's address change is that same step**, and so is a domain move, for every account at once, after the new domain is a member domain. [IDENTITY.md](../IDENTITY.md#an-address-cannot-change) lists what still breaks on a change.
+
 ## Size and risk
 
 | Work | Delivers | Size |

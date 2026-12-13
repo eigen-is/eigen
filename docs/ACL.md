@@ -313,7 +313,7 @@ Integration tests: `apps/api/src/test/acl/acl-bubbling.test.ts`, `apps/api/src/t
 
 ## What we could add next
 
-- **Shared by me** could list an item whose only sharing is its General access, and a child of a public folder could say in its own dialog that the link covers it ([ROADMAP.md § P2](ROADMAP.md#p2-finish-whats-already-started)).
+- **Shared by me** could list an item whose only sharing is its General access, and a child of a public folder could say in its own dialog that the link covers it ([DRIVE-TODO.md](DRIVE-TODO.md)).
 - A visitor on a public link could stop receiving each comment card's text and author ([COMMENTS.md § What we could add next](COMMENTS.md#what-we-could-add-next)).
 
 See: [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md) for team ACL details, [CHAT.md](CHAT.md) for the chat system, [SERVER-SETTINGS.md](SERVER-SETTINGS.md) for the email-notification settings, [SCALABILITY.md](SCALABILITY.md) for the home relay, [GUEST-ACCESS.md](GUEST-ACCESS.md) for guests and the share registry, [COLLAB.md](COLLAB.md) for live collab sockets

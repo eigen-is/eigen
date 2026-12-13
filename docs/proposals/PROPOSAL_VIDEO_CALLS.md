@@ -2,7 +2,7 @@
 
 How Eigen gets its own calls: talk while you work in a document, start a call from a document, a chat, a comment thread, a person or a meeting, and decide who may join with the access check chat already has. Every part a person sees is Eigen. A media server runs underneath as a Docker service, the way Postfix runs under mail.
 
-**Status:** proposal. Nothing built. It changes the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md), which says Eigen hosts no video, and the "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md).
+**Status:** proposal. Nothing built. It changes the calendar-pack row "A video meeting link on an event" in [ROADMAP.md](../ROADMAP.md), which links to a video server outside Eigen, and the "Connect, don't build" line for video in [FTM-CHECKLIST.md](../FTM-CHECKLIST.md).
 
 ## In short
 
@@ -259,7 +259,7 @@ Product choices:
 
 Each of these as its own question right before it is built (AGENTS.md Critical Rules):
 
-- **The ROADMAP change:** the calendar-pack row drops "Eigen hosts no video" and keeps clickable links and Join buttons for incoming Meet and Teams invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The checklist's "Connect, don't build" line for video changes with it.
+- **The ROADMAP change:** the calendar-pack row drops the outside video server an admin sets and keeps clickable links and Join buttons for incoming Meet and Teams invitations. A new ROADMAP-POST-1 row for calls, with this proposal as its spec. The checklist's "Connect, don't build" line for video changes with it.
 - **A new image:** LiveKit server, built as `docker/livekit/` under an optional `calls` profile. Go, Apache-2.0.
 - **A new package:** `livekit-client` (about 611 kB minified, 159 kB gzipped, 11 dependencies, to be measured again at the time), loaded only by the call page.
 - **A LiveKit binary for dev and CI tests,** so the socket and its removals can be tested against the real thing.

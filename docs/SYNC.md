@@ -24,7 +24,7 @@ write → ManagedDatabase (WAL, local temp)
 
 A sync never awaits the PUT. `onSync` (`apps/api/src/lib/mount/document-db.ts`) writes the staged copy with `VACUUM INTO` and calls `enqueueStaged`, which writes the row before it returns and kicks the drain. So `close` and the sync tick return after the local write. `VACUUM INTO` captures committed frames still in the WAL, so the copy is complete without a checkpoint, and it is frozen while the live file keeps changing.
 
-Only container databases, the plain files a per-home restore stages and an overwrite of a key the queue still owes ([§ An overwrite of a key the queue owes joins the queue](#an-overwrite-of-a-key-the-queue-owes-joins-the-queue)) go through the queue. A container create first checks that the key is free, a HEAD under the storage deadline. Reads and the other plain-file PUTs (uploads, editor saves, WebDAV) still wait on the bucket: reads under the idle deadline in [STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline), a direct PUT with no ceiling at all ([ROADMAP.md](ROADMAP.md)).
+Only container databases, the plain files a per-home restore stages and an overwrite of a key the queue still owes ([§ An overwrite of a key the queue owes joins the queue](#an-overwrite-of-a-key-the-queue-owes-joins-the-queue)) go through the queue. A container create first checks that the key is free, a HEAD under the storage deadline. Reads and the other plain-file PUTs (uploads, editor saves, WebDAV) still wait on the bucket: reads under the idle deadline in [STORAGE.md](STORAGE.md#every-storage-read-has-a-30-s-idle-deadline), a direct PUT with no ceiling at all ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#storage-versions-and-collaboration)).
 
 ## Only `s3` mounts queue
 

@@ -34,7 +34,7 @@ Today each is a direct `getHome()` in the same process. Sharded, the delivery of
 
 The relay is one Home acting on another with no user check. A signed-in user working on another owner's drive with their own permission is `SharedDrive`'s job ([ARCHITECTURE.md § Drive Architecture](ARCHITECTURE.md#drive-architecture)), so these open it through `getSharedDrive`: an import from it (`readImportSourceBytes`), attaching a file from it to a mail and saving a mail attachment to it (`apps/api/src/lib/mail/mail.ts`), sharing a file on send (`grantAccessForReferences`), the routed WebDAV files and a copy to it. Inbound mail stays outside too: Postfix hands each message to `mailboxDeliver`, which opens the recipient's Home, and Postfix is the queue that retries a message the API refuses.
 
-A copy between two owners is neither a message nor a query but a stream with one writer and a cleanup: `Drive.copyPaths` hands the source Home's `Mount` to the target's `receiveCopy`. That works in one process and is the known blocker for sharding ([ROADMAP.md](ROADMAP.md)).
+A copy between two owners is neither a message nor a query but a stream with one writer and a cleanup: `Drive.copyPaths` hands the source Home's `Mount` to the target's `receiveCopy`. That works in one process and is the known blocker for sharding ([ROADMAP-POST-1.md](ROADMAP-POST-1.md)).
 
 ## Reads across many homes go through getFromHomes
 
@@ -64,7 +64,7 @@ The Calendar and Drive `receive*` methods write the database, broadcast the SSE 
 
 ## lib/ may not import getHome
 
-`scripts/check-home-imports.ts`, part of `bun run check`, fails on a function that hands out a Home, such as `getHome`, anywhere in `apps/api/src/lib/` outside `lib/home/`. The per-domain `get-*.ts` resolvers are allowed by design, and a few older files are allowlisted pending a refactor. A route opens the Home its URL names; one Home reaching another goes through the relay. Passing the `Home` down from the route would empty the allowlist and make a wrong lookup impossible to write ([ROADMAP.md](ROADMAP.md)).
+`scripts/check-home-imports.ts`, part of `bun run check`, fails on a function that hands out a Home, such as `getHome`, anywhere in `apps/api/src/lib/` outside `lib/home/`. The per-domain `get-*.ts` resolvers are allowed by design, and a few older files are allowlisted pending a refactor. A route opens the Home its URL names; one Home reaching another goes through the relay. Passing the `Home` down from the route would empty the allowlist and make a wrong lookup impossible to write ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#code-and-tests)).
 
 The same check holds a domain's `home-calls.ts` to type imports only. The relay spreads each table while it loads, so a table that loaded a module leading back to the relay would make the relay run first and read the table before it exists. A handler needs no module of its own: it calls methods on the `Home` it is given.
 
@@ -80,7 +80,7 @@ It also fences the calls outside the relay. In `lib/`, only the files on `SHARED
 | Yjs documents | In memory in the process that opened them | Editors connect to the owner's process |
 | SSE streams | In the process that serves the user | A user connects to their Home's process ([SSE.md](SSE.md)) |
 | Backup jobs and the restore mark | The in-memory job map and `markHomeRestoring` ([BACKUP.md § A restore deletes nothing and writes identity last](BACKUP.md#a-restore-deletes-nothing-and-writes-identity-last)), per process | Home jobs run where the Home lives. The whole-server job captures every Home through `snapshotHomeHeld`, a server job that assumes the Home's folder is on this disk, and its slot and schedule tick need one owner ([BACKUP.md](BACKUP.md)) |
-| The deletion mark | `markHomeDeleting` (`apps/api/src/lib/home/get-home.ts`), per process, from the teardown of a home until better-auth has deleted the owner's row | Set where the delete runs, and it must be seen by the process that serves the Home. A deletion that fails after the folder is gone keeps it until a restart, and until then reads across homes skip that owner without a log ([ROADMAP.md](ROADMAP.md)) |
+| The deletion mark | `markHomeDeleting` (`apps/api/src/lib/home/get-home.ts`), per process, from the teardown of a home until better-auth has deleted the owner's row | Set where the delete runs, and it must be seen by the process that serves the Home. A deletion that fails after the folder is gone keeps it until a restart, and until then reads across homes skip that owner without a log. Accepted: a second try of the delete works |
 | Security log | Whole-line appends to one day file in `data/server/security-log/`, and the caps and the sweep per process ([SECURITY-LOG.md](SECURITY-LOG.md)) | Appends from every process stay whole lines on a local disk; each process keeps its own caps and runs its own sweep, and a second sweep is harmless, since a delete of a file already gone does not fail |
 | Data epochs | Read once per process (`apps/api/src/lib/home/data-epoch.ts`), so no other process sees a rotation | The Home's process owns its epoch, and a stream or collab open elsewhere reads it through a get ([SSE.md](SSE.md#a-restore-reloads-every-tab-of-the-home)) |
 
