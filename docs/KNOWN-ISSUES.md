@@ -27,7 +27,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Mail
 
-- **The index keeps the rows of a folder deleted over IMAP** (S): Search still finds its messages, opening one answers 500, and they count toward the quota. Drop the rows of every folder no longer on disk when a home opens, as the Junk purge does.
 - **A Dovecot move racing a flag change leaves the message in two folders** (S): Eigen renames the file between Dovecot's link and unlink, so both folders keep it. Seen once in a 45-minute soak. A sync that finds one id twice keeps the newer link.
 - **Saving a mail's attachments to Drive again after a partial failure saves some twice** (S–M): `saveAttachmentsToDrive` (`apps/api/src/lib/mail/mail.ts`) keeps what it saved and doesn't say which. Answer per item, as Drive's batches do with `PartialBatchError`.
 - **A draft whose only part is an `.ics` sends as a bare `text/calendar` message** (XS): A client may read it as an invitation (`createEmlContent` in `apps/api/src/lib/mail/mailfile.ts`). Fix it together with sending a mail that holds only attachments, which the composer blocks today.

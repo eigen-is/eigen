@@ -10,8 +10,9 @@
 # still reaches the calendar with rspamd running. Then doveadm's HTTP API answers only the key setup wrote, and a password
 # reset cuts off that person's open IMAP session and nobody else's. Then the addresses the API answers Postfix for: a
 # name nobody holds is refused at RCPT, a team's address reaches each member once, an internal-only one refuses outside
-# mail, and while the API is down new mail waits at RCPT and queued mail still moves. Last, deactivating a user cuts
+# mail, and while the API is down new mail waits at RCPT and queued mail still moves. Then deactivating a user cuts
 # off their IMAP session and refuses their password while their mail still arrives, and reactivating lets it in again.
+# Last, a folder deleted over IMAP leaves search and the storage count.
 #
 # Usage:
 #   ./docker/test-mail-hardening.sh
@@ -1863,6 +1864,60 @@ if should_run 34; then
     fi
 else
     skip "probe 34 not selected"
+fi
+
+##############################################################################
+header "Probe 35 — a folder a mail app deletes over IMAP leaves search and the storage count"
+##############################################################################
+# No watcher sees a custom folder, so a listing of the mailboxes syncs it, at most once a minute per folder.
+if should_run 35; then
+    gone_folder="Gone-$RUN"
+    gone_word="vanishprobe$RUN"
+    gone_body=$(for _ in $(seq 1 200); do printf 'filler line of the deleted folder probe, kept to make the size move\r\n'; done)
+    gone_message=$(printf 'From: probe@example.com\r\nTo: %s\r\nSubject: %s\r\nMessage-ID: <%s@probe>\r\n\r\n%s' \
+        "$ALICE_EMAIL" "$gone_word" "$gone_word" "$gone_body")
+    alice_id=$(session_user)
+    imap_as_alice() {
+        { printf 'a1 LOGIN "%s" "%s"\r\n' "$ALICE_EMAIL" "$ALICE_PASSWORD"; printf '%b' "$1"; printf 'a9 LOGOUT\r\n'; } |
+            openssl s_client -connect "localhost:$PORT_IMAPS" -quiet 2>/dev/null || true
+    }
+    search_hits() { api GET "/search/$alice_id?q=$gone_word&sources=mail" | grep -o "\"subject\":\"$gone_word\"" | grep -c . || true; }
+    used_bytes() { api GET "/home/$alice_id/size" | sed -n 's/.*"homeData":{"used":\([0-9]*\).*/\1/p'; }
+    created=$(imap_as_alice "a2 CREATE \"$gone_folder\"\r\na3 APPEND \"$gone_folder\" {${#gone_message}+}\r\n$gone_message\r\n")
+    found_before=0
+    for _ in $(seq 1 30); do
+        api GET "/mail/$alice_id/mailboxes" >/dev/null
+        found_before=$(search_hits)
+        [ "$found_before" = 1 ] && break
+        sleep 1
+    done
+    used_before=$(used_bytes)
+    deleted=$(imap_as_alice "a2 DELETE \"$gone_folder\"\r\n")
+    found_after=1
+    for _ in $(seq 1 90); do
+        api GET "/mail/$alice_id/mailboxes" >/dev/null
+        found_after=$(search_hits)
+        [ "$found_after" = 0 ] && break
+        sleep 1
+    done
+    used_after=$(used_bytes)
+    if [ -z "$alice_id" ]; then
+        fail "Alice's session names no user"
+    elif ! printf '%s\n' "$created" | grep -q '^a3 OK'; then
+        fail "creating and filling $gone_folder over IMAP failed: $(oneline "$created")"
+    elif [ "$found_before" != 1 ]; then
+        fail "search never found the message in $gone_folder before the delete ($found_before hits)"
+    elif ! printf '%s\n' "$deleted" | grep -q '^a2 OK'; then
+        fail "deleting $gone_folder over IMAP failed: $(oneline "$deleted")"
+    elif [ "$found_after" != 0 ]; then
+        fail "search still finds the message of deleted $gone_folder after 90 s of listings"
+    elif [ -z "$used_before" ] || [ -z "$used_after" ] || [ "$used_after" -ge "$used_before" ]; then
+        fail "the storage count did not drop after the delete: $used_before before, $used_after after"
+    else
+        ok "a folder deleted over IMAP left search and the storage count ($used_before → $used_after bytes)"
+    fi
+else
+    skip "probe 35 not selected"
 fi
 
 ##############################################################################

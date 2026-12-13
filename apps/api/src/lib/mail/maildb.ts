@@ -109,9 +109,8 @@ export class MailDB {
         };
     }
 
-    // Upsert on the id, not a plain insert: a file whose id already has a row, such as a re-saved draft or one a crash
-    // left in two mailboxes, would otherwise roll the whole chunk back on every sync. The caller credits what it
-    // replaces.
+    // Upsert, because a file whose id already has a row, such as a re-saved draft, would otherwise roll the whole chunk
+    // back on every sync. The caller credits what it replaces.
     public insertEmails(emails: readonly EmailFileRow[]): void {
         if (emails.length === 0) return;
         this.db.transaction((tx) => {
@@ -211,6 +210,14 @@ export class MailDB {
             .from(schema.emails)
             .where(eq(schema.emails.mailbox, mailbox))
             .all();
+    }
+
+    public indexedMailboxes(): string[] {
+        return this.db
+            .selectDistinct({ mailbox: schema.emails.mailbox })
+            .from(schema.emails)
+            .all()
+            .map((row) => row.mailbox);
     }
 
     public hasRowsWithoutReceivedAt(mailbox: string): boolean {
