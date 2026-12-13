@@ -33,7 +33,7 @@ import {
     isSetupRequired,
 } from '../config/server-config';
 import { ApiError, tuneConnection } from '../core';
-import { kickImap } from '../mail/dovecot';
+import { kickImap, kickTeam } from '../mail/dovecot';
 import { getTeamExists } from '../team';
 import { GUEST_ROLE, getOrgRole, getUserByEmail, getUserById, isGuest, USER_ROLE } from '../user';
 import { getLogins, hasPassword } from '../user/member';
@@ -328,6 +328,9 @@ export const auth = betterAuth({
                     if (!user) return;
                     const { reconcileShares } = await import('../share');
                     await reconcileShares(user, teamMember.teamId);
+                },
+                afterRemoveTeamMember: async ({ team }) => {
+                    await kickTeam(team.id);
                 },
                 // The team row still exists here, and a throw keeps it, as user.delete.before does for a user.
                 // The default team holds the org-wide drive every member joins, and its teardown can't be undone.

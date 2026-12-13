@@ -23,6 +23,7 @@ import { requireMailEnabled, requireTeamAccess, requireTeamAdmin } from '../lib/
 import { enforceMaxUploadSize } from '../lib/config/enforcement';
 import { ApiError } from '../lib/core/errors';
 import { evictHome, getTeamHome } from '../lib/home';
+import { kickAddress } from '../lib/mail/dovecot';
 import { logAdmin, settingChanges } from '../lib/security-log/security-log';
 import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
@@ -141,6 +142,9 @@ export const teamRouter = new Elysia({ name: 'team' })
                     mailbox: saved.mailbox,
                     internalOnly: saved.internalOnly,
                 });
+            }
+            if (before.mailbox && before.address && (!saved.mailbox || saved.address !== before.address)) {
+                await kickAddress(before.address, params.ownerId);
             }
             // A Home decides once, when it opens, whether it has a mailbox.
             if (saved.mailbox !== before.mailbox) await evictHome(params.ownerId);
