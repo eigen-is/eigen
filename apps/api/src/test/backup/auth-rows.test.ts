@@ -161,6 +161,23 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(signIn.headers.get('set-cookie')).toContain('better-auth.session_token=');
     });
 
+    test("another user's API key in the archive is dropped, so no key is planted for them", async () => {
+        const ctx = await getTestContext();
+        const plantedKey = `${PLANTED_ID}-key-${RUN}`;
+        const artifact = await backupWithAuthRows(owner.id, new Date(Date.now() + 5_000), (rows) => {
+            rows['apikey'].push({
+                ...rows['apikey'][0],
+                id: plantedKey,
+                key: plantedKey,
+                referenceId: ctx.bob.user.id,
+            });
+        });
+        await deleteOwner();
+        await restoreHome(artifact, owner.id, `auth-rows-foreign-key-${Date.now()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+        expect(getAuthDrizzleDb().select().from(apikeyScheme).where(eq(apikeyScheme.id, plantedKey)).all()).toEqual([]);
+    });
+
     // An older build's admin plugin wrote these columns, which this schema no longer has.
     test("an older archive's ban fields are dropped, and the person comes back and signs in", async () => {
         const person = await createTestUser(emailOf('banned'), PASSWORD, 'Auth Rows Banned');

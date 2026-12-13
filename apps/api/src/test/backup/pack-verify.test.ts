@@ -1018,7 +1018,7 @@ describe('The unpack', () => {
 
     const rootFolder = () => headerChunks('root/', 0, Date.now(), DIRECTORY_TYPEFLAG, 0o700);
 
-    test.each(['root/../../escape.txt', '/escape.txt'])(
+    test.each(['root/../../escape.txt', '../escape.txt', '/escape.txt'])(
         'an entry named %s is refused, and nothing is written',
         async (name) => {
             const out = mkdtempSync(join(dir, 'named-'));

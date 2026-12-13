@@ -333,7 +333,11 @@ describe('eigen status', () => {
 
     test('colors the glyphs on a terminal, and not with NO_COLOR', async () => {
         const args = ['status', `--services=${SERVICES}`, `--latest=${pkg.version}`];
-        const colored = await runInTerminal(args, { NO_COLOR: undefined });
+        const colored = await runInTerminal(args, {
+            NO_COLOR: undefined,
+            FORCE_COLOR: undefined,
+            TERM: 'xterm-256color',
+        });
         expect(colored.code).toBe(0);
         expect(colored.output).toContain('◇');
         expect(colored.output).toContain('■');

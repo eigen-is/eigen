@@ -641,6 +641,15 @@ describe('restore --stage and --swap', () => {
         expectUntouched(dir);
     });
 
+    test('an archive whose version is no version is refused as one of a newer Eigen', async () => {
+        const dir = install();
+        const unknown = await craft(fullArchive, { manifest: (m) => ({ ...m, appVersion: 'dev' }) });
+        const result = await stage(dir, unknown);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toContain('is an archive of Eigen dev; this install runs');
+        expectUntouched(dir);
+    });
+
     test('an archive of a release install is refused on a local build', async () => {
         const dir = install('DOMAIN=here.example.org\n');
         const result = await stage(dir, fullArchive);
