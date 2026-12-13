@@ -12,6 +12,7 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home';
 import { atHome } from '../../lib/home/get-home';
 import type { Mail } from '../../lib/mail/mail-domain';
+import { MAX_ROW_EVENTS } from '../../lib/mail/sse-events';
 import * as mailer from '../../lib/mailer/mailer';
 import * as references from '../../lib/user/references';
 import {
@@ -198,6 +199,24 @@ describe("A team mailbox's events", () => {
             await mail.messagesDelete([id]);
         });
         expect(heard).toEqual([[], [], []]);
+    });
+});
+
+describe('A batch', () => {
+    test('up to the limit sends a row per message, and one past it a single event that names the team alone', async () => {
+        const ids: string[] = [];
+        for (let i = 0; i <= MAX_ROW_EVENTS; i++) ids.push(await deliver(`Batch ${i}`));
+        const atLimit = ids.slice(1);
+        const [rows] = await heardBy([colleague], () => mail.messagesSetFlags(atLimit, { read: true }));
+        expect(rows.map((event) => event.type)).toEqual(atLimit.map(() => SSEventType.MAIL_FLAGS_CHANGED));
+
+        const one = [{ type: SSEventType.MAIL_ACCOUNT_CHANGED, ownerId }];
+        const changes = [
+            () => mail.messagesSetFlags(ids, { flagged: true }),
+            () => mail.messagesMove(ids, MAILBOX_ARCHIVE),
+            () => mail.messagesDelete(ids),
+        ];
+        for (const change of changes) expect(await heardBy([colleague], change)).toEqual([one]);
     });
 });
 

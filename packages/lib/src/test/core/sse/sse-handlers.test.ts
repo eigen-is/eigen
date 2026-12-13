@@ -45,6 +45,7 @@ const SAMPLES: { [T in SSEventTypeName]: SSEvent & { type: T } } = {
     [SSEventType.MAIL_DRAFT_UPDATED]: mail(SSEventType.MAIL_DRAFT_UPDATED),
     [SSEventType.MAIL_FLAGS_CHANGED]: mail(SSEventType.MAIL_FLAGS_CHANGED),
     [SSEventType.MAIL_SENT]: mail(SSEventType.MAIL_SENT),
+    [SSEventType.MAIL_ACCOUNT_CHANGED]: { type: SSEventType.MAIL_ACCOUNT_CHANGED, ownerId: OWNER },
     [SSEventType.DRIVE_FOLDER_CREATED]: drive(SSEventType.DRIVE_FOLDER_CREATED),
     [SSEventType.DRIVE_FOLDER_DELETED]: drive(SSEventType.DRIVE_FOLDER_DELETED),
     [SSEventType.DRIVE_FILE_CREATED]: drive(SSEventType.DRIVE_FILE_CREATED),

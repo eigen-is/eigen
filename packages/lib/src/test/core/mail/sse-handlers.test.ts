@@ -1,12 +1,14 @@
 // A mail event carries the changed message's row, so the tab writes it into its cached lists, search hits and open
-// message, and fetches no list page for it: a sync or a bulk change sends one event per message. The folder counts and
+// message, and fetches no list page for it: a sync or a bulk change can send many of them. The folder counts and
 // the search refetch once per burst, and at least every 5 s during a long one. A moved message refetches only its own
 // open copy, and a deleted one leaves every list and takes its part previews with it. A stream that empties the loaded
 // rows leaves a list that still pages on to the server's next rows, and the echo of this tab's own change sets nothing.
-// An event reaches the caches of the account it names, such as a team's, and no other's.
+// An event reaches the caches of the account it names, such as a team's, and no other's. The event of a whole
+// account names no message: its lists, counts, search and open message are asked again once the changes go quiet, a
+// stream of them that never pauses still refetches, and never while this tab's own write is on its way.
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test';
 import type { InfiniteData } from '@tanstack/react-query';
-import { InfiniteQueryObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
+import { InfiniteQueryObserver, MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import type { SearchResponse } from '@workspace/lib/types/search';
@@ -14,7 +16,7 @@ import type { SSEventMailChanged } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BURST_MAX_WAIT_MS } from '../../../core/debounce-per-owner';
 import { homeKeys } from '../../../core/home';
-import { emailKeys, mailboxKeys, patchEmails } from '../../../core/mail/hooks/keys';
+import { emailKeys, LIST_RECONCILE_MAX_WAIT_MS, mailboxKeys, patchEmails } from '../../../core/mail/hooks/keys';
 import { handleMailSSEvent } from '../../../core/mail/sse-handlers';
 import { searchKeys } from '../../../core/search';
 import { mailRow } from '../../mail-row';
@@ -332,5 +334,87 @@ describe('an event of a team mailbox', () => {
         expect(listIds(queryClient, teamInbox)).toEqual(['msg-2']);
         expect(listIds(queryClient)).toEqual(['msg-1']);
         expect(keys.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toEqual([false, false, true]);
+    });
+});
+
+describe('an event of a whole account', () => {
+    const accountChanged = (queryClient: QueryClient) =>
+        handleMailSSEvent({ type: SSEventType.MAIL_ACCOUNT_CHANGED, ownerId: OWNER }, queryClient);
+
+    test('refetches each loaded page once, the counts, the search, the home size and the open message', async () => {
+        const queryClient = new QueryClient();
+        const { asked, gone, close } = await openInbox(queryClient, 3);
+        const keys = [
+            mailboxKeys.lists(OWNER),
+            searchKeys.query({ ownerId: OWNER, q: 'hello' }),
+            homeKeys.size(OWNER),
+            emailKeys.detail(OWNER, 'msg-1'),
+        ];
+        for (const key of keys) queryClient.setQueryData(key, []);
+        gone.add(inboxRow(0).id);
+
+        for (let i = 0; i < 4; i++) accountChanged(queryClient);
+        await advance(BURST_MAX_WAIT_MS);
+
+        expect(asked.pages).toBe(3);
+        expect(listIds(queryClient)).not.toContain(inboxRow(0).id);
+        expect(keys.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toEqual([true, true, true, true]);
+        close();
+    });
+
+    test('that keeps coming still refetches the lists, no more often than its longest wait', async () => {
+        const queryClient = new QueryClient();
+        const { asked, close } = await openInbox(queryClient, 1);
+
+        for (let waited = 0; waited < 3 * LIST_RECONCILE_MAX_WAIT_MS; waited += 1000) {
+            accountChanged(queryClient);
+            await advance(1000);
+        }
+
+        expect(asked.pages).toBeGreaterThanOrEqual(2);
+        expect(asked.pages).toBeLessThanOrEqual(3);
+        close();
+    });
+
+    test("refetches nothing while this tab's own write waits for its answer, and once it is answered", async () => {
+        const queryClient = new QueryClient();
+        const { asked, close } = await openInbox(queryClient, 1);
+        let answer = () => {};
+        const write = new MutationObserver(queryClient, {
+            mutationKey: emailKeys.owner(OWNER),
+            mutationFn: () => new Promise<void>((resolve) => (answer = resolve)),
+        });
+        void write.mutate();
+        accountChanged(queryClient);
+        await advance(2 * LIST_RECONCILE_MAX_WAIT_MS);
+        expect(asked.pages).toBe(0);
+
+        answer();
+        await advance(0);
+        await advance(BURST_MAX_WAIT_MS);
+        expect(asked.pages).toBe(1);
+        close();
+    });
+
+    test('keeps a deleted message that is open on screen', async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        let deleted = false;
+        const observer = new QueryObserver(queryClient, {
+            queryKey: emailKeys.detail(OWNER, 'msg-1'),
+            queryFn: async () => {
+                if (deleted) throw new Error('404');
+                return mailRow('msg-1');
+            },
+            staleTime: Infinity,
+        });
+        const close = observer.subscribe(() => {});
+        await advance(0);
+
+        deleted = true;
+        accountChanged(queryClient);
+        await advance(BURST_MAX_WAIT_MS);
+
+        expect(observer.getCurrentResult()).toMatchObject({ isError: true, data: { id: 'msg-1' } });
+        close();
     });
 });

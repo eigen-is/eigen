@@ -60,7 +60,7 @@ import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
 import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
-import { buildMailDeletedEvent, buildMailEvent } from './sse-events';
+import { buildMailAccountChangedEvent, buildMailDeletedEvent, buildMailEvent, MAX_ROW_EVENTS } from './sse-events';
 import { welcomeMail } from './welcome';
 
 // A blank id normalizes to undefined, so `?? createUniqueMessageId()` bakes a `Message-ID: <@domain>` into the EML.
@@ -169,9 +169,10 @@ export class Mail {
 
     // Tells the open tabs of one batch of changes. A person's own tabs hear it at once. A team has no event stream, so
     // its change goes to the members whose Home is loaded, looked up once, and the change never waits for that.
-    private broadcast(events: readonly SSEventMail[]): void {
-        if (events.length === 0) return;
+    private broadcast(changes: readonly SSEventMail[]): void {
+        if (changes.length === 0) return;
         const ownerId = this.home.user.id;
+        const events = changes.length > MAX_ROW_EVENTS ? [buildMailAccountChangedEvent(ownerId)] : changes;
         const owner = parseReference(ownerId);
         if (owner?.kind !== 'team') {
             for (const event of events) this.home.broadcast(event);

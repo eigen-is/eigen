@@ -16,6 +16,9 @@ import { invalidateSearchOwner, searchKeys } from '../../search';
 // Longer than the gaps inside a sync's burst of events and between the reads of someone opening one message after
 // another, so the reconcile waits for the end of either.
 const LIST_RECONCILE_QUIET_MS = 2000;
+// A reconcile asks for every loaded page, and the tabs of one office share the per-IP rate limit, so a stream of
+// batches that never pauses reconciles no more often than this.
+export const LIST_RECONCILE_MAX_WAIT_MS = 30_000;
 
 const FLAGS = ['isRead', 'isFlagged', 'isDraft', 'isReplied'] as const satisfies readonly (keyof EmailFlags)[];
 
@@ -66,16 +69,29 @@ const refetchCountsSoon = oncePerBurst(
     { heldBy: emailKeys.owner },
 );
 
-// A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too: a refetch
-// that waits for quiet can't keep one from ever landing.
-const reconcileListsWhenQuiet = debouncePerOwner(
+const reconcileListsWhenQuiet = debouncePerOwner(reconcileLists, LIST_RECONCILE_QUIET_MS, { heldBy: emailKeys.owner });
+
+// For a batch whose event names no message: nothing is patched, so the lists and the open message are asked again too.
+export function invalidateMailAccount(queryClient: QueryClient, ownerId: string): void {
+    refetchCountsSoon(queryClient, ownerId);
+    refetchMessagesSoon(queryClient, ownerId);
+}
+
+const refetchMessagesSoon = debouncePerOwner(
     (queryClient, ownerId) => {
-        const queryKey = emailKeys.lists(ownerId);
-        void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
+        reconcileLists(queryClient, ownerId);
+        queryClient.invalidateQueries({ queryKey: emailKeys.details(ownerId) });
     },
     LIST_RECONCILE_QUIET_MS,
-    { heldBy: emailKeys.owner },
+    { maxWaitMs: LIST_RECONCILE_MAX_WAIT_MS, heldBy: emailKeys.owner },
 );
+
+// A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too: the
+// waits before a reconcile are long enough for one to land.
+function reconcileLists(queryClient: QueryClient, ownerId: string): void {
+    const queryKey = emailKeys.lists(ownerId);
+    void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
+}
 
 // Only the messages a change named, previews included, so an open message and the previews of others stay.
 export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {

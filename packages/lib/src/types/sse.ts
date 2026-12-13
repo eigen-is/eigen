@@ -14,6 +14,7 @@ export const SSEventType = {
     MAIL_DRAFT_UPDATED: 'mail:draft-updated',
     MAIL_FLAGS_CHANGED: 'mail:flags-changed',
     MAIL_SENT: 'mail:sent',
+    MAIL_ACCOUNT_CHANGED: 'mail:account-changed',
     DRIVE_FOLDER_CREATED: 'drive:folder-created',
     DRIVE_FOLDER_DELETED: 'drive:folder-deleted',
     DRIVE_FILE_CREATED: 'drive:file-created',
@@ -75,7 +76,7 @@ export type SSEvent =
     | SSEventRestartNotice;
 
 // The ownerId is the account the mail is in, the user's own or that of a team they are in.
-export type SSEventMail = SSEventMailDeleted | SSEventMailChanged;
+export type SSEventMail = SSEventMailDeleted | SSEventMailChanged | SSEventMailAccountChanged;
 
 export type SSEventMailDeleted = {
     type: typeof SSEventType.MAIL_DELETED;
@@ -86,9 +87,19 @@ export type SSEventMailDeleted = {
 // It carries the message's list row as it is after the change, so a tab patches its lists rather than fetching every
 // loaded page again.
 export type SSEventMailChanged = {
-    type: Exclude<SSEventTypeName & `mail:${string}`, typeof SSEventType.MAIL_DELETED>;
+    type: Exclude<
+        SSEventTypeName & `mail:${string}`,
+        typeof SSEventType.MAIL_DELETED | typeof SSEventType.MAIL_ACCOUNT_CHANGED
+    >;
     ownerId: string;
     email: EmailSummary;
+};
+
+// A large batch, such as a bulk move or a folder sync, sends this once instead of one event per message, and the tab
+// refetches the account.
+export type SSEventMailAccountChanged = {
+    type: typeof SSEventType.MAIL_ACCOUNT_CHANGED;
+    ownerId: string;
 };
 
 export type SSEventDrive = {
