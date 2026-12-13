@@ -10,8 +10,9 @@ import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
 import { useId } from 'react';
 import { SwitchRow } from './switch-row';
 
-// The address as the admin types it: its local part, which the field shows before the mail domain.
-export type TeamAddressDraft = { addressEnabled: boolean; address: string; internalOnly: boolean };
+// The address as the admin types it: its local part, which the field shows before the mail domain. Nothing here edits
+// mailbox, which a save sends back as it was.
+export type TeamAddressDraft = { addressEnabled: boolean; address: string; mailbox: boolean; internalOnly: boolean };
 
 export function TeamAddressFields({
     draft,
@@ -82,8 +83,12 @@ export function teamAddressChange(
 ): TeamAddress | undefined {
     const wanted = (address: TeamAddressDraft): TeamAddress =>
         address.addressEnabled
-            ? { address: memberAddress(address.address, mailDomain), internalOnly: address.internalOnly }
-            : { address: null, internalOnly: false };
+            ? {
+                  address: memberAddress(address.address, mailDomain),
+                  mailbox: address.mailbox,
+                  internalOnly: address.internalOnly,
+              }
+            : { address: null, mailbox: false, internalOnly: false };
     const next = wanted(draft);
     const was = wanted(saved);
     return next.address === was.address && next.internalOnly === was.internalOnly ? undefined : next;

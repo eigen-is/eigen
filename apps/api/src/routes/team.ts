@@ -128,12 +128,17 @@ export const teamRouter = new Elysia({ name: 'team' })
             if (!(await getTeamExists(id))) throw new ApiError(404, 'Team not found');
             const before = getTeamAddress(id);
             const saved = await setTeamAddress(id, body);
-            if (saved.address !== before.address || saved.internalOnly !== before.internalOnly) {
+            if (
+                saved.address !== before.address ||
+                saved.mailbox !== before.mailbox ||
+                saved.internalOnly !== before.internalOnly
+            ) {
                 logAdmin(user, {
                     action: 'team.address-changed',
                     target: teamOwnerId(id),
                     from: before.address,
                     to: saved.address,
+                    mailbox: saved.mailbox,
                     internalOnly: saved.internalOnly,
                 });
             }
@@ -142,6 +147,7 @@ export const teamRouter = new Elysia({ name: 'team' })
         {
             body: t.Object({
                 address: t.Nullable(t.String({ maxLength: MAX_EMAIL_LENGTH })),
+                mailbox: t.Boolean(),
                 internalOnly: t.Boolean(),
             }),
             auth: true,

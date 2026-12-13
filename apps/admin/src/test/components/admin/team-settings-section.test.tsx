@@ -25,6 +25,7 @@ const takenAddress = new AppError({ status: 409, error: { status: 409, value: TA
 const NO_ADDRESS: TeamSettingsRead = {
     calendar: { enabled: false },
     address: null,
+    mailbox: false,
     internalOnly: false,
     noMemberMailbox: false,
 };
@@ -207,7 +208,7 @@ test('an address turned on is saved on the mail domain, internal only when switc
     expect(save.mock.calls).toEqual([
         [
             {
-                address: { address: 'sales@test.eigen.is', internalOnly: true },
+                address: { address: 'sales@test.eigen.is', mailbox: false, internalOnly: true },
                 name: undefined,
                 calendar: undefined,
                 settings: SETTINGS,
@@ -244,12 +245,22 @@ test('a taken address is shown under its field, and the form stays', async () =>
 });
 
 test('an address turned off is saved as none, which frees it', async () => {
-    teamSettings = { ...NO_ADDRESS, address: 'sales@test.eigen.is', internalOnly: true };
+    teamSettings = { ...NO_ADDRESS, address: 'sales@test.eigen.is', mailbox: false, internalOnly: true };
     await openForm();
     expect(field('Address')).toHaveProperty('value', 'sales');
     await toggle('Email address');
     await click('Save');
-    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: null, internalOnly: false } });
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ address: { address: null, mailbox: false, internalOnly: false } });
+});
+
+test('a team mailbox stays one when its address is changed', async () => {
+    teamSettings = { ...NO_ADDRESS, address: 'sales@test.eigen.is', mailbox: true };
+    await openForm();
+    await type('Address', 'desk');
+    await click('Save');
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+        address: { address: 'desk@test.eigen.is', mailbox: true, internalOnly: false },
+    });
 });
 
 test('with hosted mail off there is no email address switch', async () => {

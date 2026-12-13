@@ -93,6 +93,7 @@ export type SecurityLogAdminChange =
           target: Reference;
           from: string | null;
           to: string | null;
+          mailbox: boolean;
           internalOnly: boolean;
       }
     | { action: 'team.mount-added'; target: Reference; mountId: string; name: string; storageType: MountStorageType }
