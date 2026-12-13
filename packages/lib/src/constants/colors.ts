@@ -305,6 +305,8 @@ export function userColor(userId: string): string {
     return EIGEN_ACCENT_COLORS_SHUFFLED[hash % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
 }
 export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][EIGEN_PALE_COLOR_ROW])];
+// The color of a card nobody picked one for.
+export const DEFAULT_CARD_COLOR = EIGEN_STICKIES_COLORS[0][1].value;
 
 // Each palette color's family, its column of steps.
 const EIGEN_COLOR_FAMILY: Map<string, readonly string[]> = new Map(

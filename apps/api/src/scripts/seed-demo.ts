@@ -13,7 +13,7 @@ import { DOMParser as PmDOMParser } from '@tiptap/pm/model';
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
 import { localToUtc, utcToLocal } from '@workspace/lib/calendar/calendar-utils';
 import { getItemMapRoot, writeCardToDoc } from '@workspace/lib/collab/yjs-utils';
-import { EIGEN_ACCENT_COLORS_SHUFFLED, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import { DEFAULT_CARD_COLOR, EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants';
 import { VCARD_CONTENT_TYPE } from '@workspace/lib/constants/contact';
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import { MAILBOX_INBOX, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
@@ -30,6 +30,7 @@ import { DRIVE_MIME_FOLDER, DRIVE_TYPE_FOLDER } from '@workspace/lib/types/drive
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import { toAttachmentReference } from '@workspace/lib/types/drive-reference';
 import { VCARD_MIMES } from '@workspace/lib/types/file-kinds';
+import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { parseIdList, serializeIdList } from '@workspace/lib/vector';
 import { eq } from 'drizzle-orm';
@@ -99,8 +100,6 @@ import { buildVectorDoc } from './demo/vector-build';
 const SQLITE_MIME = 'application/x-sqlite3';
 const FIXTURES_DIR = join(import.meta.dir, 'demo', 'fixtures');
 const AVATARS_DIR = join(FIXTURES_DIR, 'avatars');
-// The color the card dialog falls back to. Every seeded card gets it explicitly, so none renders uncolored.
-const DEFAULT_CARD_COLOR = EIGEN_STICKIES_COLORS[0][1].value;
 
 const DATA_ROOT = process.env['EIGEN_DATA_ROOT'] ?? '';
 if (!DATA_ROOT) {
@@ -1056,9 +1055,9 @@ async function main(): Promise<void> {
     for (const share of PERSONAL_SHARES) {
         const owner = userForRole(share.owner);
         const ownerHome = await getHome(owner.id);
-        const ownerRoot = await ownerHome.drive.getRootFolder('default');
+        const ownerRoot = await ownerHome.drive.getRootFolder(DEFAULT_MOUNT_ID);
         const file = await ownerHome.drive.createFileFromData(
-            'default',
+            DEFAULT_MOUNT_ID,
             ownerRoot.id,
             share.name,
             'text/plain',
@@ -1066,7 +1065,7 @@ async function main(): Promise<void> {
             owner,
         );
         await ownerHome.drive.updateACLDelta(
-            'default',
+            DEFAULT_MOUNT_ID,
             file.id,
             {
                 add: [
@@ -1095,10 +1094,10 @@ async function main(): Promise<void> {
     for (const persona of PERSONAS) {
         const owner = lookup(userByKey, persona.key);
         const ownerHome = await getHome(owner.id);
-        const ownerRoot = await ownerHome.drive.getRootFolder('default');
+        const ownerRoot = await ownerHome.drive.getRootFolder(DEFAULT_MOUNT_ID);
         for (const doc of personalDocs) {
-            const docPath = await createDoc(ownerHome.drive, 'default', ownerRoot.id, doc.name, doc.json, owner);
-            await uploadMedia(ownerHome.drive, 'default', docPath, doc.media, owner);
+            const docPath = await createDoc(ownerHome.drive, DEFAULT_MOUNT_ID, ownerRoot.id, doc.name, doc.json, owner);
+            await uploadMedia(ownerHome.drive, DEFAULT_MOUNT_ID, docPath, doc.media, owner);
         }
     }
 
