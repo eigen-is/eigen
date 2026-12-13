@@ -55,7 +55,7 @@ export type WriteContext = { now: Date; actorIsOrganizer: boolean; sequence?: nu
 
 export type EventPatch = Omit<UpdateEventInput, 'calendarId' | 'id' | 'etag'>;
 
-// An organizer as an event names it: its address, and the person its stamp names.
+// An organizer as an event names it: its address, and the person or team its stamp names.
 export type StoredOrganizer = { address: string; ref?: Reference };
 
 type TrustedStamps = {
@@ -259,11 +259,11 @@ export function patchEvent(
 }
 
 // Guests answer the ORGANIZER (RFC 5546), and an event on one person's calendar has none (RFC 5545). So a VEVENT names
-// one exactly while it has guests: the line the file holds, else the saver's, and none for a saver with no address.
-export function keepOrganizers(resource: ICAL.Component, saver: Organizer, ctx: WriteContext): boolean {
+// one exactly while it has guests: the line the file holds, else one for `organizer`, and none while that has no address.
+export function keepOrganizers(resource: ICAL.Component, organizer: Organizer, ctx: WriteContext): boolean {
     const vevents = resource.getAllSubcomponents('vevent');
     const held = vevents.find((vevent) => vevent.hasProperty('organizer'))?.getFirstProperty('organizer');
-    const line = held ?? (saver.email ? addressProperty('organizer', saver) : undefined);
+    const line = held ?? (organizer.email ? addressProperty('organizer', organizer) : undefined);
     const stamps = userStampsOf(resource);
     let changed = false;
     for (const vevent of vevents) {
