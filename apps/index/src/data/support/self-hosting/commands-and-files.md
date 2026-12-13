@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, commands, logs, status, files]
 related: [self-hosting/troubleshooting, self-hosting/update, self-hosting/back-up-and-restore]
 order: 110
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 Everything you do with Eigen on the server goes through `./eigen` in the install folder. `./eigen help` lists the commands, and `./eigen <command> --help` tells more about one.
@@ -65,7 +65,7 @@ Eigen writes these to one file per day in `data/server/security-log/`:
 
 A day runs from midnight to midnight UTC. Each line is one JSON object, with the IP address and the browser of a sign-in. A person is named by their account ID, a guest by their address. A failed sign-in with an address no account has keeps no address, because people sometimes type their password there.
 
-The log is there to find and look into misuse of an account, not to measure how people work. The owner and admins read it a day at a time under **Security log** in Admin ([Read the security log](/support/admin/security-log)). Eigen deletes a day once it is 90 days old, or the number of days the owner sets in Settings. It checks when it starts and every 24 hours after, so a day can stay up to a day longer. Every backup holds the days of log before it.
+The log is there to find and look into misuse of an account, not to measure how people work. The owner and admins read it a day at a time under **Security log** in Admin ([Read the security log](/support/admin/security-log)). Eigen keeps today and the 90 days before it, or as many days as the owner sets in Settings, and deletes older days. It checks when it starts and every 24 hours after, so a day can stay up to a day longer. Every backup holds the days of log before it.
 
 To follow today's file:
 

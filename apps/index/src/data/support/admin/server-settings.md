@@ -5,7 +5,7 @@ type: reference
 tags: [admin, settings, quotas, storage, notifications, mail, backup, security]
 related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore]
 order: 80
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, backups, the security log, and notifications. Only the owner sees it in the sidebar.
@@ -119,7 +119,7 @@ There is no download: a backup leaves the server by the bucket, or by a copy you
 
 ## Security log
 
-**Days to keep the security log** sets how long Eigen keeps the [security log](/support/admin/security-log), from 1 to 365 days. It starts at 90. Eigen deletes each day of the log once it is this many days old, at its next daily cleanup, so lowering the number takes up to a day. Backups keep their own copy.
+**Days to keep the security log** sets how long Eigen keeps the [security log](/support/admin/security-log), from 30 to 365 days. It starts at 90. Eigen keeps today and this many whole days before it, and deletes older days at its next daily cleanup, so lowering the number takes up to a day. Backups keep their own copy.
 
 ## Email notifications
 
