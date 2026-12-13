@@ -1,12 +1,12 @@
 // Space's nav: the account's own pages first, such as Personal info and Preferences, then security, once the account's
 // logins say whether it has a password, since its password pages show only for one that has, and Signed-in browsers
-// not on a demo server, which refuses it. Then Mail's settings for an account with a mailbox here, Admin for an admin,
-// and the storage meter.
+// not on a demo server, which refuses it. Then Mail's settings for a user with a mailbox here, their own or a team's,
+// Admin for an admin, and the storage meter.
 
 import { useIsAdmin } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
 import { useHasPassword } from '@workspace/lib/auth';
-import { useDemoMode, useHasMailbox } from '@workspace/lib/public';
+import { useDemoMode, useHasMailAccount } from '@workspace/lib/public';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import {
@@ -27,7 +27,7 @@ type SpaceSidebarProps = {
 
 export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
     const isAdmin = useIsAdmin();
-    const hasMailbox = useHasMailbox();
+    const hasMailAccount = useHasMailAccount();
     const { data: hasPassword } = useHasPassword();
     const demoMode = useDemoMode();
 
@@ -97,7 +97,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 </SidebarSection>
             )}
 
-            {hasMailbox && (
+            {hasMailAccount && (
                 <SidebarSection condensed={condensed} title={condensed ? undefined : 'App settings'}>
                     <SidebarItem
                         icon={<Mail className="h-4 w-4" />}
