@@ -186,4 +186,5 @@ export const mailAddress = sqliteTable('mail_address', {
     teamId: text('team_id').references(() => team.id, { onDelete: 'cascade' }),
     userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
     internalOnly: integer('internal_only', { mode: 'boolean' }).notNull().default(false),
+    mailbox: integer('mailbox', { mode: 'boolean' }).notNull().default(false),
 });

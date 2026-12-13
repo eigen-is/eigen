@@ -87,10 +87,10 @@ describe('Team settings', () => {
         const address = `desk-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
         const read = () =>
             authedRequest(ctx.bob.user.sessionToken, `/team/${ownerId}/settings`).then(assertJson<TeamSettingsRead>);
-        expect(await read()).toMatchObject({ address: null, internalOnly: false });
-        await assertJson<TeamAddress>(await putAddress({ address, internalOnly: true }));
-        expect(await read()).toMatchObject({ address, internalOnly: true });
-        await assertJson<TeamAddress>(await putAddress({ address: null, internalOnly: false }));
+        expect(await read()).toMatchObject({ address: null, mailbox: false, internalOnly: false });
+        await assertJson<TeamAddress>(await putAddress({ address, mailbox: false, internalOnly: true }));
+        expect(await read()).toMatchObject({ address, mailbox: false, internalOnly: true });
+        await assertJson<TeamAddress>(await putAddress({ address: null, mailbox: false, internalOnly: false }));
     });
 
     test('a member reads whether any member has a mailbox here', async () => {
@@ -113,7 +113,7 @@ describe('Team settings', () => {
 
     test('saving the settings as read never writes the address to the file', async () => {
         const address = `files-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
-        await assertJson<TeamAddress>(await putAddress({ address, internalOnly: true }));
+        await assertJson<TeamAddress>(await putAddress({ address, mailbox: false, internalOnly: true }));
         const read = await assertJson<TeamSettingsRead>(
             await authedRequest(ctx.alice.user.sessionToken, `/team/${ownerId}/settings`),
         );
@@ -123,7 +123,7 @@ describe('Team settings', () => {
         const file = readFileSync(join(getTeamHomePath(teamId), PATHS.SETTINGS), 'utf8');
         expect(file).not.toContain('address');
         expect(file).not.toContain('internalOnly');
-        await assertJson<TeamAddress>(await putAddress({ address: null, internalOnly: false }));
+        await assertJson<TeamAddress>(await putAddress({ address: null, mailbox: false, internalOnly: false }));
     });
 
     test('a member who is not an org admin cannot change them', async () => {

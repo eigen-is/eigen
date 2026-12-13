@@ -1,18 +1,21 @@
 // What the mail routes do around a mailbox: find the user's Mail in their home, check a quota first,
-// or reach into Drive. Examples are handing a message that arrived from Postfix to its recipient, and
-// moving an attachment between Drive and a draft or a message. The work inside one mailbox stays in Mail.
+// or reach into Drive. Examples are handing a message that arrived from Postfix to whoever owns its address, such as
+// a member or a team, and moving an attachment between Drive and a draft or a message. The work inside one mailbox
+// stays in Mail.
 
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftAttachmentUpload, Email } from '@workspace/lib/types/mail';
 import { mailAttachmentName } from '@workspace/lib/types/mail';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { getMailUploadMaxSize, getUploadMaxSize } from '../config/enforcement';
-import { isHostedAddress, isRoleAddress } from '../config/server-config';
+import { isHostedAddress } from '../config/server-config';
 import { ApiError, payloadTooLarge } from '../core/errors';
 import { getSharedDrive } from '../drive';
 import { downloadName } from '../drive/serve-file';
 import { getHome } from '../home';
 import type { User } from '../user';
 import { getOrgAdmins, getUserByEmail, isGuest } from '../user';
+import { addressOwner } from '../user/address-owner';
 import { referenceOfUser } from '../user/references';
 import type { Mail } from './mail-domain';
 
@@ -24,11 +27,14 @@ export async function getMailClient(user: User): Promise<Mail> {
 export async function mailboxDeliver(to: string, file: ArrayBuffer): Promise<string> {
     // Write raw bytes verbatim — decoding to a string mangles non-UTF-8 mail (Latin-1/Shift-JIS/binary).
     const buffer = Buffer.from(file);
-    const user = await getUserByEmail(to);
+    const owner = await addressOwner(to);
+    if (owner.kind === 'team') {
+        return (await getHome(teamOwnerId(owner.teamId))).mail.mailboxDeliver(buffer);
+    }
     // Role addresses (postmaster, abuse, noreply) have no mailbox of their own; every admin with a mailbox here gets
     // the bytes, and the owner, made on the mail domain, always has one.
-    const admins = isRoleAddress(to) ? (await getOrgAdmins()).filter((admin) => isHostedAddress(admin.email)) : [];
-    const recipients = user ? [user] : admins;
+    const admins = owner.kind === 'role' ? (await getOrgAdmins()).filter((admin) => isHostedAddress(admin.email)) : [];
+    const recipients = owner.kind === 'user' ? [owner.user] : admins;
     if (recipients.length === 0) throw new ApiError(404, `Recipient '${to}' not found`);
     // A throw partway through makes Postfix redeliver, duplicating for earlier admins — fine at this scale.
     let uniqueId = '';

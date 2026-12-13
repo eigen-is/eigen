@@ -107,6 +107,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                         mountMaxMB: overrides?.defaultMountMaxSizeMB?.toString() ?? '',
                         addressEnabled: !!settings?.address,
                         address: settings?.address ? addressLocalPart(settings.address) : '',
+                        mailbox: settings?.mailbox === true,
                         internalOnly: settings?.internalOnly === true,
                     }}
                     mailDomain={mailDomain}

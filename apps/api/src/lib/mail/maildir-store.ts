@@ -1,7 +1,7 @@
-// MaildirStore keeps a user's mail as plain files in the Maildir layout, the same folders the IMAP
+// MaildirStore keeps a Home's mail as plain files in the Maildir layout, the same folders the IMAP
 // server reads, so Eigen and other mail apps always see the same mail. Next to the files it keeps an
 // index database for fast lists and search. The mail part of a Home reads, writes and moves
-// messages and drafts through it.
+// messages and drafts through it. A Home with no mailbox here opens neither, and only counts what it kept.
 
 import type { FSWatcher } from 'node:fs';
 import * as path from 'node:path';
@@ -119,10 +119,17 @@ export class MaildirStore {
     // sync O(N²).
     private indexBytes = 0;
     private stagedBytes = 0;
+    // Decided once, by init: an address the Home gets after that waits for its next open.
+    private opened = false;
 
     public constructor(private readonly home: Home) {
         this.storage = new LocalFilesystem(`${home.homeDir}/${PATHS.MAIL.ROOT}`);
         this.db = new MailDB(home);
+    }
+
+    // Whether this Home keeps a mailbox here, so whether its Maildir and index are open.
+    public get hasMailbox(): boolean {
+        return this.opened;
     }
 
     // -- Lifecycle --
@@ -130,9 +137,9 @@ export class MaildirStore {
     // True when a fresh, empty store was created.
     public async init(events: MailStoreEvents): Promise<boolean> {
         this.events = events;
-        // Without a mailbox here, mail off or the address on another domain, the store builds no Maildir and opens no
+        // Without a mailbox here, such as with mail off or a team on copies, the store builds no Maildir and opens no
         // index, yet the mail kept on disk still counts.
-        if (!isHostedAddress(this.home.user.email)) {
+        if (!isHostedAddress(this.home.mailAddress)) {
             this.indexBytes = readMailIndexSize(this.home.fs.absolutePath(PATHS.MAIL.DB));
             await this.recountStaged();
             return false;
@@ -142,6 +149,7 @@ export class MaildirStore {
             await this.createStandardMailboxes();
         }
         await this.db.init();
+        this.opened = true;
         // Seeded once from the index and the staging dir; every row and staged file adjusts it thereafter.
         this.indexBytes = this.db.size();
         await this.recountStaged();
@@ -149,7 +157,9 @@ export class MaildirStore {
     }
 
     public async destruct(): Promise<void> {
-        await this.db.destruct();
+        // Behind a write that has its file on disk already: without its row it would answer an error, and the retry
+        // would store the message twice.
+        await this.storeLock.run(() => this.db.destruct());
     }
 
     public async unwatch(): Promise<void> {
@@ -162,6 +172,7 @@ export class MaildirStore {
     // Watches the standard six, so a change an IMAP client makes reaches the index, and the user, at once.
     // A folder that gets its watcher only now is reconciled once, for what changed while nobody watched it.
     public async watch(): Promise<void> {
+        if (!this.opened) return;
         for (const mailbox of STANDARD_MAILBOXES) {
             if (!(await this.watchMailbox(mailbox))) continue;
             this.reconcileMailbox(mailbox).catch((err) => console.error('maildir: mailbox sync failed', err));
@@ -321,6 +332,7 @@ export class MaildirStore {
         parsed: ParsedMail | undefined,
         opts?: { arrival?: boolean; receivedAt?: Date },
     ): Promise<string> {
+        if (!this.opened) throw new ApiError(503, 'This mailbox is not open yet. Try again in a moment.');
         const uniqueId = createUniqueMessageId();
         const filename = buildMaildirFilename(uniqueId, {}, message.byteLength);
         const receivedAt = opts?.receivedAt ?? new Date();
@@ -331,6 +343,7 @@ export class MaildirStore {
             ...emailFlagsOf(filename),
         };
         await this.storeLock.run(async () => {
+            this.home.refuseIfClosing();
             await this.deliver(mailbox, filename, message, receivedAt);
             if (!row) return;
             this.db.insertEmails([row]);

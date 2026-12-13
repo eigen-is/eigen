@@ -1514,7 +1514,7 @@ addressed_team() {
         api POST /auth/organization/add-team-member \
             "{\"teamId\":\"$id\",\"userId\":\"$member\",\"organizationId\":\"$ORG_ID\"}" >/dev/null
     done
-    if api PUT "/team/team_$id/address" "{\"address\":\"$address\",\"internalOnly\":$internal}" |
+    if api PUT "/team/team_$id/address" "{\"address\":\"$address\",\"mailbox\":false,\"internalOnly\":$internal}" |
         grep -qF "\"address\":\"$address\""; then
         printf '%s' "$id"
     fi
