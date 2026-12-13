@@ -63,14 +63,6 @@ import { draftToOutboundMail } from './sender';
 import { buildMailAccountChangedEvent, buildMailDeletedEvent, buildMailEvent, MAX_ROW_EVENTS } from './sse-events';
 import { welcomeMail } from './welcome';
 
-// A blank id normalizes to undefined, so `?? createUniqueMessageId()` bakes a `Message-ID: <@domain>` into the EML.
-// Folded to NFC first, the rule `isSafePathSegment` is written for: one spelling reaches the filesystem.
-function draftIdOf(email: NewDraft): string | undefined {
-    const id = email.id?.trim().normalize('NFC') || undefined;
-    if (id && !isSafePathSegment(id)) throw new ApiError(400, `Invalid draft id: ${id}`);
-    return id;
-}
-
 // An answer to the browser names a part and its size. The bytes come from the part's own route, because the browser's
 // query cache keeps the answer.
 function blankAttachmentBytes<T extends Pick<Email, 'attachments'>>(email: T): T {
@@ -409,7 +401,10 @@ export class Mail {
     // so it names the parts to keep.
     private async writeDraft(email: NewDraft, options: DraftUpdateOptions): Promise<EmailDraft> {
         const address = this.home.mailAddress;
-        const existingId = draftIdOf(email);
+        // A blank id counts as none, or the file would carry a `Message-ID: <@domain>`. Folded to NFC, so one spelling
+        // reaches the filesystem.
+        const existingId = email.id?.trim().normalize('NFC') || undefined;
+        if (existingId && !isSafePathSegment(existingId)) throw new ApiError(400, `Invalid draft id: ${existingId}`);
 
         const attachments: EmlAttachment[] = [];
         // No row means an IMAP client replaced this draft under another id. This save writes the old id again, and the
