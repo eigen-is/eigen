@@ -105,7 +105,7 @@ A guest gets no row, because a guest is an address. A restore that brings a memb
 
 The last address is never sent to a browser. The server uses it for one thing: a calendar event that names an address a deleted member held stays pointed at that deleted member, never at the next holder ([CALENDAR.md](CALENDAR.md#a-person-stamp-belongs-to-its-address-in-the-whole-event)). Eigen has no way yet to forget a former member ([ROADMAP.md](ROADMAP.md)).
 
-The security log names a member by id in its lines and keeps them 90 days, so a deleted member's id stays there that long, and in every server backup for as long as the backup is kept ([SECURITY-LOG.md](SECURITY-LOG.md)).
+The security log names a member by id in its lines and keeps them `security.logDays` days (90 by default), so a deleted member's id stays there that long, and in every server backup for as long as the backup is kept ([SECURITY-LOG.md](SECURITY-LOG.md)).
 
 ## A person is shown by looking up their reference
 

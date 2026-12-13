@@ -402,18 +402,18 @@ describe('owner-only settings', () => {
             expect(line?.['changed']).toEqual({ 'security.logDays': 30 });
         });
 
-        test('a number of days that is not whole or not from 1 to 365 is refused with a message that says so', async () => {
-            for (const logDays of [0, 366, 7.5]) {
+        test('a number of days that is not whole or not from 30 to 365 is refused with a message that says so', async () => {
+            for (const logDays of [0, 29, 366, 30.5]) {
                 const res = await putLogDays(ctx.alice.user.sessionToken, logDays);
                 expect(res.status).toBe(422);
-                expect(await res.text()).toBe('Days to keep the security log must be a whole number from 1 to 365');
+                expect(await res.text()).toBe('Days to keep the security log must be a whole number from 30 to 365');
             }
         });
 
         test('an admin cannot change them', async () => {
-            const res = await putLogDays(admin.sessionToken, 10);
+            const res = await putLogDays(admin.sessionToken, 60);
             expect(res.status).toBe(403);
-            expect(getServerSettings().security.logDays).not.toBe(10);
+            expect(getServerSettings().security.logDays).not.toBe(60);
         });
     });
 

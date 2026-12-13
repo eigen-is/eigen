@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, security, sign-in, log]
 related: [admin/get-started, admin/manage-members, admin/server-settings]
 order: 95
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 The security log shows who signed in to Eigen, who tried and failed, and what changed about people's accounts. Use it to look into an account you think someone misused. The owner and every admin can read it.
@@ -16,7 +16,7 @@ The security log shows who signed in to Eigen, who tried and failed, and what ch
 - Every failed sign-in of a mail, calendar, contacts, or file app.
 - Every change people make to their own password, two-factor, and app passwords.
 - What admins, the owner, and `./eigen` on the server change about accounts, teams, settings, and backups.
-- Who read which day of the security log, once a day for each reader and day.
+- Who read which day of the security log, each time they read it, for every tab and every day shown.
 
 A sign-in of a mail, calendar, contacts, or file app that went through is not logged. Neither is what people do in their files.
 
@@ -31,12 +31,12 @@ To see another day, click **Previous day** or **Next day** (the arrows) next to 
 
 ## How long the log is kept
 
-Eigen keeps 90 days of the log. The owner can change this under **Security log** in [Settings](/support/admin/server-settings#security-log), from 1 to 365 days. Every backup holds its own copy of the log.
+Eigen keeps 90 days of the log. The owner can change this under **Security log** in [Settings](/support/admin/server-settings#security-log), from 30 to 365 days. Every backup holds its own copy of the log.
 
 ## Notes above the list
 
 - A day of more than 5,000 lines shows only its last 5,000, and the page says how many there are. Pick a tab to find the lines you need.
-- A line that was cut off, for example when the server's disk was full, is left out, and the page says how many.
+- A line Eigen can't read, for example one cut off when the server's disk was full, is left out, and the page says how many.
 - When Eigen can't write to the log, a red note says since when. New lines are lost until it can, so check the free disk space on the server.
 
 <div class="eigen-callout">

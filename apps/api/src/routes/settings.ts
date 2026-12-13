@@ -46,7 +46,7 @@ import { ApiError } from '../lib/core';
 import { kickImap } from '../lib/mail/dovecot';
 import { sendMailOrThrow, storedSender } from '../lib/mailer/mailer';
 import { renameOrganization } from '../lib/org';
-import { isKeptDay, logAdmin, readSecurityLogDay, settingChanges } from '../lib/security-log/security-log';
+import { logAdmin, readSecurityLogDay, settingChanges } from '../lib/security-log/security-log';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getOrgRole, getUserById } from '../lib/user';
 import { getAdminGuestRows, getAdminUserRows, getAllUsersUsage } from '../lib/user/admin-users';
@@ -279,13 +279,12 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         { auth: true },
     )
 
-    // One UTC day, so a busy day makes no huge answer. A reader's first read of a day is written first, so today's
-    // answer holds it.
+    // One UTC day, so a busy day makes no huge answer. The read is written first, so today's answer holds it.
     .get(
         '/settings/security-log/:day',
         async ({ params, query, user }): Promise<SecurityLogDay> => {
             await requireAdmin(user.id);
-            if (!isCalendarDay(params.day) || !isKeptDay(params.day)) throw new ApiError(422, 'No such day');
+            if (!isCalendarDay(params.day)) throw new ApiError(422, 'No such day');
             logAdmin(user, { action: 'security-log.read', day: params.day });
             return readSecurityLogDay(params.day, query.kind);
         },

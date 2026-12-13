@@ -8,7 +8,7 @@ import type { BackupLevel, BackupReason } from './backup';
 import type { MountStorageType } from './mount';
 import type { Reference } from './owner';
 
-// Every kind of line this version writes; a reader asks for one, and skips a line of a kind it does not know.
+// Every kind of line this version writes.
 export const SECURITY_LOG_KINDS = ['sign-in', 'own-change', 'admin', 'cap-reached', 'started'] as const;
 export type SecurityLogKind = (typeof SECURITY_LOG_KINDS)[number];
 
@@ -157,11 +157,9 @@ export type SecurityLogEvent =
 
 export type SecurityLogLine = { at: Date } & SecurityLogEvent;
 
-// One UTC day as an admin reads it: the lines that parse, at most a bound's worth from the end, how many of the asked
-// kind the day holds in all, and how many did not parse. `failingSinceAt` is when this process's writes began to fail,
-// null while they work.
+// `lines` is at most a bound's worth from the end of the day, and `matched` counts all of the asked kind, so a cut day
+// shows. `failingSinceAt` is when this process's writes began to fail.
 export type SecurityLogDay = {
-    day: string;
     lines: SecurityLogLine[];
     skipped: number;
     matched: number;

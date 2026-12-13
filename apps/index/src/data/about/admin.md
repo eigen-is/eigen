@@ -21,6 +21,8 @@ An admin can also [back up one person or one team](/support/admin/back-up-home) 
 ::: video src="/data/about/media/admin-backup" caption="An admin backs up Saar's account, sees it verified, and deletes the backup again."
 :::
 
+When an account looks misused, admins read [the security log](/support/admin/security-log): who signed in, who failed to and what changed about accounts, one day at a time. The owner chooses how many days it is kept.
+
 ## The owner decides who signs in
 
 If your organization already has a login system, the owner can connect it with [single sign-on](/support/admin/single-sign-on). Any login system that speaks OpenID Connect works, such as [Keycloak](https://www.keycloak.org) or [authentik](https://goauthentik.io). People with an address on your domain then sign in with the login they already have, and someone new gets an Eigen account at their first sign-in. The owner proves the domain is yours with a DNS record first. Admins and the owner keep a password of their own, so a broken login system never locks them out.
