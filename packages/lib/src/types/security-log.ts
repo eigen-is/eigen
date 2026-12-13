@@ -122,8 +122,7 @@ export type SecurityLogAdminChange =
     | { action: 'waitlist.accepted'; entryId: string; address: string }
     | { action: 'waitlist.invite-resent'; entryId: string; address: string }
     | { action: 'waitlist.rejected'; entryId: string }
-    | { action: 'waitlist.removed'; entryId: string }
-    | { action: 'security-log.read'; day: string };
+    | { action: 'waitlist.removed'; entryId: string };
 
 // `by` is a member, 'cli' for ./eigen on the server, or 'setup' for whoever holds the setup link.
 type SecurityLogAdminAction = { kind: 'admin'; by: Reference | 'cli' | 'setup' } & SecurityLogAdminChange;

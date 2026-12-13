@@ -1,6 +1,6 @@
 // The Security log page shows one UTC day, newest line first, each row naming who acted and what happened. A tab
 // reads the day again for its kind, a row opens its line beside the list with its local and UTC time and the line as
-// written, and another tab or day closes it. Next day stops at today, and a day that is no date opens today. An empty
+// written, and another tab or day closes it and starts the list at the top. Next day stops at today, and a day that is no date opens today. An empty
 // day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so, and only
 // the All tab's cut day points at the tabs.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
@@ -199,6 +199,21 @@ test('another tab or another day closes the open line', async () => {
     await dispatch(button('Previous day'), 'click');
     expect(again.search()).toEqual({ day: '2032-01-01' });
     expect(detailColumn()).toBeNull();
+});
+
+test('another tab or another day starts the list at the top, though its lines show at once', async () => {
+    await open(`/security-log?day=${DAY}`);
+    const scroller = () => row('Reset the password')?.closest('[tabindex="0"]');
+    const first = scroller();
+    if (!first) throw new Error('no list');
+    first.scrollTop = 400;
+    await dispatch(tab('Admin'), 'mousedown');
+    expect(scroller()?.scrollTop).toBe(0);
+    const second = scroller();
+    if (!second) throw new Error('no list');
+    second.scrollTop = 400;
+    await dispatch(button('Previous day'), 'click');
+    expect(scroller()?.scrollTop).toBe(0);
 });
 
 test('Next day on a past day shows the day after', async () => {

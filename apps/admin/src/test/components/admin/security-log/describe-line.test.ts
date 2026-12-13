@@ -97,9 +97,6 @@ test("a person's own change and an admin action name the people they touch", () 
             nameOf,
         ),
     ).toBe('Changed server settings: guests.inactivityDays, mail.senderName');
-    expect(describeLine({ at, kind: 'admin', by: ADA, action: 'security-log.read', day: '2032-01-01' }, nameOf)).toBe(
-        'Read the security log of 1 Jan 2032',
-    );
     expect(describeLine({ at, kind: 'admin', by: ADA, action: 'user.deactivated', target: BOB }, nameOf)).toBe(
         'Deactivated Bob',
     );

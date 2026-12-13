@@ -2,7 +2,6 @@
 // and who it says did it, for the Security log page's rows and its open line. The people a line names come in as
 // references, which the page turns into names.
 
-import { formatDateOnly } from '@workspace/lib/date';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import type { ProtocolRefusal, SecurityLogLine, SettingChanges, SignInMethod } from '@workspace/lib/types/security-log';
@@ -224,8 +223,6 @@ function describeAdminAction(line: LineOf<'admin'>, nameOf: NameOf): string {
             return 'Rejected a waitlist entry';
         case 'waitlist.removed':
             return 'Deleted a waitlist entry';
-        case 'security-log.read':
-            return `Read the security log of ${formatDateOnly(line.day)}`;
     }
 }
 

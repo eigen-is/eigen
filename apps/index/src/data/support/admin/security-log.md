@@ -16,7 +16,6 @@ The security log shows who signed in to Eigen, who tried and failed, and what ch
 - Every failed sign-in of a mail, calendar, contacts, or file app.
 - Every change people make to their own password, two-factor, and app passwords.
 - What admins, the owner, and `./eigen` on the server change about accounts, teams, settings, and backups.
-- Who read which day of the security log, each time they read it, for every tab and every day shown.
 
 A sign-in of a mail, calendar, contacts, or file app that went through is not logged. Neither is what people do in their files.
 

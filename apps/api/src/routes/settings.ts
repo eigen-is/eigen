@@ -2,7 +2,7 @@
 // harden of an S3 bucket, the server status, one day of the security log, the list of users and guests with their roles
 // and teams, a new member, a member's role, a user's deletion, password reset or 2FA removal, signing a user out
 // everywhere or deactivating them, and the mark that lets a member sign in with SSO. Every route needs an admin or the
-// owner, and each change, and each read of the security log, goes into the security log.
+// owner, and each change goes into the security log.
 
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -279,13 +279,12 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         { auth: true },
     )
 
-    // One UTC day, so a busy day makes no huge answer. The read is written first, so today's answer holds it.
+    // One UTC day, so a busy day makes no huge answer.
     .get(
         '/settings/security-log/:day',
         async ({ params, query, user }): Promise<SecurityLogDay> => {
             await requireAdmin(user.id);
             if (!isCalendarDay(params.day)) throw new ApiError(422, 'No such day');
-            logAdmin(user, { action: 'security-log.read', day: params.day });
             return readSecurityLogDay(params.day, query.kind);
         },
         {

@@ -147,7 +147,14 @@ function SecurityLogRoute() {
                             }
                         />
                     ) : (
-                        <SecurityLogList lines={lines} openIndex={line} nameOf={nameOf} onOpen={detail.open} />
+                        // A day or tab read before shows at once, so the key starts its list at the top.
+                        <SecurityLogList
+                            key={`${day} ${kind ?? 'all'}`}
+                            lines={lines}
+                            openIndex={line}
+                            nameOf={nameOf}
+                            onOpen={detail.open}
+                        />
                     )}
                 </>
             )}

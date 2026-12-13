@@ -1,6 +1,5 @@
 // An admin reads one UTC day of the security log: each line that parses, with its time as a Date, the count of lines
-// that don't, and at most the last SECURITY_LOG_READ_MAX lines of the kind asked for. Every read is itself a line,
-// written before the day is read, and a refused one writes nothing.
+// that don't, and at most the last SECURITY_LOG_READ_MAX lines of the kind asked for. A read writes no line.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { SecurityLogDay } from '@workspace/lib/types/security-log';
@@ -66,13 +65,11 @@ describe('reading a day of the security log', () => {
         }
     });
 
-    test('a member and a guest are refused, and a refused read writes nothing', async () => {
+    test('a member and a guest are refused', async () => {
         const day = dayWith([started('1.0.0')]);
         const guest = await createTestGuest('Log Guest');
-        const before = securityLogLines().length;
         expect((await read(ctx.bob.user, day)).status).toBe(403);
         expect((await read(guest, day)).status).toBe(403);
-        expect(securityLogLinesSince(before, { action: 'security-log.read' })).toEqual([]);
     });
 
     test('a day without a file, such as one swept or still to come, is an empty day', async () => {
@@ -90,12 +87,10 @@ describe('reading a day of the security log', () => {
         expect((await read(admin, daysAgo(30), 'everything')).status).toBe(422);
     });
 
-    test('a day that is no date on the calendar is refused before the read is written', async () => {
-        const before = securityLogLines().length;
+    test('a day that is no date on the calendar is refused', async () => {
         for (const day of ['2026-02-30', '2032-13-45']) {
             expect((await read(admin, day)).status).toBe(422);
         }
-        expect(securityLogLinesSince(before, { action: 'security-log.read' })).toEqual([]);
     });
 
     test('a line that does not parse, such as a torn one, is skipped and counted', async () => {
@@ -136,30 +131,14 @@ describe('reading a day of the security log', () => {
         });
     });
 
-    test('each read writes one line with its reader and day, which a read of today already holds', async () => {
+    test('a read writes no line, of a kept day or of today, by the owner or an admin', async () => {
         const day = dayWith([started('1.0.0')]);
         const before = securityLogLines().length;
-        await read(admin, day);
-        expect(securityLogLinesSince(before, { action: 'security-log.read', by: admin.id })).toEqual([
-            { at: expect.any(String), kind: 'admin', by: admin.id, action: 'security-log.read', day },
-        ]);
-        const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, today(), 'admin'));
-        expect(answer.lines.at(-1)).toMatchObject({ by: admin.id, action: 'security-log.read', day: today() });
-    });
-
-    test('every read of a day writes a line, the same tab again included', async () => {
-        const day = dayWith([started('1.0.0')]);
-        const before = securityLogLines().length;
-        await read(admin, day);
-        await read(admin, day);
-        await read(admin, day, 'admin');
-        await read(ctx.alice.user, day);
-        const reads = securityLogLinesSince(before, { action: 'security-log.read' });
-        expect(reads.map((line) => [line['by'], line['day']])).toEqual([
-            [admin.id, day],
-            [admin.id, day],
-            [admin.id, day],
-            [ctx.alice.user.id, day],
-        ]);
+        for (const reader of [admin, ctx.alice.user]) {
+            await read(reader, day);
+            await read(reader, day, 'admin');
+            await read(reader, today());
+            expect(securityLogLinesSince(before, { by: reader.id })).toEqual([]);
+        }
     });
 });
