@@ -24,7 +24,7 @@ The first readers of the public repository are self-hosters trying an install. N
 The help-center row goes last, so its articles cover what the rows before it built.
 
 - **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. It needs the streaming zip writer of the folder download first.
-- **Mail: export a whole mailbox** (S): One message downloads as an `.eml`, but nothing exports a mailbox, as `.vcf` and `.ics` do for contacts and calendars.
+- **Mail: export a whole mailbox** (S, route): One message downloads as an `.eml`, but nothing exports a mailbox, as `.vcf` and `.ics` do for contacts and calendars.
 - **Download a folder or a selection as one zip** (M, route): Drive downloads one file at a time. `writeZip` (`apps/api/src/lib/ooxml/zip.ts`) becomes one streaming writer for folders, portable documents and Office exports.
 - **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs, Sheets and Drive, Docs' import from another doc, a guide to working together, and links from the apps to the right article.
 
@@ -47,11 +47,11 @@ Includes the bugs that lose data, leak access or can take the server down.
 - **Docs: a peer's edit inside a footnote, text box or chart is lost when another tab splits its paragraph** (M): y-tiptap rebuilds the paragraph and everything in it, in almost every case on 3.0.9 and in every case on later versions. A fix for tiptap is drafted, not sent. Don't move y-tiptap past 3.0.9 without it.
 - **A copy of a document may let a reader read its whispers over WebDAV** (suspected) (S–M): A copy keeps each comment thread's database whole, and WebDAV hands that file out without hiding whispers. The owner accepted it for now; reproduce it first, then drop the whispers from a copy to another owner or refuse that download.
 - **A CalDAV edit the server rewrites is lost in vdirsyncer** (S–M): When the server stores other bytes than it was sent, it returns no ETag (`davPutResponse`), and vdirsyncer then drops the local edit. Store the client's bytes as sent where nothing needs rewriting.
-- **The organizer is not told when an invitation can't be mailed** (S–M): Without a working relay every invitation, update and cancellation to a mailbox is lost, and the event looks sent (`sendMail` in `apps/api/src/lib/mailer/mailer.ts` returns false and nobody reads it). The owner chooses who hears it: the organizer, an admin, or both.
+- **The organizer is not told when an invitation can't be mailed** (S–M): Without a working relay every invitation, update and cancellation to a mailbox is lost, and the event looks sent (`sendMail` in `apps/api/src/lib/mailer/mailer.ts` returns false, and `invite-propagation.ts` ignores it). The owner chooses who hears it: the organizer, an admin, or both.
 
 ## Packs from the Follow the Money checklist
 
-[FTM-CHECKLIST.md](FTM-CHECKLIST.md) scores Eigen against the 228 requirements Follow the Money set for leaving Google Workspace, and names the row for each gap. The four packs bundle what an organisation of 50 to 100 people meets first (owner, 15 November 2026), in build order.
+[FTM-CHECKLIST.md](FTM-CHECKLIST.md) scores Eigen against the 228 requirements Follow the Money set for leaving Google Workspace, and names the row for each gap. The four packs bundle what an organisation of 50 to 100 people meets first (owner, 15 November 2026), in build order, except the team mailbox, which goes first.
 
 ### Security pack
 
@@ -77,7 +77,7 @@ The mail basics people expect on day one. The team mailbox goes first: the owner
 - **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
 - **Forwarding, an away reply and filter rules** (M–L, package): Space writes one Sieve script per user from three simple forms. Forwarding outside the server also needs SRS, or the receiver refuses it.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
-- **Personal aliases** ([proposal](proposals/PROPOSAL_TEAM_ADDRESSES.md#personal-aliases-join-the-same-table)) (M, migration): An admin gives a user more addresses, which deliver to them and which they can send as.
+- **Personal aliases** ([proposal](proposals/PROPOSAL_TEAM_ADDRESSES.md#personal-aliases-join-the-same-table)) (M, migration): An admin gives a user more addresses, which deliver to them and which they can send as. Sending needs its own sender check and From choice, since the team addresses won't bring them.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
 - **rspamd rejects the worst spam at the door** ([#18](https://github.com/eigen-is/eigen/issues/18)) (not estimated): Spam only goes to Junk today. Set the score, and decide greylisting, once real servers have measured theirs, because a rejected good mail is lost for good.
 - **A move to or from Junk in a mail client teaches rspamd** (not estimated, package): Only the web app's Report spam teaches the filter ([MAIL.md](MAIL.md#a-move-across-the-junk-boundary-teaches-rspamd)). A Dovecot hook applies the same rule to moves over IMAP.
@@ -116,7 +116,7 @@ Calendar does what people do in Google Calendar every day.
 
 ### Documents and Drive
 
-- **A chart in Docs, Slides and Vector keeps its numbers in a sheet of its own** ([proposal](proposals/PROPOSAL_CHART_SHEETS.md)) (L): Formulas, undo and the full grid for a chart's numbers. A version of the document then holds that sheet too.
+- **A chart in Docs, Slides and Vector keeps its numbers in a sheet of its own** ([proposal](proposals/PROPOSAL_CHART_SHEETS.md)) (L, stored version format): Formulas, undo and the full grid for a chart's numbers. A version of the document then holds that sheet too.
 - **A block of cells keeps its formulas when pasted in another tab** ([proposal](proposals/PROPOSAL_COPY_PASTE.md#1-a-block-of-cells-travels-on-the-clipboard-before-10)) (L): Today only values and some styling arrive. Planned in [SHEETS-TODO.md](SHEETS-TODO.md#clipboard-put-sheets-on-the-shared-system), waiting for the owner's answers there.
 - **Copy a chart or a drawing as a picture** ([CLIPBOARD.md](CLIPBOARD.md)) (S–M): A copied chart pastes nothing into Mail, Slack or another office suite. A Copy as image row beside Download image writes a PNG.
 - **Print in Sheets, Slides, Vector and Stickies** (M): Only Docs prints its own layout; the others print the whole page, toolbar included.
@@ -124,7 +124,7 @@ Calendar does what people do in Google Calendar every day.
 - **One link card for Docs, Sheets and the markdown editor** (M): Docs and Sheets each have their own, and the markdown toolbar still asks in a browser prompt. One card in `packages/ui`, on its own branch (owner).
 - **File History: email digests, and one history panel** ([FILE-HISTORY.md](FILE-HISTORY.md)) (M, migration): Mail about watched files at a pace you choose, and Activity inside Version History.
 - **Search: items shared into the home** ([SEARCH.md](SEARCH.md)) (M): A path another user shared with you is never searched.
-- **Repair a drive from the admin pane** (S–M): A drive with damaged rows warns at every backup until someone fixes its database by hand ([BACKUP.md](BACKUP.md#an-unreadable-mount-fails-the-backup-a-lost-file-or-a-stray-row-is-a-warning)). A dry run, a copy of the database, then the backup's own rules.
+- **Repair a drive from the admin pane** (S–M, route): A drive with damaged rows warns at every backup until someone fixes its database by hand ([BACKUP.md](BACKUP.md#an-unreadable-mount-fails-the-backup-a-lost-file-or-a-stray-row-is-a-warning)). A dry run, a copy of the database, then the backup's own rules.
 
 ### Comments and chat
 
@@ -151,4 +151,4 @@ Calendar does what people do in Google Calendar every day.
 - **Big forms open full screen on a phone** ([FORMS.md](FORMS.md#on-a-phone-a-form-keeps-its-desktop-shell)) (M): New event is a small box over the page now. A long page's Save stays in view.
 - **Dialog cleanup rounds 3 and 4** ([LAYOUT.md](LAYOUT.md#a-dialog-is-wide-unless-it-is-small-and-has-nothing-to-type-in)) (M): One pattern each for confirm texts, pickers, people lists and popovers. Each item needs the owner's go, with screenshots.
 - **Command palette v2** ([proposal](proposals/PROPOSAL_COMMAND_PALETTE.md)) (M): Actions on a result, scopes for events and chats, and paste or drop into the palette.
-- **The owner's text for the About pages** ([HELP-CENTER.md](HELP-CENTER.md#the-about-pages)) (M): The twelve pages are first drafts. The Sheets page's engine section comes back by reverting `docs(index): Sheets speed section waits for the engine`.
+- **The owner's text for the About pages** ([HELP-CENTER.md](HELP-CENTER.md#the-about-pages)) (M): The twelve pages are first drafts. The Sheets page's engine section comes back once the formula engine's step 1b ships, by reverting `docs(index): Sheets speed section waits for the engine`.

@@ -287,7 +287,7 @@ A person on an event is someone Eigen knows, a member named by their id in the l
 5. An answer goes the way the invitation came: over the relay to the organizer's Home, or by mail to the mailbox the invitation came from ([§ A linked copy is an ordinary resource](#a-linked-copy-is-an-ordinary-resource-with-the-organizers-stamp)).
 6. Only a save in the web app tells guests anything. A save from a phone over CalDAV stamps the addresses it adds and sends nothing ([CALDAV.md § A PUT is judged inside the write lock](CALDAV.md#a-put-is-judged-inside-the-write-lock)).
 
-Accepted: a CalDAV client that adds a team's address is not refused, as no address a PUT adds is (`stampForAddress`), and the line gets no stamp, so on a server that hosts the team's mailbox it reaches nobody: no member gets a copy and no mail goes out. Phase 2 of team addresses brings a team's members to such a line. Reopen if teams are invited from phones before then.
+Accepted: a CalDAV client that adds a team's address is not refused, as no address a PUT adds is (`stampForAddress`), and the line gets no stamp, so on a server that hosts the team's mailbox it reaches nobody: no member gets a copy and no mail goes out. Reopen if teams are invited from phones.
 
 ## A linked copy is an ordinary resource with the organizer's stamp
 

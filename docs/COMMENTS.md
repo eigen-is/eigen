@@ -38,6 +38,8 @@ Each fact lives where its writer is. Text, color and creator change in the edito
 
 `useCreateCommentCard` creates the chat, then writes the card and runs the host's anchor callback inside one Y.Doc transaction, so in docs and stickies the card and its anchor are one undo step. The callback must be synchronous: anything it defers escapes the transaction. The canvas is the exception: it anchors once the card exists, as an untracked write, because its `comments` map is outside the undo scope ([CANVAS.md § One discrete op is one undo step](CANVAS.md#one-discrete-op-is-one-undo-step)).
 
+Accepted: a chat can outlive a card that never landed. The chat exists before the card that names it, so a card write that fails leaves a chat nothing names. It takes little space and nobody sees it. Reopen if such chats pile up.
+
 A docs image, chart, text box or equation anchors through an attribute, not the mark, because the Yjs binding keeps a mark only on text ([DOCS.md](DOCS.md#a-comment-anchors-on-text-as-a-mark-and-on-a-figure-a-chart-or-an-equation-as-an-attribute)).
 
 A cut image keeps its card, because the cut serializes the figure's `data-comment-id` like the mark and the card stays in the document's `comments` map. A paste keeps only the anchors that map holds: `cleanPastedHTML` (`apps/docs/src/components/docs/paste.ts`) strips every other `data-comment-id`, so content copied from another document arrives without anchors to cards this one lacks. A docs-to-docs paste of an image goes through the copy's HTML too, so in its own document a copied image keeps its card like copied text does. Pasted into a slide or a sheet, it arrives as an image item, which carries no card. A canvas paste clears `commentCardIds`, so a canvas copy starts without comments.
