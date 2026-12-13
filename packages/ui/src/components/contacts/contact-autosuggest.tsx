@@ -25,8 +25,8 @@ type ContactAutosuggestProps = {
     'aria-invalid'?: boolean;
     'aria-describedby'?: string;
     onSubmit?: (value: string) => void;
-    // An Enter in the empty field runs the caller's main action, such as moving on to the next step.
-    onEmptyEnter?: () => void;
+    // An Enter in the empty field submits the form, as in any other field, where `onSubmit` would take it.
+    emptySubmitsForm?: boolean;
 };
 
 export function ContactAutosuggest({
@@ -44,7 +44,7 @@ export function ContactAutosuggest({
     'aria-invalid': ariaInvalid,
     'aria-describedby': ariaDescribedBy,
     onSubmit,
-    onEmptyEnter,
+    emptySubmitsForm = false,
 }: ContactAutosuggestProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -122,16 +122,10 @@ export function ContactAutosuggest({
     );
 
     const handleKeyDownSubmit = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key !== 'Enter' || event.defaultPrevented) return;
-        if (!inputValue.trim() && onEmptyEnter) {
-            event.preventDefault();
-            onEmptyEnter();
-            return;
-        }
-        if (onSubmit) {
-            event.preventDefault();
-            onSubmit(inputValue);
-        }
+        if (event.key !== 'Enter' || event.defaultPrevented || !onSubmit) return;
+        if (emptySubmitsForm && !inputValue.trim()) return;
+        event.preventDefault();
+        onSubmit(inputValue);
     };
 
     const handleFocus = useCallback(() => {

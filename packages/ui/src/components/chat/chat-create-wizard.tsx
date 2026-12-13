@@ -327,7 +327,7 @@ function ChatCreateForm({
                                     onChange={contactInput.handleChange}
                                     onSubmit={contactInput.submit}
                                     error={contactInput.error}
-                                    onEmptyEnter={() => advance(true)}
+                                    emptySubmitsForm
                                     excludeIds={excludeIds}
                                     placeholder="Add people by name or email…"
                                 />

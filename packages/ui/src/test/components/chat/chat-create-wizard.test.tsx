@@ -14,7 +14,7 @@ import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { renderInDocument } from '../../render-in-document';
+import { renderInDocument, unmountAllRoots } from '../../render-in-document';
 
 installHappyDom();
 
@@ -95,6 +95,7 @@ const { act, createElement, useState } = await import('react');
 const { expectFormContract, type } = await import('../../form-contract');
 const { ChatCreateWizard } = await import('../../../components/chat/chat-create-wizard');
 const { clickRow } = await import('../../menu-rows');
+const { pressEnter } = await import('../../press-enter');
 const { pressKey } = await import('../../press-key');
 const { expectKeyboardReveal } = await import('../../hover-reveal');
 
@@ -403,4 +404,27 @@ test('once the last person is removed no chat is offered and Next waits for a pe
     expect(button('Next').disabled).toBe(true);
     await type('People', 'ada@example.com');
     expect(button('Next').disabled).toBe(false);
+});
+
+const pressModEnter = (target: Element) =>
+    act(async () => {
+        target.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+test('Cmd+Enter and Enter in the empty people field each go on to the second step, and create nothing', async () => {
+    for (const press of [pressModEnter, (target: Element) => act(async () => pressEnter(target))]) {
+        createdRooms.length = 0;
+        await openWizard();
+        await pick('ada@example.com');
+        await lookUp();
+        const people = document.querySelector('#chat-wizard-people');
+        if (!people) throw new Error('the wizard drew no people field');
+        await press(people);
+        expect(document.querySelector('#chat-wizard-name')).not.toBeNull();
+        expect(createdRooms).toEqual([]);
+        await unmountAllRoots();
+    }
 });
