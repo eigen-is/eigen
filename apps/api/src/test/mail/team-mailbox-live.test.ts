@@ -15,14 +15,7 @@ import type { Mail } from '../../lib/mail/mail-domain';
 import { MAX_ROW_EVENTS } from '../../lib/mail/sse-events';
 import * as mailer from '../../lib/mailer/mailer';
 import * as references from '../../lib/user/references';
-import {
-    deleteMessages,
-    fileUntilIndexed,
-    makeEml,
-    moveMessages,
-    setMessageFlags,
-    WATCHER_TEST_TIMEOUT_MS,
-} from '../mail-test-helpers';
+import { deleteMessages, fileUntilIndexed, makeEml, moveMessages, setMessageFlags } from '../mail-test-helpers';
 import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -220,22 +213,18 @@ describe('A batch', () => {
     });
 });
 
-test(
-    'a message another program writes into the Maildir reaches a member, once a member listed the mailboxes',
-    async () => {
-        const member = await freshUser('Watcher');
-        const owner = teamOwnerId(await makeTeam([member]));
-        const tab = await collectSSE(member.id);
-        try {
-            const listed = await authedRequest(member.sessionToken, `/mail/${owner}/mailboxes`);
-            expect(listed.status).toBe(200);
-            // The listing itself syncs each folder once and may index the first file. Only the watcher hears the second.
-            await fileUntilIndexed(tab, owner, MAILBOX_INBOX);
-            await fileUntilIndexed(tab, owner, MAILBOX_INBOX);
-            expect(mailEvents(tab).map((event) => event.ownerId)).toContain(owner);
-        } finally {
-            tab.stop();
-        }
-    },
-    WATCHER_TEST_TIMEOUT_MS,
-);
+test('a message another program writes into the Maildir reaches a member, once a member listed the mailboxes', async () => {
+    const member = await freshUser('Watcher');
+    const owner = teamOwnerId(await makeTeam([member]));
+    const tab = await collectSSE(member.id);
+    try {
+        const listed = await authedRequest(member.sessionToken, `/mail/${owner}/mailboxes`);
+        expect(listed.status).toBe(200);
+        // The listing itself syncs each folder once and may index the first file. Only the watcher hears the second.
+        await fileUntilIndexed(tab, owner, MAILBOX_INBOX);
+        await fileUntilIndexed(tab, owner, MAILBOX_INBOX);
+        expect(mailEvents(tab).map((event) => event.ownerId)).toContain(owner);
+    } finally {
+        tab.stop();
+    }
+});
