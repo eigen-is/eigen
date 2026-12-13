@@ -1,11 +1,11 @@
 // The lines of one day of the security log, newest first, as rows drawn only near the view, with the shared keyboard
-// model: the arrows move and Enter opens. A row names who acted, what happened, the kind of line and the address it
-// came from, and its time in UTC like the day, with a red Failed on a refused sign-in. The Security log page passes
-// the lines and opens the one a row picks by its place in the lines.
+// model: the arrows move and Enter opens. A row reads what happened first, with a red Failed on a refused sign-in and
+// its time in UTC like the day, then who acted and the address it came from. The Security log page passes the lines and
+// opens the one a row picks by its place in the lines.
 
 import { formatTime } from '@workspace/lib/date';
 import type { Reference } from '@workspace/lib/types/owner';
-import type { SecurityLogKind, SecurityLogLine } from '@workspace/lib/types/security-log';
+import type { SecurityLogLine } from '@workspace/lib/types/security-log';
 import { Badge } from '@workspace/ui/components/badge';
 import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { useListVirtualizer } from '@workspace/ui/hooks/use-list-virtualizer';
@@ -14,15 +14,7 @@ import { useMemo, useRef } from 'react';
 import { describeLine, lineActor } from './describe-line';
 
 // A first guess only, as every row is measured.
-const ROW_HEIGHT = 76;
-
-const KINDS: Record<SecurityLogKind, string> = {
-    'sign-in': 'Sign-in',
-    'own-change': 'Own change',
-    admin: 'Admin',
-    'cap-reached': 'Daily limit',
-    started: 'Start',
-};
+const ROW_HEIGHT = 58;
 
 type SecurityLogListProps = {
     lines: readonly SecurityLogLine[];
@@ -82,7 +74,7 @@ export function SecurityLogList({ lines, openIndex, nameOf, onOpen }: SecurityLo
                                 onClick={() => onOpen(Number(id))}
                             >
                                 <div className="flex items-center gap-2 text-sm">
-                                    <span className="truncate font-medium">{lineActor(line, nameOf)}</span>
+                                    <span className="truncate font-medium">{describeLine(line, nameOf)}</span>
                                     {line.kind === 'sign-in' && line.outcome === 'failed' && (
                                         <Badge variant="destructive">Failed</Badge>
                                     )}
@@ -90,9 +82,8 @@ export function SecurityLogList({ lines, openIndex, nameOf, onOpen }: SecurityLo
                                         {formatTime(line.at, 'UTC')}
                                     </span>
                                 </div>
-                                <span className="truncate text-sm">{describeLine(line, nameOf)}</span>
                                 <span className="truncate text-xs text-muted-foreground">
-                                    {ip ? `${KINDS[line.kind]} · ${ip}` : KINDS[line.kind]}
+                                    {ip ? `${lineActor(line, nameOf)} · ${ip}` : lineActor(line, nameOf)}
                                 </span>
                             </button>
                         </div>

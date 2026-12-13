@@ -22,7 +22,7 @@ A sign-in of a mail, calendar, contacts, or file app that went through is not lo
 ## Read a day
 
 1. Open [Admin](/admin) and click **Security log** in the sidebar.
-2. The page shows today, newest line first. Each row says who acted, what happened, and the IP address it came from, with its time in UTC. A refused sign-in has a red **Failed**.
+2. The page shows today, newest line first. Each row says what happened, with its time in UTC, and under it who acted and the IP address it came from. A refused sign-in has a red **Failed**.
 3. To narrow the day down, pick **Sign-ins**, **Own changes**, or **Admin** from the dropdown in the top-right corner of the toolbar. **All** shows every line.
 4. Click a row to see the whole line, with its time on your clock and in UTC. To close it, click **Close** (the **X**), or press **Esc**.
 

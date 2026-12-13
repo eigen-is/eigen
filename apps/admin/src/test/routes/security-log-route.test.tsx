@@ -1,4 +1,4 @@
-// The Security log page shows one UTC day, newest line first, each row naming who acted and what happened. The filter
+// The Security log page shows one UTC day, newest line first, each row saying what happened and who acted. The filter
 // reads the day again for its kind, a row opens its line beside the list with its local and UTC time and the line as
 // written, and another filter or day closes it and starts the list at the top. Today, Next day stops at today, and a
 // day that is no date opens today; on a phone and for a narrow list the kebab holds Today and the filter. An empty
@@ -160,17 +160,17 @@ const row = (words: string) =>
     [...document.querySelectorAll('[data-index] > button')].find((r) => r.textContent?.includes(words));
 const utcToday = () => new Date().toISOString().slice(0, 10);
 
-test('a day shows its lines newest first, each naming who acted, what happened and when in UTC', async () => {
+test('a day shows its lines newest first, each saying what happened and when in UTC, then who acted and from where', async () => {
     await open(`/security-log?day=${DAY}`);
     expect(reads.at(-1)).toEqual([DAY, undefined]);
-    const rows = [...document.querySelectorAll('[data-index] > button')].map((r) => r.textContent);
-    expect(rows[0]).toContain('Ada Admin');
-    expect(rows[0]).toContain('Reset the password of Bob Member');
-    expect(rows[1]).toContain('Bob Member');
-    expect(rows[1]).toContain('Sign-in with a password failed');
-    expect(rows[1]).toContain('192.0.2.9');
-    expect(rows[1]).toContain('Failed');
-    expect(rows[0]).toContain('09:30');
+    const rows = [...document.querySelectorAll('[data-index] > button')].map((r) =>
+        [...r.children].map((part) => part.textContent),
+    );
+    expect(rows[0]).toEqual(['Reset the password of Bob Member09:30', 'Ada Admin']);
+    expect(rows[1]).toEqual([
+        expect.stringContaining('Sign-in with a password failedFailed'),
+        'Bob Member · 192.0.2.9',
+    ]);
     expect(text()).toContain('Friday, 2 Jan 2032');
     expect(text()).not.toContain('(UTC)');
 });
