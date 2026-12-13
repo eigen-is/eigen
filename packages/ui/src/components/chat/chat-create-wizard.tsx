@@ -272,6 +272,7 @@ function ChatCreateForm({
 
     // An empty name would create a file called just '.eigenchat', so the name field says so instead.
     const createChat = async () => {
+        if (locationLoading) return;
         const fileName = name.trim();
         if (!fileName) return false;
         try {

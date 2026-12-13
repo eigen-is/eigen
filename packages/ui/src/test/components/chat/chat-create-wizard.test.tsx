@@ -471,3 +471,13 @@ test('a taken name loses its reason once the chat goes to another folder', async
     await act(async () => buttonNamed('Change location')?.click());
     expect(name?.getAttribute('aria-invalid')).toBeNull();
 });
+
+test('Cmd+Enter while the drive’s root still loads creates nothing', async () => {
+    createdRooms.length = 0;
+    await openSecondStep();
+    await act(async () => buttonNamed('Change location')?.click());
+    const name = document.querySelector('#chat-wizard-name');
+    if (!name) throw new Error('the wizard drew no name field');
+    await pressModEnter(name);
+    expect(createdRooms).toEqual([]);
+});
