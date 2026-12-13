@@ -105,6 +105,51 @@ test("a person's own change and an admin action name the people they touch", () 
     );
 });
 
+test("a team address's line says whether the address or only its kind changed, and the kind it has now", () => {
+    const sales = 'sales@example.com';
+    const copies = { mailbox: false, internalOnly: false };
+    const lines: [string | null, string | null, { mailbox?: boolean; internalOnly: boolean }, string][] = [
+        [null, sales, { ...copies, mailbox: true }, 'Gave Support the address sales@example.com (team mailbox)'],
+        [null, sales, copies, 'Gave Support the address sales@example.com (copy to every member, from anyone)'],
+        [
+            sales,
+            'desk@example.com',
+            { mailbox: false, internalOnly: true },
+            'Changed the address of Support from sales@example.com to desk@example.com (copy to every member, internal only)',
+        ],
+        [sales, sales, { ...copies, mailbox: true }, 'Changed the mail of Support: team mailbox'],
+        [sales, sales, copies, 'Changed the mail of Support: copy to every member, from anyone'],
+        [
+            sales,
+            sales,
+            { mailbox: false, internalOnly: true },
+            'Changed the mail of Support: copy to every member, internal only',
+        ],
+        // Lines from before team mailboxes.
+        [sales, sales, { internalOnly: true }, 'Changed the mail of Support: copy to every member, internal only'],
+        [
+            null,
+            sales,
+            { internalOnly: false },
+            'Gave Support the address sales@example.com (copy to every member, from anyone)',
+        ],
+        [sales, null, copies, 'Removed the address of Support'],
+    ];
+    for (const [from, to, kind, sentence] of lines) {
+        const line: SecurityLogLine = {
+            at,
+            kind: 'admin',
+            by: ADA,
+            action: 'team.address-changed',
+            target: TEAM,
+            from,
+            to,
+            ...kind,
+        };
+        expect(describeLine(line, nameOf)).toBe(sentence);
+    }
+});
+
 test('a home action whose archive names no home says what it did without a name', () => {
     expect(
         describeLine({ at, kind: 'admin', by: ADA, action: 'home.archive-deleted', archive: 'odd-name' }, nameOf),
