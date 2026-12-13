@@ -1,6 +1,6 @@
-// Mail is the mail part of a user's Home: the inbox, folders, drafts and sending, as the mail routes
+// Mail is the mail part of a Home, a user's or a team's: the inbox, folders, drafts and sending, as the mail routes
 // and the mail app use them. It keeps the messages in a mail store and turns the changes the store
-// discovers, such as new mail arriving, into live updates and notifications for the user. Arriving mail
+// discovers, such as new mail arriving, into live updates and, for a user, notifications. Arriving mail
 // lands in the inbox, or in Junk when the spam filter marked it, and a move can teach that filter.
 
 import {
@@ -92,17 +92,13 @@ export class Mail {
         private readonly store: MaildirStore,
     ) {}
 
-    private get hasMailbox(): boolean {
-        return isHostedAddress(this.home.user.email);
-    }
-
     public async init(): Promise<void> {
         const isNew = await this.store.init({
             received: (emails, isNewMessage) => {
                 for (const email of emails) {
                     this.home.broadcast(buildMailEvent(SSEventType.MAIL_RECEIVED, email));
                     if (!isNewMessage || !email.fromShort || email.mailbox === MAILBOX_JUNK) continue;
-                    this.home.notifications.persist({
+                    this.home.notify({
                         type: 'mail',
                         title: `New mail from ${email.fromShort}`,
                         body: email.subject || '(no subject)',
@@ -130,9 +126,10 @@ export class Mail {
             },
         });
         // The folder watchers start only when somebody has the home open in a tab.
-        if (!this.hasMailbox) return;
-        if (isNew) {
-            const welcome = await welcomeMail(this.home.user.name, this.home.user.email);
+        if (!this.store.hasMailbox) return;
+        // A team's stand-in user has no email, and nobody to welcome.
+        if (isNew && this.home.user.email) {
+            const welcome = await welcomeMail(this.home.user.name, this.home.mailAddress);
             if (welcome) await this.store.append(MAILBOX_INBOX, welcome, parseMail(welcome));
         }
         this.upkeep = Promise.all([
@@ -144,7 +141,6 @@ export class Mail {
     // A home opened only to deliver a notification or a share needs no watchers, and on macOS each one
     // blocks the event loop for longer the more the process already holds.
     public async watchFolders(): Promise<void> {
-        if (!this.hasMailbox) return;
         await this.store.watch();
     }
 
@@ -159,7 +155,7 @@ export class Mail {
     }
 
     private readNotificationOnceInboxRead(): void {
-        if (!this.store.hasUnread(MAILBOX_INBOX)) this.home.notifications.markReadByTag(NEW_MAIL_TAG);
+        if (!this.store.hasUnread(MAILBOX_INBOX)) this.home.markNotificationRead(NEW_MAIL_TAG);
     }
 
     public async size(): Promise<number> {
@@ -167,7 +163,7 @@ export class Mail {
     }
 
     public search(opts: MailSearchOptions): EmailSummary[] {
-        if (!this.hasMailbox) return [];
+        if (!this.store.hasMailbox) return [];
         // The FTS mailbox filter matches the stored value exactly, so any caller casing is canonicalised first.
         const mailboxes = opts.mailboxes?.map(canonicalMailbox);
         return this.store.search({ ...opts, mailboxes });
@@ -179,9 +175,10 @@ export class Mail {
         return this.store.mailboxesList();
     }
 
-    // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry.
+    // Without a mailbox here the address is unknown to delivery, and a 404 makes Postfix bounce rather than retry. One
+    // the store has not opened yet answers 503, which makes Postfix try again.
     public async mailboxDeliver(message: Buffer, receivedAt?: Date): Promise<string> {
-        if (!this.hasMailbox) throw new ApiError(404, 'This account has no mailbox here');
+        if (!isHostedAddress(this.home.mailAddress)) throw new ApiError(404, 'This account has no mailbox here');
         let parsed: ParsedMail | undefined;
         try {
             parsed = parseMail(message);
@@ -380,7 +377,7 @@ export class Mail {
     // The request is the whole draft: a field it leaves out is cleared. Only the attachments live on the server alone,
     // so it names the parts to keep.
     private async writeDraft(email: NewDraft, options: DraftUpdateOptions): Promise<EmailDraft> {
-        const user = this.home.user;
+        const address = this.home.mailAddress;
         const existingId = draftIdOf(email);
 
         const attachments: EmlAttachment[] = [];
@@ -410,7 +407,7 @@ export class Mail {
         const emlContent = await createEmlContent({
             id: newId,
             subject: email.subject ?? '',
-            from: { value: [{ address: user.email, name: user.name }], text: user.email },
+            from: { value: [{ address, name: this.home.user.name }], text: address },
             to: email.to,
             cc: email.cc,
             bcc: email.bcc,
@@ -502,7 +499,7 @@ export class Mail {
     ): Promise<SentMailResult> {
         // The save hands back the parts' bytes for SMTP, and From pinned to the account.
         const mail = await this.writeDraft(mailToSend, {});
-        const message = draftToOutboundMail(mail, this.home.user.email);
+        const message = draftToOutboundMail(mail, this.home.mailAddress);
         const allRecipients = [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])];
 
         // Pre-bake bodies: a guest's copy personalises its links off this base, the members' copy bakes bare ones.
