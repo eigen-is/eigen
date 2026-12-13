@@ -35,7 +35,7 @@ Click **Create contact** in the sidebar, fill in at least a first or last name, 
 
 ## Teams
 
-Each team you belong to appears in the sidebar below **My contacts**. Click it to see its members and open their details. Whoever administers the team keeps the member list.
+Each team you belong to appears in the sidebar below **My contacts**. Click it to see its members, open their details, or [send them an email or start a chat](/support/contacts/email-or-chat-a-contact). Whoever administers the team keeps the member list.
 
 ## Bring contacts in, take a copy out
 

@@ -19,7 +19,7 @@ Mail opens a new message addressed to them. The same item is on the **⋮** butt
 
 ## Start a chat
 
-1. Right-click the contact, or open their details and click the **⋮** button in the toolbar.
+1. Right-click the person's row, in your own contacts or in a team, or open their details and click the **⋮** button in the toolbar.
 2. Click **Start chat**.
 
 If you already have a chat with that one person, it opens. Otherwise the **New chat** dialog opens with them added. See [Create a chat room](/support/chat/create-room).

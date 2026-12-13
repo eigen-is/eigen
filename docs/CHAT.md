@@ -171,7 +171,7 @@ Picking a team in the footer switches the wizard to team mode. The people rows c
 
 ### Contacts open an existing chat directly
 
-**Start chat** in the contacts menu (`apps/contacts/src/components/contacts/contact-menu.tsx`, shared by the list's context menu and the detail toolbar) shows for any selected person with an email except yourself. An outside address without an account becomes an ACL invite, so there is no registered-user gate. The menu takes the contact's address on the server's mail domain before an outside one listed first (`contactAddress`), because only an own-domain address can name a member. For one person, `useStartChatWith` asks the by-members route, which turns a member's address into their id, so the browser never asks who holds an address. Exactly one writable match opens directly. Otherwise, and for several people, the wizard opens pre-filled.
+**Start chat** in the contacts menu (`apps/contacts/src/components/contacts/contact-menu.tsx`, shared by the contact list, a team's member list and the detail toolbar) shows for any selected person with an email except yourself. An outside address without an account becomes an ACL invite, so there is no registered-user gate. The menu takes the contact's address on the server's mail domain before an outside one listed first (`contactAddress`), because only an own-domain address can name a member. For one person, `useStartChatWith` asks the by-members route, which turns a member's address into their id, so the browser never asks who holds an address. Exactly one writable match opens directly. Otherwise, and for several people, the wizard opens pre-filled.
 
 ## See also
 

@@ -90,7 +90,7 @@ A card is not a person: Eigen stores a person as a reference ([ARCHITECTURE.md](
 
 So only an address loads the book. `usePerson` and `usePeople` turn `useContacts` on only when a reference is an address, so a page of members' and teams' avatars sends no `GET /contacts` and no contact event refetches it. Every app mounts the command palette closed, and its results run only inside the open dialog, so the book loads when the palette opens, not on every app's boot. Accepted: the chat toast names people from the caches as they stand (`handleNotificationSSEvent`), so on a page that showed no address yet it names an address by the lookup, not by the card. Loading the book for every toast would cost the whole book per message; reopen if users miss the card's name there.
 
-A team member in the Contacts app is no card either. The team's list and detail draw who the member is today through `usePerson`, so nothing edits, labels or deletes them.
+A team member in the Contacts app is no card either. The team's list and detail draw who the member is today through `usePerson`, so nothing edits, labels or deletes them. A member's row menu offers only Send email and Start chat, and your own row, which would offer neither, has no menu.
 
 ## Your own card is linked by X-EIGEN-ID
 
