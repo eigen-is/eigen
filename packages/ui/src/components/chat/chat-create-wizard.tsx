@@ -214,12 +214,12 @@ function ChatCreateForm({
     // without a drive stays on step 1, which says so.
     const lookupPending = teamMode ? teamChatsLoading : personLookupPending;
 
-    // The chat's name falls back to an address's local part only for an address nobody knows.
+    // Someone with no name anywhere is named by the local part of their address.
     const contactInput = useContactInput({
         listed: pickedEmails,
-        onAdd: ({ email, displayName = email.split('@')[0], ref }) => {
+        onAdd: ({ email, displayName, ref }) => {
             if (email === myEmail) return 'You are already in the chat';
-            setPicked((prev) => [...prev, { email, displayName, ref }]);
+            setPicked((prev) => [...prev, { email, displayName: displayName || email.split('@')[0], ref }]);
         },
     });
     const step1CanProceed = (teamMode ? !!teamRootId : picked.length > 0 || contactInput.hasText) && !lookupPending;
@@ -337,6 +337,7 @@ function ChatCreateForm({
                                     value={contactInput.value}
                                     onChange={contactInput.handleChange}
                                     onSubmit={contactInput.submit}
+                                    onPick={contactInput.pick}
                                     error={contactInput.error}
                                     emptySubmitsForm
                                     excludeIds={excludeIds}

@@ -499,3 +499,32 @@ test('Cmd+Enter while the drive’s root still loads creates nothing', async () 
     await pressModEnter(name);
     expect(createdRooms).toEqual([]);
 });
+
+test('a picked member is looked up and added by reference', async () => {
+    createdRooms.length = 0;
+    lookups.length = 0;
+    await openWizard([DESIGN_TEAM]);
+    await type('People', 'bob');
+    const people = document.querySelector('#chat-wizard-people');
+    if (!people) throw new Error('the wizard drew no people field');
+    await act(async () => pressEnter(people));
+    expect(pickedPeople()).toEqual(['bob@test.eigen.is']);
+    await lookUp();
+    expect(lookups.at(-1)).toEqual([DESIGN_TEAM.members[0].ref]);
+    await act(async () => button('Next').click());
+    await act(async () => create().click());
+    expect(createdRooms).toEqual([
+        expect.objectContaining({ fileName: 'Bob & Me', members: [DESIGN_TEAM.members[0].ref] }),
+    ]);
+});
+
+test('a picked contact with no name names the chat by the local part of the address', async () => {
+    await openWizard();
+    await type('People', 'linus');
+    const people = document.querySelector('#chat-wizard-people');
+    if (!people) throw new Error('the wizard drew no people field');
+    await act(async () => pressEnter(people));
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('linus & Me');
+});
