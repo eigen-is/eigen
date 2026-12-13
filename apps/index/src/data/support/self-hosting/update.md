@@ -1,12 +1,12 @@
 ---
 title: "Update Eigen"
-description: "Install a new release with one command, know what a breaking release means for your data before 1.0, and go back with a rollback."
+description: "Install a new release with one command, know what a release may change and what stays readable, and go back with a rollback."
 type: how-to
 category: Maintenance
 tags: [self-hosting, update, rollback, release, breaking]
 related: [self-hosting/back-up-and-restore, self-hosting/commands-and-files]
 order: 80
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 An update is one command, and so is going back. Eigen backs itself up before every update, so you can go back to the version you had. The update to 0.5.0 is the exception: read [The update to 0.5.0](#the-update-to-050) before you run it.
@@ -102,8 +102,10 @@ There are three ways out:
 
 A rollback after the update to 0.5.0 is not supported. `./eigen rollback` still runs. On a server that keeps its files on its own disk, it puts back the backup the update made. When a drive keeps its files in a bucket, that backup does not hold them: the spreadsheets the update deleted stay gone, and a document that was opened on 0.5.0 does not open on the version before.
 
-## What 1.0 means for your data
+## Your data across releases
 
-Eigen is not 1.0 yet. Until then, a release can change how Eigen stores something, and it does not keep the old way working. It converts what you have once, or that data does not open after the update. Stickies boards are the exception: they keep working across releases.
+From 0.5.0 on, your data and your backups stay readable in every release after it. When a release changes how Eigen stores something, the update converts what you have, once, so nothing is left in the old form.
 
-A release like that marks the change as breaking in its notes. `./eigen update` shows you the notes, asks before it goes on, and makes a Full backup first. Read the notes before you say yes: they say what the update removes, and whether `./eigen rollback` can still bring everything back.
+The files around Eigen are different. Before 1.0, a release can change the `./eigen` command, the settings in `.env.production`, or the Docker Compose setup, and the old way stops working. Going back is different too: the version before may not read what an update converted, which is why the update makes a Full backup first.
+
+A release that changes something you have to act on marks it as breaking in its notes. `./eigen update` shows you the notes, asks before it goes on, and makes a Full backup first. Read the notes before you say yes: they say what the update removes, and whether `./eigen rollback` can still bring everything back.

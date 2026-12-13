@@ -35,13 +35,12 @@ Developing Eigen? `./eigen setup` in a clone builds the images instead: [CONTRIB
 | Hosted mail: DNS records, a mail domain apart from the web address, fail2ban | [Host your mail on Eigen](https://eigen.is/support/self-hosting/host-your-mail) |
 | Mail off: the relay, the sender, the test mail | [Keep your existing mail](https://eigen.is/support/self-hosting/keep-your-mail) |
 | Which relay, and which senders it must accept | [Choose a mail relay](https://eigen.is/support/self-hosting/mail-relay) |
-| `./eigen update`, breaking releases, the pre-1.0 data policy, rollback | [Update Eigen](https://eigen.is/support/self-hosting/update) |
+| `./eigen update`, breaking releases, what stays readable across releases, rollback | [Update Eigen](https://eigen.is/support/self-hosting/update) |
 | The nightly backup, the backup bucket and its keys, `./eigen backup`, what a backup leaves out, `./eigen restore` | [Back up and restore the whole server](https://eigen.is/support/self-hosting/back-up-and-restore) |
 | A new machine, restored from a backup with no setup first | [Move Eigen to another server](https://eigen.is/support/self-hosting/move-to-another-server) |
 | Every command, the services, the logs, the install folder | [Commands, logs, and files](https://eigen.is/support/self-hosting/commands-and-files) |
 | `./eigen reset-password`, `./eigen reset-2fa` | [Reset a password from the server](https://eigen.is/support/self-hosting/reset-a-password) |
 | Errors, HTTPS, mail that does not arrive | [Fix common server problems](https://eigen.is/support/self-hosting/troubleshooting) |
-| Known gaps | [What Eigen does not do yet](https://eigen.is/support/self-hosting/known-gaps) |
 
 The help center at eigen.is follows `main`, which moves only for a release, so it describes the newest release. Every install serves its own copy at `/support`, which matches the version it runs.
 
