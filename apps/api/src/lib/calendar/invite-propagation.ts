@@ -147,37 +147,28 @@ export function answerOrganizer(
 type HomeOrganizer = Organizer & { userId: Reference };
 
 // A guest answers the ORGANIZER, and only the calendar's own Home holds the event, so every message names the one its
-// file stores. A file that stores none is organized by the Home's user, or on a team by the team while its address
-// takes a guest's reply, else by `user`.
+// file stores. A file that stores none is organized by the Home while its mail has an address, else by `user`.
 export function organizerOf(organizerHome: Home, user: User | undefined, stored?: Organizer): HomeOrganizer {
     const userId = referenceOfUser(organizerHome.user);
     if (stored) return { ...stored, userId };
-    const { address, internalOnly } = organizerHome.teamAddress;
-    if (address && !internalOnly) return { userId, email: address, name: organizerHome.user.name, ref: userId };
-    const named = organizerHome.user.email ? organizerHome.user : user;
-    return named
-        ? { userId, email: named.email, name: named.name, ref: referenceOfUser(named) }
-        : { userId, email: '' };
+    const address = organizerHome.mailAddress;
+    if (address) return { userId, email: address, name: organizerHome.user.name, ref: userId };
+    return user ? { userId, email: user.email, name: user.name, ref: referenceOfUser(user) } : { userId, email: '' };
 }
 
-// The people behind the organizer's and the guests' stamps, for one read of their accounts. A team organizer is its
-// own Home, whose address withTodaysAddress reads.
+// The organizer's and the guests' stamps, for one read of the accounts behind them.
 function referencesOf(organizer: Organizer, attendees: readonly Attendee[]): Reference[] {
-    return [organizer.ref, ...attendees.map((a) => a.ref)].filter(
-        (ref): ref is Reference => ref !== undefined && referenceKind(ref) !== 'team',
-    );
+    return [organizer.ref, ...attendees.map((a) => a.ref)].filter((ref) => ref !== undefined);
 }
 
-// A member's or a team's address can change, so a message names the address the organizer's stamp holds today. An
-// organizer whose account is gone keeps the address the file stores, and a team that holds none names none.
+// An address can change, so a message names the one the organizer's stamp holds today, and none for a team whose
+// mailbox is gone. An organizer whose account is gone keeps the address the file stores.
 function withTodaysAddress<Named extends Organizer>(
     organizerHome: Home,
     organizer: Named,
     accounts: ReadonlyMap<Reference, User[]>,
 ): Named {
-    if (organizedByTeam(organizer)) {
-        return { ...organizer, email: organizerHome.teamAddress.address ?? '' };
-    }
+    if (organizedByTeam(organizer)) return { ...organizer, email: organizerHome.mailAddress };
     const [member] = organizer.ref ? (accounts.get(organizer.ref) ?? []) : [];
     return member ? { ...organizer, email: member.email } : organizer;
 }

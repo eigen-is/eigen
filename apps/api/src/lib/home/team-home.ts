@@ -7,7 +7,7 @@ import type { S3Config } from '@workspace/lib/types/mount';
 import { mountStorageIdentity } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
-import type { MountSettings, TeamAddress, TeamQuotaOverrides, TeamSettings } from '@workspace/lib/types/settings';
+import type { MountSettings, TeamQuotaOverrides, TeamSettings } from '@workspace/lib/types/settings';
 import { Calendar } from '../calendar/calendar';
 import { getTeamHomePath } from '../config/paths';
 import { isHostedAddress } from '../config/server-config';
@@ -66,15 +66,6 @@ export class TeamHome extends Home {
 
     public override get memberOverrides(): TeamQuotaOverrides {
         return this.settings.get().memberOverrides ?? {};
-    }
-
-    // Read on each call, so the next message names a changed address. A row hosted mail no longer delivers, after mail
-    // went off or the mail domain changed, is no address.
-    public override get teamAddress(): TeamAddress {
-        const held = getTeamAddress(this.teamId);
-        return held.address && isHostedAddress(held.address)
-            ? held
-            : { address: null, mailbox: false, internalOnly: false };
     }
 
     // A team has no notification center, so its members are told instead.

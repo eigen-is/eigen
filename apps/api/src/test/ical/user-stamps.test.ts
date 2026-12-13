@@ -449,7 +449,7 @@ describe('the projection', () => {
         expect(series.data?.attendees?.map((attendee) => attendee.ref)).toEqual([undefined, undefined]);
     });
 
-    // A team with an open address organizes its events, so its own stamp names it; a guest is always a person.
+    // A team with a mailbox organizes its calendar's events, so its own stamp names it; a guest is always a person.
     test("an organizer line may name a team, and a guest's line never does", () => {
         const team = vcal(
             master(

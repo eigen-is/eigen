@@ -7,7 +7,7 @@
 import * as path from 'node:path';
 import { parseNotificationPath } from '@workspace/lib/notification/tags';
 import type { NotificationPersistInput } from '@workspace/lib/types/notification';
-import type { TeamAddress, TeamQuotaOverrides, UserSettings } from '@workspace/lib/types/settings';
+import type { TeamQuotaOverrides, UserSettings } from '@workspace/lib/types/settings';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { time } from '../../utils/timing';
 import type { Calendar } from '../calendar/calendar';
@@ -109,11 +109,6 @@ export abstract class Home {
     // The address the home's mail goes out from. Whether this server keeps a mailbox for it is another question.
     public get mailAddress(): string {
         return this.user.email;
-    }
-
-    // Only a team organizes with an address of its own, so every other kind of home answers none.
-    public get teamAddress(): TeamAddress {
-        return { address: null, mailbox: false, internalOnly: false };
     }
 
     public get closing(): boolean {

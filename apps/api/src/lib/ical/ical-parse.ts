@@ -25,7 +25,7 @@ export const EIGEN = {
     dtstamp: 'x-eigen-dtstamp',
     importedOrganizer: 'x-eigen-imported-organizer',
     guestCut: 'x-eigen-guest-cut',
-    // A parameter on an ATTENDEE or ORGANIZER line: the person behind its address.
+    // A parameter on an ATTENDEE or ORGANIZER line: the person, or the organizing team, behind its address.
     user: 'x-eigen-user',
 } as const;
 
@@ -238,7 +238,7 @@ export function readUserStamp(prop: ICAL.Property): Reference | undefined {
     return parsed?.kind === 'person' ? parsed.ref : undefined;
 }
 
-// A team with an open address organizes its own events, so an ORGANIZER line's stamp may name a team as well.
+// A team with a mailbox organizes its calendar's events, so this line may name a team as well as a person.
 export function readOrganizerStamp(prop: ICAL.Property): Reference | undefined {
     const value = prop.getFirstParameter(EIGEN.user);
     const parsed = typeof value === 'string' ? parseReference(value) : null;
