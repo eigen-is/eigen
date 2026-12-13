@@ -66,16 +66,27 @@ const refetchCountsSoon = oncePerBurst(
     { heldBy: emailKeys.owner },
 );
 
-// A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too: a refetch
-// that waits for quiet can't keep one from ever landing.
-const reconcileListsWhenQuiet = debouncePerOwner(
+const reconcileListsWhenQuiet = debouncePerOwner(reconcileLists, LIST_RECONCILE_QUIET_MS, { heldBy: emailKeys.owner });
+
+// For a batch whose event names no message: nothing is patched, so the lists and the open message are asked again too.
+export function invalidateMailAccount(queryClient: QueryClient, ownerId: string): void {
+    refetchCountsSoon(queryClient, ownerId);
+    refetchMessagesSoon(queryClient, ownerId);
+}
+
+const refetchMessagesSoon = oncePerBurst(
     (queryClient, ownerId) => {
-        const queryKey = emailKeys.lists(ownerId);
-        void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
+        reconcileLists(queryClient, ownerId);
+        queryClient.invalidateQueries({ queryKey: emailKeys.details(ownerId) });
     },
-    LIST_RECONCILE_QUIET_MS,
     { heldBy: emailKeys.owner },
 );
+
+// A list fetch on its way may have read before a change, so it is cancelled and asked again, a first load too.
+function reconcileLists(queryClient: QueryClient, ownerId: string): void {
+    const queryKey = emailKeys.lists(ownerId);
+    void queryClient.cancelQueries({ queryKey }).then(() => queryClient.invalidateQueries({ queryKey }));
+}
 
 // Only the messages a change named, previews included, so an open message and the previews of others stay.
 export function invalidateEmailDetails(queryClient: QueryClient, ownerId: string, ids: readonly string[]): void {

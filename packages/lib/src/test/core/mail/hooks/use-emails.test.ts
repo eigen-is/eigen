@@ -153,7 +153,7 @@ function installServer(): void {
                 server.inbox = server.inbox.filter((e) => !ids.includes(e.id));
                 for (const messageId of ids) {
                     if (server.tab) {
-                        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, messageId }, server.tab, OWNER);
+                        handleMailSSEvent({ type: SSEventType.MAIL_DELETED, ownerId: OWNER, messageId }, server.tab);
                     }
                 }
                 return Response.json({ failed: [] });
@@ -185,7 +185,7 @@ function installServer(): void {
 // The event the server sends the tab once it has stored a change, as the stream delivers it.
 function tell(type: SSEventMailChanged['type'], email: EmailSummary): void {
     if (!server.tab) return;
-    handleMailSSEvent({ type, email }, server.tab, OWNER);
+    handleMailSSEvent({ type, ownerId: OWNER, email }, server.tab);
 }
 
 // Lets the fetches, the mutation's steps and React's renders run to rest.
@@ -253,7 +253,7 @@ function cachedIsRead(queryClient: QueryClient, id: string): boolean | undefined
 }
 
 function arrive(queryClient: QueryClient, email: EmailSummary): void {
-    handleMailSSEvent({ type: SSEventType.MAIL_RECEIVED, email }, queryClient, OWNER);
+    handleMailSSEvent({ type: SSEventType.MAIL_RECEIVED, ownerId: OWNER, email }, queryClient);
 }
 
 async function openMessage() {
@@ -570,7 +570,7 @@ describe('a delete for good of the open message', () => {
 
         await act(async () => {
             const answered = latest.remove.mutateAsync({ ids: [FIRST.id] });
-            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, messageId: FIRST.id }, queryClient, OWNER);
+            handleMailSSEvent({ type: SSEventType.MAIL_DELETED, ownerId: OWNER, messageId: FIRST.id }, queryClient);
             await answered;
         });
         await afterTheRefetchWaits();

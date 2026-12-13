@@ -162,3 +162,12 @@ test('a list with no rows whose load failed asks for no more', async () => {
     expect(loads).toBe(0);
     expect(document.body.textContent).toContain('Could not load emails.');
 });
+
+test('a list whose refetch failed keeps the rows it has', async () => {
+    const error = new Error('Too many requests');
+    ({ unmount } = await renderInDocument(
+        createElement(AuthProvider, null, createElement(List, { cursorIndex: -1, error })),
+    ));
+    expect(document.body.textContent).not.toContain('Could not load emails.');
+    expect(document.body.textContent).toContain(EMAILS[0].subject);
+});

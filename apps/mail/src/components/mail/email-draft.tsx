@@ -340,7 +340,7 @@ export function EmailDraft({
                     continue;
                 }
                 if (!result.canShare) {
-                    notes.push(`You can't share ${stripEigenExtension(ref.name)}. Recipients can request access.`);
+                    notes.push(`You can't share ${stripEigenExtension(result.name)}. Recipients can request access.`);
                     continue;
                 }
                 // The server grants only To and Cc, since a Bcc grant would show the Bcc to every reader. A shareable
@@ -350,7 +350,7 @@ export function EmailDraft({
                 if (needingToCc.length === 0) continue;
                 grants.push({
                     id: ref.id,
-                    name: stripEigenExtension(ref.name),
+                    name: stripEigenExtension(result.name),
                     mimeType: ref.mimeType,
                     driveType: ref.driveType,
                     recipients: needingToCc.map((r) => r.email),

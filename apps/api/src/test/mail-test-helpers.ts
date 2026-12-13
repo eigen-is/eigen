@@ -2,15 +2,16 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { homeDirUnder } from '../lib/config/paths';
 import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
 import type { SSECollector } from './setup';
 import { assertJson, authedRequest, findOrFail, TEST_DATA_DIR } from './setup';
 
 // One spelling of the mail layout for every mail test that reaches past the API and touches the files
 // (the precedent is contacts-test-helpers.ts and its cardsDirOf/avatarsDirOf).
-export const mailRootOf = (userId: string) => join(TEST_DATA_DIR, 'home', userId, 'eigen.mail');
-export const maildirOf = (userId: string) => join(mailRootOf(userId), 'Maildir');
-export const boxDir = (userId: string, mailbox: string) => maildirFolder(maildirOf(userId), mailbox);
+export const mailRootOf = (ownerId: string) => join(homeDirUnder(TEST_DATA_DIR, ownerId), 'eigen.mail');
+export const maildirOf = (ownerId: string) => join(mailRootOf(ownerId), 'Maildir');
+export const boxDir = (ownerId: string, mailbox: string) => maildirFolder(maildirOf(ownerId), mailbox);
 
 // The name of a message's file in its folder's cur/, which carries its flags. Only the server's own rows know it.
 export function fileNameOf(userId: string, mailbox: string, id: string): string {

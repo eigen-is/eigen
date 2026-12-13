@@ -25,7 +25,7 @@ export const EIGEN = {
     dtstamp: 'x-eigen-dtstamp',
     importedOrganizer: 'x-eigen-imported-organizer',
     guestCut: 'x-eigen-guest-cut',
-    // A parameter on an ATTENDEE or ORGANIZER line: the person behind its address.
+    // A parameter on an ATTENDEE or ORGANIZER line: the person, or the organizing team, behind its address.
     user: 'x-eigen-user',
 } as const;
 
@@ -236,6 +236,13 @@ export function readUserStamp(prop: ICAL.Property): Reference | undefined {
     const value = prop.getFirstParameter(EIGEN.user);
     const parsed = typeof value === 'string' ? parseReference(value) : null;
     return parsed?.kind === 'person' ? parsed.ref : undefined;
+}
+
+// A team with a mailbox organizes its calendar's events, so this line may name a team as well as a person.
+function readOrganizerStamp(prop: ICAL.Property): Reference | undefined {
+    const value = prop.getFirstParameter(EIGEN.user);
+    const parsed = typeof value === 'string' ? parseReference(value) : null;
+    return parsed?.kind === 'team' || parsed?.kind === 'person' ? parsed.ref : undefined;
 }
 
 export function readStamp(vevent: ICAL.Component, name: EigenName): string | null {
@@ -520,7 +527,7 @@ function readResource(resource: ICAL.Component, triesRule: boolean): ReadResult 
                     organizerEventId: readStamp(vevent, EIGEN.organizerEvent),
                     color: readStamp(vevent, EIGEN.color),
                     attendeeRefs: attendeeProps.map(readUserStamp),
-                    organizerRef: organizerProp ? readUserStamp(organizerProp) : undefined,
+                    organizerRef: organizerProp ? readOrganizerStamp(organizerProp) : undefined,
                 },
             });
 

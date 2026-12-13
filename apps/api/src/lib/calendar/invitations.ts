@@ -76,12 +76,14 @@ export async function receiveRequest(
         console.info(`calendar: dropped a REQUEST for ${lead.uid} from ${link.organizerUserId} — ${outcome.reason}`);
         return;
     }
+    // A member who saves a team's event gets their own change in their copy, and no notice of it.
+    const own = link.createByUserId === calendar.home.user.id;
     if (outcome.kind === 'created') {
         calendar.announce(SSEventType.CALENDAR_EVENT_CREATED, outcome.calendarId);
-        notifyInvitationReceived(calendar, lead, link);
+        if (!own) notifyInvitationReceived(calendar, lead, link);
     } else {
         calendar.announce(SSEventType.CALENDAR_EVENT_UPDATED, outcome.calendarId);
-        notifyInvitationUpdated(calendar, lead, link);
+        if (!own) notifyInvitationUpdated(calendar, lead, link);
     }
 }
 

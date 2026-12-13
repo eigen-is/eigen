@@ -85,7 +85,8 @@ export async function checkAccessForEmails(
     publicLinks: boolean,
 ): Promise<DriveAccessCheckResult> {
     const crumbs = await mount.getBreadcrumb(pathId);
-    if (crumbs.length === 0) throw new ApiError(404, 'Path not found');
+    const path = crumbs.at(-1);
+    if (!path) throw new ApiError(404, 'Path not found');
 
     // A team reads as itself, not as its members, and a member also through a team they are in.
     const readers = new Set([
@@ -116,7 +117,7 @@ export async function checkAccessForEmails(
         recipients.push({ email: address, ref, hasReadAccess, needsGuestAdmission });
     }
 
-    return { canShare: !isTrashedChain(crumbs), recipients };
+    return { name: path.name, canShare: !isTrashedChain(crumbs), recipients };
 }
 
 export async function emailCollaborators(
