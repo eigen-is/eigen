@@ -9,7 +9,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ParsedContactInput } from '@workspace/lib/validation';
-import { FIELD_MESSAGES, parseContactInput } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, parseContactInput, validateEmailAddress } from '@workspace/lib/validation';
 import { useState } from 'react';
 
 // A typed person is only an address. A picked one also has a reference when the list it came from knows it, such as a
@@ -88,8 +88,10 @@ export function useContactInput({
     return {
         value,
         handleChange,
-        pick: (suggestion) => {
-            take({ email: suggestion.email.toLowerCase(), displayName: suggestion.displayName, ref: suggestion.ref });
+        pick: ({ email, displayName, ref }) => {
+            // A card's address is free text, so it may be no address at all. A member's is known good.
+            if (!ref && !validateEmailAddress(email)) refused(FIELD_MESSAGES.invalidEmail);
+            else take({ email: email.toLowerCase(), displayName, ref });
         },
         submit: () => {
             commitTyped();
