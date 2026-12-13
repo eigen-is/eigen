@@ -45,7 +45,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **A link to a card deleted from its board opens nothing** (S, stored format): A `?card=` link and the card's activity rows carry only the card id ([COMMENTS.md](COMMENTS.md)). Store the chat's name with them, and send the title when the thread is made.
 - **A chat toast shows while you are in that room** (S): `handleNotificationSSEvent` (`packages/lib/src/core/notification/sse-handlers.ts`) raises one for every new message. Skip the toast, not the bell row, for the open room.
-- **New chat has two loose ends** (S): Start chat on one person and, while that lookup is slow, on another, and the slower answer wins (`useStartChatWith` in `packages/lib/src/core/chat/hooks/use-chat.ts`). And a click on Next that adds a typed person disables the button, which drops the focus out of the dialog.
+- **New chat has three loose ends** (S): Start chat on one person and, while that lookup is slow, on another, and the slower answer wins (`useStartChatWith` in `packages/lib/src/core/chat/hooks/use-chat.ts`). And a click on Next that adds a typed person disables the button, which drops the focus out of the dialog. Start chat on a contact whose address is no address fails only at Create.
 
 ## WebDAV
 

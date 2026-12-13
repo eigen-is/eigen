@@ -57,14 +57,15 @@ test('hasText says whether the field holds typed text', async () => {
     expect(field.current().hasText).toBe(true);
 });
 
-test('a picked contact whose address is no address is refused, and a member is taken by reference', async () => {
+test('a picked contact or member is taken with the reference, and the host judges the address', async () => {
     const field = await mount();
-    await field.pick({ kind: 'personal', id: 'c1', displayName: 'Linus', email: 'linus at home' });
-    expect(field.current().error).toBe('Enter a valid email address');
-    expect(onAdd).not.toHaveBeenCalled();
+    await field.pick({ kind: 'personal', id: 'c1', displayName: 'Bob', email: 'Bob@mailhost' });
     const ref = emailReference('ada@example.org');
     await field.pick({ kind: 'personal', id: 'c2', displayName: 'Ada', email: 'Ada@Example.org', ref });
-    expect(onAdd.mock.calls).toEqual([[{ email: 'ada@example.org', displayName: 'Ada', ref }]]);
+    expect(onAdd.mock.calls).toEqual([
+        [{ email: 'bob@mailhost', displayName: 'Bob', ref: undefined }],
+        [{ email: 'ada@example.org', displayName: 'Ada', ref }],
+    ]);
 });
 
 test('commitTyped adds the typed person, returns them and empties the field', async () => {

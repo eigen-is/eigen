@@ -202,6 +202,8 @@ function ChatCreateForm({
         listed: pickedEmails,
         onAdd: ({ email, displayName, ref }) => {
             if (email === myEmail) return 'You are already in the chat';
+            // A card's address is free text, so a picked one may be no address at all.
+            if (!ref && !emailReference(email)) return FIELD_MESSAGES.invalidEmail;
             setPicked((prev) => [...prev, { email, displayName: displayName || email.split('@')[0], ref }]);
         },
     });

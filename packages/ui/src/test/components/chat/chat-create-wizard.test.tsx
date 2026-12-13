@@ -70,8 +70,12 @@ const grace: Contact = {
     phone: [],
 };
 const nameless: Contact = { id: 'n', etag: '', firstName: '', lastName: '', email: ['linus@example.com'], phone: [] };
+const homeless: Contact = { ...nameless, id: 'h', firstName: 'Turing', email: ['turing at home'] };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
-mock.module('@workspace/lib/contacts', () => ({ ...realContacts, useContacts: () => ({ data: [grace, nameless] }) }));
+mock.module('@workspace/lib/contacts', () => ({
+    ...realContacts,
+    useContacts: () => ({ data: [grace, nameless, homeless] }),
+}));
 const realHome = { ...(await import('@workspace/lib/home')) };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: myTeams }) }));
 // The root of the viewer's drive, once it has loaded. The browser's other reads fail and draw an empty browser.
@@ -540,6 +544,16 @@ test('a picked contact with no name names the chat by the local part of the addr
     await lookUp();
     await act(async () => button('Next').click());
     expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('linus & Me');
+});
+
+test('a picked contact whose address is no address is refused with the reason', async () => {
+    await openWizard();
+    await type('People', 'turing');
+    const people = document.querySelector('#chat-wizard-people');
+    if (!people) throw new Error('the wizard drew no people field');
+    await act(async () => pressEnter(people));
+    expect(pickedPeople()).toEqual([]);
+    expect(people.getAttribute('aria-invalid')).toBe('true');
 });
 
 test('an opened location is no change, so Esc closes without asking', async () => {
