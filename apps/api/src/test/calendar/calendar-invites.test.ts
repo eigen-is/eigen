@@ -1611,6 +1611,7 @@ describe('The organizer a team event names', () => {
             await eventually(() => bobsCopy('Office review'), "Bob's copy");
             const copy = await eventually(() => copyOf(alice, 'Office review'), "Alice's copy");
             expect(copy.invitation).toBe(true);
+            expect(sent().flatMap((mail) => mail.to.map((to) => to.address))).not.toContain(alice.email);
 
             const answered = await send(
                 alice,
@@ -1626,6 +1627,90 @@ describe('The organizer a team event names', () => {
                 return held.data?.attendees?.find((a) => a.email === alice.email)?.status === 'accepted' || undefined;
             }, "Alice's answer to reach the team's event");
         });
+    });
+
+    // Guests are told one at a time in list order, so once Charlie has the change, Alice and Bob were told or skipped.
+    test("another member's save reaches his own copy, and the member who organizes gets none", async () => {
+        const team = await teamCalendar();
+        const charlie = ctx.charlie.user;
+        const guests = [alice.email, bob.email, charlie.email];
+        const notices = await Promise.all(
+            [bob, charlie].map(async (who) => spyOn((await getHome(who.id)).notifications, 'persist')),
+        );
+        const told = (title: string) =>
+            notices.map((persist) => persist.mock.calls.filter(([notice]) => notice.body === title).length);
+        const now = Date.now();
+        try {
+            await mailing(async () => {
+                const series = await assertJson<CalendarEvent>(
+                    await send(alice, team.events, {
+                        title: 'Standup',
+                        startTime: new Date(now + 3600_000),
+                        endTime: new Date(now + 7200_000),
+                        allDay: false,
+                        rrule: 'FREQ=WEEKLY',
+                        data: { attendees: guests.map((email) => ({ email, status: 'pending', role: 'required' })) },
+                    }),
+                );
+                expect(series.data?.organizer).toMatchObject({ email: alice.email, ref: alice.id });
+                await eventually(() => copyOf(charlie, 'Standup'), "Charlie's copy");
+                expect(told('Standup')).toEqual([1, 1]);
+
+                await team.save(bob, series, { title: 'Standup renamed' });
+                await eventually(() => copyOf(charlie, 'Standup renamed'), "Charlie's renamed copy");
+                expect(await bobsCopy('Standup renamed')).toBeDefined();
+
+                const date = await assertJson<CalendarEvent>(
+                    await send(bob, team.events, {
+                        title: 'Standup once',
+                        startTime: new Date(now + 3600_000),
+                        endTime: new Date(now + 7200_000),
+                        allDay: false,
+                        parentEventId: series.id,
+                        recurrenceDate: new Date(now + 3600_000).toISOString().slice(0, 10),
+                        data: series.data,
+                    }),
+                );
+                expect(date.parentEventId).toBe(series.id);
+                await eventually(() => copyOf(charlie, 'Standup once'), "Charlie's changed date");
+                expect(await bobsCopy('Standup once')).toBeDefined();
+
+                for (const title of ['Standup', 'Standup renamed', 'Standup once']) {
+                    expect(await copyOf(alice, title)).toBeUndefined();
+                }
+                // Bob knows what he changed himself.
+                expect(told('Standup renamed')).toEqual([0, 1]);
+                expect(told('Standup once')).toEqual([0, 1]);
+
+                await team.remove(series);
+                await eventually(async () => ((await copyOf(charlie, 'Standup once')) ? undefined : true), 'no copy');
+                expect(await bobsCopy('Standup once')).toBeUndefined();
+            });
+        } finally {
+            for (const persist of notices) persist.mockRestore();
+        }
+    });
+
+    test('a member who puts himself on the guest list gets the copy without a notice, and loses it when he leaves', async () => {
+        const team = await teamCalendar();
+        const persist = spyOn((await getHome(bob.id)).notifications, 'persist');
+        try {
+            await mailing(async (sent) => {
+                const event = await team.create('Retro', [ctx.charlie.user.email]);
+                const listed = event.data?.attendees ?? [];
+                const joined = await team.save(bob, event, {
+                    data: { attendees: [...listed, { email: bob.email, status: 'pending', role: 'required' }] },
+                });
+                await eventually(() => bobsCopy('Retro'), "Bob's copy");
+                await team.save(bob, joined, { data: { attendees: listed } });
+                await eventually(async () => ((await bobsCopy('Retro')) ? undefined : true), "Bob's copy to go");
+
+                expect(persist.mock.calls.filter(([notice]) => notice.type === 'calendar-invite')).toEqual([]);
+                expect(sent().flatMap((mail) => mail.to.map((to) => to.address))).not.toContain(bob.email);
+            });
+        } finally {
+            persist.mockRestore();
+        }
     });
 
     for (const [mode, address] of [

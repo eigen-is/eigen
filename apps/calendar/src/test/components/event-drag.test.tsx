@@ -93,6 +93,15 @@ const busyShare: SharedCalendar = {
     createdAt: created,
     updatedAt: created,
 };
+const TEAM = testRef(`team_${'t'.padEnd(32, '0')}`);
+const teamShare: SharedCalendar = {
+    ...busyShare,
+    id: 'share2',
+    ownerUserId: TEAM,
+    calendarId: 'team',
+    calendarName: 'Support',
+    permission: 'write',
+};
 const freeBusy = event({ title: 'Busy', id: '', calendarId: 'their', etag: '', startTime: at(13, 14) });
 
 // The events on the server, and every write that reached it with the etag and times it carried.
@@ -196,7 +205,7 @@ function Page({ month }: { month: boolean }) {
     const props = {
         events,
         calendars: [work],
-        sharedCalendars: [busyShare],
+        sharedCalendars: [busyShare, teamShare],
         onEventClick: opened,
         openKey: undefined,
         onSaved: saved,
@@ -462,18 +471,26 @@ test('my own line is the one my stamp names, so a guest list of only me under an
     expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
 });
 
-test("on a team's own event I am a guest like any other, so moving it asks before it tells me", async () => {
-    await open([
-        {
-            ...withGuests,
-            data: {
-                organizer: { email: 'support@test.eigen.is', ref: testRef(`team_${'t'.padEnd(32, '0')}`) },
-                attendees: [{ email: 'me@test.eigen.is', status: 'pending', role: 'required', ref: ME }],
-            },
-        },
-    ]);
+for (const [who, organizer] of [
+    ['the team', { email: 'support@test.eigen.is', ref: TEAM }],
+    ['another member', { email: 'ada@test.eigen.is', ref: testRef('ada'.padEnd(32, '0')) }],
+] as const) {
+    test(`on a team calendar, moving an event ${who} organizes asks before it tells me, its guest`, async () => {
+        const mine = { email: 'me@test.eigen.is', status: 'pending', role: 'required', ref: ME } as const;
+        const theirs = { ...organizer, status: 'accepted', role: 'required' } as const;
+        await open([{ ...withGuests, calendarId: 'team', data: { organizer, attendees: [theirs, mine] } }]);
+        await drag(block('Planning'), tuesday(10.2), tuesday(11.2));
+        expect(dialogTitles()).toEqual(['Send update emails to guests?']);
+    });
+}
+
+test('on a team calendar, an event I organize with only me as its guest saves at once', async () => {
+    const me = { email: 'me@test.eigen.is', ref: ME };
+    const attendees = [{ ...me, status: 'accepted', role: 'required' } as const];
+    await open([{ ...withGuests, calendarId: 'team', data: { organizer: me, attendees } }]);
     await drag(block('Planning'), tuesday(10.2), tuesday(11.2));
-    expect(dialogTitles()).toEqual(['Send update emails to guests?']);
+    expect(dialogTitles()).toEqual([]);
+    expect(server.writes).toEqual([{ write: 'update', etag: 'v1', startTime: at(13, 11), endTime: at(13, 12) }]);
 });
 
 test('a series with guests asks which events first, then whether to tell the guests', async () => {
