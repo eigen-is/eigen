@@ -157,7 +157,9 @@ export class MaildirStore {
     }
 
     public async destruct(): Promise<void> {
-        await this.db.destruct();
+        // Behind a write that has its file on disk already: without its row it would answer an error, and the retry
+        // would store the message twice.
+        await this.storeLock.run(() => this.db.destruct());
     }
 
     public async unwatch(): Promise<void> {
@@ -341,6 +343,7 @@ export class MaildirStore {
             ...emailFlagsOf(filename),
         };
         await this.storeLock.run(async () => {
+            this.home.refuseIfClosing();
             await this.deliver(mailbox, filename, message, receivedAt);
             if (!row) return;
             this.db.insertEmails([row]);
