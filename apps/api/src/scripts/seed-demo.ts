@@ -1115,8 +1115,6 @@ async function main(): Promise<void> {
 
     // Wait for the deliveries that run in the background, then close every home with its databases.
     await drainHomeDeliveries();
-    await Bun.sleep(500);
-    await drainHomeDeliveries();
     await shutdownAllHomes();
 
     console.log(`Seeded "Tuimel Festival" for ${PERSONAS.length} personas at ${DATA_ROOT}`);
