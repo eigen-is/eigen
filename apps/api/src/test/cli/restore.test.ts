@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import {
     chmodSync,
     chownSync,
@@ -103,8 +103,10 @@ const ASIDE = /^data\.pre-restore-\d{8}-\d{6}$/;
 const SWAP_MARKER = '.eigen/restore-swap';
 const SWAP_LOCK = '.eigen/restore.lock';
 const dirs: string[] = [];
-afterAll(() => {
-    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+// Each install holds a restored copy of the fixture's homes, so each test's go with it: all at once outlast a hook's
+// deadline.
+afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 function scratch(prefix: string): string {
@@ -418,6 +420,7 @@ let teamName: string;
 let s3User: TestUser;
 let s3Mount: Mount;
 let s3Fault: FaultStorage;
+let s3Backing: string;
 let stagedUploadName: string;
 let stagedUploadKey: string;
 let fullArchive: string;
@@ -462,8 +465,8 @@ beforeAll(async () => {
     // The s3 home: one upload still waiting in staging/, its PUT parked, which a Full archive carries.
     s3User = await createTestUser(`restore-cli-s3-${Date.now()}@test.eigen.is`, 'testpassword123', 'Restore S3');
     const s3Home = await getHome(s3User.id);
-    const backing = scratch('restore-s3-backing-');
-    ({ mount: s3Mount, fault: s3Fault } = await createHomeFaultMount(s3Home, S3_MOUNT_ID, backing));
+    s3Backing = mkdtempSync(join(TEST_DATA_DIR, 'restore-s3-backing-'));
+    ({ mount: s3Mount, fault: s3Fault } = await createHomeFaultMount(s3Home, S3_MOUNT_ID, s3Backing));
     await s3Mount.init();
     registerFaultMount(s3Home.drive, s3Mount);
     const s3Root = (await s3Mount.getRootFolder()).id;
@@ -506,6 +509,7 @@ afterAll(async () => {
     await s3Fault.landAllRemaining();
     unregisterFaultMount((await getHome(s3User.id)).drive, S3_MOUNT_ID);
     await s3Mount.closeAllDatabases();
+    rmSync(s3Backing, { recursive: true, force: true });
     // The backups folder is the whole suite's: a later file lists its server archives.
     removeServerRecords();
 });
