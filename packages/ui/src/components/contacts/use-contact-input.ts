@@ -88,8 +88,8 @@ export function useContactInput({
     return {
         value,
         handleChange,
-        pick: (suggestion) => {
-            take({ email: suggestion.email.toLowerCase(), displayName: suggestion.displayName, ref: suggestion.ref });
+        pick: ({ email, displayName, ref }) => {
+            take({ email: email.toLowerCase(), displayName, ref });
         },
         submit: () => {
             commitTyped();

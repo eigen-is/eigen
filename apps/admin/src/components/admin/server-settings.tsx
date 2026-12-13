@@ -5,7 +5,13 @@
 
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
-import { QUOTA_MIN_MB, SECURITY_LOG_DAYS_MAX, SECURITY_LOG_DAYS_MIN } from '@workspace/lib/constants/settings';
+import {
+    ORG_NAME_MAX,
+    QUOTA_MIN_MB,
+    SECURITY_LOG_DAYS_MAX,
+    SECURITY_LOG_DAYS_MIN,
+    SENDER_NAME_MAX,
+} from '@workspace/lib/constants/settings';
 import { useHomeDataLabel, useMailEnabled, usePublicConfig } from '@workspace/lib/public';
 import {
     useCheckS3Connection,
@@ -140,7 +146,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
             <SettingsSection title="General">
                 <RequiredTextField
                     label="Organization name"
-                    maxLength={100}
+                    maxLength={ORG_NAME_MAX}
                     value={orgName}
                     onChange={setOrgNameDraft}
                     message={FIELD_MESSAGES.nameMissing}
@@ -173,7 +179,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         <Label htmlFor={`${fieldId}-sender-name`}>Sender name</Label>
                         <Input
                             id={`${fieldId}-sender-name`}
-                            maxLength={100}
+                            maxLength={SENDER_NAME_MAX}
                             placeholder={orgName}
                             value={current.mail.senderName}
                             onChange={(e) => updateMail({ senderName: e.target.value })}

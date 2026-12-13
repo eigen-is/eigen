@@ -2,6 +2,7 @@
 // pending, a test and harden of the bucket the wizard picks, and the setup itself. Every one but the status needs the
 // setup token that the setup link carries, and the harden and the setup go into the security log as the setup's.
 
+import { ORG_NAME_MAX } from '@workspace/lib/constants/settings';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { S3CheckResult, S3HardenResult, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
@@ -58,7 +59,7 @@ export const setupRouter = new Elysia({ name: 'setup' })
         {
             body: t.Object({
                 setupToken: t.Optional(t.String()),
-                orgName: t.String({ minLength: 1 }),
+                orgName: t.String({ minLength: 1, maxLength: ORG_NAME_MAX }),
                 storageType: enumOf(SERVER_STORAGE_TYPES),
                 s3Config: t.Optional(s3ConfigBody),
                 adminUsername: t.String({ minLength: 1 }),

@@ -141,7 +141,6 @@ export function ContactsList({
                 getName={sortBy === 'firstName' ? byFirstName : byLastName}
                 getSearchFields={searchFieldsOf}
                 onRowClick={onRowClick}
-                selectable
                 dragType="contact"
                 emptyState={isLoading ? <LoadingState /> : <EmptyState message="No contacts found" />}
                 renderPerson={(contact) => {

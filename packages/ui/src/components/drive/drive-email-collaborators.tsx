@@ -4,6 +4,7 @@
 // past the limit, is refused with its reason under the message. Send or Cmd+Enter sends the email, and plain Enter
 // never does.
 
+import { MAX_SHARE_SUBJECT_LENGTH } from '@workspace/lib/constants/mail';
 import { useEmailCollaborators } from '@workspace/lib/drive';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -25,8 +26,6 @@ type DriveEmailCollaboratorsProps = {
 };
 
 const MESSAGE_TEXT_LIMIT = 10000;
-// The field itself stops a longer subject.
-const SUBJECT_LIMIT = 200;
 
 export function DriveEmailCollaborators({ path, open, onOpenChange }: DriveEmailCollaboratorsProps) {
     return (
@@ -89,7 +88,7 @@ function EmailCollaboratorsForm({ path, signature }: { path: DrivePath; signatur
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') e.preventDefault();
                     }}
-                    maxLength={SUBJECT_LIMIT}
+                    maxLength={MAX_SHARE_SUBJECT_LENGTH}
                 />
             </Field>
             <MessageField

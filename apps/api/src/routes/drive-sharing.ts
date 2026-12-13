@@ -4,7 +4,7 @@
 // from someone who has none yet, and the caller's permissions, which getReaderAccess answers for a
 // visitor without a login too. Guests can't share, so the sharing routes refuse them.
 
-import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
+import { MAX_SEND_RECIPIENTS, MAX_SHARE_SUBJECT_LENGTH } from '@workspace/lib/constants/mail';
 import type {
     DriveAccessCheckResult,
     DrivePathPermissions,
@@ -136,7 +136,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         },
         {
             body: t.Object({
-                subject: t.Optional(t.String({ maxLength: 200 })),
+                subject: t.Optional(t.String({ maxLength: MAX_SHARE_SUBJECT_LENGTH })),
                 message: t.String({ maxLength: MAX_SHARE_MESSAGE_LENGTH }),
                 sendCopyToSelf: t.Boolean(),
             }),

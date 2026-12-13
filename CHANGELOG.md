@@ -13,7 +13,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Deactivate a user in Admin** — locks a person out of the browser, SSO and their mail, calendar and file apps at once, and keeps their files and incoming mail. **Reactivate** lets them back in as before. A rollback to an older version lets them in again, so deactivate them again after updating. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Signed-in browsers in Space** — see each browser signed in to your account, where and on which day it signed in, and the day it was last used. Sign out one or all the others. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Area charts** — pick **Area** as a chart's **Type** in Docs, Sheets, Slides and Vector, plain, stacked or 100%. Area charts in Excel, Word and PowerPoint files come in, and export, as area charts
-- **Team members in Contacts** — right-click another member in a team's list, or click **⋮**, to send them an email or start a chat
+- **Team members in Contacts** — right-click another member in a team's list, or click **⋮**, to send them an email or start a chat. Select several members to reach them at once
 
 ### Changed
 

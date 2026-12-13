@@ -12,6 +12,7 @@ import {
     LANDING_LINK_TITLE_MAX,
     LANDING_LINK_URL_MAX,
     LANDING_LINKS_MAX,
+    ORG_NAME_MAX,
     QUOTA_MIN_MB,
     SECURITY_LOG_DAYS_MAX,
     SECURITY_LOG_DAYS_MIN,
@@ -312,7 +313,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             logAdmin(user, { action: 'org.renamed', from, to: name });
             return { name };
         },
-        { body: t.Object({ name: t.String({ minLength: 1, maxLength: 100 }) }), auth: true },
+        { body: t.Object({ name: t.String({ minLength: 1, maxLength: ORG_NAME_MAX }) }), auth: true },
     )
 
     // From the owner, as a share notification is, so it tests whether the relay sends as users.
