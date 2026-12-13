@@ -17,7 +17,15 @@ import { getDataEpoch, rotateHomeDataEpoch } from '../../lib/home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, getTestContext, listenOnPort, stopListening, TEST_DATA_DIR } from '../setup';
+import {
+    driveGet,
+    drivePost,
+    firstMountId,
+    getTestContext,
+    listenOnPort,
+    stopListening,
+    TEST_DATA_DIR,
+} from '../setup';
 
 // A tab that loaded a document before ./eigen restore holds state the restored data lacks, and its sync would merge it
 // back. The epoch tells such a tab from one that was only offline: the open hands it out, and a reconnect that names
@@ -33,14 +41,17 @@ let url: string;
 
 // Reads frames until the server's sync step 1 or a close, noting the epoch frame and whether it came first.
 function open(query = '', sessionToken = ctx.alice.user.sessionToken): Promise<Opened> {
-    const ws = new WebSocket(`${url}${query}`, {
-        headers: { cookie: `better-auth.session_token=${sessionToken}` },
-    } as unknown as string[]);
+    // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+    const ws: WebSocket = Reflect.construct(WebSocket, [
+        `${url}${query}`,
+        { headers: { cookie: `better-auth.session_token=${sessionToken}` } },
+    ]);
     ws.binaryType = 'arraybuffer';
     const opened: Opened = { epoch: null, synced: false, close: null };
     return new Promise((resolve, reject) => {
         ws.onmessage = ({ data }) => {
-            const decoder = decoding.createDecoder(new Uint8Array(data as ArrayBuffer));
+            if (!(data instanceof ArrayBuffer)) return;
+            const decoder = decoding.createDecoder(new Uint8Array(data));
             const type = decoding.readVarUint(decoder);
             if (type === COLLAB_EPOCH_MESSAGE && !opened.synced) opened.epoch = decoding.readVarString(decoder);
             if (type === 0 && decoding.readVarUint(decoder) === 0) {
@@ -61,11 +72,10 @@ beforeAll(async () => {
     ctx = await getTestContext();
     ownerId = ctx.alice.user.id;
     const token = ctx.alice.user.sessionToken;
-    const { data: mounts } = await ctx.alice.api.drive({ ownerId }).mounts.get();
-    const mountId = mounts![0].id;
+    const mountId = await firstMountId(token, ownerId);
     const root = await driveGet<DrivePath>(token, ownerId, mountId, 'root');
     const doc = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${root.id}/create/doc`, {
-        fileName: 'Epoch probe',
+        fileName: `Epoch probe ${crypto.randomUUID()}`,
     });
     port = listenOnPort();
     url = `ws://localhost:${port}/ws/collab/${ownerId}/${mountId}/${doc.id}`;
@@ -93,7 +103,7 @@ describe('Collab data epoch', () => {
     test('a reconnect with the same epoch syncs, so an offline edit survives a restart', async () => {
         const opened = await open(`?epoch=${getDataEpoch(ownerId)}`);
         expect(opened.synced).toBe(true);
-        expect(opened.close?.code).not.toBe(COLLAB_HOME_REPLACED_CLOSE);
+        expect(opened.epoch).toBe(getDataEpoch(ownerId));
     });
 
     test('a reconnect with another epoch is closed 1012 home-replaced before any sync', async () => {

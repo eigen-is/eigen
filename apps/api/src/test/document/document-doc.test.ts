@@ -25,7 +25,7 @@ import { getHome } from '../../lib/home/get-home';
 import { seedBand, seedEigendoc } from '../fixtures/golden-documents';
 import { readPersistedDoc } from '../fixtures/transform-results';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, getTestContext } from '../setup';
+import { driveGet, drivePost, getTestContext, rejectionOf } from '../setup';
 
 const extensions = getDocExtensions();
 const schema = getSchema(extensions);
@@ -33,13 +33,21 @@ const schema = getSchema(extensions);
 describe('document/doc', () => {
     let ctx: TestContext;
     let mountId: string;
-    let rootId: string;
+    let folderId: string;
 
+    // Each run's documents go in a folder of its own, so a rerun can create the same names again.
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = 'default';
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        rootId = root.id;
+        const folder = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${root.id}`,
+            { folderName: `run-${crypto.randomUUID()}` },
+        );
+        folderId = folder.id;
     });
 
     test('round-trip: a committed eigendoc reads back the same shape once persisted', async () => {
@@ -47,7 +55,7 @@ describe('document/doc', () => {
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${rootId}/create/doc`,
+            `folder/${folderId}/create/doc`,
             { fileName: 'round-trip-doc' },
         );
 
@@ -163,11 +171,12 @@ describe('document/doc', () => {
         // The server has no DOMParser; the band's equation reads through the server's parser.
         test('reads an equation in a band with the server parser', () => {
             const doc = new Y.Doc();
-            seedBand(doc, 'header', {
-                type: 'paragraph',
-                content: [{ type: 'equation', attrs: { mathml: writeMathml([{ kind: 'identifier', text: 'x' }]) } }],
+            const mathml = writeMathml([{ kind: 'identifier', text: 'x' }]);
+            seedBand(doc, 'header', { type: 'paragraph', content: [{ type: 'equation', attrs: { mathml } }] });
+            expect(readEigendocBands(doc).header).toEqual({
+                type: 'doc',
+                content: [{ type: 'paragraph', content: [{ type: 'equation', attrs: { mathml, display: false } }] }],
             });
-            expect(readEigendocBands(doc).header).toBeDefined();
             doc.destroy();
         });
     });
@@ -184,13 +193,13 @@ describe('document/doc', () => {
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${rootId}`,
+            `folder/${folderId}`,
             { folderName: 'no-data-db.eigendoc' },
         );
 
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile(mountId, folder.id);
 
-        await expect(captureCollabSource(mount, path)).rejects.toThrow('data.db missing');
+        expect((await rejectionOf(captureCollabSource(mount, path))).message).toContain('data.db missing');
     });
 });

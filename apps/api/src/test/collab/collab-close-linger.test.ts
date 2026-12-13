@@ -53,7 +53,7 @@ describe('CollabDocument close linger', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/doc`,
-            { fileName },
+            { fileName: `${fileName}-${crypto.randomUUID()}` },
         );
         const { path } = await home.drive.resolveFile(mountId, docPath.id);
 

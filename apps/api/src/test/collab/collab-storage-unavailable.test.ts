@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
     COLLAB_ACCESS_LOST_CLOSE,
     COLLAB_STORAGE_GONE_CLOSE,
@@ -18,7 +18,7 @@ import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, getTestContext, listenOnPort, stopListening } from '../setup';
+import { assertJson, authedRequest, getTestContext, listenOnPort, present, stopListening } from '../setup';
 
 // Any server-side (5xx) failure closes the collab WS with 1013 'storage-unavailable', unreachable storage
 // or a local one, a stored object that is gone with 4410 'storage-gone', every other failed open with 1008.
@@ -48,9 +48,11 @@ const openedDocIds: string[] = [];
 // Records the message type of every binary frame. Resolves on close, whatever happens first: the
 // route closes right after the upgrade, so onopen may or may not have fired by then.
 function openCollabClient(pathId: string): CollabClient {
-    const ws = new WebSocket(`ws://localhost:${port}/ws/collab/${ownerId}/${MOUNT_ID}/${pathId}`, {
-        headers: { cookie: `better-auth.session_token=${token}` },
-    } as unknown as string[]);
+    // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+    const ws: WebSocket = Reflect.construct(WebSocket, [
+        `ws://localhost:${port}/ws/collab/${ownerId}/${MOUNT_ID}/${pathId}`,
+        { headers: { cookie: `better-auth.session_token=${token}` } },
+    ]);
     ws.binaryType = 'arraybuffer';
     const frames: number[] = [];
     ws.onmessage = (event) => {
@@ -69,7 +71,7 @@ async function createDoc(name: string): Promise<{ docId: string; dataDbId: strin
     const doc = await drive.create(MOUNT_ID, rootId, name, 'doc', user);
     openedDocIds.push(doc.id);
     await settleContainer(mount, doc.id);
-    const dataDb = (await mount.getChildByName(doc.id, 'data.db'))!;
+    const dataDb = present(await mount.getChildByName(doc.id, 'data.db'), "the new document's data.db");
     return { docId: doc.id, dataDbId: dataDb.id, dataKey: await mount.getStorageKey(dataDb.id) };
 }
 
@@ -86,9 +88,9 @@ function versionsUrl(docId: string, ...parts: string[]): string {
 }
 
 async function saveVersion(docId: string): Promise<Snapshot> {
-    const res = await authedRequest(token, versionsUrl(docId, 'save'), { method: 'POST' });
-    expect(res.status).toBe(200);
-    const saved = (await res.json()) as Snapshot;
+    const saved = await assertJson<Snapshot>(
+        await authedRequest(token, versionsUrl(docId, 'save'), { method: 'POST' }),
+    );
     // The version's upload is queued; the restore reads the stored object.
     await mount.uploadQueue?.drain({ flushNow: true });
     return saved;
@@ -149,7 +151,7 @@ describe('Collab WS open under unreachable storage', () => {
             rmSync(mount.tmpDir, { recursive: true, force: true });
             renameSync(parked, mount.tmpDir);
         }
-    }, 10_000);
+    });
 
     test('a gone object with a viable crash temp opens from the temp', async () => {
         const { docId, dataDbId, dataKey } = await createDoc('CrashTempWins');
@@ -159,7 +161,7 @@ describe('Collab WS open under unreachable storage', () => {
 
         const reopened = await drive.getCollabDocument(MOUNT_ID, docId);
         expect(reopened.doc.getMap('probe').get('kept')).toBe('yes');
-    }, 10_000);
+    });
 
     test('a gone object with a pending staged copy opens from the staged copy', async () => {
         const { docId, dataKey } = await createDoc('StagedWins');
@@ -169,13 +171,13 @@ describe('Collab WS open under unreachable storage', () => {
         const document = await drive.getCollabDocument(MOUNT_ID, docId);
         document.doc.getMap('probe').set('kept', 'staged');
         await drive.closeCollabDocument(MOUNT_ID, docId);
-        expect(mount.pendingStagedCopy(dataKey)).not.toBeNull();
+        expect(dirname(mount.pendingStagedCopy(dataKey) ?? '')).toBe(mount.stagingDir);
         await fakeS3.store.delete(dataKey);
 
         const reopened = await drive.getCollabDocument(MOUNT_ID, docId);
         expect(reopened.doc.getMap('probe').get('kept')).toBe('staged');
         fakeS3.faults.delete(dataKey);
-    }, 10_000);
+    });
 
     test('a version restore on a gone document succeeds and the next open serves the version', async () => {
         const { docId, dataKey } = await createDoc('RestoreGone');
@@ -190,7 +192,7 @@ describe('Collab WS open under unreachable storage', () => {
         expect((await restoreVersion(docId, saved.name)).status).toBe(200);
         const reopened = await drive.getCollabDocument(MOUNT_ID, docId);
         expect(reopened.doc.getMap('probe').get('kept')).toBe('yes');
-    }, 10_000);
+    });
 
     test('a version restore while the bucket answers NoSuchBucket fails 503 and changes nothing', async () => {
         const { docId, dataDbId, dataKey } = await createDoc('RestoreNoBucket');
@@ -204,7 +206,7 @@ describe('Collab WS open under unreachable storage', () => {
         expect(await (await authedRequest(token, versionsUrl(docId))).json()).toEqual(versionsBefore);
         fakeS3.faults.delete(dataKey);
         expect(await fakeS3.store.exists(dataKey)).toBe(true);
-    }, 10_000);
+    });
 
     test('a path that does not exist closes as access lost, as the info route reads it', async () => {
         expect((await openCollabClient('no-such-path').closed).code).toBe(COLLAB_ACCESS_LOST_CLOSE);
@@ -212,17 +214,8 @@ describe('Collab WS open under unreachable storage', () => {
 });
 
 describe('Collab WS open whose download fails', () => {
-    test('a 5xx on the GET closes with storage-unavailable', async () => {
-        const { docId, dataKey } = await createDoc('Get500');
-        fakeS3.faults.set(dataKey, 'fail-get');
-        expect(await openCollabClient(docId).closed).toEqual({
-            code: COLLAB_STORAGE_UNAVAILABLE_CLOSE,
-            reason: COLLAB_STORAGE_UNAVAILABLE_REASON,
-        });
-    }, 10_000);
-
-    // Only NoSuchKey in the GET body means the object is gone; a refused or missing bucket is an outage.
-    test.each(['deny', 'no-bucket'] as const)(
+    // Only NoSuchKey in the GET body means the object is gone; a 5xx, a refused or a missing bucket is an outage.
+    test.each(['fail-get', 'deny', 'no-bucket'] as const)(
         'a %s answer on the GET closes with storage-unavailable',
         async (fault) => {
             const { docId, dataKey } = await createDoc(`Get-${fault}`);
@@ -232,7 +225,6 @@ describe('Collab WS open whose download fails', () => {
                 reason: COLLAB_STORAGE_UNAVAILABLE_REASON,
             });
         },
-        10_000,
     );
 
     test('a body cut short fails the open, leaves no temp and never touches the stored object', async () => {
@@ -242,8 +234,7 @@ describe('Collab WS open whose download fails', () => {
 
         fakeS3.faults.set(dataKey, 'cut');
         const client = openCollabClient(docId);
-        const { code } = await client.closed;
-        expect(code).not.toBe(1000);
+        expect((await client.closed).code).toBe(COLLAB_STORAGE_UNAVAILABLE_CLOSE);
         expect(client.frames).not.toContain(MESSAGE_SYNC);
         expect(existsSync(mount.getTempPath(dataDbId))).toBe(false);
         expect(await storedBytes(dataKey)).toBe(before);
@@ -251,7 +242,7 @@ describe('Collab WS open whose download fails', () => {
         fakeS3.faults.delete(dataKey);
         const reopened = await drive.getCollabDocument(MOUNT_ID, docId);
         expect(reopened.doc.getMap('probe').get('kept')).toBe('yes');
-    }, 10_000);
+    });
 
     test('an empty 200 is refused as storage-unavailable, never opened as a fresh document', async () => {
         const { docId, dataKey } = await createDoc('Empty');
@@ -268,7 +259,7 @@ describe('Collab WS open whose download fails', () => {
         fakeS3.faults.delete(dataKey);
         const reopened = await drive.getCollabDocument(MOUNT_ID, docId);
         expect(reopened.doc.getMap('probe').get('kept')).toBe('yes');
-    }, 10_000);
+    });
 
     test('a load that failed leaves no open-document entry behind', async () => {
         const { docId, dataKey } = await createDoc('FailedEntry');
@@ -276,5 +267,5 @@ describe('Collab WS open whose download fails', () => {
         await drive.getCollabDocument(MOUNT_ID, docId).catch(() => {});
         fakeS3.faults.delete(dataKey);
         expect(drive.hasCollabDocument(MOUNT_ID, docId)).toBe(false);
-    }, 10_000);
+    });
 });

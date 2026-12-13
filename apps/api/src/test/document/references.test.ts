@@ -15,7 +15,7 @@ import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 import type { YjsStatePayload } from '../../lib/collab/yjs-loader';
 import { documentReferences } from '../../lib/document/references';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
-import { runDocumentReferences, TransformFailedError } from '../../lib/document/transform/run-transform';
+import { runDocumentReferences } from '../../lib/document/transform/run-transform';
 import {
     buildGoldenDeckScene,
     GOLDEN_MEDIA_NAME,
@@ -23,6 +23,7 @@ import {
     seedEigendoc,
     seedVectorDoc,
 } from '../fixtures/golden-documents';
+import { rejectionOf } from '../setup';
 
 // A container document attached to a card names a Drive id, never a file in media/.
 const DRIVE_DOCUMENT: AttachmentReference = {
@@ -307,13 +308,13 @@ describe('documentReferences', () => {
     test('a card it cannot read throws, so a sweep keeps every thread', () => {
         const doc = buildDoc();
         doc.getMap('comments').set('c-garbage', 'not a card');
-        expect(() => documentReferences('doc', doc)).toThrow();
+        expect(() => documentReferences('doc', doc)).toThrow('Unreadable comment card c-garbage');
     });
 
     test('a card without a thread, which no editor writes, throws', () => {
         const doc = buildStickies();
         addCard(doc, 'tasks', 'on-board', { attachments: ['note.pdf'] });
-        expect(() => documentReferences('stickies', doc)).toThrow();
+        expect(() => documentReferences('stickies', doc)).toThrow('Unreadable comment card on-board');
     });
 
     // Reading the mark as no mark only keeps more, where a throw would stop every sweep of the document.
@@ -333,7 +334,7 @@ describe('documentReferences', () => {
     ])('an attachment that is %s throws', (_, attachment) => {
         const doc = buildStickies();
         addCard(doc, 'tasks', 'on-board', { chatName: 'thread-on-board', attachments: [attachment] });
-        expect(() => documentReferences('stickies', doc)).toThrow();
+        expect(() => documentReferences('stickies', doc)).toThrow('Unreadable comment card on-board');
     });
 
     test.each([
@@ -344,7 +345,7 @@ describe('documentReferences', () => {
     ])('a workbook snapshot %s throws, so a sweep deletes nothing', (_, text) => {
         const snapshot = buildSheets();
         snapshot.getMap('state').set('snapshot', text);
-        expect(() => documentReferences('sheets', snapshot)).toThrow();
+        expect(() => documentReferences('sheets', snapshot)).toThrow('Unreadable workbook snapshot');
     });
 
     // Every reader skips such an entry whole, so no workbook holds what it names.
@@ -389,8 +390,8 @@ describe('runDocumentReferences', () => {
             snapshot: null,
             updates: [{ id: 1, data: toTransferableBuffer(new Uint8Array([255, 1, 2, 3, 4, 5])) }],
         };
-        await expect(runDocumentReferences({ documentType: 'doc', source: corrupt }, {})).rejects.toBeInstanceOf(
-            TransformFailedError,
+        expect((await rejectionOf(runDocumentReferences({ documentType: 'doc', source: corrupt }, {}))).message).toBe(
+            'doc references transform failed (transform-failed): doc: 1 unreadable Yjs blobs',
         );
     });
 });

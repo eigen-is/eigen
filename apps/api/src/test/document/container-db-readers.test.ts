@@ -17,13 +17,21 @@ describe('container database readers', () => {
     let ctx: TestContext;
     let home: Home;
     const mountId = 'default';
-    let rootId: string;
+    let folderId: string;
     let releaseHome: () => void;
 
+    // Each run's documents go in a folder of its own, so a rerun can create the same names again.
     beforeAll(async () => {
         ctx = await getTestContext();
         const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        rootId = root.id;
+        const folder = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${root.id}`,
+            { folderName: `run-${crypto.randomUUID()}` },
+        );
+        folderId = folder.id;
         home = await getHome(ctx.alice.user.id);
         // The Home idles out as fast as a database does, so the fake clock below would close it too.
         releaseHome = home.hold();
@@ -42,6 +50,13 @@ describe('container database readers', () => {
         return { mount, path, dataDbId: dataDb.id };
     }
 
+    // Open with no holder and its idle close armed: what a reader leaves behind.
+    function slotState(mount: Mount, dataDbId: string) {
+        const slot = mount.documentDbs.get(dataDbId);
+        return { open: slot?.db != null, holders: slot?.holders, idleCloseArmed: slot?.idleTimer != null };
+    }
+    const LET_GO = { open: true, holders: 0, idleCloseArmed: true };
+
     // The idle close runs on the slot's chain, so waiting for the chain waits for the close.
     async function passIdleWindow(mount: Mount, dataDbId: string): Promise<void> {
         const slot = mount.documentDbs.get(dataDbId);
@@ -51,21 +66,21 @@ describe('container database readers', () => {
 
     test('a new board that nobody reads closes after the idle window', async () => {
         jest.useFakeTimers();
-        const board = await home.drive.create(mountId, rootId, 'created-never-read', 'stickies', home.user);
+        const board = await home.drive.create(mountId, folderId, 'created-never-read', 'stickies', home.user);
         const { mount, dataDbId } = await dataDbOf(board.id);
 
-        expect(mount.documentDbs.get(dataDbId)?.db).toBeTruthy();
+        expect(slotState(mount, dataDbId)).toEqual(LET_GO);
         await passIdleWindow(mount, dataDbId);
         expect(mount.documentDbs.get(dataDbId)?.db ?? null).toBeNull();
     });
 
     test('readStickiesContent leaves the board closed after the idle window', async () => {
-        const board = await home.drive.create(mountId, rootId, 'reader-closes-board', 'stickies', home.user);
+        const board = await home.drive.create(mountId, folderId, 'reader-closes-board', 'stickies', home.user);
         const { mount, path, dataDbId } = await dataDbOf(board.id);
         jest.useFakeTimers();
 
         await readStickiesContent(mount, path);
-        expect(mount.documentDbs.get(dataDbId)?.db).toBeTruthy();
+        expect(slotState(mount, dataDbId)).toEqual(LET_GO);
         await passIdleWindow(mount, dataDbId);
         expect(mount.documentDbs.get(dataDbId)?.db ?? null).toBeNull();
     });
@@ -75,7 +90,7 @@ describe('container database readers', () => {
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${rootId}/create/chat`,
+            `folder/${folderId}/create/chat`,
             { fileName: 'reader-closes-chat' },
         );
         await chatPost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chat.id}/messages`, {
@@ -90,7 +105,7 @@ describe('container database readers', () => {
     });
 
     test('a reader of an open board does not close the database the board writes to', async () => {
-        const board = await home.drive.create(mountId, rootId, 'reader-open-board', 'stickies', home.user);
+        const board = await home.drive.create(mountId, folderId, 'reader-open-board', 'stickies', home.user);
         const { mount, path, dataDbId } = await dataDbOf(board.id);
         // The document arms its own close linger on real timers, so the fake clock below moves only the
         // reader's idle close.

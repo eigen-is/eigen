@@ -1,72 +1,74 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 
+import type { CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, drivePost, getTestContext, listenOnPort, stopListening } from '../setup';
+import {
+    assertJson,
+    authedRequest,
+    driveGet,
+    drivePost,
+    eventually,
+    firstMountId,
+    getTestContext,
+    listenOnPort,
+    stopListening,
+} from '../setup';
 
 // A genuine Yjs sync-update frame (MESSAGE_SYNC=0 + messageYjsUpdate), the exact
 // shape the client sends and CollabDocument.handleMessage applies to the shared doc.
-function syncUpdateMessage(value: string): Uint8Array {
+function syncUpdateMessage(value: string): Uint8Array<ArrayBuffer> {
     const edit = new Y.Doc();
-    edit.getMap('edited-events-test').set('k', value);
+    edit.getMap('edited-events-test').set(value, value);
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, 0); // MESSAGE_SYNC (mirrors collab-document.ts)
     syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
-    return encoding.toUint8Array(encoder);
+    return new Uint8Array(encoding.toUint8Array(encoder));
 }
 
 async function editedRows(token: string, ownerId: string, mountId: string, pathId: string): Promise<FileEvent[]> {
-    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/path/${pathId}/history`);
-    expect(res.status).toBe(200);
-    const events = (await res.json()) as FileEvent[];
+    const events = await assertJson<FileEvent[]>(
+        await authedRequest(token, `/drive/${ownerId}/${mountId}/path/${pathId}/history`),
+    );
     return events.filter((e) => e.eventType === 'edited');
 }
 
-// Poll the history endpoint: recordFileEvent is fire-and-forget off the doc 'update'
-// handler, so the row lands a few async ticks after the WS send.
-async function waitForEditedRows(
-    token: string,
-    ownerId: string,
-    mountId: string,
-    pathId: string,
-    timeoutMs = 3000,
-): Promise<FileEvent[]> {
-    const deadline = Date.now() + timeoutMs;
-    let rows = await editedRows(token, ownerId, mountId, pathId);
-    while (rows.length === 0 && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 50));
-        rows = await editedRows(token, ownerId, mountId, pathId);
-    }
-    return rows;
-}
-
 // A real Bun WebSocket client carrying Alice's session cookie in the upgrade request.
-function openCollabWs(
+async function openCollabWs(
     port: number,
     ownerId: string,
     mountId: string,
     pathId: string,
     token: string,
 ): Promise<WebSocket> {
-    const ws = new WebSocket(`ws://localhost:${port}/ws/collab/${ownerId}/${mountId}/${pathId}`, {
-        headers: { cookie: `better-auth.session_token=${token}` },
-    } as unknown as string[]);
-    ws.binaryType = 'arraybuffer';
-    return new Promise((resolve, reject) => {
-        ws.onopen = () => resolve(ws);
-        ws.onerror = (e) => reject(e);
+    // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+    const ws: WebSocket = Reflect.construct(WebSocket, [
+        `ws://localhost:${port}/ws/collab/${ownerId}/${mountId}/${pathId}`,
+        { headers: { cookie: `better-auth.session_token=${token}` } },
+    ]);
+    await new Promise((resolve, reject) => {
+        ws.onopen = resolve;
+        ws.onerror = reject;
     });
+    return ws;
 }
 
-// Bun's WebSocket.send takes a Uint8Array at runtime; the DOM lib types want a stricter
-// ArrayBuffer-backed view, hence the single cast here.
-function sendBytes(sock: WebSocket, bytes: Uint8Array): void {
-    sock.send(bytes as unknown as ArrayBuffer);
+// Sends one update and resolves once the document has handled it. The edit is recorded inside that call, so a
+// record that would follow has been started by then.
+async function sendHandled(ws: WebSocket, document: CollabDocument, value: string): Promise<void> {
+    const handled = Promise.withResolvers<void>();
+    const spy = spyOn(document, 'handleMessage').mockImplementation(async (conn, message, canWrite) => {
+        spy.mockRestore();
+        await document.handleMessage(conn, message, canWrite);
+        handled.resolve();
+    });
+    ws.send(syncUpdateMessage(value));
+    await handled.promise;
 }
 
 // Needs a real listening server: only a genuine WS upgrade through Elysia's Bun adapter
@@ -77,99 +79,126 @@ describe('Collab edited file-events', () => {
     let ownerId: string;
     let mountId: string;
     let token: string;
-    let docId: string;
-    let stickiesId: string;
+    let rootId: string;
     let port: number;
-    let ws: WebSocket;
-    let stickiesWs: WebSocket;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         ownerId = ctx.alice.user.id;
         token = ctx.alice.user.sessionToken;
-
-        const { data: mounts } = await ctx.alice.api.drive({ ownerId }).mounts.get();
-        mountId = mounts![0].id;
-        const rootRes = await authedRequest(token, `/drive/${ownerId}/${mountId}/root`);
-        const root = (await rootRes.json()) as { id: string };
-
-        const doc = await drivePost(token, ownerId, mountId, `folder/${root.id}/create/doc`, {
-            fileName: 'Edited Events Doc',
-        });
-        docId = doc.id;
-
-        const board = await drivePost(token, ownerId, mountId, `folder/${root.id}/create/stickies`, {
-            fileName: 'Edited Events Board',
-        });
-        stickiesId = board.id;
-
+        mountId = await firstMountId(token, ownerId);
+        rootId = (await driveGet(token, ownerId, mountId, 'root')).id;
         port = listenOnPort();
-        ws = await openCollabWs(port, ownerId, mountId, docId, token);
-        stickiesWs = await openCollabWs(port, ownerId, mountId, stickiesId, token);
     });
 
     afterAll(async () => {
-        try {
-            ws?.close();
-        } catch {}
-        try {
-            stickiesWs?.close();
-        } catch {}
         await stopListening();
     });
 
-    test('a real Yjs update over the WS records exactly one edited row attributed to alice', async () => {
-        sendBytes(ws, syncUpdateMessage('one'));
+    async function openDocument(pathId: string): Promise<CollabDocument> {
+        return (await getHome(ownerId)).drive.getCollabDocument(mountId, pathId);
+    }
 
-        const rows = await waitForEditedRows(token, ownerId, mountId, docId);
-        expect(rows).toHaveLength(1);
-        expect(rows[0].actor).toBe(testRef(ownerId));
+    // A file of its own, with a socket open on it, so no other test's edit has started its throttle.
+    async function openEditedDoc(kind: 'doc' | 'stickies') {
+        const file = await drivePost(token, ownerId, mountId, `folder/${rootId}/create/${kind}`, {
+            fileName: `Edited Events ${kind} ${crypto.randomUUID()}`,
+        });
+        const ws = await openCollabWs(port, ownerId, mountId, file.id, token);
+        return { pathId: file.id, ws, document: await openDocument(file.id) };
+    }
+
+    // The edited rows the handling of one update starts to record.
+    async function recordsDuring(send: () => Promise<void>): Promise<number> {
+        const record = spyOn((await getHome(ownerId)).drive, 'recordFileEvent');
+        try {
+            await send();
+            return record.mock.calls.filter(([, , , event]) => event.eventType === 'edited').length;
+        } finally {
+            record.mockRestore();
+        }
+    }
+
+    async function firstEditedRows(pathId: string): Promise<FileEvent[]> {
+        return eventually(async () => {
+            const found = await editedRows(token, ownerId, mountId, pathId);
+            return found.length > 0 ? found : undefined;
+        }, 'the edited row');
+    }
+
+    test('a real Yjs update over the WS records exactly one edited row attributed to alice', async () => {
+        const { pathId, ws, document } = await openEditedDoc('doc');
+        try {
+            expect(await recordsDuring(() => sendHandled(ws, document, 'one'))).toBe(1);
+
+            const rows = await firstEditedRows(pathId);
+            expect(rows).toHaveLength(1);
+            expect(rows[0].actor).toBe(testRef(ownerId));
+        } finally {
+            ws.close();
+        }
     });
 
     test('a second update within the throttle window does NOT add a second edited row', async () => {
-        sendBytes(ws, syncUpdateMessage('two'));
-        // Give the update + any (throttled) record attempt time to settle.
-        await new Promise((r) => setTimeout(r, 500));
+        const { pathId, ws, document } = await openEditedDoc('doc');
+        try {
+            expect(await recordsDuring(() => sendHandled(ws, document, 'one'))).toBe(1);
+            await firstEditedRows(pathId);
+            expect(await recordsDuring(() => sendHandled(ws, document, 'two'))).toBe(0);
 
-        const rows = await editedRows(token, ownerId, mountId, docId);
-        expect(rows).toHaveLength(1);
+            const rows = await editedRows(token, ownerId, mountId, pathId);
+            expect(rows).toHaveLength(1);
+        } finally {
+            ws.close();
+        }
     });
 
     test('a real Yjs update on a stickies board records NO edited row (its activity is fully specific)', async () => {
-        sendBytes(stickiesWs, syncUpdateMessage('board-edit'));
-        // Same WS mechanism as the eigendoc above, but a stickies board must NOT get a
-        // generic 'edited' row. Settle, then assert none landed.
-        await new Promise((r) => setTimeout(r, 500));
+        const { pathId, ws, document } = await openEditedDoc('stickies');
+        try {
+            expect(await recordsDuring(() => sendHandled(ws, document, 'board-edit'))).toBe(0);
+            expect(document.doc.getMap('edited-events-test').get('board-edit')).toBe('board-edit');
 
-        const rows = await editedRows(token, ownerId, mountId, stickiesId);
-        expect(rows).toHaveLength(0);
+            const rows = await editedRows(token, ownerId, mountId, pathId);
+            expect(rows).toHaveLength(0);
+        } finally {
+            ws.close();
+        }
     });
 
     test('a clean disconnect drops the connection and leaves history intact', async () => {
-        const home = await getHome(ownerId);
-        const collab = await home.drive.getCollabDocument(mountId, docId);
-        expect(collab.connectionCount).toBeGreaterThanOrEqual(1);
+        const { pathId, ws, document } = await openEditedDoc('doc');
+        try {
+            await sendHandled(ws, document, 'one');
+            await firstEditedRows(pathId);
+            expect(document.connectionCount).toBe(1);
 
-        const closed = new Promise<void>((resolve) => {
-            ws.onclose = () => resolve();
-        });
-        ws.close();
-        await closed;
-        // Let the server-side close handler run unsubscribe on the raw socket.
-        await new Promise((r) => setTimeout(r, 200));
-        expect(collab.connectionCount).toBe(0);
+            const closed = new Promise<void>((resolve) => {
+                ws.onclose = () => resolve();
+            });
+            ws.close();
+            await closed;
+            // The server's close handler unsubscribes the raw socket after the client sees the close.
+            await eventually(async () => (document.connectionCount === 0 ? true : undefined), 'the unsubscribe');
+            expect(document.connectionCount).toBe(0);
 
-        // A reconnect + update after the disconnect must not crash the session.
-        const ws2 = await openCollabWs(port, ownerId, mountId, docId, token);
-        sendBytes(ws2, syncUpdateMessage('three'));
-        await new Promise((r) => setTimeout(r, 200));
-        expect(ws2.readyState).toBe(WebSocket.OPEN);
-        ws2.close();
+            // A reconnect and an update after the disconnect reach the document, which lingers open with its edit
+            // throttle, so the update records no second row.
+            const again = await openCollabWs(port, ownerId, mountId, pathId, token);
+            try {
+                expect(await recordsDuring(async () => sendHandled(again, await openDocument(pathId), 'three'))).toBe(
+                    0,
+                );
+                expect(again.readyState).toBe(WebSocket.OPEN);
+                expect(document.doc.getMap('edited-events-test').get('three')).toBe('three');
+            } finally {
+                again.close();
+            }
 
-        // History survives the disconnect (>=1 edited row). Closing the last connection tears
-        // the doc down, so the reopen resets the per-instance edit throttle — an extra row here
-        // is the accepted spec trade-off (see EDIT_RECORD_THROTTLE_MS), not a leak.
-        const rows = await editedRows(token, ownerId, mountId, docId);
-        expect(rows.length).toBeGreaterThanOrEqual(1);
+            const rows = await editedRows(token, ownerId, mountId, pathId);
+            expect(rows).toHaveLength(1);
+        } finally {
+            ws.close();
+        }
     });
 });

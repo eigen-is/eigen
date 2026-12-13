@@ -49,7 +49,17 @@ describe('Comment search', () => {
         ctx = await getTestContext();
         mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
 
-        const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        const top = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
+        // A folder of this run's own, so a rerun's documents do not meet the names of the last run's.
+        const root = await drivePost<DrivePath>(
+            ctx.alice.user.sessionToken,
+            ctx.alice.user.id,
+            mountId,
+            `folder/${top.id}`,
+            {
+                folderName: `run-${crypto.randomUUID()}`,
+            },
+        );
         const doc = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -68,12 +78,17 @@ describe('Comment search', () => {
 
         const t1 = await createThread(ctx, mountId, chatFolderId, 'thread-pineapple');
         await postComment(ctx, mountId, t1.id, 'we should discuss the pineapple roadmap');
+
+        // Charlie is a member, so a whisper or an emote may name him.
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [{ id: CHARLIE_EMAIL, read: true, write: true }],
+        });
     });
 
     test('finds a thread by a word in its body', async () => {
         const res = await commentSearch(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, docId, 'pineapple');
         const matches = await assertJson<DocCommentMatch[]>(res);
-        expect(matches.length).toBeGreaterThanOrEqual(1);
+        expect(matches.map((m) => m.id)).toEqual(['thread-pineapple.eigenchat']);
         const hit = findOrFail(matches, (m: DocCommentMatch) => m.id === 'thread-pineapple.eigenchat');
         expect(hit.label.toLowerCase()).toContain('pineapple');
         // Who spoke last, by reference.
@@ -137,10 +152,6 @@ describe('Comment search', () => {
     });
 
     test('whisper text is excluded from the index', async () => {
-        // Share the doc with Charlie so the whisper target is a member.
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
-            add: [{ id: CHARLIE_EMAIL, read: true, write: true }],
-        });
         const t4 = await createThread(ctx, mountId, chatFolderId, 'thread-whisper');
         // Whisper FIRST: a whisper never triggers a recompute itself, so the filter is only
         // exercised when a later normal message rebuilds recentText over the whole thread.
@@ -177,7 +188,11 @@ describe('Comment search', () => {
     });
 
     test('an emote names its sender and target by name, and never by a member’s address', async () => {
-        const dana = await createTestUser('dana@test.eigen.is', 'testpassword123', 'Dana Quillfeather');
+        const dana = await createTestUser(
+            `dana-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Dana Quillfeather',
+        );
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: dana.email, read: true, write: true }],
         });
@@ -229,7 +244,12 @@ describe('Comment search', () => {
     // not from the route handler — the sibling-route ACL pattern.
     describe('permissions (SharedDrive read ACL)', () => {
         test('non-member gets 403', async () => {
-            const res = await commentSearch(ctx.bob.user.sessionToken, ctx.alice.user.id, mountId, docId, 'pineapple');
+            const stranger = await createTestUser(
+                `stranger-${crypto.randomUUID()}@test.eigen.is`,
+                'testpassword123',
+                'Stranger',
+            );
+            const res = await commentSearch(stranger.sessionToken, ctx.alice.user.id, mountId, docId, 'pineapple');
             expect(res.status).toBe(403);
         });
 

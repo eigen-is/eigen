@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { COLLAB_STORAGE_UNAVAILABLE_CLOSE } from '@workspace/lib/constants/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import * as decoding from 'lib0/decoding';
 import { evictHome } from '../../lib/home/get-home';
@@ -13,16 +14,22 @@ let user: TestUser;
 let url: string;
 let socketBase: string;
 let rootId: string;
+let docId: string;
 
 beforeAll(async () => {
     await getTestContext();
-    user = await createTestUser('collab-close-log@test.eigen.is', 'testpassword123', 'Close Log');
+    user = await createTestUser(
+        `collab-close-log-${crypto.randomUUID()}@test.eigen.is`,
+        'testpassword123',
+        'Close Log',
+    );
     const mountId = 'default';
     const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
     const doc = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}/create/doc`, {
         fileName: 'Close log probe',
     });
     rootId = root.id;
+    docId = doc.id;
     const port = listenOnPort();
     socketBase = `ws://localhost:${port}/ws/collab/${user.id}/${mountId}`;
     url = `${socketBase}/${doc.id}`;
@@ -32,16 +39,23 @@ afterAll(async () => {
     await stopListening();
 });
 
+function openSocket(socketUrl: string): WebSocket {
+    // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+    return Reflect.construct(WebSocket, [
+        socketUrl,
+        { headers: { cookie: `better-auth.session_token=${user.sessionToken}` } },
+    ]);
+}
+
 describe('collab close log', () => {
     test('a socket closed by the Home teardown logs no negative connection count', async () => {
-        const ws = new WebSocket(url, {
-            headers: { cookie: `better-auth.session_token=${user.sessionToken}` },
-        } as unknown as string[]);
+        const ws = openSocket(url);
         ws.binaryType = 'arraybuffer';
         let synced = false;
         let closed = false;
         ws.onmessage = ({ data }) => {
-            const decoder = decoding.createDecoder(new Uint8Array(data as ArrayBuffer));
+            if (!(data instanceof ArrayBuffer)) return;
+            const decoder = decoding.createDecoder(new Uint8Array(data));
             if (decoding.readVarUint(decoder) === 0 && decoding.readVarUint(decoder) === 0) synced = true;
         };
         ws.onclose = () => {
@@ -57,7 +71,9 @@ describe('collab close log', () => {
             const closeLines = logs.mock.calls
                 .map(([line]) => String(line))
                 .filter((l) => l.startsWith('[collab] close '));
-            expect(closeLines.some((l) => l.includes('connections=-1'))).toBe(false);
+            expect(closeLines).toEqual([
+                `[collab] close path=${docId} code=${COLLAB_STORAGE_UNAVAILABLE_CLOSE} connections=0`,
+            ]);
         } finally {
             logs.mockRestore();
         }
@@ -73,9 +89,7 @@ describe('collab close log', () => {
         const errors = spyOn(console, 'error');
         const logs = spyOn(console, 'log');
         try {
-            const ws = new WebSocket(`${socketBase}/${doc.id}`, {
-                headers: { cookie: `better-auth.session_token=${user.sessionToken}` },
-            } as unknown as string[]);
+            const ws = openSocket(`${socketBase}/${doc.id}`);
             const closed = await new Promise<number>((resolve) => {
                 ws.onclose = ({ code }) => resolve(code);
             });

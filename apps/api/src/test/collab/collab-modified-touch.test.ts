@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ServerWebSocket } from 'elysia/ws/bun';
 import * as encoding from 'lib0/encoding';
@@ -64,7 +64,7 @@ describe('CollabDocument Modified touch', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/doc`,
-            { fileName },
+            { fileName: `${fileName}-${crypto.randomUUID()}` },
         );
         const { path } = await home.drive.resolveFile(mountId, docPath.id);
 
@@ -154,22 +154,24 @@ describe('CollabDocument Modified touch', () => {
 
     test('an update inside the throttle is stamped at close with its own time', async () => {
         const { doc, conn, touches, restore } = await openTouchedDoc('touch-trailing');
+        const start = Date.now();
         try {
+            setSystemTime(start);
             await doc.handleMessage(conn, updateFrame('one'), async () => true);
             expect(touches).toHaveLength(1);
 
-            const before = Date.now();
+            setSystemTime(start + 1_000);
             await doc.handleMessage(conn, updateFrame('two'), async () => true);
-            const after = Date.now();
             expect(touches).toHaveLength(1);
 
             // The linger puts the close well after the edit; the stamp must not move with it.
-            await Bun.sleep(50);
+            setSystemTime(start + 30_000);
             doc.destruct();
             expect(touches).toHaveLength(2);
-            expect(touches[1].getTime()).toBeGreaterThanOrEqual(before);
-            expect(touches[1].getTime()).toBeLessThanOrEqual(after);
+            expect(touches[0]?.getTime()).toBe(start);
+            expect(touches[1]?.getTime()).toBe(start + 1_000);
         } finally {
+            setSystemTime();
             restore();
             doc.destruct();
         }
@@ -181,7 +183,7 @@ describe('CollabDocument Modified touch', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/doc`,
-            { fileName: 'touch-stamp' },
+            { fileName: `touch-stamp-${crypto.randomUUID()}` },
         );
         const stamp = new Date('2026-01-05T14:30:00Z');
         await home.drive.touchUpdatedAt(mountId, docPath.id, stamp);
