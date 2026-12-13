@@ -1,106 +1,93 @@
 # Eigen Support Writing Style Guide
 
-> **TLDR:** House rules for the help-center articles in `apps/index/src/data/support/`: voice, structure, frontmatter, en-US, no em-dashes. Read this before writing or reviewing any support article.
+> **TLDR:** How to write the help-center articles in `apps/index/src/data/support/`: short, plain and true, as if you explain Eigen to a colleague. Read this before you write or review an article.
 
-The one source of truth for **how** Eigen Support articles are written, so the whole help center reads as if one calm, friendly person wrote it.
+The help center should read as if one calm, friendly person wrote it: someone who knows Eigen well and shows a colleague how to use it.
 
-**Before writing any article, read, in order:**
-1. This guide.
-2. [README.md](README.md), the index of the docs, and [ARCHITECTURE.md](ARCHITECTURE.md), to find the code while you verify features.
-3. The three **golden exemplars**, and match them:
-   - `apps/index/src/data/support/drive/get-started.md` (an **overview**).
-   - `apps/index/src/data/support/drive/share-a-file.md` (a short **how-to**).
-   - `apps/index/src/data/support/connect/mount-drive-on-your-computer.md` (a longer, more technical **how-to**).
+## The short version
 
----
+1. **Explain it the way you would to a colleague.** Say what the reader can do and the few things worth knowing, not every feature, option or edge case.
+2. **Each section opens with what you can do.** Then the steps, then stop.
+3. **Details are links, not paragraphs.** A detail only some readers need belongs in the article that covers it, and you link there.
+4. **Say what is there, never what isn't.** No lists of what doesn't work, not even "yet". The one exception is a warning that keeps a reader from losing data or locking someone out.
+5. **Correct, or cut it.** Check every claim against the code, or click it through in the running app. If you can't confirm it, delete it. Incomplete is fine; incorrect is not.
 
-## 1. The golden rule: correct, or cut it
+The About pages work this way ([HELP-CENTER.md § The About pages](HELP-CENTER.md#the-about-pages)). So do these three articles. Read them before you write, and match them:
 
-- **Verify every claim against the real product.** Read the route, component or hook that implements the feature, and click through it in the running app where you can. If you cannot confirm a feature exists and works as you describe it, **delete the sentence.** No guessing, softening or "probably".
-- **Incomplete is fine. Incorrect is not.** Three true things beat a long article with one wrong step: a wrong article makes people distrust all of them.
-- **If a whole article can't be verified, don't publish it.** Flag it for review and move on.
+- `apps/index/src/data/support/mail/get-started.md`, an overview.
+- `apps/index/src/data/support/drive/share-a-file.md`, a short how-to.
+- `apps/index/src/data/support/connect/mount-drive-on-your-computer.md`, a longer how-to.
 
-## 2. Write for the user, not the engineer
+To find the code behind a feature, start at [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
-The reader is a normal Eigen user who can use a computer but knows no jargon. The Self-hosting section is the one exception: its reader is the operator who runs the server, who knows Docker, containers, file paths and commands.
+## Who you write for
 
-- **Describe what the user sees and does**, never how it's built.
-- **Banned vocabulary** (implementation words that never appear in a user article): `Yjs`, `ACL`, `ApiError`, `Eden`, `Elysia`, `SQLite`, `WebSocket`, `SSE`, `Drizzle`, `Home`, `container`, `data.db`. WebDAV, IMAP and CalDAV **are** allowed, since users configure them in other apps. So is "mount", the Admin interface's word for a storage location, so an admin article names the control; in an app article, say "drive".
-- Research the code for the **facts**, then write them in **plain language**.
-- **No history.** An article describes Eigen as it is now: never what it did before, what went wrong, what an incident taught us, or why a design was chosen over another ("before this was in place", "a single account was enough to…"). One plain line of why that helps the reader stays; the backstory goes to the domain doc.
-- **Name the effect, not the mechanism.** "Eigen refuses the message" beats "the submission port checks the envelope sender at RCPT TO". An error code the user sees on screen stays, in `code` font, so they can match it.
+The reader uses a computer every day but knows no jargon. Describe what they see and click, never how it's built. The Self-hosting section is the one exception: its reader runs the server and knows Docker, files and commands.
 
-## 3. Voice
+- **No implementation words**, such as `Yjs`, `ACL`, `ApiError`, `Eden`, `Elysia`, `SQLite`, `WebSocket`, `SSE`, `Drizzle`, `Home`, `container` or `data.db`. WebDAV, IMAP and CalDAV are fine, since people set them up in other apps. So is "mount" in an admin article, since Admin uses that word; in an app article, say "drive".
+- **Name the effect, not the mechanism.** "Eigen refuses the message", not how the server checks it. An error code the reader sees on screen stays, in `code` font, so they can match it.
+- **No history.** Describe Eigen as it is now. What it did before, or why it was built this way, belongs in the domain doc.
+- **Name what changes, not what works as expected.** Fonts becoming Eigen's own is worth a line; bold text staying bold is not.
+- **No thresholds, counts or rare cases**, unless the reader meets them on screen. A fix to a rare case changes no article.
 
-Like the writing on [reindernijhoff.net](https://reindernijhoff.net): **warm, plain, concrete and honest**, explaining *why*, not just *what*, with no marketing gloss. Where the blog is first person, telling a story, help articles are **second person, present tense and imperative** ("Click **Save**."), because the reader is trying to get something done.
+## Voice
 
-- **Second person, present tense, active voice.** "Drive keeps a copy", not "a copy is kept".
-- **Short sentences, one idea each, paragraphs of two to four sentences.**
+Warm, plain, concrete and honest, like the writing on [reindernijhoff.net](https://reindernijhoff.net), but in the second person, because the reader is trying to get something done.
+
+- **"You", present tense, active voice.** Steps are commands: "Click **Save**."
+- **Short sentences**, one idea each, in paragraphs of two to four sentences.
 - **Plain words**: "use", "turn off", "open", not "utilize", "disable", "navigate to".
-- **A little warmth, no chattiness.** A friendly aside is welcome; jokes, emoji and exclamation marks are not.
-- **Explain the why in one line when it helps**: "App passwords keep working when two-factor is on, and you can revoke one without changing your main password."
-- **Lead with the reader's goal.** No "Welcome to…" preamble: the first sentence says what they'll achieve.
-
-### Banned filler words
-
-Cut on sight: **simply, just, easily, quickly, of course, obviously, seamless, powerful, robust, leverage, utilize**.
-
-### Avoid the em dash
-
-No em dashes (—): they are a tell of machine-written text, and a sentence that reaches for one is doing too much. Rewrite, in roughly this order:
-
-- **Split it into two sentences**, usually the best fix: "Deleted files aren't gone right away. They go to the Trash."
-- **A comma** for a short aside or a joined clause.
-- **A colon** to introduce a list or an explanation, including after a bold lead-in label.
-- **Brackets** for a true aside you could lift out of the sentence.
-
-Hyphens in compound words ("two-factor", "read-only") are fine.
-
-### Do / don't
+- **Warm, not chatty.** No jokes, emoji or exclamation marks.
+- **One line of why**, when it helps: "You can revoke an app password without changing your main one."
+- **Start with the goal.** The first sentence says what the reader will get done. No "Welcome to…".
+- **Cut filler words**: simply, just, easily, quickly, of course, obviously, seamless, powerful, robust, leverage, utilize.
+- **No em dashes (—).** Split the sentence in two, or use a comma, a colon or brackets. Hyphens in words like "two-factor" are fine.
 
 | Don't | Do |
 |---|---|
 | "Simply navigate to the Integrations page and you can easily generate a powerful app password." | "Open the **Integrations** page and click **Generate**." |
 | "The file's ACL is updated when you share it." | "The people you add can open the file straight away." |
 | "Users are able to restore deleted items." | "You can restore anything you've deleted." |
-| "This will allow you to seamlessly mount your drive — files sync automatically." | "Your drive appears in Finder like a normal folder." |
 
-## 4. Structure: one article, one job (Diátaxis)
+## Kinds of article
 
-Every article is exactly **one** [Diátaxis](https://diataxis.fr) type, matching its frontmatter `type`. Split a step-by-step how-to from a long conceptual explanation.
+Every article does one job, and its `type` in the frontmatter says which:
 
 | `type` | Job | Shape |
 |---|---|---|
-| `overview` | Orient a newcomer to an app or area | What it's for, the few main things you can do, links to the key how-tos. **Not** an exhaustive step list. Used for every "Get started with …". |
-| `how-to` | Get one task done | A short intro, then **numbered steps** from the entry point to the finished state. One task per article. |
-| `troubleshooting` | Fix a specific problem | **Bold the symptom**, then give the cause and the fix. Group several symptoms in one article only if they share a theme. |
-| `faq` | Answer common short questions | Each question as an H2, with a tight answer below. |
-| `reference` | Look something up | Tables and lists. Terse, complete, scannable. |
+| `overview` | Show a newcomer around an app | What it's for, the main things you can do, links to the how-tos. Every "Get started" is one. |
+| `how-to` | Get one task done | A short intro, then numbered steps to the finished result. |
+| `troubleshooting` | Fix a problem | The symptom in bold, then the cause and the fix. |
+| `faq` | Answer short questions | Each question a `##` heading, with a short answer. |
+| `reference` | Look something up | Tables and lists, short and complete. |
 
-**Article shape (all types):**
+Every article:
 
-- The page renders the frontmatter `title` as the H1. **Don't repeat it as a `#` heading** in the body.
-- Open with one or two sentences that state what the reader will achieve or learn.
-- Use `##` and `###` headings only (the on-this-page menu is built from `h2`/`h3`), in **sentence case** ("Connect on macOS", not "Connect On macOS").
-- The on-this-page menu appears once an article has **two or more headings**, counting both `##` and `###`.
-- **Say what is different, and name only the limits a reader plans around.** The About pages say what an app does and never list what it doesn't ([HELP-CENTER.md § The About pages](HELP-CENTER.md#the-about-pages)); an article is allowed a little more, because its reader is in the middle of a task. Don't list what works as anyone would expect, such as bold text staying bold: name what changes, such as fonts becoming Eigen's own. What doesn't work gets one short list, in plain words, of what a reader would notice or prepare for, such as comments that don't come across or a password-protected file. No thresholds, counts or rare cases unless the user meets them on screen. When the app reports what it left out, say so and stop there. A fix to a rare case changes no article.
+- Starts with one or two sentences on what the reader will get done.
+- Uses its `title` as the page heading, so don't repeat it as a `#` heading.
+- Uses `##` and `###` headings in sentence case: "Connect on macOS", not "Connect On macOS". With two or more headings, the page gets an on-this-page menu.
 
-## 5. Formatting conventions
+## Formatting
 
-- **UI labels in bold, copied exactly**, character for character, as verified in the code: buttons, menu items, fields and options, such as **New**, **Share**, **Editor**, **Save**, **Move to trash**. Menu paths use an arrow: **Go → Connect to Server**.
-- **Numbered lists** for steps in order, **bullet lists** where order doesn't matter.
-- **`code` font** for what the user types and literal values: URLs, file names, addresses, settings keys. A fenced block for anything multi-line and for commands.
-- **Links use descriptive text**, never "click here". In-product pages link by their real route, for example `[Integrations](/space/services)`. Cross-link related articles with `related` in frontmatter ([§ 7](#7-frontmatter)).
-- **A callout** for an important note, tip or warning, at most one or two per article. Blank lines inside the `<div>` let Markdown render the paragraph:
+- **UI labels in bold, exactly as the app writes them**: **Move to trash**, not "Move to Trash". Menu paths use an arrow: **File → Download**.
+- **Numbered lists** for steps, **bullets** where order doesn't matter.
+- **`code` font** for what the reader types and for literal values, such as addresses and file names. Commands go in a fenced block.
+- **Links on the words that say where they go**, never "click here". A page in the app links by its route, such as `[Integrations](/space/services)`.
+- **A callout** for an important note or warning, at most one or two per article. Leave blank lines inside it:
 
   ```html
   <div class="eigen-callout">
 
-  With **Anyone signed in with the link**, the other person still signs in to Eigen. It isn't open to the public web.
+  With **Anyone signed in with the link**, the other person still signs in to Eigen.
 
   </div>
   ```
-- **Screenshots**, when they help, in a media grid of one to three columns. Put the image files in `apps/index/public/data/support/media/<section>/<slug>/`; each src is their served path under `/data/support/media/…`. A grid is a `::: grid` block with one image per line, and the alt text is the caption under the thumbnail:
+
+## Pictures and films
+
+Every picture needs alt text and every film a caption, because a screen reader reads them in place of the media. A missing caption, a missing file or a misspelled block fails the build.
+
+- **Screenshots** go in `apps/index/public/data/support/media/<section>/<slug>/` and show in a grid of one to three columns. The alt text is the caption under each one, and a click opens it full size:
 
   ```markdown
   ::: grid columns="2"
@@ -109,71 +96,56 @@ Every article is exactly **one** [Diátaxis](https://diataxis.fr) type, matching
   :::
   ```
 
-  A still or film the About pages already show, under `/data/about/media/`, is reused by that path rather than copied, so a retake by the capture tool updates the article too. A still on its own goes in a `::: grid columns="1"`, so its caption shows under it as a film's does; its caption names what the reader sees, never the demo's people.
-
-  A media grid suits a set of screenshots shown small, since a click opens one full size in the lightbox, which pages through the grid. An image's title, the quoted path after its src as in `![The Share dialog](/…/share-dialog.webp "/…/share-dialog-small.webp")`, is a smaller file the grid shows in its place. A src that ends in `.mp4` is a film, and its title is the poster.
-- **A media block** shows media at the column's full width. Like every picture and film in an article, a click opens it bigger in the lightbox. It opens with `::: <name>` and closes with a `:::` line, and its `caption` is plain Markdown, so an app name in it is set like the prose. Every picture and film needs a caption or alt text, since a screen reader reads it in place of the media: a `::: video` takes a `caption`, and every image, in a block or in the text, takes alt text. A misspelled block, a missing closing line, a missing video file or a missing caption or alt text fails the build. Pick by what the reader should see:
-  - `::: video` for a short muted loop that shows something happening, such as a total updating as a number is typed. Its `src` names the files without their endings: `clip.av1.mp4`, `clip.h264.mp4` and the poster `clip.webp` must all be under `apps/index/public/`. It takes no body. A reader who prefers less motion gets it paused, with controls.
-  - `::: carousel` for a few stills of one subject that the reader pages through, one at a time, such as a light and a dark view. Its body is the images, one per line, and each image's alt text is its caption on the slide, so write it as a short caption a sighted reader reads too. The block's own `caption` sits under the whole carousel. A slide can be a looping video: an image whose src has no file ending, such as `![Two people at once](/data/about/media/sheets-collab-pair)`, names a video's files as `::: video` does, and only the slide in view plays. `::: carousel autoplay` steps on by itself every seven seconds, back to the first after the last; it waits while the reader points at it or is inside it, stops for good once they use it, and never moves for a reader who prefers less motion. Keep it for a showcase such as the About overview, not for a how-to.
+  A quoted path after the src, as in `![The Share dialog](/…/share-dialog.webp "/…/share-dialog-small.webp")`, is a smaller file the grid shows instead.
+- **A film or still the About pages already show**, under `/data/about/media/`, is used by that path, not copied.
+- **`::: video`** shows a short muted loop at full width. Its `src` names the files without their endings, so `clip.av1.mp4`, `clip.h264.mp4` and the poster `clip.webp` must all be under `apps/index/public/`:
 
   ```markdown
   ::: video src="/data/about/media/sheets-chart" caption="A cost changes, and its bar grows."
   :::
-
-  ::: carousel caption="The budget, and its pie chart in dark mode."
-  ![The budget table](/data/about/media/sheets-still-budget.webp)
-  ![A pie chart in dark mode](/data/about/media/sheets-still-chart.webp)
-  :::
   ```
+- **`::: carousel`** shows a few stills of one subject, one at a time, each image's alt text its caption. An image src without a file ending is a looping video slide. `::: carousel autoplay` steps on by itself: keep it for a showcase like the About overview, not a how-to.
 
-## 6. Mechanics
+## Spelling and numbers
 
-- **American English** (en-US): "color", "organize", "center", "canceled". Proper nouns, protocol names, HTTP reason phrases and third-party quotes stay verbatim (`401 Unauthorized`, WebDAV, Google Workspace).
-- **Three exceptions to en-US**: dates in prose are day-month-year ("5 January 2026", never "January 5, 2026") while the frontmatter `updated` stays `YYYY-MM-DD`, units are metric, and currency is the euro.
-- **Product names are capitalized**: Eigen and the apps (Drive, Mail, Docs, Sheets, Slides, Calendar, Contacts, Chat, Stickies, Space). Generic nouns stay lowercase ("your files", "a folder", "the document").
-- Call the product **Eigen** and the apps by name ("in Drive", "open Mail"). "Your Eigen Drive" is fine occasionally; usually just "Drive".
-- **Oxford comma.** Spell out one to nine in prose; digits for 10 and up, and always for UI values and sizes.
+- **American English**: "color", "organize", "canceled". Names and protocols stay as they are: WebDAV, Google Workspace, `401 Unauthorized`.
+- **But** dates are day-month-year ("5 January 2026"), units are metric and money is in euros.
+- **Capitalize Eigen and its apps**: Drive, Mail, Docs, Sheets, Slides, Calendar, Contacts, Chat, Stickies, Space. Write "in Drive", not "your Eigen Drive". "Your files" and "a folder" stay lowercase.
+- **Oxford comma.**
+- **One to nine in words**, 10 and up in digits. Values and sizes in the app are always digits.
 
-## 7. Frontmatter
+## Frontmatter
 
-Every article starts with this block, validated at build time, so an invalid one fails the build:
+Every article starts with this block. The build checks it and fails on a wrong field:
 
 ```yaml
 ---
-title: "Share a file or folder"        # The H1 and browser title. Sentence case.
-description: "Give other people access to a file or folder in Drive…"  # One plain sentence. Shown in lists and as the meta description.
+title: "Share a file or folder"        # The page heading. Sentence case.
+description: "Give other people access to a file or folder in Drive…"  # One plain sentence: what the article gives the reader.
 type: how-to                            # overview | how-to | troubleshooting | faq | reference
-category: Sharing                       # Optional. A short grouping label.
-tags: [drive, sharing, permissions]     # Lowercase. Used for related-article matching.
-related: [drive/get-started]            # Optional. Explicit related-article slugs (<section>/<file>).
-crossSections: [getting-started]        # Optional. Extra sections to also list this article under.
-order: 20                               # Lower sorts first within the section. "Get started" is about 10.
-updated: 2026-08-04                     # today's date, YYYY-MM-DD. Never copy this literally.
+category: Sharing                       # Optional. A short group label.
+tags: [drive, sharing, permissions]     # Lowercase. Used to find related articles.
+related: [drive/get-started]            # Optional. Related articles as <section>/<file>; leave it off to match by tags.
+crossSections: [getting-started]        # Optional. More sections that list this article.
+order: 20                               # Lower comes first in the section. "Get started" is about 10.
+updated: 2026-08-04                     # Today's date, YYYY-MM-DD, when you change the article.
 ---
 ```
 
-- **`description`**: one plain sentence, the article's subtitle in lists and its search and meta description, saying what the article gives the reader.
-- **`crossSections`** lists an article in more places without changing its URL:
-  - Each app's **"Get started"** sets `crossSections: [getting-started]`.
-  - Each **external-client setup** guide lives under `connect` and is cross-listed into its app (`[mail]`, `[calendar]`, `[drive]`).
-- **`related`**: leave it off to auto-match by shared tags within the section, or set explicit slugs.
-- **`draft`**: `draft: true` keeps an article out of the build; omitted, it publishes.
-- **File name = permanent slug**: the URL is `/support/<section>/<slug>`. Never rename a published file: it breaks deep links.
+- Each app's "Get started" sets `crossSections: [getting-started]`. A guide for another app, such as a mail app, lives under `connect` and is cross-listed into its app (`[mail]`, `[calendar]`, `[drive]`).
+- `draft: true` keeps an article out of the build.
+- **The file name is the URL**: `/support/<section>/<file>`. Never rename a published file, because that breaks links to it.
 
-## 8. Self-check before you hand the article back
+## Check before you hand it back
 
-Run through this for every article; it mirrors sections 1 to 7:
-
-- [ ] **Every claim** is verified against real code or the running app; anything unverifiable was cut.
-- [ ] The article does **one job**, matching its `type`.
-- [ ] Second person, present tense, short sentences, active voice.
-- [ ] **No banned implementation words** and no banned filler words.
-- [ ] **No em dashes (—)**: sentences are split or re-punctuated with commas, colons or brackets.
-- [ ] UI labels are **bold and exact**.
-- [ ] The intro states the goal in one or two sentences, with no "Welcome to…".
-- [ ] Links are descriptive, and in-product routes are correct.
-- [ ] American English, product names capitalized, dates in prose day-month-year.
-- [ ] Frontmatter is complete and valid (`type` in the enum, `updated` as `YYYY-MM-DD`).
-- [ ] It reads like the three exemplars.
-
-If anything is unchecked, fix it or cut it. When in doubt, leave it out.
+- [ ] It explains **the few things worth knowing**, not every feature, option or edge case.
+- [ ] It says what is there, and lists nothing that doesn't work.
+- [ ] **Every claim** is checked against the code or the running app.
+- [ ] It does one job, matching its `type`.
+- [ ] "You", present tense, short sentences.
+- [ ] No implementation words, no filler words, no em dashes.
+- [ ] UI labels are bold and exact.
+- [ ] Links say where they go, and routes are right.
+- [ ] American English, dates day-month-year.
+- [ ] The frontmatter is complete, with today's `updated` date.
+- [ ] It reads like the three example articles.

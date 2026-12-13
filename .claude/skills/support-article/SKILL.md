@@ -17,7 +17,7 @@ Prose rules, article types, formatting and frontmatter live in `docs/SUPPORT-STY
 | A new capability belongs to a topic an article already owns | Add **a line or a short section** to that article |
 | A new capability is a job of its own | Write **one new article** |
 | The feature can't be confirmed in the code | Write **nothing**, and say why |
-| A fix or a new limit touches a rare case, such as one more kind of picture an import skips | Change **no article**: an article names only what a reader plans around ([style guide § 4](../../../docs/SUPPORT-STYLE-GUIDE.md#4-structure-one-article-one-job-diátaxis)) |
+| A fix or a new limit touches a rare case, such as one more kind of picture an import skips | Change **no article**: an article names only what a reader plans around ([style guide § Who you write for](../../../docs/SUPPORT-STYLE-GUIDE.md#who-you-write-for)) |
 | A control now shows only in some apps or under a condition, such as a bar that appears only when storage is nearly full | Name **only the default**: the one place a reader looks. The conditions go in the domain doc; articles are mostly how-tos and stay simple |
 
 Corrections are minimal, never a rewrite. Bump `updated:` (today, `YYYY-MM-DD`) only on files you actually changed.
@@ -26,7 +26,7 @@ Corrections are minimal, never a rewrite. Bump `updated:` (today, `YYYY-MM-DD`) 
 
 1. `docs/SUPPORT-STYLE-GUIDE.md`: the house style, including the self-check.
 2. The three golden exemplars, whose voice, length and structure you match:
-   - `apps/index/src/data/support/drive/get-started.md` (an overview).
+   - `apps/index/src/data/support/mail/get-started.md` (an overview).
    - `apps/index/src/data/support/drive/share-a-file.md` (a short how-to).
    - `apps/index/src/data/support/connect/mount-drive-on-your-computer.md` (a longer how-to).
 3. `docs/README.md` and `docs/ARCHITECTURE.md`, to find the code that implements the feature. Not `docs/CODE-STANDARDS.md`, which is about code.
