@@ -1,6 +1,3 @@
-// Tests the dialog-footer check of scripts/check-standards.ts: DialogFooter outside FormDialog fails unless the file is
-// on OWN_DIALOG_FOOTER, and an entry whose file no longer uses it fails too.
-
 import { describe, expect, test } from 'bun:test';
 import { dialogFooterHits, OWN_DIALOG_FOOTER } from '../../../../../scripts/dialog-footer';
 import { stripNoise } from '../../../../../scripts/strip-noise';

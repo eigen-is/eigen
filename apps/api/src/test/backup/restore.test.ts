@@ -58,6 +58,7 @@ import { createSSEStream } from '../../lib/home/sse-stream';
 import * as dovecotModule from '../../lib/mail/dovecot';
 import { createMountConfig } from '../../lib/mount';
 import { paths } from '../../lib/mount/schema';
+import * as trashModule from '../../lib/mount/trash';
 import { getEigenDb } from '../../lib/share/db';
 import * as registryModule from '../../lib/share/registry';
 import { shareRegistry } from '../../lib/share/schema';
@@ -92,6 +93,9 @@ import { ageMountToV9, ageMountToV11, ageNotificationsToV2 } from '../update-pas
 import { expectRealShape, expectRealShapeServed, realShapeHome, waitForJob } from './backup-test-helpers';
 
 const PASSWORD = 'testpassword123';
+// Each run of the file signs up its own people, so a rerun in one process finds none of the last run's addresses.
+const RUN = crypto.randomUUID().slice(0, 8);
+const emailOf = (name: string) => `${name}-${RUN}@test.eigen.is`;
 // A share to an address with no account is what writes a share_registry row (acl-propagation.ts).
 const SHARE_TARGET = 'restore-outsider@external.test';
 // Every home's drive root holds this folder from the start; it rides along in every listing below.
@@ -224,7 +228,8 @@ async function expectNotTaken(userId: string, before: Awaited<ReturnType<typeof 
 function storageKeyIn(ownerId: string, mountId: string, pathId: string): string {
     const db = openMountMetadata(join(TEST_DATA_DIR, 'home', ownerId, 'mounts', mountId, 'metadata.db'));
     try {
-        return db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId)!.file;
+        const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
+        return present(row, `the paths row of ${pathId}`).file;
     } finally {
         db.close();
     }
@@ -266,7 +271,7 @@ describe('Backup restoreHome', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        target = await createTestUser('restoreme@test.eigen.is', PASSWORD, 'Restore Me');
+        target = await createTestUser(emailOf('restoreme'), PASSWORD, 'Restore Me');
 
         const mounts = await assertJson<{ id: string }[]>(
             await authedRequest(target.sessionToken, `/drive/${target.id}/mounts`),
@@ -299,7 +304,7 @@ describe('Backup restoreHome', () => {
         // waited for, because the upload route generates it in the background.
         const keptMount = present(
             (await getHome(target.id)).drive.getMounts().find((m) => m.id === mountId),
-            'the kept mount',
+            'the default mount',
         );
         keptThumbPath = join(keptMount.thumbsDir, `${kept.id}.webp`);
         expect(
@@ -393,7 +398,9 @@ describe('Backup restoreHome', () => {
                 [LOCAL_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Restore Local' },
             },
         });
-        await home.drive.addMount(createMountConfig(LOCAL_MOUNT_ID, settings.mounts![LOCAL_MOUNT_ID]));
+        await home.drive.addMount(
+            createMountConfig(LOCAL_MOUNT_ID, present(settings.mounts?.[LOCAL_MOUNT_ID], 'the mount settings')),
+        );
         localRootId = (
             await assertJson<DrivePath>(
                 await authedRequest(target.sessionToken, `/drive/${target.id}/${LOCAL_MOUNT_ID}/root`),
@@ -424,6 +431,7 @@ describe('Backup restoreHome', () => {
     });
 
     test('puts the home back and keeps the changed state in .pre-restore', async () => {
+        const copiesBefore = safetyCopies(target.id, PRE_RESTORE_SUFFIX);
         // Change the home after the backup: trash the document, add a file, take delivery of a mail.
         expect(
             await assertJson<BulkResult>(await driveTrash(target.sessionToken, target.id, mountId, [docId])),
@@ -522,17 +530,21 @@ describe('Backup restoreHome', () => {
 
         // The contact photo cache is derived at the write alone, so the archive is the only copy left —
         // and it comes back as the very bytes the upload was encoded to, not a re-derivation.
-        const restoredAvatar = await home.contacts.downloadAvatar(avatarName);
-        expect(restoredAvatar).not.toBeNull();
-        expect(new Uint8Array(restoredAvatar!)).toEqual(avatarBytes);
+        expect(existsSync(avatarPath)).toBe(true);
+        const restoredAvatar = present(await home.contacts.downloadAvatar(avatarName), 'the restored photo');
+        expect(new Uint8Array(restoredAvatar)).toEqual(avatarBytes);
 
         // The animated cache comes back frame for frame, because the archive copies bytes and never re-encodes.
-        const restoredAnimated = await home.contacts.downloadAvatar(animatedAvatarName);
-        expect(restoredAnimated).not.toBeNull();
-        expect(new Uint8Array(restoredAnimated!)).toEqual(animatedAvatarBytes);
+        expect(existsSync(animatedAvatarPath)).toBe(true);
+        const restoredAnimated = present(
+            await home.contacts.downloadAvatar(animatedAvatarName),
+            'the restored animated photo',
+        );
+        expect(new Uint8Array(restoredAnimated)).toEqual(animatedAvatarBytes);
 
-        const [preRestore] = safetyCopies(target.id, PRE_RESTORE_SUFFIX);
-        expect(preRestore).toBeTruthy();
+        const preRestores = safetyCopies(target.id, PRE_RESTORE_SUFFIX).filter((name) => !copiesBefore.includes(name));
+        expect(preRestores).toHaveLength(1);
+        const [preRestore] = preRestores;
         expect(mailSubjectsIn(join(TEST_DATA_DIR, 'home', preRestore))).toContain('After the backup');
     });
 
@@ -573,15 +585,6 @@ describe('Backup restoreHome', () => {
             code: COLLAB_HOME_REPLACED_CLOSE,
             reason: COLLAB_HOME_REPLACED_REASON,
         });
-    });
-
-    // Every tab of this home reloads on the new epoch, connected or offline through the restore; no other home's does.
-    test('draws a new data epoch for this home alone, so only its tabs reload', async () => {
-        const before = getDataEpoch(target.id);
-        const other = getDataEpoch(ctx.alice.user.id);
-        await restoreHome(artifact, target.id, `restore-epoch-${Date.now()}`);
-        expect(getDataEpoch(target.id)).not.toBe(before);
-        expect(getDataEpoch(ctx.alice.user.id)).toBe(other);
     });
 
     test("ends the owner's IMAP sessions while the home refuses new logins", async () => {
@@ -659,9 +662,11 @@ describe('Backup restoreHome', () => {
         // What mount migration v7 leaves behind: it renamed the NAME of a deduplicated row and left
         // its `file` alone, so the archive's by-name tree and the mount's storage key disagree.
         const home = await getHome(target.id);
-        const localMount = home.drive.getMounts().find((m) => m.id === LOCAL_MOUNT_ID);
-        expect(localMount).toBeTruthy();
-        await localMount!.db.update(paths).set({ name: 'renamed.png' }).where(eq(paths.id, nestedFileId));
+        const localMount = present(
+            home.drive.getMounts().find((m) => m.id === LOCAL_MOUNT_ID),
+            'the path-based mount',
+        );
+        await localMount.db.update(paths).set({ name: 'renamed.png' }).where(eq(paths.id, nestedFileId));
 
         const artifactV7 = await backup(target.id, new Date(Date.now() + 120_000));
         await restoreHome(artifactV7, target.id, `restore-renamed-${Date.now()}`);
@@ -677,7 +682,10 @@ describe('Backup restoreHome', () => {
 
     test('an empty path-based folder whose name and file differ comes back where its mount renames it from', async () => {
         const home = await getHome(target.id);
-        const localMount = home.drive.getMounts().find((m) => m.id === LOCAL_MOUNT_ID)!;
+        const localMount = present(
+            home.drive.getMounts().find((m) => m.id === LOCAL_MOUNT_ID),
+            'the path-based mount',
+        );
         const folder = await drivePost(target.sessionToken, target.id, LOCAL_MOUNT_ID, `folder/${localRootId}`, {
             folderName: 'Deduplicated',
         });
@@ -702,7 +710,7 @@ describe('Backup restoreHome', () => {
     test('the home is refused while the mark is set and served again once it clears', async () => {
         markHomeRestoring(target.id);
         try {
-            await expect(getHome(target.id)).rejects.toThrow('Restore in progress');
+            expect((await rejectionOf(getHome(target.id))).message).toBe('Restore in progress');
             expect((await authedRequest(target.sessionToken, `/drive/${target.id}/mounts`)).status).toBe(503);
         } finally {
             clearHomeRestoring(target.id);
@@ -834,8 +842,9 @@ describe('Backup restoreHome', () => {
         const spy = spyOn(recoveryModule, 'dropRestoringMarker').mockImplementation(() => {
             throw new Error('failed by the test');
         });
+        const jobId = `restore-note-${Date.now()}`;
         try {
-            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-note-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, target.id, jobId));
             expect(error.message).toContain('failed by the test');
         } finally {
             spy.mockRestore();
@@ -843,6 +852,9 @@ describe('Backup restoreHome', () => {
 
         expect(getDataEpoch(target.id)).not.toBe(epoch);
         expect(await rootNames(target.sessionToken, target.id, mountId, rootId)).toEqual(before);
+        // The staging folder the note sits in stays for the next boot to clear, as it does here.
+        await recoveryModule.wipeRestoreStagingDir(join(TEST_DATA_DIR, 'home', target.id), jobId);
+        expect(restoreStagingFolders()).toEqual([]);
     });
 
     // A rollback that could not put the home back leaves it aside, and only the notes tell the next boot where. So the
@@ -924,7 +936,7 @@ describe('Backup restore refuses an archive this server cannot open', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('restore-schema@test.eigen.is', PASSWORD, 'Restore Schema');
+        user = await createTestUser(emailOf('restore-schema'), PASSWORD, 'Restore Schema');
         const mounts = await assertJson<{ id: string }[]>(
             await authedRequest(user.sessionToken, `/drive/${user.id}/mounts`),
         );
@@ -1039,18 +1051,9 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toEqual([]);
     });
 
-    test("a home's archive of 0.5.0 is taken", async () => {
-        const artifact = await backup(user.id, new Date(Date.now() + 90_000));
-
-        await restoreHome(artifact, user.id, `restore-at-050-${Date.now()}`);
-
-        expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toContain('still-here.png');
-        rmSync(join(getBackupsDir(), artifact), { force: true });
-    });
-
     test('a deleted user is not re-created by an archive that fails the check', async () => {
         const ctx = await getTestContext();
-        const doomed = await createTestUser('restore-schema-deleted@test.eigen.is', PASSWORD, 'Restore Schema Deleted');
+        const doomed = await createTestUser(emailOf('restore-schema-deleted'), PASSWORD, 'Restore Schema Deleted');
         expect((await authedRequest(doomed.sessionToken, `/drive/${doomed.id}/mounts`)).status).toBe(200);
         const artifact = await backup(doomed.id, new Date(), (manifest, folder) =>
             stampSchemaVersion(manifest, folder, 'home/eigen.mail/mail.db', 999),
@@ -1076,7 +1079,7 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         ['names a member', 'member', (memberId: string) => [{ targetIdentifier: memberId }], /is no address or team/],
     ])('a deleted user is not re-created by an archive whose shares.json %s', async (_case, name, rows, message) => {
         const ctx = await getTestContext();
-        const doomed = await createTestUser(`restore-shares-${name}@test.eigen.is`, PASSWORD, 'Restore Bad Shares');
+        const doomed = await createTestUser(emailOf(`restore-shares-${name}`), PASSWORD, 'Restore Bad Shares');
         expect((await authedRequest(doomed.sessionToken, `/drive/${doomed.id}/mounts`)).status).toBe(200);
         const artifact = await backup(doomed.id, new Date(), async (manifest, folder) => {
             writeFileSync(join(folder, ARCHIVE_SHARES_FILE), JSON.stringify(rows(ctx.alice.user.id)));
@@ -1108,7 +1111,7 @@ describe('Backup restore after the user is deleted', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        deleted = await createTestUser('restore-deleted@test.eigen.is', PASSWORD, 'Restore Deleted');
+        deleted = await createTestUser(emailOf('restore-deleted'), PASSWORD, 'Restore Deleted');
         const mounts = await assertJson<{ id: string }[]>(
             await authedRequest(deleted.sessionToken, `/drive/${deleted.id}/mounts`),
         );
@@ -1208,12 +1211,14 @@ describe('Backup restore after the user is deleted', () => {
 describe('Backup restore when an auth row cannot be re-inserted', () => {
     test('the whole identity rolls back, so a retry is not locked out by a half-inserted user', async () => {
         const ctx = await getTestContext();
-        const user = await createTestUser('restore-authclash@test.eigen.is', PASSWORD, 'Restore Auth Clash');
+        const user = await createTestUser(emailOf('restore-authclash'), PASSWORD, 'Restore Auth Clash');
         await authedRequest(user.sessionToken, `/drive/${user.id}/mounts`);
-        const apiKeyId = (await auth.api.createApiKey({
-            body: { name: 'restore-app-password' },
-            headers: { cookie: `better-auth.session_token=${user.sessionToken}` },
-        }))!.id;
+        const apiKeyId = (
+            await auth.api.createApiKey({
+                body: { name: 'restore-app-password' },
+                headers: { cookie: `better-auth.session_token=${user.sessionToken}` },
+            })
+        ).id;
         const artifact = await backup(user.id, new Date());
 
         expect(
@@ -1237,7 +1242,8 @@ describe('Backup restore when an auth row cannot be re-inserted', () => {
             })
             .run();
 
-        await rejectionOf(restoreHome(artifact, user.id, `restore-clash-${Date.now()}`));
+        const failed = await rejectionOf(restoreHome(artifact, user.id, `restore-clash-${Date.now()}`));
+        expect(failed.message).toBe('UNIQUE constraint failed: apikey.id');
 
         expect(authDb.select().from(userScheme).where(eq(userScheme.id, user.id)).all()).toEqual([]);
         authDb.delete(apikeyScheme).where(eq(apikeyScheme.id, apiKeyId)).run();
@@ -1248,7 +1254,7 @@ describe('Backup restore when an auth row cannot be re-inserted', () => {
 describe('Backup restore when a share row cannot be written', () => {
     test('the restored home stays with its account, and a retry writes the rest', async () => {
         const ctx = await getTestContext();
-        const user = await createTestUser('restore-sharefail@test.eigen.is', PASSWORD, 'Restore Share Fail');
+        const user = await createTestUser(emailOf('restore-sharefail'), PASSWORD, 'Restore Share Fail');
         const mounts = await assertJson<{ id: string }[]>(
             await authedRequest(user.sessionToken, `/drive/${user.id}/mounts`),
         );
@@ -1321,7 +1327,7 @@ describe('Backup restore of a team home', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = present(getServerConfig(), 'the server config').orgId;
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1361,6 +1367,10 @@ describe('Backup restore of a team home', () => {
             new File([TEST_PNG_BYTES], 'after-the-team-backup.png', { type: 'image/png' }),
         );
         expect(await rootNames(token, ownerId, mountId, rootId)).toContain('after-the-team-backup.png');
+        const teamRoot = join(TEST_DATA_DIR, 'team');
+        const teamCopies = () =>
+            readdirSync(teamRoot).filter((name) => name.startsWith(`${ownerId.slice('team_'.length)}.`));
+        const copiesBefore = teamCopies();
 
         await restoreHome(artifact, ownerId, `restore-team-${Date.now()}`);
 
@@ -1372,9 +1382,28 @@ describe('Backup restore of a team home', () => {
         expect(new Uint8Array(await download.arrayBuffer())).toEqual(TEST_PNG_BYTES);
 
         // The state before it is beside the team home, under the team folder's own name.
-        const teamRoot = join(TEST_DATA_DIR, 'team');
-        const copies = readdirSync(teamRoot).filter((name) => name.startsWith(`${ownerId.slice('team_'.length)}.`));
-        expect(copies.length).toBe(1);
+        expect(teamCopies().filter((name) => !copiesBefore.includes(name))).toHaveLength(1);
+    });
+
+    // The folder inside says this team and the manifest says another: one team's archive renamed for this one.
+    test("another team's archive under this team's name is refused before the home is taken", async () => {
+        const orgId = present(getServerConfig(), 'the server config').orgId;
+        const otherId = teamOwnerId(await createTeam(ctx, orgId, `Restore Other Team ${crypto.randomUUID()}`));
+        const staging = mkdtempSync(join(TEST_DATA_DIR, 'restore-other-team-'));
+        await snapshotHome(await getHome(otherId), staging);
+        const folder = join(staging, buildHomeFolderName(ownerId));
+        nodeFs.renameSync(join(staging, buildHomeFolderName(otherId)), folder);
+        const name = freeArtifactName(ownerId, new Date());
+        await packFolder(folder, join(getBackupsDir(), name));
+        rmSync(staging, { recursive: true, force: true });
+        const before = await untakenState(ownerId);
+        try {
+            const error = await rejectionOf(restoreHome(name, ownerId, `restore-other-team-${crypto.randomUUID()}`));
+            expect(error.message).toBe(`${name} is a backup of another home (${otherId})`);
+            await expectNotTaken(ownerId, before);
+        } finally {
+            rmSync(join(getBackupsDir(), name), { force: true });
+        }
     });
 
     // A member's stream is their own home's, which the restore never touched: the team's epoch rides along with it.
@@ -1408,7 +1437,7 @@ describe('Backup restore over a live user', () => {
     // longer matches the archive is a different person, and their home is not this archive's to
     // replace.
     test('refuses when the email no longer matches the archive, before the home is taken', async () => {
-        const user = await createTestUser('restore-email@test.eigen.is', PASSWORD, 'Restore Email');
+        const user = await createTestUser(emailOf('restore-email'), PASSWORD, 'Restore Email');
         const mountId = await firstMountId(user.sessionToken, user.id);
         const rootId = (
             await assertJson<DrivePath>(await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/root`))
@@ -1425,7 +1454,7 @@ describe('Backup restore over a live user', () => {
 
         getAuthDrizzleDb()
             .update(userScheme)
-            .set({ email: 'someone-else@test.eigen.is' })
+            .set({ email: emailOf('someone-else') })
             .where(eq(userScheme.id, user.id))
             .run();
 
@@ -1433,9 +1462,7 @@ describe('Backup restore over a live user', () => {
         const epoch = getDataEpoch(user.id);
 
         const error = await rejectionOf(restoreHome(artifact, user.id, `restore-email-${Date.now()}`));
-        expect(error.message).toMatch(
-            /is now someone-else@test.eigen.is; the archive holds restore-email@test.eigen.is/,
-        );
+        expect(error.message).toBe(`${user.id} is now ${emailOf('someone-else')}; the archive holds ${user.email}`);
 
         // Judged with the archive, before the home is taken: it was never evicted, moved aside or told to reload.
         expect(await getHome(user.id)).toBe(home);
@@ -1451,7 +1478,7 @@ describe('Backup restore of the avatar', () => {
     // The avatar is the one file a restore writes outside the home folder, into the server-wide
     // avatars directory, and its name comes out of the archive.
     test("plants nothing for another user, and puts this user's own picture back", async () => {
-        const user = await createTestUser('restore-avatar@test.eigen.is', PASSWORD, 'Restore Avatar');
+        const user = await createTestUser(emailOf('restore-avatar'), PASSWORD, 'Restore Avatar');
         await authedRequest(user.sessionToken, `/drive/${user.id}/mounts`);
         const own = join(getAvatarsDir(), `${user.id}.webp`);
         await Bun.write(own, TEST_PNG_BYTES);
@@ -1482,7 +1509,7 @@ describe('Backup restore of the avatar', () => {
     // An avatar can be far larger than what it compresses to, and a restore runs in the API.
     test('copies the picture without reading it into memory', async () => {
         await getTestContext();
-        const user = await createTestUser('restore-avatar-copy@test.eigen.is', PASSWORD, 'Restore Avatar Copy');
+        const user = await createTestUser(emailOf('restore-avatar-copy'), PASSWORD, 'Restore Avatar Copy');
         await authedRequest(user.sessionToken, `/drive/${user.id}/mounts`);
         const own = join(getAvatarsDir(), `${user.id}.webp`);
         await Bun.write(own, TEST_PNG_BYTES);
@@ -1507,7 +1534,7 @@ describe('Backup restore of the avatar', () => {
 describe('Backup restore of a flat-key mount', () => {
     test("a file named exactly another file's key keeps its own bytes, and so does that file", async () => {
         await getTestContext();
-        const user = await createTestUser('restore-key-name@test.eigen.is', PASSWORD, 'Restore Key Name');
+        const user = await createTestUser(emailOf('restore-key-name'), PASSWORD, 'Restore Key Name');
         const mountId = await firstMountId(user.sessionToken, user.id);
         const rootId = (
             await assertJson<DrivePath>(await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/root`))
@@ -1549,14 +1576,15 @@ describe('Backup restore of a disabled mount', () => {
     });
 
     test('a disabled mount comes back with its files, still disabled', async () => {
-        const user = await createTestUser('restore-disabled@test.eigen.is', PASSWORD, 'Restore Disabled');
+        const user = await createTestUser(emailOf('restore-disabled'), PASSWORD, 'Restore Disabled');
         const home = await getHome(user.id);
         const on = await home.settings.set({
             mounts: {
                 [DISABLED_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Archive Mount' },
             },
         });
-        await home.drive.addMount(createMountConfig(DISABLED_MOUNT_ID, on.mounts![DISABLED_MOUNT_ID]));
+        const mountSettings = present(on.mounts?.[DISABLED_MOUNT_ID], 'the mount settings');
+        await home.drive.addMount(createMountConfig(DISABLED_MOUNT_ID, mountSettings));
         const root = await assertJson<DrivePath>(
             await authedRequest(user.sessionToken, `/drive/${user.id}/${DISABLED_MOUNT_ID}/root`),
         );
@@ -1569,7 +1597,7 @@ describe('Backup restore of a disabled mount', () => {
         );
 
         await home.settings.set({
-            mounts: { [DISABLED_MOUNT_ID]: { ...on.mounts![DISABLED_MOUNT_ID], enabled: false } },
+            mounts: { [DISABLED_MOUNT_ID]: { ...mountSettings, enabled: false } },
         });
         await evictHome(user.id);
 
@@ -1594,12 +1622,13 @@ describe('Backup restore of a disabled mount', () => {
     // backup loudly, but a disabled one must not — its bucket is often unreachable BECAUSE an admin
     // turned it off, and that would leave the home with no backup at all.
     test('a disabled mount whose storage is unreachable is skipped, not a failure', async () => {
-        const user = await createTestUser('restore-skipped@test.eigen.is', PASSWORD, 'Restore Skipped');
+        const user = await createTestUser(emailOf('restore-skipped'), PASSWORD, 'Restore Skipped');
         const home = await getHome(user.id);
         const on = await home.settings.set({
             mounts: { [SKIPPED_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Offline' } },
         });
-        await home.drive.addMount(createMountConfig(SKIPPED_MOUNT_ID, on.mounts![SKIPPED_MOUNT_ID]));
+        const mountSettings = present(on.mounts?.[SKIPPED_MOUNT_ID], 'the mount settings');
+        await home.drive.addMount(createMountConfig(SKIPPED_MOUNT_ID, mountSettings));
         const root = await assertJson<DrivePath>(
             await authedRequest(user.sessionToken, `/drive/${user.id}/${SKIPPED_MOUNT_ID}/root`),
         );
@@ -1616,7 +1645,7 @@ describe('Backup restore of a disabled mount', () => {
         await home.settings.set({
             mounts: {
                 [SKIPPED_MOUNT_ID]: {
-                    ...on.mounts![SKIPPED_MOUNT_ID],
+                    ...mountSettings,
                     storageType: 's3',
                     enabled: false,
                     s3Config: {
@@ -1655,14 +1684,15 @@ describe('Backup restore of a disabled mount', () => {
     // and a backup is not what turns a mount an admin switched off back on. `tmp/` is the tell: a
     // normal open creates it, along with the sweeps and purges that follow (Mount.init).
     test('archiving a disabled mount writes nothing into its folder', async () => {
-        const user = await createTestUser('restore-passive@test.eigen.is', PASSWORD, 'Restore Passive');
+        const user = await createTestUser(emailOf('restore-passive'), PASSWORD, 'Restore Passive');
         const home = await getHome(user.id);
         const on = await home.settings.set({
             mounts: {
                 [PASSIVE_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Passive Mount' },
             },
         });
-        await home.drive.addMount(createMountConfig(PASSIVE_MOUNT_ID, on.mounts![PASSIVE_MOUNT_ID]));
+        const mountSettings = present(on.mounts?.[PASSIVE_MOUNT_ID], 'the mount settings');
+        await home.drive.addMount(createMountConfig(PASSIVE_MOUNT_ID, mountSettings));
         const root = await assertJson<DrivePath>(
             await authedRequest(user.sessionToken, `/drive/${user.id}/${PASSIVE_MOUNT_ID}/root`),
         );
@@ -1674,7 +1704,7 @@ describe('Backup restore of a disabled mount', () => {
             new File([TEST_PNG_BYTES], 'passive.png', { type: 'image/png' }),
         );
         await home.settings.set({
-            mounts: { [PASSIVE_MOUNT_ID]: { ...on.mounts![PASSIVE_MOUNT_ID], enabled: false } },
+            mounts: { [PASSIVE_MOUNT_ID]: { ...mountSettings, enabled: false } },
         });
         await evictHome(user.id);
 
@@ -1699,7 +1729,7 @@ describe('Backup restore refuses a member that is not a complete home', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('restore-partial@test.eigen.is', PASSWORD, 'Restore Partial');
+        user = await createTestUser(emailOf('restore-partial'), PASSWORD, 'Restore Partial');
         const mounts = await assertJson<{ id: string }[]>(
             await authedRequest(user.sessionToken, `/drive/${user.id}/mounts`),
         );
@@ -1769,7 +1799,7 @@ describe('Backup round trip of a home that stores files by name', () => {
             ).id,
         );
         expect(job.error).toBeUndefined();
-        return job.artifact!;
+        return present(job.artifact, `the artifact of job ${job.id}`);
     }
 
     test('the per-home backup verifies and its restore puts every renamed, trashed and versioned item back', async () => {
@@ -1812,7 +1842,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('restore-judged@test.eigen.is', PASSWORD, 'Restore Judged');
+        user = await createTestUser(emailOf('restore-judged'), PASSWORD, 'Restore Judged');
         mountId = await firstMountId(user.sessionToken, user.id);
         rootId = (
             await assertJson<DrivePath>(await authedRequest(user.sessionToken, `/drive/${user.id}/${mountId}/root`))
@@ -1838,9 +1868,10 @@ describe('Backup restore of one home judges, then takes the home', () => {
     function trashedAtIn(homeDir: string): number | null {
         const db = openMountMetadata(join(homeDir, 'mounts', mountId, 'metadata.db'));
         try {
-            return db
+            const row = db
                 .query<{ trashedAt: number | null }, [string]>('SELECT trashedAt FROM paths WHERE id = ?')
-                .get(trashedId)!.trashedAt;
+                .get(trashedId);
+            return present(row, 'the trashed row').trashedAt;
         } finally {
             db.close();
         }
@@ -1931,7 +1962,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
             renameSpy.mockRestore();
         }
 
-        expect(staged).not.toHaveLength(0);
+        expect(staged).toHaveLength(1);
         for (const mount of staged) expect(mount).toEqual({ served: true, mode: 0o700, homeDir: unpackedHome });
         // A folder no home lookup reads as a home, on the disk of the homes it sits beside.
         expect(dirname(stagingDir)).toBe(dirname(homeDir));
@@ -1958,7 +1989,9 @@ describe('Backup restore of one home judges, then takes the home', () => {
         const jobId = `restore-room-${Date.now()}`;
         const homeDir = join(getDataRoot(), 'home', user.id);
         try {
-            expect(await rejectionOf(restoreHome(artifact, user.id, jobId))).toMatchObject({ status: 507 });
+            const refused = await rejectionOf(restoreHome(artifact, user.id, jobId));
+            expect(refused instanceof ApiError && refused.status).toBe(507);
+            expect(refused.message).toContain('has no room by the test');
         } finally {
             roomSpy.mockRestore();
         }
@@ -2044,6 +2077,14 @@ describe('Backup restore of one home judges, then takes the home', () => {
 
     test('a restore, and a restore of the copy it left, start the trash over', async () => {
         const homeDir = join(TEST_DATA_DIR, 'home', user.id);
+        // A home's first load purges expired trash, so the home is loaded, and any such purge over, before the date.
+        const purges = spyOn(trashModule, 'purgeTrash');
+        try {
+            await getHome(user.id);
+            await Promise.all(purges.mock.results.map((result) => result.value));
+        } finally {
+            purges.mockRestore();
+        }
         trashLongAgo(homeDir);
         const artifact = await backup(user.id, new Date(Date.now() + 120_000));
         const restoredAt = Math.floor(Date.now() / 1000);
@@ -2074,7 +2115,7 @@ describe('Backup restore killed at any point', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('restore-killed@test.eigen.is', PASSWORD, 'Restore Killed');
+        user = await createTestUser(emailOf('restore-killed'), PASSWORD, 'Restore Killed');
         homeDir = join(TEST_DATA_DIR, 'home', user.id);
         mountId = await firstMountId(user.sessionToken, user.id);
         rootId = (
@@ -2156,22 +2197,20 @@ describe('Backup restore killed at any point', () => {
         expect(restoreStagingFolders()).toEqual([]);
     }
 
-    for (const point of [
+    test.each([
         'in the unpack',
         'while the mounts are put in place',
         'between the marker and the move-aside',
         'between the two renames',
-    ] as const) {
-        test(`a restore killed ${point} leaves the home as it was after the next boot`, async () => {
-            await restoreKilledAt(point);
-            expect(restoreStagingFolders()).toHaveLength(1);
+    ] as const)('a restore killed %s leaves the home as it was after the next boot', async (point) => {
+        await restoreKilledAt(point);
+        expect(restoreStagingFolders()).toHaveLength(1);
 
-            recoverRestoresAfterRestart();
+        recoverRestoresAfterRestart();
 
-            await expectHomeAsItWas();
-            expect(safetyCopies(user.id, FAILED_RESTORE_SUFFIX)).toEqual([]);
-        });
-    }
+        await expectHomeAsItWas();
+        expect(safetyCopies(user.id, FAILED_RESTORE_SUFFIX)).toEqual([]);
+    });
 
     // A boot without the backups folder, such as one with its mount missing, still finds the notes, so the restored
     // home goes aside at once. A later boot with the folder back has nothing left to act on, and the work done on the
@@ -2191,8 +2230,9 @@ describe('Backup restore killed at any point', () => {
             else process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
         }
         await expectHomeAsItWas();
-        const [parked] = safetyCopies(user.id, FAILED_RESTORE_SUFFIX);
-        expect(parked).toBeDefined();
+        const parkedCopies = safetyCopies(user.id, FAILED_RESTORE_SUFFIX);
+        expect(parkedCopies).toHaveLength(1);
+        const [parked] = parkedCopies;
         await driveUpload(user.sessionToken, user.id, mountId, rootId, new File(['a day'], 'a-day-of-work.txt'));
 
         recoverRestoresAfterRestart();

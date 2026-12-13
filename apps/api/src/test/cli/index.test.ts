@@ -39,6 +39,22 @@ describe('parseFlags', () => {
     });
 });
 
+describe('the command', () => {
+    test('an unknown one is refused with the list of commands, exit 2', async () => {
+        const { stdout, stderr, code } = await eigen('frobnicate');
+        expect(code).toBe(2);
+        expect(stdout).toBe('');
+        expect(stderr).toStartWith('Unknown command "frobnicate".\n\nUsage: eigen <command> [flags]\n');
+    });
+
+    test('a missing one prints the list of commands, exit 2', async () => {
+        const { stdout, stderr, code } = await eigen();
+        expect(code).toBe(2);
+        expect(stdout).toBe('');
+        expect(stderr).toStartWith('Usage: eigen <command> [flags]\n\nCommands:\n  bootstrap ');
+    });
+});
+
 // restore --stage runs beside the running API on its data/: no command the CLI loads may open a file under it.
 test('loading the CLI opens nothing under the data root', async () => {
     const dir = mkdtempSync(join(TEST_DATA_DIR, 'cli-import-'));

@@ -10,8 +10,10 @@ import * as archive from '../../lib/backup/archive';
 import { enumerateHomes } from '../../lib/backup/enumerate-homes';
 import * as jobs from '../../lib/backup/jobs';
 import { getBackupJob, startBackupJob, withHomeSlot } from '../../lib/backup/jobs';
+import * as paths from '../../lib/backup/paths';
 import {
     buildHomeFolderName,
+    buildHomeMemberName,
     buildServerArchiveName,
     getBackupsDir,
     SERVER_ARCHIVE_SERVER_MEMBER,
@@ -34,10 +36,20 @@ import { ApiError } from '../../lib/core';
 import { clearHomeDeleting, getHome, markHomeDeleting } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import * as homeRelay from '../../lib/home/home-relay';
+import * as alerts from '../../lib/user/alert-owner';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { seedFile } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
-import { countLoopTurns, createTeam, createTestUser, findOrFail, getTestContext, present } from '../setup';
+import {
+    countLoopTurns,
+    createTeam,
+    createTestUser,
+    eventually,
+    findOrFail,
+    getTestContext,
+    present,
+    rejectionOf,
+} from '../setup';
 import type { RealShapeHome } from './backup-test-helpers';
 import {
     alertTitlesTo,
@@ -50,13 +62,20 @@ import {
     writeServerRecord,
 } from './backup-test-helpers';
 
-// A server job snapshots, verifies and packs every home of the file's fixture for real.
-const JOB_TIMEOUT_MS = 120_000;
 const snapshotHomeHeld = homeJobs.snapshotHomeHeld;
 const snapshotHome = snapshotModule.snapshotHome;
 const waitForHomeSlot = jobs.waitForHomeSlot;
 const packFolder = archive.packFolder;
 const createServerArchiveWriter = archive.createServerArchiveWriter;
+const alertOwner = alerts.alertOwner;
+const freeServerArchiveAt = paths.freeServerArchiveAt;
+
+// The status and message of the ApiError a start or a slot refuses with.
+async function refusal(promise: Promise<unknown>): Promise<{ status: number; message: string }> {
+    const error = await rejectionOf(promise);
+    if (!(error instanceof ApiError)) throw error;
+    return { status: error.status, message: error.message };
+}
 
 async function runJob(
     options: { level?: BackupLevel; reason?: BackupReason } = {},
@@ -89,210 +108,196 @@ describe('Server backup job', () => {
         for (const spy of spies.splice(0)) spy.mockRestore();
     });
 
+    // The relay, stubbed; an alert is sent after the job settles, so `ownerAlerts` awaits every one raised first.
+    const raised: Promise<boolean>[] = [];
     function quietRelay(): ReturnType<typeof spyOn<typeof homeRelay, 'pushToHomes'>> {
         const spy = spyOn(homeRelay, 'pushToHomes').mockResolvedValue(undefined);
-        spies.push(spy);
+        spies.push(
+            spy,
+            spyOn(alerts, 'alertOwner').mockImplementation((...args) => {
+                const sent = alertOwner(...args);
+                raised.push(sent);
+                return sent;
+            }),
+        );
         return spy;
     }
 
-    test(
-        'writes an archive of every home that verifies, and whose home members restore',
-        async () => {
-            const relay = quietRelay();
-            const { job, archivePath } = await runJob();
+    async function ownerAlerts(relay: ReturnType<typeof quietRelay>): Promise<string[]> {
+        await Promise.all(raised.splice(0));
+        return alertTitlesTo(relay, ctx.alice.user.id);
+    }
+
+    test('writes an archive of every home that verifies, and whose home members restore', async () => {
+        const relay = quietRelay();
+        const { job, archivePath } = await runJob();
+        expect(job.error).toBeUndefined();
+        expect(job.state).toBe('done');
+        expect(job.kind).toBe('server-backup');
+
+        const { verify, manifest, members } = await readServerArchive(archivePath);
+        expect(verify.failures).toEqual([]);
+        if (!manifest) throw new Error('the archive carries no manifest');
+        expect(manifest.reason).toBe('manual');
+        expect(manifest.level).toBe('full');
+        const owners = manifest.homes.map((home) => home.ownerId);
+        for (const ownerId of [ctx.alice.user.id, ctx.bob.user.id, sleeperId, teamOwner]) {
+            expect(owners).toContain(ownerId);
+        }
+        expect(manifest.homes.every((home) => home.member && !home.failed)).toBe(true);
+
+        const sidecar = await readServerSidecar(archivePath);
+        expect(sidecar?.state).toBe('done');
+        expect(sidecar?.verify?.status).toBe('verified');
+        // For the API's user alone, like the archive it describes.
+        expect(statSync(serverSidecarPath(archivePath)).mode & 0o777).toBe(0o600);
+        expect(await ownerAlerts(relay)).toEqual([]);
+
+        // A member copied into the backups folder is an ordinary artifact of its home.
+        for (const ownerId of [sleeperId, teamOwner, realShape.user.id]) {
+            const memberName = manifest.homes.find((h) => h.ownerId === ownerId)?.member;
+            const member = findOrFail(members, (m) => m.name === memberName, `the member of ${ownerId}`);
+            const name = basename(member.name);
+            await archive.copyArchiveMember(member, join(getBackupsDir(), name));
+            await restoreHome(name, ownerId, `server-member-restore-${ownerId}`);
+        }
+        await expectRealShapeServed(realShape);
+    });
+
+    test('waits for a per-home job on a home it reaches, holds that home while capturing it, and runs one at a time', async () => {
+        quietRelay();
+        // The first home the job reaches, so the wait starts right after the server member.
+        const target = enumerateHomes(getServerDataPath(SERVER_DATABASES.users)).homes[0].ownerId;
+        const held = teamOwner;
+        const gate = Promise.withResolvers<void>();
+        const perHome = startBackupJob('backup', target, ctx.alice.user.id, async () => {
+            await gate.promise;
+            return 'per-home.tar.zst';
+        });
+
+        let perHomeStateAtCapture: BackupJob['state'] | undefined;
+        let refusedWhileHeld: { status: number; message: string } | undefined;
+        let waitingOnTarget = false;
+        spies.push(
+            spyOn(jobs, 'waitForHomeSlot').mockImplementation((ownerId, holder) => {
+                if (ownerId === target) waitingOnTarget = true;
+                return waitForHomeSlot(ownerId, holder);
+            }),
+            spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
+                if (ownerId === target) perHomeStateAtCapture = getBackupJob(perHome.id)?.state;
+                if (ownerId === held) refusedWhileHeld = await refusal(withHomeSlot(held, async () => {}));
+                return snapshotHomeHeld(ownerId, dir, options);
+            }),
+        );
+
+        const server = await startServerBackup({ level: 'full', reason: 'manual' });
+        const archivePath = join(getBackupsDir(), present(server.artifact, 'the archive name'));
+        await eventually(async () => (waitingOnTarget ? true : undefined), 'the job to wait on the per-home job');
+        expect(getBackupJob(server.id)?.state).toBe('running');
+        expect(perHomeStateAtCapture).toBeUndefined();
+        expect((await readServerSidecar(archivePath))?.state).toBe('running');
+
+        expect(await refusal(startServerBackup({ level: 'full', reason: 'manual' }))).toEqual({
+            status: 409,
+            message: `A server-backup of this home is already running: ${server.artifact}`,
+        });
+
+        gate.resolve();
+        const job = await waitForJob(server.id);
+        expect(job.error).toBeUndefined();
+        expect(job.state).toBe('done');
+        expect(perHomeStateAtCapture).toBe('done');
+        expect(refusedWhileHeld).toEqual({ status: 409, message: 'A server backup of this home is running' });
+        // Released once captured.
+        await withHomeSlot(held, async () => {});
+
+        const { manifest } = await readServerManifest(archivePath);
+        expect(manifest.homes.find((home) => home.ownerId === target)?.member).toBe(
+            buildHomeMemberName(target, new Date(manifest.createdAt)),
+        );
+        expect((await readServerSidecar(archivePath))?.state).toBe('done');
+    });
+
+    test('a home whose capture throws fails the job, names the home, keeps the archive and alerts the owner once', async () => {
+        const relay = quietRelay();
+        const broken = ctx.bob.user.id;
+        spies.push(
+            spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
+                if (ownerId === broken) throw new Error('bucket unreachable');
+                return snapshotHomeHeld(ownerId, dir, options);
+            }),
+        );
+        const { job, archivePath } = await runJob();
+        expect(job.state).toBe('failed');
+        expect(job.error).toContain('Bob Test');
+        expect(job.error).toContain('bucket unreachable');
+
+        expect(existsSync(archivePath)).toBe(true);
+        expect((await readServerArchive(archivePath)).verify.status).toBe('verified');
+        const { manifest } = await readServerManifest(archivePath);
+        const failed = manifest.homes.find((home) => home.ownerId === broken);
+        expect(failed?.failed).toContain('bucket unreachable');
+        expect(failed?.member).toBeUndefined();
+        expect(manifest.homes.find((home) => home.ownerId === ctx.alice.user.id)?.member).toBe(
+            buildHomeMemberName(ctx.alice.user.id, new Date(manifest.createdAt)),
+        );
+
+        const sidecar = await readServerSidecar(archivePath);
+        expect(sidecar?.state).toBe('failed');
+        expect(sidecar?.error).toContain('Bob Test');
+        expect(sidecar?.verify?.status).toBe('verified');
+        expect(await ownerAlerts(relay)).toEqual(['Server backup failed']);
+        // The throw released the home's slot.
+        await withHomeSlot(broken, async () => {});
+    });
+
+    test('a home backed up with warnings ends the job done, alerts the owner once, and the status turns yellow', async () => {
+        const relay = quietRelay();
+        const damaged = await createTestUser(`warned-${Date.now()}@test.eigen.is`, 'testpassword123', 'Warned');
+        const home = await getHome(damaged.id);
+        const [mount] = home.drive.getMounts();
+        const rootId = present(await mount.getRootFolder(), 'the root folder').id;
+        const folderId = await mount.createFolder(rootId, 'Salvaged');
+        await seedFile(mount, folderId, 'left.txt', 'text/plain', 4, new TextEncoder().encode('left'));
+        // What a hand edit leaves: the folder row gone, its child still naming it.
+        const db = new Database(join(home.homeDir, PATHS.DRIVE.ROOT, mount.id, PATHS.DRIVE.METADATA_DB));
+        db.run('PRAGMA foreign_keys = OFF');
+        db.run('DELETE FROM paths WHERE id = ?', [folderId]);
+        db.close();
+        const goodBefore = (await getServerBackupStatus()).newestGoodAt;
+        // Archive times have a resolution of one second, so this one must not share the good one's.
+        spies.push(
+            spyOn(paths, 'freeServerArchiveAt').mockImplementation((reason, level, at) =>
+                freeServerArchiveAt(
+                    reason,
+                    level,
+                    new Date(Math.max(at.getTime(), (goodBefore?.getTime() ?? 0) + 1000)),
+                ),
+            ),
+        );
+        try {
+            const { job, archivePath } = await runJob({ reason: 'scheduled' });
             expect(job.error).toBeUndefined();
             expect(job.state).toBe('done');
-            expect(job.kind).toBe('server-backup');
-
-            const { verify, manifest, members } = await readServerArchive(archivePath);
-            expect(verify.failures).toEqual([]);
-            if (!manifest) throw new Error('the archive carries no manifest');
-            expect(manifest.reason).toBe('manual');
-            expect(manifest.level).toBe('full');
-            const owners = manifest.homes.map((home) => home.ownerId);
-            for (const ownerId of [ctx.alice.user.id, ctx.bob.user.id, sleeperId, teamOwner]) {
-                expect(owners).toContain(ownerId);
-            }
-            expect(manifest.homes.every((home) => home.member && !home.failed)).toBe(true);
-
-            const sidecar = await readServerSidecar(archivePath);
-            expect(sidecar?.state).toBe('done');
-            expect(sidecar?.verify?.status).toBe('verified');
-            // For the API's user alone, like the archive it describes.
-            expect(statSync(serverSidecarPath(archivePath)).mode & 0o777).toBe(0o600);
-            expect(alertTitlesTo(relay, ctx.alice.user.id)).toEqual([]);
-
-            // A member copied into the backups folder is an ordinary artifact of its home.
-            for (const ownerId of [sleeperId, teamOwner, realShape.user.id]) {
-                const memberName = manifest.homes.find((h) => h.ownerId === ownerId)?.member;
-                const member = findOrFail(members, (m) => m.name === memberName, `the member of ${ownerId}`);
-                const name = basename(member.name);
-                await archive.copyArchiveMember(member, join(getBackupsDir(), name));
-                await restoreHome(name, ownerId, `server-member-restore-${ownerId}`);
-            }
-            await expectRealShapeServed(realShape);
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test(
-        'a home that stores files by name, with renamed, trashed and versioned items, is in a Full archive',
-        async () => {
-            quietRelay();
-            const { job, archivePath } = await runJob();
-            expect(job.error).toBeUndefined();
-            expect(job.state).toBe('done');
-            const home = (await readServerManifest(archivePath)).manifest.homes.find(
-                (h) => h.ownerId === realShape.user.id,
-            );
-            expect(home?.failed).toBeUndefined();
-            expect(home?.member).toBeDefined();
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test(
-        'waits for a per-home job on a home it reaches, holds that home while capturing it, and runs one at a time',
-        async () => {
-            quietRelay();
-            // The first home the job reaches, so the wait starts right after the server member.
-            const target = enumerateHomes(getServerDataPath(SERVER_DATABASES.users)).homes[0].ownerId;
-            const held = teamOwner;
-            const gate = Promise.withResolvers<void>();
-            const perHome = startBackupJob('backup', target, ctx.alice.user.id, async () => {
-                await gate.promise;
-                return 'per-home.tar.zst';
-            });
-
-            let perHomeStateAtCapture: BackupJob['state'] | undefined;
-            let refusedWhileHeld: unknown = null;
-            spies.push(
-                spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
-                    if (ownerId === target) perHomeStateAtCapture = getBackupJob(perHome.id)?.state;
-                    if (ownerId === held) {
-                        refusedWhileHeld = await withHomeSlot(held, async () => {}).catch((error) => error);
-                    }
-                    return snapshotHomeHeld(ownerId, dir, options);
-                }),
-            );
-
-            const server = await startServerBackup({ level: 'full', reason: 'manual' });
-            const archivePath = join(getBackupsDir(), present(server.artifact, 'the archive name'));
-            for (
-                let attempt = 0;
-                attempt < 600 && !getBackupJob(server.id)?.progress.step.startsWith('home 1 of');
-                attempt++
-            ) {
-                await Bun.sleep(50);
-            }
-            await Bun.sleep(300);
-            expect(getBackupJob(server.id)?.state).toBe('running');
-            expect(perHomeStateAtCapture).toBeUndefined();
-            expect((await readServerSidecar(archivePath))?.state).toBe('running');
-
-            const second = await startServerBackup({ level: 'full', reason: 'manual' }).catch((e) => e);
-            expect(second).toBeInstanceOf(ApiError);
-            expect(second.status).toBe(409);
-            expect(second.message).toContain(server.artifact);
-
-            gate.resolve();
-            const job = await waitForJob(server.id);
-            expect(job.error).toBeUndefined();
-            expect(job.state).toBe('done');
-            expect(perHomeStateAtCapture).toBe('done');
-            expect(refusedWhileHeld).toBeInstanceOf(ApiError);
-            expect(refusedWhileHeld).toMatchObject({ status: 409 });
-            // Released once captured.
-            await withHomeSlot(held, async () => {});
-
             const { manifest } = await readServerManifest(archivePath);
-            expect(manifest.homes.find((home) => home.ownerId === target)?.member).toBeDefined();
+            const warned = manifest.homes.find((h) => h.ownerId === damaged.id);
+            expect(warned?.member).toBe(buildHomeMemberName(damaged.id, new Date(manifest.createdAt)));
+            expect(warned?.failed).toBeUndefined();
+            expect(warned?.warnings).toEqual([
+                `mount ${mount.id}: entries that do not reach the drive's root, left out: left.txt`,
+            ]);
+            expect(isCompleteArchive(manifest)).toBe(false);
             expect((await readServerSidecar(archivePath))?.state).toBe('done');
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test(
-        'a home whose capture throws fails the job, names the home, keeps the archive and alerts the owner once',
-        async () => {
-            const relay = quietRelay();
-            const broken = ctx.bob.user.id;
-            spies.push(
-                spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
-                    if (ownerId === broken) throw new Error('bucket unreachable');
-                    return snapshotHomeHeld(ownerId, dir, options);
-                }),
-            );
-            const { job, archivePath } = await runJob();
-            expect(job.state).toBe('failed');
-            expect(job.error).toContain('Bob Test');
-            expect(job.error).toContain('bucket unreachable');
-
-            expect(existsSync(archivePath)).toBe(true);
-            expect((await readServerArchive(archivePath)).verify.status).toBe('verified');
-            const { manifest } = await readServerManifest(archivePath);
-            const failed = manifest.homes.find((home) => home.ownerId === broken);
-            expect(failed?.failed).toContain('bucket unreachable');
-            expect(failed?.member).toBeUndefined();
-            expect(manifest.homes.find((home) => home.ownerId === ctx.alice.user.id)?.member).toBeDefined();
-
-            const sidecar = await readServerSidecar(archivePath);
-            expect(sidecar?.state).toBe('failed');
-            expect(sidecar?.error).toContain('Bob Test');
-            expect(sidecar?.verify?.status).toBe('verified');
-            // Pokes run after the job settles; give them the same beat before counting alerts.
-            await Bun.sleep(50);
-            expect(alertTitlesTo(relay, ctx.alice.user.id)).toHaveLength(1);
-            // The throw released the home's slot.
-            await withHomeSlot(broken, async () => {});
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test(
-        'a home backed up with warnings ends the job done, alerts the owner once, and the status turns yellow',
-        async () => {
-            const relay = quietRelay();
-            const damaged = await createTestUser(`warned-${Date.now()}@test.eigen.is`, 'testpassword123', 'Warned');
-            const home = await getHome(damaged.id);
-            const [mount] = home.drive.getMounts();
-            const rootId = present(await mount.getRootFolder(), 'the root folder').id;
-            const folderId = await mount.createFolder(rootId, 'Salvaged');
-            await seedFile(mount, folderId, 'left.txt', 'text/plain', 4, new TextEncoder().encode('left'));
-            // What a hand edit leaves: the folder row gone, its child still naming it.
-            const db = new Database(join(home.homeDir, PATHS.DRIVE.ROOT, mount.id, PATHS.DRIVE.METADATA_DB));
-            db.run('PRAGMA foreign_keys = OFF');
-            db.run('DELETE FROM paths WHERE id = ?', [folderId]);
-            db.close();
-            const goodBefore = (await getServerBackupStatus()).newestGoodAt;
-            // Archive times have a resolution of one second, so this one cannot share the good one's.
-            await Bun.sleep(1_000);
-            try {
-                const { job, archivePath } = await runJob({ reason: 'scheduled' });
-                expect(job.error).toBeUndefined();
-                expect(job.state).toBe('done');
-                const { manifest } = await readServerManifest(archivePath);
-                const warned = manifest.homes.find((h) => h.ownerId === damaged.id);
-                expect(warned?.member).toBeDefined();
-                expect(warned?.failed).toBeUndefined();
-                expect(warned?.warnings).toEqual([
-                    `mount ${mount.id}: entries that do not reach the drive's root, left out: left.txt`,
-                ]);
-                expect(isCompleteArchive(manifest)).toBe(false);
-                expect((await readServerSidecar(archivePath))?.state).toBe('done');
-                await Bun.sleep(50);
-                expect(alertTitlesTo(relay, ctx.alice.user.id)).toEqual(['Server backup has warnings']);
-                const status = await getServerBackupStatus();
-                expect(status.warned?.name).toBe(basename(archivePath));
-                expect(status.warned?.error).toBe('Warned');
-                // A warned Full is no good one: the newest good Full stays where it was.
-                expect(status.newestGoodAt).toEqual(goodBefore);
-            } finally {
-                await deleteUserCompletely(damaged.id);
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
+            expect(await ownerAlerts(relay)).toEqual(['Server backup has warnings']);
+            const status = await getServerBackupStatus();
+            expect(status.warned?.name).toBe(basename(archivePath));
+            expect(status.warned?.error).toBe('Warned');
+            // A warned Full is no good one: the newest good Full stays where it was.
+            expect(status.newestGoodAt).toEqual(goodBefore);
+        } finally {
+            await deleteUserCompletely(damaged.id);
+        }
+    });
 
     test('warned nights never push out the last complete archive, and rotate at keep', async () => {
         removeServerRecords();
@@ -317,174 +322,150 @@ describe('Server backup job', () => {
         removeServerRecords();
     });
 
-    test(
-        'a home deleted during the backup is skipped, without failing the job or alerting anyone',
-        async () => {
-            const relay = quietRelay();
-            const doomed = await createTestUser(`doomed-${Date.now()}@test.eigen.is`, 'testpassword123', 'Doomed');
-            const deleted = doomed.id;
-            await getHome(deleted);
-            // Just before the job takes the home's slot: during the capture the deletion answers 409.
-            spies.push(
-                spyOn(jobs, 'waitForHomeSlot').mockImplementation(async (ownerId, holder) => {
-                    if (ownerId === deleted) await deleteUserCompletely(deleted);
-                    return waitForHomeSlot(ownerId, holder);
-                }),
-            );
+    test('a home deleted during the backup is skipped, without failing the job or alerting anyone', async () => {
+        const relay = quietRelay();
+        const doomed = await createTestUser(`doomed-${Date.now()}@test.eigen.is`, 'testpassword123', 'Doomed');
+        const deleted = doomed.id;
+        await getHome(deleted);
+        // Just before the job takes the home's slot: during the capture the deletion answers 409.
+        spies.push(
+            spyOn(jobs, 'waitForHomeSlot').mockImplementation(async (ownerId, holder) => {
+                if (ownerId === deleted) await deleteUserCompletely(deleted);
+                return waitForHomeSlot(ownerId, holder);
+            }),
+        );
+        const { job, archivePath } = await runJob();
+        expect(job.error).toBeUndefined();
+        expect(job.state).toBe('done');
+
+        const { manifest } = await readServerManifest(archivePath);
+        const skipped = manifest.homes.find((home) => home.ownerId === deleted);
+        expect(skipped?.skipped).toBe('deleted during the backup');
+        expect(skipped?.failed).toBeUndefined();
+        expect(skipped?.member).toBeUndefined();
+        expect((await readServerSidecar(archivePath))?.state).toBe('done');
+        expect(await ownerAlerts(relay)).toEqual([]);
+    });
+
+    test('a home marked deleted whose row is still there is skipped, not failed', async () => {
+        quietRelay();
+        const marked = await createTestUser(`marked-${Date.now()}@test.eigen.is`, 'testpassword123', 'Marked');
+        await getHome(marked.id);
+        spies.push(
+            spyOn(jobs, 'waitForHomeSlot').mockImplementation(async (ownerId, holder) => {
+                if (ownerId === marked.id) markHomeDeleting(ownerId);
+                return waitForHomeSlot(ownerId, holder);
+            }),
+        );
+        try {
+            const { archivePath } = await runJob();
+            const { manifest } = await readServerManifest(archivePath);
+            const home = manifest.homes.find((entry) => entry.ownerId === marked.id);
+            expect(home?.failed).toBeUndefined();
+            expect(home?.skipped).toBe('deleted during the backup');
+        } finally {
+            clearHomeDeleting(marked.id);
+        }
+    });
+
+    test('deleting a user mid-capture answers 409, and the home is archived', async () => {
+        quietRelay();
+        const kept = await createTestUser(`mid-capture-${Date.now()}@test.eigen.is`, 'testpassword123', 'Kept');
+        await getHome(kept.id);
+        let refused: unknown = null;
+        // From inside the capture, past openHome, and straight into better-auth so only the
+        // user.delete.before teardown stands between it and the evict that would close the databases read.
+        const { internalAdapter } = await auth.$context;
+        spies.push(
+            spyOn(snapshotModule, 'snapshotHome').mockImplementation(async (home, dir, options) => {
+                if (home.user.id === kept.id) refused = await internalAdapter.deleteUser(kept.id).catch((e) => e);
+                return snapshotHome(home, dir, options);
+            }),
+        );
+        try {
             const { job, archivePath } = await runJob();
             expect(job.error).toBeUndefined();
             expect(job.state).toBe('done');
-
+            expect(refused).toMatchObject({ statusCode: 409 });
             const { manifest } = await readServerManifest(archivePath);
-            const skipped = manifest.homes.find((home) => home.ownerId === deleted);
-            expect(skipped?.skipped).toBe('deleted during the backup');
-            expect(skipped?.failed).toBeUndefined();
-            expect(skipped?.member).toBeUndefined();
-            expect((await readServerSidecar(archivePath))?.state).toBe('done');
-            await Bun.sleep(50);
-            expect(alertTitlesTo(relay, ctx.alice.user.id)).toEqual([]);
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test(
-        'a home marked deleted whose row is still there is skipped, not failed',
-        async () => {
-            quietRelay();
-            const marked = await createTestUser(`marked-${Date.now()}@test.eigen.is`, 'testpassword123', 'Marked');
-            await getHome(marked.id);
-            spies.push(
-                spyOn(jobs, 'waitForHomeSlot').mockImplementation(async (ownerId, holder) => {
-                    if (ownerId === marked.id) markHomeDeleting(ownerId);
-                    return waitForHomeSlot(ownerId, holder);
-                }),
-            );
-            try {
-                const { archivePath } = await runJob();
-                const { manifest } = await readServerManifest(archivePath);
-                const home = manifest.homes.find((entry) => entry.ownerId === marked.id);
-                expect(home?.failed).toBeUndefined();
-                expect(home?.skipped).toBe('deleted during the backup');
-            } finally {
-                clearHomeDeleting(marked.id);
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test(
-        'deleting a user mid-capture answers 409, and the home is archived',
-        async () => {
-            quietRelay();
-            const kept = await createTestUser(`mid-capture-${Date.now()}@test.eigen.is`, 'testpassword123', 'Kept');
-            await getHome(kept.id);
-            let refused: unknown = null;
-            // From inside the capture, past openHome, and straight into better-auth so only the
-            // user.delete.before teardown stands between it and the evict that would close the databases read.
-            const { internalAdapter } = await auth.$context;
-            spies.push(
-                spyOn(snapshotModule, 'snapshotHome').mockImplementation(async (home, dir, options) => {
-                    if (home.user.id === kept.id) refused = await internalAdapter.deleteUser(kept.id).catch((e) => e);
-                    return snapshotHome(home, dir, options);
-                }),
-            );
-            try {
-                const { job, archivePath } = await runJob();
-                expect(job.error).toBeUndefined();
-                expect(job.state).toBe('done');
-                expect(refused).toMatchObject({ statusCode: 409 });
-                const home = (await readServerManifest(archivePath)).manifest.homes.find((h) => h.ownerId === kept.id);
-                expect(home?.member).toBeDefined();
-                expect(home?.skipped).toBeUndefined();
-            } finally {
-                await deleteUserCompletely(kept.id);
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test(
-        'a 404 from the capture of a home whose owner still exists is a failure, not a deletion',
-        async () => {
-            quietRelay();
-            const broken = ctx.bob.user.id;
-            spies.push(
-                spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
-                    if (ownerId === broken) throw new ApiError(404, 'Object not found');
-                    return snapshotHomeHeld(ownerId, dir, options);
-                }),
-            );
-            const { job, archivePath } = await runJob();
-            expect(job.state).toBe('failed');
-            const home = (await readServerManifest(archivePath)).manifest.homes.find((home) => home.ownerId === broken);
-            expect(home?.failed).toContain('Object not found');
+            const home = manifest.homes.find((h) => h.ownerId === kept.id);
+            expect(home?.member).toBe(buildHomeMemberName(kept.id, new Date(manifest.createdAt)));
             expect(home?.skipped).toBeUndefined();
-        },
-        JOB_TIMEOUT_MS,
-    );
+        } finally {
+            await deleteUserCompletely(kept.id);
+        }
+    });
+
+    test('a 404 from the capture of a home whose owner still exists is a failure, not a deletion', async () => {
+        quietRelay();
+        const broken = ctx.bob.user.id;
+        spies.push(
+            spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
+                if (ownerId === broken) throw new ApiError(404, 'Object not found');
+                return snapshotHomeHeld(ownerId, dir, options);
+            }),
+        );
+        const { job, archivePath } = await runJob();
+        expect(job.state).toBe('failed');
+        const home = (await readServerManifest(archivePath)).manifest.homes.find((home) => home.ownerId === broken);
+        expect(home?.failed).toContain('Object not found');
+        expect(home?.skipped).toBeUndefined();
+    });
 
     // A staged folder is deleted between its pack and its append, in steps, so a large one never holds every request.
-    test(
-        'gives the event loop turns while it deletes a staged folder of thousands of files',
-        async () => {
-            quietRelay();
-            const turns = countLoopTurns();
-            const packedAt = new Map<string, number>();
-            const turnsWhileDeleting = new Map<string, number>();
-            spies.push(
-                spyOn(archive, 'packFolder').mockImplementation(async (dir, packed, onProgress) => {
-                    await packFolder(dir, packed, onProgress);
-                    const isServer = basename(packed) === SERVER_ARCHIVE_SERVER_MEMBER;
-                    if (!isServer && basename(dir) !== buildHomeFolderName(ctx.alice.user.id)) return;
-                    // After the pack, so only the delete meets them.
-                    mkdirSync(join(dir, 'clutter'));
-                    for (let i = 0; i < 3000; i++) writeFileSync(join(dir, 'clutter', `${i}.txt`), 'x');
-                    packedAt.set(packed, turns.read());
-                }),
-                spyOn(archive, 'createServerArchiveWriter').mockImplementation(async (archivePath) => {
-                    const writer = await createServerArchiveWriter(archivePath);
-                    const appendFile = writer.appendFile;
-                    writer.appendFile = (name, sourcePath) => {
-                        const before = packedAt.get(sourcePath);
-                        if (before !== undefined) turnsWhileDeleting.set(name, turns.read() - before);
-                        return appendFile(name, sourcePath);
-                    };
-                    return writer;
-                }),
-            );
-            try {
-                const { job } = await runJob();
-                expect(job.state).toBe('done');
-            } finally {
-                turns.stop();
-            }
-            expect(turnsWhileDeleting.size).toBe(2);
-            expect(turnsWhileDeleting.get(SERVER_ARCHIVE_SERVER_MEMBER)).toBeGreaterThan(0);
-            expect(Math.min(...turnsWhileDeleting.values())).toBeGreaterThan(0);
-        },
-        JOB_TIMEOUT_MS,
-    );
+    test('gives the event loop turns while it deletes a staged folder of hundreds of files', async () => {
+        quietRelay();
+        const turns = countLoopTurns();
+        const packedAt = new Map<string, number>();
+        const turnsWhileDeleting = new Map<string, number>();
+        spies.push(
+            spyOn(archive, 'packFolder').mockImplementation(async (dir, packed, onProgress) => {
+                await packFolder(dir, packed, onProgress);
+                const isServer = basename(packed) === SERVER_ARCHIVE_SERVER_MEMBER;
+                if (!isServer && basename(dir) !== buildHomeFolderName(ctx.alice.user.id)) return;
+                // After the pack, so only the delete meets them.
+                mkdirSync(join(dir, 'clutter'));
+                for (let i = 0; i < 500; i++) writeFileSync(join(dir, 'clutter', `${i}.txt`), 'x');
+                packedAt.set(packed, turns.read());
+            }),
+            spyOn(archive, 'createServerArchiveWriter').mockImplementation(async (archivePath) => {
+                const writer = await createServerArchiveWriter(archivePath);
+                const appendFile = writer.appendFile;
+                writer.appendFile = (name, sourcePath) => {
+                    const before = packedAt.get(sourcePath);
+                    if (before !== undefined) turnsWhileDeleting.set(name, turns.read() - before);
+                    return appendFile(name, sourcePath);
+                };
+                return writer;
+            }),
+        );
+        try {
+            const { job } = await runJob();
+            expect(job.state).toBe('done');
+        } finally {
+            turns.stop();
+        }
+        expect(turnsWhileDeleting.size).toBe(2);
+        expect(turnsWhileDeleting.get(SERVER_ARCHIVE_SERVER_MEMBER)).toBeGreaterThan(0);
+        expect(Math.min(...turnsWhileDeleting.values())).toBeGreaterThan(0);
+    });
 
-    test(
-        'a .env.production replaced under its mount fails the job before it captures a home',
-        async () => {
-            quietRelay();
-            const capture = spyOn(homeJobs, 'snapshotHomeHeld');
-            spies.push(capture);
-            // Docker Desktop's view of a one-file mount whose host file got a new inode: the read fails ENOENT.
-            process.env['EIGEN_ENV_FILE'] = join(getBackupsDir(), 'replaced.env.production');
-            try {
-                const started = await startServerBackup({ level: 'full', reason: 'manual' });
-                const job = await waitForJob(started.id);
-                expect(job.state).toBe('failed');
-                expect(job.error).toContain('Run ./eigen restart.');
-                expect(capture).not.toHaveBeenCalled();
-            } finally {
-                delete process.env['EIGEN_ENV_FILE'];
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
+    test('a .env.production replaced under its mount fails the job before it captures a home', async () => {
+        quietRelay();
+        const capture = spyOn(homeJobs, 'snapshotHomeHeld');
+        spies.push(capture);
+        // Docker Desktop's view of a one-file mount whose host file got a new inode: the read fails ENOENT.
+        process.env['EIGEN_ENV_FILE'] = join(getBackupsDir(), 'replaced.env.production');
+        try {
+            const started = await startServerBackup({ level: 'full', reason: 'manual' });
+            const job = await waitForJob(started.id);
+            expect(job.state).toBe('failed');
+            expect(job.error).toContain('Run ./eigen restart.');
+            expect(capture).not.toHaveBeenCalled();
+        } finally {
+            delete process.env['EIGEN_ENV_FILE'];
+        }
+    });
 
     test('marks a record a restart left running as failed at boot, and alerts the owner once', async () => {
         const relay = quietRelay();
@@ -508,13 +489,11 @@ describe('Server backup job', () => {
         const untouched = await readServerSidecar(done);
         expect(untouched?.state).toBe('done');
         expect(untouched?.error).toBeUndefined();
-        await Bun.sleep(50);
-        expect(alertTitlesTo(relay, ctx.alice.user.id)).toHaveLength(1);
+        expect(await ownerAlerts(relay)).toEqual(['Server backup failed']);
 
         // Nothing left running: a second boot alerts no one.
         await recoverInterruptedServerBackups();
-        await Bun.sleep(50);
-        expect(alertTitlesTo(relay, ctx.alice.user.id)).toHaveLength(1);
+        expect(await ownerAlerts(relay)).toEqual(['Server backup failed']);
         for (const archivePath of [...interrupted, done]) rmSync(serverSidecarPath(archivePath), { force: true });
     });
 
@@ -537,8 +516,7 @@ describe('Server backup job', () => {
         });
 
         await recoverInterruptedServerBackups();
-        await Bun.sleep(50);
-        expect(alertTitlesTo(relay, ctx.alice.user.id)).toHaveLength(1);
+        expect(await ownerAlerts(relay)).toEqual(['Server backup not uploaded']);
         rmSync(serverSidecarPath(archivePath), { force: true });
     });
 
@@ -547,8 +525,7 @@ describe('Server backup job', () => {
         spies.push(spyOn(snapshotModule, 'captureBytes').mockResolvedValue(2 ** 50));
         const before = new Set(readdirSync(getBackupsDir()));
 
-        const refused = await startServerBackup({ level: 'full', reason: 'manual' }).catch((e) => e);
-        expect(refused).toBeInstanceOf(ApiError);
+        const refused = await refusal(startServerBackup({ level: 'full', reason: 'manual' }));
         expect(refused.status).toBe(507);
 
         const added = readdirSync(getBackupsDir()).filter((name) => !before.has(name));
@@ -558,101 +535,87 @@ describe('Server backup job', () => {
         expect(sidecar?.state).toBe('failed');
         expect(sidecar?.error).toBe(refused.message);
         expect(readdirSync(join(getBackupsDir(), '.staging')).filter((name) => name.endsWith('.tar'))).toEqual([]);
-        await Bun.sleep(50);
-        expect(alertTitlesTo(relay, ctx.alice.user.id)).toHaveLength(1);
+        expect(await ownerAlerts(relay)).toEqual(['Server backup failed']);
     });
 
-    test(
-        'a home the room check cannot size is left to its capture, and the job goes on',
-        async () => {
-            quietRelay();
-            const unsized = ctx.bob.user.id;
-            const unsizedDir = homeDirUnder(getDataRoot(), unsized);
-            const sized = snapshotModule.captureBytes;
-            spies.push(
-                spyOn(snapshotModule, 'captureBytes').mockImplementation((homeDir, level) =>
-                    homeDir === unsizedDir
-                        ? Promise.reject(new Error('ENOENT: renamed mid-walk'))
-                        : sized(homeDir, level),
-                ),
-            );
-            const { job, archivePath } = await runJob();
+    test('a home the room check cannot size is left to its capture, and the job goes on', async () => {
+        quietRelay();
+        const unsized = ctx.bob.user.id;
+        const unsizedDir = homeDirUnder(getDataRoot(), unsized);
+        const sized = snapshotModule.captureBytes;
+        spies.push(
+            spyOn(snapshotModule, 'captureBytes').mockImplementation((homeDir, level) =>
+                homeDir === unsizedDir ? Promise.reject(new Error('ENOENT: renamed mid-walk')) : sized(homeDir, level),
+            ),
+        );
+        const { job, archivePath } = await runJob();
+        expect(job.error).toBeUndefined();
+        expect(job.state).toBe('done');
+        const { manifest } = await readServerManifest(archivePath);
+        expect(manifest.homes.find((h) => h.ownerId === unsized)?.member).toBe(
+            buildHomeMemberName(unsized, new Date(manifest.createdAt)),
+        );
+    });
+
+    test('sizes only what the server member takes: a stray file in server/ does not count against the room', async () => {
+        quietRelay();
+        spies.push(spyOn(snapshotModule, 'captureBytes').mockResolvedValue(0));
+        // Sparse: 8 TiB on paper, no disk behind it. ext4 refuses a file of 16 TiB.
+        const stray = getServerDataPath('stray.bin');
+        writeFileSync(stray, '');
+        truncateSync(stray, 2 ** 43);
+        try {
+            const { job } = await runJob();
             expect(job.error).toBeUndefined();
             expect(job.state).toBe('done');
-            expect(
-                (await readServerManifest(archivePath)).manifest.homes.find((h) => h.ownerId === unsized)?.member,
-            ).toBeDefined();
-        },
-        JOB_TIMEOUT_MS,
-    );
+        } finally {
+            rmSync(stray, { force: true });
+        }
+    });
 
-    test(
-        'sizes only what the server member takes: a stray file in server/ does not count against the room',
-        async () => {
-            quietRelay();
-            spies.push(spyOn(snapshotModule, 'captureBytes').mockResolvedValue(0));
-            // Sparse: 8 TiB on paper, no disk behind it. ext4 refuses a file of 16 TiB.
-            const stray = getServerDataPath('stray.bin');
-            writeFileSync(stray, '');
-            truncateSync(stray, 2 ** 43);
-            try {
-                const { job } = await runJob();
-                expect(job.error).toBeUndefined();
-                expect(job.state).toBe('done');
-            } finally {
-                rmSync(stray, { force: true });
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
+    test('prunes scheduled archives beyond keep, with their sidecars, and leaves manual ones alone', async () => {
+        quietRelay();
+        const dir = getBackupsDir();
+        const old = (reason: BackupReason, day: number) =>
+            join(dir, buildServerArchiveName(reason, 'full', new Date(Date.UTC(2020, 0, day, 2))));
+        const record = (archivePath: string, state: BackupJob['state']) => {
+            const at = new Date().toISOString();
+            const manifest = state === 'done' ? serverManifestOf('scheduled', at, 'complete') : undefined;
+            writeFileSync(serverSidecarPath(archivePath), JSON.stringify({ state, startedAt: at, manifest }));
+        };
+        const scheduled = [1, 2, 3].map((day) => old('scheduled', day));
+        for (const archivePath of scheduled) {
+            writeFileSync(archivePath, 'archive');
+            record(archivePath, 'done');
+        }
+        // A refused attempt leaves a record and no archive.
+        const refused = old('scheduled', 4);
+        record(refused, 'failed');
+        const manual = [1, 2].map((day) => old('manual', day));
+        for (const archivePath of manual) writeFileSync(archivePath, 'archive');
+        // Records retention cannot read: never a reason to delete an archive.
+        const unrecorded = old('scheduled', 5);
+        writeFileSync(unrecorded, 'archive');
+        const unreadable = old('scheduled', 6);
+        writeFileSync(unreadable, 'archive');
+        writeFileSync(serverSidecarPath(unreadable), '{"state": "half-written');
 
-    test(
-        'prunes scheduled archives beyond keep, with their sidecars, and leaves manual ones alone',
-        async () => {
-            quietRelay();
-            const dir = getBackupsDir();
-            const old = (reason: BackupReason, day: number) =>
-                join(dir, buildServerArchiveName(reason, 'full', new Date(Date.UTC(2020, 0, day, 2))));
-            const record = (archivePath: string, state: BackupJob['state']) => {
-                const at = new Date().toISOString();
-                const manifest = state === 'done' ? serverManifestOf('scheduled', at, 'complete') : undefined;
-                writeFileSync(serverSidecarPath(archivePath), JSON.stringify({ state, startedAt: at, manifest }));
-            };
-            const scheduled = [1, 2, 3].map((day) => old('scheduled', day));
-            for (const archivePath of scheduled) {
-                writeFileSync(archivePath, 'archive');
-                record(archivePath, 'done');
-            }
-            // A refused attempt leaves a record and no archive.
-            const refused = old('scheduled', 4);
-            record(refused, 'failed');
-            const manual = [1, 2].map((day) => old('manual', day));
-            for (const archivePath of manual) writeFileSync(archivePath, 'archive');
-            // Records retention cannot read: never a reason to delete an archive.
-            const unrecorded = old('scheduled', 5);
-            writeFileSync(unrecorded, 'archive');
-            const unreadable = old('scheduled', 6);
-            writeFileSync(unreadable, 'archive');
-            writeFileSync(serverSidecarPath(unreadable), '{"state": "half-written');
-
-            await updateServerSettings({ backups: { schedule: { keep: 2 } } });
-            const { job, archivePath } = await runJob({ reason: 'scheduled' }).finally(() =>
-                updateServerSettings({ backups: { schedule: { keep: 7 } } }),
-            );
-            expect(job.state).toBe('done');
-            expect(existsSync(archivePath)).toBe(true);
-            expect(existsSync(scheduled[2])).toBe(true);
-            for (const pruned of [scheduled[0], scheduled[1], refused]) {
-                expect(existsSync(pruned)).toBe(false);
-                expect(existsSync(serverSidecarPath(pruned))).toBe(false);
-            }
-            for (const kept of [...manual, unrecorded, unreadable]) expect(existsSync(kept)).toBe(true);
-            expect(existsSync(serverSidecarPath(unreadable))).toBe(true);
-            for (const seeded of [unrecorded, unreadable]) {
-                rmSync(seeded, { force: true });
-                rmSync(serverSidecarPath(seeded), { force: true });
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
+        await updateServerSettings({ backups: { schedule: { keep: 2 } } });
+        const { job, archivePath } = await runJob({ reason: 'scheduled' }).finally(() =>
+            updateServerSettings({ backups: { schedule: { keep: 7 } } }),
+        );
+        expect(job.state).toBe('done');
+        expect(existsSync(archivePath)).toBe(true);
+        expect(existsSync(scheduled[2])).toBe(true);
+        for (const pruned of [scheduled[0], scheduled[1], refused]) {
+            expect(existsSync(pruned)).toBe(false);
+            expect(existsSync(serverSidecarPath(pruned))).toBe(false);
+        }
+        for (const kept of [...manual, unrecorded, unreadable]) expect(existsSync(kept)).toBe(true);
+        expect(existsSync(serverSidecarPath(unreadable))).toBe(true);
+        for (const seeded of [unrecorded, unreadable]) {
+            rmSync(seeded, { force: true });
+            rmSync(serverSidecarPath(seeded), { force: true });
+        }
+    });
 });

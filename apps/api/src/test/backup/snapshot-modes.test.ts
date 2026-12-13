@@ -35,6 +35,7 @@ import {
     findOrFail,
     getTestContext,
     present,
+    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -101,7 +102,7 @@ async function snapshotWhileVanishing(
 
 beforeAll(async () => {
     const ctx = await getTestContext();
-    user = await createTestUser('backup-modes@test.eigen.is', 'testpassword123', 'Backup Modes');
+    user = await createTestUser(`backup-modes-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Backup Modes');
     home = await getHome(user.id);
 
     const mounts = await assertJson<{ id: string }[]>(
@@ -178,7 +179,7 @@ beforeAll(async () => {
     await Bun.write(stagingPath, 'not in the bucket yet');
     queue.enqueueStaged(pendingObjectKey, stagingPath, false);
     await s3Fault.waitForParked((write) => write.key === pendingObjectKey);
-}, 30_000);
+});
 
 afterAll(async () => {
     s3Fault.parkWrites = false;
@@ -363,9 +364,12 @@ describe('Backup capture modes', () => {
             managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'a second ago' }).run();
             const storageKey = await s3Mount.getStorageKey(dataDbId);
 
-            const { folder } = await snapshotInto(home, 'full');
-            const stagingName = pendingStagingName(join(folder, `home/mounts/${S3_MOUNT_ID}/metadata.db`), storageKey);
-            expect(stagingName).not.toBeNull();
+            const { manifest, folder } = await snapshotInto(home, 'full');
+            const stagingName = present(
+                pendingStagingName(join(folder, `home/mounts/${S3_MOUNT_ID}/metadata.db`), storageKey),
+                'a pending row for the edit',
+            );
+            expect(entryPaths(manifest)).toContain(`home/mounts/${S3_MOUNT_ID}/staging/${stagingName}`);
             expect(readMarkers(join(folder, `home/mounts/${S3_MOUNT_ID}/staging/${stagingName}`))).toEqual([
                 'a second ago',
             ]);
@@ -388,7 +392,7 @@ describe('Backup capture modes', () => {
 
     test('a manifest naming a level or contents this build does not know is not a manifest', async () => {
         const { manifest } = await snapshotInto(home, 'full');
-        expect(parseBackupManifest(JSON.stringify(manifest))).not.toBeNull();
+        expect(parseBackupManifest(JSON.stringify(manifest))).toEqual(manifest);
         expect(parseBackupManifest(JSON.stringify({ ...manifest, level: 'partial' }))).toBeNull();
         const mounts = manifest.mounts.map((summary) => ({ ...summary, contents: 'thumbs' }));
         expect(parseBackupManifest(JSON.stringify({ ...manifest, mounts }))).toBeNull();
@@ -430,7 +434,8 @@ describe('Backup of a disabled team drive switched on while it is captured', () 
         });
         try {
             const target = mkdtempSync(join(TEST_DATA_DIR, 'backup-modes-switched-'));
-            await expect(snapshotHomeHeld(ownerId, target, { level: 'full' })).rejects.toThrow('closed');
+            const error = await rejectionOf(snapshotHomeHeld(ownerId, target, { level: 'full' }));
+            expect(error.message).toContain('closed');
             expect(spy.mock.calls.some(([, , relPath]) => relPath === archived)).toBe(true);
         } finally {
             spy.mockRestore();
@@ -443,7 +448,11 @@ describe('Backup of an enabled mount being added', () => {
     // Adding a mount writes settings.json before the drive creates the folder: a capture in between must not fail.
     test('a mount in settings with no folder yet is skipped, not a failure', async () => {
         await getTestContext();
-        const owner = await createTestUser('backup-modes-adding@test.eigen.is', 'testpassword123', 'Modes Adding');
+        const owner = await createTestUser(
+            `backup-modes-adding-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Modes Adding',
+        );
         const ownerHome = await getHome(owner.id);
         await ownerHome.settings.set({
             mounts: { adding: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Adding' } },
@@ -461,7 +470,11 @@ describe('Backup of an enabled mount the drive could not open', () => {
     // that mount's files, verify and pass: a restore would bring it back empty.
     test('fails the capture, naming the mount', async () => {
         await getTestContext();
-        const owner = await createTestUser('backup-modes-broken@test.eigen.is', 'testpassword123', 'Modes Broken');
+        const owner = await createTestUser(
+            `backup-modes-broken-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Modes Broken',
+        );
         const ownerHome = await getHome(owner.id);
         await ownerHome.settings.set({
             mounts: { broken: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Broken' } },
@@ -474,7 +487,7 @@ describe('Backup of an enabled mount the drive could not open', () => {
 
         try {
             const target = mkdtempSync(join(TEST_DATA_DIR, 'backup-modes-broken-'));
-            await expect(snapshotHome(reopened, target, { level: 'full' })).rejects.toThrow('broken');
+            expect((await rejectionOf(snapshotHome(reopened, target, { level: 'full' }))).message).toContain('broken');
         } finally {
             // Every whole-server backup after this file would fail on this home.
             await deleteUserCompletely(owner.id);

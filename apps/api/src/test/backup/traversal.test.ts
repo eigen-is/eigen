@@ -19,6 +19,7 @@ import {
     driveUpload,
     extractSessionToken,
     getTestContext,
+    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -52,8 +53,11 @@ describe('Backup refuses an archive that names another home', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        attacker = await createUser('backup-traversal-attacker@test.eigen.is', 'Traversal Attacker');
-        victim = await createUser('backup-traversal-victim@test.eigen.is', 'Traversal Victim');
+        attacker = await createUser(
+            `backup-traversal-attacker-${crypto.randomUUID()}@test.eigen.is`,
+            'Traversal Attacker',
+        );
+        victim = await createUser(`backup-traversal-victim-${crypto.randomUUID()}@test.eigen.is`, 'Traversal Victim');
 
         const victimMounts = await assertJson<{ id: string }[]>(
             await authedRequest(victim.sessionToken, `/drive/${victim.id}/mounts`),
@@ -96,10 +100,12 @@ describe('Backup refuses an archive that names another home', () => {
         try {
             // The upload route reads the manifest out of the archive; a hostile one is not an
             // archive this server accepts at all.
-            await expect(readArtifactManifest(artifactPath)).rejects.toThrow(/not an Eigen backup archive/);
+            expect((await rejectionOf(readArtifactManifest(artifactPath))).message).toMatch(
+                /not an Eigen backup archive/,
+            );
 
             // A restore reads the same manifest for its room check, before it unpacks a byte.
-            await expect(restoreHome(name, attacker.id, `traversal-${Date.now()}`)).rejects.toThrow(
+            expect((await rejectionOf(restoreHome(name, attacker.id, `traversal-${Date.now()}`))).message).toMatch(
                 /not an Eigen backup archive/,
             );
 

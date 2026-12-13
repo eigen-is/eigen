@@ -15,6 +15,7 @@ import { startServerBackup } from '../../lib/backup/server-job';
 import * as upload from '../../lib/backup/upload';
 import { backupKey, checkBackupDestination, uploadServerArchive } from '../../lib/backup/upload';
 import * as uploadJob from '../../lib/backup/upload-job';
+import * as verifyServerArchive from '../../lib/backup/verify-server-archive';
 import { getDataRoot, PATHS, USER_HOMES_DIR } from '../../lib/config/paths';
 import { getDomain } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -28,7 +29,7 @@ import { restoreEnvAfterEach } from '../env-test-helpers';
 import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3, DUMMY_S3, waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { findOrFail, getTestContext } from '../setup';
+import { eventually, findOrFail, getTestContext, present, rejectionOf } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import {
     alertTitlesTo,
@@ -39,8 +40,6 @@ import {
     writeServerRecord,
 } from './backup-test-helpers';
 
-// A Full job of the file's few homes, for real.
-const JOB_TIMEOUT_MS = 120_000;
 // Over Bun's 5 MiB part, so the upload goes multipart.
 const MULTIPART_BYTES = 12 * 1024 * 1024;
 // A key of its own: a test mount left behind with DUMMY_S3's key would make any bucket a reused key.
@@ -130,7 +129,8 @@ describe('Upload of server archives', () => {
         const key = own(basename(archivePath));
         fake.faults.set(key, 'fail-put');
 
-        await expect(uploadServerArchive(archivePath, bucket, { keep: 1 }, UNABORTED)).rejects.toThrow();
+        const failed = await rejectionOf(uploadServerArchive(archivePath, bucket, { keep: 1 }, UNABORTED));
+        expect(failed.message).toContain('InternalError');
         // Bun sends the abort just after the write rejects.
         await waitFor(() => fake.abortedUploads > 0, 10_000);
         expect(fake.openUploads.size).toBe(0);
@@ -142,15 +142,22 @@ describe('Upload of server archives', () => {
         const archivePath = writeArchive('manual', '2026-09-01T02:00:00.000Z', new Uint8Array(4 * MULTIPART_BYTES));
         fake.faults.set(own(basename(archivePath)), 'hold-put');
         const abort = new AbortController();
-        const settled = uploadServerArchive(archivePath, bucket, { keep: 30 }, abort.signal).then(
-            () => 'uploaded',
-            (error: unknown) => error,
+        let outcome: unknown;
+        uploadServerArchive(archivePath, bucket, { keep: 30 }, abort.signal).then(
+            () => {
+                outcome = 'uploaded';
+            },
+            (error: unknown) => {
+                outcome = error;
+            },
         );
         await waitFor(() => fake.heldCount > 0, 10_000);
 
         abort.abort(new Error('Eigen is stopping'));
-        const outcome = await Promise.race([settled, Bun.sleep(2000).then(() => 'still running')]);
-        expect(outcome).toBeInstanceOf(Error);
+        // While the bucket still holds the part: the upload does not wait for it to settle.
+        expect(await eventually(async () => outcome, 'the upload to fail while its part is held')).toEqual(
+            new Error('Eigen is stopping'),
+        );
         fake.heal();
         await waitFor(() => fake.abortedUploads > 0, 10_000);
         expect(fake.openUploads.size).toBe(0);
@@ -167,7 +174,8 @@ describe('Upload of server archives', () => {
         const archivePath = writeArchive('manual', '2026-09-01T02:00:00.000Z', 'the whole server');
         const key = own(basename(archivePath));
         fake.faults.set(key, 'short-head');
-        await expect(uploadServerArchive(archivePath, bucket, { keep: 30 }, UNABORTED)).rejects.toThrow('bytes');
+        const short = await rejectionOf(uploadServerArchive(archivePath, bucket, { keep: 30 }, UNABORTED));
+        expect(short.message).toBe(`The bucket holds 15 bytes of ${basename(archivePath)}, not 16`);
         expect(await backing.exists(key)).toBe(false);
     });
 
@@ -175,7 +183,8 @@ describe('Upload of server archives', () => {
         const archivePath = writeArchive('manual', '2026-09-01T02:00:00.000Z', 'the whole server');
         const key = own(basename(archivePath));
         fake.faults.set(key, 'fail');
-        await expect(uploadServerArchive(archivePath, bucket, { keep: 30 }, UNABORTED)).rejects.toThrow();
+        const failed = await rejectionOf(uploadServerArchive(archivePath, bucket, { keep: 30 }, UNABORTED));
+        expect(failed.message).toBe('Storage unavailable');
         expect(await backing.exists(key)).toBe(true);
     });
 
@@ -345,8 +354,9 @@ describe('Upload of server archives', () => {
         test('refuses a data bucket before an upload, and uploads nothing', async () => {
             await updateServerSettings({ defaults: { mount: { s3Config: bucket } } });
             const archivePath = writeArchive('manual', '2026-09-01T02:00:00.000Z');
-            await expect(uploadServerArchive(archivePath, bucket, { keep: 30 }, UNABORTED)).rejects.toThrow(
-                'holds Eigen data',
+            const refused = await rejectionOf(uploadServerArchive(archivePath, bucket, { keep: 30 }, UNABORTED));
+            expect(refused.message).toBe(
+                'The backup bucket was refused: A bucket of this name holds Eigen data. Backups need a bucket of their own, so one lost bucket or key cannot take both.',
             );
             expect(await new S3Storage({ ...bucket, prefix: '' }).list()).toEqual([]);
         });
@@ -355,272 +365,249 @@ describe('Upload of server archives', () => {
     describe('in the server job', () => {
         // The server job ends before its archive's upload, which runs as a job of its own.
         async function uploadOf(job: BackupJob): Promise<BackupJob> {
-            expect(job.uploadJobId).toBeString();
-            const uploaded = await waitForJob(job.uploadJobId!);
+            const uploaded = await waitForJob(present(job.uploadJobId, 'the upload job of the server job'));
             expect(uploaded.kind).toBe('upload');
             expect(uploaded.artifact).toBe(job.artifact);
             return uploaded;
         }
 
-        test(
-            'a verified archive is uploaded, and its record says where',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                const started = await startServerBackup({ level: 'full', reason: 'manual' });
-                const job = await waitForJob(started.id);
-                expect(job.error).toBeUndefined();
-                expect(job.state).toBe('done');
-                const uploaded = await uploadOf(job);
-                expect(uploaded.error).toBeUndefined();
-                expect(uploaded.state).toBe('done');
+        test('a verified archive is uploaded, and its record says where', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const started = await startServerBackup({ level: 'full', reason: 'manual' });
+            const job = await waitForJob(started.id);
+            expect(job.error).toBeUndefined();
+            expect(job.state).toBe('done');
+            const uploaded = await uploadOf(job);
+            expect(uploaded.error).toBeUndefined();
+            expect(uploaded.state).toBe('done');
 
-                const archivePath = join(getBackupsDir(), job.artifact!);
-                const record = await readServerSidecar(archivePath);
-                expect(record?.state).toBe('done');
-                expect(record?.upload).toMatchObject({ state: 'done', key: own(job.artifact!) });
-                expect(record?.upload?.at).toBeInstanceOf(Date);
-                const stored = new Uint8Array(await backing.read(own(job.artifact!)).arrayBuffer());
-                expect(stored).toEqual(new Uint8Array(await Bun.file(archivePath).arrayBuffer()));
-            },
-            JOB_TIMEOUT_MS,
-        );
+            const archivePath = join(getBackupsDir(), present(job.artifact, 'the archive name'));
+            const record = await readServerSidecar(archivePath);
+            expect(record?.state).toBe('done');
+            expect(record?.upload).toMatchObject({
+                state: 'done',
+                key: own(present(job.artifact, 'the archive name')),
+            });
+            expect(record?.upload?.at).toBeInstanceOf(Date);
+            const stored = new Uint8Array(
+                await backing.read(own(present(job.artifact, 'the archive name'))).arrayBuffer(),
+            );
+            expect(stored).toEqual(new Uint8Array(await Bun.file(archivePath).arrayBuffer()));
+        });
 
         // ./eigen stop waits while the status names a server backup or an upload that runs.
-        test(
-            'the status names the server backup that runs, then its upload, and nothing once both ended',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                const running = async () => (await getServerStatus()).backup.running;
-                const captures = holdCaptures();
-                const gate = Promise.withResolvers<void>();
-                const real = upload.uploadServerArchive;
-                let calls = 0;
-                const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
-                    calls++;
-                    await gate.promise;
-                    return real(...args);
-                });
-                try {
-                    expect(await running()).toEqual([]);
-                    const started = await startServerBackup({ level: 'full', reason: 'manual' });
-                    const archive = started.artifact;
-                    if (!archive) throw new Error('the backup names no archive');
-                    expect(await running()).toEqual([{ kind: 'server-backup', archive }]);
-                    captures.release();
-                    const job = await waitForJob(started.id);
-                    await waitFor(() => calls === 1, 10_000);
-                    expect(await running()).toEqual([{ kind: 'upload', archive }]);
-                    gate.resolve();
-                    expect((await uploadOf(job)).state).toBe('done');
-                    expect(await running()).toEqual([]);
-                } finally {
-                    gate.resolve();
-                    captures.restore();
-                    held.mockRestore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
-
-        test(
-            'the upload starts while its backup still runs, so the status never names neither',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                const real = uploadJob.startUploadJob;
-                const backupStates: BackupJob['state'][] = [];
-                const starts = spyOn(uploadJob, 'startUploadJob').mockImplementation((archivePath, startedBy) => {
-                    const uploading = real(archivePath, startedBy);
-                    const name = basename(archivePath);
-                    const backup = findOrFail(
-                        listBackupJobs(),
-                        (job) => job.kind === 'server-backup' && job.artifact === name,
-                    );
-                    backupStates.push(backup.state);
-                    return uploading;
-                });
-                try {
-                    const job = await waitForJob((await startServerBackup({ level: 'full', reason: 'manual' })).id);
-                    expect((await uploadOf(job)).state).toBe('done');
-                } finally {
-                    starts.mockRestore();
-                }
-                expect(backupStates).toEqual(['running']);
-            },
-            JOB_TIMEOUT_MS,
-        );
-
-        test(
-            'an archive with a home that failed still goes, since it verified',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                const pull = homeJobs.snapshotHomeHeld;
-                const broken = spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
-                    if (ownerId === ctx.alice.user.id) throw new Error('bucket unreachable');
-                    return pull(ownerId, dir, options);
-                });
-                try {
-                    const started = await startServerBackup({ level: 'full', reason: 'manual' });
-                    const job = await waitForJob(started.id);
-                    expect(job.state).toBe('failed');
-                    expect((await uploadOf(job)).state).toBe('done');
-                    expect(await backing.exists(own(job.artifact!))).toBe(true);
-                } finally {
-                    broken.mockRestore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
-
-        test(
-            'a pre-update archive stays on this box',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                const started = await startServerBackup({ level: 'full', reason: 'pre-update' });
+        test('the status names the server backup that runs, then its upload, and nothing once both ended', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const running = async () => (await getServerStatus()).backup.running;
+            const captures = holdCaptures();
+            const gate = Promise.withResolvers<void>();
+            const real = upload.uploadServerArchive;
+            let calls = 0;
+            const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
+                calls++;
+                await gate.promise;
+                return real(...args);
+            });
+            try {
+                expect(await running()).toEqual([]);
+                const started = await startServerBackup({ level: 'full', reason: 'manual' });
+                const archive = started.artifact;
+                if (!archive) throw new Error('the backup names no archive');
+                expect(await running()).toEqual([{ kind: 'server-backup', archive }]);
+                captures.release();
                 const job = await waitForJob(started.id);
-                expect(job.state).toBe('done');
-                expect(job.uploadJobId).toBeUndefined();
-                expect((await readServerSidecar(join(getBackupsDir(), job.artifact!)))?.upload).toBeUndefined();
-                expect(await new S3Storage({ ...bucket, prefix: '' }).list()).toEqual([]);
-            },
-            JOB_TIMEOUT_MS,
-        );
+                await waitFor(() => calls === 1, 10_000);
+                expect(await running()).toEqual([{ kind: 'upload', archive }]);
+                gate.resolve();
+                expect((await uploadOf(job)).state).toBe('done');
+                expect(await running()).toEqual([]);
+            } finally {
+                gate.resolve();
+                captures.restore();
+                held.mockRestore();
+            }
+        });
 
-        test(
-            'a failed upload keeps the archive good, marks its record and tells the owner once',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: UNREACHABLE, keep: 30 } } });
+        test('the upload starts while its backup still runs, so the status never names neither', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const real = uploadJob.startUploadJob;
+            const backupStates: BackupJob['state'][] = [];
+            const starts = spyOn(uploadJob, 'startUploadJob').mockImplementation((archivePath, startedBy) => {
+                const uploading = real(archivePath, startedBy);
+                const name = basename(archivePath);
+                const backup = findOrFail(
+                    listBackupJobs(),
+                    (job) => job.kind === 'server-backup' && job.artifact === name,
+                );
+                backupStates.push(backup.state);
+                return uploading;
+            });
+            try {
+                const job = await waitForJob((await startServerBackup({ level: 'full', reason: 'manual' })).id);
+                expect((await uploadOf(job)).state).toBe('done');
+            } finally {
+                starts.mockRestore();
+            }
+            expect(backupStates).toEqual(['running']);
+        });
+
+        test('an archive with a home that failed still goes, since it verified', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const pull = homeJobs.snapshotHomeHeld;
+            const broken = spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (ownerId, dir, options) => {
+                if (ownerId === ctx.alice.user.id) throw new Error('bucket unreachable');
+                return pull(ownerId, dir, options);
+            });
+            try {
                 const started = await startServerBackup({ level: 'full', reason: 'manual' });
                 const job = await waitForJob(started.id);
-                expect(job.state).toBe('done');
-                const uploaded = await uploadOf(job);
-                expect(uploaded.state).toBe('failed');
-                expect(uploaded.error).toBeString();
+                expect(job.state).toBe('failed');
+                expect((await uploadOf(job)).state).toBe('done');
+                expect(await backing.exists(own(present(job.artifact, 'the archive name')))).toBe(true);
+            } finally {
+                broken.mockRestore();
+            }
+        });
 
-                const archivePath = join(getBackupsDir(), job.artifact!);
-                expect(existsSync(archivePath)).toBe(true);
-                const record = await readServerSidecar(archivePath);
-                expect(record?.state).toBe('done');
-                expect(record?.verify?.status).toBe('verified');
-                expect(record?.upload).toMatchObject({ state: 'failed', key: `${getDomain()}/${job.artifact}` });
-                expect(record?.upload?.error).toBeString();
-                expect(alertTitlesTo(send, ctx.alice.user.id)).toEqual(['Server backup not uploaded']);
-                expect(JSON.stringify(send.mock.calls)).not.toContain(UNREACHABLE.secretAccessKey);
-            },
-            JOB_TIMEOUT_MS,
-        );
+        test('a pre-update archive stays on this box', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const started = await startServerBackup({ level: 'full', reason: 'pre-update' });
+            const job = await waitForJob(started.id);
+            expect(job.state).toBe('done');
+            expect(job.uploadJobId).toBeUndefined();
+            expect(
+                (await readServerSidecar(join(getBackupsDir(), present(job.artifact, 'the archive name'))))?.upload,
+            ).toBeUndefined();
+            expect(await new S3Storage({ ...bucket, prefix: '' }).list()).toEqual([]);
+        });
 
-        test(
-            'a long upload holds up no backup, keeps its archive from retention, and only another upload waits for it',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                const gate = Promise.withResolvers<void>();
-                const order: string[] = [];
-                const real = upload.uploadServerArchive;
-                const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
-                    order.push(basename(args[0]));
-                    if (order.length === 1) await gate.promise;
-                    return real(...args);
-                });
-                try {
-                    const first = basename(writeArchive('scheduled', '2026-09-01T02:00:00.000Z', 'first'));
-                    const second = basename(writeArchive('manual', '2026-09-02T02:00:00.000Z', 'second'));
-                    const archives = ctx.alice.api.admin['server-backup'].archives;
-                    const a = await archives({ name: first }).upload.post();
-                    expect(a.error).toBeNull();
-                    await waitFor(() => order.length === 1, 10_000);
+        test('a failed upload keeps the archive good, marks its record and tells the owner once', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: UNREACHABLE, keep: 30 } } });
+            const started = await startServerBackup({ level: 'full', reason: 'manual' });
+            const job = await waitForJob(started.id);
+            expect(job.state).toBe('done');
+            const uploaded = await uploadOf(job);
+            expect(uploaded.state).toBe('failed');
+            expect(uploaded.error).toBeString();
 
-                    // Its retention would drop the one being uploaded, which a newer good one pushes out.
-                    writeArchive('scheduled', '2026-09-03T02:00:00.000Z', 'newer');
-                    await updateServerSettings({ backups: { schedule: { keep: 1 } } });
-                    const preUpdate = await startServerBackup({ level: 'full', reason: 'pre-update' });
-                    expect((await waitForJob(preUpdate.id)).state).toBe('done');
-                    await updateServerSettings({ backups: { schedule: { keep: 7 } } });
-                    expect(existsSync(join(getBackupsDir(), first))).toBe(true);
-                    const b = await archives({ name: second }).upload.post();
-                    expect(b.error).toBeNull();
-                    await Bun.sleep(200);
-                    expect(order).toEqual([first]);
-                    expect(getBackupJob(b.data!.jobId)?.state).toBe('running');
+            const archivePath = join(getBackupsDir(), present(job.artifact, 'the archive name'));
+            expect(existsSync(archivePath)).toBe(true);
+            const record = await readServerSidecar(archivePath);
+            expect(record?.state).toBe('done');
+            expect(record?.verify?.status).toBe('verified');
+            expect(record?.upload).toMatchObject({ state: 'failed', key: `${getDomain()}/${job.artifact}` });
+            expect(record?.upload?.error).toBe(uploaded.error);
+            // The alert is sent beside the record, not awaited by the job.
+            const alerts = await eventually(async () => {
+                const titles = alertTitlesTo(send, ctx.alice.user.id);
+                return titles.length > 0 ? titles : undefined;
+            }, 'the alert');
+            expect(alerts).toEqual(['Server backup not uploaded']);
+            expect(JSON.stringify(send.mock.calls)).not.toContain(UNREACHABLE.secretAccessKey);
+        });
 
-                    gate.resolve();
-                    expect((await waitForJob(a.data!.jobId)).state).toBe('done');
-                    expect((await waitForJob(b.data!.jobId)).state).toBe('done');
-                    expect(order).toEqual([first, second]);
-                } finally {
-                    gate.resolve();
-                    held.mockRestore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+        test('a long upload holds up no backup, keeps its archive from retention, and only another upload waits for it', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const gate = Promise.withResolvers<void>();
+            const order: string[] = [];
+            const real = upload.uploadServerArchive;
+            const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
+                order.push(basename(args[0]));
+                if (order.length === 1) await gate.promise;
+                return real(...args);
+            });
+            try {
+                const first = basename(writeArchive('scheduled', '2026-09-01T02:00:00.000Z', 'first'));
+                const second = basename(writeArchive('manual', '2026-09-02T02:00:00.000Z', 'second'));
+                const archives = ctx.alice.api.admin['server-backup'].archives;
+                const a = await archives({ name: first }).upload.post();
+                expect(a.error).toBeNull();
+                await waitFor(() => order.length === 1, 10_000);
 
-        test(
-            'an Upload while the automatic one runs is refused, and the record says it runs',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                const gate = Promise.withResolvers<void>();
-                const real = upload.uploadServerArchive;
-                let calls = 0;
-                const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
-                    calls++;
-                    await gate.promise;
-                    return real(...args);
-                });
-                try {
-                    const started = await startServerBackup({ level: 'full', reason: 'manual' });
-                    const job = await waitForJob(started.id);
-                    await waitFor(() => calls === 1, 10_000);
-                    const archivePath = join(getBackupsDir(), job.artifact!);
-                    expect((await readServerSidecar(archivePath))?.upload?.state).toBe('running');
+                // Its retention would drop the one being uploaded, which a newer good one pushes out.
+                writeArchive('scheduled', '2026-09-03T02:00:00.000Z', 'newer');
+                await updateServerSettings({ backups: { schedule: { keep: 1 } } });
+                const preUpdate = await startServerBackup({ level: 'full', reason: 'pre-update' });
+                expect((await waitForJob(preUpdate.id)).state).toBe('done');
+                await updateServerSettings({ backups: { schedule: { keep: 7 } } });
+                expect(existsSync(join(getBackupsDir(), first))).toBe(true);
+                const b = await archives({ name: second }).upload.post();
+                expect(b.error).toBeNull();
+                // Queued: a second upload that did not wait would have stepped to 'upload' before its route answered.
+                const queued = present(getBackupJob(present(b.data, 'the second upload').jobId), 'the second job');
+                expect(queued.progress.step).toBe('starting');
+                expect(order).toEqual([first]);
+                expect(queued.state).toBe('running');
 
-                    const name = job.artifact!;
-                    const refused = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
-                    expect(refused.status).toBe(409);
-                    gate.resolve();
-                    expect((await uploadOf(job)).state).toBe('done');
-                    expect(calls).toBe(1);
-                } finally {
-                    gate.resolve();
-                    held.mockRestore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+                gate.resolve();
+                expect((await waitForJob(present(a.data, 'the first upload').jobId)).state).toBe('done');
+                expect((await waitForJob(present(b.data, 'the second upload').jobId)).state).toBe('done');
+                expect(order).toEqual([first, second]);
+            } finally {
+                gate.resolve();
+                held.mockRestore();
+            }
+        });
 
-        test(
-            './eigen status counts a verified scheduled archive with no upload as not uploaded, unless its upload runs',
-            async () => {
-                const archivePath = writeArchive('scheduled', '2026-09-01T02:00:00.000Z');
-                const name = basename(archivePath);
-                const notUploaded = async () => (await getServerStatus()).backup.scheduledNotUploaded;
+        test('an Upload while the automatic one runs is refused, and the record says it runs', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const gate = Promise.withResolvers<void>();
+            const real = upload.uploadServerArchive;
+            let calls = 0;
+            const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
+                calls++;
+                await gate.promise;
+                return real(...args);
+            });
+            try {
+                const started = await startServerBackup({ level: 'full', reason: 'manual' });
+                const job = await waitForJob(started.id);
+                await waitFor(() => calls === 1, 10_000);
+                const archivePath = join(getBackupsDir(), present(job.artifact, 'the archive name'));
+                expect((await readServerSidecar(archivePath))?.upload?.state).toBe('running');
+
+                const name = present(job.artifact, 'the archive name');
+                const refused = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
+                expect(refused.status).toBe(409);
+                gate.resolve();
+                expect((await uploadOf(job)).state).toBe('done');
+                expect(calls).toBe(1);
+            } finally {
+                gate.resolve();
+                held.mockRestore();
+            }
+        });
+
+        test('./eigen status counts a verified scheduled archive with no upload as not uploaded, unless its upload runs', async () => {
+            const archivePath = writeArchive('scheduled', '2026-09-01T02:00:00.000Z');
+            const name = basename(archivePath);
+            const notUploaded = async () => (await getServerStatus()).backup.scheduledNotUploaded;
+            expect(await notUploaded()).toBeNull();
+
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            expect(await notUploaded()).toEqual({
+                name,
+                createdAt: new Date('2026-09-01T02:00:00.000Z'),
+                error: null,
+            });
+
+            const gate = Promise.withResolvers<void>();
+            const real = upload.uploadServerArchive;
+            const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
+                await gate.promise;
+                return real(...args);
+            });
+            try {
+                const { data } = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
                 expect(await notUploaded()).toBeNull();
-
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
-                expect(await notUploaded()).toEqual({
-                    name,
-                    createdAt: new Date('2026-09-01T02:00:00.000Z'),
-                    error: null,
-                });
-
-                const gate = Promise.withResolvers<void>();
-                const real = upload.uploadServerArchive;
-                const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
-                    await gate.promise;
-                    return real(...args);
-                });
-                try {
-                    const { data } = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
-                    expect(await notUploaded()).toBeNull();
-                    gate.resolve();
-                    expect((await waitForJob(data!.jobId)).state).toBe('done');
-                    expect(await notUploaded()).toBeNull();
-                } finally {
-                    gate.resolve();
-                    held.mockRestore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+                gate.resolve();
+                expect((await waitForJob(present(data, 'the upload').jobId)).state).toBe('done');
+                expect(await notUploaded()).toBeNull();
+            } finally {
+                gate.resolve();
+                held.mockRestore();
+            }
+        });
 
         test('an upload marks a partial archive in the bucket, which keeps the newest complete one past it', async () => {
             await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 1 } } });
@@ -634,7 +621,7 @@ describe('Upload of server archives', () => {
             const newest = basename(writeArchive('scheduled', '2026-08-05T02:00:00.000Z', 'most homes', 'failed'));
 
             const { data } = await ctx.alice.api.admin['server-backup'].archives({ name: newest }).upload.post();
-            expect((await waitForJob(data!.jobId)).state).toBe('done');
+            expect((await waitForJob(present(data, 'the upload').jobId)).state).toBe('done');
             expect((await mine.list()).sort()).toEqual([complete, newest, `${newest}${BUCKET_PARTIAL_SUFFIX}`].sort());
         });
 
@@ -649,7 +636,7 @@ describe('Upload of server archives', () => {
             const newest = basename(writeArchive('scheduled', '2026-08-15T02:00:00.000Z', 'most of it', 'warned'));
 
             const { data } = await ctx.alice.api.admin['server-backup'].archives({ name: newest }).upload.post();
-            expect((await waitForJob(data!.jobId)).state).toBe('done');
+            expect((await waitForJob(present(data, 'the upload').jobId)).state).toBe('done');
             expect((await mine.list()).sort()).toEqual([complete, newest, `${newest}${BUCKET_PARTIAL_SUFFIX}`].sort());
         });
 
@@ -662,7 +649,7 @@ describe('Upload of server archives', () => {
             await waitFor(() => fake.openUploads.size > 0, 10_000);
 
             await drainBackupJobs();
-            expect(getBackupJob(data!.jobId)?.state).toBe('failed');
+            expect(getBackupJob(present(data, 'the upload').jobId)?.state).toBe('failed');
             // Bun sends the abort just after the write rejects, while the shutdown closes the homes.
             await waitFor(() => fake.abortedUploads > 0, 10_000);
             expect(fake.openUploads.size).toBe(0);
@@ -681,7 +668,7 @@ describe('Upload of server archives', () => {
             const name = basename(archivePath);
             const { data, error } = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
             expect(error).toBeNull();
-            const job = await waitForJob(data!.jobId);
+            const job = await waitForJob(present(data, 'the upload').jobId);
             expect(job.error).toBeUndefined();
             expect(job.kind).toBe('upload');
             expect(job.state).toBe('done');
@@ -695,7 +682,7 @@ describe('Upload of server archives', () => {
             const name = basename(archivePath);
             const { data, error } = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
             expect(error).toBeNull();
-            expect((await waitForJob(data!.jobId)).state).toBe('done');
+            expect((await waitForJob(present(data, 'the upload').jobId)).state).toBe('done');
             expect(await backing.read(own(name)).text()).toBe('most homes');
         });
 
@@ -705,7 +692,7 @@ describe('Upload of server archives', () => {
             const archivePath = writeArchive('manual', '2026-09-01T02:00:00.000Z');
             const name = basename(archivePath);
             const { data } = await ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
-            const job = await waitForJob(data!.jobId);
+            const job = await waitForJob(present(data, 'the upload').jobId);
             expect(job.state).toBe('failed');
             expect(job.error).toContain('Anyone can read');
             expect((await readServerSidecar(archivePath))?.upload).toMatchObject({ state: 'failed' });
@@ -734,6 +721,59 @@ describe('Upload of server archives', () => {
                 (await post(buildServerArchiveName('manual', 'full', new Date('2026-09-09T02:00:00Z')))).status,
             ).toBe(404);
             expect(await new S3Storage({ ...bucket, prefix: '' }).list()).toEqual([]);
+        });
+
+        test('upload refuses an archive its backup still writes, one already going up and one with no record, saying which', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: bucket, keep: 30 } } });
+            const post = (name: string) => ctx.alice.api.admin['server-backup'].archives({ name }).upload.post();
+            const refusal = async (name: string) => {
+                const res = await post(name);
+                return [res.status, String(res.error?.value)];
+            };
+
+            // The archive is in its place, and its job still verifies it.
+            const verifying = Promise.withResolvers<void>();
+            const verified = Promise.withResolvers<void>();
+            const read = verifyServerArchive.readServerArchive;
+            const verify = spyOn(verifyServerArchive, 'readServerArchive').mockImplementation(async (...args) => {
+                verifying.resolve();
+                await verified.promise;
+                return read(...args);
+            });
+            const gate = Promise.withResolvers<void>();
+            const real = upload.uploadServerArchive;
+            const held = spyOn(upload, 'uploadServerArchive').mockImplementation(async (...args) => {
+                await gate.promise;
+                return real(...args);
+            });
+            try {
+                const started = await startServerBackup({ level: 'full', reason: 'manual' });
+                const writing = present(started.artifact, 'the archive name');
+                await verifying.promise;
+                expect(await refusal(writing)).toEqual([409, `${writing} is still being written`]);
+                verified.resolve();
+                const job = await waitForJob(started.id);
+
+                const going = basename(writeArchive('manual', '2026-09-02T02:00:00.000Z'));
+                const goingUp = await post(going);
+                expect(goingUp.status).toBe(200);
+                expect(await refusal(going)).toEqual([409, `${going} is already being uploaded`]);
+
+                const unrecorded = buildServerArchiveName('manual', 'full', new Date('2026-09-03T02:00:00Z'));
+                writeFileSync(join(getBackupsDir(), unrecorded), 'bytes');
+                expect(await refusal(unrecorded)).toEqual([
+                    409,
+                    `${unrecorded} has no readable record, so it is not uploaded`,
+                ]);
+                gate.resolve();
+                expect((await waitForJob(present(job.uploadJobId, 'the upload job'))).state).toBe('done');
+                expect((await waitForJob(present(goingUp.data, 'the upload').jobId)).state).toBe('done');
+            } finally {
+                verified.resolve();
+                gate.resolve();
+                verify.mockRestore();
+                held.mockRestore();
+            }
         });
 
         test('the owner tests a destination, a blank secret standing for the saved one only on the same bucket, prefix and key', async () => {

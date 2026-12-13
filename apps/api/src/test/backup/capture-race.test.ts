@@ -29,6 +29,7 @@ import {
     driveTrash,
     driveUpload,
     findOrFail,
+    present,
 } from '../setup';
 import { snapshotInto, waitForJob } from './backup-test-helpers';
 
@@ -209,13 +210,14 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const user = await raceUser('local-fullnames');
         const { projects } = await seed(user);
         const mount = await defaultMount(user);
-        const [first] = await driveGetList(user.sessionToken, user.id, M, `folder/${projects.id}`);
-        await mount.db.update(paths).set({ hash: null }).where(eq(paths.id, first!.id));
-        clearContentDirty(mount, first!.id);
+        const [listed] = await driveGetList(user.sessionToken, user.id, M, `folder/${projects.id}`);
+        const first = present(listed, 'a report');
+        await mount.db.update(paths).set({ hash: null }).where(eq(paths.id, first.id));
+        clearContentDirty(mount, first.id);
         // Reading the folder caches its size, which the archived metadata.db copy then carries.
-        const { size } = (await mount.getPath(projects.id))!;
+        const { size } = present(await mount.getPath(projects.id), 'the Projects row');
         const { folder } = await snapshotInto(await getHome(user.id), 'full');
-        expect(archivedRow(folder, first!.id)).toMatchObject({ hash: null, contentDirty: 0 });
+        expect(archivedRow(folder, first.id)).toMatchObject({ hash: null, contentDirty: 0 });
         expect(archivedRow(folder, projects.id)?.size).toBe(size);
     });
 
@@ -234,10 +236,10 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         await driveTrash(t, user.id, M, [single.id]);
         const job = await backupDuring(user, () => driveDeleteForever(t, user.id, M, [single.id]));
         expect(job.state).toBe('done');
-        await restoreHome(job.artifact!, user.id, `race-${Date.now()}`);
+        await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
         expect(await driveGetList(t, user.id, M, 'trash')).toEqual([]);
         expect((await backupJob(user)).state).toBe('done');
-    }, 120_000);
+    });
 
     test('a trashed document deleted for good during the capture is left out, row and bytes', async () => {
         const user = await raceUser('local-fullnames');
@@ -280,7 +282,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const getStorageKey = Mount.prototype.getStorageKey;
         const withTreeExclusive = Mount.prototype.withTreeExclusive;
         const blocked = Promise.withResolvers<void>();
-        let renamed: Promise<unknown> | undefined;
+        let renamed: ReturnType<typeof drivePut> | undefined;
         const exclusive = spyOn(Mount.prototype, 'withTreeExclusive').mockImplementation(function <T>(
             this: Mount,
             fn: () => Promise<T>,
@@ -307,14 +309,15 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
             return key;
         });
         let folder: string;
+        let renameAnswer: Awaited<ReturnType<typeof drivePut>> | undefined;
         try {
             ({ folder } = await snapshotInto(await getHome(user.id), 'full'));
-            await renamed;
+            renameAnswer = await renamed;
         } finally {
             keyOf.mockRestore();
             exclusive.mockRestore();
         }
-        expect(renamed).toBeDefined();
+        expect(renameAnswer).toEqual({ success: true });
         expect(existsSync(join(folder, 'home/mounts', M, 'data/Projects/Plan.eigendoc/data.db'))).toBe(true);
         expect((await verifyFolder(folder)).status).toBe('verified');
     });
@@ -331,9 +334,24 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
             new File([new Uint8Array(size).fill(1)], 'big.bin'),
         );
         const bigKey = await (await defaultMount(user)).getStorageKey(big.id);
-        // The copy hands over its first chunk, then waits for the rename it started, up to a bound.
+        // The copy hands over its first chunk, then waits for the rename it started, unless the rename queues on the
+        // tree lock: a granted exclusive starts its body before withTreeExclusive returns, a queued one does not.
         let renamed: Promise<unknown> | undefined;
         let renamedMidCopy = false;
+        const queued = Promise.withResolvers<false>();
+        const withTreeExclusive = Mount.prototype.withTreeExclusive;
+        const exclusive = spyOn(Mount.prototype, 'withTreeExclusive').mockImplementation(function <T>(
+            this: Mount,
+            fn: () => Promise<T>,
+        ) {
+            let granted = false;
+            const result = withTreeExclusive.bind(this)(() => {
+                granted = true;
+                return fn();
+            });
+            if (!granted) queued.resolve(false);
+            return result;
+        });
         const readKey = Mount.prototype.readKey;
         const read = spyOn(Mount.prototype, 'readKey').mockImplementation(async function (this: Mount, key: string) {
             const file = await readKey.call(this, key);
@@ -348,8 +366,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
                 const done = renamed.then(() => true);
                 return new ReadableStream<Uint8Array<ArrayBuffer>>({
                     async pull(controller) {
-                        if (chunks++ === 1)
-                            renamedMidCopy = await Promise.race([done, Bun.sleep(2_000).then(() => false)]);
+                        if (chunks++ === 1) renamedMidCopy = await Promise.race([done, queued.promise]);
                         const { done: end, value } = await reader.read();
                         if (end) controller.close();
                         else controller.enqueue(value);
@@ -364,6 +381,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
             await renamed;
         } finally {
             read.mockRestore();
+            exclusive.mockRestore();
         }
         expect(renamedMidCopy).toBe(true);
         expect(archivedRow(result.folder, projects.id)?.name).toBe('Projects');
@@ -376,6 +394,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
     test('a file whose bytes leave its key the moment the tree lock releases is copied whole', async () => {
         const user = await raceUser('local-fullnames');
         await seed(user);
+        const mount = await defaultMount(user);
         // The earliest a rename could move the bytes, and before any await: the copy must have opened the file by then.
         const readKey = Mount.prototype.readKey;
         const withTreeShared = Mount.prototype.withTreeShared;
@@ -406,7 +425,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
             // Back at its key: a later server backup in this process must not find the row without its bytes.
             if (moved) renameSync(`${moved}.moved`, moved);
         }
-        expect(moved).toBeDefined();
+        expect(moved).toBe(join(mount.dataDir, 'Projects/report-0.txt'));
         expect(archivedReports(folder)).toEqual(reportBodies);
         expect((await verifyFolder(folder)).status).toBe('verified');
     });
@@ -495,7 +514,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
         const { projects, archive } = await seed(user);
         const job = await backupDuring(user, () => driveMove(user.sessionToken, user.id, M, [projects.id], archive.id));
         expect(job.state).toBe('done');
-        await restoreHome(job.artifact!, user.id, `race-${Date.now()}`);
+        await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
         const t = user.sessionToken;
         const reports = await driveGetList(t, user.id, M, `folder/${projects.id}`);
         expect(reports.map((report) => report.name).sort()).toEqual(REPORTS.map((i) => `report-${i}.txt`));
@@ -503,7 +522,7 @@ describe('a capture on a by-name mount takes a file the user moves meanwhile', (
             const res = await authedRequest(t, `/drive/${user.id}/${M}/file/${report.id}/download`);
             expect(res.status).toBe(200);
         }
-    }, 120_000);
+    });
 });
 
 describe('a file whose stream overwrite is in flight when the capture reaches it', () => {
@@ -564,7 +583,7 @@ describe('a capture of a local mount shares the event loop', () => {
     test('the event loop turns during the copy of a large file and between files', async () => {
         const user = await raceUser('local-fullnames');
         const { root } = await seed(user);
-        const big = await driveUpload(
+        await driveUpload(
             user.sessionToken,
             user.id,
             M,
@@ -595,7 +614,6 @@ describe('a capture of a local mount shares the event loop', () => {
             read.mockRestore();
             capture.mockRestore();
         }
-        expect(big.name).toBe('big.bin');
         expect(turnsDuringBig).toBeGreaterThanOrEqual(7);
         expect(samples.length).toBe(REPORTS.length + 2);
         expect(samples.slice(1).every((sample, i) => sample > samples[i])).toBe(true);
@@ -627,19 +645,19 @@ describe('a chat whose version is restored during the backup', () => {
             const { chat, restoreVersion } = await seedChat(user);
             const job = await backupDuring(user, restoreVersion);
             expect(job.state).toBe('done');
-            await restoreHome(job.artifact!, user.id, `race-${Date.now()}`);
+            await restoreHome(present(job.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
             const res = await authedRequest(t, `/chat/${user.id}/${M}/${chat.id}/messages`);
             expect(res.status).toBe(200);
             const messages = await assertJson<{ content: string }[]>(res);
             expect(messages.map((message) => message.content)).toContain('v1');
-        }, 120_000);
+        });
 
         test(`reopens with its messages when its restore straddles the metadata.db copy, on ${storageType}`, async () => {
             const user = await raceUser(storageType);
             const t = user.sessionToken;
             const { chat, saved, restoreVersion } = await seedChat(user);
             const mount = await defaultMount(user);
-            const version = Buffer.from((await mount.readBytes(saved.id))!);
+            const version = Buffer.from(present(await mount.readBytes(saved.id), 'the saved version'));
             // The backup starts as the restore writes the version's bytes as data.db, which waits for the capture's
             // first plain read: metadata.db is staged by then.
             const firstRead = Promise.withResolvers<void>();
@@ -664,14 +682,13 @@ describe('a chat whose version is restored during the backup', () => {
                 writeSpy.mockRestore();
                 read.mockRestore();
             }
-            expect(job).toBeDefined();
-            const done = await job;
-            expect(done?.state).toBe('done');
-            await restoreHome(done!.artifact!, user.id, `race-${Date.now()}`);
+            const done = await present(job, 'the backup started during the restore');
+            expect(done.state).toBe('done');
+            await restoreHome(present(done.artifact, 'the artifact'), user.id, `race-${Date.now()}`);
             const res = await authedRequest(t, `/chat/${user.id}/${M}/${chat.id}/messages`);
             expect(res.status).toBe(200);
             const messages = await assertJson<{ content: string }[]>(res);
             expect(messages.map((message) => message.content)).toContain('v1');
-        }, 120_000);
+        });
     }
 });
