@@ -6,8 +6,9 @@
 // the page opens with nothing to save, and saves and tests the default storage and the backup bucket with it blank,
 // until a bucket moves, which asks for it again. A bucket typed before a switch away from S3 is still there on the way
 // back, and a save without S3 leaves it out. Each switch is named by its label and described by its sentence. The days
-// the security log keeps are a whole number from 1 to 365.
+// the security log keeps are a whole number between the allowed bounds.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { SECURITY_LOG_DAYS_MAX, SECURITY_LOG_DAYS_MIN } from '@workspace/lib/constants/settings';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -327,20 +328,22 @@ test('each notification switch is named by its label and described by its senten
     expect(description?.textContent).toBe("An invitation can't wait, and Google Calendar and Outlook email it too.");
 });
 
-test("the security log's days save as a whole number from 1 to 365, and say so under the field otherwise", async () => {
+test("the security log's days save as a whole number within the bounds, and say so under the field otherwise", async () => {
     await openPage();
     const days = 'Days to keep the security log';
-    for (const value of ['0', '366', '7.5']) {
+    for (const value of [String(SECURITY_LOG_DAYS_MIN - 1), String(SECURITY_LOG_DAYS_MAX + 1), '7.5']) {
         await type(days, value);
         expect(field(days).getAttribute('aria-invalid')).toBe('true');
         expect(document.getElementById(field(days).getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-            'A whole number of days, from 1 to 365',
+            `A whole number of days, from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
         );
         await act(async () => pressEnter(field(days)));
         expect(save).not.toHaveBeenCalled();
     }
-    await type(days, '30');
+    await type(days, String(SECURITY_LOG_DAYS_MIN));
     expect(field(days).getAttribute('aria-invalid')).toBeNull();
     await act(async () => pressEnter(field(days)));
-    expect(save.mock.calls).toEqual([[{ orgName: undefined, settings: { security: { logDays: 30 } } }]]);
+    expect(save.mock.calls).toEqual([
+        [{ orgName: undefined, settings: { security: { logDays: SECURITY_LOG_DAYS_MIN } } }],
+    ]);
 });

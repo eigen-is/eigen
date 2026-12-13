@@ -1,7 +1,7 @@
 // The admin's Server settings page, in sections such as the organization's name, the sender of the server's mail,
 // the storage quotas and defaults, how long the security log is kept, and the landing page's links. Its changes
-// collect in drafts on a PageForm, and Save writes the ones that changed in one save, which says once that the page
-// saved, once every field is valid.
+// collect in drafts on a PageForm. Once every field is valid, Save writes the ones that changed in one save and says
+// once that the page saved.
 
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -373,7 +373,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
 
             <SettingsSection
                 title="Security log"
-                description="Eigen deletes each day of the log once it is this many days old, at the next daily sweep. Backups keep their own copy. Keep at least 90 days to look back at an incident."
+                description="Eigen keeps today and this many whole days before it, and deletes older days at the next daily sweep. Backups keep their own copy. Keep at least 90 days to look back at an incident."
             >
                 <div className="space-y-1.5">
                     <Label htmlFor={`${fieldId}-log-days`}>Days to keep the security log</Label>

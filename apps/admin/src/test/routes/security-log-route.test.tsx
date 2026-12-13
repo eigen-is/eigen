@@ -1,7 +1,8 @@
 // The Security log page shows one UTC day, newest line first, each row naming who acted and what happened. A tab
 // reads the day again for its kind, a row opens its line beside the list with its local and UTC time and the line as
 // written, and another tab or day closes it. Next day stops at today, and a day that is no date opens today. An empty
-// day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so.
+// day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so, and only
+// the All tab's cut day points at the tabs.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
@@ -44,8 +45,7 @@ const LINES: SecurityLogLine[] = [
     },
     { at: new Date('2032-01-02T09:30:00Z'), kind: 'admin', by: ADA, action: 'user.password-reset', target: BOB },
 ];
-const answer = (patch: Partial<SecurityLogDay> = {}): SecurityLogDay => ({
-    day: DAY,
+const answer = (patch: Partial<SecurityLogDay> = {}) => ({
     lines: LINES,
     skipped: 0,
     matched: LINES.length,
@@ -55,7 +55,7 @@ const answer = (patch: Partial<SecurityLogDay> = {}): SecurityLogDay => ({
 
 // What the page asked for, and what the next read answers.
 const reads: [string, SecurityLogKind | undefined][] = [];
-let read: { data?: SecurityLogDay; isLoading: boolean; isError: boolean } = {
+let read: { data?: ReturnType<typeof answer>; isLoading: boolean; isError: boolean } = {
     data: answer(),
     isLoading: false,
     isError: false,
@@ -143,13 +143,13 @@ const detailColumn = () => document.querySelector('[data-slot="detail-column"]')
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const tab = (label: string) => [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent === label);
 const row = (words: string) =>
-    [...document.querySelectorAll('[data-index] > div')].find((r) => r.textContent?.includes(words));
+    [...document.querySelectorAll('[data-index] > button')].find((r) => r.textContent?.includes(words));
 const utcToday = () => new Date().toISOString().slice(0, 10);
 
 test('a day shows its lines newest first, each naming who acted, what happened and when in UTC', async () => {
     await open(`/security-log?day=${DAY}`);
     expect(reads.at(-1)).toEqual([DAY, undefined]);
-    const rows = [...document.querySelectorAll('[data-index] > div')].map((r) => r.textContent);
+    const rows = [...document.querySelectorAll('[data-index] > button')].map((r) => r.textContent);
     expect(rows[0]).toContain('Ada Admin');
     expect(rows[0]).toContain('Reset the password of Bob Member');
     expect(rows[1]).toContain('Bob Member');
@@ -201,6 +201,13 @@ test('another tab or another day closes the open line', async () => {
     expect(detailColumn()).toBeNull();
 });
 
+test('Next day on a past day shows the day after', async () => {
+    const page = await open('/security-log?day=2020-02-28');
+    await dispatch(button('Next day'), 'click');
+    expect(page.search()).toEqual({ day: '2020-02-29' });
+    expect(reads.at(-1)).toEqual(['2020-02-29', undefined]);
+});
+
 test('without a day the page shows today, whose Next day is off', async () => {
     await open('/security-log');
     expect(reads.at(-1)).toEqual([utcToday(), undefined]);
@@ -247,4 +254,13 @@ test('a cut day, lines that could not be read and a log the server cannot write 
     expect(text()).toContain('12,345 lines match on this day, so only the last 2 are shown.');
     expect(text()).toContain('2 lines could not be read and are left out.');
     expect(text()).toContain("Eigen hasn't been able to write to the security log since");
+});
+
+test("only the All tab's cut day points at the tabs", async () => {
+    read = { data: answer({ matched: 12345 }), isLoading: false, isError: false };
+    await open(`/security-log?day=${DAY}`);
+    expect(text()).toContain('only the last 2 are shown. A tab narrows them down.');
+    await dispatch(tab('Admin'), 'mousedown');
+    expect(text()).toContain('only the last 2 are shown.');
+    expect(text()).not.toContain('A tab narrows them down.');
 });

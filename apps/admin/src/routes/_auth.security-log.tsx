@@ -44,7 +44,7 @@ const toKind = (value: unknown) => TABS.find((tab) => tab.kind !== undefined && 
 type SecurityLogSearch = {
     day?: string;
     kind?: SecurityLogTab;
-    // The open line's place in the day, which only grows.
+    // The open line's place in the lines the day's read returned.
     line?: number;
 };
 
@@ -137,7 +137,7 @@ function SecurityLogRoute() {
                 <ErrorState />
             ) : (
                 <>
-                    <SecurityLogNotes day={data} logDays={logDays} />
+                    <SecurityLogNotes day={data} kind={kind} logDays={logDays} />
                     {lines.length === 0 ? (
                         <EmptyState
                             message={
@@ -147,13 +147,7 @@ function SecurityLogRoute() {
                             }
                         />
                     ) : (
-                        <SecurityLogList
-                            lines={lines}
-                            openIndex={line}
-                            nameOf={nameOf}
-                            onOpen={detail.open}
-                            resetKey={`${day}:${kind ?? 'all'}`}
-                        />
+                        <SecurityLogList lines={lines} openIndex={line} nameOf={nameOf} onOpen={detail.open} />
                     )}
                 </>
             )}
@@ -161,7 +155,9 @@ function SecurityLogRoute() {
     );
 }
 
-function SecurityLogNotes({ day, logDays }: { day: SecurityLogDay; logDays: number | undefined }) {
+type SecurityLogNotesProps = { day: SecurityLogDay; kind: SecurityLogTab | undefined; logDays: number | undefined };
+
+function SecurityLogNotes({ day, kind, logDays }: SecurityLogNotesProps) {
     const shown = day.lines.length.toLocaleString();
     return (
         <div className="flex flex-col gap-2 app-gutter-x pb-2">
@@ -176,8 +172,8 @@ function SecurityLogNotes({ day, logDays }: { day: SecurityLogDay; logDays: numb
             {day.matched > day.lines.length && (
                 <Alert variant="warning">
                     <AlertDescription>
-                        {day.matched.toLocaleString()} lines match on this day, so only the last {shown} are shown. A
-                        tab narrows them down.
+                        {day.matched.toLocaleString()} lines match on this day, so only the last {shown} are shown.
+                        {!kind && ' A tab narrows them down.'}
                     </AlertDescription>
                 </Alert>
             )}
