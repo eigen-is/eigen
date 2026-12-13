@@ -164,13 +164,9 @@ upload() {
         "$BASE/drive/$ADMIN_ID/default/file/$1" || true
 }
 
-# trash <path ID>: a path of the admin's drive into the trash, through the route that names a list of paths. A release
-# from before it answers that route 404 and takes the DELETE of one path instead.
+# trash <path ID>: a path of the admin's drive into the trash.
 trash() {
-    local status
-    status=$(curl -sk -o /dev/null -w '%{http_code}' -b "$JAR" -X POST -H 'Content-Type: application/json' \
-        -H 'Origin: https://localhost' -d "{\"ids\":[\"$1\"]}" "$BASE/drive/$ADMIN_ID/default/path/delete" || true)
-    [ "$status" != 404 ] || api DELETE "/drive/$ADMIN_ID/default/path/$1" >/dev/null
+    api POST "/drive/$ADMIN_ID/default/path/delete" "{\"ids\":[\"$1\"]}" >/dev/null
 }
 
 # share <path ID> <address or team_ID>: read access to a path of the admin's drive.
