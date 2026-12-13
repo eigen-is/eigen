@@ -236,8 +236,8 @@ const TiptapEditor = ({
     const handleAddCommentRef = useRef<(() => void) | null>(null);
     const openCommentRef = useRef((_cardId: string) => {});
     const toggleCommentsRef = useRef(() => {});
-    const allCommentsRef = useRef<CommentEntry[]>([]);
-    const cardsRef = useRef<Record<string, CommentCard>>({});
+    const allCommentsRef = useRef<readonly CommentEntry[]>([]);
+    const cardsRef = useRef<Readonly<Record<string, CommentCard>>>({});
     // The extensions keep the closures they were created with, so the figure, table, equation and table of contents
     // menus read this render's state here.
     const figureContextMenuRef = useRef<(node: Node, pos: number, event: React.MouseEvent) => void>(() => {});

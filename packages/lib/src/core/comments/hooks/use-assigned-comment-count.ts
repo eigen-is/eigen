@@ -8,7 +8,7 @@ import type { CommentCard } from '../../../types/comments';
 import type { Reference } from '../../../types/owner';
 
 export function useAssignedCommentCount(
-    cards: Record<string, CommentCard>,
+    cards: Readonly<Record<string, CommentCard>>,
     entries: readonly CommentEntry[],
     activeCardIds: ReadonlySet<string>,
     me: Reference | undefined,

@@ -19,11 +19,11 @@ import { useIsCardDeleted } from './use-is-card-deleted';
 import { useUpdateCommentCard } from './use-update-comment-card';
 
 type CommentLifecycle = {
-    allComments: CommentEntry[];
+    allComments: readonly CommentEntry[];
     resolveComment: ReturnType<typeof useResolveComment>;
     assignComment: ReturnType<typeof useAssignComment>;
     members: readonly EffectiveMember[];
-    cards: Record<string, CommentCard>;
+    cards: Readonly<Record<string, CommentCard>>;
     createCard: ReturnType<typeof useCreateCommentCard>;
     updateCard: ReturnType<typeof useUpdateCommentCard>;
     assignedCount: number;
