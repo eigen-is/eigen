@@ -1,8 +1,12 @@
 // The bounds on the server and team settings that the settings routes enforce and the Admin app's forms show, such
-// as the smallest storage budget, how many buttons the landing page may carry and how long the security log is kept.
+// as the smallest storage budget, how many buttons the landing page may carry and how long an idle guest is kept.
 
 // The smallest storage budget in MB: a server default, a team's override or a team mount's size.
 export const QUOTA_MIN_MB = 10;
+
+// After how many idle days a guest account is deleted.
+export const GUEST_INACTIVITY_DAYS_MIN = 1;
+export const GUEST_INACTIVITY_DAYS_MAX = 365;
 
 export const LANDING_LINKS_MAX = 20;
 export const LANDING_LINK_TITLE_MAX = 80;

@@ -7,6 +7,8 @@
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import {
+    GUEST_INACTIVITY_DAYS_MAX,
+    GUEST_INACTIVITY_DAYS_MIN,
     LANDING_LINK_TITLE_MAX,
     LANDING_LINK_URL_MAX,
     LANDING_LINKS_MAX,
@@ -206,7 +208,12 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                 guests: t.Optional(
                     t.Object({
                         openSignup: t.Optional(t.Boolean()),
-                        inactivityDays: t.Optional(t.Number({ minimum: 1, maximum: 365 })),
+                        inactivityDays: t.Optional(
+                            t.Number({
+                                minimum: GUEST_INACTIVITY_DAYS_MIN,
+                                maximum: GUEST_INACTIVITY_DAYS_MAX,
+                            }),
+                        ),
                     }),
                 ),
                 landing: t.Optional(
