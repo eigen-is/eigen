@@ -10,7 +10,13 @@ import { ORG_NAME_MAX_LENGTH, SENDER_NAME_MAX_LENGTH } from '@workspace/lib/cons
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupStatus } from '@workspace/lib/types/settings';
-import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateEmailAddress, validateUsername } from '@workspace/lib/validation';
+import {
+    EMAIL_MAX_LENGTH,
+    FIELD_MESSAGES,
+    MIN_PASSWORD_LENGTH,
+    validateEmailAddress,
+    validateUsername,
+} from '@workspace/lib/validation';
 import { EigenLoader } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
@@ -237,6 +243,7 @@ function SetupFieldset({
                             <Input
                                 id="senderAddress"
                                 type="email"
+                                maxLength={EMAIL_MAX_LENGTH}
                                 value={fields.senderAddress}
                                 onChange={(e) => onChange({ senderAddress: e.target.value.trim() })}
                                 className="mt-1.5"
@@ -259,6 +266,7 @@ function SetupFieldset({
                     onChange={(adminName) => onChange({ adminName })}
                     autoComplete="name"
                     className="gap-1.5"
+                    labelClassName="leading-none"
                 />
 
                 <div>

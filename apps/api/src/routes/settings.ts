@@ -12,7 +12,6 @@ import {
     LANDING_LINK_TITLE_MAX_LENGTH,
     LANDING_LINK_URL_MAX_LENGTH,
     LANDING_LINKS_MAX,
-    ORG_NAME_MAX_LENGTH,
     QUOTA_MIN_MB,
     SECURITY_LOG_DAYS_MAX,
     SECURITY_LOG_DAYS_MIN,
@@ -60,9 +59,11 @@ import { removeTwoFactor } from '../lib/user/remove-two-factor';
 import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
+    emailSchema,
     enumOf,
     memberNameSchema,
     optionalEnum,
+    orgNameSchema,
     s3ConfigBody,
     s3HardenBody,
     senderAddressSchema,
@@ -314,7 +315,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             logAdmin(user, { action: 'org.renamed', from, to: name });
             return { name };
         },
-        { body: t.Object({ name: t.String({ minLength: 1, maxLength: ORG_NAME_MAX_LENGTH }) }), auth: true },
+        { body: t.Object({ name: orgNameSchema }), auth: true },
     )
 
     // From the owner, as a share notification is, so it tests whether the relay sends as users.
@@ -384,7 +385,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         {
             body: t.Object({
                 name: memberNameSchema,
-                email: t.String(),
+                email: emailSchema,
                 password: t.Optional(t.String()),
                 role: roleSchema,
             }),

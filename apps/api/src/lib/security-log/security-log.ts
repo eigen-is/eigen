@@ -31,7 +31,7 @@ export const ACCOUNT_SIGN_INS_PER_DAY = 500;
 // One account's own changes of one kind, far above what a person does by hand.
 export const OWN_CHANGES_PER_DAY = 100;
 // Every string is cut to this many characters, so a crafted header cannot grow a line.
-export const FIELD_MAX = 256;
+export const FIELD_MAX_LENGTH = 256;
 // A read answers at most this many lines, the last of the day, so a flood makes no huge answer.
 export const SECURITY_LOG_READ_MAX = 5000;
 
@@ -165,7 +165,7 @@ function bound(_key: string, value: unknown): unknown {
 // reader splits a line or shows it reversed.
 function cut(value: string): string {
     const line = value.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, '');
-    return line.length > FIELD_MAX ? `${truncateText(line, FIELD_MAX)}…` : line;
+    return line.length > FIELD_MAX_LENGTH ? `${truncateText(line, FIELD_MAX_LENGTH)}…` : line;
 }
 
 // The first failure, then at most one report an hour, which counts the lines lost since the last.

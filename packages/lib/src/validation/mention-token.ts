@@ -5,6 +5,7 @@
 
 import type { Reference } from '../types/owner';
 import { parseReference } from '../types/owner';
+import { truncateText } from './text';
 
 // An address may hold < and >, so the inside of a token holds neither, nor a space, or a guest's token would read
 // two ways.
@@ -58,5 +59,5 @@ export function cutOnTokenEdge(text: string, max: number): string {
         length += TOKEN_WEIGHT;
         at = mention.end;
     }
-    return text.slice(0, at + max - length);
+    return truncateText(text, at + max - length);
 }

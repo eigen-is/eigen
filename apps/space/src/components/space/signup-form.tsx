@@ -12,6 +12,7 @@ import { Input } from '@workspace/ui/components/input';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
 import { MemberNameField } from '@workspace/ui/components/member-name-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
+import { cn } from '@workspace/ui/lib/utils';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -53,6 +54,7 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
                         <MemberNameField
                             autoComplete="name"
                             className="gap-2"
+                            labelClassName={cn('leading-none', fieldState.error && 'text-destructive')}
                             error={fieldState.error?.message}
                             {...field}
                         />

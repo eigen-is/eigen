@@ -28,7 +28,7 @@ import type {
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { addressDomain } from '@workspace/lib/validation';
+import { addressDomain, truncateText } from '@workspace/lib/validation';
 import { processInboundImip, summarizeCalendarInvite } from '../calendar/imip';
 import { enforceHomeDataQuota } from '../config/enforcement';
 import { isDemo, isSpamFilterEnabled } from '../config/env';
@@ -110,7 +110,7 @@ export class Mail {
                         coalesce: true,
                         details: {
                             mailId: email.id,
-                            snippet: email.textShort ? email.textShort.slice(0, 120) : undefined,
+                            snippet: email.textShort ? truncateText(email.textShort, 120) : undefined,
                         },
                     });
                 }

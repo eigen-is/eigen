@@ -2,7 +2,7 @@
 // backend derives from a name. Mount checks every new row with them, and a backup restore reads archived
 // paths tables with them while the API runs, so no import here opens anything.
 
-import { isSafeFileName, MAX_NAME_BYTES } from '@workspace/lib/validation';
+import { isSafeFileName, NAME_MAX_BYTES } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 
 // On a `local` mount the trash is the folder `.trash`, so every name the disk folds onto it would be that folder. The
@@ -34,8 +34,8 @@ export function validateName(name: string): string {
     if (isReservedName(normalized)) {
         throw new ApiError(400, `"${name}" is a reserved name`);
     }
-    if (Buffer.byteLength(normalized, 'utf8') > MAX_NAME_BYTES) {
-        throw new ApiError(400, `File or folder name too long (max ${MAX_NAME_BYTES} bytes)`);
+    if (Buffer.byteLength(normalized, 'utf8') > NAME_MAX_BYTES) {
+        throw new ApiError(400, `File or folder name too long (max ${NAME_MAX_BYTES} bytes)`);
     }
     return normalized;
 }

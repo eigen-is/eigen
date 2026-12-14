@@ -6,7 +6,7 @@ import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import {
     ACCOUNT_SIGN_INS_PER_DAY,
-    FIELD_MAX,
+    FIELD_MAX_LENGTH,
     OWN_CHANGES_PER_DAY,
     readSecurityLogDay,
     sweepSecurityLog,
@@ -82,11 +82,11 @@ describe('the security log', () => {
 
     test('cuts a field past 256 characters and removes control characters', () => {
         setSystemTime(new Date('2031-01-13T12:00:00Z'));
-        const long = `${'é'.repeat(FIELD_MAX)}tail`;
+        const long = `${'é'.repeat(FIELD_MAX_LENGTH)}tail`;
         writeSecurityLog(failedWeb(undefined, long));
         writeSecurityLog(failedWeb(undefined, 'Evil\r\n{"kind":"admin"}\u001b[31m'));
         const [cut, clean] = securityLogLines('2031-01-13');
-        expect(cut?.['browser']).toBe(`${'é'.repeat(FIELD_MAX)}…`);
+        expect(cut?.['browser']).toBe(`${'é'.repeat(FIELD_MAX_LENGTH)}…`);
         expect(clean?.['browser']).toBe('Evil{"kind":"admin"}[31m');
         expect(securityLogText('2031-01-13').split('\n')).toHaveLength(3);
     });
@@ -94,8 +94,8 @@ describe('the security log', () => {
     test('a character above U+FFFF that the cut would split is left out whole', () => {
         setSystemTime(new Date('2031-01-27T12:00:00Z'));
         const smile = String.fromCodePoint(0x1f600);
-        writeSecurityLog(failedWeb(undefined, `${'a'.repeat(FIELD_MAX - 1)}${smile}${smile}`));
-        expect(securityLogLines('2031-01-27')[0]?.['browser']).toBe(`${'a'.repeat(FIELD_MAX - 1)}…`);
+        writeSecurityLog(failedWeb(undefined, `${'a'.repeat(FIELD_MAX_LENGTH - 1)}${smile}${smile}`));
+        expect(securityLogLines('2031-01-27')[0]?.['browser']).toBe(`${'a'.repeat(FIELD_MAX_LENGTH - 1)}…`);
     });
 
     test('removes line and paragraph separators and bidi controls, so no reader splits or reverses a line', () => {

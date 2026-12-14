@@ -22,6 +22,7 @@ import {
     readEquation,
 } from '@workspace/lib/docs/eigendoc';
 import type { CommentHover } from '@workspace/lib/types/comments';
+import { truncateText } from '@workspace/lib/validation';
 import type React from 'react';
 import { proseMirrorKey } from './prosemirror-key';
 import { textOutsideStories } from './story';
@@ -146,7 +147,7 @@ const QUOTE_WORDS: Record<FigureFrameNode, string> = { figure: 'Image', chart: '
 // A comment on an image, a chart or a text box alone has no text to quote, so it reads as the word for that node, such
 // as "Image". A story's text stays out of the quote, because a story takes no comment, so a note reads as nothing.
 export function commentAnchorText(doc: Node, from: number, to: number): string {
-    return textOutsideStories(
+    const text = textOutsideStories(
         doc,
         from,
         to,
@@ -157,7 +158,8 @@ export function commentAnchorText(doc: Node, from: number, to: number): string {
             if (leaf.type.name === 'equation') return readEquation(leaf.attrs).text || 'Equation';
             return leaf.type.name === 'pageNumber' ? PAGE_NUMBER_TEXT : '';
         },
-    ).slice(0, 100);
+    );
+    return truncateText(text, 100);
 }
 
 function buildDecorations(state: EditorState, colors: CommentColors): DecorationSet {

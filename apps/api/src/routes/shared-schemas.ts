@@ -5,13 +5,13 @@
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { S3_NONCURRENT_DAYS_MAX } from '@workspace/lib/constants/s3';
-import { SENDER_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
+import { ORG_NAME_MAX_LENGTH, SENDER_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
 import type { EIGEN_DOC_TYPES } from '@workspace/lib/types/drive';
 import type { DriveImportSource } from '@workspace/lib/types/drive-convert';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { keepsSavedSecret } from '@workspace/lib/types/mount';
-import { EMAIL_MAX_LENGTH, NO_CONTROL_PATTERN } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH, NAME_MAX_BYTES, NO_CONTROL_PATTERN } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { t } from 'elysia';
 import { ApiError } from '../lib/core';
@@ -45,13 +45,13 @@ export function optionalEnum<const T extends readonly [string, ...string[]]>(val
 
 // An id in a body, such as of a path, a mount or an owner. Each names a file, a folder or a row whose name a file system
 // caps at 255 bytes.
-export const idSchema = t.String({ maxLength: 255 });
+export const idSchema = t.String({ maxLength: NAME_MAX_BYTES });
 
 // A typed address, or the stored reference of whoever holds it, which is shorter.
 export const emailSchema = t.String({ maxLength: EMAIL_MAX_LENGTH });
 
-// A person's name as a form gives it, in Create user, first-run setup and the sign-up from an invitation.
 export const memberNameSchema = t.String({ minLength: 1, maxLength: MEMBER_NAME_MAX_LENGTH });
+export const orgNameSchema = t.String({ minLength: 1, maxLength: ORG_NAME_MAX_LENGTH });
 
 // An integer in a URL path, such as an index or a time, which the handler converts. A time before 1970 is negative. It
 // stays a string, because Elysia's coercion of a path param throws over a real Bun server (elysiajs/elysia#2045).

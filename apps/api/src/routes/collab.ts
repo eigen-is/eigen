@@ -36,6 +36,7 @@ import { COLLAB_STATE_FORMAT, getCollabState } from '../lib/preview/preview-cach
 import type { User } from '../lib/user';
 import { getSessionUser } from '../lib/user';
 import { betterAuth } from './auth';
+import { emailSchema } from './shared-schemas';
 
 // Who a socket opened as, with the drive that checks them.
 type CollabAccess = { user: User; drive: DriveLike };
@@ -151,7 +152,7 @@ export const collabRouter = new Elysia({
             return { success: true };
         },
         {
-            body: t.Object({ assignee: t.Nullable(t.String()), title: t.Optional(t.String()) }),
+            body: t.Object({ assignee: t.Nullable(emailSchema), title: t.Optional(t.String()) }),
             auth: true,
         },
     )

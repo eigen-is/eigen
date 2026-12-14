@@ -17,7 +17,7 @@ import { COMMENT_INDEX_DB_CONFIG } from './comment-db-config';
 import * as commentSchema from './comment-schema';
 
 // Comment search indexes only the newest 8192 characters of each thread. Older text can't be found.
-export const RECENT_TEXT_CAP = 8192;
+export const RECENT_TEXT_MAX_LENGTH = 8192;
 const COMMENT_SEARCH_LIMIT = 8;
 
 export class CommentIndex {
@@ -100,7 +100,8 @@ export class CommentIndex {
         return this.db.select().from(commentSchema.comments).where(eq(commentSchema.comments.chatName, chatName)).get();
     }
 
-    // The list holds only what the comments panel shows. The search text can be RECENT_TEXT_CAP characters a thread.
+    // The list holds only what the comments panel shows, without each thread's search text of up to
+    // RECENT_TEXT_MAX_LENGTH characters.
     public async list(): Promise<CommentEntry[]> {
         const { comments } = commentSchema;
         const { recentText: _text, ...columns } = getTableColumns(comments);

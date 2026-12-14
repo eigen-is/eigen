@@ -24,7 +24,7 @@ import {
 import { EMPTY_S3, isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
-import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
@@ -190,6 +190,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         <Input
                             id={`${fieldId}-sender-address`}
                             type="email"
+                            maxLength={EMAIL_MAX_LENGTH}
                             placeholder={defaultSenderAddress(config.mailDomain)}
                             value={current.mail.senderAddress}
                             onChange={(e) => updateMail({ senderAddress: e.target.value.trim() })}

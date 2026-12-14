@@ -18,7 +18,7 @@ const PREFIXES = new Map<string, string>(Object.entries(DAV_NAMESPACES).map(([pr
 // Every unknown prop is echoed in every row, so the list a request may name is bounded.
 const MAX_PROPFIND_PROPS = 1000;
 // Each echoed prop repeats its namespace, so one long URI declared once would be written a thousand times per row.
-const MAX_PROPFIND_ECHO_LENGTH = 64 * 1024;
+const PROPFIND_ECHO_MAX_LENGTH = 64 * 1024;
 
 // `notFound` holds the 404 propstat per set of found props, so rows of one shape share one string.
 export type PropfindRequest =
@@ -43,7 +43,7 @@ export function parsePropfind(body: Uint8Array): PropfindRequest {
         echoLength += echoMissing(element).length;
     }
     if (props.size > MAX_PROPFIND_PROPS) throw new ApiError(400, 'Too many props');
-    if (echoLength > MAX_PROPFIND_ECHO_LENGTH) throw new ApiError(400, 'Prop names too long');
+    if (echoLength > PROPFIND_ECHO_MAX_LENGTH) throw new ApiError(400, 'Prop names too long');
     return { allprop: false, props: [...props.values()], notFound: new Map() };
 }
 

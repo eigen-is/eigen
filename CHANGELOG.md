@@ -46,7 +46,11 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Long names** — Create user, first-run setup and the sign-up from an invitation stop a person's name at 100 characters, and a longer one from a sign-in provider or a contact card is cut to that. Email collaborators cuts a very long file name to fit the subject, which the server refused before. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Long names** — Create user, first-run setup and the sign-up from an invitation stop a person's name at 100 characters, and a longer one from a sign-in provider or a contact card is cut to that. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Fields with a limit** — the waitlist's note, an app password's name, a new calendar's name in Import to Calendar, the message of an access request and most email fields stop at what the server takes, instead of failing after the button
+- **Email collaborators** — a very long file name is cut to fit the subject, and a long message with many paragraphs sends, where the server refused both. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Teams with a long name** — a team whose name is over 200 characters opens, where its files and settings failed to load. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Your name in Personal info** — a first name of only spaces is refused, where without a last name it left your account nameless
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again

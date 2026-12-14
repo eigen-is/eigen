@@ -1,6 +1,7 @@
 // Word's list counters, emulated in document order: lists that share a definition continue, and a start override
 // restarts once. The paragraph reader asks it for each numbered paragraph's level, number and label.
 
+import { truncateText } from '@workspace/lib/validation';
 import type { XmlElement } from '../../core/xml';
 import { hasXmlName, xmlElements } from '../../core/xml';
 import { W_NS } from '../../ooxml/ooxml';
@@ -38,7 +39,7 @@ export type ListRef = {
 // Word's number range.
 const MAX_START = 32_767;
 // Longer than any label Word draws; uncapped, a long lvlText or a letter count would grow with every item.
-const MAX_LABEL_CHARS = 255;
+const LABEL_MAX_LENGTH = 255;
 
 type Override = { start?: number; level?: Level };
 
@@ -125,9 +126,9 @@ export class Numbering {
                         index % 2 === 0
                             ? piece
                             : spellNumber(shown[counter] ?? abstract.levels.get(counter)?.start ?? 1, format);
-                    if (label.length >= MAX_LABEL_CHARS) break;
+                    if (label.length >= LABEL_MAX_LENGTH) break;
                 }
-                return label.slice(0, MAX_LABEL_CHARS);
+                return truncateText(label, LABEL_MAX_LENGTH);
             },
             pPr: level.pPr,
             suffix: level.suffix,
@@ -182,7 +183,7 @@ const PRIVATE_USE = /[\uf000-\uf0ff]/g;
 
 function readLevel(lvl: XmlElement): Level {
     // Cut once, so a long lvlText costs each label what a short one does.
-    const text = (w(wChild(lvl, 'lvlText'), 'val') ?? '').slice(0, MAX_LABEL_CHARS);
+    const text = truncateText(w(wChild(lvl, 'lvlText'), 'val') ?? '', LABEL_MAX_LENGTH);
     const font = w(wChild(wChild(lvl, 'rPr'), 'rFonts'), 'ascii');
     return {
         start: startOf(wChild(lvl, 'start')) ?? 1,

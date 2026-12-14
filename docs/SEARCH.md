@@ -22,7 +22,7 @@ Every search runs in two passes. Pass 1 is raw SQL: the FTS join ranks by `bm25(
 
 ## Mail matches the whole body, a draft only its preview
 
-`emails_fts` covers the subject, the sender and recipient columns and `textShort`, tokenized `porter unicode61`. Received mail stores its whole plain text in `textShort`. The list view cuts it to `MAIL_PREVIEW_CHARS` (200) at the response, so search still matches the full body. A draft save writes `textShort` already cut to 200 characters, so a draft is found only by its opening. The UPDATE trigger has no column gate, because a draft save rewrites several indexed columns at once.
+`emails_fts` covers the subject, the sender and recipient columns and `textShort`, tokenized `porter unicode61`. Received mail stores its whole plain text in `textShort`. The list view cuts it to `MAIL_PREVIEW_MAX_LENGTH` (200) at the response, so search still matches the full body. A draft save writes `textShort` already cut to 200 characters, so a draft is found only by its opening. The UPDATE trigger has no column gate, because a draft save rewrites several indexed columns at once.
 
 ## A mail filter narrows before the index ranks
 

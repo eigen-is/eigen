@@ -27,7 +27,7 @@ import { betterAuth } from './auth';
 import { attachmentReferenceSchema, emailSchema } from './shared-schemas';
 
 const MAX_CHAT_MEMBERS = 100;
-const MAX_MESSAGE_LENGTH = 50000;
+const MESSAGE_MAX_LENGTH = 50000;
 
 // A team is refused, because a team chat is one in the team's drive, with the team's members in it.
 function acceptMembers(values: readonly string[]): Promise<Reference[]> {
@@ -133,7 +133,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
         {
             body: t.Object({
                 parentId: t.Optional(t.String()),
-                fileName: t.String({ maxLength: 255 }),
+                fileName: t.String(),
                 members: t.Optional(t.Array(emailSchema, { maxItems: MAX_CHAT_MEMBERS })),
                 dedupeName: t.Optional(t.Boolean()),
             }),
@@ -184,7 +184,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
         },
         {
             body: t.Object({
-                content: t.String({ maxLength: MAX_MESSAGE_LENGTH }),
+                content: t.String({ maxLength: MESSAGE_MAX_LENGTH }),
                 type: t.Optional(t.Union([t.Literal('message'), t.Literal('emote'), t.Literal('whisper')])),
                 whisperTo: t.Optional(t.String()),
                 replyTo: t.Optional(t.String()),
@@ -209,7 +209,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
             );
         },
         {
-            body: t.Object({ content: t.String({ maxLength: MAX_MESSAGE_LENGTH }) }),
+            body: t.Object({ content: t.String({ maxLength: MESSAGE_MAX_LENGTH }) }),
             auth: true,
         },
     )

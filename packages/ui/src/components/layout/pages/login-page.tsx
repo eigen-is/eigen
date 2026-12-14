@@ -25,7 +25,7 @@ import {
     withoutSsoError,
 } from '@workspace/lib/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
-import { FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { FieldValues, UseFormReturn } from 'react-hook-form';
@@ -234,7 +234,13 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
                         <FormItem>
                             <FormLabel>Work email</FormLabel>
                             <FormControl>
-                                <Input type="email" placeholder="you@company.com" autoFocus {...field} />
+                                <Input
+                                    type="email"
+                                    maxLength={EMAIL_MAX_LENGTH}
+                                    placeholder="you@company.com"
+                                    autoFocus
+                                    {...field}
+                                />
                             </FormControl>
                             <FormMessage />
                         </FormItem>
@@ -386,7 +392,13 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
                     <FormItem>
                         <FormLabel>Email</FormLabel>
                         <FormControl>
-                            <Input type="email" placeholder="you@example.com" autoFocus {...field} />
+                            <Input
+                                type="email"
+                                maxLength={EMAIL_MAX_LENGTH}
+                                placeholder="you@example.com"
+                                autoFocus
+                                {...field}
+                            />
                         </FormControl>
                         <FormMessage />
                     </FormItem>

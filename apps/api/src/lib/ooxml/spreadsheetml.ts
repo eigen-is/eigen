@@ -13,6 +13,7 @@ import {
     SHEET_NAME_END_QUOTES,
     SHEET_NAME_FORBIDDEN,
 } from '@workspace/lib/sheets';
+import { truncateText } from '@workspace/lib/validation';
 import { stripNonXmlChars } from '@workspace/lib/xml';
 
 // The prefix of SpreadsheetML's content types, and the content type of a sheet's drawing part, which is DrawingML's.
@@ -130,7 +131,7 @@ export function legalSheetNames(names: readonly string[], reserved: readonly str
         let candidate = base;
         for (let copy = 2; taken.has(sheetNameKey(candidate)); copy += 1) {
             const suffix = ` (${copy})`;
-            candidate = `${fit(base, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
+            candidate = `${truncateText(base, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
         }
         taken.add(sheetNameKey(candidate));
         return candidate;
@@ -139,13 +140,8 @@ export function legalSheetNames(names: readonly string[], reserved: readonly str
 
 function legalSheetName(name: string): string {
     const replaced = stripNonXmlChars(name).replace(SHEET_NAME_FORBIDDEN, '_');
-    const legal = fit(replaced, MAX_SHEET_NAME_LENGTH).replace(SHEET_NAME_END_QUOTES, '');
+    const legal = truncateText(replaced, MAX_SHEET_NAME_LENGTH).replace(SHEET_NAME_END_QUOTES, '');
     return legal.trim() ? legal : '';
-}
-
-// A cut between a surrogate pair's halves leaves a character XML can't hold, which the strip takes off.
-function fit(name: string, length: number): string {
-    return name.length > length ? stripNonXmlChars(name.slice(0, length)) : name;
 }
 
 // ECMA-376 § 18.8.30's built-in formats that name one code whatever the locale.

@@ -31,7 +31,7 @@ export {
 export { validateCommand } from './command';
 export type { ParsedContactInput } from './contact-input';
 export { parseContactInput } from './contact-input';
-export { DOMAIN_MAX_LENGTH, validateDomainName } from './domain';
+export { validateDomainName } from './domain';
 export { EMAIL_MAX_LENGTH, validateEmailAddress, validateEmailTarget } from './email';
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';
@@ -49,7 +49,7 @@ export {
     CONTROL_CHARS,
     fitName,
     isSafeFileName,
-    MAX_NAME_BYTES,
+    NAME_MAX_BYTES,
     NO_CONTROL_PATTERN,
     truncateText,
     truncateToBytes,

@@ -1,6 +1,6 @@
-// The field for a person's name when their account is made: Admin's Create user, first-run setup and the sign-up from
-// an invitation. It stops at the longest name an account takes, and says the same under a blank one everywhere. Where
-// people type their own name, the form passes autoComplete="name", so a browser may fill it in.
+// The field for a person's name when their account is made, such as in Admin's Create user. It stops at the longest name
+// an account takes, and says the same under a blank one everywhere. Where people type their own name, the form passes
+// autoComplete="name", so a browser may fill it in.
 
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';

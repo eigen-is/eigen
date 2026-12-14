@@ -20,11 +20,11 @@ export function isSafeFileName(name: string): boolean {
 }
 
 // Filesystem ENAMETOOLONG is a byte limit, not a character limit.
-export const MAX_NAME_BYTES = 255;
+export const NAME_MAX_BYTES = 255;
 
 // The name with its suffix, such as ` (2).jpg`, its stem cut where the two would be longer than a name may be.
 export function fitName(stem: string, suffix: string): string {
-    const room = Math.max(0, MAX_NAME_BYTES - new TextEncoder().encode(suffix).length);
+    const room = Math.max(0, NAME_MAX_BYTES - new TextEncoder().encode(suffix).length);
     return `${truncateToBytes(stem, room)}${suffix}`;
 }
 
