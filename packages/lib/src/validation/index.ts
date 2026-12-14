@@ -39,7 +39,6 @@ export {
     EMAIL_MAX_LENGTH,
     isSsoAddress,
     memberAddress,
-    readableDomain,
     validateEmailAddress,
 } from './email';
 export { FIELD_MESSAGES } from './field-messages';

@@ -3,7 +3,7 @@
 
 import { extname } from 'node:path';
 import type { AddressObject, EmailAddress, ParsedMail } from '@workspace/lib/types/mail';
-import { readableDomain } from '@workspace/lib/validation';
+import { cleanAddress } from '@workspace/lib/validation';
 import libmime from 'libmime';
 import type { Address } from 'nodemailer/lib/addressparser';
 import addressparser from 'nodemailer/lib/addressparser';
@@ -175,12 +175,9 @@ function decodeAddresses(parsed: Address[]): EmailAddress[] {
 function decodeAddress(entry: Address): EmailAddress {
     const name = libmime.decodeWords(entry.name.trim());
     if (entry.group !== undefined) return { name, group: decodeAddresses(entry.group) };
-    const domainAt = entry.address.lastIndexOf('@') + 1;
-    // Any other domain keeps its capitals.
-    const address = /xn--/i.test(entry.address.slice(domainAt))
-        ? entry.address.slice(0, domainAt) + readableDomain(entry.address)
-        : entry.address;
-    return { name, address };
+    // Any other address reads as its sender wrote it, capitals included.
+    const isEncoded = /xn--/i.test(entry.address.slice(entry.address.lastIndexOf('@')));
+    return { name, address: isEncoded ? cleanAddress(entry.address) : entry.address };
 }
 
 function addressesText(list: EmailAddress[]): string {

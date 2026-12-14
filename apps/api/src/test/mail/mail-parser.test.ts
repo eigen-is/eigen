@@ -251,14 +251,14 @@ describe('Header names and values are read as RFC 5322 writes them', () => {
 
 describe('The domain of an address reads as people write it', () => {
     test.each([
-        ['Zoe@xn--mnchen-3ya.de', 'Zoe@münchen.de'],
-        ['Zoe@XN--MNCHEN-3YA.DE', 'Zoe@münchen.de'],
-        ['Zoe@mail.xn--mnchen-3ya.de', 'Zoe@mail.münchen.de'],
+        ['Zoe@xn--mnchen-3ya.de', 'zoe@münchen.de'],
+        ['Zoe@XN--MNCHEN-3YA.DE', 'zoe@münchen.de'],
+        ['Zoe@mail.xn--mnchen-3ya.de', 'zoe@mail.münchen.de'],
         ['xn--zoe@Example.COM', 'xn--zoe@Example.COM'],
         // Mail to it doesn't go to münchen.de, so it isn't shown as that.
-        ['Zoe@xn--mnchen-3ya.de/evil.com', 'Zoe@xn--mnchen-3ya.de/evil.com'],
-        ['Zoe@xn--mnchen-3ya.de?.evil.com', 'Zoe@xn--mnchen-3ya.de?.evil.com'],
-        ['Zoe@xn--mnchen-3ya.de#.evil.com', 'Zoe@xn--mnchen-3ya.de#.evil.com'],
+        ['Zoe@xn--mnchen-3ya.de/evil.com', 'zoe@xn--mnchen-3ya.de/evil.com'],
+        ['Zoe@xn--mnchen-3ya.de?.evil.com', 'zoe@xn--mnchen-3ya.de?.evil.com'],
+        ['Zoe@xn--mnchen-3ya.de#.evil.com', 'zoe@xn--mnchen-3ya.de#.evil.com'],
     ])('%s shows as %s', (written, shown) => {
         const mail = parseMail(Buffer.from(PLAIN_EMAIL.replace('sender@example.com', written)));
         expect(mail.from?.value).toEqual([{ name: '', address: shown }]);

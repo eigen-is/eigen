@@ -18,21 +18,18 @@ export function validateEmailAddress(value: string): boolean {
     return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
-// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Text with no @ only
-// loses its capitals and the space around it.
+// The spelling Eigen compares and shows an address in, and stores it in for everyone but a member's account: lower
+// case, with the domain in the letters people read. An `xn--` label that stands for no domain, or for one with another
+// `xn--` form, stays, and text with no @ only loses its capitals and the space around it.
 export function cleanAddress(address: string): string {
     const typed = address.trim();
     if (!typed.includes('@')) return typed.toLowerCase();
-    return `${addressLocalPart(typed).toLowerCase()}@${readableDomain(typed)}`;
-}
-
-// The domain of an address in the letters people read, such as `münchen.de` for `xn--mnchen-3ya.de`. An `xn--` label
-// that stands for no domain, or for one with another `xn--` form, stays.
-export function readableDomain(address: string): string {
-    const domain = addressDomain(address);
-    if (!domain.includes('xn--')) return domain;
-    const readable = domain.split('.').map(decodeLabel).join('.').toLowerCase();
-    return addressDomain(readable) === domain ? readable : domain;
+    let domain = addressDomain(typed);
+    if (domain.includes('xn--')) {
+        const readable = domain.split('.').map(decodeLabel).join('.').toLowerCase();
+        if (addressDomain(readable) === domain) domain = readable;
+    }
+    return `${addressLocalPart(typed).toLowerCase()}@${domain}`;
 }
 
 // A username goes on the mail domain and a whole address on its own, in the one spelling a member's account has.
