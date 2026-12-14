@@ -160,7 +160,7 @@ Accepted: anyone holding a valid session, however old, can list and end the pers
 
 ## Setting 2FA up forgets every trusted browser
 
-2FA is an authenticator app (TOTP) and its backup codes. better-auth's codes by email are left out: Space never offered them, and a signed-in session could turn them on without the password and lock the account out.
+2FA is an authenticator app (TOTP) and its recovery codes, which better-auth and the code call backup codes. better-auth's codes by email are left out: Space never offered them, and a signed-in session could turn them on without the password and lock the account out.
 
 When someone ticks Trust this device at the code step, better-auth keeps a `verification` row whose identifier starts `trust-device-` and whose value is the user's id, and skips the code on a later password sign-in from a browser whose trust cookie still finds its row, but only while 2FA is on. When a setup turns 2FA on, the user update hook in `apps/api/src/lib/auth/auth.ts` (`databaseHooks.user.update.before`) deletes every such row of the user with `forgetTrustedDevices`, so each browser they once trusted asks for the code at its next password sign-in. An admin's password reset forgets them too ([§ An admin password reset revokes every way in](#an-admin-password-reset-revokes-every-way-in)). The forgetting sits at turn-on, not in the three ways to turn 2FA off (Space, Admin's Remove 2FA and `./eigen reset-2fa`): one place covers all three, the rows an older release left behind, and the row a trusted sign-in writes while a removal runs. A row that outlives a removal does nothing, since 2FA is off.
 

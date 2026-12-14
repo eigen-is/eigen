@@ -90,14 +90,14 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
-| 1 | 2FA with an authenticator app | Yes | better-auth's `twoFactor` plugin, set up in Space under Security, with backup codes and "Trust this device" | |
+| 1 | 2FA with an authenticator app | Yes | better-auth's `twoFactor` plugin, set up in Space under Security, with recovery codes and "Trust this device" | |
 | 2 | Hardware security keys | No | No passkey or WebAuthn plugin | [Security pack](ROADMAP.md#security-pack) |
 | 3 | An equivalent of Advanced Protection for high-risk accounts | No | No stricter mode per account | None |
 | 4 | Encryption in transit | Yes | Caddy serves HTTPS with Let's Encrypt. Mail submission and IMAP require TLS; server-to-server mail on port 25 uses TLS when the other side offers it | |
 | 5 | Encryption at rest | No | Eigen encrypts nothing it stores: files are plain on disk, S3 gets no server-side encryption setting, and backup archives are not encrypted. Disk or bucket encryption is left to the operator | None |
 | 6 | End-to-end encryption | No | None in mail, files or chat; no S/MIME or PGP | None |
 | 7 | SPF, DKIM and DMARC for the mail domains | Yes | Outgoing mail is DKIM-signed by OpenDKIM, and the help center lists the SPF, DKIM and DMARC records. With the spam filter on, which setup adds with mail unless the operator answers no, rspamd checks SPF, DKIM and DMARC on mail that arrives and scores a failure; nothing is rejected for one. Behind Docker Desktop's or rootless Docker's gateway the SPF check is off ([MAIL.md](MAIL.md#the-docker-gateway-is-scored-without-its-address)) | |
-| 8 | A process for account recovery | Partly | Backup codes for 2FA, an admin or `./eigen reset-2fa` can remove 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack), through a recovery address |
+| 8 | A process for account recovery | Partly | Recovery codes for 2FA, an admin or `./eigen reset-2fa` can remove 2FA, and an admin or `./eigen reset-password` can set a new password. There is no "forgot password" mail a user can request themselves | [Security pack](ROADMAP.md#security-pack), through a recovery address |
 | 9 | Spam filtering of incoming mail | Yes | With the spam filter on, rspamd scores mail from other servers and delivery files spam in Junk; Report spam and Not spam in the web app teach it ([MAIL.md](MAIL.md#rspamd-scores-only-what-other-servers-send-on-port-25)). Nothing is rejected at the door, and a move to Junk in a mail client over IMAP teaches nothing | None, see [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) |
 | 10 | Malware scanning of mail and stored files | No | No ClamAV or similar | [Security pack](ROADMAP.md#security-pack) |
 | 11 | Backups in more than one physically separate place | Operator | One server backup per day, with retention, which can go to an S3 bucket of its own ([BACKUP.md](BACKUP.md)). Where that bucket lives is up to the operator | |
@@ -122,7 +122,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
 | 26 | Manage access to shared team folders centrally | Yes | Admins add team drives and team members | |
 | 27 | End a user's sessions remotely | Yes | An admin's **Sign out everywhere** ends a person's sessions, app passwords and trusted browsers and closes their open mail connections, without a new password. A user sees their signed-in browsers in Space and signs out one or all the others | |
-| 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for a member who lost both authenticator and backup codes, never an admin's or the owner's; `./eigen reset-2fa` removes a locked-out admin's or owner's | |
+| 28 | Help a user back in who lost their sign-in | Yes | An admin can set a new password, and can remove 2FA for a member who lost both authenticator and recovery codes, never an admin's or the owner's; `./eigen reset-2fa` removes a locked-out admin's or owner's | |
 | 29 | Audit or admin logs | No | Nothing records admin actions | [Security pack](ROADMAP.md#security-pack) |
 | 30 | Suspicious or failed sign-ins | No | Rate limits and the optional fail2ban block attempts, but an admin sees only "Last active" | [Security pack](ROADMAP.md#security-pack) |
 | 31 | Accounts with weak security, such as no 2FA | Partly | The users table has a 2FA column that sorts everyone without 2FA together. Nothing else about an account's security shows | [Security pack](ROADMAP.md#security-pack) |
