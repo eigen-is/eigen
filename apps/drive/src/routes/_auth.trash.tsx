@@ -123,9 +123,7 @@ function TrashRoute() {
                         ? 'Are you sure you want to permanently delete all items from your own drive? Items from team drives stay in the trash. This action cannot be undone.'
                         : 'Are you sure you want to permanently delete all items in trash? This action cannot be undone.'
                 }
-                onConfirm={async () => {
-                    await emptyTrash.mutateAsync();
-                }}
+                onConfirm={() => emptyTrash.mutateAsync()}
                 confirmText="Empty trash"
                 destructive
             />

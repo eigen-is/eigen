@@ -6,6 +6,7 @@
 import { getMarkRange } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import { webLinkHref } from '@workspace/lib/validation';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LinkAddressField, LinkTextField } from '@workspace/ui/components/link-fields';
 import { useState } from 'react';
@@ -22,13 +23,7 @@ export function linkDialogTarget(editor: Editor): LinkDialogTarget {
     return { editor, ...range, href };
 }
 
-type LinkDialogProps = LinkDialogTarget & {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onCloseAutoFocus: (event: Event) => void;
-};
-
-export function LinkDialog({ open, onOpenChange, onCloseAutoFocus, ...target }: LinkDialogProps) {
+export function LinkDialog({ open, onOpenChange, onCloseAutoFocus, ...target }: DialogProps & LinkDialogTarget) {
     return (
         <FormDialog
             open={open}

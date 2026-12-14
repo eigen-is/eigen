@@ -52,7 +52,7 @@ function PageSetupForm({
             }}
         >
             <FieldSet>
-                <FieldLegend variant="label">Slide size</FieldLegend>
+                <FieldLegend>Slide size</FieldLegend>
                 <RadioGroup
                     value={size}
                     onValueChange={(value) => setPicked(oneOf(value, SLIDE_SIZE_KEYS, size))}

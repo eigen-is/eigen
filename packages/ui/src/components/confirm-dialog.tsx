@@ -13,7 +13,8 @@ export type ConfirmDialogProps = {
     onOpenChange: (open: boolean) => void;
     title: string;
     description: ReactNode;
-    onConfirm: () => void | Promise<void>;
+    // The dialog waits for a promise and ignores what it resolves with.
+    onConfirm: () => unknown;
     cancelText?: string;
     confirmText?: string;
     destructive?: boolean;
@@ -50,8 +51,7 @@ export function ConfirmDialog({
                     </Button>
                     <Button
                         variant={destructive ? 'destructive' : 'default'}
-                        // A handler typed as returning nothing may still resolve its mutation's false, which must
-                        // not keep a yes/no open. Its hook toasted a refusal, and another try gets the same no.
+                        // Returns nothing to `run`, which would keep the dialog open on a mutation's false.
                         onClick={() =>
                             run(async () => {
                                 try {

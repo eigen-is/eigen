@@ -5,17 +5,15 @@ import type { Editor } from '@tiptap/react';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
 import { PARAGRAPH_FORMAT_LIMITS, selectionParagraphFormat } from '@workspace/lib/docs/eigendoc';
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@workspace/ui/components/field';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { useId, useState } from 'react';
 
-type CustomSpacingDialogProps = {
+type CustomSpacingFormProps = {
     editor: Editor;
     // The doc's Normal, which an unformatted paragraph draws.
     normal: NormalStyle;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onCloseAutoFocus: (event: Event) => void;
 };
 
 const LABELS = { lineSpacing: 'Line spacing', spaceBefore: 'Before', spaceAfter: 'After' } as const;
@@ -27,22 +25,21 @@ const KEYS = ['lineSpacing', 'spaceBefore', 'spaceAfter'] as const satisfies rea
 const fieldText = (value: number) => String(Math.round(value * 100) / 100);
 
 export function CustomSpacingDialog({
-    editor,
-    normal,
     open,
     onOpenChange,
     onCloseAutoFocus,
-}: CustomSpacingDialogProps) {
+    ...form
+}: DialogProps & CustomSpacingFormProps) {
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} title="Custom spacing" onCloseAutoFocus={onCloseAutoFocus}>
-            <CustomSpacingForm editor={editor} normal={normal} />
+            <CustomSpacingForm {...form} />
         </FormDialog>
     );
 }
 
 // Mounted with the dialog, so each opening starts from what the selection's first paragraph draws. A list, a quote and a
 // table cell own the space around what they hold, so there only the line spacing is the paragraph's.
-function CustomSpacingForm({ editor, normal }: { editor: Editor; normal: NormalStyle }) {
+function CustomSpacingForm({ editor, normal }: CustomSpacingFormProps) {
     const [{ drawn: initial, spacing }] = useState(() => selectionParagraphFormat(editor.state, editor.view, normal));
     const [text, setText] = useState<Record<SpacingKey, string>>(() => ({
         lineSpacing: fieldText(initial.lineSpacing),
@@ -89,7 +86,7 @@ function CustomSpacingForm({ editor, normal }: { editor: Editor; normal: NormalS
         >
             {field('lineSpacing')}
             <FieldSet className="gap-3">
-                <FieldLegend variant="label">Paragraph spacing (points)</FieldLegend>
+                <FieldLegend>Paragraph spacing (points)</FieldLegend>
                 {field('spaceBefore')}
                 {field('spaceAfter')}
             </FieldSet>
