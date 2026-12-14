@@ -26,9 +26,9 @@ const invite: CalendarInvite = {
     organizer: { email: 'ann@example.com' },
 };
 
-async function card(held: boolean, forRecipient = true) {
+async function card(held: boolean, changed: Partial<CalendarInvite> = {}) {
     const rendered = await renderInDocument(
-        createElement(CalendarInviteWidget, { invite: { ...invite, forRecipient }, held }),
+        createElement(CalendarInviteWidget, { invite: { ...invite, ...changed }, held }),
     );
     unmount = rendered.unmount;
     return rendered.container;
@@ -48,10 +48,18 @@ test('a held invitation says Not spam adds it, and offers no meeting to open', a
 
 test('an invitation that is not for the reader offers neither, held or not', async () => {
     for (const held of [false, true]) {
-        const container = await card(held, false);
+        const container = await card(held, { forRecipient: false });
         expect(container.querySelector('a')).toBeNull();
         expect(container.textContent).not.toContain('Not spam');
         expect(container.textContent).toContain('Planning');
         await unmount();
     }
+});
+
+test.each([
+    [{ email: 'zoe@xn--mnchen-3ya.de' }, 'Organizer: zoe@münchen.de'],
+    [{ email: 'zoe@xn--mnchen-3ya.de', name: 'Zoe' }, 'Organizer: Zoe <zoe@münchen.de>'],
+])('an organizer the file spells in xn-- reads with the letters of the domain', async (organizer, line) => {
+    const container = await card(false, { organizer });
+    expect(container.textContent).toContain(line);
 });

@@ -18,6 +18,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_CHAT, isContainerType, stripEigenExtension } from '@workspace/lib/types/drive';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type { DraftUpdateOptions, EmailDraft as EmailDraftType, NewDraft } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ContactAutosuggest } from '@workspace/ui/components/contacts';
@@ -537,13 +538,13 @@ export function EmailDraft({
 }
 
 // Recipients as the server will see them at send, minus the sender, so this preview's grant set matches what it grants.
-// `bcc` holds the lowercased addresses that resolved as Bcc-only, which the server never grants.
+// `bcc` holds the Bcc-only ones, which the server never grants, in the spelling its answer names them by.
 function collectRecipientEmails(draft: NewDraft, ownEmail: string | undefined): { all: string[]; bcc: Set<string> } {
-    const own = ownEmail?.toLowerCase();
+    const own = cleanAddress(ownEmail ?? '');
     const all: string[] = [];
     const bcc = new Set<string>();
     for (const { address, field } of canonicalRecipients(draft)) {
-        const key = address.toLowerCase();
+        const key = cleanAddress(address);
         if (key === own) continue;
         all.push(address);
         if (field === 'bcc') bcc.add(key);

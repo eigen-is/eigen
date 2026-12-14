@@ -110,6 +110,7 @@ beforeEach(() => {
     suggestions = [];
     realSuggestions = false;
     contactCards = [];
+    session.user.email = 'me@test.eigen.is';
     // Who the signed-in lookup says each share names.
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
@@ -228,6 +229,15 @@ test('your own address is refused under the share field, and Save stays open wit
     expect(updateCalendar.mutateAsync).not.toHaveBeenCalled();
     expect(message()).toBe('You cannot share a calendar with yourself');
     expect(document.activeElement).toBe(shareField());
+});
+
+test('your own address typed with the letters of its domain is yours', async () => {
+    session.user.email = 'me@xn--mnchen-3ya.de';
+    await open(calendar({}));
+    await type(shareField(), 'me@münchen.de');
+    await act(async () => pressEnter(shareField()));
+    const message = dialogTitled('Edit calendar')?.querySelector('[data-slot="field-error"]')?.textContent;
+    expect(message).toBe('You cannot share a calendar with yourself');
 });
 
 test("a listed member's address today is refused under the share field, as she is in the list already", async () => {

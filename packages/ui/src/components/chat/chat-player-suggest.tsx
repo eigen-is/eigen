@@ -5,6 +5,7 @@
 import { useContactSuggestions } from '@workspace/lib/contacts';
 import type { RoomMember } from '@workspace/lib/types/chat';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
+import { cleanAddress } from '@workspace/lib/validation';
 import { useEffect, useMemo } from 'react';
 import { ContactSuggestList } from '../contacts/contact-suggest-list';
 
@@ -50,7 +51,8 @@ export function ChatPlayerSuggest({
             }));
         const merged = includeContacts ? [...memberSuggestions, ...contactSuggestions] : memberSuggestions;
         // A query that is already a whole typed address needs no list.
-        if (q && merged.some((s) => s.email.toLowerCase() === q)) return [];
+        const typed = cleanAddress(query);
+        if (typed && merged.some((s) => cleanAddress(s.email) === typed)) return [];
         return merged;
     }, [visible, query, roomMembers, contactSuggestions, includeContacts]);
 
