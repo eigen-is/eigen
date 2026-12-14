@@ -46,7 +46,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **A dot after a member's address** — sharing with `jan@acme.com.`, or with an invisible character pasted into the domain, reaches Jan, where it made a guest beside the member. Such an address gets no guest sign-in code. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Odd spellings of a member's address** — sharing with `jan@acme.com.`, with a dot at the end, reaches Jan, where it made a guest beside them. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Contacts with an international address** — a contact with an address such as `jan@münchen.de` can be edited and saved
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)

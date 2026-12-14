@@ -50,6 +50,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 - **A person removed from a team loses the paths shared with them by name from Shared with me** (S): They can still open them. `reconcileShares` (`apps/api/src/lib/share/reconciliation.ts`) runs when someone joins a team; run it at a removal too.
 - **Three forms take a text the server then refuses, or never limit it** (S): A mail to the people on a file starts with the file's name as its subject, which may pass the limit of 200. Create user has no limit on the name, while its route stops at 100. Setup has none on the admin's name at all.
+- **A guest on an international domain can't sign in** (S): `zoe@münchen.de` gets a code, but the sign-in then fails, because better-auth refuses the address, and a guest account nobody can use stays behind. Refuse it at `request-otp` (`apps/api/src/lib/auth/guest-auth.ts`), or sign such a guest in by the `xn--` form.
 
 ## Interface
 
