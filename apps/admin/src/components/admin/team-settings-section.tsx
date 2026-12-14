@@ -17,6 +17,7 @@ import {
 } from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
+import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { addressLocalPart, FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
@@ -32,7 +33,7 @@ import { useId, useState } from 'react';
 import type { TeamAddressDraft } from './team-address-fields';
 import { TeamAddressFields, teamAddressChange, teamAddressProblem } from './team-address-fields';
 
-const CALENDAR_PERMISSION_OPTIONS = (['write', 'read', 'free-busy'] as const).map((value) => ({
+const CALENDAR_PERMISSION_OPTIONS = CALENDAR_SHARE_PERMISSIONS.map((value) => ({
     value,
     label: CALENDAR_PERMISSION_LABELS[value],
 }));

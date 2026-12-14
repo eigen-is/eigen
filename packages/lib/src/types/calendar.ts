@@ -43,7 +43,7 @@ export type EventData = {
     color?: string;
 };
 
-export const CALENDAR_SHARE_PERMISSIONS = ['free-busy', 'read', 'write'] as const;
+export const CALENDAR_SHARE_PERMISSIONS = ['write', 'read', 'free-busy'] as const;
 type CalendarSharePermission = (typeof CALENDAR_SHARE_PERMISSIONS)[number];
 
 // `targetId` names a member or a team; a calendar is never shared outside the server.

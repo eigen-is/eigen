@@ -6,7 +6,13 @@
 import { STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import type { MountStorageType, S3Config, S3ConfigView } from '@workspace/lib/types/mount';
-import { EMPTY_S3, isS3ConfigValid, mountStorageIdentity, toS3Draft } from '@workspace/lib/types/mount';
+import {
+    EMPTY_S3,
+    isS3ConfigValid,
+    MOUNT_STORAGE_TYPES,
+    mountStorageIdentity,
+    toS3Draft,
+} from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { useId, useState } from 'react';
@@ -17,7 +23,7 @@ import { OptionSelect } from '../option-select';
 import { TextField } from '../text-field';
 import { S3ConfigCard } from './s3-config-card';
 
-const STORAGE_TYPE_OPTIONS = (['local', 'local-key', 's3'] as const).map((value) => ({
+const STORAGE_TYPE_OPTIONS = MOUNT_STORAGE_TYPES.map((value) => ({
     value,
     label: STORAGE_TYPE_LABELS[value],
 }));
