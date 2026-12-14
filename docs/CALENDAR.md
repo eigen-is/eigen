@@ -68,6 +68,14 @@ A web save looks the added addresses up before it takes the write lock, against 
 
 Accepted: a phone that strips `X-EIGEN-USER` while it moves an event gets its addresses looked up again, so the next holder of a deleted guest's address is stamped on that one event, and gets it at the next web save. Carrying the stamps across the move means trusting that a PUT to another calendar is the same event. Reopen if a share reaches the wrong person this way.
 
+## A line keeps its spelling, and people compare by mailbox
+
+A phone or an outside calendar may write `Zoe@xn--mnchen-3ya.de` where the app says `zoe@münchen.de`. Every comparison of the people on lines cleans both sides ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), so another spelling of a guest is no new guest, no removed one and no news to mail about. The file and the stored projection keep what was written, since the projection only says what the file says, and a save that leaves a guest alone leaves their line alone.
+
+A line Eigen writes itself, a new guest's or the organizer's, has its domain in the `xn--` form, because the address on it is a URI. Screens and the text of an invitation mail show the domain in the letters people read.
+
+Accepted: when a file lists one mailbox twice, in two spellings, a web save that sends the guest list gives both lines the answer, role and name of one row. The two lines are one guest, so no row is more right than the other. Reopen if a calendar app is found that lists a guest twice on purpose.
+
 ## Every write takes one lock and one function
 
 bun:sqlite already makes a transaction atomic and serial. `Calendar.writeLock` exists for the async gaps between a check and its commit, such as the quota lookup, so a racing `If-Match` PUT loses inside the lock. Reads take no lock.
@@ -393,6 +401,8 @@ Every change binds to the `From:` address, so the delivery computes a verdict wi
 Accepted: mail from a domain that doesn't sign as itself changes no calendar. A Microsoft 365 tenant without its own DKIM key signs as `<tenant>.onmicrosoft.com`, so an Outlook answer from such a domain stays a mail; its admin turning on DKIM for the domain fixes it. SPF is no substitute: a shared provider's SPF record passes every customer of that provider. Accepted too: Exchange answers from the mailbox's primary address, so a guest invited at an alias answers for nobody. Reopen with the ROADMAP row on applying an answer by hand.
 
 Accepted: between two Eigen servers, an invitation that goes out as "Alice via Acme", because the sending server hosts no mail, loses its effect. The receiving server trusts only the `From:` address, so it drops a cancellation or an answer. DKIM vouches for the server, not the person, so there is no safe cheap fix. Reopen if servers without hosted mail invite each other in practice.
+
+The sender check compares domains, and what follows compares whole addresses, the sender's with those in the file, both cleaned ([§ A line keeps its spelling](#a-line-keeps-its-spelling-and-people-compare-by-mailbox)): a mail header reads `münchen.de` where its calendar file says `xn--mnchen-3ya.de`.
 
 A REQUEST or CANCEL from the recipient's own address is dropped. It is their own mail coming back through a forward or a list, and acting on it would turn their own event into somebody else's copy. A REPLY from one's own address is still processed.
 
