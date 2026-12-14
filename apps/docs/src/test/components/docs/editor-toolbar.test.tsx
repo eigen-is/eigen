@@ -79,6 +79,7 @@ const onPageNumbers = mock((_preset: unknown) => {});
 const onToggleOutline = mock(() => {});
 const closeColumn = mock(() => {});
 const onPageSetupChange = mock((_from: PageSetup, _to: PageSetup) => {});
+const onPageSetup = mock(() => {});
 
 async function render(
     width: number,
@@ -124,8 +125,7 @@ async function render(
         canRedo: false,
         pageSetup,
         onPageSetupChange,
-        textWidth: 'narrow',
-        onTextWidthChange: () => {},
+        onPageSetup,
         onUpdateNormalStyle: () => {},
         onAccessDialogOpen: () => {},
         closeColumn,
@@ -1087,10 +1087,11 @@ test('Format switches a doc to page-less and back, and a page-less one has no Pa
 });
 
 test('Format › Page orientation opens Page setup', async () => {
+    onPageSetup.mockClear();
     await render(1920, true);
     await openMenu('Format');
     await clickItem('Page orientation');
-    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Page setup');
+    expect(onPageSetup).toHaveBeenCalledTimes(1);
 });
 
 const ONE_PARAGRAPH = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }] };
@@ -1175,26 +1176,9 @@ test.each(['Format', 'Normal text', 'Align'])(
 test('a dialog a menu opens keeps focus', async () => {
     await render(1920, true);
     await openMenu('Format');
-    await withBrowserFrames(() => clickItem('Page orientation'));
+    await openSubmenu('Align and indent');
+    await withBrowserFrames(() => clickItem('Indentation options…'));
     expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
-});
-
-// Radix would hand focus back to the Format menu's trigger, which the menu's close left behind.
-test.each(['Apply', 'Cancel'])('Page setup closed with %s gives focus back to the editor', async (label) => {
-    editor.commands.setContent(ONE_PARAGRAPH);
-    editor.commands.setTextSelection(1);
-    await render(1920, true);
-    await openMenu('Format');
-    await withBrowserFrames(() => clickItem('Page orientation'));
-    const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-        (candidate) => candidate.textContent === label,
-    );
-    if (!button) throw new Error(`no ${label} button`);
-    await withBrowserFrames(async () => {
-        await act(async () => button.click());
-    });
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement === editor.view.dom).toBe(true);
 });
 
 const dialogButton = (label: string) =>
@@ -1212,8 +1196,8 @@ test('Add link and Insert › Link hand the link dialog to the editor', async ()
     expect(onLink).toHaveBeenCalledTimes(2);
 });
 
-// Each dialog the toolbar opens hands the focus back to the editor as it closes, the way Page setup does above, so the
-// next keystroke types in the doc and not on a trigger.
+// Each dialog the toolbar opens hands the focus back to the editor as it closes, so the next keystroke types in
+// the doc and not on a trigger.
 const openToolbarDialog = {
     'Restart numbering': async () => {
         editor.commands.setContent(orderedList({ start: 1, type: null }));

@@ -156,8 +156,20 @@ test('Clear filter takes the filter away and closes the menu', async () => {
     expect(menu.context().filterContextMenu).toBeUndefined();
 });
 
-test('the condition select has a name', async () => {
-    await openFilterMenu();
-    await act(async () => button('Filter by condition')?.click());
+test.each([
+    [{ name: 'textContains', values: ['e'] }, { Value: 'e' }],
+    [
+        { name: 'between', values: ['1', '9'] },
+        { 'Value 1': '1', 'Value 2': '9' },
+    ],
+])('the condition select and its value boxes have names: %j', async (condition, boxes) => {
+    await openFilterMenu({
+        ...FRUIT,
+        records: { ...FRUIT.records, filterColumn: { k: { filter: 'f', column: 0, rows: [], condition } } },
+    });
     expect(field('Condition').getAttribute('role')).toBe('combobox');
+    const shown = [...document.querySelectorAll('input[placeholder="Enter filter value"]')].map((box) =>
+        box instanceof HTMLInputElement ? [box.getAttribute('aria-label'), box.value] : [],
+    );
+    expect(Object.fromEntries(shown)).toEqual(boxes);
 });

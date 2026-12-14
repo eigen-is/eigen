@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2672 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2671 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (336)
+## Components (337)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -267,6 +267,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NavigationMenuLink` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
 | `NavigationMenuList` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
 | `NavigationMenuTrigger` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
+| `OptionSelect` | `@workspace/ui/components/option-select` | packages/ui/src/components/option-select.tsx |
 | `Popover` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverAnchor` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverContent` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
@@ -1279,7 +1280,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1429)
+## Utilities & constants (1427)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2182,7 +2183,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isOpenable` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isReference` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `isS3ConfigValid` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
-| `isServerStorageType` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `isStructuredTextFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isUserTheme` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `isVCardFile` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
@@ -2645,7 +2645,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isMixed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-value.ts |
 | `MIXED` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-value.ts |
 | `numberAtStep` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-number-input.tsx |
-| `numToStr` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-select.tsx |
 | `sealed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FIND_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `FIND_REPLACE_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |

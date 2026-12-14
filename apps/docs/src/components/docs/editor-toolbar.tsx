@@ -1,7 +1,7 @@
 // The docs editor's toolbar: the menus on the left, the formatting icon row in the middle and the share cluster on the
 // right. It acts on the editor the caret is in, the body's, a band's or the open story's, and owns the dialogs its
-// menus open, such as Page setup and Word count. The editor hands it what it shares with the page, such as the panels'
-// and the outline's toggles, and the link dialog, which a link's right-click menu opens too.
+// menus open, such as Word count. The editor hands it what it shares with the page, such as the panels' and the outline's
+// toggles, and the dialogs another menu opens too, such as Page setup and a link's.
 
 import { formatForDisplay, useHotkey } from '@tanstack/react-hotkeys';
 import type { Editor } from '@tiptap/react';
@@ -11,7 +11,6 @@ import { usePrintPdf } from '@workspace/lib/drive';
 import { useIsMobile, useMediaQuery } from '@workspace/lib/media';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isImageMime } from '@workspace/lib/types/file-kinds';
-import type { DocsTextWidth } from '@workspace/lib/types/settings';
 import { TEXT_ALIGNS } from '@workspace/lib/vector';
 import { Button } from '@workspace/ui/components/button';
 import { ClipboardMenuItems } from '@workspace/ui/components/context-menu';
@@ -63,7 +62,6 @@ import { useToolbarState } from './hooks/use-toolbar-state';
 import { IndentationOptionsDialog } from './indentation-options-dialog';
 import { InsertMenu } from './insert-menu';
 import type { PageNumberPreset } from './page-numbers';
-import { PageSetupDialog } from './page-setup-dialog';
 import { RestartNumberingDialog } from './restart-numbering-dialog';
 import { StylePicker } from './style-picker';
 import { ShowOutlineItem, ToolsMenu, WORD_COUNT_HOTKEY, WordCountItem } from './tools-menu';
@@ -95,9 +93,7 @@ type EditorToolbarProps = {
     canRedo: boolean;
     pageSetup: PageSetup;
     onPageSetupChange: (from: PageSetup, to: PageSetup) => void;
-    // The reader's own column on a page-less doc, which Page setup shows beside the doc's format.
-    textWidth: DocsTextWidth;
-    onTextWidthChange: (width: DocsTextWidth) => void;
+    onPageSetup: () => void;
     // Update 'Normal text' to match, the body's only.
     onUpdateNormalStyle?: () => void;
     onAccessDialogOpen: () => void;
@@ -139,8 +135,7 @@ export const EditorToolbar = ({
     canRedo,
     pageSetup,
     onPageSetupChange,
-    textWidth,
-    onTextWidthChange,
+    onPageSetup,
     onUpdateNormalStyle,
     onAccessDialogOpen,
     onToggleComments,
@@ -163,7 +158,6 @@ export const EditorToolbar = ({
     outlineShown,
     onToggleOutline,
 }: EditorToolbarProps) => {
-    const [pageSetupOpen, setPageSetupOpen] = useState(false);
     const [imagePickerOpen, setImagePickerOpen] = useState(false);
     const [importPickerOpen, setImportPickerOpen] = useState(false);
     const [wordCountOpen, setWordCountOpen] = useState(false);
@@ -247,7 +241,7 @@ export const EditorToolbar = ({
                             createType="doc"
                             onCloseAutoFocus={keepActiveEditorFocus}
                         >
-                            <DropdownMenuItem onClick={() => setPageSetupOpen(true)}>
+                            <DropdownMenuItem onClick={onPageSetup}>
                                 <FileSliders className="h-4 w-4" /> Page setup…
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={print}>
@@ -308,7 +302,7 @@ export const EditorToolbar = ({
                                     onCustomSpacing={() => setCustomSpacingOpen(true)}
                                     onUpdateNormalStyle={onUpdateNormalStyle}
                                     onIndentationOptions={() => setIndentationOpen(true)}
-                                    onPageSetup={() => setPageSetupOpen(true)}
+                                    onPageSetup={onPageSetup}
                                     onReplaceImage={onReplaceImage}
                                     onEnterBand={onEnterBand}
                                     onPageNumbers={onPageNumbers}
@@ -348,18 +342,12 @@ export const EditorToolbar = ({
 
                             <ToolbarSeparator />
 
-                            {/* The size box hands the focus back as it blurs on Enter or Escape, with nowhere else to go. */}
-                            <div
-                                onBlur={(e) => {
-                                    if (!e.relatedTarget) keepActiveEditorFocus(e.nativeEvent);
-                                }}
-                            >
-                                <FontSizeStepper
-                                    value={active.fontSize}
-                                    onChange={(size) => editor.chain().focus().applyFontSize(size).run()}
-                                    onStep={(by) => editor.chain().focus().stepFontSize(by).run()}
-                                />
-                            </div>
+                            <FontSizeStepper
+                                value={active.fontSize}
+                                onChange={(size) => editor.chain().focus().applyFontSize(size).run()}
+                                onStep={(by) => editor.chain().focus().stepFontSize(by).run()}
+                                returnFocus={keepActiveEditorFocus}
+                            />
 
                             <ToolbarSeparator />
 
@@ -543,18 +531,6 @@ export const EditorToolbar = ({
                     accept="image/*"
                 />
             )}
-
-            <PageSetupDialog
-                open={pageSetupOpen}
-                onOpenChange={setPageSetupOpen}
-                onCloseAutoFocus={keepActiveEditorFocus}
-                setup={pageSetup}
-                canWrite={canWrite}
-                onSetupChange={onPageSetupChange}
-                // A phone's column is its screen.
-                textWidth={isMobile ? undefined : textWidth}
-                onTextWidthChange={isMobile ? undefined : onTextWidthChange}
-            />
 
             <WordCountDialog
                 editor={body}

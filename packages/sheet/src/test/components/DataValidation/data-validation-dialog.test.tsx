@@ -5,7 +5,7 @@
 // the draft as the user left it, still asking before Esc drops it.
 
 import { expect, test } from 'bun:test';
-import { expectFormContract, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -93,6 +93,20 @@ test('the rule types and their conditions read as plain words', async () => {
             'Less than or equal to',
         ],
     ]);
+});
+
+test.each([
+    ['number', 'between', ['Value 1', 'Value 2']],
+    ['text_length', 'equal', ['Value']],
+    ['text_content', 'include', ['Text']],
+    ['date', 'notBetween', ['Date 1', 'Date 2']],
+    ['date', 'equal', ['Date']],
+])('a %s rule with %s names its condition and its values', async (type, type2, names) => {
+    const rule = { type, type2, value1: '3', value2: '4' };
+    await openDialog(B3, { v: { ranges: [{ row: [0, 9], column: [1, 1] }], order: 'a0', rule } });
+    expect(field('Condition').getAttribute('role')).toBe('combobox');
+    const named = [...document.querySelectorAll('[role="dialog"] input[aria-label]')];
+    expect(named.map((input) => input.getAttribute('aria-label'))).toEqual(names);
 });
 
 test('the reason a value is refused is an alert the field points at', async () => {

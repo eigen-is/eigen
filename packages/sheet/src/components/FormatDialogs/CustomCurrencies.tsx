@@ -4,7 +4,7 @@
 import { numberDisplay } from '@workspace/formula/format';
 import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useId, useState } from 'react';
 import { CURRENCIES, MENU_CURRENCY } from '../../state';
 import { FormatDialog, PresetList, PresetRow } from './format-dialog';
@@ -79,24 +79,16 @@ export function CustomCurrencies() {
                                     setSelectedName(null);
                                 }}
                             />
-                            <Select
+                            <OptionSelect
+                                aria-label="Layout"
                                 value={variantId}
-                                onValueChange={(value) => {
-                                    const id = CURRENCY_VARIANT_IDS.find((variant) => variant === value);
-                                    if (id) setVariantId(id);
-                                }}
-                            >
-                                <SelectTrigger aria-label="Layout" className="w-40">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {CURRENCY_VARIANT_IDS.map((id) => (
-                                        <SelectItem value={id} key={id}>
-                                            {symbol ? numberDisplay(1000, buildCurrencyPattern(symbol, id)) : ''}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                onChange={setVariantId}
+                                options={CURRENCY_VARIANT_IDS.map((value) => ({
+                                    value,
+                                    label: symbol ? numberDisplay(1000, buildCurrencyPattern(symbol, value)) : '',
+                                }))}
+                                className="w-40"
+                            />
                         </div>
                         {problem && <FieldError id={problemId}>{problem}</FieldError>}
                     </div>

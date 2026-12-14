@@ -23,7 +23,7 @@ import {
 } from '@workspace/ui/components/code-block';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ErrorState, LoadingState, SettingsSection } from '@workspace/ui/components/layout/app';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { Archive } from 'lucide-react';
 import { useState } from 'react';
@@ -60,21 +60,13 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
     return (
         <SettingsSection title="Server backups">
             <div className="flex items-center gap-2">
-                <Select
+                <OptionSelect
+                    aria-label="What to back up"
+                    size="sm"
                     value={shownLevel}
-                    onValueChange={(next) => setLevel(levels.find((option) => option === next) ?? 'full')}
-                >
-                    <SelectTrigger size="sm" aria-label="What to back up">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {levels.map((option) => (
-                            <SelectItem key={option} value={option}>
-                                {BACKUP_LEVEL_NAMES[option]}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                    onChange={setLevel}
+                    options={levels.map((value) => ({ value, label: BACKUP_LEVEL_NAMES[value] }))}
+                />
                 <Button
                     variant="outline"
                     size="sm"

@@ -5,7 +5,7 @@
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useScrollToIndex } from '@workspace/ui/hooks/use-scroll-to-index';
 import { cn } from '@workspace/ui/lib/utils';
 import { useContext, useId, useMemo, useRef, useState } from 'react';
@@ -20,6 +20,8 @@ const SEARCHABLE_FUNCTIONS = FUNCTION_LIST.map((fn) => ({
     name: fn.n.toLowerCase(),
     description: fn.a.toLowerCase(),
 }));
+
+const CATEGORY_OPTIONS = FUNCTION_CATEGORIES.map(({ id, name }) => ({ value: id, label: name }));
 
 export function InsertFunctionDialog() {
     const { setContext } = useContext(WorkbookContext);
@@ -92,24 +94,15 @@ export function InsertFunctionDialog() {
                     </Field>
                     <Field className="w-[160px]">
                         <FieldLabel htmlFor="function-category">Or select a category</FieldLabel>
-                        <Select
-                            value={String(category)}
-                            onValueChange={(value) => {
-                                setCategory(parseInt(value, 10));
+                        <OptionSelect
+                            id="function-category"
+                            value={category}
+                            onChange={(value) => {
+                                setCategory(value);
                                 setHighlight(0);
                             }}
-                        >
-                            <SelectTrigger id="function-category">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {FUNCTION_CATEGORIES.map(({ id, name }) => (
-                                    <SelectItem key={id} value={String(id)}>
-                                        {name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                            options={CATEGORY_OPTIONS}
+                        />
                     </Field>
                 </div>
                 <div ref={listRef} className="max-h-[40vh] border border-border rounded-md overflow-y-auto">

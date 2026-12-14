@@ -17,14 +17,13 @@ import {
 } from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
-import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { Label } from '@workspace/ui/components/label';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { UserAvatar } from '@workspace/ui/components/user';
@@ -33,6 +32,11 @@ import { useId, useState } from 'react';
 import { SwitchRow } from './switch-row';
 import type { TeamAddressDraft } from './team-address-fields';
 import { TeamAddressFields, teamAddressChange, teamAddressProblem } from './team-address-fields';
+
+const CALENDAR_PERMISSION_OPTIONS = (['write', 'read', 'free-busy'] as const).map((value) => ({
+    value,
+    label: CALENDAR_PERMISSION_LABELS[value],
+}));
 
 type TeamSettingsSectionProps = {
     team: OrgTeam;
@@ -278,27 +282,13 @@ function TeamSettingsForm({
                                     What members can do in the team calendar.
                                 </p>
                             </div>
-                            <Select
+                            <OptionSelect
+                                id={`${id}-member-access`}
                                 value={draft.calendarPermission}
-                                onValueChange={(value) =>
-                                    update({
-                                        calendarPermission:
-                                            CALENDAR_SHARE_PERMISSIONS.find((permission) => permission === value) ??
-                                            'read',
-                                    })
-                                }
-                            >
-                                <SelectTrigger id={`${id}-member-access`} className="w-32">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {Object.entries(CALENDAR_PERMISSION_LABELS).map(([permission, label]) => (
-                                        <SelectItem key={permission} value={permission}>
-                                            {label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                                onChange={(calendarPermission) => update({ calendarPermission })}
+                                options={CALENDAR_PERMISSION_OPTIONS}
+                                className="w-32"
+                            />
                         </div>
                     )}
                 </div>
