@@ -122,6 +122,17 @@ test('the backups to keep can be emptied and retyped, and a number out of range 
     expect(save.mock.calls).toEqual([[{ backups: { upload: { keep: 5 } } }]]);
 });
 
+test('a half switched off with its number emptied saves without that number', async () => {
+    backups = { schedule: { ...BACKUPS.schedule, enabled: true }, upload: WITH_SAVED_SECRET.upload };
+    await openPage();
+    await type('Nightly backups to keep', '');
+    await act(async () => field('Back up every night').click());
+    await type('Backups to keep in the bucket', '0');
+    await act(async () => field('Upload to a backup bucket').click());
+    await clickSave();
+    expect(save.mock.calls).toEqual([[{ backups: { schedule: { enabled: false }, upload: { enabled: false } } }]]);
+});
+
 test('the backups page with a saved secret opens with nothing to save', async () => {
     backups = WITH_SAVED_SECRET;
     await openPage();

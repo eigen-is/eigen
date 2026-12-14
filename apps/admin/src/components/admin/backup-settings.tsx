@@ -67,8 +67,12 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
         // The bucket goes whole, as the card holds it, so the server can tell a kept secret from a moved one.
         const result = await updateSettings.mutateAsync({
             backups: {
-                schedule: draft.schedule,
-                upload: draft.upload && { ...draft.upload, s3: draft.upload.s3 && upload.s3 },
+                schedule: draft.schedule && { ...draft.schedule, keep: sentKeep(draft.schedule.keep) },
+                upload: draft.upload && {
+                    ...draft.upload,
+                    keep: sentKeep(draft.upload.keep),
+                    s3: draft.upload.s3 && upload.s3,
+                },
             },
         });
         // A new bucket brings a one-time notice to keep its keys off this server. A bucket that lacks something, such
@@ -196,3 +200,6 @@ function scheduleHours(): { value: number; label: string }[] {
 const keepProblem = (keep: number) =>
     !(Number.isInteger(keep) && keep >= 1 && keep <= BACKUP_KEEP_MAX) &&
     `Use a whole number from 1 to ${BACKUP_KEEP_MAX}`;
+
+// A half switched off hides its number, so a bad one stays behind.
+const sentKeep = (keep: number | undefined) => (keep !== undefined && keepProblem(keep) ? undefined : keep);
