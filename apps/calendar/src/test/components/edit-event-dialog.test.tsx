@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:
 import type { CalendarEventOccurrence, CalendarItem, UpdateEventInput } from '@workspace/lib/types/calendar';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
-import { expectFormContract, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { testRef } from '@workspace/ui/test/reference';
@@ -296,6 +296,18 @@ test.each([
     await save();
     await settle();
     expect(savedTimes()).toEqual(from(30));
+});
+
+test('passing through the end time keeps the length of an event over several days', async () => {
+    const startTime = new Date(2026, 9, 9, 10);
+    const endTime = new Date(2026, 9, 11, 16);
+    await open({ ...dentist, startTime, endTime });
+    await type('Title', 'Festival');
+    await act(async () => field('End time').focus());
+    await act(async () => field('End time').blur());
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual([startTime, endTime]);
 });
 
 test('a guest typed but not added is saved with the event', async () => {
