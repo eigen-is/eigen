@@ -47,9 +47,8 @@ afterEach(() => {
 const { act, createElement, useEffect } = await import('react');
 const router = await import('@tanstack/react-router');
 const { AppError } = await import('@workspace/lib/api-error');
-const { TwoFactorCodesStep, TwoFactorDisable, TwoFactorPasswordStep, TwoFactorVerifyStep } = await import(
-    '../../../components/space/fa2'
-);
+const { TwoFactorCodesStep, TwoFactorDisable, TwoFactorPasswordStep, TwoFactorQrStep, TwoFactorVerifyStep } =
+    await import('../../../components/space/fa2');
 
 test('the password that turns two-factor on keeps the page rules', async () => {
     await expectFormContract({
@@ -135,6 +134,20 @@ test('a wrong code reads under its field, with no toast, and the step stays', as
     expect(verified).not.toHaveBeenCalled();
 });
 
+test('a password manager knows each field, and the setup key has a name', async () => {
+    await renderAt(createElement(TwoFactorPasswordStep, { onEnabled: () => {} }));
+    expect(field('Current password').autocomplete).toBe('current-password');
+
+    await renderAt(createElement(TwoFactorQrStep, { ...SECRET, onBack: () => {}, onContinue: () => {} }));
+    expect(field('Setup key').value).toBe('ABC');
+
+    await renderAt(createElement(TwoFactorVerifyStep, { onBack: () => {}, onVerified: () => {} }));
+    expect(field('Verification code').autocomplete).toBe('one-time-code');
+
+    await renderAt(createElement(DisableOpen));
+    expect(field('Confirm your password').autocomplete).toBe('current-password');
+});
+
 test('leaving the recovery codes asks first, and the saved button leaves without asking', async () => {
     const page = await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes }));
     await act(async () => page.history.push('/'));
@@ -203,7 +216,7 @@ function field(label: string): HTMLInputElement {
 function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'form-message' ? (message.textContent ?? undefined) : undefined;
+    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
 
 // React reads the value off its own tracker, so the native setter is what a keystroke looks like.

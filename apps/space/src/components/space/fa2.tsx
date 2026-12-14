@@ -4,7 +4,6 @@
 // step asks first, since those codes show only once. Turning it on ends no session, so the codes step points to the
 // page that signs other browsers out.
 
-import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { getErrorMessage } from '@workspace/lib/api-error';
 import { isWrongCode, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
@@ -12,85 +11,52 @@ import { copyToClipboard } from '@workspace/lib/clipboard';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent } from '@workspace/ui/components/card';
 import { CopyInput } from '@workspace/ui/components/copy-input';
-import {
-    Form,
-    FormControl,
-    FormDescription,
-    FormField,
-    FormItem,
-    FormLabel,
-    FormMessage,
-} from '@workspace/ui/components/form';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { Input } from '@workspace/ui/components/input';
 import { LeaveGuard } from '@workspace/ui/components/layout/app';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { Copy, InfoIcon } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-
-const passwordSchema = z.object({
-    password: z.string().min(1, 'Password is required'),
-});
-
-const verificationSchema = z.object({
-    verificationCode: z
-        .string()
-        .min(6, 'Verification code must be 6 digits')
-        .max(6, 'Verification code must be 6 digits'),
-});
 
 export type TwoFactorSecret = { totpURI: string; backupCodes: string[] };
 
 export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFactorSecret) => void }) {
     const initialize2FA = useInitialize2FA();
     const { pending, run } = useDialogPending();
-    const form = useForm<z.infer<typeof passwordSchema>>({
-        resolver: zodResolver(passwordSchema),
-        defaultValues: { password: '' },
-    });
+    const [password, setPassword] = useState('');
+    const problem = !password && 'Password is required';
 
-    const onSubmit = form.handleSubmit(async ({ password }) => {
+    const onSubmit = async () => {
+        if (problem) return false;
         onEnabled(await initialize2FA.mutateAsync(password));
-    });
+    };
 
     return (
-        <Form {...form}>
-            <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-                <Notice title="Important">
-                    Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need
-                    both your password and a verification code from your authentication app to sign in.
-                </Notice>
+        <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
+            <Notice title="Important">
+                Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need
+                both your password and a verification code from your authentication app to sign in.
+            </Notice>
 
-                <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Current password</FormLabel>
-                            <FormControl>
-                                <Input
-                                    type="password"
-                                    placeholder="Enter current password"
-                                    autoComplete="current-password"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
+            <TextField
+                label="Current password"
+                name="password"
+                type="password"
+                placeholder="Enter current password"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+                problem={problem}
+            />
 
-                <div className="flex justify-end gap-3">
-                    <Button type="submit" pending={pending}>
-                        Enable two-factor authentication
-                    </Button>
-                </div>
-            </FormShell>
-        </Form>
+            <div className="flex justify-end gap-3">
+                <Button type="submit" pending={pending}>
+                    Enable two-factor authentication
+                </Button>
+            </div>
+        </FormShell>
     );
 }
 
@@ -130,6 +96,7 @@ export function TwoFactorQrStep({
                 </p>
 
                 <CopyInput
+                    label="Setup key"
                     value={new URL(totpURI).searchParams.get('secret') ?? ''}
                     successMessage="Setup key copied to clipboard"
                 />
@@ -148,60 +115,55 @@ export function TwoFactorQrStep({
 export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void; onVerified: () => void }) {
     const verifyTotp = useVerifyTotp();
     const { pending, run } = useDialogPending();
-    const form = useForm<z.infer<typeof verificationSchema>>({
-        resolver: zodResolver(verificationSchema),
-        defaultValues: { verificationCode: '' },
-    });
+    const [code, setCode] = useState('');
+    const [refusal, setRefusal] = useState<string>();
+    const problem = code.length !== 6 && 'Verification code must be 6 digits';
 
-    const onSubmit = form.handleSubmit(async ({ verificationCode }) => {
+    const onSubmit = async () => {
+        setRefusal(undefined);
+        if (problem) return false;
         try {
-            await verifyTotp.mutateAsync({ code: verificationCode });
+            await verifyTotp.mutateAsync({ code });
         } catch (error) {
             if (!isWrongCode(error)) throw error;
-            form.setError('verificationCode', { message: getErrorMessage(error) }, { shouldFocus: true });
-            return;
+            setRefusal(getErrorMessage(error));
+            return false;
         }
         onVerified();
-    });
+    };
 
     return (
-        <Form {...form}>
-            <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-                <Notice title="Verify your setup">
-                    Enter the 6-digit verification code from your authenticator app to complete the setup.
-                </Notice>
+        <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
+            <Notice title="Verify your setup">
+                Enter the 6-digit verification code from your authenticator app to complete the setup.
+            </Notice>
 
-                <FormField
-                    control={form.control}
-                    name="verificationCode"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Verification code</FormLabel>
-                            <FormControl>
-                                <Input
-                                    placeholder="Enter 6-digit code"
-                                    {...field}
-                                    maxLength={6}
-                                    inputMode="numeric"
-                                    pattern="[0-9]*"
-                                />
-                            </FormControl>
-                            <FormDescription>Enter the 6-digit code from your authentication app</FormDescription>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
+            <TextField
+                label="Verification code"
+                name="verificationCode"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="Enter 6-digit code"
+                maxLength={6}
+                value={code}
+                onChange={(value) => {
+                    setCode(value);
+                    setRefusal(undefined);
+                }}
+                description="Enter the 6-digit code from your authentication app"
+                problem={problem}
+                error={refusal}
+            />
 
-                <div className="flex justify-between gap-3">
-                    <Button type="button" variant="outline" onClick={onBack} disabled={pending}>
-                        Back
-                    </Button>
-                    <Button type="submit" pending={pending}>
-                        Verify and enable
-                    </Button>
-                </div>
-            </FormShell>
-        </Form>
+            <div className="flex justify-between gap-3">
+                <Button type="button" variant="outline" onClick={onBack} disabled={pending}>
+                    Back
+                </Button>
+                <Button type="submit" pending={pending}>
+                    Verify and enable
+                </Button>
+            </div>
+        </FormShell>
     );
 }
 
@@ -269,20 +231,19 @@ export function TwoFactorDisable() {
     const disable2FA = useDisable2FA();
     const { pending, run } = useDialogPending();
     const [open, setOpen] = useState(false);
-    const form = useForm<z.infer<typeof passwordSchema>>({
-        resolver: zodResolver(passwordSchema),
-        defaultValues: { password: '' },
-    });
+    const [password, setPassword] = useState('');
+    const problem = !password && 'Password is required';
 
     const close = () => {
         setOpen(false);
-        form.reset();
+        setPassword('');
     };
 
-    const onSubmit = form.handleSubmit(async ({ password }) => {
+    const onSubmit = async () => {
+        if (problem) return false;
         await disable2FA.mutateAsync(password);
         close();
-    });
+    };
 
     if (!open) {
         return (
@@ -295,36 +256,26 @@ export function TwoFactorDisable() {
     }
 
     return (
-        <Form {...form}>
-            <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-                <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Confirm your password</FormLabel>
-                            <FormControl>
-                                <Input
-                                    type="password"
-                                    placeholder="Enter current password"
-                                    autoComplete="current-password"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
-                <div className="flex justify-end gap-3">
-                    <Button type="button" variant="outline" onClick={close} disabled={pending}>
-                        Cancel
-                    </Button>
-                    <Button type="submit" variant="destructive" pending={pending}>
-                        Disable
-                    </Button>
-                </div>
-            </FormShell>
-        </Form>
+        <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
+            <TextField
+                label="Confirm your password"
+                name="password"
+                type="password"
+                placeholder="Enter current password"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+                problem={problem}
+            />
+            <div className="flex justify-end gap-3">
+                <Button type="button" variant="outline" onClick={close} disabled={pending}>
+                    Cancel
+                </Button>
+                <Button type="submit" variant="destructive" pending={pending}>
+                    Disable
+                </Button>
+            </div>
+        </FormShell>
     );
 }
 

@@ -124,6 +124,32 @@ test('sends the passwords and the choice to sign out all other browsers', async 
     ]);
 });
 
+// A password manager fills every field and submits in one go.
+test('what a password manager fills in one go is sent', async () => {
+    changePassword.mutateAsync.mockImplementation(async () => {});
+    await open();
+    await act(async () => {
+        for (const label of ['Current password', 'New password', 'Confirm new password']) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+                field(label),
+                `${label === 'Current password' ? 'old' : 'new'}-password-123`,
+            );
+            field(label).dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        document.querySelector('form')?.requestSubmit();
+    });
+    expect(changePassword.mutateAsync.mock.calls).toEqual([
+        [{ currentPassword: 'old-password-123', newPassword: 'new-password-123', revokeOtherSessions: true }],
+    ]);
+});
+
+test('a password manager knows each field', async () => {
+    await open();
+    expect(field('Current password').autocomplete).toBe('current-password');
+    expect(field('New password').autocomplete).toBe('new-password');
+    expect(field('Confirm new password').autocomplete).toBe('new-password');
+});
+
 test('a second Enter while the change is on its way sends nothing', async () => {
     const page = await open();
     await fillIn();
