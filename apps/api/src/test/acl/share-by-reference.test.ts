@@ -493,8 +493,8 @@ describe('An outside address in two spellings', () => {
 
 describe('A mail with a link that its sender may read but not share', () => {
     test('goes to the sender themselves, in another spelling of their address', async () => {
-        await updateServerConfig({ memberDomains: { 'xn--mnchen-3ya.de': true } });
-        const { id } = await createTestUser('lea@xn--mnchen-3ya.de', 'testpassword123', 'Lea Huber');
+        await updateServerConfig({ memberDomains: { 'xn--kln-sna.example': true } });
+        const { id } = await createTestUser('lea@xn--kln-sna.example', 'testpassword123', 'Lea Huber');
         const lea = await getUserById(id);
         if (!lea) throw new Error('Lea has no row');
         const doc = await createDoc();
@@ -508,7 +508,7 @@ describe('A mail with a link that its sender may read but not share', () => {
             driveType: 'doc',
             mimeType: doc.mimeType,
         };
-        await grantAccessForReferences(lea, [reference], [doc.id], ['Lea@münchen.de']);
+        await grantAccessForReferences(lea, [reference], [doc.id], ['Lea@köln.example']);
         expect(await aclOf(doc.id)).toEqual([{ id, read: true, write: false }]);
     });
 });
