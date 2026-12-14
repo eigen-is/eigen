@@ -1,8 +1,8 @@
 // The fields of a settings page as rows, such as Space's Personal info: each has its label and hint at the
 // left and its control at the right, and on a narrow page the control under them. TextField, SelectField, CopyInput and
 // SwitchRow need nothing for it, since the eigen-settings-rows class lays out every Field inside. A control none of
-// them draws, such as a picture or a button, sits in a SettingRow,
-// at the right edge as a switch is.
+// them draws, such as a picture or a button, sits in a SettingRow, at
+// the right edge as a switch is.
 
 import type { ReactNode } from 'react';
 import { useId } from 'react';

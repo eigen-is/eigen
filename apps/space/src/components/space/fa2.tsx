@@ -41,26 +41,23 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <p className="text-sm text-muted-foreground">
-                Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need
-                both your password and a verification code from your authenticator app to sign in.
-            </p>
-
-            <SettingsRows>
-                <TextField
-                    label="Current password"
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(value) => {
-                        setPassword(value);
-                        if (initialize2FA.error) initialize2FA.reset();
-                    }}
-                    problem={problem}
-                    error={isWrongPassword(initialize2FA.error) && initialize2FA.error.message}
-                />
-            </SettingsRows>
+            <SettingsSection description="Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need both your password and a verification code from your authenticator app to sign in.">
+                <SettingsRows>
+                    <TextField
+                        label="Current password"
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(value) => {
+                            setPassword(value);
+                            if (initialize2FA.error) initialize2FA.reset();
+                        }}
+                        problem={problem}
+                        error={isWrongPassword(initialize2FA.error) && initialize2FA.error.message}
+                    />
+                </SettingsRows>
+            </SettingsSection>
 
             <PageFooter>
                 <Button type="submit" pending={pending}>
@@ -136,23 +133,25 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <SettingsRows>
-                <TextField
-                    label="Verification code"
-                    name="verificationCode"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={SIGN_IN_CODE_LENGTH}
-                    value={code}
-                    onChange={(value) => {
-                        setCode(value);
-                        if (verifyTotp.error) verifyTotp.reset();
-                    }}
-                    description={`The ${SIGN_IN_CODE_LENGTH}-digit code from your authenticator app.`}
-                    problem={problem}
-                    error={isWrongCode(verifyTotp.error) && verifyTotp.error.message}
-                />
-            </SettingsRows>
+            <SettingsSection>
+                <SettingsRows>
+                    <TextField
+                        label="Verification code"
+                        name="verificationCode"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={SIGN_IN_CODE_LENGTH}
+                        value={code}
+                        onChange={(value) => {
+                            setCode(value);
+                            if (verifyTotp.error) verifyTotp.reset();
+                        }}
+                        description={`The ${SIGN_IN_CODE_LENGTH}-digit code from your authenticator app.`}
+                        problem={problem}
+                        error={isWrongCode(verifyTotp.error) && verifyTotp.error.message}
+                    />
+                </SettingsRows>
+            </SettingsSection>
 
             <PageFooter>
                 <Button variant="outline" onClick={onBack} disabled={pending}>
@@ -171,32 +170,34 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
 
     return (
         <div className="space-y-6">
-            <Alert>
-                <AlertDescription>
-                    Save these recovery codes somewhere safe, such as a password manager. You won't be able to see them
-                    again. If you lose your authenticator app, each code signs you in once.
-                </AlertDescription>
-            </Alert>
+            <SettingsSection>
+                <Alert>
+                    <AlertDescription>
+                        Save these recovery codes somewhere safe, such as a password manager. You won't be able to see
+                        them again. If you lose your authenticator app, each code signs you in once.
+                    </AlertDescription>
+                </Alert>
 
-            <Card>
-                <CardContent className="p-4">
-                    <div className="grid grid-cols-2 gap-2 font-mono text-sm">
-                        {backupCodes.map((code) => (
-                            <div key={code} className="px-3 py-2 bg-muted rounded-md text-center">
-                                {code}
-                            </div>
-                        ))}
-                    </div>
-                </CardContent>
-            </Card>
+                <Card>
+                    <CardContent className="p-4">
+                        <div className="grid grid-cols-2 gap-2 font-mono text-sm">
+                            {backupCodes.map((code) => (
+                                <div key={code} className="px-3 py-2 bg-muted rounded-md text-center">
+                                    {code}
+                                </div>
+                            ))}
+                        </div>
+                    </CardContent>
+                </Card>
 
-            <p className="text-sm text-muted-foreground">
-                Browsers signed in before stay signed in.{' '}
-                <Link to="/security/browsers" className="text-link hover:underline">
-                    Sign out your other browsers
-                </Link>
-                .
-            </p>
+                <p className="text-sm text-muted-foreground">
+                    Browsers signed in before stay signed in.{' '}
+                    <Link to="/security/browsers" className="text-link hover:underline">
+                        Sign out your other browsers
+                    </Link>
+                    .
+                </p>
+            </SettingsSection>
 
             <PageFooter>
                 <Button
@@ -249,37 +250,41 @@ export function TwoFactorDisable() {
 
     if (!open) {
         return (
-            <SettingsRows>
-                <SettingRow
-                    label="Two-factor authentication is on"
-                    description="Signing in takes your password and a code from your authenticator app."
-                >
-                    <Button autoFocus={open === false} variant="destructive" onClick={() => setOpen(true)}>
-                        Disable two-factor authentication
-                    </Button>
-                </SettingRow>
-            </SettingsRows>
+            <SettingsSection>
+                <SettingsRows>
+                    <SettingRow
+                        label="Two-factor authentication is on"
+                        description="Signing in takes your password and a code from your authenticator app."
+                    >
+                        <Button autoFocus={open === false} variant="destructive" onClick={() => setOpen(true)}>
+                            Disable two-factor authentication
+                        </Button>
+                    </SettingRow>
+                </SettingsRows>
+            </SettingsSection>
         );
     }
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <SettingsRows>
-                <TextField
-                    label="Confirm your password"
-                    description="Turns two-factor authentication off."
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(value) => {
-                        setPassword(value);
-                        if (disable2FA.error) disable2FA.reset();
-                    }}
-                    problem={problem}
-                    error={isWrongPassword(disable2FA.error) && disable2FA.error.message}
-                />
-            </SettingsRows>
+            <SettingsSection>
+                <SettingsRows>
+                    <TextField
+                        label="Confirm your password"
+                        description="Turns two-factor authentication off."
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(value) => {
+                            setPassword(value);
+                            if (disable2FA.error) disable2FA.reset();
+                        }}
+                        problem={problem}
+                        error={isWrongPassword(disable2FA.error) && disable2FA.error.message}
+                    />
+                </SettingsRows>
+            </SettingsSection>
             <PageFooter>
                 <Button variant="outline" onClick={close} disabled={pending}>
                     Cancel

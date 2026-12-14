@@ -19,7 +19,6 @@ import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Toolbar, ToolbarTitle } from '@workspace/ui/components/layout/toolbar';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
 import { useContactAvatarUpload } from '@workspace/ui/components/use-contact-avatar-upload';
@@ -165,8 +164,6 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                             </div>
                         </SettingsSection>
 
-                        <Separator />
-
                         <SettingsSection title="Contact information">
                             <div className="grid gap-6">
                                 <ValueRows
@@ -208,8 +205,6 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                                 </RepeatableField>
                             </div>
                         </SettingsSection>
-
-                        <Separator />
 
                         <SettingsSection title="Additional information">
                             <div className="grid gap-4">

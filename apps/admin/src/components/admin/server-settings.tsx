@@ -35,7 +35,6 @@ import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
 import { LoadingState, PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { NumberField } from '@workspace/ui/components/number-field';
-import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
@@ -165,8 +164,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 </p>
             </SettingsSection>
 
-            <Separator />
-
             <ServerStatusSection />
 
             <SettingsSection
@@ -221,8 +218,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 )}
             </SettingsSection>
 
-            <Separator />
-
             <SettingsSection title="Storage quotas">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <NumberField
@@ -259,8 +254,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 </div>
             </SettingsSection>
 
-            <Separator />
-
             <SettingsSection
                 title="Defaults"
                 description="The storage type used for user Drives. Changing this only affects new users: existing users will not be migrated to the newly selected storage type."
@@ -285,8 +278,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 />
             </SettingsSection>
 
-            <Separator />
-
             <SettingsSection
                 title="Security log"
                 description="Eigen keeps today and this many whole days before it, and deletes older days at the next daily sweep. Backups keep their own copy. Keep at least 90 days to look back at an incident."
@@ -300,8 +291,6 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                     problem={problems.logDays}
                 />
             </SettingsSection>
-
-            <Separator />
 
             <SettingsSection
                 title="Email notifications"

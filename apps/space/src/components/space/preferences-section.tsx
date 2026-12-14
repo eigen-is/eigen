@@ -4,7 +4,13 @@
 
 import { useSpaceSettings, useTheme, useUpdateSpaceSettings } from '@workspace/lib/space';
 import { celebrationsOn, THEMES } from '@workspace/lib/types/settings';
-import { ErrorState, LoadingState, SettingsRows, SwitchRow } from '@workspace/ui/components/layout/app';
+import {
+    ErrorState,
+    LoadingState,
+    SettingsRows,
+    SettingsSection,
+    SwitchRow,
+} from '@workspace/ui/components/layout/app';
 import { SelectField } from '@workspace/ui/components/select-field';
 
 export function PreferencesSection() {
@@ -15,20 +21,22 @@ export function PreferencesSection() {
     if (!data) return isError ? <ErrorState message="Failed to load your preferences." /> : <LoadingState />;
 
     return (
-        <SettingsRows>
-            <SelectField
-                label="Theme"
-                description="System follows your computer's light or dark setting."
-                value={theme}
-                onChange={setTheme}
-                options={THEMES}
-            />
-            <SwitchRow
-                label="Celebrations"
-                description="A small surprise now and then when you finish something."
-                checked={celebrationsOn(data)}
-                onChange={(celebrations) => update.mutate({ celebrations })}
-            />
-        </SettingsRows>
+        <SettingsSection>
+            <SettingsRows>
+                <SelectField
+                    label="Theme"
+                    description="System follows your computer's light or dark setting."
+                    value={theme}
+                    onChange={setTheme}
+                    options={THEMES}
+                />
+                <SwitchRow
+                    label="Celebrations"
+                    description="A small surprise now and then when you finish something."
+                    checked={celebrationsOn(data)}
+                    onChange={(celebrations) => update.mutate({ celebrations })}
+                />
+            </SettingsRows>
+        </SettingsSection>
     );
 }

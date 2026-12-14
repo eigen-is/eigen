@@ -9,7 +9,14 @@ import { contactFullName } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
-import { ErrorState, LoadingState, PageForm, SettingRow, SettingsRows } from '@workspace/ui/components/layout/app';
+import {
+    ErrorState,
+    LoadingState,
+    PageForm,
+    SettingRow,
+    SettingsRows,
+    SettingsSection,
+} from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useContactAvatarUpload } from '@workspace/ui/components/use-contact-avatar-upload';
 
@@ -49,34 +56,33 @@ function ProfileForm({ contact }: { contact: Contact }) {
 
     return (
         <PageForm changed={typing} onSubmit={handleSubmit} submitLabel="Save">
-            <SettingsRows>
-                <SettingRow
-                    label="Picture"
-                    description="People see your picture and name throughout Eigen, such as in shared files and messages."
-                >
-                    <AvatarEditor
-                        name={contactFullName(contact)}
-                        avatar={fields.avatar}
-                        onRemove={fields.avatar ? () => edit({ avatar: '' }) : undefined}
-                        onUpload={uploadAvatar}
+            <SettingsSection description="Your picture and name are public. Everyone in your Eigen sees them, and so can guests and anyone who opens a public link to your files.">
+                <SettingsRows>
+                    <SettingRow label="Picture">
+                        <AvatarEditor
+                            name={contactFullName(contact)}
+                            avatar={fields.avatar}
+                            onRemove={fields.avatar ? () => edit({ avatar: '' }) : undefined}
+                            onUpload={uploadAvatar}
+                        />
+                    </SettingRow>
+                    <TextField
+                        label="First name"
+                        name="firstName"
+                        autoComplete="given-name"
+                        value={fields.firstName}
+                        onChange={(firstName) => edit({ firstName })}
+                        problem={problems.firstName}
                     />
-                </SettingRow>
-                <TextField
-                    label="First name"
-                    name="firstName"
-                    autoComplete="given-name"
-                    value={fields.firstName}
-                    onChange={(firstName) => edit({ firstName })}
-                    problem={problems.firstName}
-                />
-                <TextField
-                    label="Last name"
-                    name="lastName"
-                    autoComplete="family-name"
-                    value={fields.lastName}
-                    onChange={(lastName) => edit({ lastName })}
-                />
-            </SettingsRows>
+                    <TextField
+                        label="Last name"
+                        name="lastName"
+                        autoComplete="family-name"
+                        value={fields.lastName}
+                        onChange={(lastName) => edit({ lastName })}
+                    />
+                </SettingsRows>
+            </SettingsSection>
         </PageForm>
     );
 }

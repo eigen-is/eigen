@@ -10,7 +10,6 @@ import type { ServerSettings } from '@workspace/lib/types/settings';
 import { wholeNumberProblem } from '@workspace/lib/validation';
 import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { NumberField } from '@workspace/ui/components/number-field';
-import { Separator } from '@workspace/ui/components/separator';
 import { usePageDraft } from './hooks/use-page-draft';
 import { ServerSettingsLoaded } from './server-settings-loaded';
 
@@ -53,8 +52,6 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
                 />
             </SettingsSection>
 
-            <Separator />
-
             <SettingsSection title="Public links">
                 <SwitchRow
                     label="Allow public links"
@@ -63,8 +60,6 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
                     onChange={(publicLinks) => setDraft((prev) => ({ ...prev, sharing: { publicLinks } }))}
                 />
             </SettingsSection>
-
-            <Separator />
 
             <SettingsSection
                 title="Inactivity cleanup"

@@ -18,7 +18,6 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
 import { NumberField } from '@workspace/ui/components/number-field';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import { Separator } from '@workspace/ui/components/separator';
 import { AlertTriangle, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
@@ -31,9 +30,8 @@ export function BackupSettingsPage() {
     return (
         <ServerSettingsLoaded>
             {({ backups }) => (
-                <div className="space-y-6">
+                <div className="space-y-10">
                     <BackupSettingsForm backups={backups} />
-                    <Separator />
                     <ServerArchivesSection uploadSaved={backups.upload.enabled} />
                 </div>
             )}
@@ -125,8 +123,6 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                     />
                 )}
             </SettingsSection>
-
-            <Separator />
 
             <SettingsSection title="Backup bucket">
                 <SwitchRow

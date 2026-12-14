@@ -24,7 +24,7 @@ import { FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { Label } from '@workspace/ui/components/label';
-import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { DetailSection, PageForm, SwitchRow } from '@workspace/ui/components/layout/app';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
@@ -331,10 +331,10 @@ function TeamSettingsForm({
 
                 <Separator />
 
-                <SettingsSection
-                    title="Quota overrides"
-                    description="Override server defaults for members of this team. Leave empty to inherit."
-                >
+                <DetailSection label="Quota overrides">
+                    <p className="mb-4 text-muted-foreground">
+                        Override server defaults for members of this team. Leave empty to inherit.
+                    </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <TextField
                             label={`${homeDataLabel} (MB)`}
@@ -355,7 +355,7 @@ function TeamSettingsForm({
                             error={problems.mount}
                         />
                     </div>
-                </SettingsSection>
+                </DetailSection>
             </PageForm>
         </div>
     );

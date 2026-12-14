@@ -14,7 +14,12 @@ type SettingsPageProps = {
 export function SettingsPage({ title, children }: SettingsPageProps) {
     return (
         <ColumnLayout>
-            <Column id="detail" width="flex" onBack="sidebar" toolbar={<ToolbarTitle>{title}</ToolbarTitle>}>
+            <Column
+                id="detail"
+                width="flex"
+                onBack="sidebar"
+                toolbar={<ToolbarTitle className="text-lg font-medium">{title}</ToolbarTitle>}
+            >
                 <div data-scroll-restoration-id={PAGE_SCROLL_ID} className="h-full overflow-y-auto">
                     <div className="w-full max-w-3xl app-gutter">{children}</div>
                 </div>

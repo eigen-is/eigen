@@ -5,7 +5,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { isWrongPassword, useChangePassword } from '@workspace/lib/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validatePasswordStrength } from '@workspace/lib/validation';
-import { PageForm, SettingsRows, SwitchRow } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Progress } from '@workspace/ui/components/progress';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useState } from 'react';
@@ -41,47 +41,49 @@ export function ChangePassword() {
             onSubmit={onSubmit}
             submitLabel="Change password"
         >
-            <SettingsRows>
-                <TextField
-                    label="Current password"
-                    name="currentPassword"
-                    type="password"
-                    autoComplete="current-password"
-                    value={currentPassword}
-                    onChange={(value) => {
-                        setCurrentPassword(value);
-                        if (changePassword.error) changePassword.reset();
-                    }}
-                    problem={problems.currentPassword}
-                    error={isWrongPassword(changePassword.error) && changePassword.error.message}
-                />
-                <TextField
-                    label="New password"
-                    description={`At least ${MIN_PASSWORD_LENGTH} characters. Don't reuse it for other accounts.`}
-                    name="newPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={setNewPassword}
-                    problem={problems.newPassword}
-                    status={newPassword && <PasswordStrength strength={validatePasswordStrength(newPassword)} />}
-                />
-                <TextField
-                    label="Confirm new password"
-                    name="confirmPassword"
-                    type="password"
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={setConfirmPassword}
-                    problem={problems.confirmPassword}
-                />
-                <SwitchRow
-                    label="Sign out all other browsers"
-                    description="Apps that use an app password stay signed in."
-                    checked={revokeOtherSessions}
-                    onChange={setRevokeOtherSessions}
-                />
-            </SettingsRows>
+            <SettingsSection>
+                <SettingsRows>
+                    <TextField
+                        label="Current password"
+                        name="currentPassword"
+                        type="password"
+                        autoComplete="current-password"
+                        value={currentPassword}
+                        onChange={(value) => {
+                            setCurrentPassword(value);
+                            if (changePassword.error) changePassword.reset();
+                        }}
+                        problem={problems.currentPassword}
+                        error={isWrongPassword(changePassword.error) && changePassword.error.message}
+                    />
+                    <TextField
+                        label="New password"
+                        description={`At least ${MIN_PASSWORD_LENGTH} characters. Don't reuse it for other accounts.`}
+                        name="newPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        value={newPassword}
+                        onChange={setNewPassword}
+                        problem={problems.newPassword}
+                        status={newPassword && <PasswordStrength strength={validatePasswordStrength(newPassword)} />}
+                    />
+                    <TextField
+                        label="Confirm new password"
+                        name="confirmPassword"
+                        type="password"
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={setConfirmPassword}
+                        problem={problems.confirmPassword}
+                    />
+                    <SwitchRow
+                        label="Sign out all other browsers"
+                        description="Apps that use an app password stay signed in."
+                        checked={revokeOtherSessions}
+                        onChange={setRevokeOtherSessions}
+                    />
+                </SettingsRows>
+            </SettingsSection>
         </PageForm>
     );
 }

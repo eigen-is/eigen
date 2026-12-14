@@ -2,21 +2,23 @@
 // export is not built yet, so the button stays disabled.
 
 import { Button } from '@workspace/ui/components/button';
-import { SettingRow, SettingsRows } from '@workspace/ui/components/layout/app';
+import { SettingRow, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Download } from 'lucide-react';
 
 export function DownloadHome() {
     return (
-        <SettingsRows>
-            <SettingRow
-                label="Your data"
-                description="A complete archive of everything you keep in Eigen. Not available yet, a future release adds it."
-            >
-                <Button disabled>
-                    <Download />
-                    Download your data
-                </Button>
-            </SettingRow>
-        </SettingsRows>
+        <SettingsSection>
+            <SettingsRows>
+                <SettingRow
+                    label="Your data"
+                    description="A complete archive of everything you keep in Eigen. Not available yet, a future release adds it."
+                >
+                    <Button disabled>
+                        <Download />
+                        Download your data
+                    </Button>
+                </SettingRow>
+            </SettingsRows>
+        </SettingsSection>
     );
 }

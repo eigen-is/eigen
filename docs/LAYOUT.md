@@ -61,9 +61,9 @@ In an editor the bar that spans the screen is the editor bar. The detail takes t
 
 Every properties panel, in Vector, Slides, Docs and Sheets, writes its sections in one order: geometry (Transform, Layout), content (Text, Spacing, Image), paint (Fill, Color, Background, Stroke, Border, Shape, Arrowheads, Sketch), appearance, actions (Arrange, Align), then Delete. It is a convention, not a sort: a panel's titles are literals and its guards only filter, so the written order is the drawn order, and the tab order follows what the eye sees. A new section slots into its group, and a group a panel lacks is absent.
 
-## A settings page is sections under small capitals
+## A settings page is groups under thick lines
 
-A page of settings in Admin or Space, Team settings and a contact's edit form are `SettingsSection`s (`packages/ui/src/components/layout/app/settings-section.tsx`): a small heading in the sidebar's grey capitals, at most one sentence on the whole section, and its fields. A page with one section has no heading, since the toolbar already names it. One on/off setting is a `SwitchRow`, never a checkbox. Every hint is 14px grey.
+A page of settings in Admin or Space and a contact's edit form are `SettingsSection`s (`packages/ui/src/components/layout/app/settings-section.tsx`): a 2px line in the text color, a 16px title under it, at most one sentence on the whole group, and its fields. The line alone separates groups, so no `Separator` stands between them, and no group gets a box or a fill: one Save can end a page of several groups, which a box would hide, and grey already marks a selected or hovered row (the owner, 14 Dec 2026). A page with one group has no title, since the toolbar already names it, in `.eigen-title`'s size here. One on/off setting is a `SwitchRow`, never a checkbox. Every hint is 14px grey.
 
 A remark for the reader is a plain grey sentence, never a colored box. An `Alert` is for something the reader loses if they miss it, such as recovery codes that show once. A field's placeholder never repeats its label.
 
@@ -71,7 +71,7 @@ A remark for the reader is a plain grey sentence, never a colored box. An `Alert
 
 **A field of a Space page is a row: its label and hint left, its control right.** A box fills a 20rem column; a switch, a button and a picture stand at the right edge. The page puts its fields in `SettingsRows` (`packages/ui/src/components/layout/app/settings-rows.tsx`) and changes nothing else: `TextField`, `SelectField`, `CopyInput` and `SwitchRow` are rows inside it and stacked everywhere else. A control none of them draws, such as a picture or a button, goes in a `SettingRow`. Only what needs the whole width stays outside the rows: a table, the signature's editor, a QR code and the recovery codes. The buttons of a form end the page in a `PageFooter`, which `PageForm` draws by itself.
 
-The rows are CSS, the `eigen-settings-rows` class in `globals.css`, and not a React context, so a dialog opened from a row keeps its own stacked fields. The width of the rows decides, not the screen's (a container query at 36rem), since the sidebar takes its share: below it the control drops under its label and hint, and a switch stays at the right. A new kind of field joins by being a `Field` with a `FieldLabel`, so no page lays out a row by hand. Admin's pages still stack their fields with a `Separator` between sections.
+The rows are CSS, the `eigen-settings-rows` class in `globals.css`, and not a React context, so a dialog opened from a row keeps its own stacked fields. The width of the rows decides, not the screen's (a container query at 36rem), since the sidebar takes its share: below it the control drops under its label and hint, and a switch stays at the right. A new kind of field joins by being a `Field` with a `FieldLabel`, so no page lays out a row by hand. Admin's pages still stack their fields.
 
 ## Every horizontal inset is the one gutter
 

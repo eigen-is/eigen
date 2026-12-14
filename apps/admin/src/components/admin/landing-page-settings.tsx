@@ -13,7 +13,6 @@ import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Plus, Trash2 } from 'lucide-react';
 import { usePageDraft } from './hooks/use-page-draft';
@@ -55,8 +54,6 @@ function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing
                     onChange={(showInstall) => setDraft((prev) => ({ ...prev, showInstall }))}
                 />
             </SettingsSection>
-
-            <Separator />
 
             <SettingsSection
                 title="Buttons"
