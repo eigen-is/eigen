@@ -1,9 +1,8 @@
 // Sign-in for the protocols that cannot use a browser session. authenticateBasic reads HTTP Basic auth for the DAV
 // servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyMailLogin through an internal
-// route. The password is an app password or, for an account without 2FA, the account password. A team mailbox takes
-// only a member's app password. A guest's or a deactivated account's address is refused like an unknown one, and failed
-// attempts are rate limited and written to the security log. A client signs in on every request or login, so an
-// account password that passed is remembered.
+// route. The password is an app password or, for an account without 2FA, the account password; a team mailbox takes only
+// a member's app password. Failed attempts are rate limited and written to the security log. A client signs in on every
+// request or login, so an account password that passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -69,7 +68,8 @@ export async function verifyMailLogin(
     ip?: string,
 ): Promise<{ ownerId: string; email: string }> {
     const owner = await addressOwner(login);
-    if (owner.kind !== 'team' || !owner.mailbox) {
+    const email = owner.kind === 'team' ? teamMailboxAddress(owner.teamId) : null;
+    if (owner.kind !== 'team' || !email) {
         const user = await verifyProtocolAuth(login, password, 'mail', ip);
         requireMailbox(user);
         return { ownerId: user.id, email: user.email };
@@ -80,18 +80,14 @@ export async function verifyMailLogin(
     const makerId = await appPasswordMaker(password);
     const isMember = makerId !== null && (await getTeamMemberIds([teamId], [makerId])).length > 0;
     const maker = isMember ? await getUserById(makerId) : null;
-    // Before the limit, as for a person, so nobody locks the team out by guessing.
-    if (maker && !isGuest(maker) && !maker.deactivatedAt) {
-        clearProtocolAuthFailures(login);
-        const email = teamMailboxAddress(teamId);
-        if (!email) throw new ApiError(403, 'This team has no mailbox here');
-        return { ownerId: who, email };
-    }
+    // Before the limit, as for a person, so nobody locks the team out by guessing. The count stays as it is: emptied, it
+    // would let one member's stale app fill the count of the IP that the whole office shares.
+    if (maker && !isGuest(maker) && !maker.deactivatedAt) return { ownerId: who, email };
 
-    checkProtocolAuthLimit(login, ip);
+    checkProtocolAuthLimit(who, ip);
     // No account to try, so it only spends the hash every refusal costs.
     await checkAccountPassword(null, password);
-    recordProtocolAuthFailure(login, ip);
+    recordProtocolAuthFailure(who, ip);
     const reason = APP_PASSWORD_SHAPE.test(password) ? 'wrong-app-password' : 'wrong-password';
     writeSecurityLog({ kind: 'sign-in', via: 'mail', outcome: 'failed', reason, who, ip: ip ?? null });
     throw new ApiError(401, 'Unauthorized');

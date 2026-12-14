@@ -1,9 +1,10 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
 import { apikey, teamMember, user as userSchema } from '../../../auth-schema';
 import { APP_PASSWORD_LENGTH, auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { clearProtocolAuthFailures } from '../../lib/auth/protocol-rate-limit';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { clearHomeDeleting, clearHomeRestoring, markHomeDeleting, markHomeRestoring } from '../../lib/home/get-home';
 import { basicAuth } from '../dav-test-helpers';
@@ -77,6 +78,9 @@ describe('Signing a mail app in to a team mailbox', () => {
         member = await teammate('mia');
         appPassword = (await appPasswordOf(member)).key;
     });
+
+    // Every test guesses at the same team, whose count only ages out.
+    beforeEach(() => clearProtocolAuthFailures(teamOwnerId(teamId)));
 
     test("a member's app password opens it, and the answer names the team's folder and no person", async () => {
         const res = await verify(address, appPassword);
@@ -213,20 +217,25 @@ describe('Signing a mail app in to a team mailbox', () => {
 
     test("a former member's stale phone fills the team's count, and locks out neither the team nor the office", async () => {
         const office = '198.51.100.62';
-        // Empties the count the tests above left.
-        expect((await verify(address, appPassword, office)).status).toBe(200);
-        const answers: number[] = [];
         const stale = 'x'.repeat(APP_PASSWORD_LENGTH);
-        for (let i = 0; i < 60; i++) answers.push((await verify(address, stale, office)).status);
+        const answers: number[] = [];
+        // A colleague signs in between its retries, from the same office.
+        for (let i = 0; i < 60; i++) {
+            answers.push((await verify(address, stale, office)).status);
+            if (i % 6 === 5) expect((await verify(address, appPassword, office)).status).toBe(200);
+        }
         expect(answers).toEqual([...Array(10).fill(401), ...Array(50).fill(429)]);
 
         expect((await verify(member.email, PASSWORD, office)).status).toBe(200);
-        // Full for a guess from anywhere, in any case, and still open to a valid app password.
-        expect((await verify(address.toUpperCase(), 'wrongpassword', '198.51.100.63')).status).toBe(429);
-        expect((await verify(address, appPassword, office)).status).toBe(200);
-        // That success emptied the count.
-        expect((await verify(address, 'wrongpassword', office)).status).toBe(401);
-        expect((await verify(address, appPassword, office)).status).toBe(200);
+        // Full for a guess from anywhere, and still open to a valid app password.
+        expect((await verify(address, 'wrongpassword', '198.51.100.63')).status).toBe(429);
+    });
+
+    test('every spelling of the address shares one count of failures', async () => {
+        const spellings = [address, address.toUpperCase(), `${address}.`, ` ${address}`, `${address} `];
+        const guesses = [...spellings, ...spellings].map((login) => statusOf('wrongpassword', login));
+        expect(await Promise.all(guesses)).toEqual(Array(10).fill(401));
+        for (const login of spellings) expect(await statusOf('wrongpassword', login)).toBe(429);
     });
 
     test('a guess at a team from a full IP is refused, and a valid app password from there is not', async () => {
@@ -258,12 +267,11 @@ describe('Signing a mail app in to a team mailbox', () => {
         ]);
     });
 
-    test('while this server hosts no mail it answers 403, as it does a person', async () => {
+    test('while this server hosts no mail the team is an unknown login, and a person has no mailbox', async () => {
         process.env['MAIL_ENABLED'] = '0';
-        for (const login of [address, member.email]) {
-            expect(await statusOf(appPassword, login)).toBe(403);
-            expect(await statusOf('wrongpassword', login)).toBe(401);
-        }
+        expect(await statusOf(appPassword)).toBe(401);
+        expect(await statusOf(appPassword, member.email)).toBe(403);
+        expect(await statusOf('wrongpassword', member.email)).toBe(401);
     });
 
     test("a mail domain that moved on leaves the team's address an unknown login", async () => {
