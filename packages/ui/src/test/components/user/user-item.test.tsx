@@ -3,6 +3,7 @@
 // mailbox. The same address held by the caller itself, such as a contact card's, keeps its link, as does an outside
 // address. Only a viewer with a mailbox here gets a mail link at all.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Person } from '@workspace/lib/types/public';
 import type { UserItemProps } from '@workspace/ui/components/user/user-item';
 import { installHappyDom } from '../../happy-dom';
@@ -80,7 +81,12 @@ test('a stored outside address keeps its mail link', async () => {
 test("a viewer on a sign-in provider's domain has no mailbox here, so no address gets a mail link", async () => {
     session.user.email = 'viewer@sso.example';
     try {
-        expect((await row({ reference: OUTSIDER })).mailTo).toBeNull();
+        const { container } = await renderInDocument(createElement(UserItem, { reference: OUTSIDER, mailLink: true }));
+        // The address links until the config says who has a mailbox.
+        await waitUntil(
+            () => container.textContent === OUTSIDER && container.querySelector('a') === null,
+            'the address to lose its link',
+        );
     } finally {
         session.user.email = 'viewer@acme.com';
     }

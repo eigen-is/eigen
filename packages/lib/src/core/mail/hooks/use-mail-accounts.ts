@@ -1,5 +1,6 @@
 // The accounts the signed-in user reads in the Mail app: their own when they have a mailbox here, then each of their
-// teams with one. The Mail app's URL, its account switcher and Space's IMAP card read it.
+// teams with one. The Mail app's URL, its account switcher and Space's IMAP card read it. A failed load of the teams
+// leaves the own account and is told as an error, so the Mail app can offer to try again.
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
@@ -8,15 +9,27 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { useMemo } from 'react';
 import type { MailAccount } from '../mail-account';
 
-// The own account comes as soon as the config says it exists. `isPending` is for an account not in the list yet, a
-// team's.
-export function useMailAccounts(): { accounts: readonly MailAccount[]; isPending: boolean } {
+type MailAccounts = {
+    // The own account comes first, as soon as the config says it exists.
+    accounts: readonly MailAccount[];
+    // For an account not in the list, a team's: it may still come, or its load failed.
+    isPending: boolean;
+    error: Error | null;
+    refetch: () => void;
+};
+
+export function useMailAccounts(): MailAccounts {
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const { data: config, isPending } = usePublicConfig();
     const hasMailbox = useHasMailbox();
     const mailEnabled = config?.mailEnabled === true;
-    const { data: teams, isLoading: teamsLoading } = useMyTeams({ enabled: mailEnabled && !isGuest });
+    const {
+        data: teams,
+        isLoading: teamsLoading,
+        error: teamsError,
+        refetch,
+    } = useMyTeams({ enabled: mailEnabled && !isGuest });
 
     const accounts = useMemo(() => {
         if (!user || !mailEnabled) return [];
@@ -27,5 +40,6 @@ export function useMailAccounts(): { accounts: readonly MailAccount[]; isPending
         return hasMailbox ? [own, ...ofTeams] : ofTeams;
     }, [user, mailEnabled, hasMailbox, teams]);
 
-    return { accounts, isPending: isPending || teamsLoading };
+    // A failed background refetch keeps the teams already known.
+    return { accounts, isPending: isPending || teamsLoading, error: teams ? null : teamsError, refetch };
 }

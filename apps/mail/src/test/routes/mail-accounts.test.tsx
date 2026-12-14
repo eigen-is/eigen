@@ -1,7 +1,7 @@
 // The accounts in the Mail app, over the real hooks and a server of our own. The URL names the account: the start page
 // opens the first one's inbox, a link of before goes to the user's own mailbox, both with their search, and an owner
 // id that is no account of the user's shows not found and asks for none of its mail. The switcher shows for two
-// accounts or more, with each inbox's unread count, and switches to an inbox. A team's account writes, replies and
+// accounts or more, asks for each inbox's unread count only once it opens, and switches to an inbox. A team's account writes, replies and
 // forwards as the team. Nothing of one account goes along to the
 // next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
 // selection, the open message, the undo and a send on its way stay behind.
@@ -227,6 +227,15 @@ test("someone with only a team's mailbox opens on it", async () => {
     expect(mailAskedOf(ME)).toEqual([]);
 });
 
+test("an address in a team's message opens the team's composer, also for someone with only that mailbox", async () => {
+    session.user = { ...session.user, email: 'jan@elsewhere.example' };
+    await open(`/${SALES}/inbox?mailId=ours`);
+    await showing('Hello');
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('To: ')));
+    const from = document.querySelector('[data-slot="popover-content"] a');
+    expect(from?.getAttribute('href')).toEndWith(`/${SALES}/inbox?mode=compose&to=ada%40example.com`);
+});
+
 test('an owner id that is no account of the user shows not found and asks for none of its mail', async () => {
     await open(`/${OTHER}/inbox?mailId=mine`);
     await showing('This page could not be found.');
@@ -253,6 +262,8 @@ test('one account shows no switcher', async () => {
 
 test('the switcher lists each account with its address and unread count, and opens its inbox', async () => {
     const page = await open(`/${ME}/sent?q=plans`);
+    await showing('My plans');
+    expect(mailAskedOf(SALES)).toEqual([]);
     await openSwitcher();
     await waitUntil(() => options().some((o) => o.textContent?.includes('5 unread')), "the team's count");
     expect(options().map((option) => option.textContent)).toEqual([
@@ -268,6 +279,22 @@ test('the switcher lists each account with its address and unread count, and ope
     await page.back();
     expect(page.href()).toBe(`/${ME}/sent?q=plans`);
     expect(switcher()?.textContent).toContain('jan@example.org');
+});
+
+test('after a switch the keyboard is in the message list, not lost with the old sidebar', async () => {
+    await open(`/${ME}/inbox`);
+    await showing('My plans');
+    await act(async () => switcher()?.focus());
+    await openSwitcher();
+    await waitUntil(() => options().length === 2, 'the accounts');
+    // Longer than the list waits before it takes the focus.
+    hold(`/mail/${SALES}/mailbox/inbox`);
+    await click(options()[1]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+    await release(`/mail/${SALES}/mailbox/inbox`);
+    await showing('A quote');
+    const list = () => document.querySelector('.eigen-list-item')?.closest('[tabindex="0"]');
+    await waitUntil(() => document.activeElement === list(), 'the list to take the focus');
 });
 
 test("the composer writes from the team's name and address", async () => {
@@ -298,8 +325,7 @@ test("a forward and a chip read the attachment from the team's mailbox", async (
     const part = `GET /mail/${SALES}/message/ours/attachment/0/quote.pdf`;
     await waitUntil(() => server.asked.includes(part), 'the forward to fetch the attachment');
     await waitUntil(() => document.getElementById('from') !== null && shows('quote.pdf'), 'the forwarded chip');
-    // The switcher's unread count is all the own mailbox is asked for.
-    expect(mailAskedOf(ME)).toEqual([`GET /mail/${ME}/mailboxes`]);
+    expect(mailAskedOf(ME)).toEqual([]);
 });
 
 test("a draft typed on while a save runs lands in its own account's Drafts after a switch", async () => {
@@ -363,6 +389,28 @@ test('a send that ends after a switch leaves the account on screen alone', async
     await page.goTo(SALES);
     await release(`/mail/${ME}/message/send`);
     await showing('A quote');
+    expect(page.href()).toBe(`/${SALES}/inbox`);
+});
+
+test.each(['Reply', 'Reply all', 'Forward'])('a %s whose message loads after a switch opens nothing', async (label) => {
+    const page = await open(`/${ME}/inbox`);
+    await showing('My plans');
+    hold(`/mail/${ME}/message/mine`);
+    await act(async () => {
+        document
+            .querySelector('.eigen-list-item')
+            ?.dispatchEvent(
+                new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+            );
+    });
+    const item = () => [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === label);
+    await waitUntil(() => item() !== undefined, `the menu to offer ${label}`);
+    await click(item());
+    await waitUntil(() => server.asked.includes(`GET /mail/${ME}/message/mine`), 'the message to be asked for');
+    await page.goTo(SALES);
+    await showing('A quote');
+    await release(`/mail/${ME}/message/mine`);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(page.href()).toBe(`/${SALES}/inbox`);
 });
 

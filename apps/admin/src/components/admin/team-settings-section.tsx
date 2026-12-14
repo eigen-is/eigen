@@ -20,7 +20,7 @@ import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { CALENDAR_SHARE_PERMISSIONS } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { FieldError } from '@workspace/ui/components/field';
@@ -40,6 +40,7 @@ import {
     TEAM_MAIL_LABELS,
     TeamAddressFields,
     teamAddressChange,
+    teamAddressDraft,
     teamAddressProblem,
 } from './team-address-fields';
 
@@ -77,7 +78,8 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const { data: calendars = [] } = useCalendars(ownerId, !!settings && calendarEnabled);
     const homeDataLabel = useHomeDataLabel();
 
-    const mail = !settings?.address ? 'off' : settings.mailbox ? 'mailbox' : 'copies';
+    const savedAddress = teamAddressDraft(settings);
+    const { mail } = savedAddress;
     const defaultCal = calendars.find((c) => c.isDefault);
     const notifyMembers = settings?.notifyMembers !== false;
     const overrides = settings?.memberOverrides;
@@ -115,9 +117,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                         notifyMembers,
                         homeDataMaxMB: overrides?.homeDataMaxMB?.toString() ?? '',
                         mountMaxMB: overrides?.defaultMountMaxSizeMB?.toString() ?? '',
-                        mail,
-                        address: settings?.address ? addressLocalPart(settings.address) : '',
-                        internalOnly: settings?.internalOnly === true,
+                        ...savedAddress,
                     }}
                     mailDomain={mailDomain}
                     noMembers={noMembers}

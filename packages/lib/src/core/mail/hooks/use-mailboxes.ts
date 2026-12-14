@@ -1,38 +1,27 @@
 // The mailbox list beside the mail app's message list: the standard six and any folder a mail client made, each with
-// its counts, and the inbox's count of each account in the account switcher. Every mail change refetches a list through
+// its counts, and the inbox's count of an account in the account switcher. Every mail change refetches a list through
 // the same debounce as the message lists.
 
-import type { UseQueryResult } from '@tanstack/react-query';
-import { queryOptions, useIsFetching, useQueries, useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { mailApi } from '@workspace/lib/api';
 import { isStandardMailbox, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
-import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { AppError } from '../../api-error';
-import type { MailAccount } from '../mail-account';
 import { useMailAccount } from '../mail-account';
-import { emailKeys, mailboxKeys } from './keys';
+import { mailboxKeys } from './keys';
 
 export function useMailboxes() {
     const { ownerId } = useMailAccount();
     return useQuery(mailboxesQuery(ownerId));
 }
 
-// Each account's unread count, in the order given, undefined until it is known. The accounts that are not on screen
-// wait until the one that is has loaded its folders and messages.
-export function useInboxUnread(accounts: readonly MailAccount[]): readonly (number | undefined)[] {
-    const { ownerId } = useMailAccount();
-    const { isPending } = useMailboxes();
-    const isListing = useIsFetching({ queryKey: emailKeys.lists(ownerId) }) > 0;
-    const loaded = !isPending && !isListing;
-
-    return useQueries({
-        queries: accounts.map((account) => ({
-            ...mailboxesQuery(account.ownerId),
-            enabled: loaded || account.ownerId === ownerId,
-        })),
-        combine: unreadCounts,
+// An account's unread count, undefined until it is known.
+export function useInboxUnread(ownerId: string): number | undefined {
+    const { data } = useQuery({
+        ...mailboxesQuery(ownerId),
+        select: (mailboxes) => mailboxes.find((mailbox) => mailbox.path === MAILBOX_INBOX)?.unread,
     });
+    return data;
 }
 
 function mailboxesQuery(ownerId: string) {
@@ -50,9 +39,4 @@ function mailboxesQuery(ownerId: string) {
         retry: 1,
         enabled: !!ownerId,
     });
-}
-
-// Outside the hook, so useQueries combines again only when a result changes.
-function unreadCounts(results: readonly UseQueryResult<MaildirMailbox[]>[]): (number | undefined)[] {
-    return results.map(({ data }) => data?.find((mailbox) => mailbox.path === MAILBOX_INBOX)?.unread);
 }

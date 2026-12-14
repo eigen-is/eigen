@@ -1,0 +1,81 @@
+// Opening an unread message marks it read, once. A team's message may then be marked unread by another member, and it
+// stays unread on the screen of whoever has it open.
+import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import type { Email } from '@workspace/lib/types/mail';
+import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { renderInDocument } from '@workspace/ui/test/render-in-document';
+
+installHappyDom();
+
+const realAuth = { ...(await import('@workspace/lib/auth')) };
+const session = { user: null };
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
+afterAll(() => {
+    mock.module('@workspace/lib/auth', () => realAuth);
+});
+
+const { act, createElement, useState } = await import('react');
+const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
+const { EmailDetail } = await import('../../../components/mail/email-detail');
+
+const email = (id: string, isRead: boolean): Email => ({
+    id,
+    subject: 'A quote',
+    fromShort: 'Ada',
+    fromAddress: 'ada@example.com',
+    toShort: 'Sales',
+    toAddress: 'sales@example.org',
+    recipientsAll: 'sales@example.org',
+    textShort: '',
+    date: new Date('2026-01-05T14:30:00Z'),
+    receivedAt: new Date('2026-01-05T14:30:00Z'),
+    isRead,
+    isFlagged: false,
+    isDraft: false,
+    isReplied: false,
+    hasAttachments: false,
+    mailbox: 'INBOX',
+    size: 1,
+    attachments: [],
+    html: null,
+    text: 'Hello',
+});
+
+let unmount = async () => {};
+afterEach(() => unmount());
+
+// Opens a message, and answers the ids marked read since and a way to show the next one or the next state of this one.
+async function open(opened: Email) {
+    const marked: string[] = [];
+    let show = (_email: Email) => {};
+    function Reader() {
+        const [shown, setShown] = useState(opened);
+        show = setShown;
+        return createElement(EmailDetail, {
+            email: shown,
+            toggleMailRead: (mail) => marked.push(mail.id),
+            remoteImagesLoaded: false,
+            onLoadRemoteImages: () => {},
+        });
+    }
+    ({ unmount } = await renderInDocument(createElement(PreviewProvider, null, createElement(Reader))));
+    return { marked, show: (next: Email) => act(async () => show(next)) };
+}
+
+test.each([
+    ['read', true, []],
+    ['unread', false, ['m1']],
+])('a message opened %s and later marked unread by somebody else stays unread', async (_state, isRead, marked) => {
+    const reader = await open(email('m1', isRead));
+    expect(reader.marked).toEqual(marked);
+    await reader.show(email('m1', true));
+    await reader.show(email('m1', false));
+    expect(reader.marked).toEqual(marked);
+});
+
+test('each unread message opened after another is marked read', async () => {
+    const reader = await open(email('m1', true));
+    await reader.show(email('m2', false));
+    await reader.show(email('m1', false));
+    expect(reader.marked).toEqual(['m2', 'm1']);
+});

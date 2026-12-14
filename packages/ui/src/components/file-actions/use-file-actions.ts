@@ -8,7 +8,7 @@ import { fileActionsFor } from '@workspace/lib/file-actions';
 import type { FileAction, FileActionId, FileSubject } from '@workspace/lib/types/file-subject';
 
 export function useFileActions(subject: FileSubject | null, exclude?: readonly FileActionId[]): FileAction[] {
-    const mayUse = useViewerMayUse();
+    const mayUse = useViewerMayUse(subject?.mail);
     if (!subject) return [];
     return fileActionsFor(subject, exclude).filter(mayUse);
 }

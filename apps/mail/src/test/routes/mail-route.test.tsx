@@ -152,7 +152,12 @@ mock.module('@workspace/lib/public', () => ({
     usePublicConfig: () => ({ data: publicConfig.data, isPending: !publicConfig.data }),
     useHasMailbox: () => !publicConfig.data || session.user.email.endsWith(`@${publicConfig.data.mailDomain}`),
 }));
-mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ data: [], isLoading: false }) }));
+// The user's teams, which a test can have fail to load.
+const NO_TEAMS = { data: [], isLoading: false, error: null, refetch: () => {} };
+const myTeams: { answer: { data?: object[]; isLoading: boolean; error: Error | null; refetch: () => void } } = {
+    answer: NO_TEAMS,
+};
+mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => myTeams.answer }));
 // The keyboard shortcuts are off, as by default, unless a test turns them on.
 const settings = { keyboardShortcuts: false };
 mock.module('@workspace/lib/space', () => ({
@@ -197,6 +202,7 @@ let unmount = async () => {};
 afterEach(async () => {
     settings.keyboardShortcuts = false;
     publicConfig.data = CONFIG;
+    myTeams.answer = NO_TEAMS;
     searchState.isFetching = false;
     await unmount();
 });
@@ -244,6 +250,21 @@ test('the app asks for no mailbox, list or message until the config says the use
     publicConfig.data = CONFIG;
     await open(`/${ME}/inbox?mailId=m1`);
     expect(mailReads).toEqual(expect.arrayContaining(['mailboxes', 'list inbox', 'message m1']));
+});
+
+test.each([
+    ['the start page of someone with only a team mailbox', '/', 'elsewhere.example'],
+    ["a link into a team's mailbox", `/team_${'5a1e'.repeat(8)}/inbox`, 'test.eigen.is'],
+])('%s says the teams failed to load, and offers to try again', async (_page, url, mailDomain) => {
+    const refetch = mock(() => {});
+    publicConfig.data = { ...CONFIG, mailDomain };
+    myTeams.answer = { isLoading: false, error: new Error('Boom'), refetch };
+    await open(url);
+    expect(document.body.textContent).toContain("Couldn't load your mailboxes.");
+    expect(document.body.textContent).not.toContain('keeps no mailbox');
+    expect(document.body.textContent).not.toContain('could not be found');
+    await settle(() => button('Try again')?.click());
+    expect(refetch).toHaveBeenCalledTimes(1);
 });
 
 test('a row opens its message on a new entry, another row replaces it, and X goes back keeping ?q=', async () => {

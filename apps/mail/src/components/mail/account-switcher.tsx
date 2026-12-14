@@ -18,6 +18,7 @@ import { useLayout } from '@workspace/ui/components/layout/app';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 export function AccountSwitcher({ condensed }: { condensed: boolean }) {
     const { accounts } = useMailAccounts();
@@ -27,7 +28,6 @@ export function AccountSwitcher({ condensed }: { condensed: boolean }) {
 
 function AccountMenu({ accounts, condensed }: { accounts: readonly MailAccount[]; condensed: boolean }) {
     const account = useMailAccount();
-    const unread = useInboxUnread(accounts);
     const navigate = useNavigate();
     const { setSidebarOpen } = useLayout();
 
@@ -60,9 +60,13 @@ function AccountMenu({ accounts, condensed }: { accounts: readonly MailAccount[]
             <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-1rem)]">
                 <ChoiceMenuItems
                     value={account.ownerId}
-                    options={accounts.map((option, index) => ({
+                    options={accounts.map((option) => ({
                         value: option.ownerId,
-                        label: <AccountLines account={option} unread={unread[index]} />,
+                        label: (
+                            <AccountLines account={option}>
+                                <InboxUnread ownerId={option.ownerId} />
+                            </AccountLines>
+                        ),
                     }))}
                     onChange={switchTo}
                 />
@@ -71,14 +75,21 @@ function AccountMenu({ accounts, condensed }: { accounts: readonly MailAccount[]
     );
 }
 
-function AccountLines({ account, unread = 0 }: { account: MailAccount; unread?: number }) {
+function AccountLines({ account, children }: { account: MailAccount; children?: ReactNode }) {
     return (
         <span className="min-w-0 flex-1 text-left">
             <span className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{account.name}</span>
-                {unread > 0 && <span className="shrink-0 text-xs text-muted-foreground">{unread} unread</span>}
+                {children}
             </span>
             <span className="block truncate text-xs font-normal text-muted-foreground">{account.address}</span>
         </span>
     );
+}
+
+// It mounts with the open menu, so a closed one asks for no count.
+function InboxUnread({ ownerId }: { ownerId: string }) {
+    const unread = useInboxUnread(ownerId);
+    if (!unread) return null;
+    return <span className="shrink-0 text-xs text-muted-foreground">{unread} unread</span>;
 }
