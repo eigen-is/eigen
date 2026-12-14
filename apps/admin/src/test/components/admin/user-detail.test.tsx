@@ -375,7 +375,7 @@ test('Cancel closes the form and saves nothing, and Edit opens it again on the s
 
 // A detail section by its caption, such as Sign-in or the Danger zone, or undefined when it is not there.
 const section = (detail: HTMLElement, caption: string) =>
-    [...detail.querySelectorAll('h3')].find((h3) => h3.textContent === caption)?.parentElement ?? undefined;
+    [...detail.querySelectorAll('h3')].find((h3) => h3.textContent === caption)?.closest('section') ?? undefined;
 // A button by its name, in a row or section that may be missing.
 const buttonIn = (scope: ParentNode | undefined, name: string) =>
     [...(scope?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name);

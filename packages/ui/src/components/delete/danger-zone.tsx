@@ -1,17 +1,16 @@
 // The red "Danger zone" at the foot of a detail page, such as an admin's user detail: one row per action that loses
 // data or access, each a line on what it does and a red button. The button only opens its host's question, such as
-// a destructive ConfirmDialog, so each host words and runs its own. It draws its own top rule, so a host puts no
-// Separator above it.
+// a destructive ConfirmDialog, so each host words and runs its own. It is a SettingsSection in red.
 
 import type { ReactNode } from 'react';
 import { Button } from '../button';
 
 export function DangerZone({ children }: { children: ReactNode }) {
     return (
-        <div className="border-t pt-6">
-            <h3 className="eigen-section-label text-destructive mb-2">Danger zone</h3>
-            <div className="space-y-3">{children}</div>
-        </div>
+        <section className="space-y-4 border-t-2 border-destructive pt-2 not-first:mt-10">
+            <h3 className="text-base font-medium text-destructive">Danger zone</h3>
+            {children}
+        </section>
     );
 }
 

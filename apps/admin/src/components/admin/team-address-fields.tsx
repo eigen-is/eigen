@@ -1,4 +1,4 @@
-// The email address part of a team's settings form: one choice between no address, a copy of its mail to every member
+// The email address rows of a team's settings form: one choice between no address, a copy of its mail to every member
 // and a mailbox of the team's own, with the address under the last two. The settings form shows it while hosted mail
 // is on and saves it with the rest. A problem with the address, or the server's word that it is taken, shows under it,
 // and one note at the foot says before Save what the change costs the team, its mail or its guests.
@@ -6,12 +6,10 @@
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { addressLocalPart, memberAddress, validateTeamLocalPart } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
-import { Label } from '@workspace/ui/components/label';
 import { SwitchRow } from '@workspace/ui/components/layout/app';
-import { OptionSelect } from '@workspace/ui/components/option-select';
+import { SelectField } from '@workspace/ui/components/select-field';
 import { TextField } from '@workspace/ui/components/text-field';
 import { AlertTriangle } from 'lucide-react';
-import { useId } from 'react';
 
 type TeamMailChoice = 'off' | 'copies' | 'mailbox';
 
@@ -53,8 +51,6 @@ export function TeamAddressFields({
     noMembers: boolean;
     taken?: string;
 }) {
-    const id = useId();
-
     const warnings: string[] = [];
     if (saved.mail === 'mailbox' && draft.mail !== 'mailbox') {
         warnings.push(
@@ -76,18 +72,14 @@ export function TeamAddressFields({
     if (saved.mail !== 'mailbox' && draft.mail === 'mailbox' && noMembers) warnings.push(NO_MEMBERS_NOTE);
 
     return (
-        <div className="space-y-4">
-            <div className="space-y-2">
-                <Label htmlFor={`${id}-mail`}>Team mail</Label>
-                <OptionSelect
-                    id={`${id}-mail`}
-                    value={draft.mail}
-                    onChange={(mail) => onChange({ mail })}
-                    options={TEAM_MAIL_OPTIONS}
-                    className="w-56"
-                />
-                <p className="text-sm text-muted-foreground">{TEAM_MAIL_HINTS[draft.mail]}</p>
-            </div>
+        <>
+            <SelectField
+                label="Team mail"
+                description={TEAM_MAIL_HINTS[draft.mail]}
+                value={draft.mail}
+                onChange={(mail) => onChange({ mail })}
+                options={TEAM_MAIL_OPTIONS}
+            />
             {draft.mail !== 'off' && (
                 <TextField
                     label="Address"
@@ -116,7 +108,7 @@ export function TeamAddressFields({
                     </AlertDescription>
                 </Alert>
             )}
-        </div>
+        </>
     );
 }
 

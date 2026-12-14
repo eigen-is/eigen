@@ -176,7 +176,7 @@ async function openAdd() {
 
 async function openEdit(mountName: string) {
     await renderSection();
-    const row = [...document.querySelectorAll('.border.rounded-lg')].find((r) => r.textContent?.includes(mountName));
+    const row = document.querySelector(`button[aria-label="Enable ${mountName}"]`)?.parentElement;
     await click(row?.querySelector('button[aria-label="Mount settings"]'));
 }
 

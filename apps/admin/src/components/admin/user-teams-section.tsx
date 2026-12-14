@@ -7,13 +7,14 @@ import { usePublicConfig } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
-import { DetailSection, EmptyState } from '@workspace/ui/components/layout/app';
+import { SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import { Plus, UsersRound, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import { AddToTeamDialog } from './add-to-team-dialog';
+import { DetailList } from './detail-list';
 import { RemoveFromTeamDialog } from './remove-from-team-dialog';
 
 export function UserTeamsSection({ user }: { user: AdminUserRow }) {
@@ -23,11 +24,10 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
     const teams = [...user.teams].sort((a, b) => a.name.localeCompare(b.name));
 
     return (
-        <DetailSection
-            label={`Teams (${teams.length})`}
+        <SettingsSection
+            title={`Teams (${teams.length})`}
             action={
-                <Button variant="ghost" size="sm" onClick={() => setShowAddDialog(true)}>
-                    <Plus className="h-4 w-4 mr-1" />
+                <Button variant="outline" size="sm" onClick={() => setShowAddDialog(true)}>
                     Add to team
                 </Button>
             }
@@ -35,9 +35,9 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
             <AddToTeamDialog open={showAddDialog} onOpenChange={setShowAddDialog} users={[user]} />
 
             {teams.length === 0 ? (
-                <EmptyState icon={<UsersRound className="h-6 w-6" />} message="Not in any team yet" />
+                <p className="text-sm text-muted-foreground">Not in any team yet.</p>
             ) : (
-                <div className="divide-y">
+                <DetailList>
                     {teams.map((team) => (
                         <div key={team.id} className="flex items-center gap-3 py-2">
                             <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
@@ -52,7 +52,7 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
                             )}
                         </div>
                     ))}
-                </div>
+                </DetailList>
             )}
 
             {removeDialog.value && (
@@ -63,6 +63,6 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
                     member={{ userId: user.id, name: user.name }}
                 />
             )}
-        </DetailSection>
+        </SettingsSection>
     );
 }

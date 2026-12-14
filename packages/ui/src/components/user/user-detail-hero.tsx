@@ -31,7 +31,7 @@ export function UserDetailHero({ name, reference, avatar, subtitle, badges, layo
     }
 
     return (
-        <div className="flex items-start gap-4">
+        <div className="flex items-center gap-4">
             <UserAvatar reference={reference} name={name} avatar={avatar} size="lg" />
             <div className="min-w-0 flex-1">
                 <h2 className="text-xl font-medium truncate">{name}</h2>
