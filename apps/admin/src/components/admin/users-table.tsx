@@ -18,6 +18,7 @@ import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import type { SortDir } from '@workspace/ui/components/sort-header';
 import { nextSortDir, SortHeader, SortHeaderRow } from '@workspace/ui/components/sort-header';
 import { UserAvatar } from '@workspace/ui/components/user';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
 import { useLongPress } from '@workspace/ui/hooks/use-long-press';
 import { useSelectableContextMenu } from '@workspace/ui/hooks/use-selectable-context-menu';
@@ -161,8 +162,7 @@ type AdminUsersTableProps = {
 
 export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRowClick, guests }: AdminUsersTableProps) {
     const [sort, setSort] = useState<SortState>({ col: 'name', dir: 'asc' });
-    const [teamPickOpen, setTeamPickOpen] = useState(false);
-    const [teamPickUsers, setTeamPickUsers] = useState<AdminUserRow[]>([]);
+    const picker = useDialogValue<readonly AdminUserRow[]>();
     const grid = guests ? guestGridCols : gridCols;
     const visibility = guests ? GUEST_COL_VISIBILITY : COL_VISIBILITY;
 
@@ -389,8 +389,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                     <ContextMenuAnchor contextMenu={contextMenu} className="min-w-[200px]">
                         <DropdownMenuItem
                             onClick={() => {
-                                setTeamPickUsers(menuUsers);
-                                setTeamPickOpen(true);
+                                picker.openDialog(menuUsers);
                                 contextMenu.close();
                             }}
                         >
@@ -398,7 +397,7 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             Add to team…
                         </DropdownMenuItem>
                     </ContextMenuAnchor>
-                    <AddToTeamDialog open={teamPickOpen} onOpenChange={setTeamPickOpen} users={teamPickUsers} />
+                    <AddToTeamDialog open={picker.open} onOpenChange={picker.setOpen} users={picker.value ?? []} />
                 </>
             )}
         </div>

@@ -261,7 +261,7 @@ test('Delete asks first, then deletes the card and closes the detail', async () 
         await click(document.querySelector('button[aria-label="Delete"]'));
         expect(deleteContacts.mutateAsync).not.toHaveBeenCalled();
         const dialog = document.querySelector('[role="dialog"]');
-        const sentence = 'Are you sure you want to delete <strong>Ada Lovelace</strong>?';
+        const sentence = 'Delete <strong>Ada Lovelace</strong>? This cannot be undone.';
         expect(dialog?.querySelector('h2')?.textContent).toBe('Delete contact');
         expect(dialog?.querySelector('p')?.innerHTML).toBe(sentence);
         const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
@@ -366,7 +366,7 @@ test('Delete on a selection of every card leaves your own out and deletes the ot
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Delete 2 contacts');
     expect(dialog?.querySelector('p')?.textContent).toBe(
-        'Are you sure you want to delete 2 contacts? Your own card stays.',
+        'Delete 2 contacts? Your own card stays. This cannot be undone.',
     );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());
@@ -390,7 +390,7 @@ test('a selection of your own card and a copy of it deletes the copy', async () 
     await press('Delete');
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('p')?.textContent).toBe(
-        'Are you sure you want to delete Me Imported? Your own card stays.',
+        'Delete Me Imported? Your own card stays. This cannot be undone.',
     );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());

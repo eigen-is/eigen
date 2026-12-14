@@ -84,10 +84,10 @@ export function ColumnSettingsDialog({
                     title="Delete column"
                     description={
                         <>
-                            This will delete the column <strong>{deleting.title}</strong>
+                            Delete <strong>{deleting.title}</strong>
                             {deleting.cardCount > 0 &&
-                                ` and ${deleting.cardCount} ${deleting.cardCount === 1 ? 'card' : 'cards'} within it`}
-                            . You can undo this straight after, until you close the board.
+                                ` and its ${deleting.cardCount === 1 ? 'card' : `${deleting.cardCount} cards`}`}
+                            ? You can undo this until you close the board.
                         </>
                     }
                     onConfirm={handleDelete}

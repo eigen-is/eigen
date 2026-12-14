@@ -1,5 +1,5 @@
 // The steps of Space's two-factor page: turning it on (confirm the password, scan the QR code or type the key into an
-// authenticator app, check a code, save the backup codes) and the form that turns it off again. The page keeps which
+// authenticator app, check a code, save the recovery codes) and the form that turns it off again. The page keeps which
 // step shows, and each step's form sends its own request. A wrong code reads under its field, and leaving the codes
 // step asks first, since those codes show only once. Turning it on ends no session, so the codes step points to the
 // page that signs other browsers out.
@@ -37,7 +37,7 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
             <Notice title="Important">
                 Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need
-                both your password and a verification code from your authentication app to sign in.
+                both your password and a verification code from your authenticator app to sign in.
             </Notice>
 
             <TextField
@@ -78,7 +78,7 @@ export function TwoFactorQrStep({
 
             <div className="space-y-4">
                 <h3 className="text-lg font-medium">Step 1: Scan QR code</h3>
-                <p className="text-sm text-muted-foreground">Scan this QR code with your authentication app.</p>
+                <p className="text-sm text-muted-foreground">Scan this QR code with your authenticator app.</p>
 
                 <Card className="border-dashed">
                     <CardContent className="flex items-center justify-center p-6">
@@ -150,7 +150,7 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
                     setCode(value);
                     setRefusal(undefined);
                 }}
-                description="Enter the 6-digit code from your authentication app"
+                description="Enter the 6-digit code from your authenticator app"
                 problem={problem}
                 error={refusal}
             />

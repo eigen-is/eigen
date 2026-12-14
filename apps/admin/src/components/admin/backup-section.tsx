@@ -56,7 +56,7 @@ const CONFIRM_COPY = {
         title: 'Delete backup',
         description: ({ name }: ConfirmTarget) => (
             <>
-                Permanently delete the archive <strong>{name}</strong>?
+                Delete <strong>{name}</strong>? This cannot be undone.
             </>
         ),
         action: 'Delete',
@@ -76,8 +76,8 @@ const CONFIRM_COPY = {
         title: 'Delete safety copy',
         description: ({ name }: ConfirmTarget) => (
             <>
-                Permanently delete <strong>{name}</strong>? A safety copy is the only record of the account as it was at
-                that moment, and on a remote mount its own bucket objects are deleted with it.
+                Delete <strong>{name}</strong>? It is the only record of the account as it was at that moment, and on a
+                remote mount its own bucket objects are deleted too. This cannot be undone.
             </>
         ),
         action: 'Delete',

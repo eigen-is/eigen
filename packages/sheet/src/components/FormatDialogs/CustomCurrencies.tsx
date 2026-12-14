@@ -61,7 +61,7 @@ export function CustomCurrencies() {
             title="Custom currencies"
             pattern={buildCurrencyPattern(symbol, variantId)}
             changed={symbol !== MENU_CURRENCY || variantId !== 'symbolFirst'}
-            missing={symbol ? undefined : 'Enter a currency symbol'}
+            missing={symbol ? undefined : 'Add a currency symbol'}
         >
             {(problem) => (
                 <>

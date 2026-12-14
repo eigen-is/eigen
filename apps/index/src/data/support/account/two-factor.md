@@ -2,10 +2,10 @@
 title: "Set up two-factor authentication"
 description: "Protect your Eigen account by requiring a code from your authenticator app alongside your password when you sign in."
 type: how-to
-tags: [account, security, two-factor, authenticator, backup codes]
+tags: [account, security, two-factor, authenticator, recovery codes]
 related: [account/change-password, account/signed-in-browsers]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Two-factor authentication (2FA) adds a second check at sign-in. After you enter your password, Eigen asks for a six-digit code from an authenticator app on your phone. If someone gets hold of your password, they still need that code to sign in.
@@ -35,7 +35,7 @@ Each code works once. If you run out, or think someone else has your codes, turn
 
 After your password, enter the six-digit code from your authenticator app and click **Verify**. Tick **Trust this device** to skip the code on that device for 30 days.
 
-Without your app at hand, click **Use a backup code instead**, enter one of your recovery codes in **Backup code**, and click **Verify with backup code**.
+Without your app at hand, click **Use a recovery code instead**, enter one of your codes in **Recovery code**, and click **Verify with recovery code**.
 
 ## If you lose your authenticator and your recovery codes
 

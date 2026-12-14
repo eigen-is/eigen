@@ -189,15 +189,13 @@ function ContactsRoute() {
                     title={deleteTargets.length === 1 ? 'Delete contact' : `Delete ${deleteTargets.length} contacts`}
                     description={
                         <>
+                            Delete{' '}
                             {deleteTargets.length > 1 ? (
-                                `Are you sure you want to delete ${deleteTargets.length} contacts?`
+                                `${deleteTargets.length} contacts`
                             ) : (
-                                <>
-                                    Are you sure you want to delete <strong>{contactFullName(deleteTargets[0])}</strong>
-                                    ?
-                                </>
+                                <strong>{contactFullName(deleteTargets[0])}</strong>
                             )}
-                            {keepsOwnCard && ' Your own card stays.'}
+                            ?{keepsOwnCard && ' Your own card stays.'} This cannot be undone.
                         </>
                     }
                     onConfirm={() => handleConfirmDelete(deleteTargets)}

@@ -98,7 +98,7 @@ test('with no symbol, Enter says so under the field and keeps the dialog open', 
     await dialog.type(SYMBOL, '');
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
     await act(async () => pressEnter(dialog.field(SYMBOL)));
-    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Enter a currency symbol');
+    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Add a currency symbol');
     expect(format(dialog.context())).toBeUndefined();
     expect(dialog.dialogs()).toHaveLength(1);
 });

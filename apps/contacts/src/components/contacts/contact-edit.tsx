@@ -55,7 +55,7 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
     const id = useId();
 
     const problems = {
-        firstName: !fields.firstName.trim() && !fields.lastName.trim() && 'Either first name or last name is required',
+        firstName: !fields.firstName.trim() && !fields.lastName.trim() && 'Add a first or last name',
         email: fields.email.map(
             (value) => value.trim() !== '' && !validateEmailAddress(value) && FIELD_MESSAGES.invalidEmail,
         ),

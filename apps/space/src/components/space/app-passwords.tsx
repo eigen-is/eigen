@@ -168,8 +168,8 @@ export function AppPasswords({ email }: { email: string }) {
                     title="Delete app password"
                     description={
                         <>
-                            Delete the app password <strong>{deleting.name}</strong>? Apps that sign in with it stop
-                            working.
+                            Delete <strong>{deleting.name}</strong>? Apps that sign in with it stop working. This cannot
+                            be undone.
                         </>
                     }
                     onConfirm={() => deleteAppPassword.mutateAsync(deleting.id)}

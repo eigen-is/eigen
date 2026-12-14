@@ -120,8 +120,8 @@ function TrashRoute() {
                 title="Empty trash"
                 description={
                     ownCount < trashedItems.length
-                        ? 'Are you sure you want to permanently delete all items from your own drive? Items from team drives stay in the trash. This action cannot be undone.'
-                        : 'Are you sure you want to permanently delete all items in trash? This action cannot be undone.'
+                        ? 'Empty the trash? Items from team drives stay. This cannot be undone.'
+                        : 'Empty the trash? This cannot be undone.'
                 }
                 onConfirm={() => emptyTrash.mutateAsync()}
                 confirmText="Empty trash"
@@ -134,14 +134,15 @@ function TrashRoute() {
                     onOpenChange={deleteDialog.setOpen}
                     title="Delete permanently"
                     description={
-                        deleteItems.length > 1 ? (
-                            `Are you sure you want to permanently delete ${deleteItems.length} items? This action cannot be undone.`
-                        ) : (
-                            <>
-                                Are you sure you want to permanently delete{' '}
-                                <strong>{stripEigenExtension(deleteItems[0].name)}</strong>?
-                            </>
-                        )
+                        <>
+                            Delete{' '}
+                            {deleteItems.length > 1 ? (
+                                `${deleteItems.length} items`
+                            ) : (
+                                <strong>{stripEigenExtension(deleteItems[0].name)}</strong>
+                            )}
+                            ? This cannot be undone.
+                        </>
                     }
                     onConfirm={async () => {
                         await permanentlyDelete.mutateAsync(deleteItems).catch((error: unknown) => {
