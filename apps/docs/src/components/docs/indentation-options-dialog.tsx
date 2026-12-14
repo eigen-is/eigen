@@ -51,8 +51,8 @@ export function IndentationOptionsDialog({
     );
 }
 
-// Mounted with the dialog, so each opening starts from the selection's first paragraph. As in Google and Word, Left is
-// where the body lines stand, and a first line or hanging indent moves the first line right or left of it.
+// As in Google and Word, Left is where the body lines stand, and a first line or hanging indent moves the first line
+// right or left of it.
 function IndentationOptionsForm({ editor, normal }: IndentationOptionsFormProps) {
     const [initial] = useState(() => {
         const { indentLeft, indentRight, indentFirstLine } = selectionParagraphFormat(

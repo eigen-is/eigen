@@ -20,7 +20,6 @@ export function AddColumnDialog({ open, onOpenChange, onAddColumn }: AddColumnDi
     );
 }
 
-// Mounted with the dialog, so each opening starts with an empty title.
 function AddColumnForm({ onAddColumn }: Pick<AddColumnDialogProps, 'onAddColumn'>) {
     const [title, setTitle] = useState('');
     const problem = !title.trim() && FIELD_MESSAGES.titleMissing;

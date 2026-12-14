@@ -42,7 +42,6 @@ export function CreateEventDialog({ open, onOpenChange, defaultDate, initial }: 
     );
 }
 
-// Mounted with the dialog, so each opening starts empty at its own times.
 function CreateEventForm({ defaultDate, initial }: Omit<CreateEventDialogProps, 'open' | 'onOpenChange'>) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';

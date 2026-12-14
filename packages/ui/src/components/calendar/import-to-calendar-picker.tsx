@@ -55,7 +55,6 @@ export function ImportToCalendarPicker({ subject, open, onClose }: ImportToCalen
     );
 }
 
-// Mounted with the dialog, so each opening asks for the calendars and starts from the defaults.
 function ImportToCalendarForm({ source, fileName }: { source: FileImportSource; fileName: string }) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';

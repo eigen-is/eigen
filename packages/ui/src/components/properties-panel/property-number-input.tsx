@@ -93,9 +93,8 @@ function decimalsOf(n: number): number {
     return String(n).split('.')[1]?.length ?? 0;
 }
 
-// Rounds half away from zero on the decimal the number prints as, where toFixed rounds the binary value:
-// it shows 1.15 to one decimal as 1.1. Shifting by exponent notation keeps 1.005 at 100.5, where
-// 1.005 * 100 is 100.4999….
+// Rounds half away from zero on the decimal the number prints as: toFixed rounds the binary value, so 1.15 gives 1.1,
+// and 1.005 * 100 is 100.4999…, where shifting the exponent keeps 100.5.
 function roundDecimal(n: number, digits: number): number {
     const shifted = Number(`${Math.abs(n)}e${digits}`);
     // A number String writes in exponent notation itself, such as 1e-7, is past the shift: toFixed rounds it.

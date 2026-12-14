@@ -182,9 +182,8 @@ function ChatCreateForm({
     // Until the debounce catches up, the fetched chats are those of the people picked before.
     const settled = debouncedKey === pickedKey;
     const matches = settled ? fetchedMatches : [];
-    // Step 1 waits for the lookup to settle, so a quick Enter can't skip past an existing chat. With nobody picked the
-    // query is disabled, which isPending counts as pending. A failed lookup settles too, and the wizard falls through
-    // to create.
+    // Step 1 waits for the lookup, so a quick Enter can't skip past an existing chat. With nobody picked the query is
+    // disabled, which isPending counts as pending, and a failed lookup falls through to create.
     const lookupPending = teamMode ? teamChatsLoading : picked.length > 0 && (!settled || matchesPending);
     const existing: ExistingChat[] = teamMode
         ? teamChats.map((path) => ({ path }))

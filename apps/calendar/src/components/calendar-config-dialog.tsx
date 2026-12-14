@@ -65,7 +65,6 @@ export function CalendarConfigDialog({ open, onOpenChange, calendar, calendarCou
     );
 }
 
-// Mounted with the dialog, so each opening starts from the calendar as it is, or empty for a new one.
 function CalendarConfigForm({
     ownerId,
     calendar,

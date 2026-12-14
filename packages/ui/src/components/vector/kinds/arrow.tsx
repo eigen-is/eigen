@@ -48,10 +48,8 @@ export function ArrowPanelSection({ elements, scene, slideWidth, onChange, onCha
     const endArrowhead = getMergedValue(arrows, (el) => el.endArrowhead);
     const fontFamily = getMergedValue(arrows, (el) => el.fontFamily);
 
-    // arrowShapeFields owns the stored fields each shape writes. A switch to elbow first collapses the arrow
-    // to its two endpoints, because an elbow route is derived from them, and the points in between would only
-    // linger as stray handles. It also sets the angle to 0, all in one sealed transact, so it is one undo step.
-    // A switch away from elbow keeps the two endpoints, since there is nothing to restore.
+    // An elbow's route is derived from its two endpoints, so a switch to elbow drops the points in between, which would
+    // only linger as stray handles.
     const applyShape = (next: ArrowShape) => {
         const base = arrowShapeFields(next);
         onChangeEach((el) => {

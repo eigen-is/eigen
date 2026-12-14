@@ -57,9 +57,8 @@ export function FontSizeStepper({ value, onChange, onStep, returnFocus }: FontSi
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={commit}
                 onKeyDown={(e) => {
-                    // Typing here is the box's, not the keys of the editor or grid around it. The size applies
-                    // as the box blurs, and the focus may go on to an editor, so Enter's own action is
-                    // dropped: it would type a line break over the editor's selection.
+                    // The keys typed here are not the editor's around it. The blur applies the size and may focus an
+                    // editor, where Enter's own action would type a line break over the selection.
                     e.stopPropagation();
                     if (e.key === 'Escape') escaped.current = true;
                     if (e.key === 'Enter') e.preventDefault();
