@@ -93,12 +93,12 @@ export async function getOwnerExists(ownerId: string): Promise<boolean> {
     return owner.type === 'org';
 }
 
-// The name comes from the person's own contact card, which takes one of any length.
+// The name comes from the person's own contact card, which takes one of any length, or none, which keeps the old one.
 export async function updateUser(userId: string, name: string, image: string): Promise<void> {
     const db = getAuthDrizzleDb();
     await db
         .update(user)
-        .set({ name: truncateText(name, MEMBER_NAME_MAX_LENGTH), image })
+        .set({ name: truncateText(name, MEMBER_NAME_MAX_LENGTH) || undefined, image })
         .where(eq(user.id, userId));
 }
 

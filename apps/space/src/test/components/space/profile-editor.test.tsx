@@ -154,7 +154,7 @@ test('Personal info keeps the page contract', async () => {
         firstField: 'First name',
         onSubmit: put,
         makeChanged: () => type(field('First name'), 'Augusta'),
-        makeInvalid: () => type(field('First name'), ''),
+        makeInvalid: () => type(field('First name'), '  '),
         invalidField: 'First name',
     });
 });
