@@ -18,7 +18,8 @@ export function SettingsPage({ title, onBack, children }: SettingsPageProps) {
                 <div data-scroll-restoration-id={PAGE_SCROLL_ID} className="h-full overflow-y-auto">
                     <div className="w-full max-w-[calc(var(--reading-col)+2*var(--app-gutter-x))] app-gutter-x pt-4 pb-12 sm:pt-8">
                         <h1 className="eigen-heading mb-6">{title}</h1>
-                        {children}
+                        {/* In a box of its own, so the first section is a first child and adds no space under the title. */}
+                        <div>{children}</div>
                     </div>
                 </div>
             </Column>
