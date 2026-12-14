@@ -5,7 +5,7 @@
 
 import { WAITLIST_NOTES_MAX_LENGTH } from '@workspace/lib/constants/public';
 import { useJoinWaitlist } from '@workspace/lib/public';
-import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
+import { cleanAddress, EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import { Card, CardContent, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { Label } from '@workspace/ui/components/label';
 import { PageForm } from '@workspace/ui/components/layout/app';
@@ -31,13 +31,14 @@ export function WaitlistForm({ onClose }: { onClose: () => void }) {
                     submitLabel="Join waitlist"
                     onSubmit={async () => {
                         if (problem) return false;
-                        await joinWaitlist.mutateAsync({ email: email.trim(), notes });
+                        await joinWaitlist.mutateAsync({ email: cleanAddress(email), notes });
                         onClose();
                     }}
                 >
                     <TextField
                         label="Email"
-                        type="email"
+                        type="text"
+                        inputMode="email"
                         autoComplete="email"
                         maxLength={EMAIL_MAX_LENGTH}
                         placeholder="you@example.com"

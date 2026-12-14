@@ -22,7 +22,13 @@ import {
 } from '@workspace/lib/auth';
 import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
-import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
+import {
+    cleanAddress,
+    EMAIL_MAX_LENGTH,
+    FIELD_MESSAGES,
+    memberAddress,
+    validateEmailAddress,
+} from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { DialogAction } from '../../../hooks/use-dialog-pending';
@@ -191,7 +197,8 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
     const onSubmit = async () => {
         if (problem) return false;
         try {
-            await signIn.mutateAsync({ email: email.trim().toLowerCase() });
+            // An SSO user is a member, and better-auth finds the provider by the domain's `xn--` form.
+            await signIn.mutateAsync({ email: memberAddress(email, '') });
         } catch (error) {
             if (isRefusedSsoAddress(error)) return false;
             throw error;
@@ -204,7 +211,8 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
                 <TextField
                     label="Work email"
                     name="email"
-                    type="email"
+                    type="text"
+                    inputMode="email"
                     autoComplete="email"
                     maxLength={EMAIL_MAX_LENGTH}
                     placeholder="you@company.com"
@@ -335,12 +343,12 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
     const onSubmit = async () => {
         if (problem) return false;
         try {
-            await requestCode.mutateAsync(email.trim());
+            await requestCode.mutateAsync(cleanAddress(email));
         } catch (error) {
             if (isRefusedAddress(error)) return false;
             throw error;
         }
-        onSent(email.trim());
+        onSent(cleanAddress(email));
     };
 
     return (
@@ -348,7 +356,8 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
             <TextField
                 label="Email"
                 name="email"
-                type="email"
+                type="text"
+                inputMode="email"
                 autoComplete="email"
                 maxLength={EMAIL_MAX_LENGTH}
                 placeholder="you@example.com"
