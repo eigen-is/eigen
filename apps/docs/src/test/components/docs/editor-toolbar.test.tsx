@@ -372,6 +372,21 @@ test("the size box shows the selection's size, and a typed size replaces Small",
     expect(box()?.value).toBe('14');
 });
 
+test.each(['Escape', 'Enter'])(
+    '%s in the size box with nothing to apply gives the focus back to the editor',
+    async (key) => {
+        editor.commands.setContent(TWO_WORDS);
+        editor.commands.setTextSelection(1);
+        await render(1920, true);
+        const box = document.querySelector<HTMLInputElement>('input[aria-label="Font size"]');
+        await act(async () => box?.focus());
+        await withBrowserFrames(async () => {
+            await act(async () => box?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+        });
+        expect(document.activeElement === editor.view.dom).toBe(true);
+    },
+);
+
 test('Format › Paragraph styles lists Normal text, Heading 1 to 6, Title and Subtitle, then Quote', async () => {
     await render(1920, true);
     await openMenu('Format');
