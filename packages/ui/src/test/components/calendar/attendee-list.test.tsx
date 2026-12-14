@@ -151,6 +151,12 @@ test('a line whose value is no address and has no name shows its value', async (
     expect(text).toContain('urn:uuid:room-12');
 });
 
+test('a guest whose line spells the domain in xn-- reads with its letters, and is copied so', async () => {
+    const zoe = guest('Zoe@xn--mnchen-3ya.de', 'pending');
+    expect(await render([zoe])).toContain('zoe@münchen.de');
+    expect(await copyEmails([zoe], settle)).toEqual(['zoe@münchen.de']);
+});
+
 test('Copy emails leaves out a guest whose stamp names a deleted account, as her address may be someone else now', async () => {
     const copied = await copyEmails(
         [

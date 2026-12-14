@@ -7,6 +7,7 @@ import { formatDateOnly } from '@workspace/lib/date';
 import { useHasMailbox } from '@workspace/lib/public';
 import type { Address, Contact } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
+import { cleanAddress } from '@workspace/lib/validation';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import { Building, Calendar, Mail, MapPin, Phone } from 'lucide-react';
@@ -58,7 +59,7 @@ export function ContactDetailCard({ contact, labels, className }: ContactDetailC
                     <div className="space-y-4">
                         {contact.email.length > 0 && (
                             <Field icon={Mail} label="Email">
-                                {contact.email.map((email, index) => (
+                                {contact.email.map(cleanAddress).map((email, index) => (
                                     <div key={index}>
                                         {hasMailbox ? (
                                             <a className="text-primary hover:underline" href={getMailComposeUrl(email)}>

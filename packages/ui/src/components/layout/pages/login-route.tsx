@@ -1,12 +1,12 @@
 // The /login route every app builds from createLoginRouteOptions: it sends a visitor who already has a session on to
-// the page that asked for sign-in, and shows everyone else LoginPage. A guest's address, such as one from a share
-// invite, comes along in the search, either as its own param or inside the redirect URL, and opens the Guest tab. A
-// redirect that is no page of Eigen's own becomes the start page. An SSO sign-in started here comes back here, with
-// the code of its failure when it failed. An app only admins use, such as Admin, leaves SSO out, since an admin always
-// signs in with a password.
+// the page that asked for sign-in, or the start page when that is no page of Eigen's own, and shows everyone else
+// LoginPage. A guest's address, such as one from a share invite, comes along in the search, as its own param or inside
+// the redirect URL, and opens the Guest tab. An SSO sign-in started here comes back here, failed or not. An app only
+// admins use, such as Admin, leaves SSO out, since an admin always signs in with a password.
 
 import { redirect, useSearch } from '@tanstack/react-router';
 import { safeRedirect } from '@workspace/lib/api';
+import { cleanAddress } from '@workspace/lib/validation';
 import { z } from 'zod';
 import { LoginPage } from './login-page';
 
@@ -16,7 +16,7 @@ function LoginRoute({ sso }: { sso: boolean }) {
         search.email ||
         (search.redirect?.includes('email=') ? new URLSearchParams(search.redirect.split('?')[1]).get('email') : null);
 
-    return <LoginPage email={email || undefined} sso={sso} />;
+    return <LoginPage email={email ? cleanAddress(email) : undefined} sso={sso} />;
 }
 
 const loginSearchSchema = z.object({
