@@ -148,6 +148,19 @@ describe('Contacts import', () => {
         expect(await contacts.importCards(fileBytes(again))).toEqual({ imported: 0, skipped: 1, failed: 0 });
     });
 
+    test('a card with the other spelling of an international domain is a duplicate, of the book and in one file', async () => {
+        const { instance: contacts } = await makeContacts();
+        await contacts.addContact(validContact({ firstName: 'Zoe', email: ['zoe@xn--mnchen-3ya.de'] }));
+        const text =
+            card30('Zoe Huber', 'zoe@münchen.de', crypto.randomUUID()) +
+            card30('Max Huber', 'max@münchen.de', crypto.randomUUID()) +
+            card30('Max Huber', 'max@XN--MNCHEN-3YA.de', crypto.randomUUID());
+
+        expect(await contacts.importCards(fileBytes(text))).toEqual({ imported: 1, skipped: 2, failed: 0 });
+        const emails = (await contacts.getContacts()).flatMap((contact) => contact.email);
+        expect(emails).toEqual(expect.arrayContaining(['zoe@xn--mnchen-3ya.de', 'max@münchen.de']));
+    });
+
     test('duplicate email inside one file imports once', async () => {
         const { instance: contacts } = await makeContacts();
         const text =

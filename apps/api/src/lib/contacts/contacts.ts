@@ -10,6 +10,7 @@ import { contactFullName } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
+import { cleanAddress } from '@workspace/lib/validation';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { Semaphore } from '../../utils/semaphore';
@@ -387,7 +388,7 @@ export class Contacts {
                     const data = await this.downloadAvatar(avatarNameOf(contact.avatar));
                     if (data) selfAvatarBuffer = Buffer.from(data);
                 }
-                if (!contact.email.includes(this.home.user.email)) {
+                if (!contact.email.map(cleanAddress).includes(cleanAddress(this.home.user.email))) {
                     contact.email = [this.home.user.email, ...contact.email];
                 }
             }
@@ -561,12 +562,12 @@ export class Contacts {
     }
 
     private hasContactWithEmail(email: string): boolean {
-        const target = email.toLowerCase();
+        const target = cleanAddress(email);
         return this.db
             .select({ data: schema.contacts.data })
             .from(schema.contacts)
             .all()
-            .some((row) => (row.data?.email ?? []).some((e) => e.toLowerCase() === target));
+            .some((row) => row.data?.email.map(cleanAddress).includes(target));
     }
 
     private async addYourself(): Promise<string> {
