@@ -4,10 +4,7 @@
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { memberAddress, validateTeamLocalPart } from '@workspace/lib/validation';
-import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
-import { useFormSubmitted } from '@workspace/ui/components/form-shell';
-import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
-import { useId } from 'react';
+import { TextField } from '@workspace/ui/components/text-field';
 import { SwitchRow } from './switch-row';
 
 // The address as the admin types it: its local part, which the field shows before the mail domain.
@@ -24,10 +21,6 @@ export function TeamAddressFields({
     mailDomain: string;
     taken?: string;
 }) {
-    const id = useId();
-    const submitted = useFormSubmitted();
-    const problem = taken ?? (submitted ? teamAddressProblem(draft) : undefined);
-
     return (
         <div className="space-y-4">
             <SwitchRow
@@ -38,21 +31,14 @@ export function TeamAddressFields({
             />
             {draft.addressEnabled && (
                 <>
-                    <Field>
-                        <FieldLabel htmlFor={`${id}-address`}>Address</FieldLabel>
-                        <FieldContent>
-                            <MailDomainInput
-                                id={`${id}-address`}
-                                value={draft.address}
-                                onChange={(e) => onChange({ address: e.target.value })}
-                                mailDomain={mailDomain}
-                                autoComplete="off"
-                                aria-invalid={!!problem || undefined}
-                                aria-describedby={problem ? `${id}-address-error` : undefined}
-                            />
-                            {problem && <FieldError id={`${id}-address-error`}>{problem}</FieldError>}
-                        </FieldContent>
-                    </Field>
+                    <TextField
+                        label="Address"
+                        mailDomain={mailDomain}
+                        value={draft.address}
+                        onChange={(address) => onChange({ address })}
+                        problem={teamAddressProblem(draft)}
+                        error={taken}
+                    />
                     <SwitchRow
                         label="Internal only"
                         description="Only people with a mailbox on this server can send to it, in the team or not."

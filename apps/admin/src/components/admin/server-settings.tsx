@@ -26,14 +26,14 @@ import type { ServerSettings, ServerSettingsView } from '@workspace/lib/types/se
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
-import { FieldError } from '@workspace/ui/components/field';
+import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
 import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { NumberField } from './number-field';
 import { ServerStatusSection } from './server-status-section';
 import { StorageTypePicker } from './storage-type-picker';
 import { SwitchRow } from './switch-row';
@@ -73,10 +73,8 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     const fieldId = useId();
 
     const orgName = orgNameDraft ?? config.orgName;
-    const updateQuota = (key: keyof ServerSettings['quotas'], value: number) => {
-        if (Number.isNaN(value) || value < 0) return;
+    const updateQuota = (key: keyof ServerSettings['quotas'], value: number) =>
         setDraft((prev) => ({ ...prev, quotas: { ...prev.quotas, [key]: value } }));
-    };
 
     const updateEmailFlag = (key: keyof ServerSettings['notifications']['email'], value: boolean) => {
         setDraft((prev) => ({
@@ -95,27 +93,28 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     // which, so relayHost is undefined until it loads.
     const relayHost = status?.relayHost;
     const mailOff = !mailEnabled && relayHost === null;
-    const senderAddressInvalid = current.mail.senderAddress !== '' && !validateEmailAddress(current.mail.senderAddress);
-    const homeDataTooSmall = current.quotas.homeDataMaxMB < QUOTA_MIN_MB;
-    const mountTooSmall = current.quotas.defaultMountMaxSizeMB < QUOTA_MIN_MB;
-    const uploadOutOfRange = current.quotas.maxUploadSizeMB < 1 || current.quotas.maxUploadSizeMB > UPLOAD_CAP_MAX_MB;
-    const logDays = current.security.logDays;
-    // An emptied field reads as NaN, which is no whole number either.
-    const logDaysOutOfRange =
-        !Number.isInteger(logDays) || logDays < SECURITY_LOG_DAYS_MIN || logDays > SECURITY_LOG_DAYS_MAX;
-
-    const invalid =
-        !orgName.trim() ||
-        senderAddressInvalid ||
-        homeDataTooSmall ||
-        mountTooSmall ||
-        uploadOutOfRange ||
-        logDaysOutOfRange ||
-        (current.defaults.mount.storageType === 's3' &&
-            !isS3ConfigValid(current.defaults.mount.s3Config, settings.defaults.mount.s3Config));
+    const { senderAddress } = current.mail;
+    const { homeDataMaxMB, defaultMountMaxSizeMB, maxUploadSizeMB, trashRetentionDays } = current.quotas;
+    const { logDays } = current.security;
+    // An emptied field reads as NaN, which no comparison holds for.
+    const problems = {
+        orgName: !orgName.trim() && FIELD_MESSAGES.nameMissing,
+        senderAddress: senderAddress !== '' && !validateEmailAddress(senderAddress) && FIELD_MESSAGES.invalidEmail,
+        homeData: !(homeDataMaxMB >= QUOTA_MIN_MB) && `Use at least ${QUOTA_MIN_MB} MB`,
+        mount: !(defaultMountMaxSizeMB >= QUOTA_MIN_MB) && `Use at least ${QUOTA_MIN_MB} MB`,
+        upload: !(maxUploadSizeMB >= 1 && maxUploadSizeMB <= UPLOAD_CAP_MAX_MB) && `Use 1 to ${UPLOAD_CAP_MAX_MB} MB`,
+        trash:
+            !(Number.isInteger(trashRetentionDays) && trashRetentionDays >= 0) &&
+            'Use a whole number of days, 0 or more',
+        logDays:
+            !(Number.isInteger(logDays) && logDays >= SECURITY_LOG_DAYS_MIN && logDays <= SECURITY_LOG_DAYS_MAX) &&
+            `Use a whole number of days from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
+    };
+    const { storageType, s3Config } = current.defaults.mount;
+    const s3Invalid = storageType === 's3' && !isS3ConfigValid(s3Config, settings.defaults.mount.s3Config);
 
     const handleSave = async () => {
-        if (invalid) return false;
+        if (Object.values(problems).some(Boolean) || s3Invalid) return false;
         const { defaults, ...rest } = draft;
         // An S3 config goes whole, as the card holds it, so the server can tell a kept secret from a moved one. The
         // draft keeps a bucket typed before a switch away from S3, but the server would check and store it.
@@ -144,22 +143,22 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     return (
         <PageForm changed={orgNameChanged || settingsChanged} onSubmit={handleSave} onReset={handleReset}>
             <SettingsSection title="General">
-                <RequiredTextField
+                <TextField
                     label="Organization name"
                     maxLength={ORG_NAME_MAX_LENGTH}
                     value={orgName}
                     onChange={setOrgNameDraft}
-                    message={FIELD_MESSAGES.nameMissing}
+                    problem={problems.orgName}
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-domain`}>Web address</Label>
+                    <Field>
+                        <FieldLabel htmlFor={`${fieldId}-domain`}>Web address</FieldLabel>
                         <Input id={`${fieldId}-domain`} value={config.domain} disabled />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-mail-domain`}>Mail domain</Label>
+                    </Field>
+                    <Field>
+                        <FieldLabel htmlFor={`${fieldId}-mail-domain`}>Mail domain</FieldLabel>
                         <Input id={`${fieldId}-mail-domain`} value={config.mailDomain} disabled />
-                    </div>
+                    </Field>
                 </div>
                 <p className="text-xs text-muted-foreground">
                     The web address and mail domain are set at first setup; changing them would lock every user out.
@@ -175,29 +174,22 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 description="The sender of the notifications, codes and invitations this server sends. Leave a field empty for the default shown."
             >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-sender-name`}>Sender name</Label>
-                        <Input
-                            id={`${fieldId}-sender-name`}
-                            maxLength={SENDER_NAME_MAX_LENGTH}
-                            placeholder={orgName}
-                            value={current.mail.senderName}
-                            onChange={(e) => updateMail({ senderName: e.target.value })}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-sender-address`}>Sender address</Label>
-                        <Input
-                            id={`${fieldId}-sender-address`}
-                            type="email"
-                            maxLength={EMAIL_MAX_LENGTH}
-                            placeholder={defaultSenderAddress(config.mailDomain)}
-                            value={current.mail.senderAddress}
-                            onChange={(e) => updateMail({ senderAddress: e.target.value.trim() })}
-                            aria-invalid={senderAddressInvalid || undefined}
-                        />
-                        {senderAddressInvalid && <FieldError>{FIELD_MESSAGES.invalidEmail}</FieldError>}
-                    </div>
+                    <TextField
+                        label="Sender name"
+                        maxLength={SENDER_NAME_MAX_LENGTH}
+                        placeholder={orgName}
+                        value={current.mail.senderName}
+                        onChange={(senderName) => updateMail({ senderName })}
+                    />
+                    <TextField
+                        label="Sender address"
+                        type="email"
+                        maxLength={EMAIL_MAX_LENGTH}
+                        placeholder={defaultSenderAddress(config.mailDomain)}
+                        value={senderAddress}
+                        onChange={(address) => updateMail({ senderAddress: address.trim() })}
+                        error={problems.senderAddress}
+                    />
                 </div>
                 {relayHost && (
                     <SwitchRow
@@ -233,64 +225,37 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
 
             <SettingsSection title="Storage quotas">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-home-data`}>{homeDataLabel} (MB)</Label>
-                        <Input
-                            id={`${fieldId}-home-data`}
-                            type="number"
-                            min={QUOTA_MIN_MB}
-                            value={current.quotas.homeDataMaxMB}
-                            onChange={(e) => updateQuota('homeDataMaxMB', e.target.valueAsNumber)}
-                            aria-invalid={homeDataTooSmall || undefined}
-                        />
-                        {homeDataTooSmall && <FieldError>At least {QUOTA_MIN_MB} MB</FieldError>}
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-mount`}>Default mount (MB)</Label>
-                        <Input
-                            id={`${fieldId}-mount`}
-                            type="number"
-                            min={QUOTA_MIN_MB}
-                            value={current.quotas.defaultMountMaxSizeMB}
-                            onChange={(e) => updateQuota('defaultMountMaxSizeMB', e.target.valueAsNumber)}
-                            aria-invalid={mountTooSmall || undefined}
-                        />
-                        {mountTooSmall && <FieldError>At least {QUOTA_MIN_MB} MB</FieldError>}
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-upload`}>Max upload (MB)</Label>
-                        <Input
-                            id={`${fieldId}-upload`}
-                            type="number"
-                            min={1}
-                            max={UPLOAD_CAP_MAX_MB}
-                            value={current.quotas.maxUploadSizeMB}
-                            onChange={(e) => updateQuota('maxUploadSizeMB', e.target.valueAsNumber)}
-                            aria-invalid={uploadOutOfRange || undefined}
-                        />
-                        {uploadOutOfRange ? (
-                            <FieldError>
-                                Between 1 and {UPLOAD_CAP_MAX_MB} MB, the largest upload the server takes
-                            </FieldError>
-                        ) : (
-                            <p className="text-xs text-muted-foreground">
-                                At most {UPLOAD_CAP_MAX_MB} MB, the largest upload the server takes.
-                            </p>
-                        )}
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-trash`}>Trash retention (days)</Label>
-                        <Input
-                            id={`${fieldId}-trash`}
-                            type="number"
-                            min={0}
-                            value={current.quotas.trashRetentionDays}
-                            onChange={(e) => updateQuota('trashRetentionDays', e.target.valueAsNumber)}
-                        />
-                        <p className="text-xs text-muted-foreground">
-                            0 keeps deleted files until the Trash is emptied.
-                        </p>
-                    </div>
+                    <NumberField
+                        label={`${homeDataLabel} (MB)`}
+                        min={QUOTA_MIN_MB}
+                        value={homeDataMaxMB}
+                        onChange={(value) => updateQuota('homeDataMaxMB', value)}
+                        error={problems.homeData}
+                    />
+                    <NumberField
+                        label="Default mount (MB)"
+                        min={QUOTA_MIN_MB}
+                        value={defaultMountMaxSizeMB}
+                        onChange={(value) => updateQuota('defaultMountMaxSizeMB', value)}
+                        error={problems.mount}
+                    />
+                    <NumberField
+                        label="Max upload (MB)"
+                        min={1}
+                        max={UPLOAD_CAP_MAX_MB}
+                        value={maxUploadSizeMB}
+                        onChange={(value) => updateQuota('maxUploadSizeMB', value)}
+                        description={`At most ${UPLOAD_CAP_MAX_MB} MB, the largest upload the server takes.`}
+                        error={problems.upload}
+                    />
+                    <NumberField
+                        label="Trash retention (days)"
+                        min={0}
+                        value={trashRetentionDays}
+                        onChange={(value) => updateQuota('trashRetentionDays', value)}
+                        description="0 keeps deleted files until the Trash is emptied."
+                        error={problems.trash}
+                    />
                 </div>
             </SettingsSection>
 
@@ -326,26 +291,14 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                 title="Security log"
                 description="Eigen keeps today and this many whole days before it, and deletes older days at the next daily sweep. Backups keep their own copy. Keep at least 90 days to look back at an incident."
             >
-                <div className="space-y-1.5">
-                    <Label htmlFor={`${fieldId}-log-days`}>Days to keep the security log</Label>
-                    <Input
-                        id={`${fieldId}-log-days`}
-                        type="number"
-                        min={SECURITY_LOG_DAYS_MIN}
-                        max={SECURITY_LOG_DAYS_MAX}
-                        value={Number.isNaN(logDays) ? '' : logDays}
-                        onChange={(e) =>
-                            setDraft((prev) => ({ ...prev, security: { logDays: e.target.valueAsNumber } }))
-                        }
-                        aria-invalid={logDaysOutOfRange || undefined}
-                        aria-describedby={logDaysOutOfRange ? `${fieldId}-log-days-error` : undefined}
-                    />
-                    {logDaysOutOfRange && (
-                        <FieldError id={`${fieldId}-log-days-error`}>
-                            A whole number of days, from {SECURITY_LOG_DAYS_MIN} to {SECURITY_LOG_DAYS_MAX}
-                        </FieldError>
-                    )}
-                </div>
+                <NumberField
+                    label="Days to keep the security log"
+                    min={SECURITY_LOG_DAYS_MIN}
+                    max={SECURITY_LOG_DAYS_MAX}
+                    value={logDays}
+                    onChange={(value) => setDraft((prev) => ({ ...prev, security: { logDays: value } }))}
+                    error={problems.logDays}
+                />
             </SettingsSection>
 
             <Separator />

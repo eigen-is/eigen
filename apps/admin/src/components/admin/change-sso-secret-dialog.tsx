@@ -4,7 +4,7 @@
 
 import { useChangeSsoClientSecret } from '@workspace/lib/settings';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useState } from 'react';
 
 type ChangeSsoSecretDialogProps = {
@@ -30,23 +30,24 @@ export function ChangeSsoSecretDialog({ open, onOpenChange, providerId }: Change
 function ChangeSsoSecretForm({ providerId }: { providerId: string }) {
     const [clientSecret, setClientSecret] = useState('');
     const changeSecret = useChangeSsoClientSecret(providerId);
+    const problem = !clientSecret.trim() && 'Add the client secret';
 
     return (
         <FormDialogForm
             changed={clientSecret !== ''}
             submitLabel="Save"
             onSubmit={async () => {
-                if (!clientSecret.trim()) return false;
+                if (problem) return false;
                 await changeSecret.mutateAsync(clientSecret);
             }}
         >
-            <RequiredTextField
+            <TextField
                 label="Client secret"
                 type="password"
                 autoComplete="new-password"
                 value={clientSecret}
                 onChange={setClientSecret}
-                message="Add the client secret"
+                problem={problem}
             />
         </FormDialogForm>
     );

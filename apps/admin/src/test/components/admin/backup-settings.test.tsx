@@ -1,7 +1,9 @@
 // Backups keeps the page contract, and its Save sends only the backup settings that changed. A saved secret is never
 // shown: the page opens with nothing to save and saves the bucket with it blank, until the bucket moves, which asks for
-// it again. A save that brings a notice about the bucket shows it until dismissed.
+// it again. The number of backups to keep can be emptied and retyped, and one the server refuses saves nothing. A save
+// that brings a notice about the bucket shows it until dismissed.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -100,6 +102,24 @@ test('a change to the schedule alone saves the schedule and nothing else', async
     await type('Nightly backups to keep', '14');
     await clickSave();
     expect(save.mock.calls).toEqual([[{ backups: { schedule: { enabled: true, keep: 14 } } }]]);
+});
+
+test('the backups to keep can be emptied and retyped, and a number out of range saves nothing', async () => {
+    const keep = 'Backups to keep in the bucket';
+    backups = WITH_SAVED_SECRET;
+    await openPage();
+    for (const value of ['', '0', String(BACKUP_KEEP_MAX + 1), '2.5']) {
+        await type(keep, value);
+        expect(input(keep).value).toBe(value);
+        expect(document.getElementById(input(keep).getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+            `Use a whole number from 1 to ${BACKUP_KEEP_MAX}`,
+        );
+        await clickSave();
+        expect(save).not.toHaveBeenCalled();
+    }
+    await type(keep, '5');
+    await clickSave();
+    expect(save.mock.calls).toEqual([[{ backups: { upload: { keep: 5 } } }]]);
 });
 
 test('the backups page with a saved secret opens with nothing to save', async () => {

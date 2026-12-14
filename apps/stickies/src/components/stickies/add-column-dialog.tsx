@@ -3,7 +3,7 @@
 
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useState } from 'react';
 
 type AddColumnDialogProps = {
@@ -23,20 +23,21 @@ export function AddColumnDialog({ open, onOpenChange, onAddColumn }: AddColumnDi
 // Mounted with the dialog, so each opening starts with an empty title.
 function AddColumnForm({ onAddColumn }: Pick<AddColumnDialogProps, 'onAddColumn'>) {
     const [title, setTitle] = useState('');
+    const problem = !title.trim() && FIELD_MESSAGES.titleMissing;
 
     const handleSubmit = () => {
-        if (!title.trim()) return false;
+        if (problem) return false;
         onAddColumn(title.trim());
     };
 
     return (
         <FormDialogForm changed={title !== ''} submitLabel="Add column" onSubmit={handleSubmit}>
-            <RequiredTextField
+            <TextField
                 label="Title"
                 value={title}
                 onChange={setTitle}
                 placeholder="Enter column title"
-                message={FIELD_MESSAGES.titleMissing}
+                problem={problem}
             />
         </FormDialogForm>
     );

@@ -24,9 +24,9 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@workspace/ui/components/table';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useReturnedSsoError } from '@workspace/ui/hooks/use-returned-sso-error';
@@ -49,8 +49,9 @@ export function AppPasswords({ email }: { email: string }) {
         ? getErrorMessage(confirmSignIn.error)
         : ssoError && ssoErrorMessage(ssoError);
 
+    const problem = !name.trim() && FIELD_MESSAGES.nameMissing;
     const handleCreate = async () => {
-        if (!name.trim()) return false;
+        if (problem) return false;
         try {
             const { key } = await createAppPassword.mutateAsync(name.trim());
             setNewKey(key);
@@ -105,16 +106,16 @@ export function AppPasswords({ email }: { email: string }) {
                 )}
 
                 <FormShell className="flex items-start gap-2" onSubmit={() => run(handleCreate)}>
-                    <RequiredTextField
+                    <TextField
                         label="Name"
                         placeholder="e.g. Thunderbird"
                         value={name}
                         onChange={setName}
-                        message={FIELD_MESSAGES.nameMissing}
+                        problem={problem}
                         maxLength={APP_PASSWORD_NAME_MAX_LENGTH}
-                        className="flex-1 gap-1"
+                        className="flex-1"
                     />
-                    <Button type="submit" className="mt-6" pending={pending}>
+                    <Button type="submit" className="mt-7" pending={pending}>
                         <Plus className="h-4 w-4 mr-1" />
                         Generate
                     </Button>

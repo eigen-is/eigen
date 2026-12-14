@@ -5,6 +5,7 @@
 
 import { useCheckSetupS3, useCompleteSetup, useHardenSetupS3 } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import { ORG_NAME_MAX_LENGTH, SENDER_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -20,16 +21,11 @@ import {
 import { EigenLoader } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
-import { FieldError } from '@workspace/ui/components/field';
-import { FormShell, useFormSubmitted } from '@workspace/ui/components/form-shell';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
+import { FormShell } from '@workspace/ui/components/form-shell';
 import { EmptyState } from '@workspace/ui/components/layout/app';
-import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
-import { MemberNameField } from '@workspace/ui/components/member-name-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { CheckCircle2, KeyRound } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 import { StorageTypePicker } from './storage-type-picker';
 
@@ -50,16 +46,6 @@ export function SetupWizard({ status, setupToken }: { status: SetupStatus; setup
     return <SetupForm status={status} setupToken={setupToken} />;
 }
 
-type SetupFields = {
-    orgName: string;
-    // Empty means the org name; the server stores only a sender that differs from the defaults.
-    senderName: string;
-    senderAddress: string;
-    adminName: string;
-    adminUsername: string;
-    adminPassword: string;
-};
-
 function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: string }) {
     const completeSetup = useCompleteSetup(setupToken);
     const s3Check = useCheckSetupS3(setupToken);
@@ -67,8 +53,9 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
     const { pending, run } = useDialogPending();
 
     const [completed, setCompleted] = useState(false);
-    const [fields, setFields] = useState<SetupFields>({
+    const [fields, setFields] = useState({
         orgName: '',
+        // Empty means the org name; the server stores only a sender that differs from the defaults.
         senderName: '',
         senderAddress: defaultSenderAddress(status.mailDomain),
         adminName: '',
@@ -80,15 +67,24 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
     const [s3Verified, setS3Verified] = useState(true);
     const onS3Verified = useCallback((verified: boolean) => setS3Verified(verified), []);
 
+    const update = (patch: Partial<typeof fields>) => setFields((prev) => ({ ...prev, ...patch }));
+    const username = fields.adminUsername.trim().toLowerCase();
+    const problems = {
+        orgName: !fields.orgName && FIELD_MESSAGES.nameMissing,
+        senderAddress: !validateEmailAddress(fields.senderAddress) && FIELD_MESSAGES.invalidEmail,
+        adminName: !fields.adminName.trim() && FIELD_MESSAGES.nameMissing,
+        adminUsername: username ? (validateUsername(username) ?? undefined) : FIELD_MESSAGES.usernameMissing,
+        adminPassword: fields.adminPassword.length < MIN_PASSWORD_LENGTH && FIELD_MESSAGES.passwordTooShort,
+    };
+
     const handleSubmit = async () => {
-        const problems = problemsOf(fields);
         if (Object.values(problems).some(Boolean) || !s3Verified) return false;
         await completeSetup.mutateAsync({
             orgName: fields.orgName.trim(),
             senderName: fields.senderName,
             senderAddress: fields.senderAddress,
             storageType,
-            adminUsername: usernameOf(fields),
+            adminUsername: username,
             adminPassword: fields.adminPassword,
             adminName: fields.adminName,
             s3Config: storageType === 's3' ? s3Config : undefined,
@@ -129,24 +125,79 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
                 </CardHeader>
                 <CardContent>
                     <FormShell className="space-y-6" onSubmit={() => run(handleSubmit)} autoFocus>
-                        <SetupFieldset
-                            fields={fields}
-                            onChange={(patch) => setFields((prev) => ({ ...prev, ...patch }))}
-                            mailDomain={status.mailDomain}
-                            storagePicker={
-                                <StorageTypePicker
-                                    storageType={storageType}
-                                    onStorageTypeChange={setStorageType}
-                                    s3Config={s3Config}
-                                    onS3ConfigChange={setS3Config}
-                                    checkS3={(config) => s3Check.mutateAsync(config)}
-                                    hardenS3={(config, noncurrentDays) =>
-                                        s3Harden.mutateAsync({ ...config, noncurrentDays })
-                                    }
-                                    onS3Verified={onS3Verified}
+                        <div className="space-y-4">
+                            <h3 className="font-medium text-lg">Server configuration</h3>
+                            <TextField
+                                label="Organization name"
+                                placeholder={ORG_NAME_PLACEHOLDER}
+                                maxLength={ORG_NAME_MAX_LENGTH}
+                                value={fields.orgName}
+                                onChange={(orgName) => update({ orgName: orgName.trimStart() })}
+                                problem={problems.orgName}
+                            />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <TextField
+                                    label="Sender name"
+                                    placeholder={fields.orgName.trim() || ORG_NAME_PLACEHOLDER}
+                                    maxLength={SENDER_NAME_MAX_LENGTH}
+                                    value={fields.senderName}
+                                    onChange={(senderName) => update({ senderName })}
                                 />
-                            }
-                        />
+                                <TextField
+                                    label="Sender address"
+                                    type="email"
+                                    maxLength={EMAIL_MAX_LENGTH}
+                                    value={fields.senderAddress}
+                                    onChange={(address) => update({ senderAddress: address.trim() })}
+                                    description="Notifications, codes and invitations are sent from this address. Your mail relay must be allowed to send from it."
+                                    problem={problems.senderAddress}
+                                    error={fields.senderAddress !== '' && problems.senderAddress}
+                                />
+                            </div>
+                            <StorageTypePicker
+                                storageType={storageType}
+                                onStorageTypeChange={setStorageType}
+                                s3Config={s3Config}
+                                onS3ConfigChange={setS3Config}
+                                checkS3={(config) => s3Check.mutateAsync(config)}
+                                hardenS3={(config, noncurrentDays) =>
+                                    s3Harden.mutateAsync({ ...config, noncurrentDays })
+                                }
+                                onS3Verified={onS3Verified}
+                            />
+                        </div>
+
+                        <div className="space-y-4 pt-6 border-t">
+                            <h3 className="font-medium text-lg">Admin account</h3>
+                            <TextField
+                                label="Name"
+                                autoComplete="name"
+                                maxLength={MEMBER_NAME_MAX_LENGTH}
+                                value={fields.adminName}
+                                onChange={(adminName) => update({ adminName })}
+                                problem={problems.adminName}
+                            />
+                            <TextField
+                                label="Username"
+                                mailDomain={status.mailDomain}
+                                placeholder="jane"
+                                autoComplete="off"
+                                value={fields.adminUsername}
+                                onChange={(adminUsername) => update({ adminUsername })}
+                                description="You sign in with this address"
+                                problem={problems.adminUsername}
+                                error={username !== '' && problems.adminUsername}
+                            />
+                            <TextField
+                                label="Password"
+                                type="password"
+                                autoComplete="new-password"
+                                value={fields.adminPassword}
+                                onChange={(adminPassword) => update({ adminPassword })}
+                                description={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                                problem={problems.adminPassword}
+                            />
+                        </div>
 
                         <div className="space-y-1.5">
                             <Button type="submit" pending={pending} className="w-full">
@@ -163,164 +214,4 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
             </Card>
         </div>
     );
-}
-
-// Its own component, so it reads whether Complete setup was pressed.
-function SetupFieldset({
-    fields,
-    onChange,
-    mailDomain,
-    storagePicker,
-}: {
-    fields: SetupFields;
-    onChange: (patch: Partial<SetupFields>) => void;
-    mailDomain: string;
-    storagePicker: ReactNode;
-}) {
-    const submitted = useFormSubmitted();
-    const problems = problemsOf(fields);
-    // A wrong sender or username shows as it is typed, a missing value only once Complete setup was pressed.
-    const shown = (field: keyof SetupFields) =>
-        submitted || (LIVE.has(field) && fields[field] !== '') ? problems[field] : undefined;
-    const note = (field: keyof SetupFields) => {
-        const problem = shown(field);
-        const id = `${field}-note`;
-        const text = problem ?? HINTS[field];
-        return {
-            input: { 'aria-invalid': !!problem || undefined, 'aria-describedby': text ? id : undefined },
-            line: problem ? (
-                <FieldError id={id} className="mt-1">
-                    {problem}
-                </FieldError>
-            ) : (
-                text && (
-                    <p id={id} className="text-xs text-muted-foreground mt-1">
-                        {text}
-                    </p>
-                )
-            ),
-        };
-    };
-    const orgName = note('orgName');
-    const senderAddress = note('senderAddress');
-    const adminUsername = note('adminUsername');
-    const adminPassword = note('adminPassword');
-
-    return (
-        <>
-            <div className="space-y-4">
-                <h3 className="font-medium text-lg">Server configuration</h3>
-
-                <div>
-                    <Label htmlFor="orgName">Organization name</Label>
-                    <Input
-                        id="orgName"
-                        value={fields.orgName}
-                        onChange={(e) => onChange({ orgName: e.target.value.trimStart() })}
-                        placeholder={ORG_NAME_PLACEHOLDER}
-                        maxLength={ORG_NAME_MAX_LENGTH}
-                        className="mt-1.5"
-                        {...orgName.input}
-                    />
-                    {orgName.line}
-                </div>
-
-                <div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <Label htmlFor="senderName">Sender name</Label>
-                            <Input
-                                id="senderName"
-                                value={fields.senderName}
-                                onChange={(e) => onChange({ senderName: e.target.value })}
-                                placeholder={fields.orgName.trim() || ORG_NAME_PLACEHOLDER}
-                                maxLength={SENDER_NAME_MAX_LENGTH}
-                                className="mt-1.5"
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="senderAddress">Sender address</Label>
-                            <Input
-                                id="senderAddress"
-                                type="email"
-                                maxLength={EMAIL_MAX_LENGTH}
-                                value={fields.senderAddress}
-                                onChange={(e) => onChange({ senderAddress: e.target.value.trim() })}
-                                className="mt-1.5"
-                                {...senderAddress.input}
-                            />
-                        </div>
-                    </div>
-                    {senderAddress.line}
-                </div>
-
-                {storagePicker}
-            </div>
-
-            <div className="space-y-4 pt-6 border-t">
-                <h3 className="font-medium text-lg">Admin account</h3>
-
-                <MemberNameField
-                    label="Full name"
-                    value={fields.adminName}
-                    onChange={(adminName) => onChange({ adminName })}
-                    autoComplete="name"
-                    className="gap-1.5"
-                    labelClassName="leading-none"
-                />
-
-                <div>
-                    <Label htmlFor="adminUsername">Username</Label>
-                    <MailDomainInput
-                        id="adminUsername"
-                        value={fields.adminUsername}
-                        onChange={(e) => onChange({ adminUsername: e.target.value })}
-                        mailDomain={mailDomain}
-                        groupClassName="mt-1.5"
-                        placeholder="jane"
-                        autoComplete="off"
-                        {...adminUsername.input}
-                    />
-                    {adminUsername.line}
-                </div>
-
-                <div>
-                    <Label htmlFor="adminPassword">Password</Label>
-                    <Input
-                        id="adminPassword"
-                        type="password"
-                        autoComplete="new-password"
-                        value={fields.adminPassword}
-                        onChange={(e) => onChange({ adminPassword: e.target.value })}
-                        className="mt-1.5"
-                        {...adminPassword.input}
-                    />
-                    {adminPassword.line}
-                </div>
-            </div>
-        </>
-    );
-}
-
-const LIVE: ReadonlySet<keyof SetupFields> = new Set(['senderAddress', 'adminUsername']);
-
-// The line under a field while nothing is wrong with it.
-const HINTS: Partial<Record<keyof SetupFields, string>> = {
-    senderAddress:
-        'Notifications, codes and invitations are sent from this address. Your mail relay must be allowed to send from it.',
-    adminUsername: 'You sign in with this address',
-    adminPassword: `At least ${MIN_PASSWORD_LENGTH} characters`,
-};
-
-const usernameOf = (fields: SetupFields) => fields.adminUsername.trim().toLowerCase();
-
-function problemsOf(fields: SetupFields): Partial<Record<keyof SetupFields, string>> {
-    const username = usernameOf(fields);
-    return {
-        orgName: fields.orgName ? undefined : FIELD_MESSAGES.nameMissing,
-        senderAddress: validateEmailAddress(fields.senderAddress) ? undefined : FIELD_MESSAGES.invalidEmail,
-        adminName: fields.adminName.trim() ? undefined : FIELD_MESSAGES.nameMissing,
-        adminUsername: username ? (validateUsername(username) ?? undefined) : FIELD_MESSAGES.usernameMissing,
-        adminPassword: fields.adminPassword.length < MIN_PASSWORD_LENGTH ? FIELD_MESSAGES.passwordTooShort : undefined,
-    };
 }

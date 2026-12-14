@@ -46,7 +46,7 @@ export function StorageTypePicker({
 
     return (
         <div className="space-y-4">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
                 <Label>Storage type</Label>
                 <Select
                     value={storageType}

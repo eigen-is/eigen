@@ -4,15 +4,15 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loadIntoSession, useInviteRegister } from '@workspace/lib/auth';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
-import { MemberNameField } from '@workspace/ui/components/member-name-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { cn } from '@workspace/ui/lib/utils';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -51,10 +51,10 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
                     control={form.control}
                     name="name"
                     render={({ field, fieldState }) => (
-                        <MemberNameField
+                        <TextField
+                            label="Name"
                             autoComplete="name"
-                            className="gap-2"
-                            labelClassName={cn('leading-none', fieldState.error && 'text-destructive')}
+                            maxLength={MEMBER_NAME_MAX_LENGTH}
                             error={fieldState.error?.message}
                             {...field}
                         />

@@ -7,7 +7,7 @@
 import { isRefusedSsoAdd, useAddSsoProvider } from '@workspace/lib/settings';
 import { FIELD_MESSAGES, validateDomainName } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useState } from 'react';
 
 type AddSsoProviderDialogProps = {
@@ -38,15 +38,19 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
     const [domainError, setDomainError] = useState<string>();
     const [issuerError, setIssuerError] = useState<string>();
     const addProvider = useAddSsoProvider();
+    const problems = {
+        domain: domain.trim() ? !validateDomainName(domain) && FIELD_MESSAGES.invalidDomain : 'Add a domain',
+        issuer: !issuer.trim() && 'Add the issuer',
+        clientId: !clientId.trim() && 'Add the client ID',
+        clientSecret: !clientSecret.trim() && 'Add the client secret',
+    };
 
     return (
         <FormDialogForm
             changed={domain !== '' || issuer !== '' || clientId !== '' || clientSecret !== ''}
             submitLabel="Add"
             onSubmit={async () => {
-                const domainValid = validateDomainName(domain);
-                if (!domainValid && domain.trim()) setDomainError(FIELD_MESSAGES.invalidDomain);
-                if (!domainValid || ![issuer, clientId, clientSecret].every((value) => value.trim())) return false;
+                if (Object.values(problems).some(Boolean)) return false;
                 setIssuerError(undefined);
                 try {
                     const provider = await addProvider.mutateAsync({ domain, issuer, clientId, clientSecret });
@@ -63,37 +67,37 @@ function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void
                 }
             }}
         >
-            <RequiredTextField
+            <TextField
                 label="Domain"
                 value={domain}
                 onChange={(value) => {
                     setDomain(value);
                     setDomainError(undefined);
                 }}
-                message="Add a domain"
+                problem={problems.domain}
                 error={domainError}
                 placeholder="acme.com"
                 description="Use the server's mail domain to give everyone who signs in a full mailbox."
             />
-            <RequiredTextField
+            <TextField
                 label="Issuer"
                 value={issuer}
                 onChange={(value) => {
                     setIssuer(value);
                     setIssuerError(undefined);
                 }}
-                message="Add the issuer"
+                problem={problems.issuer}
                 error={issuerError}
                 placeholder="https://login.acme.com/application/o/eigen/"
             />
-            <RequiredTextField label="Client ID" value={clientId} onChange={setClientId} message="Add the client ID" />
-            <RequiredTextField
+            <TextField label="Client ID" value={clientId} onChange={setClientId} problem={problems.clientId} />
+            <TextField
                 label="Client secret"
                 type="password"
                 autoComplete="new-password"
                 value={clientSecret}
                 onChange={setClientSecret}
-                message="Add the client secret"
+                problem={problems.clientSecret}
             />
         </FormDialogForm>
     );

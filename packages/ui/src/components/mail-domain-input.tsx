@@ -6,16 +6,13 @@
 import type { ComponentProps } from 'react';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from './input-group';
 
-type MailDomainInputProps = Omit<ComponentProps<'input'>, 'value'> & {
-    value: string;
-    mailDomain?: string | null;
-    groupClassName?: string;
-};
-
-export function MailDomainInput({ value, mailDomain, groupClassName, ...inputProps }: MailDomainInputProps) {
+export function MailDomainInput({
+    mailDomain,
+    ...inputProps
+}: ComponentProps<'input'> & { mailDomain?: string | null }) {
     return (
-        <InputGroup className={groupClassName}>
-            <InputGroupInput value={value} {...inputProps} />
+        <InputGroup>
+            <InputGroupInput {...inputProps} />
             {mailDomain && (
                 <InputGroupAddon align="inline-end">
                     <InputGroupText>@{mailDomain}</InputGroupText>

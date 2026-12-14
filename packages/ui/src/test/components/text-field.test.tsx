@@ -1,6 +1,6 @@
-// A required field says nothing while the form is fresh, shows its message under it once Save was pressed with it
-// blank, and shows a reason from elsewhere, such as a taken name, the same way. A description shows inside the field.
-// Password managers stay out of it unless the caller names its autocomplete.
+// A field says nothing while the form is fresh, shows its problem under it once Save was pressed, and shows an error,
+// such as a taken name, at once. A description shows inside the field and is read out with it. A field without a
+// problem is optional. Password managers stay out of it unless the caller names its autocomplete.
 import { afterEach, expect, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
@@ -9,7 +9,7 @@ installHappyDom();
 
 const { act, useState } = await import('react');
 const { FormShell } = await import('../../components/form-shell');
-const { RequiredTextField } = await import('../../components/required-text-field');
+const { TextField } = await import('../../components/text-field');
 const { field, type } = await import('../form-contract');
 
 let unmount = async () => {};
@@ -19,11 +19,11 @@ function Form({ error, disabled, description }: { error?: string; disabled?: boo
     const [name, setName] = useState('');
     return (
         <FormShell onSubmit={() => (name.trim() ? undefined : false)}>
-            <RequiredTextField
+            <TextField
                 label="Name"
                 value={name}
                 onChange={setName}
-                message="Add a name"
+                problem={!name.trim() && 'Add a name'}
                 error={error}
                 disabled={disabled}
                 description={description}
@@ -66,6 +66,26 @@ test('a field the user may not change asks for nothing', async () => {
     expect(messageUnder('Name')).toBeUndefined();
 });
 
+test('a field without a problem is optional', async () => {
+    ({ unmount } = await renderInDocument(
+        <FormShell onSubmit={() => false}>
+            <TextField label="Nickname" value="" onChange={() => {}} />
+            <button type="submit">Save</button>
+        </FormShell>,
+    ));
+    await save();
+    expect(field('Nickname').getAttribute('aria-invalid')).toBeNull();
+    expect(messageUnder('Nickname')).toBeUndefined();
+});
+
+test('a description and a problem are both read out with the field', async () => {
+    ({ unmount } = await renderInDocument(<Form description="Use your team's name" />));
+    expect(messageUnder('Name')).toBe("Use your team's name");
+    await save();
+    const ids = field('Name').getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(["Use your team's name", 'Add a name']);
+});
+
 test('a description shows inside the field', async () => {
     ({ unmount } = await renderInDocument(<Form description="Use your team's name" />));
     expect(
@@ -76,15 +96,8 @@ test('a description shows inside the field', async () => {
 test('a plain field keeps password managers out, and a secret that names its autocomplete keeps them in', async () => {
     ({ unmount } = await renderInDocument(
         <FormShell onSubmit={() => {}}>
-            <RequiredTextField label="Name" value="" onChange={() => {}} message="Add a name" />
-            <RequiredTextField
-                label="Client secret"
-                type="password"
-                autoComplete="new-password"
-                value=""
-                onChange={() => {}}
-                message="Add the client secret"
-            />
+            <TextField label="Name" value="" onChange={() => {}} />
+            <TextField label="Client secret" type="password" autoComplete="new-password" value="" onChange={() => {}} />
         </FormShell>,
     ));
     expect(field('Name').getAttribute('autocomplete')).toBe('off');

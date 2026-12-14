@@ -4,8 +4,10 @@
 // for an incomplete bucket says which field under it and focuses that field. A saved secret is never shown: the page
 // opens with nothing to save, and saves and tests the default storage with it blank. A bucket typed before a switch
 // away from S3 is still there on the way back, and a save without S3 leaves it out. Each switch is named by its label
-// and described by its sentence. The days the security log keeps are a whole number between the allowed bounds.
+// and described by its sentence. The days the security log keeps are a whole number between the allowed bounds. A quota
+// can be emptied and retyped, and Save refuses an empty one under its field.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { SECURITY_LOG_DAYS_MAX, SECURITY_LOG_DAYS_MIN } from '@workspace/lib/constants/settings';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
@@ -270,6 +272,37 @@ test('each notification switch is named by its label and described by its senten
     expect(description?.textContent).toBe("An invitation can't wait, and Google Calendar and Outlook email it too.");
 });
 
+test('a quota can be emptied and retyped, and an empty one saves nothing', async () => {
+    await openPage();
+    const quotas = {
+        'Mail, Contacts & Calendar (MB)': 'Use at least 10 MB',
+        'Default mount (MB)': 'Use at least 10 MB',
+        'Max upload (MB)': `Use 1 to ${UPLOAD_CAP_MAX_MB} MB`,
+        'Trash retention (days)': 'Use a whole number of days, 0 or more',
+    };
+    for (const [label, message] of Object.entries(quotas)) {
+        const quota = field(label);
+        if (!(quota instanceof HTMLInputElement)) throw new Error(`${label} is no input`);
+        const saved = quota.value;
+        await type(label, '');
+        expect(quota.value).toBe('');
+        const described = quota.getAttribute('aria-describedby')?.split(' ').at(-1);
+        expect(document.getElementById(described ?? '')?.textContent).toBe(message);
+        await act(async () => pressEnter(quota));
+        expect(save).not.toHaveBeenCalled();
+        await type(label, saved);
+    }
+    expect(button('Save')).toBeUndefined();
+});
+
+test("a quota's first digit can be replaced, with the zeros after it left alone", async () => {
+    await openPage();
+    const mount = field('Default mount (MB)');
+    if (!(mount instanceof HTMLInputElement)) throw new Error('the quota is no input');
+    await type('Default mount (MB)', '00');
+    expect(mount.value).toBe('00');
+});
+
 test("the security log's days save as a whole number within the bounds, and say so under the field otherwise", async () => {
     await openPage();
     const days = 'Days to keep the security log';
@@ -277,7 +310,7 @@ test("the security log's days save as a whole number within the bounds, and say 
         await type(days, value);
         expect(field(days).getAttribute('aria-invalid')).toBe('true');
         expect(document.getElementById(field(days).getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-            `A whole number of days, from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
+            `Use a whole number of days from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
         );
         await act(async () => pressEnter(field(days)));
         expect(save).not.toHaveBeenCalled();

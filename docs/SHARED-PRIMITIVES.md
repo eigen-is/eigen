@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2682 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2681 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (344)
+## Components (343)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -262,7 +262,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FontPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-picker.tsx |
 | `FontSizeStepper` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-size-stepper.tsx |
 | `ImagePlaceholder` | `@workspace/ui/components/media` | packages/ui/src/components/media/image-placeholder.tsx |
-| `MemberNameField` | `@workspace/ui/components/member-name-field` | packages/ui/src/components/member-name-field.tsx |
 | `Menubar` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `MenubarContent` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `MenubarMenu` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
@@ -305,7 +304,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ZOrderButtons` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/z-order.tsx |
 | `RadioGroup` | `@workspace/ui/components/radio-group` | packages/ui/src/components/radio-group.tsx |
 | `RadioGroupItem` | `@workspace/ui/components/radio-group` | packages/ui/src/components/radio-group.tsx |
-| `RequiredTextField` | `@workspace/ui/components/required-text-field` | packages/ui/src/components/required-text-field.tsx |
 | `ScrollArea` | `@workspace/ui/components/scroll-area` | packages/ui/src/components/scroll-area.tsx |
 | `FindInDocumentButton` | `@workspace/ui/components/search` | packages/ui/src/components/search/find-in-document-button.tsx |
 | `FindInDocumentMenuItem` | `@workspace/ui/components/search` | packages/ui/src/components/search/find-in-document-button.tsx |
@@ -335,6 +333,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `TabsContent` | `@workspace/ui/components/tabs` | packages/ui/src/components/tabs.tsx |
 | `TabsList` | `@workspace/ui/components/tabs` | packages/ui/src/components/tabs.tsx |
 | `TabsTrigger` | `@workspace/ui/components/tabs` | packages/ui/src/components/tabs.tsx |
+| `TextField` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `Textarea` | `@workspace/ui/components/textarea` | packages/ui/src/components/textarea.tsx |
 | `Toggle` | `@workspace/ui/components/toggle` | packages/ui/src/components/toggle.tsx |
 | `ToggleGroup` | `@workspace/ui/components/toggle-group` | packages/ui/src/components/toggle-group.tsx |
@@ -2657,12 +2656,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `numberAtStep` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-number-input.tsx |
 | `numToStr` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/merged-select.tsx |
 | `sealed` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
-| `NO_AUTOFILL` | `@workspace/ui/components/required-text-field` | packages/ui/src/components/required-text-field.tsx |
 | `FIND_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `FIND_REPLACE_HOTKEY` | `@workspace/ui/components/search` | packages/ui/src/components/search/doc-search-provider.tsx |
 | `buildDocSearchQuery` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `searchFlashKey` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `nextSortDir` | `@workspace/ui/components/sort-header` | packages/ui/src/components/sort-header.tsx |
+| `NO_AUTOFILL` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `toggleVariants` | `@workspace/ui/components/toggle` | packages/ui/src/components/toggle.tsx |
 | `USER_ITEM_AVATAR_SIZE` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |
 | `isVectorFontLoaded` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/text-measure.ts |

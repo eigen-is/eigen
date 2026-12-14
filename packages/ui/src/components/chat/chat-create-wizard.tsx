@@ -49,7 +49,7 @@ import { FooterTool } from '../form-dialog';
 import { FormShell } from '../form-shell';
 import { InfoBlock, STRETCHED_TRIGGER_CLASS } from '../info-block';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
-import { RequiredTextField } from '../required-text-field';
+import { TextField } from '../text-field';
 import { UserItem } from '../user/user-item';
 
 const MATCH_DEBOUNCE_MS = 300;
@@ -253,11 +253,12 @@ function ChatCreateForm({
         setCreateError(undefined);
     };
 
-    // An empty name would create a file called just '.eigenchat', so the name field says so instead.
+    // An empty name would create a file called just '.eigenchat'.
+    const problem = !name.trim() && FIELD_MESSAGES.nameMissing;
     const createChat = async () => {
         if (locationLoading) return;
+        if (problem) return false;
         const fileName = name.trim();
-        if (!fileName) return false;
         try {
             goToRoom(
                 await createRoom.mutateAsync({
@@ -375,7 +376,7 @@ function ChatCreateForm({
                 </div>
             ) : (
                 <div className="-mx-6 flex flex-1 flex-col min-h-0">
-                    <RequiredTextField
+                    <TextField
                         ref={nameRef}
                         id="chat-wizard-name"
                         label="Name"
@@ -385,7 +386,7 @@ function ChatCreateForm({
                             setTypedName(value);
                             setCreateError(undefined);
                         }}
-                        message={FIELD_MESSAGES.nameMissing}
+                        problem={problem}
                         error={createError}
                     />
 
