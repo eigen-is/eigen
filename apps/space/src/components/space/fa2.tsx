@@ -105,7 +105,9 @@ export function TwoFactorQrStep({
                 <Button variant="outline" onClick={onBack}>
                     Back
                 </Button>
-                <Button onClick={onContinue}>Continue</Button>
+                <Button autoFocus onClick={onContinue}>
+                    Continue
+                </Button>
             </div>
         </div>
     );
@@ -147,7 +149,7 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
             />
 
             <div className="flex justify-between gap-3">
-                <Button type="button" variant="outline" onClick={onBack} disabled={pending}>
+                <Button variant="outline" onClick={onBack} disabled={pending}>
                     Back
                 </Button>
                 <Button type="submit" pending={pending}>
@@ -219,7 +221,8 @@ const LEAVE_CODES_QUESTION = {
 export function TwoFactorDisable() {
     const disable2FA = useDisable2FA();
     const { pending, run } = useDialogPending();
-    const [open, setOpen] = useState(false);
+    // Undefined until the first opening, so the button takes the focus back after Cancel and not as the page loads.
+    const [open, setOpen] = useState<boolean>();
     const [password, setPassword] = useState('');
     const problem = !password && 'Password is required';
 
@@ -242,7 +245,7 @@ export function TwoFactorDisable() {
     if (!open) {
         return (
             <div className="flex justify-end">
-                <Button variant="destructive" onClick={() => setOpen(true)}>
+                <Button autoFocus={open === false} variant="destructive" onClick={() => setOpen(true)}>
                     Disable two-factor authentication
                 </Button>
             </div>
@@ -265,7 +268,7 @@ export function TwoFactorDisable() {
                 error={isWrongPassword(disable2FA.error) && disable2FA.error.message}
             />
             <div className="flex justify-end gap-3">
-                <Button type="button" variant="outline" onClick={close} disabled={pending}>
+                <Button variant="outline" onClick={close} disabled={pending}>
                     Cancel
                 </Button>
                 <Button type="submit" variant="destructive" pending={pending}>

@@ -173,6 +173,18 @@ test('a password manager knows each field, and the setup key has a name', async 
     expect(field('Confirm your password').autocomplete).toBe('current-password');
 });
 
+test('Back to the QR code lands on Continue, and Cancel on the button that opened the form', async () => {
+    await renderAt(createElement(TwoFactorQrStep, { ...SECRET, onBack: () => {}, onContinue: () => {} }));
+    expect(document.activeElement).toBe(button('Continue'));
+
+    await renderAt(createElement(TwoFactorDisable));
+    const disable = () => button('Disable two-factor authentication');
+    expect(document.activeElement).not.toBe(disable());
+    await act(async () => disable().click());
+    await act(async () => button('Cancel').click());
+    expect(document.activeElement).toBe(disable());
+});
+
 test('leaving the recovery codes asks first, and the saved button leaves without asking', async () => {
     const page = await renderAt(createElement(TwoFactorCodesStep, { backupCodes: SECRET.backupCodes }));
     await act(async () => page.history.push('/'));
