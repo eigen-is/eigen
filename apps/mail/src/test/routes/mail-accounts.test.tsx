@@ -4,8 +4,10 @@
 // accounts or more, asks for each inbox's unread count only once it opens, and switches to an inbox. A team's account writes, replies and
 // forwards as the team. Nothing of one account goes along to the
 // next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
-// selection, the open message, the undo and a send on its way stay behind.
+// selection, the open message, the undo and a send on its way stay behind. A reload of the composer waits for its saved
+// draft, or says it is gone, and the id an auto-save assigns leaves the composer as it is.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import type { HistoryState } from '@tanstack/react-router';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
@@ -54,8 +56,21 @@ const server = {
     teams: [SALES_TEAM],
     asked: [] as string[],
     saved: [] as { ownerId: string; subject: string; from: string }[],
+    // The id each save named, none for a new draft.
+    savedIds: [] as (string | undefined)[],
     held: new Map<string, (() => void)[]>(),
+    // The saved draft `draft-1`, whose message 404s without one.
+    draft: undefined as object | undefined,
 };
+const savedDraft = (subject: string, parts: string[] = []) => ({
+    ...message('draft-1', subject),
+    isDraft: true,
+    mailbox: 'Drafts',
+    to: { value: [{ name: '', address: 'ada@example.com' }], text: 'ada@example.com' },
+    attachments: parts.map((filename, index) => ({ filename, contentType: 'application/pdf', size: 1, index })),
+    html: '<p>saved text</p>',
+    text: 'saved text',
+});
 const INBOX: Record<string, { id: string; subject: string }> = {
     [ME]: { id: 'mine', subject: 'My plans' },
     [SALES]: { id: 'ours', subject: 'A quote' },
@@ -81,11 +96,13 @@ async function answer(method: string, path: string, body: string): Promise<unkno
     if (method === 'PUT' && route === 'message/draft') {
         const { mail } = JSON.parse(body);
         server.saved.push({ ownerId, subject: mail.subject, from: mail.from.value[0].address });
+        server.savedIds.push(mail.id);
         return { ...message('draft-1', mail.subject), isDraft: true, mailbox: 'Drafts', attachments: [] };
     }
     if (method === 'POST' && route.startsWith('message/draft/')) {
         return { tempId: 't1', filename: 'quote.pdf', size: 1, contentType: 'application/pdf' };
     }
+    if (route === 'message/draft-1') return server.draft;
     if (route.startsWith('message/')) {
         return {
             ...message(route.slice(8), inbox.subject),
@@ -125,6 +142,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 
+const { subjectFromMailAttachment } = await import('@workspace/lib/file-subject');
 const { act, createElement } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
@@ -136,13 +154,15 @@ beforeEach(() => {
     server.teams = [SALES_TEAM];
     server.asked.length = 0;
     server.saved.length = 0;
+    server.savedIds.length = 0;
+    server.draft = undefined;
     server.held.clear();
 });
 afterEach(async () => {
     await unmount();
 });
 
-async function open(url: string) {
+async function open(url: string, state?: HistoryState) {
     const auth = {
         isAuthenticated: true,
         isLoading: false,
@@ -151,6 +171,8 @@ async function open(url: string) {
         logout: async () => {},
     };
     const history = createMemoryHistory({ initialEntries: [url] });
+    // As a reload finds it: the browser keeps an entry's state with its URL.
+    if (state) history.replace(url, state);
     const router = createRouter({ routeTree, history, context: { auth } });
     await router.load();
     ({ unmount } = await renderInDocument(
@@ -375,6 +397,79 @@ test("a draft typed on while a save runs lands in its own account's Drafts after
     ]);
     // The answer's id must not bring the composer back.
     expect(page.href()).toBe(`/${SALES}/inbox`);
+});
+
+const DRAFT = `/mail/${ME}/message/draft-1`;
+const reloadOnDraft = (state?: HistoryState) => open(`/${ME}/inbox?mode=compose&mailId=draft-1`, state);
+
+test('a reload of the composer waits for its draft, shows its text and files, and saves on into it', async () => {
+    server.draft = savedDraft('Our offer', ['quote.pdf']);
+    hold(DRAFT);
+    await reloadOnDraft();
+    await waitUntil(() => document.querySelector('[aria-label="Loading"]') !== null, 'the loading state');
+    expect(document.getElementById('subject')).toBeNull();
+    expect(button('Send')).toBeUndefined();
+
+    await release(DRAFT);
+    await waitUntil(() => document.getElementById('subject') !== null, 'the composer');
+    expect(field('subject').value).toBe('Our offer');
+    expect(field('to').value).toBe('ada@example.com');
+    await showing('saved text');
+    expect(shows('quote.pdf')).toBe(true);
+    await type(field('subject'), 'Our best offer');
+    await unmount();
+    await waitUntil(() => server.saved.length === 1, 'the closing save');
+    expect(server.savedIds).toEqual(['draft-1']);
+});
+
+test('a reload of a reply shows what was saved, not the quote it opened with', async () => {
+    server.draft = savedDraft('RE: Plans, edited');
+    await reloadOnDraft({ prefillDraft: { subject: 'RE: Plans', html: '<p>the quote</p>' }, composeSessionKey: 'k1' });
+    await waitUntil(() => document.getElementById('subject') !== null, 'the composer');
+    expect(field('subject').value).toBe('RE: Plans, edited');
+    await showing('saved text');
+    expect(shows('the quote')).toBe(false);
+});
+
+// The first save of a forward can run while its parts still upload, so the saved draft may hold none of them yet.
+test.each([
+    ['lacks the part attaches it', [], 1],
+    ['holds the part fetches nothing', ['quote.pdf'], 0],
+])('a reload of a forward whose draft %s', async (_what, parts, fetches) => {
+    server.draft = savedDraft('FW: Plans', parts);
+    const part = { filename: 'quote.pdf', contentType: 'application/pdf', size: 1 };
+    await reloadOnDraft({ forwardedParts: [subjectFromMailAttachment(ME, 'mine', 0, part)], composeSessionKey: 'k1' });
+    await showing('quote.pdf');
+    const fetched = server.asked.filter((r) => r === `GET /mail/${ME}/message/mine/attachment/0/quote.pdf`);
+    expect(fetched).toHaveLength(fetches);
+});
+
+test('a reload keeps the Drive file that opened the composer until the draft is there to take it', async () => {
+    server.draft = savedDraft('Our offer');
+    hold(DRAFT);
+    await open(`/${ME}/inbox?mode=compose&mailId=draft-1&attach=${ME}/default/quote`);
+    await waitUntil(() => server.asked.includes(`GET /drive/${ME}/default/path/quote`), 'the file to be asked for');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await release(DRAFT);
+    await showing('quote.pdf');
+});
+
+test('a reload of a composer whose draft is gone says so, instead of opening an empty one', async () => {
+    await reloadOnDraft();
+    await waitUntilSlow(() => shows('Email not found'), 'the notice');
+    expect(document.getElementById('subject')).toBeNull();
+    expect(button('Send')).toBeUndefined();
+});
+
+test('the id the first auto-save assigns keeps the composer as it is, with no loading state', async () => {
+    const page = await open(`/${ME}/inbox?mode=compose`);
+    await waitUntil(() => document.getElementById('subject') !== null, 'the composer');
+    const subject = field('subject');
+    await type(subject, 'Hi');
+    hold(DRAFT);
+    await waitUntilSlow(() => page.href().includes('mailId=draft-1'), 'the id in the URL');
+    expect(document.getElementById('subject')).toBe(subject);
+    expect(document.querySelector('[aria-label="Loading"]')).toBeNull();
 });
 
 test('the search, the selection, the open message and the undo stay behind in their account', async () => {

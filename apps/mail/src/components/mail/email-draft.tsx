@@ -8,6 +8,7 @@ import { isStaleWrite, rethrowUntoasted } from '@workspace/lib/api-error';
 import { useAuth } from '@workspace/lib/auth';
 import { MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import { checkPathAccess } from '@workspace/lib/drive';
+import { subjectInfo } from '@workspace/lib/file-subject';
 import {
     canonicalRecipients,
     useAttachFromDrive,
@@ -84,8 +85,8 @@ type EmailDraftProps = {
     // Quoted body / subject / recipients for reply/forward. useDraft reads it once on mount
     // and seeds its fingerprint from it, so no save fires until the user actually edits.
     prefillDraft?: NewDraft;
-    // The parts of the message a forward carries. Each is fetched and uploaded once, while the forward
-    // has no saved draft, and its chip is part of the prefill, so they alone save no draft.
+    // The parts of the message a forward carries. Each is fetched and uploaded once, unless the saved draft
+    // holds it, and its chip is part of the prefill, so they alone save no draft.
     forwardedParts?: FileSubject[];
     to?: string;
     // Drive paths to attach when the composer opens, such as palette "Mail to…". They go through handleDriveAttach,
@@ -275,14 +276,18 @@ export function EmailDraft({
         applyInitialAttachments(initialDriveAttachments);
     }, [initialDriveAttachments]);
 
-    // Attached once on mount, in the original's order. A part that fails was toasted by the hook and is left out, and a
-    // composer that opens on the saved draft finds them already in it.
+    // Attached once on mount, in the original's order. A part that fails was toasted by the hook and is left out. After
+    // a reload the draft may hold them already, or none, when its first save ran while they still uploaded.
     const didAttachForwardedPartsRef = useRef(false);
     const [forwardedPartsAttached, setForwardedPartsAttached] = useState(false);
     const attachForwardedParts = useEffectEvent(
         whileAttaching(async (parts: FileSubject[]) => {
+            const missing = parts.filter((part) => {
+                const { name, size } = subjectInfo(part);
+                return !state.attachments.some((a) => a.filename === name && a.size === size);
+            });
             const results = await Promise.all(
-                parts.map((part) => attachMailPartMutation.mutateAsync(part).catch(() => null)),
+                missing.map((part) => attachMailPartMutation.mutateAsync(part).catch(() => null)),
             );
             for (const result of results) {
                 if (!result) continue;
@@ -298,7 +303,7 @@ export function EmailDraft({
         }),
     );
     useEffect(() => {
-        if (email || didAttachForwardedPartsRef.current || !forwardedParts?.length) return;
+        if (didAttachForwardedPartsRef.current || !forwardedParts?.length) return;
         didAttachForwardedPartsRef.current = true;
         void attachForwardedParts(forwardedParts);
     }, [forwardedParts]);

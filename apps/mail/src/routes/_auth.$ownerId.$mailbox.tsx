@@ -57,6 +57,11 @@ function MailRoute() {
     // starts a new compose session, which remounts the composer.
     const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
 
+    const { data: selectedEmail = null, isPending: isEmailPending } = useEmail(mailId);
+    // The composer reads its draft only as it mounts, so after a reload it waits too. The id auto-save adds mid-session
+    // comes with the saved draft already in the cache, so it never waits here.
+    const isMissing = !!mailId && !selectedEmail;
+
     // The composer applies its Drive attachments once, so the list waits until every ?attach= item has resolved.
     const attachRefs = useMemo(() => parseAttachRefs(attach), [attach]);
     const pathQueries = usePathInfos(attachRefs);
@@ -67,9 +72,10 @@ function MailRoute() {
         return paths.length > 0 ? paths : undefined;
     }, [allSettled, pathQueries]);
 
-    // Drop ?attach= once resolved, or a reload or auto-save's ?mailId rewrite would attach the items again.
+    // Drop ?attach= once resolved, or a reload or auto-save's ?mailId rewrite would attach the items again. It stays while
+    // the composer waits for its draft, which has to attach them first.
     useEffect(() => {
-        if (!allSettled) return;
+        if (!allSettled || isMissing) return;
         navigate({
             to: Route.fullPath,
             params: { ownerId, mailbox },
@@ -77,7 +83,7 @@ function MailRoute() {
             state: true,
             replace: true,
         });
-    }, [allSettled, navigate, ownerId, mailbox]);
+    }, [allSettled, isMissing, navigate, ownerId, mailbox]);
 
     const [searchQuery, setSearchQuery] = useState('');
     const deleteDialog = useDialogValue<EmailSummary[]>();
@@ -90,7 +96,6 @@ function MailRoute() {
         isLoading: isEmailsLoading,
         error: emailsError,
     } = useEmails(mailbox);
-    const { data: selectedEmail = null, isPending: isEmailPending } = useEmail(mailId);
     const { data: mailboxes = [] } = useMailboxes();
     const { data: spaceSettings } = useSpaceSettings();
     const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
@@ -219,7 +224,7 @@ function MailRoute() {
         />
     );
 
-    const detailToolbar = isComposing ? (
+    const detailToolbar = isMissing ? null : isComposing ? (
         <EmailDraftToolbar
             onDelete={() =>
                 isEmailDraft(selectedEmail) && actions.handleDeleteEmail(selectedEmail).then(confirmIfNeeded)
@@ -245,7 +250,13 @@ function MailRoute() {
     ) : null;
 
     // Leaving compose is safe: EmailDraft saves the draft on unmount.
-    const detail = !showDetail ? null : isComposing ? (
+    const detail = !showDetail ? null : isMissing ? (
+        isEmailPending ? (
+            <LoadingState />
+        ) : (
+            <EmptyState message="Email not found" />
+        )
+    ) : isComposing ? (
         <EmailDraft
             // A compose session stays mounted across auto-save's URL update. An open
             // draft keys on its id, because the editor reads its content on mount only.
@@ -275,11 +286,7 @@ function MailRoute() {
             remoteImagesLoaded={actions.imagesLoadedFor === selectedEmail.id}
             onLoadRemoteImages={() => actions.loadRemoteImages(selectedEmail.id)}
         />
-    ) : isEmailPending ? (
-        <LoadingState />
-    ) : (
-        <EmptyState message="Email not found" />
-    );
+    ) : null;
 
     return (
         <>
