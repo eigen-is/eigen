@@ -18,7 +18,7 @@ afterEach(() => unmount());
 
 const noop = () => {};
 
-async function openMenu(messageIds: string[]) {
+async function openMenu(messageIds: string[], hasUnread = false) {
     ({ unmount } = await renderInDocument(
         createElement(
             AuthProvider,
@@ -30,6 +30,7 @@ async function openMenu(messageIds: string[]) {
                     children: createElement(EmailContextMenu, {
                         messageIds,
                         isSingleSelect: messageIds.length === 1,
+                        hasUnread,
                         mailboxes: [],
                         currentMailboxId: 'INBOX',
                         onClose: noop,
@@ -42,12 +43,13 @@ async function openMenu(messageIds: string[]) {
     return menuRows();
 }
 
-test('a message reads Reply | Archive, Report spam, Move to folder | Download, Print | Delete', async () => {
+test('a message reads Reply | Mark as unread, Archive, Report spam, Move to folder | Download, Print | Delete', async () => {
     expect(await openMenu(['m1'])).toEqual([
         'Reply',
         'Reply all',
         'Forward',
         '—',
+        'Mark as unread',
         'Archive',
         'Report spam',
         'Move to folder',
@@ -62,12 +64,19 @@ test('a message reads Reply | Archive, Report spam, Move to folder | Download, P
 
 test('a selection drops the single-message rows', async () => {
     expect(await openMenu(['m1', 'm2'])).toEqual([
+        'Mark as unread',
         'Archive 2 emails',
         'Report spam',
         'Move to folder',
         '—',
         'Delete 2 emails',
     ]);
+});
+
+test('a message or selection with unread mail offers Mark as read instead', async () => {
+    const rows = await openMenu(['m1', 'm2'], true);
+    expect(rows).toContain('Mark as read');
+    expect(rows).not.toContain('Mark as unread');
 });
 
 test("Download reads the message from the account's mailbox", async () => {

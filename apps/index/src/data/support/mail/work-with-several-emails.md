@@ -6,10 +6,10 @@ category: Basics
 tags: [mail, email, select, organize]
 related: [mail/archive-delete-spam, mail/move-email-between-folders, mail/get-started]
 order: 60
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
-Select several messages in the list, then archive, delete, report, or move them all at once.
+Select several messages in the list, then archive, delete, report, move, or mark them all at once.
 
 ## Select more than one message
 
@@ -21,8 +21,9 @@ Selected messages are highlighted. Press **Esc** to clear the selection.
 
 ## Act on the selection
 
-Right-click any selected message, and pick an action. It applies to every message in the selection, and the menu shows the count, such as **Archive 4 emails**.
+Right-click any selected message, and pick an action. It applies to every message in the selection, and some show the count, such as **Archive 4 emails**.
 
+- **Mark as unread** marks them all as unread. If any of them is unread, you see **Mark as read** instead.
 - **Archive** moves them to the Archive.
 - **Report spam** moves them to Spam. In Spam, **Not spam** moves them back to the Inbox.
 - **Delete** sends them to the Trash. Deleting messages that are already in the Trash removes them for good, after you confirm.

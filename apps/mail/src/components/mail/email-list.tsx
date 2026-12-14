@@ -83,6 +83,7 @@ type EmailListProps = {
     onReply?: (emailId: string) => void;
     onReplyAll?: (emailId: string) => void;
     onForward?: (emailId: string) => void;
+    onSetRead?: (emailIds: string[], isRead: boolean) => void;
     onArchive?: (emailIds: string[]) => void;
     onReportSpam?: (emailIds: string[]) => void;
     onNotSpam?: (emailIds: string[]) => void;
@@ -110,6 +111,7 @@ export function EmailList({
     onReply,
     onReplyAll,
     onForward,
+    onSetRead,
     onArchive,
     onReportSpam,
     onNotSpam,
@@ -307,11 +309,13 @@ export function EmailList({
                 <EmailContextMenu
                     messageIds={contextIds}
                     isSingleSelect={isSingleSelect}
+                    hasUnread={contextRows.some((e) => !e.isRead)}
                     mailboxes={mailboxes}
                     currentMailboxId={contextMailbox}
                     onReply={onReply}
                     onReplyAll={onReplyAll}
                     onForward={onForward}
+                    onSetRead={onSetRead}
                     onArchive={onArchive}
                     onReportSpam={onReportSpam}
                     onNotSpam={onNotSpam}

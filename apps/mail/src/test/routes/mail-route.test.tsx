@@ -548,3 +548,30 @@ test('the open message shows unread in the list when the list says so, and Shift
     await press('I', true);
     expect(readChanges).toEqual(['u1 true']);
 });
+
+test("Mark as unread and Mark as read, from the list's menu and the open message's, change just that message", async () => {
+    await open(`/${ME}/inbox`);
+    readChanges.length = 0;
+    await clickMenuItem(await menuItem(1, 'Mark as unread'));
+    await clickRow(0);
+    await clickMenuItem(await kebabItem('Mark as unread'));
+    expect(readChanges).toEqual(['m2 false', 'm1 false']);
+    await unmount();
+
+    await open(`/${ME}/later`);
+    readChanges.length = 0;
+    await clickMenuItem(await menuItem(0, 'Mark as read'));
+    expect(readChanges).toEqual(['u1 true']);
+});
+
+// A colleague can mark the message unread while it is open here, and only the list hears of it.
+test("the open message's menu goes by the list's row", async () => {
+    LISTS.inbox = [{ ...EMAILS[0], isRead: false }, EMAILS[1]];
+    try {
+        await open(`/${ME}/inbox?mailId=m1`);
+        expect(await kebabItem('Mark as read')).toBeDefined();
+        expect(offeredItems()).not.toContain('Mark as unread');
+    } finally {
+        delete LISTS.inbox;
+    }
+});

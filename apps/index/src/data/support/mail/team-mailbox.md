@@ -29,7 +29,7 @@ When you [link a document](/support/mail/share-a-linked-document) from Drive, yo
 
 ## What you share with your team
 
-- **Read and unread.** A message you open is marked as read for everyone. If it still needs an answer, mark it as unread.
+- **Read and unread.** A message you open is marked as read for everyone. If it still needs an answer, right-click it in the list and choose **Mark as unread**.
 - **Drafts.** Your colleagues see the team's drafts too. Work on a draft one at a time, because the last one to save it overwrites the other.
 - **Folders and Trash.** A message you move or delete moves for everyone.
 

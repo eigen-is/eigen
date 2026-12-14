@@ -74,6 +74,7 @@ type MailActions = {
     handleNotSpamByIds: (emailIds: readonly string[]) => void;
     moveEmailByIdOnly: (emailId: string, move: OneClickMove) => void;
     deleteEmailByIdOnly: (emailId: string) => DeleteResult;
+    handleSetReadByIds: (emailIds: readonly string[], isRead: boolean) => void;
     setReadByIds: (rows: readonly EmailSummary[], isRead: boolean) => void;
     setFlaggedByIds: (rows: readonly EmailSummary[], flagged: boolean) => void;
     undoLast: () => void;
@@ -333,6 +334,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
             moveOneClick(rowsOf([emailId]), move);
         },
         deleteEmailByIdOnly: (emailId) => deleteRows(rowsOf([emailId])),
+        handleSetReadByIds: (emailIds, isRead) => setReadByIds(rowsOf(emailIds), isRead),
         setReadByIds,
         setFlaggedByIds,
         undoLast,

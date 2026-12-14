@@ -18,9 +18,12 @@ import { ReadAttachments } from './read-attachments';
 
 type EmailDetailToolbarProps = {
     email: Email;
+    // As the list has it: the open message's own flags can be stale.
+    isRead: boolean;
     onReply: (emailId: string) => void;
     onReplyAll: (emailId: string) => void;
     onForward: (emailId: string) => void;
+    onSetRead: (emailIds: string[], isRead: boolean) => void;
     onArchive: (emailId: string) => void;
     onReportSpam: (emailId: string) => void;
     onNotSpam: (emailId: string) => void;
@@ -31,9 +34,11 @@ type EmailDetailToolbarProps = {
 
 export function EmailDetailToolbar({
     email,
+    isRead,
     onReply,
     onReplyAll,
     onForward,
+    onSetRead,
     onArchive,
     onReportSpam,
     onNotSpam,
@@ -70,11 +75,13 @@ export function EmailDetailToolbar({
                         <EmailContextMenu
                             messageIds={[email.id]}
                             isSingleSelect
+                            hasUnread={!isRead}
                             mailboxes={mailboxes}
                             currentMailboxId={email.mailbox}
                             onReply={onReply}
                             onReplyAll={onReplyAll}
                             onForward={onForward}
+                            onSetRead={onSetRead}
                             onArchive={(ids) => {
                                 for (const id of ids) onArchive(id);
                             }}

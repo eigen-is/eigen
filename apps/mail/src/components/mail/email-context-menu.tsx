@@ -25,6 +25,8 @@ import {
     FolderInput,
     Forward,
     Inbox,
+    Mail,
+    MailOpen,
     Printer,
     Reply,
     ReplyAll,
@@ -34,11 +36,14 @@ import {
 type EmailContextMenuProps = {
     messageIds: string[];
     isSingleSelect: boolean;
+    // Whether any of the messages is unread: one row marks them all read, or else all unread.
+    hasUnread: boolean;
     mailboxes: MaildirMailbox[];
     currentMailboxId: string;
     onReply?: (emailId: string) => void;
     onReplyAll?: (emailId: string) => void;
     onForward?: (emailId: string) => void;
+    onSetRead?: (emailIds: string[], isRead: boolean) => void;
     onArchive?: (emailIds: string[]) => void;
     onReportSpam?: (emailIds: string[]) => void;
     onNotSpam?: (emailIds: string[]) => void;
@@ -51,11 +56,13 @@ type EmailContextMenuProps = {
 export function EmailContextMenu({
     messageIds,
     isSingleSelect,
+    hasUnread,
     mailboxes,
     currentMailboxId,
     onReply,
     onReplyAll,
     onForward,
+    onSetRead,
     onArchive,
     onReportSpam,
     onNotSpam,
@@ -94,6 +101,10 @@ export function EmailContextMenu({
             }
             organize={
                 <>
+                    <DropdownMenuItem onClick={run(() => onSetRead?.(messageIds, hasUnread))}>
+                        {hasUnread ? <MailOpen /> : <Mail />}
+                        {hasUnread ? 'Mark as read' : 'Mark as unread'}
+                    </DropdownMenuItem>
                     {currentMailboxId !== MAILBOX_ARCHIVE && (
                         <DropdownMenuItem onClick={run(() => onArchive?.(messageIds))}>
                             <Archive />

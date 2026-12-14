@@ -237,6 +237,7 @@ function MailRoute() {
     ) : selectedEmail ? (
         <EmailDetailToolbar
             email={selectedEmail}
+            isRead={(orderedEmails.find((e) => e.id === selectedEmail.id) ?? selectedEmail).isRead}
             onDelete={() => actOnOpenEmail('delete')}
             onArchive={() => actOnOpenEmail('archive')}
             onReportSpam={() => actOnOpenEmail('spam')}
@@ -245,6 +246,7 @@ function MailRoute() {
             onReply={actions.handleReplyEmail}
             onReplyAll={actions.handleReplyAllEmail}
             onForward={actions.handleForwardEmail}
+            onSetRead={actions.handleSetReadByIds}
             mailboxes={mailboxes}
         />
     ) : null;
@@ -354,6 +356,7 @@ function MailRoute() {
                         onReply={actions.handleReplyEmail}
                         onReplyAll={actions.handleReplyAllEmail}
                         onForward={actions.handleForwardEmail}
+                        onSetRead={actions.handleSetReadByIds}
                         notice={
                             canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
                                 ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`

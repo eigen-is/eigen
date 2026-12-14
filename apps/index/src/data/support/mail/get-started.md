@@ -55,7 +55,7 @@ The toolbar above the message has the actions you'll use most:
 - **Report spam** to move it to Spam. In Spam, **Not spam** takes its place and moves the message back to the Inbox.
 - **Delete** to send it to the Trash.
 
-The **More actions** menu (the **⋮** button) adds **Print**, **Download**, and **Move to folder**.
+The **More actions** menu (the **⋮** button) adds **Mark as unread**, **Move to folder**, **Download**, and **Print**.
 
 ## Write a message
 
