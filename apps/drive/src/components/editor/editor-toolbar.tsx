@@ -43,6 +43,7 @@ export function ViewToolbar({ path, canWrite, onEdit }: ViewToolbarProps) {
                 mountLabel={mountLabel}
                 onNavigate={handleBreadcrumbClick}
                 onOpenSharedWithMe={handleOpenSharedWithMe}
+                itemClassName="text-base"
             />
             {canWrite && (
                 <Button size="sm" onClick={onEdit}>

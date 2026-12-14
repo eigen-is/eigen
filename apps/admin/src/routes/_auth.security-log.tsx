@@ -128,7 +128,7 @@ function SecurityLogRoute() {
                             Today
                         </Button>
                     )}
-                    <ToolbarTitle className="text-lg min-w-0">
+                    <ToolbarTitle className="min-w-0">
                         <span className="@max-[520px]:hidden">{dayTitle('long')}</span>
                         <span className="hidden @max-[520px]:inline">{dayTitle('short')}</span>
                     </ToolbarTitle>

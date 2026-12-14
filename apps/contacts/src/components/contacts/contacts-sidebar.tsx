@@ -11,7 +11,7 @@ import { LabelManager } from '@workspace/ui/components/labels';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
 import { UserAvatar } from '@workspace/ui/components/user';
-import { UserRoundPlus, UsersRound } from 'lucide-react';
+import { UsersRound } from 'lucide-react';
 
 type ContactsSidebarProps = {
     condensed?: boolean;
@@ -27,7 +27,6 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
     return (
         <SidebarBody>
             <SidebarPrimaryButton
-                icon={UserRoundPlus}
                 label="Create contact"
                 condensed={condensed}
                 renderTrigger={(content) => <Link to="/new">{content}</Link>}
