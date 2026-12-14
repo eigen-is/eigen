@@ -474,3 +474,10 @@ test('a team without an address shows None and no note', async () => {
     expect(shown()).not.toContain(NO_MEMBER_MAILBOX_NOTE);
     expect(shown()).not.toContain(NO_MEMBERS_NOTE);
 });
+
+test('a calendar just turned on offers no member access, which only a saved calendar keeps', async () => {
+    await openForm();
+    await act(async () => document.querySelector<HTMLElement>('[role="switch"]')?.click());
+    expect(document.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+    expect(document.body.textContent).not.toContain('Member access');
+});

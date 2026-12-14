@@ -214,7 +214,10 @@ function TeamSettingsForm({
             await save.mutateAsync({
                 address: mailDomain ? teamAddressChange(initial, draft, mailDomain) : undefined,
                 name: name !== team.name ? name : undefined,
-                calendar: defaultCalendar && draft.calendarEnabled ? { id: defaultCalendar.id, shares } : undefined,
+                calendar:
+                    defaultCalendar && draft.calendarEnabled && draft.calendarPermission !== initial.calendarPermission
+                        ? { id: defaultCalendar.id, shares }
+                        : undefined,
                 settings: {
                     calendar: { enabled: draft.calendarEnabled },
                     notifyMembers: draft.notifyMembers,
@@ -258,7 +261,8 @@ function TeamSettingsForm({
                         checked={draft.calendarEnabled}
                         onChange={(calendarEnabled) => update({ calendarEnabled })}
                     />
-                    {draft.calendarEnabled && (
+                    {/* Access is saved on the calendar, which a team has once the switch is saved. */}
+                    {draft.calendarEnabled && defaultCalendar && (
                         <SelectField
                             label="Member access"
                             description="What members can do in the team calendar."
