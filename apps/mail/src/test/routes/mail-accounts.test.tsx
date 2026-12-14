@@ -55,6 +55,9 @@ const message = (id: string, subject: string) => ({
     size: 1,
 });
 
+// Each inbox's unread count. An account without one fails to list its mailboxes.
+const UNREAD: Record<string, number | undefined> = { [ME]: 2, [SALES]: 5 };
+
 // What the server answers, and every request it got as `METHOD path`. A test may hold one path's answers.
 const server = {
     teams: [SALES_TEAM],
@@ -63,8 +66,7 @@ const server = {
     // The id each save named, none for a new draft.
     savedIds: [] as (string | undefined)[],
     held: new Map<string, (() => void)[]>(),
-    // Each inbox's unread count. An account without one fails to list its mailboxes.
-    unread: {} as Record<string, number | undefined>,
+    unread: UNREAD,
     // The saved draft `draft-1`, whose message 404s without one.
     draft: undefined as object | undefined,
 };
@@ -178,7 +180,7 @@ beforeEach(() => {
     server.savedIds.length = 0;
     server.draft = undefined;
     server.held.clear();
-    server.unread = { [ME]: 2, [SALES]: 5 };
+    server.unread = { ...UNREAD };
     happyDOM.setViewport(DESKTOP);
 });
 afterEach(async () => {
