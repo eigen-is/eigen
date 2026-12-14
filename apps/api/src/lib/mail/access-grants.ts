@@ -1,8 +1,7 @@
-// Grants read access to the referenced documents a sender opted to share when sending mail, for the send path to
-// call. The recipients are addresses, so this is a border: the access check turns each into a reference, or none for
-// an address that names nobody. Every ref is checked before any ACL is written, so one unshareable ref aborts the
-// whole grant and none needs a rollback. Chat exclusion keys off the resolved path type, never the client-authored
-// `ref.driveType`.
+// Grants read access to the documents a sender chose to share with a mail, just before the mail goes out. The
+// recipients are addresses, so this is a border: the access check turns each into a reference, or none for an address
+// that names nobody. Every document is checked before any ACL is written, so one that can't be shared stops the whole
+// grant and nothing needs a rollback.
 
 import { DRIVE_TYPE_CHAT } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
@@ -35,6 +34,7 @@ export async function grantAccessForReferences(
         const drive = await getSharedDrive(ref.ownerId, user);
         const path = await drive.getPath(ref.mountId, ref.id);
         if (!path) throw new ApiError(404, `Referenced file "${ref.name}" no longer exists`);
+        // The client wrote `ref.driveType`, so the stored type decides.
         if (path.type === DRIVE_TYPE_CHAT) {
             throw new ApiError(400, 'Chat references cannot be granted from mail');
         }

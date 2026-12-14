@@ -61,8 +61,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         async ({ params, body, user }): Promise<{ success: boolean }> => {
             requireNonGuest(user);
             const drive = await getSharedDrive(params.ownerId, user);
-            // The server merges the change onto the ACL as it is now, so two people sharing at once can't undo each
-            // other. On another owner's drive SharedDrive ignores the user and uses its own.
+            // The change merges onto the ACL as it is now, so two people sharing at once can't undo each other.
             await drive.updateACLDelta(
                 params.mountId,
                 params.pathId,
@@ -175,8 +174,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         },
         { auth: true, query: t.Object({ limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })) }) },
     )
-    // History events that a client sends. The body's union lists the event types that a client may
-    // post. Every other type is written by the server only.
+    // A client may post only the event types the body lists; the server alone writes the others.
     .post(
         '/drive/:ownerId/:mountId/path/:pathId/history',
         async ({ params, body, user }): Promise<{ success: boolean }> => {
@@ -189,7 +187,6 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
             body: clientFileEventBody,
         },
     )
-    // Watching a file or a folder. A folder's watch covers everything under it.
     .post(
         '/drive/:ownerId/:mountId/path/:pathId/watch',
         async ({ params, user }): Promise<{ success: boolean }> => {
