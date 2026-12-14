@@ -44,7 +44,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
 
             <Separator />
 
-            <BackupSection ownerId={teamOwnerId(team.id)} />
+            <BackupSection ownerId={teamOwnerId(team.id)} ownerName={team.name} />
 
             <Separator />
 
