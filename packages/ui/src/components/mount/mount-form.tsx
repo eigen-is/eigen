@@ -4,7 +4,7 @@
 // A missing name, a size below the minimum or a missing S3 field shows under its field once Save was pressed; otherwise
 // the submit hands the values on and the dialog waits.
 
-import { isStorageType, STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
+import { STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import type { MountStorageType, S3Config, S3ConfigView } from '@workspace/lib/types/mount';
 import { EMPTY_S3, isS3ConfigValid, mountStorageIdentity, toS3Draft } from '@workspace/lib/types/mount';
@@ -13,9 +13,14 @@ import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { useId, useState } from 'react';
 import { Field, FieldDescription, FieldLabel } from '../field';
 import { FormDialogForm } from '../form-dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select';
+import { OptionSelect } from '../option-select';
 import { TextField } from '../text-field';
 import { S3ConfigCard } from './s3-config-card';
+
+const STORAGE_TYPE_OPTIONS = (['local', 'local-key', 's3'] as const).map((value) => ({
+    value,
+    label: STORAGE_TYPE_LABELS[value],
+}));
 
 export type MountFormValues = {
     name: string;
@@ -94,22 +99,13 @@ export function MountForm({
 
             <Field>
                 <FieldLabel htmlFor={`${id}-type`}>Storage type</FieldLabel>
-                <Select
+                <OptionSelect
+                    id={`${id}-type`}
                     value={draft.storageType}
-                    onValueChange={(value) => isStorageType(value) && update({ storageType: value })}
+                    onChange={(storageType) => update({ storageType })}
+                    options={STORAGE_TYPE_OPTIONS}
                     disabled={isEdit}
-                >
-                    <SelectTrigger id={`${id}-type`}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {Object.entries(STORAGE_TYPE_LABELS).map(([value, label]) => (
-                            <SelectItem key={value} value={value}>
-                                {label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                />
                 <FieldDescription>{STORAGE_TYPE_HINTS[draft.storageType]}</FieldDescription>
             </Field>
 

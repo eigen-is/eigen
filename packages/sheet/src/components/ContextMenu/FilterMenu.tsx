@@ -5,8 +5,8 @@
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { cn } from '@workspace/ui/lib/utils';
 // `difference` from the bare entry, not /compat: the compat one spreads its second array into call arguments, which
 // passes V8's argument limit on a date with many rows.
@@ -130,6 +130,11 @@ const DateSelectTree: React.FC<{
         ))}
     </>
 );
+
+const CONDITION_OPTIONS: { value: FilterConditionName | 'none'; label: string }[] = [
+    { value: 'none', label: 'None' },
+    ...FILTER_CONDITION_ITEMS.map(({ name, label }) => ({ value: name, label })),
+];
 
 // The condition the menu offers under a name, or none: a peer can store any name.
 const conditionNamed = (name: string | undefined) =>
@@ -441,19 +446,14 @@ export const FilterMenu: React.FC = () => {
                     </button>
                     {conditionExpanded && (
                         <div className="px-2 pt-1 pb-1.5 space-y-1.5">
-                            <Select value={conditionName} onValueChange={(v) => setConditionName(conditionNamed(v))}>
-                                <SelectTrigger size="sm" aria-label="Condition" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="none">None</SelectItem>
-                                    {FILTER_CONDITION_ITEMS.map((item) => (
-                                        <SelectItem key={item.name} value={item.name}>
-                                            {item.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <OptionSelect
+                                aria-label="Condition"
+                                size="sm"
+                                value={conditionName}
+                                onChange={setConditionName}
+                                options={CONDITION_OPTIONS}
+                                className="w-full"
+                            />
                             {arity >= 1 && (
                                 <Input
                                     className="h-8"

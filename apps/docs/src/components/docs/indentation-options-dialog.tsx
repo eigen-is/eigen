@@ -16,7 +16,7 @@ import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@workspace
 import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useId, useState } from 'react';
 
 type IndentationOptionsFormProps = { editor: Editor; normal: NormalStyle };
@@ -128,23 +128,13 @@ function IndentationOptionsForm({ editor, normal }: IndentationOptionsFormProps)
                     <FieldLabel htmlFor="indentation-special" className="sr-only">
                         Special indent
                     </FieldLabel>
-                    <Select
+                    <OptionSelect
+                        id="indentation-special"
                         value={special}
-                        onValueChange={(value) =>
-                            setSpecial(SPECIAL_INDENTS.find((s) => s.value === value)?.value ?? 'none')
-                        }
-                    >
-                        <SelectTrigger id="indentation-special" className="w-36">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {SPECIAL_INDENTS.map(({ value, label }) => (
-                                <SelectItem key={value} value={value}>
-                                    {label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                        onChange={setSpecial}
+                        options={SPECIAL_INDENTS}
+                        className="w-36"
+                    />
                     <FieldLabel htmlFor="indentation-by" className="sr-only">
                         By
                     </FieldLabel>

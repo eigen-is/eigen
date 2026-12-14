@@ -20,9 +20,9 @@ import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { numberAtStep } from '@workspace/ui/components/properties-panel';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@workspace/ui/components/tabs';
 import { useId, useState } from 'react';
 import { TEXT_WIDTHS } from './page-setup';
@@ -81,6 +81,13 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
         bottom: marginText(initial.margin.bottom),
         left: marginText(initial.margin.left),
     });
+
+    const papers = [
+        ...PAPER_SIZES.map(({ name, width, height }) => ({ value: name, label: paperLabel(name, width, height) })),
+        ...(matchPaperSize(initial)
+            ? []
+            : [{ value: CUSTOM, label: paperLabel(CUSTOM, initial.width, initial.height), disabled: true }]),
+    ];
 
     const landscape = paper.width > paper.height;
     // An untouched field keeps the stored size, not its rounding.
@@ -159,30 +166,17 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
 
                             <Field>
                                 <FieldLabel htmlFor="page-setup-paper">Paper size</FieldLabel>
-                                <Select
+                                <OptionSelect
+                                    id="page-setup-paper"
                                     value={matchPaperSize(paper) ?? CUSTOM}
-                                    onValueChange={(name) => {
+                                    onChange={(name) => {
                                         const size = PAPER_SIZES.find((p) => p.name === name);
                                         if (size) turn(size, landscape);
                                     }}
+                                    options={papers}
                                     disabled={!canWrite}
-                                >
-                                    <SelectTrigger id="page-setup-paper" className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {PAPER_SIZES.map(({ name, width, height }) => (
-                                            <SelectItem key={name} value={name}>
-                                                {paperLabel(name, width, height)}
-                                            </SelectItem>
-                                        ))}
-                                        {!matchPaperSize(initial) && (
-                                            <SelectItem value={CUSTOM} disabled>
-                                                {paperLabel(CUSTOM, initial.width, initial.height)}
-                                            </SelectItem>
-                                        )}
-                                    </SelectContent>
-                                </Select>
+                                    className="w-full"
+                                />
                             </Field>
                         </div>
 

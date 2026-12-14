@@ -11,8 +11,8 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { ColorPicker } from '@workspace/ui/components/media';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { isEqual } from 'es-toolkit';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
@@ -127,15 +127,15 @@ export function ConditionRules({ type }: { type: ConditionRuleType }) {
                             />
                         )}
                         {type === 'duplicateValue' && (
-                            <Select value={rule.repeatValue} onValueChange={(repeatValue) => edit({ repeatValue })}>
-                                <SelectTrigger aria-label="Type of value">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="0">Duplicate value</SelectItem>
-                                    <SelectItem value="1">Unique value</SelectItem>
-                                </SelectContent>
-                            </Select>
+                            <OptionSelect
+                                aria-label="Type of value"
+                                value={rule.repeatValue}
+                                onChange={(repeatValue) => edit({ repeatValue })}
+                                options={[
+                                    { value: '0', label: 'Duplicate value' },
+                                    { value: '1', label: 'Unique value' },
+                                ]}
+                            />
                         )}
                         {(top || type === 'last10' || type === 'last10_percent') && (
                             <div className="flex items-center gap-2 text-sm">

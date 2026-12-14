@@ -15,7 +15,7 @@ import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Separator } from '@workspace/ui/components/separator';
 import { AlertTriangle, X } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -94,21 +94,13 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Field>
                             <FieldLabel htmlFor={`${fieldId}-time`}>Time</FieldLabel>
-                            <Select
-                                value={String(schedule.hourUtc)}
-                                onValueChange={(hour) => updateSchedule({ hourUtc: Number(hour) })}
-                            >
-                                <SelectTrigger id={`${fieldId}-time`} className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {scheduleHours().map((hour) => (
-                                        <SelectItem key={hour.hourUtc} value={String(hour.hourUtc)}>
-                                            {hour.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <OptionSelect
+                                id={`${fieldId}-time`}
+                                value={schedule.hourUtc}
+                                onChange={(hourUtc) => updateSchedule({ hourUtc })}
+                                options={scheduleHours()}
+                                className="w-full"
+                            />
                         </Field>
                         <NumberField
                             label="Nightly backups to keep"
@@ -192,11 +184,11 @@ function withDraft(backups: Backups, draft: DeepPartial<Backups>) {
 }
 
 // The owner picks an hour of their own day, listed in its order; the schedule runs on UTC.
-function scheduleHours(): { hourUtc: number; label: string }[] {
+function scheduleHours(): { value: number; label: string }[] {
     const hours = Array.from({ length: 24 }, (_, hourUtc) => {
         const at = new Date();
         at.setUTCHours(hourUtc, 0, 0, 0);
-        return { hourUtc, at, label: `${formatTime(at)} (${String(hourUtc).padStart(2, '0')}:00 UTC)` };
+        return { value: hourUtc, at, label: `${formatTime(at)} (${String(hourUtc).padStart(2, '0')}:00 UTC)` };
     });
     const minuteOfDay = (at: Date) => at.getHours() * 60 + at.getMinutes();
     return hours.sort((a, b) => minuteOfDay(a.at) - minuteOfDay(b.at));
