@@ -60,16 +60,11 @@ export function validateCommand(raw: string): ChatCommand {
         return { kind: 'reply', content: rest };
     }
 
-    if (cmdWord === 'invite') {
-        if (!rest) return { kind: 'error', error: 'invite target cannot be empty' };
+    if (['invite', 'inspect', 'look', 'finger'].includes(cmdWord)) {
+        const kind = cmdWord === 'invite' ? 'invite' : 'inspect';
+        if (!rest) return { kind: 'error', error: `${kind} target cannot be empty` };
         if (!validateEmailAddress(rest)) return { kind: 'error', error: `'${rest}' is not a valid email address` };
-        return { kind: 'invite', target: rest };
-    }
-
-    if (cmdWord === 'inspect' || cmdWord === 'look' || cmdWord === 'finger') {
-        if (!rest) return { kind: 'error', error: 'inspect target cannot be empty' };
-        if (!validateEmailAddress(rest)) return { kind: 'error', error: `'${rest}' is not a valid email address` };
-        return { kind: 'inspect', target: rest };
+        return { kind, target: rest };
     }
 
     const cmd = trimmed.split(' ')[0];

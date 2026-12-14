@@ -7,16 +7,7 @@ import { validateEmailAddress } from './email';
 export type ParsedContactInput = { email: string; displayName?: string } | null;
 
 export function parseContactInput(value: string): ParsedContactInput {
-    const emailMatch = value.match(/<(.+)>/);
-
-    if (emailMatch) {
-        const email = emailMatch[1].trim().toLowerCase();
-        if (!validateEmailAddress(email)) return null;
-        const displayName = value.split('<')[0].trim();
-        return { email, displayName: displayName || undefined };
-    }
-
-    if (validateEmailAddress(value)) return { email: value.trim().toLowerCase() };
-
-    return null;
+    const named = value.match(/^([^<]*)<(.+)>/);
+    const email = (named?.[2] ?? value).trim().toLowerCase();
+    return validateEmailAddress(email) ? { email, displayName: named?.[1].trim() || undefined } : null;
 }

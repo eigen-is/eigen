@@ -197,7 +197,6 @@ function ChatCreateForm({
     // A location the user opened has no folder until its drive's root has loaded.
     const locationLoading = !teamMode && !!location && !destination.folderId;
 
-    // Someone with no name anywhere is named by the local part of their address.
     const contactInput = useContactInput({
         listed: pickedEmails,
         onAdd: ({ email, displayName, ref }) => {
