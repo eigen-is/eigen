@@ -3,7 +3,7 @@
 // change returns to Space's start page.
 
 import { useNavigate } from '@tanstack/react-router';
-import { useChangePassword } from '@workspace/lib/auth';
+import { isWrongPassword, useChangePassword } from '@workspace/lib/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validatePasswordStrength } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Label } from '@workspace/ui/components/label';
@@ -28,7 +28,12 @@ export function ChangePassword() {
 
     const onSubmit = async () => {
         if (Object.values(problems).some(Boolean)) return false;
-        await changePassword.mutateAsync({ currentPassword, newPassword, revokeOtherSessions });
+        try {
+            await changePassword.mutateAsync({ currentPassword, newPassword, revokeOtherSessions });
+        } catch (error) {
+            if (isWrongPassword(error)) return false;
+            throw error;
+        }
         await navigate({ to: '/', ignoreBlocker: true });
     };
 
@@ -44,8 +49,12 @@ export function ChangePassword() {
                 type="password"
                 autoComplete="current-password"
                 value={currentPassword}
-                onChange={setCurrentPassword}
+                onChange={(value) => {
+                    setCurrentPassword(value);
+                    changePassword.reset();
+                }}
                 problem={problems.currentPassword}
+                error={isWrongPassword(changePassword.error) && changePassword.error.message}
             />
 
             <div>

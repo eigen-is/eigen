@@ -7,7 +7,6 @@
 
 import { useRouter } from '@tanstack/react-router';
 import { getDemoEnterUrl } from '@workspace/lib/api';
-import { getErrorMessage } from '@workspace/lib/api-error';
 import {
     isRefusedAccount,
     isRefusedAddress,
@@ -188,18 +187,15 @@ function MemberSignIn({
 function WorkEmailForm({ onBack }: { onBack: () => void }) {
     const signIn = useSsoSignIn();
     const [email, setEmail] = useState('');
-    const [refusal, setRefusal] = useState<string>();
     const problem = !validateEmailAddress(email) && FIELD_MESSAGES.invalidEmail;
 
     const onSubmit = async () => {
-        setRefusal(undefined);
         if (problem) return false;
         try {
             await signIn.mutateAsync({ email: email.trim().toLowerCase() });
         } catch (error) {
-            if (!isRefusedSsoAddress(error)) throw error;
-            setRefusal(getErrorMessage(error));
-            return false;
+            if (isRefusedSsoAddress(error)) return false;
+            throw error;
         }
     };
 
@@ -217,10 +213,10 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
                     value={email}
                     onChange={(value) => {
                         setEmail(value);
-                        setRefusal(undefined);
+                        signIn.reset();
                     }}
                     problem={problem}
-                    error={refusal}
+                    error={isRefusedSsoAddress(signIn.error) && signIn.error.message}
                 />
             </SignInForm>
             <div className="mt-2 text-center">
@@ -238,28 +234,20 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
     const router = useRouter();
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
-    const [refusal, setRefusal] = useState<string>();
-    const [accountRefusal, setAccountRefusal] = useState<string>();
     const problems = {
         username: !username && 'Username is required',
         password: !password && 'Password is required',
     };
 
     const onSubmit = async () => {
-        setRefusal(undefined);
-        setAccountRefusal(undefined);
         if (problems.username || problems.password) return false;
         try {
             // A full address is a member on another domain, such as an SSO domain, who was given a password.
             await signIn.mutateAsync({ email: memberAddress(username, mailDomain), password });
         } catch (error) {
-            if (isRefusedAccount(error)) {
-                setAccountRefusal(getErrorMessage(error));
-                return;
-            }
-            if (!isRefusedCredentials(error)) throw error;
-            setRefusal(getErrorMessage(error));
-            return false;
+            if (isRefusedAccount(error)) return;
+            if (isRefusedCredentials(error)) return false;
+            throw error;
         }
     };
 
@@ -269,7 +257,11 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
     }, [isAuthenticated, router]);
 
     return (
-        <SignInForm onSubmit={onSubmit} submitLabel="Sign in" refusal={accountRefusal}>
+        <SignInForm
+            onSubmit={onSubmit}
+            submitLabel="Sign in"
+            refusal={isRefusedAccount(signIn.error) && signIn.error.message}
+        >
             <TextField
                 label="Username"
                 name="email"
@@ -288,10 +280,10 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
                 value={password}
                 onChange={(value) => {
                     setPassword(value);
-                    setRefusal(undefined);
+                    signIn.reset();
                 }}
                 problem={problems.password}
-                error={refusal}
+                error={isRefusedCredentials(signIn.error) && signIn.error.message}
             />
         </SignInForm>
     );
@@ -307,7 +299,7 @@ function SignInForm({
 }: {
     onSubmit: DialogAction;
     submitLabel: string;
-    refusal?: string;
+    refusal?: string | false;
     children: ReactNode;
 }) {
     const { pending, run } = useDialogPending();
@@ -339,18 +331,15 @@ function GuestLoginForm({ initialEmail }: { initialEmail?: string }) {
 function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; onSent: (email: string) => void }) {
     const requestCode = useRequestGuestCode();
     const [email, setEmail] = useState(initialEmail);
-    const [refusal, setRefusal] = useState<string>();
     const problem = !validateEmailAddress(email) && FIELD_MESSAGES.invalidEmail;
 
     const onSubmit = async () => {
-        setRefusal(undefined);
         if (problem) return false;
         try {
             await requestCode.mutateAsync(email.trim());
         } catch (error) {
-            if (!isRefusedAddress(error)) throw error;
-            setRefusal(getErrorMessage(error));
-            return false;
+            if (isRefusedAddress(error)) return false;
+            throw error;
         }
         onSent(email.trim());
     };
@@ -368,10 +357,10 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
                 value={email}
                 onChange={(value) => {
                     setEmail(value);
-                    setRefusal(undefined);
+                    requestCode.reset();
                 }}
                 problem={problem}
-                error={refusal}
+                error={isRefusedAddress(requestCode.error) && requestCode.error.message}
             />
         </SignInForm>
     );
@@ -380,30 +369,26 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
 function GuestCodeForm({ email }: { email: string }) {
     const verifyCode = useVerifyGuestCode();
     const [otp, setOtp] = useState('');
-    const [refusal, setRefusal] = useState<string>();
-    const [accountRefusal, setAccountRefusal] = useState<string>();
     const problem = otp.length < 6 && 'Code must be 6 digits';
 
     const onSubmit = async () => {
-        setRefusal(undefined);
-        setAccountRefusal(undefined);
         if (problem) return false;
         try {
             await verifyCode.mutateAsync({ email, otp });
         } catch (error) {
-            if (isRefusedAccount(error)) {
-                setAccountRefusal(getErrorMessage(error));
-                return;
-            }
-            if (!isRefusedCode(error)) throw error;
-            setRefusal(getErrorMessage(error));
-            return false;
+            if (isRefusedAccount(error)) return;
+            if (isRefusedCode(error)) return false;
+            throw error;
         }
         await loadIntoSession(withoutSsoError(window.location.href).href);
     };
 
     return (
-        <SignInForm onSubmit={onSubmit} submitLabel="Verify" refusal={accountRefusal}>
+        <SignInForm
+            onSubmit={onSubmit}
+            submitLabel="Verify"
+            refusal={isRefusedAccount(verifyCode.error) && verifyCode.error.message}
+        >
             <TextField
                 label="One-time code"
                 name="otp"
@@ -416,11 +401,11 @@ function GuestCodeForm({ email }: { email: string }) {
                 value={otp}
                 onChange={(value) => {
                     setOtp(value);
-                    setRefusal(undefined);
+                    verifyCode.reset();
                 }}
                 description="Check your email for the 6-digit code. If you asked for more than one, use the newest."
                 problem={problem}
-                error={refusal}
+                error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
             />
         </SignInForm>
     );

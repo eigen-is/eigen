@@ -13,22 +13,22 @@ import { useAuth } from '../auth-context';
 import { authClient } from './use-auth-client';
 
 // Wrong credentials and an unverified email. A rate limit, a server error or no connection is no reason to retype them.
-export function isRefusedCredentials(error: unknown): boolean {
+export function isRefusedCredentials(error: unknown): error is AppError {
     return error instanceof AppError && (error.status === 400 || error.status === 401);
 }
 
 // The account itself, such as a deactivated one, refused once what was typed checked out, so retyping can't help.
-export function isRefusedAccount(error: unknown): boolean {
+export function isRefusedAccount(error: unknown): error is AppError {
     return error instanceof AppError && error.status === 403;
 }
 
 // An address that is no guest's or has nothing shared with it. A rate limit on asking is no reason to retype it.
-export function isRefusedAddress(error: unknown): boolean {
+export function isRefusedAddress(error: unknown): error is AppError {
     return error instanceof AppError && error.status === 400;
 }
 
 // A wrong or expired code, and too many wrong tries (429), which only a new code gets past.
-export function isRefusedCode(error: unknown): boolean {
+export function isRefusedCode(error: unknown): error is AppError {
     return error instanceof AppError && (error.status === 400 || error.status === 429);
 }
 
@@ -39,7 +39,7 @@ const SSO_START_REFUSALS = new Map([
     [401, "SSO for this domain isn't ready yet. Ask your administrator."],
 ]);
 
-export function isRefusedSsoAddress(error: unknown): boolean {
+export function isRefusedSsoAddress(error: unknown): error is AppError {
     return error instanceof AppError && SSO_START_REFUSALS.has(error.status);
 }
 

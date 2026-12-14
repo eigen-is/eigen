@@ -3,6 +3,7 @@
 // wrong code reads under the field with no toast, an expired sign-in goes back to sign-in with its way back, and any
 // other refusal is the hook's toast with no field marked.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -21,8 +22,9 @@ const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realSonner = { ...(await import('sonner')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useVerifyTotp: () => verifyTotp,
-    useVerifyBackupCode: () => verifyBackupCode,
+    useVerifyTotp: () => useMutation({ mutationFn: (input: Parameters<Verify>[0]) => verifyTotp.mutateAsync(input) }),
+    useVerifyBackupCode: () =>
+        useMutation({ mutationFn: (input: Parameters<Verify>[0]) => verifyBackupCode.mutateAsync(input) }),
 }));
 mock.module('sonner', () => ({
     ...realSonner,
@@ -42,6 +44,7 @@ afterEach(() => {
 });
 
 const { act, createElement, useEffect } = await import('react');
+const { useMutation } = await import('@tanstack/react-query');
 const router = await import('@tanstack/react-router');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { LoginFa2Page } = await import('../../../components/space/login-fa2');
@@ -127,8 +130,11 @@ test('a wrong code reads under the field, with no toast', async () => {
     await renderPage();
     await type('Verification code', '123456');
     await act(async () => pressEnter(field('Verification code')));
+    await waitUntil(
+        () => document.activeElement === field('Verification code') && messageUnder('Verification code') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('Verification code')).toBe('Invalid code');
-    expect(document.activeElement).toBe(field('Verification code'));
     expect(toasts).toEqual([]);
 });
 

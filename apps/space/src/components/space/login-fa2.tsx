@@ -4,7 +4,6 @@
 // that expired before its code came starts over at the password, with the same way back.
 
 import { useNavigate } from '@tanstack/react-router';
-import { getErrorMessage } from '@workspace/lib/api-error';
 import { isExpiredSignIn, isWrongCode, loadIntoSession, useVerifyBackupCode, useVerifyTotp } from '@workspace/lib/auth';
 import { Bar, Ket } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
@@ -77,12 +76,10 @@ function CodeForm({ mode, redirect, onSwitch }: { mode: Mode; redirect?: string;
 
     const [code, setCode] = useState('');
     const [trustDevice, setTrustDevice] = useState(false);
-    const [refusal, setRefusal] = useState<string>();
     const trustId = useId();
     const problem = problemOf(code);
 
     const onSubmit = async () => {
-        setRefusal(undefined);
         if (problem) return false;
         try {
             await verify.mutateAsync({ code, trustDevice });
@@ -91,9 +88,8 @@ function CodeForm({ mode, redirect, onSwitch }: { mode: Mode; redirect?: string;
                 await navigate({ to: '/login', search: { redirect } });
                 return;
             }
-            if (!isWrongCode(error)) throw error;
-            setRefusal(getErrorMessage(error));
-            return false;
+            if (isWrongCode(error)) return false;
+            throw error;
         }
         await loadIntoSession(redirect || '/');
     };
@@ -108,10 +104,10 @@ function CodeForm({ mode, redirect, onSwitch }: { mode: Mode; redirect?: string;
                 value={code}
                 onChange={(value) => {
                     setCode(value);
-                    setRefusal(undefined);
+                    verify.reset();
                 }}
                 problem={problem}
-                error={refusal}
+                error={isWrongCode(verify.error) && verify.error.message}
             />
 
             <div className="flex items-start gap-3">

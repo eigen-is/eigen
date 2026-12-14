@@ -4,6 +4,7 @@
 // words show above the form until the next try, and each form still sends exactly what it sent before. A config read
 // that fails says so in the card, with a way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';
 import { pressEnter } from '../../../press-enter';
@@ -34,8 +35,8 @@ mock.module('sonner', () => ({
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
     useAuth: () => ({ isAuthenticated: signedIn }),
-    usePasswordSignIn: () => ({ mutateAsync: signIn }),
-    useSsoSignIn: () => ({ mutateAsync: ssoSignIn, mutate: ssoSignIn, isPending: false }),
+    usePasswordSignIn: () => useMutation({ mutationFn: (input: Parameters<typeof signIn>[0]) => signIn(input) }),
+    useSsoSignIn: () => useMutation({ mutationFn: (start: Parameters<typeof ssoSignIn>[0]) => ssoSignIn(start) }),
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
@@ -99,6 +100,7 @@ const offline = () => {
 };
 
 const { act, createElement, useEffect } = await import('react');
+const { useMutation } = await import('@tanstack/react-query');
 const router = await import('@tanstack/react-router');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { expectFormContract, field, type } = await import('../../../form-contract');
@@ -230,8 +232,11 @@ test("a work email the start refuses reads under the field, in the hook's words"
     await act(async () => button(SSO_BUTTON).click());
     await type('Work email', 'anouk@elsewhere.example');
     await act(async () => pressEnter(field('Work email')));
+    await waitUntil(
+        () => document.activeElement === field('Work email') && messageUnder('Work email') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('Work email')).toBe('Not here');
-    expect(document.activeElement).toBe(field('Work email'));
 });
 
 test('a code from a failed sign-in shows its fixed sentence above the sign-in form, never a description', async () => {
@@ -261,6 +266,7 @@ test("a failed sign-in's sentence goes on the next submit", async () => {
     await type('Username', 'anouk');
     await type('Password', 'wrong');
     await act(async () => pressEnter(field('Password')));
+    await waitUntil(() => messageUnder('Password') !== undefined, 'the refusal');
     expect(alertText()).toBeNull();
     expect(messageUnder('Password')).toBe('Invalid');
 });
@@ -291,10 +297,13 @@ test('sends the username at the mail domain, and a wrong password reads under th
     await type('Password', 'wrong');
     await act(async () => pressEnter(field('Password')));
 
+    await waitUntil(
+        () => document.activeElement === field('Password') && messageUnder('Password') !== undefined,
+        'the refusal and the focus',
+    );
     expect(signIn.mock.calls).toEqual([[{ email: 'anouk@tuimel.example', password: 'wrong' }]]);
     expect(messageUnder('Password')).toBe('Invalid');
     expect(field('Password').getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(field('Password'));
     expect(messageUnder('Username')).toBeUndefined();
     expect(toasts).toEqual([]);
 });
@@ -309,6 +318,7 @@ test('a deactivated account reads above the password form, with no field marked,
     await type('Password', 'secret');
     await act(async () => pressEnter(field('Password')));
 
+    await waitUntil(() => alertText() !== null, 'the refusal');
     expect(alertText()).toBe(deactivated);
     expect(messageUnder('Password')).toBeUndefined();
     expect(field('Password').getAttribute('aria-invalid')).toBeNull();
@@ -318,6 +328,7 @@ test('a deactivated account reads above the password form, with no field marked,
         throw new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } });
     });
     await act(async () => pressEnter(field('Password')));
+    await waitUntil(() => messageUnder('Password') !== undefined, 'the refusal');
     expect(alertText()).toBeNull();
     expect(messageUnder('Password')).toBe('Invalid');
 });
@@ -391,8 +402,11 @@ test("a guest's code goes to the address it was sent to, and each refusal reads 
     answers['request-otp'] = refusal('No shared resources found for this email');
     await renderPage(<LoginPage email="joris@example.com" />);
     await act(async () => pressEnter(field('Email')));
+    await waitUntil(
+        () => document.activeElement === field('Email') && messageUnder('Email') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('Email')).toBe('No shared resources found for this email');
-    expect(document.activeElement).toBe(field('Email'));
 
     delete answers['request-otp'];
     await act(async () => pressEnter(field('Email')));
@@ -405,8 +419,11 @@ test("a guest's code goes to the address it was sent to, and each refusal reads 
     answers['verify-otp'] = refusal('Invalid or expired code');
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
+    await waitUntil(
+        () => document.activeElement === field('One-time code') && messageUnder('One-time code') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('One-time code')).toBe('Invalid or expired code');
-    expect(document.activeElement).toBe(field('One-time code'));
 
     const sent = fetchSpy.mock.calls.map(([url, init]) => [String(url).split('/guest-auth/')[1], init]);
     expect(sent).toEqual([
@@ -454,6 +471,7 @@ test('too many wrong codes reads under the code, since only a new one helps', as
     await act(async () => pressEnter(field('Email')));
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
+    await waitUntil(() => messageUnder('One-time code') !== undefined, 'the refusal');
     expect(messageUnder('One-time code')).toBe('Too many wrong attempts — request a new code');
     expect(toasts).toEqual([]);
 });
@@ -464,6 +482,7 @@ test("a deactivated guest's right code reads above the code form, with no field 
     await act(async () => pressEnter(field('Email')));
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
+    await waitUntil(() => alertText() !== null, 'the refusal');
     expect(alertText()).toBe('This account is deactivated. Ask your administrator.');
     expect(field('One-time code').getAttribute('aria-invalid')).toBeNull();
     expect(toasts).toEqual([]);

@@ -1,10 +1,11 @@
 // Invite sign-up keeps the page rules: it opens on Name, Enter creates the account once, Create account spins while it
 // runs, and each problem reads under its own field instead of a browser bubble or a banner. Pinned beside the
-// contract: it sends the invite route the name, the username in lower case and the password, as before, and the name
-// stops at the length the route takes.
+// contract: it sends the invite route the name, the username in lower case and the password, as before, a
+// taken username reads under its field, and the name stops at the length the route takes.
 
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -12,17 +13,23 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const register = { mutateAsync: mock(async (_body: { name: string; username: string; password: string }) => ({})) };
+type Body = { name: string; username: string; password: string };
+const register = { mutateAsync: mock(async (_body: Body) => ({})) };
 afterEach(() => register.mutateAsync.mockClear());
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useInviteRegister: () => register }));
+mock.module('@workspace/lib/auth', () => ({
+    ...realAuth,
+    useInviteRegister: () => useMutation({ mutationFn: (body: Body) => register.mutateAsync(body) }),
+}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
 });
 
 const { act, createElement } = await import('react');
+const { useMutation } = await import('@tanstack/react-query');
+const { AppError } = await import('@workspace/lib/api-error');
 const { SignupForm } = await import('../../../components/space/signup-form');
 
 const form = () => createElement(SignupForm, { token: 'invite-token', mailDomain: 'tuimel.example' });
@@ -71,6 +78,20 @@ test.each(['input', 'change'])('what a password manager fills with %s events is 
     expect(register.mutateAsync.mock.calls).toEqual([
         [{ name: filled.Name, username: filled.Username, password: filled.Password }],
     ]);
+});
+
+test('a taken username reads under its field until it is typed again', async () => {
+    register.mutateAsync.mockImplementationOnce(async () => {
+        throw new AppError({ status: 409, error: { status: 409, value: 'Username is already taken' } });
+    });
+    await renderInDocument(form());
+    await fillIn();
+    await act(async () => pressEnter(field('Confirm password')));
+    await waitUntil(() => document.activeElement === field('Username'), 'the focus on the refused field');
+    expect(messageUnder('Username')).toBe('Username is already taken');
+
+    await type('Username', 'ada2');
+    await waitUntil(() => messageUnder('Username') === undefined, 'the refusal to go');
 });
 
 test('a password manager knows each field', async () => {

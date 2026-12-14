@@ -1,12 +1,11 @@
 // The steps of Space's two-factor page: turning it on (confirm the password, scan the QR code or type the key into an
 // authenticator app, check a code, save the recovery codes) and the form that turns it off again. The page keeps which
-// step shows, and each step's form sends its own request. A wrong code reads under its field, and leaving the codes
+// step shows, and each step's form sends its own request. A wrong password or code reads under its field, and leaving the codes
 // step asks first, since those codes show only once. Turning it on ends no session, so the codes step points to the
 // page that signs other browsers out.
 
 import { Link, useNavigate } from '@tanstack/react-router';
-import { getErrorMessage } from '@workspace/lib/api-error';
-import { isWrongCode, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
+import { isWrongCode, isWrongPassword, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
@@ -30,7 +29,12 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
 
     const onSubmit = async () => {
         if (problem) return false;
-        onEnabled(await initialize2FA.mutateAsync(password));
+        try {
+            onEnabled(await initialize2FA.mutateAsync(password));
+        } catch (error) {
+            if (isWrongPassword(error)) return false;
+            throw error;
+        }
     };
 
     return (
@@ -46,8 +50,12 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={setPassword}
+                onChange={(value) => {
+                    setPassword(value);
+                    initialize2FA.reset();
+                }}
                 problem={problem}
+                error={isWrongPassword(initialize2FA.error) && initialize2FA.error.message}
             />
 
             <div className="flex justify-end gap-3">
@@ -105,18 +113,15 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
     const verifyTotp = useVerifyTotp();
     const { pending, run } = useDialogPending();
     const [code, setCode] = useState('');
-    const [refusal, setRefusal] = useState<string>();
     const problem = code.length !== 6 && 'Verification code must be 6 digits';
 
     const onSubmit = async () => {
-        setRefusal(undefined);
         if (problem) return false;
         try {
             await verifyTotp.mutateAsync({ code });
         } catch (error) {
-            if (!isWrongCode(error)) throw error;
-            setRefusal(getErrorMessage(error));
-            return false;
+            if (isWrongCode(error)) return false;
+            throw error;
         }
         onVerified();
     };
@@ -132,11 +137,11 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
                 value={code}
                 onChange={(value) => {
                     setCode(value);
-                    setRefusal(undefined);
+                    verifyTotp.reset();
                 }}
                 description="Enter the 6-digit code from your authenticator app"
                 problem={problem}
-                error={refusal}
+                error={isWrongCode(verifyTotp.error) && verifyTotp.error.message}
             />
 
             <div className="flex justify-between gap-3">
@@ -223,7 +228,12 @@ export function TwoFactorDisable() {
 
     const onSubmit = async () => {
         if (problem) return false;
-        await disable2FA.mutateAsync(password);
+        try {
+            await disable2FA.mutateAsync(password);
+        } catch (error) {
+            if (isWrongPassword(error)) return false;
+            throw error;
+        }
         close();
     };
 
@@ -245,8 +255,12 @@ export function TwoFactorDisable() {
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={setPassword}
+                onChange={(value) => {
+                    setPassword(value);
+                    disable2FA.reset();
+                }}
                 problem={problem}
+                error={isWrongPassword(disable2FA.error) && disable2FA.error.message}
             />
             <div className="flex justify-end gap-3">
                 <Button type="button" variant="outline" onClick={close} disabled={pending}>

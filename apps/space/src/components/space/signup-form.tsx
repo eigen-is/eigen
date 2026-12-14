@@ -1,8 +1,8 @@
 // The form of the invite sign-up page: a name, a username at the server's mail domain, and a password typed twice.
-// It checks them before it sends anything, with each problem under its field, then creates the account through the
-// invite and reloads into the new session on Space's start page.
+// It checks them before it sends anything, with each problem under its field, as the server's word that the username is
+// taken is, then creates the account through the invite and reloads into the new session on Space's start page.
 
-import { loadIntoSession, useInviteRegister } from '@workspace/lib/auth';
+import { isUsernameTaken, loadIntoSession, useInviteRegister } from '@workspace/lib/auth';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
@@ -28,7 +28,12 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
 
     const onSubmit = async () => {
         if (Object.values(problems).some(Boolean)) return false;
-        await register.mutateAsync({ name: name.trim(), username: username.toLowerCase(), password });
+        try {
+            await register.mutateAsync({ name: name.trim(), username: username.toLowerCase(), password });
+        } catch (error) {
+            if (isUsernameTaken(error)) return false;
+            throw error;
+        }
         await loadIntoSession('/');
     };
 
@@ -49,8 +54,12 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
                 endAddon={`@${mailDomain}`}
                 autoComplete="username"
                 value={username}
-                onChange={setUsername}
+                onChange={(value) => {
+                    setUsername(value);
+                    register.reset();
+                }}
                 problem={problems.username}
+                error={isUsernameTaken(register.error) && register.error.message}
             />
             <TextField
                 label="Password"
