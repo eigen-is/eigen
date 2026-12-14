@@ -33,11 +33,15 @@ export function cleanAddress(address: string): string {
 }
 
 // A username goes on the mail domain and a whole address on its own, in the one spelling a member's account has.
-// Its domain stays in the `xn--` form, the only one better-auth's password sign-in takes.
 export function memberAddress(typed: string, mailDomain: string): string {
-    const value = typed.trim();
-    const address = value.includes('@') ? value : `${value}@${mailDomain}`;
-    return `${addressLocalPart(address).toLowerCase()}@${addressDomain(address)}`;
+    return wireAddress(typed.includes('@') ? typed : `${typed.trim()}@${mailDomain}`);
+}
+
+// Lower case with the domain in its `xn--` form, the only one a URI and better-auth's password sign-in take. Text with
+// no @ stays as it is.
+export function wireAddress(address: string): string {
+    const typed = address.trim();
+    return typed.includes('@') ? `${addressLocalPart(typed).toLowerCase()}@${addressDomain(typed)}` : address;
 }
 
 export function addressLocalPart(address: string): string {

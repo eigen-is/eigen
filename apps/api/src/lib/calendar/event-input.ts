@@ -5,9 +5,8 @@
 import { normalizeTimezone } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { cleanAddress, memberAddress, PERSON_REFUSALS } from '@workspace/lib/validation';
+import { cleanAddress, PERSON_REFUSALS, wireAddress } from '@workspace/lib/validation';
 import { RRule } from 'rrule';
-import { getMailDomain } from '../config/server-config';
 import { ApiError } from '../core';
 import type { EventToBuild } from '../ical/ical-component';
 import { clampStamp } from '../ical/ical-component';
@@ -79,8 +78,7 @@ export async function stampPeople(
 ): Promise<EventData | null | undefined> {
     if (!data) return data;
     const stamp = async ({ ref, ...row }: AttendeeInput): Promise<Attendee> => {
-        // A CAL-ADDRESS is a URI, so the line a new guest gets has its domain in the `xn--` form.
-        const email = row.email.includes('@') ? memberAddress(row.email, getMailDomain()) : row.email;
+        const email = wireAddress(row.email);
         const address = cleanAddress(row.email);
         const stored = held.get(address);
         if (held.has(address) && (!ref || ref === stored)) return { ...row, email, ref: stored };

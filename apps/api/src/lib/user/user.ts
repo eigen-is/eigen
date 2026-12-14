@@ -5,7 +5,7 @@ import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { OrgRole } from '@workspace/lib/types/admin';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
-import { addressLocalPart, cleanAddress, memberAddress, truncateText } from '@workspace/lib/validation';
+import { addressLocalPart, cleanAddress, memberAddress, truncateText, wireAddress } from '@workspace/lib/validation';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
 import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
@@ -27,7 +27,7 @@ export function actorDisplayName(name?: string | null, email?: string | null): s
 // read it.
 export async function getUserByEmail(email: string): Promise<User | null> {
     const db = getAuthDrizzleDb();
-    const stored = isMemberDomainAddress(email) ? memberAddress(email, getMailDomain()) : cleanAddress(email);
+    const stored = isMemberDomainAddress(email) ? wireAddress(email) : cleanAddress(email);
     return (await db.select().from(user).where(eq(user.email, stored)).get()) ?? null;
 }
 
@@ -70,7 +70,7 @@ export async function isFormerHolder(id: string, email: string): Promise<boolean
     const row = await db
         .select({ id: formerMember.id })
         .from(formerMember)
-        .where(and(eq(formerMember.id, id), eq(formerMember.email, memberAddress(email, getMailDomain()))))
+        .where(and(eq(formerMember.id, id), eq(formerMember.email, wireAddress(email))))
         .get();
     return row !== undefined;
 }
