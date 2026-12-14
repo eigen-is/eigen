@@ -16,7 +16,7 @@ import { formatDate } from '@workspace/lib/date';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, SettingRow, SettingsRows } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@workspace/ui/components/table';
 import { LogOut } from 'lucide-react';
@@ -96,11 +96,13 @@ export function SignedInBrowsers() {
             </Table>
 
             {data.some((session) => !session.current) && (
-                <div className="flex justify-end">
-                    <Button variant="outline" onClick={() => setConfirmOthers(true)}>
-                        Sign out all other browsers
-                    </Button>
-                </div>
+                <SettingsRows>
+                    <SettingRow label="Other browsers" description="Apps that use an app password stay signed in.">
+                        <Button variant="outline" onClick={() => setConfirmOthers(true)}>
+                            Sign out all other browsers
+                        </Button>
+                    </SettingRow>
+                </SettingsRows>
             )}
 
             {hasPassword !== undefined && (

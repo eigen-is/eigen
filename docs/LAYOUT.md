@@ -63,7 +63,13 @@ Every properties panel, in Vector, Slides, Docs and Sheets, writes its sections 
 
 ## A settings page is sections under small capitals
 
-A page of settings in Admin or Space, Team settings and a contact's edit form are `SettingsSection`s (`packages/ui/src/components/layout/app/settings-section.tsx`) with a `Separator` between them: a small heading in grey capitals, at most one sentence on the whole section, and its fields. One on/off setting is a `SwitchRow` beside it, with its label and one sentence on what it does at the left and the switch at the right. Every hint under a field or a switch is 14px grey.
+A page of settings in Admin or Space, Team settings and a contact's edit form are `SettingsSection`s (`packages/ui/src/components/layout/app/settings-section.tsx`): a small heading in the sidebar's grey capitals, at most one sentence on the whole section, and its fields. A page with one section has no heading, since the toolbar already names it. One on/off setting is a `SwitchRow`, never a checkbox. Every hint is 14px grey.
+
+## In Space a setting is a row
+
+**A field of a Space page is a row: its label and hint left, its control right in one 20rem column, and a line above.** The page puts its fields in `SettingsRows` (`packages/ui/src/components/layout/app/settings-rows.tsx`) and changes nothing else: `TextField`, `SelectField`, `CopyInput` and `SwitchRow` are rows inside it and stacked everywhere else. A control none of them draws, such as a picture or a button, goes in a `SettingRow`. Only what needs the whole width stays outside the rows: a table, the signature's editor, a QR code and the recovery codes. The buttons of a form end the page in a `PageFooter`, which `PageForm` draws by itself.
+
+The rows are CSS, the `eigen-settings-rows` class in `globals.css`, and not a React context, so a dialog opened from a row keeps its own stacked fields. The width of the rows decides, not the screen's (a container query at 36rem), since the sidebar takes its share: below it the control drops under its label and hint, and a switch stays at the right. A new kind of field joins by being a `Field` with a `FieldLabel`, so no page lays out a row by hand. Admin's pages still stack their fields with a `Separator` between sections.
 
 A remark for the reader is a plain grey sentence, never a colored box. An `Alert` is for something the reader loses if they miss it, such as recovery codes that show once. A field's placeholder never repeats its label.
 

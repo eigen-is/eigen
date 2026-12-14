@@ -10,8 +10,8 @@ import type { DialogAction } from '../../../hooks/use-dialog-pending';
 import { useDialogPending } from '../../../hooks/use-dialog-pending';
 import { Button } from '../../button';
 import { FormShell } from '../../form-shell';
-import { Separator } from '../../separator';
 import { LeaveGuard } from './leave-guard';
+import { PageFooter } from './page-footer';
 
 type PageFormProps = {
     // Returns or resolves false when its check refused, such as a field marked invalid, which then gets the focus.
@@ -52,8 +52,7 @@ export function PageForm({ onSubmit, changed, onReset, onCancel, submitLabel = '
     return (
         <FormShell className="space-y-6" onSubmit={() => (changed || !onReset ? run(onSubmit) : undefined)} autoFocus>
             {children}
-            <Separator />
-            <div className="flex items-center justify-end gap-2">
+            <PageFooter>
                 {back && (
                     <Button variant="outline" onClick={back} disabled={pending}>
                         {onReset ? 'Reset' : 'Cancel'}
@@ -62,7 +61,7 @@ export function PageForm({ onSubmit, changed, onReset, onCancel, submitLabel = '
                 <Button type="submit" pending={pending}>
                     {submitLabel}
                 </Button>
-            </div>
+            </PageFooter>
             <LeaveGuard active={changed && !broughtBack} />
         </FormShell>
     );

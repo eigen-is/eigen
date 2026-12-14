@@ -33,7 +33,9 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
 - **Cards, comments and events** — in light mode each has a stripe of its color at the left, as it had in dark mode
 - **The column at the right** — an open event, mail or file, and a document's comments, no longer have a line at their left
-- **Settings pages** — Space's and Admin's settings and the edit form of a contact look the same: small headings, every switch at the right and plain sentences instead of colored boxes. **Reset** and **Save** are always there in Admin
+- **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. On a phone the control sits under its name
+- **Integrations in Space** — your username and app passwords come first, once for every app, and the server addresses for calendar, contacts, mail and files follow
+- **Settings in Admin** — small headings, every switch at the right and plain sentences instead of colored boxes, also in a contact's edit form. **Reset** and **Save** are always there
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner
 - **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files

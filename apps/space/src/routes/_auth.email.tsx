@@ -1,4 +1,4 @@
-// Space's Mail settings page: the email signature and the mail preferences. For a user without any account in
+// Space's Mail settings page: the mail preferences, and the email signature last, so its Save ends the page. For a user without any account in
 // Mail, such as on a server with mail off, it shows the mail-off notice instead.
 
 import { createFileRoute } from '@tanstack/react-router';
@@ -26,8 +26,8 @@ function RouteComponent() {
     return (
         <SettingsPage title="Mail">
             <div className="space-y-8">
-                <SignatureSection />
                 <MailPrefsSection />
+                <SignatureSection />
             </div>
         </SettingsPage>
     );

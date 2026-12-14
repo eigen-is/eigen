@@ -5,7 +5,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import type { LucideIcon } from 'lucide-react';
 
-type OptionSelectProps<T extends string | number> = {
+export type OptionSelectProps<T extends string | number> = {
     value: T | undefined;
     onChange: (value: T) => void;
     options: readonly { value: T; label: string; icon?: LucideIcon; disabled?: boolean }[];
@@ -14,6 +14,7 @@ type OptionSelectProps<T extends string | number> = {
     disabled?: boolean;
     size?: 'xs' | 'sm';
     className?: string;
+    'aria-describedby'?: string;
 } & ({ id: string } | { 'aria-label': string });
 
 export function OptionSelect<T extends string | number>({

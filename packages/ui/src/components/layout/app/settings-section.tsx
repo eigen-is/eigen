@@ -1,5 +1,5 @@
-// One section of a settings page or a long form, such as Mail in Admin's Server settings or Appearance in Space's
-// Preferences: a small heading in capitals, an optional sentence on the whole section, and its fields below.
+// One section of a settings page or a long form, such as Mail in Admin's Server settings or Signature in Space's
+// Mail settings: a small heading in capitals, an optional sentence on the whole section, and its fields below.
 
 import type { ReactNode } from 'react';
 
@@ -14,7 +14,7 @@ type SettingsSectionProps = {
 export function SettingsSection({ title, titleId, description, children }: SettingsSectionProps) {
     return (
         <div className="space-y-4">
-            <h3 id={titleId} className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+            <h3 id={titleId} className="eigen-section-label">
                 {title}
             </h3>
             {description && <p className="text-sm text-muted-foreground">{description}</p>}

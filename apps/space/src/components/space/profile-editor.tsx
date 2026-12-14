@@ -9,7 +9,7 @@ import { contactFullName } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
-import { ErrorState, LoadingState, PageForm } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, PageForm, SettingRow, SettingsRows } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useContactAvatarUpload } from '@workspace/ui/components/use-contact-avatar-upload';
 
@@ -49,16 +49,18 @@ function ProfileForm({ contact }: { contact: Contact }) {
 
     return (
         <PageForm changed={typing} onSubmit={handleSubmit} submitLabel="Save">
-            <div className="flex justify-center mb-8">
-                <AvatarEditor
-                    name={contactFullName(contact)}
-                    avatar={fields.avatar}
-                    onRemove={fields.avatar ? () => edit({ avatar: '' }) : undefined}
-                    onUpload={uploadAvatar}
-                />
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <SettingsRows>
+                <SettingRow
+                    label="Picture"
+                    description="People see your picture and name throughout Eigen, such as in shared files and messages."
+                >
+                    <AvatarEditor
+                        name={contactFullName(contact)}
+                        avatar={fields.avatar}
+                        onRemove={fields.avatar ? () => edit({ avatar: '' }) : undefined}
+                        onUpload={uploadAvatar}
+                    />
+                </SettingRow>
                 <TextField
                     label="First name"
                     name="firstName"
@@ -74,10 +76,7 @@ function ProfileForm({ contact }: { contact: Contact }) {
                     value={fields.lastName}
                     onChange={(lastName) => edit({ lastName })}
                 />
-            </div>
-            <p className="text-sm text-muted-foreground">
-                Other people see your picture and name throughout Eigen, such as in shared files and messages.
-            </p>
+            </SettingsRows>
         </PageForm>
     );
 }

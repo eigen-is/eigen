@@ -1,7 +1,7 @@
 // A confirm with SSO comes back to the Integrations page, with the code of its failure when it failed.
-// The App passwords card shows that code's fixed words, and the code leaves the URL with its description, so a reload
-// doesn't show it again. Mail's card shows to anyone with a mailbox to read, their own or a team's, and names the
-// address each one signs in with.
+// The Sign-in section shows that code's fixed words, and the code leaves the URL with its description, so a reload
+// doesn't show it again. That section has the user's own username once, for every app. Mail's section shows to anyone
+// with a mailbox to read, their own or a team's, and names the address of each team's.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -72,7 +72,7 @@ async function open(url: string) {
     return { router, container: rendered.container };
 }
 
-test("a failed confirm's code shows in the App passwords card, in fixed words, and leaves the URL", async () => {
+test("a failed confirm's code shows in the Sign-in section, in fixed words, and leaves the URL", async () => {
     const { router, container } = await open('/services?error=access_denied&error_description=Call%20555-0100');
 
     expect(container.textContent).toContain('Sign-in was cancelled.');
@@ -81,31 +81,36 @@ test("a failed confirm's code shows in the App passwords card, in fixed words, a
     expect(router.state.location.searchStr).toBe('');
 });
 
-// The labels and values of Mail's card, or null without one.
-function mailCard(container: HTMLElement): string[] | null {
-    const card = [...container.querySelectorAll('[data-slot="card"]')].find((c) => c.textContent?.includes('IMAP ('));
-    if (!card) return null;
-    const labels = [...card.querySelectorAll('label')].map((label) => label.textContent);
-    return [...card.querySelectorAll('input')].map((input, i) => `${labels[i]} ${input.value}`);
+// The labels and values of a section's rows, or null without that section.
+function rows(container: HTMLElement, title: string): string[] | null {
+    const section = [...container.querySelectorAll('h3')].find((h) => h.textContent === title)?.parentElement;
+    if (!section) return null;
+    return [...section.querySelectorAll('label')].map((label) => {
+        const input = document.getElementById(label.htmlFor);
+        return `${label.textContent} ${input instanceof HTMLInputElement ? input.value : ''}`;
+    });
 }
 
 const sales = { id: '5a1e'.repeat(8), name: 'Sales', mailAddress: 'sales@test.eigen.is', mounts: [] satisfies [] };
+const usernames = (container: HTMLElement) =>
+    [...container.querySelectorAll('label')].filter((label) => label.textContent?.startsWith('Username')).length;
 
-test("Mail's card shows the own address, and names each account once a team has a mailbox", async () => {
+test("the own username shows once, and Mail's section adds each team with a mailbox", async () => {
     config.data.mailDomain = 'test.eigen.is';
-    expect(mailCard((await open('/services')).container)).toContain('Username me@test.eigen.is');
+    const own = (await open('/services')).container;
+    expect(rows(own, 'Sign-in')).toContain('Username me@test.eigen.is');
+    expect(rows(own, 'Mail (IMAP)')).toEqual(['IMAP server localhost', 'SMTP server localhost']);
+    expect(usernames(own)).toBe(1);
     await unmount();
     teams.data = [sales, { ...sales, id: 'b0a4'.repeat(8), name: 'Board', mailAddress: null }];
     const { container } = await open('/services');
-    expect(mailCard(container)?.filter((row) => row.startsWith('Username'))).toEqual([
-        'Username — Me me@test.eigen.is',
-        'Username — Sales sales@test.eigen.is',
-    ]);
+    expect(rows(container, 'Mail (IMAP)')).toContain('Username — Sales sales@test.eigen.is');
+    expect(usernames(container)).toBe(2);
 });
 
-test("Mail's card shows to someone with only a team's mailbox, and to nobody without one", async () => {
-    expect(mailCard((await open('/services')).container)).toBeNull();
+test("Mail's section shows to someone with only a team's mailbox, and to nobody without one", async () => {
+    expect(rows((await open('/services')).container, 'Mail (IMAP)')).toBeNull();
     await unmount();
     teams.data = [sales];
-    expect(mailCard((await open('/services')).container)).toContain('Username sales@test.eigen.is');
+    expect(rows((await open('/services')).container, 'Mail (IMAP)')).toContain('Username — Sales sales@test.eigen.is');
 });

@@ -33,7 +33,8 @@ export function FormShell({ onSubmit, autoFocus = false, className, children }: 
     const [refusals, setRefusals] = useState(0);
 
     useEffect(() => {
-        if (autoFocus && formRef.current) focusFirstField(formRef.current);
+        // A form below the fold, such as Mail's signature, takes the focus and leaves the page at its top.
+        if (autoFocus && formRef.current) focusFirstField(formRef.current, { preventScroll: true });
     }, [autoFocus]);
 
     useEffect(() => {
@@ -94,11 +95,11 @@ export function FormShell({ onSubmit, autoFocus = false, className, children }: 
 
 // The first text field, else the first control, never a color swatch before the name. With `selectLone`, a lone text
 // field with a value, such as a number to restart a list at, gets its text selected.
-export function focusFirstField(form: HTMLFormElement, { selectLone = false } = {}): boolean {
+export function focusFirstField(form: HTMLFormElement, { selectLone = false, preventScroll = false } = {}): boolean {
     const textFields = [...form.querySelectorAll<HTMLElement>(TEXT_FIELD)];
     const target = textFields[0] ?? form.querySelector<HTMLElement>(CONTROL);
     if (!target) return false;
-    target.focus();
+    target.focus({ preventScroll });
     if (
         selectLone &&
         textFields.length === 1 &&

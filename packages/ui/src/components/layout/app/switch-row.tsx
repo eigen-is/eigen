@@ -18,7 +18,7 @@ export function SwitchRow({
 }) {
     const id = useId();
     return (
-        <div className="flex items-start justify-between gap-4">
+        <div data-slot="switch-row" className="flex items-start justify-between gap-4">
             <div className="space-y-0.5">
                 <FieldLabel htmlFor={id}>{label}</FieldLabel>
                 <p id={`${id}-description`} className="text-sm text-muted-foreground">
