@@ -1,8 +1,8 @@
-// The box a chat message is typed in, under a chat room or a comment thread, and the box a sent message is edited in
-// place: plain text, line breaks and a pill for each person picked, with the lists that complete an @-mention, a slash
-// command and the person it names. Enter hands the message to the host, such as the composer that sends it, which
-// reads, clears and refills the box through its handle. A pill is sent as a mention token. The person a command such
-// as a whisper names is always a pill: a typed address of someone in the chat becomes one, and nobody in the chat is refused.
+// The box a chat message is typed in, such as under a chat room, and the box a sent message is edited in place: plain
+// text, line breaks and a pill for each person picked, sent as a mention token, with the lists that complete an
+// @-mention, a slash command and the person it names. Enter hands the message to the host, such as the composer, which
+// reads, clears and refills the box through its handle. The person a command such as a whisper names is always a
+// pill: a typed address of someone in the chat becomes one, and an address of anyone else is refused.
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -15,6 +15,7 @@ import { commandNeedsSpace, SLASH_COMMANDS } from '@workspace/lib/chat';
 import type { RoomMember } from '@workspace/lib/types/chat';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import type React from 'react';
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isFilesOnlyClipboard } from '../../hooks/use-file-paste-target';
@@ -140,7 +141,8 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
     const pillTypedTarget = (atEnter: boolean): string | null => {
         const target = findTypedTarget(editor.state.doc);
         if (!target || !(target.ended || atEnter)) return null;
-        const member = roomMembers.find((m) => m.email.toLowerCase() === target.text.toLowerCase());
+        const typed = cleanAddress(target.text);
+        const member = roomMembers.find((m) => cleanAddress(m.email) === typed);
         if (!member) return target.text;
         // The space that ended it goes in again after the pill, so the caret stays after the space.
         const pill = mentionPill(member.ref, roomMembers);
