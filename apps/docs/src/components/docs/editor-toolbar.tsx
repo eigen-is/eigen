@@ -342,18 +342,12 @@ export const EditorToolbar = ({
 
                             <ToolbarSeparator />
 
-                            {/* The size box hands the focus back as it blurs on Enter or Escape, with nowhere else to go. */}
-                            <div
-                                onBlur={(e) => {
-                                    if (!e.relatedTarget) keepActiveEditorFocus(e.nativeEvent);
-                                }}
-                            >
-                                <FontSizeStepper
-                                    value={active.fontSize}
-                                    onChange={(size) => editor.chain().focus().applyFontSize(size).run()}
-                                    onStep={(by) => editor.chain().focus().stepFontSize(by).run()}
-                                />
-                            </div>
+                            <FontSizeStepper
+                                value={active.fontSize}
+                                onChange={(size) => editor.chain().focus().applyFontSize(size).run()}
+                                onStep={(by) => editor.chain().focus().stepFontSize(by).run()}
+                                returnFocus={keepActiveEditorFocus}
+                            />
 
                             <ToolbarSeparator />
 

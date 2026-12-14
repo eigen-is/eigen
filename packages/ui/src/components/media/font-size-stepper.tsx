@@ -12,10 +12,12 @@ type FontSizeStepperProps = {
     value: number | undefined;
     onChange: (size: number) => void;
     onStep: (by: 1 | -1) => void;
+    // Takes the focus back, such as into the document, as the box blurs with nowhere else to go.
+    returnFocus?: (event: Event) => void;
 };
 
 // Google Docs' and Sheets' "− [11] +", as narrow as theirs: a 32px box between 24px buttons.
-export function FontSizeStepper({ value, onChange, onStep }: FontSizeStepperProps) {
+export function FontSizeStepper({ value, onChange, onStep, returnFocus }: FontSizeStepperProps) {
     const shown = value === undefined ? '' : String(value);
     const [draft, setDraft] = useState(shown);
     // Escape blurs too, and that blur's handler still holds the typed draft.
@@ -34,7 +36,12 @@ export function FontSizeStepper({ value, onChange, onStep }: FontSizeStepperProp
     };
 
     return (
-        <div className="flex items-center">
+        <div
+            className="flex items-center"
+            onBlur={(e) => {
+                if (!e.relatedTarget) returnFocus?.(e.nativeEvent);
+            }}
+        >
             <TooltipButton
                 icon={Minus}
                 tooltipText="Decrease font size"

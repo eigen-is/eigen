@@ -43,18 +43,12 @@ export function FormatToolbar({ caret }: { caret: RunStyle | null }) {
 
             <ToolbarSeparator />
 
-            {/* The size box hands the focus back as it blurs on Enter or Escape, with nowhere else to go. */}
-            <div
-                onBlur={(e) => {
-                    if (!e.relatedTarget) refocusCellEditor(e.nativeEvent);
-                }}
-            >
-                <FontSizeStepper
-                    value={fontSize}
-                    onChange={setFontSize}
-                    onStep={(by) => setFontSize(nextFontSize(fontSize, by))}
-                />
-            </div>
+            <FontSizeStepper
+                value={fontSize}
+                onChange={setFontSize}
+                onStep={(by) => setFontSize(nextFontSize(fontSize, by))}
+                returnFocus={refocusCellEditor}
+            />
 
             <ToolbarSeparator />
 
