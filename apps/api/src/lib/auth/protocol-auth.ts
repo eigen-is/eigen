@@ -1,8 +1,7 @@
 // Sign-in for the protocols that cannot use a browser session. authenticateBasic reads HTTP Basic auth for the DAV
-// servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an
-// internal route. The password is an app password or, for an account without 2FA, the account password. A
-// guest's or a deactivated account's address is refused like an unknown one, and failed attempts are rate limited per
-// email and per IP and written to the security log. A client signs in on every request or login, so a credential that
+// servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an internal
+// route. The password is an app password or, for an account without 2FA, the account password. Failed attempts are rate
+// limited per email and per IP and written to the security log. A client signs in on every request, so a password that
 // passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';

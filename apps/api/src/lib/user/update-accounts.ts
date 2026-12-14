@@ -1,8 +1,7 @@
 // The accounts a migration of Eigen 0.5.0 converts a stored address with. Until 0.5.0 a share, a history row and a
-// notification named a member by address, and only the update pass, which runs before the server serves, knows who
-// held each address at the update. It hands them to the migrations that ask, such as a mount's, and every other
-// opener gets NO_ACCOUNTS, so a database the pass never saw is refused and not converted with a later day's accounts.
-// It loads nothing that opens a file, because ./eigen restore loads the same migrations beside a live server.
+// notification named a member by address, and only the update pass, before the server serves, knows who held each one.
+// It hands them to the migrations that ask, such as a mount's. Every other opener gets NO_ACCOUNTS, so a later day's
+// accounts convert nothing. This loads nothing that opens a file: ./eigen restore loads it beside a live server.
 
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference, parseReference, referenceOf } from '@workspace/lib/types/owner';
