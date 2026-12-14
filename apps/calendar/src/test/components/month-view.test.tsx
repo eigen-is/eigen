@@ -1,7 +1,7 @@
 // The month grid: a multi-day event is one bar per week row, a day shows as many events as its row's height fits and
 // counts the rest on "N more", which lists the whole day. The date links to that day's view, a click on an empty part
 // of a day creates an event there, and while the list is open a click elsewhere only closes it.
-import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -218,4 +218,20 @@ test('an event picked from the list opens its detail and closes the list', async
     expect(onDayClick).not.toHaveBeenCalled();
     expect(popover()).toBeNull();
     expect(onEventClick.mock.calls.map(([event]) => event.title)).toEqual(['Drinks']);
+});
+
+test('a month left open past midnight marks the new day', async () => {
+    const marked = () => document.querySelector('a[class~="bg-(--app-current-color)"]')?.textContent;
+    setSystemTime(new Date(2026, 9, 14, 23, 59));
+    try {
+        await renderMonth([]);
+        expect(marked()).toBe('14');
+        setSystemTime(new Date(2026, 9, 15, 8, 0));
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(marked()).toBe('15');
+    } finally {
+        setSystemTime();
+    }
 });

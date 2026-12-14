@@ -15,7 +15,6 @@ import {
     viewDays,
     weekdayHeader,
 } from '@workspace/lib/calendar';
-import { isToday } from '@workspace/lib/date';
 import type { CalendarEventOccurrence, CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { useElementSize } from '@workspace/ui/hooks/use-element-size';
 import { cn } from '@workspace/ui/lib/utils';
@@ -26,6 +25,7 @@ import { EventBar, LaneGhost } from './event-chip';
 import { EventDropHost } from './event-drop-host';
 import type { EventSave } from './hooks/use-event-detail-state';
 import { useEventDrop } from './hooks/use-event-drop';
+import { useNow } from './hooks/use-now';
 import { useViewDrag } from './hooks/use-view-drag';
 import { MonthDayPopover } from './month-day-popover';
 
@@ -56,6 +56,7 @@ export function MonthView({
     onSaved,
 }: MonthViewProps) {
     const { shownEvents, canDrag, drop, dropHostProps } = useEventDrop({ events, calendars, sharedCalendars, onSaved });
+    const todayKey = toLocalDateString(useNow());
     // The rows share the height equally, so the first one measures them all.
     const [rowRef, rowSize] = useElementSize<HTMLDivElement>();
     const lanes = Math.max(1, Math.floor((rowSize.height - DATE_ROW) / (LANE + GAP)));
@@ -116,13 +117,13 @@ export function MonthView({
                             >
                                 {week.map((day) => {
                                     const isCurrentMonth = day.getMonth() === currentMonth;
-                                    const today = isToday(day);
                                     const key = toLocalDateString(day);
+                                    const today = key === todayKey;
                                     return (
                                         <div
                                             key={key}
                                             className={cn(
-                                                'border-r last:border-r-0 p-1 cursor-pointer hover:bg-accent/30',
+                                                'border-r last:border-r-0 p-1 cursor-pointer hover:bg-accent/60',
                                                 (today || !isCurrentMonth) && 'bg-muted/30',
                                             )}
                                             onClick={(e) => e.target === e.currentTarget && onDayClick(day)}
