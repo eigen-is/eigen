@@ -61,14 +61,16 @@ const createEvent = async (title: string, attendees: object[], extra: object = {
 const eventsOf = async (uid: string): Promise<CalendarEvent[]> =>
     (await getHome(olivia.id)).calendar.getEventsByUid(uid);
 
-// The ORGANIZER and ATTENDEE lines of the stored file, unfolded.
-async function peopleLines(uid: string): Promise<string[]> {
+// The lines of the stored file that start with one of the names, unfolded.
+async function fileLines(uid: string, ...names: string[]): Promise<string[]> {
     const { calendar } = await getHome(olivia.id);
     const [event] = await calendar.getEventsByUid(uid);
     const resource = await calendar.getResource(event.calendarId, event.uri);
     const text = new TextDecoder().decode(resource?.bytes).replace(/\r\n[ \t]/g, '');
-    return text.split('\r\n').filter((line) => /^(ORGANIZER|ATTENDEE)/.test(line));
+    return text.split('\r\n').filter((line) => names.some((name) => line.startsWith(name)));
 }
+
+const peopleLines = (uid: string) => fileLines(uid, 'ORGANIZER', 'ATTENDEE');
 
 const vevent = (uid: string, ...lines: string[]) => [
     'BEGIN:VEVENT',
@@ -251,23 +253,6 @@ describe('a guest the web form adds', () => {
 });
 
 describe('another spelling of a guest', () => {
-    test('is no change to the event, so nobody is told', async () => {
-        const event = await createEvent('Respelled', [guest(READABLE, 'Zoe')]);
-        await eventually(async () => subjects('Respelled').length || undefined, 'the invitation');
-        const lines = await peopleLines(event.uid);
-
-        const save = { title: 'Respelled', data: { attendees: [guest(READABLE, 'Zoe')] } };
-        const saved = await assertJson<CalendarEvent>(await write('PUT', `/${event.id}`, save));
-        expect(saved.etag).toBe(event.etag);
-
-        // A real change made second takes the path the first save must not.
-        expect((await write('PUT', `/${event.id}`, { ...save, title: 'Renamed' })).status).toBe(200);
-        await eventually(async () => subjects('Renamed').length || undefined, 'the update');
-        expect(subjects('Respelled')).toEqual(['Invitation: Respelled']);
-        expect(subjects('Renamed')).toEqual(['Updated invitation: Renamed']);
-        expect(await peopleLines(event.uid)).toEqual(lines);
-    });
-
     test('on one date of a series is the guest the series invited', async () => {
         const uid = crypto.randomUUID();
         const lines = ['SUMMARY:Weekly', 'RRULE:FREQ=WEEKLY;COUNT=3', `ATTENDEE:mailto:${READABLE}`];
@@ -346,7 +331,7 @@ describe('another spelling of a guest', () => {
 });
 
 describe("a phone's event", () => {
-    test('keeps every ORGANIZER and ATTENDEE line through an untouched sync and any web save', async () => {
+    test('keeps its ORGANIZER and ATTENDEE lines through a sync, a respelled save and a new title, the only news', async () => {
         const uid = crypto.randomUUID();
         const guests = [
             `ATTENDEE;CUTYPE=ROOM;PARTSTAT=ACCEPTED;CN=Room 4;X-NUM-GUESTS=2:mailto:room@xn--mnchen-3ya.de`,
@@ -376,6 +361,54 @@ describe("a phone's event", () => {
         expect((await write('PUT', `/${event.id}`, { ...restated, title: 'Renamed' })).status).toBe(200);
         expect((await eventsOf(uid))[0].title).toBe('Renamed');
         expect(await peopleLines(uid)).toEqual(lines);
+        await eventually(async () => subjects('Renamed').length === guests.length || undefined, 'the updates');
+        expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual(guests.map(() => 'Updated invitation: Renamed'));
+    });
+
+    test('in a series takes a guest the web adds on every date, and a color on one date is no new revision', async () => {
+        const uid = crypto.randomUUID();
+        const zoe = `ATTENDEE;CUTYPE=ROOM:mailto:${READABLE}`;
+        const revision = ['SEQUENCE:3', zoe];
+        await put(
+            uid,
+            vcal(
+                vevent(uid, 'SUMMARY:Phoned', 'RRULE:FREQ=WEEKLY;COUNT=3', ...revision),
+                vevent(uid, 'RECURRENCE-ID:20270808T090000Z', 'SUMMARY:Moved', ...revision),
+            ),
+        );
+        const series = findOrFail(await eventsOf(uid), (event) => !event.parentEventId);
+        const colored = await write('POST', '', {
+            title: 'Phoned',
+            startTime: new Date('2027-08-15T09:00:00Z'),
+            endTime: new Date('2027-08-15T10:00:00Z'),
+            allDay: false,
+            parentEventId: series.id,
+            recurrenceDate: '2027-08-15',
+            data: { ...series.data, color: '#ff0000' },
+        });
+        expect(colored.status).toBe(200);
+        const onDate = `ATTENDEE;CUTYPE=INDIVIDUAL;PARTSTAT=NEEDS-ACTION;ROLE=REQ-PARTICIPANT:mailto:`;
+        expect(await fileLines(uid, 'SEQUENCE', 'ATTENDEE')).toEqual([
+            ...revision,
+            ...revision,
+            'SEQUENCE:3',
+            `${onDate}${ENCODED}`,
+        ]);
+
+        const attendees = [guest(READABLE), guest('jan@other.org')];
+        expect((await write('PUT', `/${series.id}`, { data: { attendees } })).status).toBe(200);
+        const jan = `${onDate}jan@other.org`;
+        expect(await fileLines(uid, 'SEQUENCE', 'ATTENDEE')).toEqual([
+            'SEQUENCE:4',
+            zoe,
+            jan,
+            'SEQUENCE:4',
+            zoe,
+            jan,
+            'SEQUENCE:4',
+            `${onDate}${ENCODED}`,
+            jan,
+        ]);
     });
 
     test("keeps the two lines it has for one mailbox apart when another guest's answer comes by mail", async () => {

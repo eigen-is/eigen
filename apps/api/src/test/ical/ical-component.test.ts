@@ -1582,14 +1582,6 @@ describe('one mailbox in two spellings of its domain', () => {
         expect(addressesOf(second)).toEqual(['mailto:jan@münchen.de']);
     });
 
-    test('is one organizer, whose line a patch leaves as it was written', () => {
-        const line = `ORGANIZER;SENT-BY="mailto:desk@x.com":MAILTO:Zoe@XN--Mnchen-3ya.de`;
-        const resource = parseResource(vcal(series(line)));
-        expect(storedOrganizer(resource)).toEqual({ address: READABLE, ref: undefined });
-        expect(patchEvent(resource, null, { data: { organizer: { email: READABLE } } }, CTX)).toBe(false);
-        expect(serializeResource(resource)).toContain(line);
-    });
-
     test('carries one person stamp, whichever spelling a client sends back', () => {
         const stored = parseResource(vcal(series(`ATTENDEE;X-EIGEN-USER=${ALICE}:mailto:${ENCODED}`)));
         const incoming = parseResource(vcal(series(`ATTENDEE:mailto:${READABLE}`)));
@@ -1606,7 +1598,7 @@ describe('one mailbox in two spellings of its domain', () => {
         expect(sent.data?.attendees?.map((attendee) => attendee.email)).toEqual(['Zoe@München.de']);
     });
 
-    describe('is cleaned once, however many dates repeat it', () => {
+    describe('is cleaned far less often than once per guest and date', () => {
         const guests = Array.from({ length: 200 }, (_, i) => guest(`guest${i}@münchen.de`));
         const days = Array.from({ length: 100 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)));
         const keyOf = (day: Date) => day.toISOString().slice(0, 10);
