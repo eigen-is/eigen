@@ -23,16 +23,22 @@ import {
 import { EMPTY_S3, isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
-import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
+import {
+    EMAIL_MAX_LENGTH,
+    FIELD_MESSAGES,
+    quotaProblem,
+    validateEmailAddress,
+    wholeNumberProblem,
+} from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
 import { LoadingState, PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { NumberField } from '@workspace/ui/components/number-field';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
-import { NumberField } from './number-field';
 import { ServerSettingsLoaded } from './server-settings-loaded';
 import { ServerStatusSection } from './server-status-section';
 import { StorageTypePicker } from './storage-type-picker';
@@ -95,19 +101,14 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     const { senderAddress } = current.mail;
     const { homeDataMaxMB, defaultMountMaxSizeMB, maxUploadSizeMB, trashRetentionDays } = current.quotas;
     const { logDays } = current.security;
-    // An emptied field reads as NaN, which no comparison holds for.
     const problems = {
         orgName: !orgName.trim() && FIELD_MESSAGES.nameMissing,
         senderAddress: senderAddress !== '' && !validateEmailAddress(senderAddress) && FIELD_MESSAGES.invalidEmail,
-        homeData: !(homeDataMaxMB >= QUOTA_MIN_MB) && `Use at least ${QUOTA_MIN_MB} MB`,
-        mount: !(defaultMountMaxSizeMB >= QUOTA_MIN_MB) && `Use at least ${QUOTA_MIN_MB} MB`,
+        homeData: quotaProblem(homeDataMaxMB),
+        mount: quotaProblem(defaultMountMaxSizeMB),
         upload: !(maxUploadSizeMB >= 1 && maxUploadSizeMB <= UPLOAD_CAP_MAX_MB) && `Use 1 to ${UPLOAD_CAP_MAX_MB} MB`,
-        trash:
-            !(Number.isInteger(trashRetentionDays) && trashRetentionDays >= 0) &&
-            'Use a whole number of days, 0 or more',
-        logDays:
-            !(Number.isInteger(logDays) && logDays >= SECURITY_LOG_DAYS_MIN && logDays <= SECURITY_LOG_DAYS_MAX) &&
-            `Use a whole number of days from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
+        trash: wholeNumberProblem(trashRetentionDays, 0),
+        logDays: wholeNumberProblem(logDays, SECURITY_LOG_DAYS_MIN, SECURITY_LOG_DAYS_MAX),
     };
     const { storageType, s3Config } = current.defaults.mount;
     const s3Invalid = storageType === 's3' && !isS3ConfigValid(s3Config, settings.defaults.mount.s3Config);
@@ -229,14 +230,14 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         min={QUOTA_MIN_MB}
                         value={homeDataMaxMB}
                         onChange={(value) => updateQuota('homeDataMaxMB', value)}
-                        error={problems.homeData}
+                        problem={problems.homeData}
                     />
                     <NumberField
                         label="Default mount (MB)"
                         min={QUOTA_MIN_MB}
                         value={defaultMountMaxSizeMB}
                         onChange={(value) => updateQuota('defaultMountMaxSizeMB', value)}
-                        error={problems.mount}
+                        problem={problems.mount}
                     />
                     <NumberField
                         label="Max upload (MB)"
@@ -245,7 +246,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         value={maxUploadSizeMB}
                         onChange={(value) => updateQuota('maxUploadSizeMB', value)}
                         description={`At most ${UPLOAD_CAP_MAX_MB} MB, the largest upload the server takes.`}
-                        error={problems.upload}
+                        problem={problems.upload}
                     />
                     <NumberField
                         label="Trash retention (days)"
@@ -253,7 +254,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         value={trashRetentionDays}
                         onChange={(value) => updateQuota('trashRetentionDays', value)}
                         description="0 keeps deleted files until the Trash is emptied."
-                        error={problems.trash}
+                        problem={problems.trash}
                     />
                 </div>
             </SettingsSection>
@@ -296,7 +297,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                     max={SECURITY_LOG_DAYS_MAX}
                     value={logDays}
                     onChange={(value) => setDraft((prev) => ({ ...prev, security: { logDays: value } }))}
-                    error={problems.logDays}
+                    problem={problems.logDays}
                 />
             </SettingsSection>
 

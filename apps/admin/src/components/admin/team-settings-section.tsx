@@ -18,7 +18,7 @@ import {
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import type { CalendarItem, CalendarShare } from '@workspace/lib/types/calendar';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
+import { addressLocalPart, FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
 import { Label } from '@workspace/ui/components/label';
@@ -195,12 +195,10 @@ function TeamSettingsForm({
 
     const update = (patch: Partial<TeamSettingsDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
     const name = draft.name.trim();
-    const quotaProblem = (quota: string) =>
-        quota !== '' && Number(quota) < QUOTA_MIN_MB && `Use at least ${QUOTA_MIN_MB} MB`;
     const problems = {
         name: !name && FIELD_MESSAGES.nameMissing,
-        homeData: quotaProblem(draft.homeDataMaxMB),
-        mount: quotaProblem(draft.mountMaxMB),
+        homeData: draft.homeDataMaxMB !== '' && quotaProblem(Number(draft.homeDataMaxMB)),
+        mount: draft.mountMaxMB !== '' && quotaProblem(Number(draft.mountMaxMB)),
         address: mailDomain && teamAddressProblem(draft),
     };
 

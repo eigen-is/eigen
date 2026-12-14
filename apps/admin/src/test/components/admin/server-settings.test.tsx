@@ -278,7 +278,7 @@ test('a quota can be emptied and retyped, and an empty one saves nothing', async
         'Mail, Contacts & Calendar (MB)': 'Use at least 10 MB',
         'Default mount (MB)': 'Use at least 10 MB',
         'Max upload (MB)': `Use 1 to ${UPLOAD_CAP_MAX_MB} MB`,
-        'Trash retention (days)': 'Use a whole number of days, 0 or more',
+        'Trash retention (days)': 'Use a whole number, 0 or more',
     };
     for (const [label, message] of Object.entries(quotas)) {
         const quota = field(label);
@@ -286,9 +286,9 @@ test('a quota can be emptied and retyped, and an empty one saves nothing', async
         const saved = quota.value;
         await type(label, '');
         expect(quota.value).toBe('');
+        await act(async () => pressEnter(quota));
         const described = quota.getAttribute('aria-describedby')?.split(' ').at(-1);
         expect(document.getElementById(described ?? '')?.textContent).toBe(message);
-        await act(async () => pressEnter(quota));
         expect(save).not.toHaveBeenCalled();
         await type(label, saved);
     }
@@ -310,7 +310,7 @@ test("the security log's days save as a whole number within the bounds, and say 
         await type(days, value);
         expect(field(days).getAttribute('aria-invalid')).toBe('true');
         expect(document.getElementById(field(days).getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-            `Use a whole number of days from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
+            `Use a whole number from ${SECURITY_LOG_DAYS_MIN} to ${SECURITY_LOG_DAYS_MAX}`,
         );
         await act(async () => pressEnter(field(days)));
         expect(save).not.toHaveBeenCalled();

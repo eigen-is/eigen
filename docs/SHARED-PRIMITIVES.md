@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2671 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2674 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (337)
+## Components (338)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -267,6 +267,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NavigationMenuLink` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
 | `NavigationMenuList` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
 | `NavigationMenuTrigger` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
+| `NumberField` | `@workspace/ui/components/number-field` | packages/ui/src/components/number-field.tsx |
 | `OptionSelect` | `@workspace/ui/components/option-select` | packages/ui/src/components/option-select.tsx |
 | `Popover` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverAnchor` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
@@ -1280,7 +1281,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1427)
+## Utilities & constants (1429)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2288,6 +2289,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseStringRecord` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `PERSON_REFUSALS` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `PRE_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
+| `quotaProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
 | `readMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `reservedLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `resolveWebLink` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
@@ -2306,6 +2308,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateTeamLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
+| `wholeNumberProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |
 | `advanceOf` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `anchorToScene` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |

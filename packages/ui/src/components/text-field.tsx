@@ -16,7 +16,7 @@ type TextFieldProps = {
     value: string | number;
     onChange: (value: string) => void;
     problem?: string | false | null;
-    error?: string | false;
+    error?: string | false | null;
     addon?: ReactNode;
     // False draws nothing but keeps the box, so the input keeps its focus when the addon comes and goes as one types.
     endAddon?: ReactNode;

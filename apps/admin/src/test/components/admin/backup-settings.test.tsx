@@ -111,10 +111,10 @@ test('the backups to keep can be emptied and retyped, and a number out of range 
     for (const value of ['', '0', String(BACKUP_KEEP_MAX + 1), '2.5']) {
         await type(keep, value);
         expect(input(keep).value).toBe(value);
+        await clickSave();
         expect(document.getElementById(input(keep).getAttribute('aria-describedby') ?? '')?.textContent).toBe(
             `Use a whole number from 1 to ${BACKUP_KEEP_MAX}`,
         );
-        await clickSave();
         expect(save).not.toHaveBeenCalled();
     }
     await type(keep, '5');

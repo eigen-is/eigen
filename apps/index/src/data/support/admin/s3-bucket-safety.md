@@ -35,7 +35,7 @@ The panel has two lines, each with a tick or a warning sign. **Versioning** prot
 ## Turn on safe defaults
 
 1. Click **Enable safe defaults** at the top of the panel.
-2. Under **Expire old versions after**, set how many days old versions are kept. It starts at 30.
+2. Under **Expire old versions after (days)**, set how many days old versions are kept. It starts at 30.
 3. Click **Enable**.
 
 Eigen turns on versioning for the whole bucket and adds one cleanup rule, which covers only the path in **Prefix** if you set one. More days gives you longer to recover a file, and costs more storage. Thirty days is a good start for most servers.

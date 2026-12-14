@@ -10,17 +10,18 @@ import { useUpdateServerSettings } from '@workspace/lib/settings';
 import { isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsSaved, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
+import { wholeNumberProblem } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
+import { NumberField } from '@workspace/ui/components/number-field';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Separator } from '@workspace/ui/components/separator';
 import { AlertTriangle, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
-import { NumberField } from './number-field';
 import { ServerArchivesSection } from './server-archives-section';
 import { ServerSettingsLoaded } from './server-settings-loaded';
 
@@ -111,7 +112,7 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                             max={BACKUP_KEEP_MAX}
                             value={schedule.keep}
                             onChange={(keep) => updateSchedule({ keep })}
-                            error={problems.scheduleKeep}
+                            problem={problems.scheduleKeep}
                         />
                     </div>
                 )}
@@ -148,7 +149,7 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                             max={BACKUP_KEEP_MAX}
                             value={upload.keep}
                             onChange={(keep) => updateUpload({ keep })}
-                            error={problems.uploadKeep}
+                            problem={problems.uploadKeep}
                         />
                     </>
                 )}
@@ -197,9 +198,7 @@ function scheduleHours(): { value: number; label: string }[] {
     return hours.sort((a, b) => minuteOfDay(a.at) - minuteOfDay(b.at));
 }
 
-const keepProblem = (keep: number) =>
-    !(Number.isInteger(keep) && keep >= 1 && keep <= BACKUP_KEEP_MAX) &&
-    `Use a whole number from 1 to ${BACKUP_KEEP_MAX}`;
+const keepProblem = (keep: number) => wholeNumberProblem(keep, 1, BACKUP_KEEP_MAX);
 
 // A half switched off hides its number, so a bad one stays behind.
 const sentKeep = (keep: number | undefined) => (keep !== undefined && keepProblem(keep) ? undefined : keep);

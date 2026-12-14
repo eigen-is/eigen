@@ -7,10 +7,11 @@
 import { GUEST_INACTIVITY_DAYS_MAX, GUEST_INACTIVITY_DAYS_MIN } from '@workspace/lib/constants/settings';
 import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
+import { wholeNumberProblem } from '@workspace/lib/validation';
 import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
+import { NumberField } from '@workspace/ui/components/number-field';
 import { Separator } from '@workspace/ui/components/separator';
 import { usePageDraft } from './hooks/use-page-draft';
-import { NumberField } from './number-field';
 import { ServerSettingsLoaded } from './server-settings-loaded';
 
 export function GuestSettingsPage() {
@@ -33,9 +34,7 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
     const update = (patch: Partial<ServerSettings['guests']>) =>
         setDraft((prev) => ({ ...prev, guests: { ...prev.guests, ...patch } }));
     const days = current.guests.inactivityDays;
-    const daysProblem =
-        !(Number.isInteger(days) && days >= GUEST_INACTIVITY_DAYS_MIN && days <= GUEST_INACTIVITY_DAYS_MAX) &&
-        `Use a whole number of days from ${GUEST_INACTIVITY_DAYS_MIN} to ${GUEST_INACTIVITY_DAYS_MAX}`;
+    const daysProblem = wholeNumberProblem(days, GUEST_INACTIVITY_DAYS_MIN, GUEST_INACTIVITY_DAYS_MAX);
 
     const handleSave = async () => {
         if (daysProblem) return false;
@@ -77,7 +76,7 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
                     max={GUEST_INACTIVITY_DAYS_MAX}
                     value={days}
                     onChange={(inactivityDays) => update({ inactivityDays })}
-                    error={daysProblem}
+                    problem={daysProblem}
                 />
             </SettingsSection>
         </PageForm>

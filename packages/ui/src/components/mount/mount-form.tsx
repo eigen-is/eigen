@@ -1,18 +1,18 @@
 // The fields of a Drive mount's dialog: its name, its storage type and its maximum size, with the S3 fields when a
-// bucket is picked. It renders inside a FormDialog, such as the admin's Add mount and Edit mount, and mounts with it,
-// so each opening starts from the values it is given, a saved bucket's secret left blank for the server to keep.
-// A missing name, a size below the minimum or a missing S3 field shows under its field once Save was pressed; otherwise
-// the submit hands the values on and the dialog waits.
+// bucket is picked. It renders inside a FormDialog, such as the admin's Add mount and Edit mount, and starts from the
+// values it is given, a saved bucket's secret left blank for the server to keep. Its submit hands the values on and
+// the dialog waits.
 
 import { STORAGE_TYPE_HINTS, STORAGE_TYPE_LABELS } from '@workspace/lib/constants/mount';
 import { QUOTA_MIN_MB } from '@workspace/lib/constants/settings';
 import type { MountStorageType, S3Config, S3ConfigView } from '@workspace/lib/types/mount';
 import { EMPTY_S3, isS3ConfigValid, mountStorageIdentity, toS3Draft } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
-import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
 import { useId, useState } from 'react';
 import { Field, FieldDescription, FieldLabel } from '../field';
 import { FormDialogForm } from '../form-dialog';
+import { NumberField } from '../number-field';
 import { OptionSelect } from '../option-select';
 import { TextField } from '../text-field';
 import { S3ConfigCard } from './s3-config-card';
@@ -52,11 +52,10 @@ export function MountForm({
 }: MountFormProps) {
     const savedS3 = initialValues?.s3Config;
     const [initial] = useState(
-        (): { name: string; storageType: MountStorageType; size: string; s3Config: S3Config } => ({
+        (): { name: string; storageType: MountStorageType; size: number; s3Config: S3Config } => ({
             name: initialValues?.name ?? '',
             storageType: initialValues?.storageType ?? defaultStorageType,
-            // As typed, so a value below the minimum stays to be corrected.
-            size: String(initialValues?.maxSizeMB ?? defaultMaxSizeMB),
+            size: initialValues?.maxSizeMB ?? defaultMaxSizeMB,
             s3Config: savedS3 ? toS3Draft(savedS3) : EMPTY_S3,
         }),
     );
@@ -66,7 +65,7 @@ export function MountForm({
     const isS3 = draft.storageType === 's3';
     const problems = {
         name: !draft.name.trim() && FIELD_MESSAGES.nameMissing,
-        size: Number(draft.size) < QUOTA_MIN_MB && `Use at least ${QUOTA_MIN_MB} MB`,
+        size: quotaProblem(draft.size),
     };
 
     return (
@@ -84,7 +83,7 @@ export function MountForm({
                 return onSubmit({
                     name: name.trim(),
                     storageType,
-                    maxSizeMB: Number(size),
+                    maxSizeMB: size,
                     s3Config: isS3 ? s3Config : undefined,
                 });
             }}
@@ -109,9 +108,8 @@ export function MountForm({
                 <FieldDescription>{STORAGE_TYPE_HINTS[draft.storageType]}</FieldDescription>
             </Field>
 
-            <TextField
+            <NumberField
                 label="Max size (MB)"
-                type="number"
                 min={QUOTA_MIN_MB}
                 value={draft.size}
                 onChange={(size) => update({ size })}

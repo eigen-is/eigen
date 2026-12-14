@@ -90,7 +90,7 @@ test('the days field can be emptied and retyped, and days outside 1 to 365 are r
     await act(async () => pressEnter(days));
     expect(saveSettings).not.toHaveBeenCalled();
     const message = document.getElementById(days.getAttribute('aria-describedby') ?? '');
-    expect(message?.textContent).toBe('Use a whole number of days from 1 to 365');
+    expect(message?.textContent).toBe('Use a whole number from 1 to 365');
 
     await type(DAYS, '365');
     await act(async () => pressEnter(days));
