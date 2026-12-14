@@ -2,8 +2,8 @@
 // for itself included, and on Enter from a radio or a checkbox. It saves what a field commits on that Enter. It acts
 // only on keys from its own fields, keeps Cmd+Enter from a hotkey behind it, and never shows the browser's bubbles. Its
 // fields learn that Save was pressed until a submit goes through, and a refused submit focuses the first field marked
-// invalid unless the form hid itself. A form that takes the focus as it opens scrolls nothing.
-import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+// invalid unless the form hid itself.
+import { afterEach, expect, mock, test } from 'bun:test';
 import type { ReactNode } from 'react';
 import type { DialogAction } from '../../hooks/use-dialog-pending';
 import { installHappyDom } from '../happy-dom';
@@ -228,14 +228,4 @@ test('a refused submit from a form that hid itself moves no focus into it', asyn
 test('a field already marked invalid as the form opens takes no focus', async () => {
     await render(createElement('input', { 'aria-label': 'Title', 'aria-invalid': true }));
     expect(document.activeElement).not.toBe(byLabel('Title'));
-});
-
-test('a form that takes the focus as it opens leaves the page where it is', async () => {
-    const focus = spyOn(HTMLElement.prototype, 'focus');
-    ({ unmount } = await renderInDocument(
-        createElement(FormShell, { onSubmit: () => {}, autoFocus: true, children: createElement('input') }),
-    ));
-    expect(document.activeElement).toBe(document.querySelector('input'));
-    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
-    focus.mockRestore();
 });

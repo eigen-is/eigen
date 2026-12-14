@@ -1,5 +1,5 @@
 // The accounts the signed-in user reads in the Mail app: their own when they have a mailbox here, then each of their
-// teams with one. The Mail app's URL, its account switcher and Space's IMAP card read it. A failed load of the teams
+// teams with one. The Mail app's URL, its account switcher and Space's Integrations page read it. A failed load of the teams
 // leaves the own account and is told as an error, so the Mail app can offer to try again.
 
 import { useAuth, useIsGuest } from '@workspace/lib/auth';

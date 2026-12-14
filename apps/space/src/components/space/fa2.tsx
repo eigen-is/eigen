@@ -81,7 +81,7 @@ export function TwoFactorQrStep({
     onContinue: () => void;
 }) {
     return (
-        <div className="space-y-6">
+        <div className="space-y-8">
             <SettingsSection
                 title="Scan the QR code"
                 description="Use an authenticator app, such as Google Authenticator, Authy or Microsoft Authenticator."
@@ -190,6 +190,14 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
                 </CardContent>
             </Card>
 
+            <p className="text-sm text-muted-foreground">
+                Browsers signed in before stay signed in.{' '}
+                <Link to="/security/browsers" className="text-link hover:underline">
+                    Sign out your other browsers
+                </Link>
+                .
+            </p>
+
             <PageFooter>
                 <Button
                     variant="outline"
@@ -200,14 +208,6 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
                 </Button>
                 <Button onClick={() => navigate({ to: '/', ignoreBlocker: true })}>I've saved my recovery codes</Button>
             </PageFooter>
-
-            <p className="text-sm text-muted-foreground">
-                Browsers signed in before stay signed in.{' '}
-                <Link to="/security/browsers" className="text-link hover:underline">
-                    Sign out your other browsers
-                </Link>
-                .
-            </p>
 
             <LeaveGuard active question={LEAVE_CODES_QUESTION} />
         </div>

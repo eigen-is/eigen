@@ -793,6 +793,7 @@
 
 .eigen-settings-rows [data-slot="field"] > [data-slot="field-label"] {
     order: -2;
+    overflow-wrap: anywhere;
 }
 
 .eigen-settings-rows [data-slot="field"] > [data-slot="field-description"] {
