@@ -13,7 +13,7 @@ import {
 } from '@workspace/ui/components/dialog';
 import { getFileIcon } from '@workspace/ui/components/drive';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 // One grantable reference: the document and the To/Cc recipients that will receive view access.
 export type ShareGrant = {
@@ -44,6 +44,8 @@ export function ShareAndSendDialog({
     onSendWithoutAccess,
 }: ShareAndSendDialogProps) {
     const { pending, run, handleOpenChange } = useDialogPending({ open, onOpenChange });
+    // Which of the two sends runs, so only the button that was pressed spins.
+    const [withoutAccess, setWithoutAccess] = useState(false);
     // Radix would focus Cancel, the first button, so the dialog focuses the primary instead: a reflexive Enter
     // shares rather than sending without access.
     const primaryRef = useRef<HTMLButtonElement>(null);
@@ -104,14 +106,26 @@ export function ShareAndSendDialog({
                         Cancel
                     </Button>
                     {hasGrants && (
-                        <Button variant="outline" onClick={() => run(onSendWithoutAccess)} disabled={pending}>
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                setWithoutAccess(true);
+                                run(onSendWithoutAccess);
+                            }}
+                            disabled={pending && !withoutAccess}
+                            pending={pending && withoutAccess}
+                        >
                             Send without access
                         </Button>
                     )}
                     <Button
                         ref={primaryRef}
-                        onClick={() => run(hasGrants ? onShareAndSend : onSendWithoutAccess)}
-                        disabled={pending}
+                        onClick={() => {
+                            setWithoutAccess(false);
+                            run(hasGrants ? onShareAndSend : onSendWithoutAccess);
+                        }}
+                        disabled={pending && withoutAccess}
+                        pending={pending && !withoutAccess}
                     >
                         {hasGrants ? 'Share & send' : 'Send'}
                     </Button>

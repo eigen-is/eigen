@@ -3,6 +3,7 @@
 // Its sort rows sort the rows under the header by the column, and Clear filter takes the filter away and closes it.
 
 import { expect, test } from 'bun:test';
+import { field } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -153,4 +154,10 @@ test('Clear filter takes the filter away and closes the menu', async () => {
     await act(async () => button('Clear filter')?.click());
     expect(menu.applied()).toEqual([[{ kind: 'record', sheet: 's1', type: 'filter', id: 'f' }]]);
     expect(menu.context().filterContextMenu).toBeUndefined();
+});
+
+test('the condition select has a name', async () => {
+    await openFilterMenu();
+    await act(async () => button('Filter by condition')?.click());
+    expect(field('Condition').getAttribute('role')).toBe('combobox');
 });

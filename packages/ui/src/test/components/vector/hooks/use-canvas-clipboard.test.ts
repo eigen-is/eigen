@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import { stubCanvasMeasure } from '../../../canvas-measure';
 import { installHappyDom } from '../../../happy-dom';
 
@@ -24,6 +25,7 @@ const {
     VECTOR_STYLE_DEFAULTS,
     writeElementInDoc,
 } = await import('@workspace/lib/vector');
+const { toast } = await import('sonner');
 const Y = await import('yjs');
 const { renderInDocument } = await import('../../../render-in-document');
 const { dropOutsideTextSelection, useCanvasClipboard } = await import(
@@ -31,7 +33,9 @@ const { dropOutsideTextSelection, useCanvasClipboard } = await import(
 );
 type ChartLook = import('@workspace/lib/types/chart').ChartLook;
 type EigenClipboardItem = import('@workspace/lib/types/clipboard').EigenClipboardItem;
+type CanvasClipboardParams = Parameters<typeof useCanvasClipboard>[0];
 type NewVectorElement = import('@workspace/lib/vector').NewVectorElement;
+type Point = import('@workspace/lib/vector').Point;
 type VectorElement = import('@workspace/lib/vector').VectorElement;
 
 function selectContents(node: Node): Selection {
@@ -85,52 +89,60 @@ describe('dropOutsideTextSelection', () => {
     });
 });
 
-describe("⌘V of another app's items", () => {
-    let unmount: (() => Promise<void>) | undefined;
-    afterEach(async () => {
-        await unmount?.();
-        unmount = undefined;
-    });
+let unmount: (() => Promise<void>) | undefined;
+afterEach(async () => {
+    await unmount?.();
+    unmount = undefined;
+});
 
-    // A deck at DEFAULT_SCENE_META's 960 pt unless a drawing is asked for.
+// The canvas's clipboard on an empty scene, and the elements it adds. A deck at DEFAULT_SCENE_META's 960 pt unless a
+// drawing is asked for, with no media folder unless the test names one.
+async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
+    const added: NewVectorElement[] = [];
+    const noop = () => {};
+    const params: CanvasClipboardParams = {
+        canEdit: true,
+        textEditingRef: { current: false },
+        containerRef: { current: null },
+        viewport: 'frame',
+        frameId: 'f1',
+        styleDefaults: VECTOR_STYLE_DEFAULTS,
+        ordered: [],
+        meta: DEFAULT_SCENE_META,
+        selectedIds: [],
+        setSelectedIds: noop,
+        addElements: (partials) => {
+            added.push(...partials);
+            return partials.map((_, i) => `new-${i}`);
+        },
+        updateElements: noop,
+        updateElementsUntracked: noop,
+        deleteElements: noop,
+        deleteElementsUntracked: noop,
+        undoManager: null,
+        viewportCenterScene: () => ({ x: 960, y: 540 }),
+        insertImageFiles: async () => {},
+        mediaFolderId: null,
+        resolveMediaPath: () => undefined,
+        resolveMediaUrl: () => null,
+        uploadFile: async () => null,
+        ...overrides,
+    };
+    function Host() {
+        const { onMenuPaste } = useCanvasClipboard(params);
+        return createElement('button', { type: 'button', onClick: onMenuPaste });
+    }
+    const rendered = await renderInDocument(createElement(Host));
+    unmount = rendered.unmount;
+    return { added, menuPaste: () => rendered.container.querySelector('button')?.click() };
+}
+
+describe("⌘V of another app's items", () => {
     async function pasteOnCanvas(
         items: EigenClipboardItem[],
         viewport: 'infinite' | 'frame' = 'frame',
     ): Promise<NewVectorElement[]> {
-        const added: NewVectorElement[] = [];
-        const addElements = mock((partials: NewVectorElement[]) => {
-            added.push(...partials);
-            return partials.map((_, i) => `new-${i}`);
-        });
-        const noop = () => {};
-        function Host() {
-            useCanvasClipboard({
-                canEdit: true,
-                textEditingRef: { current: false },
-                containerRef: { current: null },
-                viewport,
-                frameId: 'f1',
-                styleDefaults: VECTOR_STYLE_DEFAULTS,
-                ordered: [],
-                meta: DEFAULT_SCENE_META,
-                selectedIds: [],
-                setSelectedIds: noop,
-                addElements,
-                updateElements: noop,
-                updateElementsUntracked: noop,
-                deleteElements: noop,
-                deleteElementsUntracked: noop,
-                undoManager: null,
-                viewportCenterScene: () => ({ x: 960, y: 540 }),
-                insertImageFiles: async () => {},
-                mediaFolderId: null,
-                resolveMediaPath: () => undefined,
-                resolveMediaUrl: () => null,
-                uploadFile: async () => null,
-            });
-            return null;
-        }
-        ({ unmount } = await renderInDocument(createElement(Host)));
+        const { added } = await renderClipboard({ viewport });
         const event = new ClipboardEvent('paste', {
             clipboardData: new DataTransfer(),
             bubbles: true,
@@ -237,5 +249,52 @@ describe("⌘V of another app's items", () => {
             height: 400,
             ...newChartSpecParts(sampleChartSpec({ type: 'column', orientation: 'horizontal' })),
         });
+    });
+});
+
+describe('Paste from a canvas menu', () => {
+    // happy-dom's clipboard takes only its own files.
+    const bunFile = globalThis.File;
+    beforeEach(() => {
+        globalThis.File = window.File;
+    });
+    afterEach(() => {
+        globalThis.File = bunFile;
+        mock.restore();
+    });
+
+    const holds = (type: string, content: string): ClipboardItem => ({
+        presentationStyle: 'unspecified',
+        types: [type],
+        getType: async () => new Blob([content], { type }),
+    });
+
+    test('a refused read places nothing and says to press the key', async () => {
+        const toastError = spyOn(toast, 'error');
+        spyOn(navigator.clipboard, 'read').mockRejectedValue(new DOMException('Denied', 'NotAllowedError'));
+        const { added, menuPaste } = await renderClipboard();
+        menuPaste();
+        await waitUntil(() => toastError.mock.calls.length > 0, 'the notice');
+        expect(String(toastError.mock.calls[0][0])).toStartWith('Your browser blocks Paste from a menu. Press ');
+        expect(added).toEqual([]);
+    });
+
+    test('a copied picture goes through the image insert, at the center of the view', async () => {
+        spyOn(navigator.clipboard, 'read').mockResolvedValue([holds('image/png', 'pixels')]);
+        const insertImageFiles = mock(async (_files: File[], _anchor: Point) => {});
+        const { menuPaste } = await renderClipboard({ mediaFolderId: 'media', insertImageFiles });
+        menuPaste();
+        await waitUntil(() => insertImageFiles.mock.calls.length > 0, 'the image insert');
+        const [files, anchor] = insertImageFiles.mock.calls[0];
+        expect(files.map((file) => file.type)).toEqual(['image/png']);
+        expect(anchor).toEqual({ x: 960, y: 540 });
+    });
+
+    test('copied text lands as a text box', async () => {
+        spyOn(navigator.clipboard, 'read').mockResolvedValue([holds('text/plain', 'a note')]);
+        const { added, menuPaste } = await renderClipboard();
+        menuPaste();
+        await waitUntil(() => added.length > 0, 'the text box');
+        expect(added).toEqual([expect.objectContaining({ type: 'rectangle', html: '<p>a note</p>' })]);
     });
 });

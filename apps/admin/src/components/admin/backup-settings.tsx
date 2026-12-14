@@ -6,13 +6,13 @@
 import { useCheckBackupDestination, useServerArchives } from '@workspace/lib/admin';
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { formatTime } from '@workspace/lib/date';
-import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
+import { useUpdateServerSettings } from '@workspace/lib/settings';
 import { isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsSaved, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Field, FieldLabel } from '@workspace/ui/components/field';
-import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
@@ -22,26 +22,25 @@ import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
 import { NumberField } from './number-field';
 import { ServerArchivesSection } from './server-archives-section';
+import { ServerSettingsLoaded } from './server-settings-loaded';
 import { SwitchRow } from './switch-row';
 
 type Backups = ServerSettings['backups'];
 
 export function BackupSettingsPage() {
-    const { data: settings, isLoading } = useServerSettings();
-
-    if (isLoading || !settings) {
-        return <LoadingState />;
-    }
     return (
-        <div className="space-y-6">
-            <BackupSettingsForm backups={settings.backups} />
-            <Separator />
-            <ServerArchivesSection uploadSaved={settings.backups.upload.enabled} />
-        </div>
+        <ServerSettingsLoaded>
+            {({ backups }) => (
+                <div className="space-y-6">
+                    <BackupSettingsForm backups={backups} />
+                    <Separator />
+                    <ServerArchivesSection uploadSaved={backups.upload.enabled} />
+                </div>
+            )}
+        </ServerSettingsLoaded>
     );
 }
 
-// Mounted once the settings have loaded, so the draft starts from them.
 function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'] }) {
     const updateSettings = useUpdateServerSettings();
     const checkDestination = useCheckBackupDestination();

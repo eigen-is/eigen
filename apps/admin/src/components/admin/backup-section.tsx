@@ -36,16 +36,16 @@ const SAFETY_COPY_LABEL: Record<BackupSafetyCopy['kind'], string> = {
     'failed-restore': 'A restore that did not finish',
 };
 
-type ConfirmTarget = { name: string; ownerId: string };
+type ConfirmTarget = { name: string; ownerName: string };
 
 // The four confirmations this pane asks for, one dialog for all of them. Each names what it acts on: a restore of
 // the whole account names the account, the others the archive or copy.
 const CONFIRM_COPY = {
     'restore-artifact': {
         title: 'Restore this account',
-        description: ({ ownerId }: ConfirmTarget) => (
+        description: ({ ownerName }: ConfirmTarget) => (
             <>
-                Restore the account of <strong>{ownerId}</strong>? This replaces every file, mail and database of the
+                Restore the account of <strong>{ownerName}</strong>? This replaces every file, mail and database of the
                 account with the archive. The account is unavailable while the restore runs, every open page of it
                 reloads, and the state it is in now is kept beside it as a safety copy.
             </>
@@ -88,9 +88,10 @@ type BackupConfirm = { kind: keyof typeof CONFIRM_COPY; name: string };
 
 type BackupSectionProps = {
     ownerId: string;
+    ownerName: string;
 };
 
-export function BackupSection({ ownerId }: BackupSectionProps) {
+export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
     const confirmDialog = useDialogValue<BackupConfirm>();
     const confirm = confirmDialog.value;
     const [dismissedJobId, setDismissedJobId] = useState<string | null>(null);
@@ -234,7 +235,7 @@ export function BackupSection({ ownerId }: BackupSectionProps) {
                         open={confirmDialog.open}
                         onOpenChange={confirmDialog.setOpen}
                         title={CONFIRM_COPY[confirm.kind].title}
-                        description={CONFIRM_COPY[confirm.kind].description({ name: confirm.name, ownerId })}
+                        description={CONFIRM_COPY[confirm.kind].description({ name: confirm.name, ownerName })}
                         onConfirm={() => runConfirmed(confirm)}
                         confirmText={CONFIRM_COPY[confirm.kind].action}
                         destructive
@@ -266,7 +267,7 @@ function ArtifactRow({ artifact, busy, downloadable, onVerify, onRestore, onDele
     return (
         <BackupArtifactRow
             createdAt={artifact.createdAt}
-            detail={`${formatFileSize(artifact.bytes)} · ${artifact.name}`}
+            detail={formatFileSize(artifact.bytes)}
             badges={<VerifyBadge verify={artifact.verify} />}
             actions={
                 <>

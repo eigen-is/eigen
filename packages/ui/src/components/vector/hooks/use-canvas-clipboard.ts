@@ -8,7 +8,7 @@ import {
     EIGEN_CLIPBOARD_RENDER_ATTR,
     extractClipboardSvgMetadata,
     inlineClipboardSvgMedia,
-    readEigenClipboardAsync,
+    pasteFromClipboard,
     reUploadImage,
     svgToImageDataUri,
     svgToImageFile,
@@ -383,7 +383,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
     }, [textEditingRef, containerRef]);
 
     // The menu's clipboard rows. They have no clipboard event, so copy and cut go through the async writer and paste
-    // through the async reader, which gives no OS files. They build and place through the same code as the keys.
+    // through pasteFromClipboard. They build and place through the same code as the keys.
     const onMenuCopy = () => {
         const { data } = buildData();
         if (!data.items.length) return;
@@ -412,34 +412,19 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         // ⌘V asks canEdit, and so does this. The menu opens only when the user can edit, but a write must never
         // depend on a caller remembering that.
         if (!canEdit) return;
-        (async () => {
-            const data = await readEigenClipboardAsync();
-            if (data && pasteEigenItems(data.items)) return;
-            // Nothing was placed yet, so this tries the flavors in ⌘V's order, through the same classifier: an SVG
-            // restores our elements or lands as an image, and anything else becomes a text box. Pasting OS files needs
-            // ⌘V, because the async API gives no File objects.
-            let html = '';
-            let text = '';
-            for (const clip of await navigator.clipboard.read()) {
-                if (!html && clip.types.includes('text/html')) html = await (await clip.getType('text/html')).text();
-                if (!text && clip.types.includes('text/plain')) text = await (await clip.getType('text/plain')).text();
-            }
-            const transfer = new DataTransfer();
-            if (html) transfer.setData('text/html', html);
-            if (text) transfer.setData('text/plain', text);
-            const paste = classifyPaste(transfer);
-            if (paste.svg) {
-                if (pasteSvgText(paste.svg.svg)) return;
-                if (mediaFolderId) {
-                    await insertImageFiles([svgToImageFile(paste.svg.svg)], viewportCenterScene());
-                    return;
-                }
+        // The flavors in ⌘V's order, through the same classifier.
+        void pasteFromClipboard((clipboardData) => {
+            const paste = classifyPaste(clipboardData);
+            if (paste.eigen && pasteEigenItems(paste.eigen.items)) return;
+            if (paste.svg && pasteSvgText(paste.svg.svg)) return;
+            const images = paste.svg ? [svgToImageFile(paste.svg.svg)] : paste.imageFiles;
+            if (images.length > 0 && mediaFolderId) {
+                void insertImageFiles(images, viewportCenterScene());
+                return;
             }
             if (pasteNonEigenText(paste.html, paste.text)) return;
             // A payload of ours was there and nothing in it could be placed: ⌘V's toast, for the same reason.
-            if (data) toast.info('Nothing in this paste could be placed on the canvas');
-        })().catch(() => {
-            /* clipboard read denied or unavailable */
+            if (paste.eigen) toast.info('Nothing in this paste could be placed on the canvas');
         });
     };
 

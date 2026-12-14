@@ -3,6 +3,7 @@
 
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { Copy } from 'lucide-react';
+import { useId } from 'react';
 import { cn } from '../lib/utils';
 import { Input } from './input';
 import { Label } from './label';
@@ -16,9 +17,11 @@ type CopyInputProps = {
 };
 
 export function CopyInput({ value, label, inputClassName, successMessage }: CopyInputProps) {
+    const id = useId();
     const row = (
         <div className="flex items-center gap-2">
             <Input
+                id={id}
                 readOnly
                 value={value}
                 className={cn('font-mono text-sm', inputClassName)}
@@ -37,7 +40,9 @@ export function CopyInput({ value, label, inputClassName, successMessage }: Copy
 
     return (
         <div className="space-y-1">
-            <Label className="text-muted-foreground text-xs">{label}</Label>
+            <Label htmlFor={id} className="text-muted-foreground text-xs">
+                {label}
+            </Label>
             {row}
         </div>
     );

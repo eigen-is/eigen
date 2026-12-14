@@ -64,7 +64,7 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                     value={shownLevel}
                     onValueChange={(next) => setLevel(levels.find((option) => option === next) ?? 'full')}
                 >
-                    <SelectTrigger size="sm">
+                    <SelectTrigger size="sm" aria-label="What to back up">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

@@ -207,8 +207,7 @@ function ChatCreateForm({
         },
     });
     // A team without a drive stays on step 1, which says so.
-    const step1CanProceed =
-        (teamMode ? !!teamMount?.rootPathId : picked.length > 0 || contactInput.hasText) && !lookupPending;
+    const step1CanProceed = teamMode ? !!teamMount?.rootPathId : picked.length > 0 || contactInput.hasText;
 
     const changed =
         pickedEmails.join(',') !== seeded.map((person) => person.email).join(',') ||
@@ -243,7 +242,7 @@ function ChatCreateForm({
             goToRoom(existing[0].path);
             return;
         }
-        if (!step1CanProceed) return;
+        if (!step1CanProceed || lookupPending) return;
         setStep(2);
     };
 
@@ -499,7 +498,7 @@ function ChatCreateForm({
                                 Create new chat
                             </Button>
                         )}
-                        <Button type="submit" disabled={!step1CanProceed}>
+                        <Button type="submit" disabled={!step1CanProceed} pending={lookupPending}>
                             {hasMatches ? 'Open' : 'Next'}
                         </Button>
                     </>

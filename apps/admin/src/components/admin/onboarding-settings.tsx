@@ -3,31 +3,30 @@
 // saves them together.
 
 import { useMailEnabled } from '@workspace/lib/public';
-import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
+import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { LightEditor } from '@workspace/ui/components/editor';
 import { Field, FieldDescription, FieldLabel } from '@workspace/ui/components/field';
 import { Label } from '@workspace/ui/components/label';
-import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { Switch } from '@workspace/ui/components/switch';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { ServerSettingsLoaded } from './server-settings-loaded';
 
 type OnboardingDraft = DeepPartial<ServerSettings['onboarding']>;
 
 export function OnboardingSettingsPage() {
-    const { data: settings, isLoading } = useServerSettings();
-
-    if (isLoading || !settings) {
-        return <LoadingState />;
-    }
-    return <OnboardingSettingsForm onboarding={settings.onboarding} />;
+    return (
+        <ServerSettingsLoaded>
+            {(settings) => <OnboardingSettingsForm onboarding={settings.onboarding} />}
+        </ServerSettingsLoaded>
+    );
 }
 
-// Mounted once the settings have loaded, so the draft starts from them.
 function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['onboarding'] }) {
     const updateSettings = useUpdateServerSettings();
     const mailEnabled = useMailEnabled();

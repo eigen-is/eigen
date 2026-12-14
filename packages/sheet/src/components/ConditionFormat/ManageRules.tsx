@@ -8,8 +8,9 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { DialogFooter } from '@workspace/ui/components/dialog';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { Trash2 } from 'lucide-react';
-import { useContext, useState } from 'react';
+import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialogProps } from '../../hooks/useDialog';
 import { deleteRules } from '../../state/writers/data';
@@ -31,14 +32,14 @@ export function ManageRules() {
     const dialogProps = useDialogProps();
     const rules = context.book.sheet(context.currentSheetId)?.rules('conditionalFormat') ?? [];
     const sheetName = (id: string) => context.book.sheet(id)?.fields.name;
-    // The rule whose delete is being asked about.
-    const [deleting, setDeleting] = useState<[string, Readonly<ConditionalFormatRecord>]>();
+    const deleteDialog = useDialogValue<[string, Readonly<ConditionalFormatRecord>]>();
+    const deleting = deleteDialog.value;
 
     return (
         <FormDialog
             {...dialogProps}
             title="Manage rules"
-            // Enter or Space on the first delete button would remove a rule, so the dialog itself takes the focus.
+            // On the first delete button a stray Enter would ask to delete that rule, so the dialog takes the focus.
             onOpenAutoFocus={(event) => {
                 event.preventDefault();
                 if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
@@ -59,7 +60,7 @@ export function ManageRules() {
                                 icon={Trash2}
                                 tooltipText="Delete rule"
                                 className="h-7 w-7 shrink-0"
-                                onClick={() => setDeleting([id, rule])}
+                                onClick={() => deleteDialog.openDialog([id, rule])}
                             />
                         </div>
                     ))}
@@ -67,24 +68,22 @@ export function ManageRules() {
             )}
 
             <DialogFooter showCloseButton />
-            <ConfirmDialog
-                open={deleting !== undefined}
-                onOpenChange={(open) => !open && setDeleting(undefined)}
-                title="Delete rule?"
-                description={
-                    deleting && (
+            {deleting && (
+                <ConfirmDialog
+                    open={deleteDialog.open}
+                    onOpenChange={deleteDialog.setOpen}
+                    title="Delete rule?"
+                    description={
                         <>
                             Delete <strong>{describeRule(deleting[1], sheetName)}</strong> on{' '}
                             {rangesText(deleting[1].ranges)}? Its cells lose this formatting.
                         </>
-                    )
-                }
-                confirmText="Delete"
-                destructive
-                onConfirm={() => {
-                    if (deleting) setContext((ctx, apply) => deleteRules(ctx, apply, [deleting[0]]));
-                }}
-            />
+                    }
+                    confirmText="Delete"
+                    destructive
+                    onConfirm={() => setContext((ctx, apply) => deleteRules(ctx, apply, [deleting[0]]))}
+                />
+            )}
         </FormDialog>
     );
 }

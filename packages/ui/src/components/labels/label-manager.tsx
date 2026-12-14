@@ -56,41 +56,41 @@ export function LabelManager({
                 action={<TooltipButton icon={Plus} tooltipText="Add new label" onClick={handleAddLabel} />}
             >
                 {labels.map((label) => {
-                    const editButton = !condensed && (
-                        <div className={cn(SOFT_HOVER_REVEAL_CLASS, 'absolute right-2')}>
-                            <TooltipButton
-                                icon={Pencil}
-                                tooltipText="Edit label"
-                                onClick={() => handleEditClick(label)}
-                            />
-                        </div>
-                    );
                     const itemProps = {
                         icon: <></>,
                         label: label.name,
                         colorDot: label.color,
                         to: getLabelPath(label),
                         condensed,
-                        className: !condensed ? 'pr-8 relative group' : '',
+                        className: condensed ? '' : 'pr-8 group-hover:bg-muted group-hover:text-foreground',
                     };
-
-                    if (dropAcceptTypes && onItemDrop) {
-                        return (
-                            <DroppableSidebarItem
-                                key={label.id}
-                                acceptTypes={dropAcceptTypes}
-                                onDrop={(data) => onItemDrop(data.ids, label.id)}
-                                {...itemProps}
-                            >
-                                {editButton}
-                            </DroppableSidebarItem>
-                        );
-                    }
-
                     return (
-                        <SidebarItem key={label.id} {...itemProps}>
-                            {editButton}
-                        </SidebarItem>
+                        <div key={label.id} className="group relative">
+                            {dropAcceptTypes && onItemDrop ? (
+                                <DroppableSidebarItem
+                                    acceptTypes={dropAcceptTypes}
+                                    onDrop={(data) => onItemDrop(data.ids, label.id)}
+                                    {...itemProps}
+                                />
+                            ) : (
+                                <SidebarItem {...itemProps} />
+                            )}
+                            {/* Beside the link, or a click on it would open the label too. */}
+                            {!condensed && (
+                                <div
+                                    className={cn(
+                                        SOFT_HOVER_REVEAL_CLASS,
+                                        'absolute inset-y-0 right-2 flex items-center',
+                                    )}
+                                >
+                                    <TooltipButton
+                                        icon={Pencil}
+                                        tooltipText="Edit label"
+                                        onClick={() => handleEditClick(label)}
+                                    />
+                                </div>
+                            )}
+                        </div>
                     );
                 })}
             </SidebarSection>

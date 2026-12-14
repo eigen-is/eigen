@@ -167,7 +167,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                     {ownsPasswordAndBackups && (
                         <>
                             <Separator />
-                            <BackupSection ownerId={user.id} />
+                            <BackupSection ownerId={user.id} ownerName={user.name} />
                         </>
                     )}
                 </>

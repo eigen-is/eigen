@@ -218,3 +218,10 @@ test('a name typed back to what it held follows the card, so its Save overwrites
     expect(server.writes).toEqual(['v2']);
     expect(server.contact.firstName).toBe('Augusta Ada');
 });
+
+test('the camera button on the picture has a name', async () => {
+    await open();
+    expect(document.querySelector('form button[aria-haspopup="menu"]')?.getAttribute('aria-label')).toBe(
+        'Change avatar',
+    );
+});

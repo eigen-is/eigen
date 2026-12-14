@@ -8,7 +8,7 @@ import { isServerStorageType, mapStorageType, SERVER_STORAGE_TYPES } from '@work
 import { Label } from '@workspace/ui/components/label';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 type StorageTypePickerProps = {
     storageType: ServerStorageType;
@@ -32,6 +32,7 @@ export function StorageTypePicker({
     savedS3,
 }: StorageTypePickerProps) {
     const [s3CheckResult, setS3CheckResult] = useState<S3CheckResult | null>(null);
+    const storageTypeId = useId();
 
     const isS3 = storageType === 's3';
 
@@ -47,12 +48,12 @@ export function StorageTypePicker({
     return (
         <div className="space-y-4">
             <div className="space-y-2">
-                <Label>Storage type</Label>
+                <Label htmlFor={storageTypeId}>Storage type</Label>
                 <Select
                     value={storageType}
                     onValueChange={(value) => isServerStorageType(value) && handleStorageTypeChange(value)}
                 >
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger id={storageTypeId} className="w-48">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

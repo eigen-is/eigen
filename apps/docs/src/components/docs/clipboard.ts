@@ -12,6 +12,7 @@ import {
     buildImageClipboardItem,
     buildTextClipboardItem,
     clipboardTextItemHasContent,
+    pasteFromClipboard,
     readClipboardBox,
     writeEigenClipboard,
 } from '@workspace/lib/clipboard';
@@ -140,24 +141,15 @@ export const runClipboardCommand = (editor: Editor, command: 'copy' | 'cut') => 
     editor.commands.focus();
 };
 
-// A menu's Paste gets no ClipboardEvent, so it reads the clipboard, which asks the browser's permission, and hands
-// what it holds to the editor's own paste, as ⌘V does.
-export async function pasteFromClipboard(editor: Editor): Promise<void> {
-    const transfer = new DataTransfer();
-    for (const item of await navigator.clipboard.read()) {
-        for (const type of item.types) {
-            if (type === 'text/html' || type === 'text/plain')
-                transfer.setData(type, await (await item.getType(type)).text());
-            else if (type.startsWith('image/'))
-                transfer.items.add(new File([await item.getType(type)], 'image', { type }));
-        }
-    }
-    editor.commands.focus();
-    const event = new ClipboardEvent('paste', { clipboardData: transfer });
-    const html = transfer.getData('text/html');
-    if (html) editor.view.pasteHTML(html, event);
-    else editor.view.pasteText(transfer.getData('text/plain'), event);
-}
+// A menu's Paste hands the clipboard to the editor's own paste, as ⌘V does.
+export const pasteFromMenu = (editor: Editor) =>
+    pasteFromClipboard((clipboardData) => {
+        editor.commands.focus();
+        const event = new ClipboardEvent('paste', { clipboardData });
+        const html = clipboardData.getData('text/html');
+        if (html) editor.view.pasteHTML(html, event);
+        else editor.view.pasteText(clipboardData.getData('text/plain'), event);
+    });
 
 // Writes a copy's eigen items beside ProseMirror's own HTML and text. It runs before ProseMirror's handler, whose cut
 // deletes the selection before a later listener could read it.
