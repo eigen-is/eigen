@@ -5,6 +5,8 @@
 
 import { useNavigate } from '@tanstack/react-router';
 import { isExpiredSignIn, isWrongCode, loadIntoSession, useVerifyBackupCode, useVerifyTotp } from '@workspace/lib/auth';
+import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Bar, Ket } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
@@ -20,10 +22,15 @@ type Mode = 'totp' | 'backup';
 
 const MODES = {
     totp: {
-        problemOf: (code: string) => code.length !== 6 && 'Code must be 6 digits',
+        problemOf: (code: string) => code.length !== SIGN_IN_CODE_LENGTH && FIELD_MESSAGES.codeIncomplete,
         label: 'Verification code',
         description: 'Enter the code from your authenticator app',
-        input: { placeholder: 'Enter 6-digit code', maxLength: 6, inputMode: 'numeric', autoComplete: 'one-time-code' },
+        input: {
+            placeholder: 'Enter 6-digit code',
+            maxLength: SIGN_IN_CODE_LENGTH,
+            inputMode: 'numeric',
+            autoComplete: 'one-time-code',
+        },
         submitLabel: 'Verify',
         switchLabel: 'Use a recovery code instead',
         other: 'backup',
@@ -32,7 +39,7 @@ const MODES = {
         problemOf: (code: string) => !code && 'Recovery code is required',
         label: 'Recovery code',
         description: 'Enter one of your saved recovery codes',
-        input: { autoComplete: 'off' },
+        input: {},
         submitLabel: 'Verify with recovery code',
         switchLabel: 'Use authenticator app instead',
         other: 'totp',

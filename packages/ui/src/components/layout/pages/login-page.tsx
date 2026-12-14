@@ -22,6 +22,7 @@ import {
     useVerifyGuestCode,
     withoutSsoError,
 } from '@workspace/lib/auth';
+import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
 import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
@@ -369,7 +370,7 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
 function GuestCodeForm({ email }: { email: string }) {
     const verifyCode = useVerifyGuestCode();
     const [otp, setOtp] = useState('');
-    const problem = otp.length < 6 && 'Code must be 6 digits';
+    const problem = otp.length !== SIGN_IN_CODE_LENGTH && FIELD_MESSAGES.codeIncomplete;
 
     const onSubmit = async () => {
         if (problem) return false;
@@ -396,7 +397,7 @@ function GuestCodeForm({ email }: { email: string }) {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 placeholder="123456"
-                maxLength={6}
+                maxLength={SIGN_IN_CODE_LENGTH}
                 autoFocus
                 value={otp}
                 onChange={(value) => {

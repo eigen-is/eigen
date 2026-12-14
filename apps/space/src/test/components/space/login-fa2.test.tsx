@@ -120,6 +120,7 @@ test('an app code is offered by what holds the codes, and a recovery code is not
     expect(field('Verification code').getAttribute('autocomplete')).toBe('one-time-code');
     await press('Use a recovery code instead');
     expect(field('Recovery code').getAttribute('autocomplete')).toBe('off');
+    expect(field('Recovery code').hasAttribute('data-1p-ignore')).toBe(true);
 });
 
 test('a wrong code reads under the field, with no toast', async () => {

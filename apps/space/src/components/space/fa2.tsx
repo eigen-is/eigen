@@ -7,6 +7,8 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { isWrongCode, isWrongPassword, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
+import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
+import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent } from '@workspace/ui/components/card';
@@ -113,7 +115,7 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
     const verifyTotp = useVerifyTotp();
     const { pending, run } = useDialogPending();
     const [code, setCode] = useState('');
-    const problem = code.length !== 6 && 'Verification code must be 6 digits';
+    const problem = code.length !== SIGN_IN_CODE_LENGTH && FIELD_MESSAGES.codeIncomplete;
 
     const onSubmit = async () => {
         if (problem) return false;
@@ -133,7 +135,7 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
                 name="verificationCode"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
+                maxLength={SIGN_IN_CODE_LENGTH}
                 value={code}
                 onChange={(value) => {
                     setCode(value);
