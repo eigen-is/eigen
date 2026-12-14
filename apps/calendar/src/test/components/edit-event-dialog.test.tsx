@@ -298,6 +298,16 @@ test.each([
     expect(savedTimes()).toEqual(from(30));
 });
 
+test('an all-day end set before the start comes along to a new start date', async () => {
+    const [startTime, endTime] = [new Date(Date.UTC(2026, 11, 20)), new Date(Date.UTC(2026, 11, 21))];
+    await open({ ...dentist, allDay: true, startTime, endTime });
+    await type('End date', '2026-12-10');
+    await type('Start date', '2026-12-05');
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual([new Date(Date.UTC(2026, 11, 5)), new Date(Date.UTC(2026, 11, 6))]);
+});
+
 test('passing through the end time keeps the length of an event over several days', async () => {
     const startTime = new Date(2026, 9, 9, 10);
     const endTime = new Date(2026, 9, 11, 16);

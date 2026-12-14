@@ -65,10 +65,10 @@ export function EventFormFields({
     const id = useId();
     const { allDay, startDate, startTime, endDate, endTime } = times;
 
-    // The end moves by as many days, so an event past midnight or over several days keeps its length.
+    // The end moves along, so an event past midnight or over several days keeps its length.
     const handleStartDateChange = (newStart: string) => {
-        const moved = Date.parse(newStart) - Date.parse(startDate);
-        const end = new Date(Date.parse(endDate) + moved);
+        const length = Math.max(0, Date.parse(endDate) - Date.parse(startDate));
+        const end = new Date(Date.parse(newStart) + length);
         onTimesChange({ startDate: newStart, endDate: occurrenceDateToString(end) });
     };
 
