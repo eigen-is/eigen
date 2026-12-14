@@ -105,7 +105,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
         [members, people, myTeams],
     );
 
-    const contactFieldId = useId();
+    const formId = useId();
 
     const { data: publicConfig } = usePublicConfig();
     const offersLink = path.visibility === 'link' || (publicConfig?.publicLinks === true && canHaveLink(path.type));
@@ -259,12 +259,12 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                 )
             }
         >
-            <label htmlFor={contactFieldId} className="sr-only">
+            <label htmlFor={formId} className="sr-only">
                 Add people
             </label>
             {/* Enter here adds the person typed, and never submits. */}
             <ContactAddRow
-                id={contactFieldId}
+                id={formId}
                 value={contactInput.value}
                 onChange={contactInput.handleChange}
                 onSubmit={contactInput.submit}
@@ -314,7 +314,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
 
                 {directList.map((access) => (
                     <div key={access.id} className="flex items-center justify-between">
-                        <UserItem reference={access.id} popover={referenceKind(access.id) === 'team'} />
+                        <UserItem
+                            id={`${formId}-${access.id}`}
+                            reference={access.id}
+                            popover={referenceKind(access.id) === 'team'}
+                        />
                         {access.owner ? (
                             <span className="text-xs text-muted-foreground w-28 text-right">Owner</span>
                         ) : (
@@ -322,7 +326,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
                                 onValueChange={(value) => handlePermissionChange(access.id, value)}
                             >
-                                <SelectTrigger className="h-7 w-28">
+                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>

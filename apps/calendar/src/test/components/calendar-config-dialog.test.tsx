@@ -336,6 +336,7 @@ test('a calendar shared with a former member shows her as deleted, and a rename 
     const text = dialogTitled('Edit calendar')?.textContent;
     expect(text).toContain('Ada Lovelace');
     expect(text).toContain('Anna Jansen (deleted)');
+    expect(field('Anna Jansen (deleted)').getAttribute('role')).toBe('combobox');
     await type(nameField(), 'Office');
     await click(button(dialogTitled('Edit calendar'), 'Save'));
     await settle();
