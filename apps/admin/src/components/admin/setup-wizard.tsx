@@ -5,6 +5,7 @@
 
 import { useCheckSetupS3, useCompleteSetup, useHardenSetupS3 } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import { ORG_NAME_MAX_LENGTH, SENDER_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
 import type { S3Config } from '@workspace/lib/types/mount';
@@ -26,7 +27,7 @@ import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
-import { MemberNameField } from '@workspace/ui/components/member-name-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { CheckCircle2, KeyRound } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -260,12 +261,13 @@ function SetupFieldset({
             <div className="space-y-4 pt-6 border-t">
                 <h3 className="font-medium text-lg">Admin account</h3>
 
-                <MemberNameField
+                <TextField
                     label="Full name"
+                    maxLength={MEMBER_NAME_MAX_LENGTH}
+                    problem={problems.adminName}
                     value={fields.adminName}
                     onChange={(adminName) => onChange({ adminName })}
                     autoComplete="name"
-                    labelClassName="leading-none"
                 />
 
                 <div>

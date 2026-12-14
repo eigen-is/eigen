@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
 import { ColorPickerSwatch } from '@workspace/ui/components/media';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -82,24 +82,25 @@ function LabelForm({
     }));
     const [name, setName] = useState(initial.name);
     const [color, setColor] = useState(initial.color);
+    const problem = !name.trim() && FIELD_MESSAGES.nameMissing;
 
     return (
         <FormDialogForm
             changed={name !== initial.name || color !== initial.color}
             submitLabel={selectedLabel ? 'Save' : 'Create'}
             onSubmit={async () => {
-                if (!name.trim()) return false;
+                if (problem) return false;
                 await onSubmit({ name: name.trim(), color });
             }}
             footerStart={selectedLabel && <TooltipButton icon={Trash2} tooltipText="Delete label" onClick={onDelete} />}
         >
-            <RequiredTextField
+            <TextField
                 label="Label name"
                 placeholder="Enter label name"
                 maxLength={LABEL_NAME_MAX_LENGTH}
                 value={name}
                 onChange={setName}
-                message={FIELD_MESSAGES.nameMissing}
+                problem={problem}
                 addon={<ColorPickerSwatch value={color} onChange={setColor} className="size-6 rounded-sm" />}
             />
         </FormDialogForm>

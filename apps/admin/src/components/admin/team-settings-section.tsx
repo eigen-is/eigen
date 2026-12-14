@@ -26,9 +26,9 @@ import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Separator } from '@workspace/ui/components/separator';
+import { TextField } from '@workspace/ui/components/text-field';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -250,11 +250,11 @@ function TeamSettingsForm({
                     />
                 </div>
 
-                <RequiredTextField
+                <TextField
                     label="Team name"
                     value={draft.name}
                     onChange={(name) => update({ name })}
-                    message={FIELD_MESSAGES.nameMissing}
+                    problem={!draft.name.trim() && FIELD_MESSAGES.nameMissing}
                 />
 
                 <Separator />

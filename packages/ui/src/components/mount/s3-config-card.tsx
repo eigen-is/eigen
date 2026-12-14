@@ -16,7 +16,7 @@ import { Button } from '../button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '../field';
 import { useFormSubmitted } from '../form-shell';
 import { Input } from '../input';
-import { NO_AUTOFILL } from '../required-text-field';
+import { NO_AUTOFILL } from '../text-field';
 import { BucketSafetyPanel, RetentionDialog } from './bucket-safety';
 
 const S3_FIELDS: { key: keyof S3Config; label: string; placeholder: string; whenMissing?: string }[] = [

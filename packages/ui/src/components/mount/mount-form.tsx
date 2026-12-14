@@ -15,8 +15,8 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '../field';
 import { FormDialogForm } from '../form-dialog';
 import { useFormSubmitted } from '../form-shell';
 import { Input } from '../input';
-import { RequiredTextField } from '../required-text-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select';
+import { TextField } from '../text-field';
 import { S3ConfigCard } from './s3-config-card';
 
 export type MountFormValues = {
@@ -116,12 +116,12 @@ function MountFields({
 
     return (
         <>
-            <RequiredTextField
+            <TextField
                 label="Name"
                 value={draft.name}
                 onChange={(name) => onChange({ name })}
                 placeholder="e.g. shared files"
-                message={FIELD_MESSAGES.nameMissing}
+                problem={!draft.name.trim() && FIELD_MESSAGES.nameMissing}
             />
 
             <Field>

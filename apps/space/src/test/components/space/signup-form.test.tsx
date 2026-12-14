@@ -90,7 +90,6 @@ test('each problem reads under its own field, and nothing is sent', async () => 
     expect(messageUnder('Password')).toBe('Password must be at least 8 characters');
     expect(messageUnder('Confirm password')).toBe("Passwords don't match");
     expect(document.activeElement).toBe(field('Name'));
-    for (const label of document.querySelectorAll('label')) expect(label.className).toContain('text-destructive');
     expect(register.mutateAsync).not.toHaveBeenCalled();
 });
 

@@ -6,7 +6,7 @@ import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -108,9 +108,10 @@ function ColumnSettingsForm({
 }: Pick<ColumnSettingsDialogProps, 'columnId' | 'columnTitle' | 'yjsDoc'> & { onDelete: () => void }) {
     const [openedTitle] = useState(columnTitle);
     const [title, setTitle] = useState(columnTitle);
+    const problem = !title.trim() && FIELD_MESSAGES.titleMissing;
 
     const handleSubmit = () => {
-        if (!yjsDoc || !title.trim()) return false;
+        if (!yjsDoc || problem) return false;
 
         yjsDoc.transact(() => {
             const columnMap = getItemMapRoot(yjsDoc, 'columns').get(columnId);
@@ -125,7 +126,7 @@ function ColumnSettingsForm({
             onSubmit={handleSubmit}
             footerStart={<TooltipButton icon={Trash2} tooltipText="Delete column" onClick={onDelete} />}
         >
-            <RequiredTextField label="Title" value={title} onChange={setTitle} message={FIELD_MESSAGES.titleMissing} />
+            <TextField label="Title" value={title} onChange={setTitle} problem={problem} />
         </FormDialogForm>
     );
 }

@@ -17,7 +17,7 @@ import { FormFooter } from '@workspace/ui/components/form-dialog';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { Label } from '@workspace/ui/components/label';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Paperclip, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import type { DialogAction } from '../../hooks/use-dialog-pending';
@@ -118,8 +118,9 @@ export function CardForm({
     const { targetProps } = useFileDropTarget(stageFiles, allowAttachments);
     const { onPaste } = useFilePasteTarget(stageFiles, allowAttachments);
 
+    const problem = !title.trim() && FIELD_MESSAGES.titleMissing;
     const handleSubmit = () => {
-        if (!title.trim()) return false;
+        if (problem) return false;
         const patch: CardFormPatch = {};
         let attachments: CardAttachmentDraft[] | undefined;
         let assigneeArg: Reference | null | undefined;
@@ -154,13 +155,13 @@ export function CardForm({
                 )}
                 {/* Fields scroll so the footer stays pinned on short viewports. */}
                 <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto py-4">
-                    <RequiredTextField
+                    <TextField
                         label="Title"
                         value={title}
                         onChange={setTitle}
                         placeholder={placeholderTitle}
                         autoFocus
-                        message={FIELD_MESSAGES.titleMissing}
+                        problem={problem}
                     />
                     <div className="grid gap-2">
                         <Label id={descriptionLabelId}>Description</Label>

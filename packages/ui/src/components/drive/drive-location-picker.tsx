@@ -12,7 +12,7 @@ import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@workspace/ui/components/dialog';
 import { FooterTool, FormFooter } from '@workspace/ui/components/form-dialog';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import type { DialogAction } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
@@ -114,11 +114,12 @@ function DriveLocationPickerBody({
     }, [named, onNamedChange]);
 
     const hasName = mode === 'create';
+    const problem = hasName && !name.trim() && FIELD_MESSAGES.nameMissing;
 
     const confirm = async () => {
         const refusal = refuseLocation?.(destination);
         setLocationRefusal(refusal);
-        if (refusal || (hasName && !name.trim())) return false;
+        if (refusal || problem) return false;
         try {
             await onConfirm({ ...destination, name: hasName ? name.trim() : undefined });
         } catch (error) {
@@ -146,7 +147,7 @@ function DriveLocationPickerBody({
             {/* Edge to edge, so the folder browser's line spans the dialog. */}
             <div className="-mx-6 flex min-h-0 flex-1 flex-col">
                 {hasName && (
-                    <RequiredTextField
+                    <TextField
                         ref={nameRef}
                         label={nameLabel}
                         autoFocus
@@ -156,7 +157,7 @@ function DriveLocationPickerBody({
                             setName(next);
                             setTaken(undefined);
                         }}
-                        message={FIELD_MESSAGES.nameMissing}
+                        problem={problem}
                         error={taken}
                     />
                 )}

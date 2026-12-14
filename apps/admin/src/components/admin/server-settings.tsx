@@ -30,8 +30,8 @@ import { FieldError } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
 import { ServerStatusSection } from './server-status-section';
@@ -144,12 +144,12 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
     return (
         <PageForm changed={orgNameChanged || settingsChanged} onSubmit={handleSave} onReset={handleReset}>
             <SettingsSection title="General">
-                <RequiredTextField
+                <TextField
                     label="Organization name"
                     maxLength={ORG_NAME_MAX_LENGTH}
                     value={orgName}
                     onChange={setOrgNameDraft}
-                    message={FIELD_MESSAGES.nameMissing}
+                    problem={!orgName.trim() && FIELD_MESSAGES.nameMissing}
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">

@@ -8,8 +8,8 @@ import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
 import { AlignLeft, Calendar, Clock, MapPin } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -108,13 +108,13 @@ export function EventFormFields({
 
     return (
         <div className="space-y-4">
-            <RequiredTextField
+            <TextField
                 label="Title"
                 labelClassName="sr-only"
                 placeholder="Add title"
                 value={title}
                 onChange={setTitle}
-                message={FIELD_MESSAGES.titleMissing}
+                problem={!title.trim() && FIELD_MESSAGES.titleMissing}
                 disabled={detailsDisabled}
                 inputClassName="text-lg border-0 border-b rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
             />

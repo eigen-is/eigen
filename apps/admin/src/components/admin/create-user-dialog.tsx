@@ -6,6 +6,7 @@
 
 import { useCreateUser } from '@workspace/lib/admin';
 import { AppError } from '@workspace/lib/api-error';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { AssignableRole } from '@workspace/lib/types/admin';
 import {
@@ -23,7 +24,7 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { LoadingState } from '@workspace/ui/components/layout/app';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
-import { MemberNameField } from '@workspace/ui/components/member-name-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
 import { RoleSelect } from './role-select';
@@ -150,7 +151,13 @@ function CreateUserFields({
 
     return (
         <>
-            <MemberNameField value={user.name} onChange={(name) => onChange({ name })} />
+            <TextField
+                label="Name"
+                maxLength={MEMBER_NAME_MAX_LENGTH}
+                value={user.name}
+                onChange={(name) => onChange({ name })}
+                problem={!user.name.trim() && FIELD_MESSAGES.nameMissing}
+            />
 
             <Field>
                 <FieldLabel htmlFor={`${id}-username`}>

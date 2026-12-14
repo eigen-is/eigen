@@ -12,8 +12,8 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { ColorPickerSwatch } from '@workspace/ui/components/media';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Separator } from '@workspace/ui/components/separator';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { CalendarShareEditor, ShareWithTeamButton, useShareInput } from './calendar-share-editor';
@@ -90,6 +90,7 @@ function CalendarConfigForm({
 
     const createCalendar = useCreateCalendar(ownerId);
     const updateCalendar = useUpdateCalendar(ownerId);
+    const problem = !name.trim() && FIELD_MESSAGES.nameMissing;
 
     // Every edit of the shares makes a new list.
     const changed = name !== opened.name || color !== opened.color || shares !== opened.shares || shareInput.hasText;
@@ -100,7 +101,7 @@ function CalendarConfigForm({
             submitLabel={calendar ? 'Save' : 'Create'}
             onSubmit={async () => {
                 const typedShares = shareInput.commitShares();
-                if (!name.trim() || typedShares === false) return false;
+                if (problem || typedShares === false) return false;
                 const data = { name: name.trim(), color };
                 if (calendar)
                     await updateCalendar.mutateAsync({ id: calendar.id, ...data, shares: typedShares ?? shares });
@@ -117,13 +118,13 @@ function CalendarConfigForm({
                 )
             }
         >
-            <RequiredTextField
+            <TextField
                 label="Calendar name"
                 placeholder="Enter calendar name"
                 maxLength={CALENDAR_NAME_MAX_LENGTH}
                 value={name}
                 onChange={setName}
-                message={FIELD_MESSAGES.nameMissing}
+                problem={problem}
                 addon={<ColorPickerSwatch value={color} onChange={setColor} className="size-6 rounded-sm" />}
             />
 
