@@ -64,7 +64,7 @@ describe("Dovecot's login helper", () => {
     test("opens a person's home as their stored address", async () => {
         const email = 'typed@test.eigen.is';
         const home = `home/${PERSON}`;
-        expect(await signIn({ userId: PERSON, email, home })).toEqual(sessionAt(email, home));
+        expect(await signIn({ email, home })).toEqual(sessionAt(email, home));
         expect(JSON.parse(readFileSync(requestFile, 'utf8'))).toEqual({
             email: 'Typed@Test.Eigen.is',
             password: 'pass"word',
@@ -79,16 +79,15 @@ describe("Dovecot's login helper", () => {
     });
 
     const email = 'a@test.eigen.is';
-    const userId = PERSON;
     const broken: [string, string | object][] = [
-        ['no home, as an older API answers', { userId, email }],
-        ['no email', { userId, home: `home/${PERSON}` }],
-        ['a home of another kind', { userId, email, home: `guest/${PERSON}` }],
-        ['a home with no id', { userId, email, home: 'team/' }],
-        ['a home that climbs out', { userId, email, home: `home/../team/${TEAM}` }],
-        ['a home with a deeper path', { userId, email, home: `home/${PERSON}/mounts` }],
-        ['an absolute home', { userId, email, home: `/home/${PERSON}` }],
-        ['a home on two lines', { userId, email, home: `home/${PERSON}\nhome/${PERSON}` }],
+        ['no home', { email }],
+        ['no email', { home: `home/${PERSON}` }],
+        ['a home of another kind', { email, home: `guest/${PERSON}` }],
+        ['a home with no id', { email, home: 'team/' }],
+        ['a home that climbs out', { email, home: `home/../team/${TEAM}` }],
+        ['a home with a deeper path', { email, home: `home/${PERSON}/mounts` }],
+        ['an absolute home', { email, home: `/home/${PERSON}` }],
+        ['a home on two lines', { email, home: `home/${PERSON}\nhome/${PERSON}` }],
         ['what is no JSON', '<html>'],
     ];
     for (const [name, answer] of broken) {

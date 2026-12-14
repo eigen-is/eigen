@@ -82,7 +82,7 @@ describe('Signing a mail app in to a team mailbox', () => {
     // Every test guesses at the same team, whose count only ages out.
     beforeEach(() => clearProtocolAuthFailures(teamOwnerId(teamId)));
 
-    test("a member's app password opens it, and the answer names the team's folder and no person", async () => {
+    test("a member's app password opens it, and the answer names the team's folder", async () => {
         const res = await verify(address, appPassword);
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ email: address, home: `team/${teamId}` });
@@ -93,11 +93,11 @@ describe('Signing a mail app in to a team mailbox', () => {
         expect(body.email).toBe(address);
     });
 
-    test("a person's own login answers as before, with the folder of their home", async () => {
+    test("a person's own login answers with the folder of their home", async () => {
         for (const password of [PASSWORD, appPassword]) {
             const res = await verify(member.email, password);
             expect(res.status).toBe(200);
-            expect(await res.json()).toEqual({ userId: member.id, email: member.email, home: `home/${member.id}` });
+            expect(await res.json()).toEqual({ email: member.email, home: `home/${member.id}` });
         }
     });
 

@@ -207,8 +207,7 @@ describe('Protocol Auth', () => {
             }),
         );
         expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(body.userId).toBe(ctx.alice.user.id);
+        expect(await res.json()).toEqual({ email: ctx.alice.user.email, home: `home/${ctx.alice.user.id}` });
     });
 
     test('internal auth endpoint rejects wrong password', async () => {
