@@ -84,7 +84,7 @@ A team has no mail address until an org admin turns one on in the team's setting
 
 Accepted: a team has one address, so a new one frees the old at once, and an outside guest's reply to the old address bounces. Keeping old addresses as rows of the team is one added column. Reopen if teams rename their addresses.
 
-Accepted: an org that runs `sales@` as a shared account can't turn it into a team address, since an account's address can't change and deleting the account deletes its mailbox. The admin moves the mail out over IMAP first and then deletes the account. Reopen with the ROADMAP row for turning such an account into a team address.
+Accepted: an org that runs `sales@` as a shared account can't turn it into a team address, since an account's address can't change and deleting the account deletes its mailbox. The admin moves the mail out over IMAP first and then deletes the account. Reopen if an admin asks for it.
 
 Accepted: while hosted mail is off, Admin hides a team's address, so an address saved before can be cleared only through `PUT /team/:ownerId/address` with `address: null`. Turning hosted mail off on a running server is rare. Reopen if an admin gets stuck on it.
 

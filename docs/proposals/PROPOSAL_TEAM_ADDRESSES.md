@@ -61,7 +61,7 @@ A local part on the mail domain belongs to one user, one team or one role, never
 
 Accepted: an account that clashes with a team address can still send as it, because `sender_login.regexp` matches the login. The clash needs a race, a rollback or a restore. Reopen if the sender-login map moves to the listener in phase 2.
 
-Accepted: an org that runs `sales@` as a shared account can't turn it into a team address. An account's address can't change, and deleting the account deletes its mailbox. The help article says to move the mail out over IMAP first, and PR 1 adds a [ROADMAP.md](../ROADMAP.md) row for turning such an account into a team address.
+Accepted: an org that runs `sales@` as a shared account can't turn it into a team address. An account's address can't change, and deleting the account deletes its mailbox. The help article says to move the mail out over IMAP first.
 
 ### Reserved names are refused on the server
 

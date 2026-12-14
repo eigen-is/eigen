@@ -265,11 +265,14 @@ Accepted: there is no setting to turn it off. Reopen if a self-hoster must keep 
 
 - Make, rename and delete folders in the web app, which today only a mail client can.
 - Forwarding, an away reply and filter rules, a conversation view, and personal aliases.
-- rspamd learning from a move into or out of Junk in a mail client, and rejecting the worst spam at the door.
+- rspamd rejecting the worst spam at the door, where it only goes to Junk today. The score, and whether to greylist, wait until real servers have measured theirs, because a rejected good mail is lost for good ([#18](https://github.com/eigen-is/eigen/issues/18)).
+- rspamd learning from a move into or out of Junk in a mail client, through a Dovecot hook that applies the web app's rule.
+- rspamd signing outbound DKIM and ARC in place of OpenDKIM, with automatic key rotation, for a DNS change on every server. It may add no `Authentication-Results` above the one invitations rely on ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
+- rspamd on a network of its own: it parses every message other servers send, inside the subnet Postfix and the API trust ([#23](https://github.com/eigen-is/eigen/pull/23)).
 - A team's address organizing its calendar's events, and members answering as the team, from a team mailbox they work from together.
 - JMAP, through Stalwart in place of Postfix and Dovecot, once a user asks for it ([PROPOSAL_STALWART_MAIL.md](proposals/PROPOSAL_STALWART_MAIL.md)).
 
-The detail, sizes and decisions of the others are in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack).
+The folders, forwarding, conversation view, aliases and team mailbox are planned, with their sizes and decisions, in [ROADMAP.md § Mail pack](ROADMAP.md#mail-pack). The rspamd items are not planned.
 
 ## See also
 
