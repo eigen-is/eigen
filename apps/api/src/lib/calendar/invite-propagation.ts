@@ -34,7 +34,6 @@ export async function propagateInvitation(
     series?: CalendarEvent,
     exceptions: readonly CalendarEvent[] = [],
 ): Promise<void> {
-    const newEmails = new Set(newAttendees.map((a) => a.email.toLowerCase()));
     const selves = [user, organizerHome.user].map(calendarPersonOf);
     const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
     const invited = newAttendees.filter(notSelf);
@@ -72,7 +71,10 @@ export async function propagateInvitation(
         }
     }
 
-    const removed = oldAttendees.filter((a) => notSelf(a) && !newEmails.has(a.email.toLowerCase()));
+    // A member whose line only changed its spelling is still a guest.
+    const stays = (old: Attendee) =>
+        newAttendees.some((a) => a.email.toLowerCase() === old.email.toLowerCase() || (!!a.ref && a.ref === old.ref));
+    const removed = oldAttendees.filter((a) => notSelf(a) && !stays(a));
     await propagateCancellation(organizerHome, organizer, event, removed, series);
 }
 

@@ -71,6 +71,17 @@ describe('a web save', () => {
         expect(stampOn(text, 'ORGANIZER', olivia.email)).toBe(olivia.id);
     });
 
+    test("stores a member's address in the one spelling they have, so the event can be copied", async () => {
+        const event = await assertJson<CalendarEvent>(
+            await createEvent('Dotted', { attendees: [guest(`${mira.email}.`)] }),
+        );
+        expect(event.data?.attendees?.[0]).toMatchObject({ email: mira.email, ref: mira.id });
+        const outside = await assertJson<CalendarEvent>(
+            await createEvent('Dotted outsider', { attendees: [guest('jan@other.org.')] }),
+        );
+        expect(outside.data?.attendees?.[0].email).toBe('jan@other.org.');
+    });
+
     test('leaves an outside address without a stamp', async () => {
         const event = await assertJson<CalendarEvent>(
             await createEvent('Outsider', { attendees: [guest('jan@other.org')] }),
