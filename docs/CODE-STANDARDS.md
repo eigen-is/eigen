@@ -61,6 +61,8 @@ Examples: [CODE-EXAMPLES.md § Code Style](CODE-EXAMPLES.md#code-style).
 
 ### Imports
 
+Use plain imports at the top of the file, not `await import()` inside a function: a reader sees at once what a file needs. The exception is code that must load later, such as a script that sets its environment before it loads the server, or that costs too much to load every time, such as the formats the transform child picks from. Measure that cost first, and say the reason in a comment.
+
 Workspace imports resolve through each package's `exports` map, never tsconfig aliases: a specifier that doesn't resolve needs a barrel export or an exports entry. **Never suffix a workspace specifier with `.ts`/`.tsx`.** Prefer the barrel to a deep import. Types come from `@workspace/lib/types/<domain>` and constants from `@workspace/lib/constants/<x>`, whatever SHARED-PRIMITIVES.md's *Import from* column says. Every specifier: [CODE-EXAMPLES.md § Imports](CODE-EXAMPLES.md#imports). The backend imports lib only through React-free subpaths ([ARCHITECTURE.md § Backend imports of lib](ARCHITECTURE.md#backend-imports-of-lib)).
 
 ### Dates and labels
