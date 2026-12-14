@@ -10,7 +10,7 @@ import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
-import { ErrorState, LoadingState, SettingsSection } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
@@ -58,11 +58,14 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
             </div>
 
             <SettingsSection title="Provider">
-                <CopyInput label="Issuer" value={provider.issuer} />
-                <CopyInput label="Redirect address" value={provider.redirectUrl} />
-                <p className="text-xs text-muted-foreground">
-                    Add the redirect address to the client at your login system.
-                </p>
+                <SettingsRows wideControls>
+                    <CopyInput label="Issuer" value={provider.issuer} />
+                    <CopyInput
+                        label="Redirect address"
+                        description="Add it to the client at your login system."
+                        value={provider.redirectUrl}
+                    />
+                </SettingsRows>
             </SettingsSection>
 
             {provider.domainVerified ? (
@@ -125,8 +128,10 @@ function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider
                         Add this TXT record to the DNS of {provider.domain}. Until it is checked, nobody signs in
                         through this provider.
                     </p>
-                    <CopyInput label="Name" value={record.name} />
-                    <CopyInput label="Value" value={record.value} />
+                    <SettingsRows wideControls>
+                        <CopyInput label="Name" value={record.name} />
+                        <CopyInput label="Value" value={record.value} />
+                    </SettingsRows>
                 </>
             )}
             {guests.length > 0 && (

@@ -7,6 +7,7 @@ import type { BackupVerifyRecord } from '@workspace/lib/types/backup';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@workspace/ui/components/collapsible';
+import { MenuSections } from '@workspace/ui/components/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
 import { KebabTrigger } from '@workspace/ui/components/layout/toolbar';
 import { cn } from '@workspace/ui/lib/utils';
@@ -25,7 +26,6 @@ type BackupRowProps = {
     menu?: ReactNode;
     onDelete: () => void;
     deleteDisabled: boolean;
-    // BackupNotes.
     children?: ReactNode;
 };
 
@@ -60,11 +60,15 @@ export function BackupRow({
                 <DropdownMenu>
                     <KebabTrigger />
                     <DropdownMenuContent align="end">
-                        {menu}
-                        <DropdownMenuItem variant="destructive" disabled={deleteDisabled} onSelect={onDelete}>
-                            <Trash2 />
-                            Delete
-                        </DropdownMenuItem>
+                        <MenuSections
+                            output={menu}
+                            destructive={
+                                <DropdownMenuItem variant="destructive" disabled={deleteDisabled} onSelect={onDelete}>
+                                    <Trash2 />
+                                    Delete
+                                </DropdownMenuItem>
+                            }
+                        />
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
@@ -105,7 +109,7 @@ export function BackupNote({ tone = 'muted', children }: BackupNoteProps) {
 type BackupNotesProps = {
     tone: keyof typeof NOTE_TONE;
     title: string;
-    lines: string[];
+    lines: readonly string[];
 };
 
 // A verify record carries up to a hundred and one lines, so the opened list scrolls.
