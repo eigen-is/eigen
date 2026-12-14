@@ -66,33 +66,36 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
             </SettingsSection>
 
             {current.waitlist.enabled && (
-                <SettingsSection
-                    title="Invite email"
-                    description="Email sent to waitlist members when their application is accepted."
-                >
-                    <TextField
-                        label="Subject"
-                        value={current.inviteEmail.subject}
-                        onChange={(subject) => update({ inviteEmail: { subject } })}
-                    />
-                    <Field>
-                        <FieldLabel id={`${fieldId}-invite-body`}>Body</FieldLabel>
-                        <div className="border rounded-md p-3 min-h-[160px] bg-background">
-                            <LightEditor
-                                key={`invite-${editorKey}`}
-                                labelledBy={`${fieldId}-invite-body`}
-                                content={current.inviteEmail.body}
-                                onChange={(body) => update({ inviteEmail: { body } })}
-                                submitOnModEnter
-                                toolbar="floating"
-                                containerClassName="relative flex flex-col"
-                            />
-                        </div>
-                        <FieldDescription>
-                            Available placeholders: {'{email}'}, {'{orgName}'}, {'{domain}'}, {'{inviteLink}'}
-                        </FieldDescription>
-                    </Field>
-                </SettingsSection>
+                <>
+                    <Separator />
+                    <SettingsSection
+                        title="Invite email"
+                        description="Email sent to waitlist members when their application is accepted."
+                    >
+                        <TextField
+                            label="Subject"
+                            value={current.inviteEmail.subject}
+                            onChange={(subject) => update({ inviteEmail: { subject } })}
+                        />
+                        <Field>
+                            <FieldLabel id={`${fieldId}-invite-body`}>Body</FieldLabel>
+                            <div className="border rounded-md p-3 min-h-[160px] bg-background">
+                                <LightEditor
+                                    key={`invite-${editorKey}`}
+                                    labelledBy={`${fieldId}-invite-body`}
+                                    content={current.inviteEmail.body}
+                                    onChange={(body) => update({ inviteEmail: { body } })}
+                                    submitOnModEnter
+                                    toolbar="floating"
+                                    containerClassName="relative flex flex-col"
+                                />
+                            </div>
+                            <FieldDescription>
+                                Available placeholders: {'{email}'}, {'{orgName}'}, {'{domain}'}, {'{inviteLink}'}
+                            </FieldDescription>
+                        </Field>
+                    </SettingsSection>
+                </>
             )}
 
             <Separator />

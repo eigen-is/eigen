@@ -40,7 +40,6 @@ export function DriveLocationPicker({ open, onOpenChange, title, ...form }: Driv
     );
 }
 
-// Mounted with the dialog's content, so each opening starts empty at the host's place.
 function DriveLocationPickerForm({
     mode,
     onConfirm,

@@ -29,7 +29,6 @@ export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordD
     );
 }
 
-// Mounted with the dialog, so each opening suggests a new password.
 function ResetPasswordForm({ userId }: { userId: string }) {
     const [suggested] = useState(generatePassword);
     const [password, setPassword] = useState(suggested);

@@ -172,7 +172,6 @@ type TeamSettingsFormProps = {
     onDone: () => void;
 };
 
-// Mounted with Edit, so each opening starts from the team as it is saved.
 function TeamSettingsForm({
     team,
     organizationId,

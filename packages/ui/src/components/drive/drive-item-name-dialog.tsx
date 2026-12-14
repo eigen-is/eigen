@@ -67,7 +67,6 @@ export function DriveItemNameDialog({
     );
 }
 
-// Mounted with the dialog, so each opening starts from the default name.
 function ItemNameForm({
     fieldRef,
     type,

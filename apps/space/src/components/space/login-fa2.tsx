@@ -137,7 +137,7 @@ function CodeForm({ mode, redirect, onSwitch }: { mode: Mode; redirect?: string;
             </Button>
 
             <div className="text-center">
-                <Button type="button" variant="link" size="sm" onClick={onSwitch}>
+                <Button variant="link" size="sm" onClick={onSwitch}>
                     {switchLabel}
                 </Button>
             </div>

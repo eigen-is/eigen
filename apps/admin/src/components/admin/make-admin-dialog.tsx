@@ -28,7 +28,6 @@ export function MakeAdminDialog({ open, onOpenChange, userId, userName }: MakeAd
     );
 }
 
-// Mounted with the dialog, so each opening suggests a new password, and a retry after a failure sends the same one.
 function MakeAdminForm({ userId }: { userId: string }) {
     const [suggested] = useState(generatePassword);
     const [password, setPassword] = useState(suggested);

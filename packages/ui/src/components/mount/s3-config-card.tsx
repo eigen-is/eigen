@@ -11,23 +11,17 @@ import { cn } from '@workspace/ui/lib/utils';
 import { AlertTriangle, CheckCircle2, Wifi } from 'lucide-react';
 import { useState } from 'react';
 import { Alert, AlertDescription } from '../alert';
-import { EigenLoader } from '../braket/eigen-loader';
 import { Button } from '../button';
 import { NO_AUTOFILL, TextField } from '../text-field';
 import { BucketSafetyPanel, RetentionDialog } from './bucket-safety';
 
-const S3_FIELDS: { key: keyof S3Config; label: string; placeholder: string; whenMissing?: string }[] = [
+const S3_FIELDS: { key: keyof S3Config; label: string; placeholder?: string; whenMissing?: string }[] = [
     { key: 'endpoint', label: 'Endpoint', placeholder: 'https://s3.amazonaws.com', whenMissing: 'Add an endpoint' },
     { key: 'bucket', label: 'Bucket', placeholder: 'my-bucket', whenMissing: 'Add a bucket' },
     { key: 'prefix', label: 'Prefix', placeholder: 'optional/path' },
     { key: 'region', label: 'Region', placeholder: 'eu-west-1' },
     { key: 'accessKeyId', label: 'Access key ID', placeholder: 'AKIA...', whenMissing: 'Add an access key ID' },
-    {
-        key: 'secretAccessKey',
-        label: 'Secret access key',
-        placeholder: 'Enter the secret access key',
-        whenMissing: 'Add the secret access key',
-    },
+    { key: 'secretAccessKey', label: 'Secret access key', whenMissing: 'Add the secret access key' },
 ];
 
 // Password managers stay out, or they would offer the Eigen sign-in password in an empty saved-secret field.
@@ -105,7 +99,7 @@ export function S3ConfigCard({ value, onChange, onCheck, onHarden, isEdit, onChe
                 </Alert>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {S3_FIELDS.map(({ key, label, placeholder, whenMissing }) => {
                     const secret = key === 'secretAccessKey';
                     return (
@@ -128,8 +122,8 @@ export function S3ConfigCard({ value, onChange, onCheck, onHarden, isEdit, onChe
             </div>
 
             <div className="flex items-center gap-3">
-                <Button variant="outline" size="sm" onClick={handleCheck} disabled={!valid || checking}>
-                    {checking ? <EigenLoader className="mr-1 text-current" /> : <Wifi className="h-4 w-4 mr-1" />}
+                <Button variant="outline" size="sm" onClick={handleCheck} disabled={!valid} pending={checking}>
+                    {!checking && <Wifi className="h-4 w-4 mr-1" />}
                     Test connection
                 </Button>
 

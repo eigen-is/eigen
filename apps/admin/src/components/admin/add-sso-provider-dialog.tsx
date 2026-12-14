@@ -29,7 +29,6 @@ export function AddSsoProviderDialog({ open, onOpenChange, onAdded }: AddSsoProv
     );
 }
 
-// Mounted with the dialog, so each opening starts empty.
 function AddSsoProviderForm({ onAdded }: { onAdded: (providerId: string) => void }) {
     const [domain, setDomain] = useState('');
     const [issuer, setIssuer] = useState('');

@@ -61,7 +61,6 @@ export function LabelDialog({
     );
 }
 
-// Mounted with the dialog, so each opening starts from the label as it is, or empty for a new one.
 function LabelForm({
     selectedLabel,
     labelCount,

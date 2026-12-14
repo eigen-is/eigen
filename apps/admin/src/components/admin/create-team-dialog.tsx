@@ -22,7 +22,6 @@ export function CreateTeamDialog({ open, onOpenChange, organizationId }: CreateT
     );
 }
 
-// Mounted with the dialog, so each opening starts with an empty name.
 function CreateTeamForm({ organizationId }: { organizationId: string }) {
     const [name, setName] = useState('');
     const createTeam = useCreateTeam(organizationId);

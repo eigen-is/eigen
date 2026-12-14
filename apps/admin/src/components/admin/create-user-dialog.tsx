@@ -19,7 +19,7 @@ import {
     validateEmailAddress,
     validateUsername,
 } from '@workspace/lib/validation';
-import { Field, FieldContent, FieldLabel } from '@workspace/ui/components/field';
+import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
@@ -51,7 +51,6 @@ type NewUser = { name: string; username: string; password: string };
 // The server's word that an address is taken, kept with the username it was about, so another username drops it.
 type Taken = { username: string; message: string };
 
-// Mounted with the dialog, so each opening starts empty and suggests a new password.
 function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
     const [suggested] = useState(generatePassword);
     const [user, setUser] = useState<NewUser>({ name: '', username: '', password: suggested });
@@ -110,9 +109,7 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
             />
             <Field>
                 <FieldLabel htmlFor={roleId}>Role</FieldLabel>
-                <FieldContent>
-                    <RoleSelect id={roleId} value={role} onChange={setRole} />
-                </FieldContent>
+                <RoleSelect id={roleId} value={role} onChange={setRole} />
             </Field>
 
             {offersSsoOnly && (
@@ -142,11 +139,11 @@ function addressProblem(
     username: string,
     { mailDomain, ssoDomains }: Domains,
     passwordless: boolean,
-): string | undefined {
+): string | null | undefined {
     if (!username) return FIELD_MESSAGES.usernameMissing;
     const address = memberAddress(username, mailDomain);
     const domain = addressDomain(address);
-    if (domain === mailDomain) return validateUsername(addressLocalPart(address)) ?? undefined;
+    if (domain === mailDomain) return validateUsername(addressLocalPart(address));
     if (!ssoDomains.includes(domain)) {
         return `Use an address on ${[...new Set([mailDomain, ...ssoDomains])].join(' or ')}`;
     }

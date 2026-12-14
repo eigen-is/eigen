@@ -1,9 +1,7 @@
 // The sign-in page every app shows a visitor with no session: a member signs in with username and password, or by SSO
 // on a server that has it, and a guest asks for a one-time code by email and types it in. Each form goes through its
-// sign-in hook. A refusal of what was typed shows under its field, in the server's words where it gave some; a rate
-// limit, a server error or no connection is the hook's toast. A refusal of the account itself, such as a deactivated
-// one, and a failed SSO sign-in's code show above the form until the next try. A config read that fails says the server
-// can't be reached, with a retry button.
+// sign-in hook. A refusal of what was typed shows under its field; a refusal of the account itself, such as a
+// deactivated one, and a failed SSO sign-in's code show above the form. Anything else is the hook's toast.
 
 import { useRouter } from '@tanstack/react-router';
 import { getDemoEnterUrl } from '@workspace/lib/api';
@@ -221,7 +219,7 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
                 />
             </SignInForm>
             <div className="mt-2 text-center">
-                <Button type="button" variant="link" size="sm" onClick={onBack}>
+                <Button variant="link" size="sm" onClick={onBack}>
                     Use your password instead
                 </Button>
             </div>

@@ -52,11 +52,11 @@ export function TeamAddressFields({
 }
 
 // A team's local part has a username's format and none of the names blocked for everyone.
-export function teamAddressProblem(draft: TeamAddressDraft): string | undefined {
+export function teamAddressProblem(draft: TeamAddressDraft): string | null | undefined {
     if (!draft.addressEnabled) return undefined;
     const localPart = draft.address.trim().toLowerCase();
     if (!localPart) return 'Add an address';
-    return validateTeamLocalPart(localPart) ?? undefined;
+    return validateTeamLocalPart(localPart);
 }
 
 // What the address write sends, or undefined while the address is as saved. An address switched off goes as none,

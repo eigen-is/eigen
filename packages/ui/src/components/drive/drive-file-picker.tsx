@@ -42,7 +42,6 @@ export function DriveFilePicker({ open, onOpenChange, title = 'Attach file', ...
     );
 }
 
-// Mounted with the dialog's content, so each opening starts at the root of the viewer's drive with nothing picked.
 function DriveFilePickerBody({
     open,
     onOpenChange,

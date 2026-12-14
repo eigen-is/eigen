@@ -26,7 +26,6 @@ export function ChangeSsoSecretDialog({ open, onOpenChange, providerId }: Change
     );
 }
 
-// Mounted with the dialog, so each opening starts empty.
 function ChangeSsoSecretForm({ providerId }: { providerId: string }) {
     const [clientSecret, setClientSecret] = useState('');
     const changeSecret = useChangeSsoClientSecret(providerId);
