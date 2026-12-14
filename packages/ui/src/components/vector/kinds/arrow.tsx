@@ -17,7 +17,6 @@ import {
     FontSizeRow,
     getMergedValue,
     MergedSelect,
-    PropertyRow,
     PropertySection,
 } from '@workspace/ui/components/properties-panel';
 import type { KindPanelSectionProps } from './index';
@@ -86,37 +85,32 @@ export function ArrowPanelSection({ elements, scene, slideWidth, onChange, onCha
             {/* Titled for the kind, not "Shape". The panel's own Shape section sits below Stroke, and a kind's
                 section renders above it, so a section of the same title would move between selections. */}
             <PropertySection title="Arrow">
-                <PropertyRow label="Type">
-                    <MergedSelect value={shape} onChange={applyShape} options={ARROW_SHAPE_OPTIONS} />
-                </PropertyRow>
+                <MergedSelect label="Type" value={shape} onChange={applyShape} options={ARROW_SHAPE_OPTIONS} />
                 {/* An elbow's shaft is always made of straight segments at right angles, so its Edges row sets
                     the corners, sharp bends or round arcs. For a sharp or curved arrow, Type already says it. */}
                 {allElbow && (
-                    <PropertyRow label="Edges">
-                        <MergedSelect
-                            value={roundness}
-                            onChange={(v) => onChange({ roundness: v })}
-                            options={EDGES_OPTIONS}
-                        />
-                    </PropertyRow>
+                    <MergedSelect
+                        label="Edges"
+                        value={roundness}
+                        onChange={(v) => onChange({ roundness: v })}
+                        options={EDGES_OPTIONS}
+                    />
                 )}
             </PropertySection>
 
             <PropertySection title="Arrowheads">
-                <PropertyRow label="Start">
-                    <MergedSelect
-                        value={startArrowhead}
-                        onChange={(v) => onChange({ startArrowhead: v })}
-                        options={ARROWHEAD_OPTIONS}
-                    />
-                </PropertyRow>
-                <PropertyRow label="End">
-                    <MergedSelect
-                        value={endArrowhead}
-                        onChange={(v) => onChange({ endArrowhead: v })}
-                        options={ARROWHEAD_OPTIONS}
-                    />
-                </PropertyRow>
+                <MergedSelect
+                    label="Start"
+                    value={startArrowhead}
+                    onChange={(v) => onChange({ startArrowhead: v })}
+                    options={ARROWHEAD_OPTIONS}
+                />
+                <MergedSelect
+                    label="End"
+                    value={endArrowhead}
+                    onChange={(v) => onChange({ endArrowhead: v })}
+                    options={ARROWHEAD_OPTIONS}
+                />
             </PropertySection>
         </>
     );

@@ -12,16 +12,16 @@ import type { ReactNode } from 'react';
 import { BackgroundFillBlock } from './background-fill-block';
 import { ColorRow } from './color-row';
 import { MergedNumberInput } from './merged-number-input';
-import { MergedSelect, numToStr } from './merged-select';
+import { MergedSelect } from './merged-select';
 import type { MergedValue } from './merged-value';
 import { isMixed } from './merged-value';
 import { PropertyRow, PropertySection } from './properties-panel';
 
 // Discrete presets, the Excalidraw constants: roughness 0/1/2.
-const ROUGHNESS_OPTIONS: { value: string; label: string }[] = [
-    { value: '0', label: 'Architect' },
-    { value: '1', label: 'Artist' },
-    { value: '2', label: 'Cartoonist' },
+const ROUGHNESS_OPTIONS: { value: number; label: string }[] = [
+    { value: 0, label: 'Architect' },
+    { value: 1, label: 'Artist' },
+    { value: 2, label: 'Cartoonist' },
 ];
 const STROKE_STYLE_OPTIONS: { value: StrokeStyle; label: string }[] = [
     { value: 'solid', label: 'Solid' },
@@ -96,13 +96,12 @@ export function PaintSections({
                     allowedTypes={['solid', 'gradient']}
                 >
                     {fillStyle !== undefined && (
-                        <PropertyRow label="Style">
-                            <MergedSelect
-                                value={fillStyle}
-                                onChange={(style) => onFill((current) => ({ ...current, style }))}
-                                options={FILL_STYLE_OPTIONS}
-                            />
-                        </PropertyRow>
+                        <MergedSelect
+                            label="Style"
+                            value={fillStyle}
+                            onChange={(style) => onFill((current) => ({ ...current, style }))}
+                            options={FILL_STYLE_OPTIONS}
+                        />
                     )}
                 </BackgroundFillBlock>
             )}
@@ -122,13 +121,12 @@ export function PaintSections({
             {children}
 
             <PropertySection title="Sketch">
-                <PropertyRow label="Style">
-                    <MergedSelect
-                        value={numToStr(roughness)}
-                        onChange={(v) => onChange({ roughness: Number(v) })}
-                        options={ROUGHNESS_OPTIONS}
-                    />
-                </PropertyRow>
+                <MergedSelect
+                    label="Style"
+                    value={roughness}
+                    onChange={(v) => onChange({ roughness: v })}
+                    options={ROUGHNESS_OPTIONS}
+                />
                 {sketchCapped && (
                     <p className="text-xs text-muted-foreground">
                         Past {MAX_SKETCH_POINTS} points the data draws without the sketch; the axes and legend keep it.
@@ -158,9 +156,7 @@ export function StrokeRows({ color, width, style, allowNone = false, onColor, on
             <ColorRow label="Color" value={color} onChange={onColor} allowNone={allowNone} />
             <WidthRow label="Width" value={width} onChange={onWidth} />
             {style !== undefined && (
-                <PropertyRow label="Style">
-                    <MergedSelect value={style} onChange={onStyle} options={STROKE_STYLE_OPTIONS} />
-                </PropertyRow>
+                <MergedSelect label="Style" value={style} onChange={onStyle} options={STROKE_STYLE_OPTIONS} />
             )}
         </>
     );
@@ -193,9 +189,5 @@ type CornersRowProps = {
 };
 
 export function CornersRow({ value, onChange }: CornersRowProps) {
-    return (
-        <PropertyRow label="Corners">
-            <MergedSelect value={value} onChange={onChange} options={CORNERS_OPTIONS} />
-        </PropertyRow>
-    );
+    return <MergedSelect label="Corners" value={value} onChange={onChange} options={CORNERS_OPTIONS} />;
 }

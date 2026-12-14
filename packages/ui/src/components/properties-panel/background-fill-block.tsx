@@ -233,9 +233,12 @@ function ImageBody({
                     <img src={previewUrl} alt="" className="w-full h-20 object-cover" />
                 </div>
             )}
-            <PropertyRow label="Fit">
-                <MergedSelect value={value.fit} onChange={(fit) => onChange({ ...value, fit })} options={FIT_OPTIONS} />
-            </PropertyRow>
+            <MergedSelect
+                label="Fit"
+                value={value.fit}
+                onChange={(fit) => onChange({ ...value, fit })}
+                options={FIT_OPTIONS}
+            />
             <div className="flex gap-1">
                 <Button variant="outline" size="sm" className="h-7 flex-1 text-xs" onClick={onPick}>
                     Replace

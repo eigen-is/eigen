@@ -285,13 +285,12 @@ export function CanvasPropertiesPanel({
                                     <CornersRow value={corners} onChange={(v) => applyToAll({ corners: v })} />
                                 )}
                                 {showEdges && (
-                                    <PropertyRow label="Edges">
-                                        <MergedSelect
-                                            value={roundness}
-                                            onChange={(v) => applyToAll({ roundness: v })}
-                                            options={EDGES_OPTIONS}
-                                        />
-                                    </PropertyRow>
+                                    <MergedSelect
+                                        label="Edges"
+                                        value={roundness}
+                                        onChange={(v) => applyToAll({ roundness: v })}
+                                        options={EDGES_OPTIONS}
+                                    />
                                 )}
                             </PropertySection>
                         )}
