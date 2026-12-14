@@ -156,10 +156,12 @@ free_port() {
     exit 1
 }
 
-# write_override [--mailpit]: the install's docker-compose.override.yml: every published port on a fresh 127.0.0.1 port,
-# the harness label on every image a local build builds, and optionally Mailpit as the outgoing relay.
+# write_override [--mailpit|--team-volume]: the install's docker-compose.override.yml: every published port on a fresh
+# 127.0.0.1 port, the harness label on every image a local build builds, and optionally Mailpit as the outgoing relay, or
+# the teams' folders on a volume instead of in data/. On Docker Desktop data/ is a file share from macOS, where two
+# Dovecot sessions on one mailbox break each other's locks; a volume is a Linux disk, as a server has.
 write_override() {
-    local name mailpit='' build=''
+    local name mailpit='' build='' volume='' api_volumes='' dovecot_volumes='' volumes=''
     for name in PORT_HTTP PORT_HTTPS PORT_STATIC PORT_SMTP PORT_SMTPS PORT_SUBMISSION PORT_IMAPS PORT_MAILPIT; do
         free_port "$name"
     done
@@ -173,6 +175,16 @@ write_override() {
       - \"127.0.0.1:$PORT_MAILPIT:8025\"
     networks: [eigen]"
     fi
+    if [ "${1:-}" = --team-volume ]; then
+        volume="${PROJECT}_teams"
+        # With the project's label, so down_project removes it. The API and Dovecot both write as 1000.
+        docker volume create --label "com.docker.compose.project=$PROJECT" "$volume" >/dev/null
+        docker run --rm -v "$volume:/teams" "$CLI_IMAGE" chown 1000:1000 /teams
+        api_volumes='    volumes: ["teams:/app/data/team"]'
+        dovecot_volumes='    volumes: ["teams:/data/team"]'
+        volumes="volumes:
+  teams: { external: true, name: $volume }"
+    fi
     docker run --rm -i --user "$INSTALL_OWNER" -v "$SCRATCH:$SCRATCH" "$CLI_IMAGE" \
         sh -c 'cat >"$1"' sh "$INSTALL/docker-compose.override.yml" <<EOF
 x-harness-build: &harness-build
@@ -181,6 +193,7 @@ x-harness-build: &harness-build
 services:
   eigen-api:
 $build
+$api_volumes
   caddy:
 $build
     ports: !override
@@ -198,7 +211,9 @@ $build
 $build
     ports: !override
       - "127.0.0.1:$PORT_IMAPS:993"
+$dovecot_volumes
 $mailpit
+$volumes
 EOF
 }
 

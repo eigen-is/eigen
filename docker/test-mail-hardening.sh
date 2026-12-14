@@ -216,7 +216,7 @@ echo 0
 
 scratch_init mailhard
 new_install "eigentestmailhard$$"
-write_override
+write_override --team-volume
 # The queue probe needs a threshold the seeded mail can cross. In the env file before setup, because
 # queue-monitor.sh reads its environment once, at container start; configure keeps both keys.
 printf 'QUEUE_ALERT_THRESHOLD=%s\nQUEUE_CHECK_INTERVAL=%s\n' "${QUEUE_ALERT_THRESHOLD:-3}" \
@@ -2113,9 +2113,20 @@ header "Probe 40 — two IMAP clients and the API write one team mailbox at once
 BOX="box-$RUN"
 ROUNDS=$(seq -w 1 24)
 
-# imap_writer <name> <app password> <flag for the shared messages> <marker file>: $ goes to the last SEARCH's messages.
+# imap_ask <transcript> <tag> <command>: sends the command and waits for its answer there, as a mail app does. Dovecot may
+# finish a later command first, and $ would then be another SEARCH's messages.
+imap_ask() {
+    printf '%s %s\r\n' "$2" "$3"
+    for _ in $(seq 1 240); do
+        if grep -q "^$2 " "$1"; then return; fi
+        sleep 0.25
+    done
+}
+
+# imap_writer <name> <app password> <flag for the shared messages> <marker file> <transcript>: $ goes to the last
+# SEARCH's messages.
 imap_writer() {
-    local n own
+    local n own append
     {
         printf 'a1 LOGIN "%s" "%s"\r\na2 SELECT INBOX\r\n' "$DESK" "$2"
         for _ in $(seq 1 60); do
@@ -2124,14 +2135,19 @@ imap_writer() {
         done
         for n in $ROUNDS; do
             own="$BOX-$1-$n"
-            imap_append "b$n" "$own"
-            printf '\r\nc%s NOOP\r\n' "$n"
-            printf 'd%s SEARCH RETURN (SAVE) SUBJECT "%s"\r\ne%s STORE $ +FLAGS (\\Seen \\Flagged)\r\n' "$n" "$own" "$n"
+            append=$(imap_append "b$n" "$own")
+            imap_ask "$5" "b$n" "${append#* }"
+            imap_ask "$5" "d$n" "SEARCH RETURN (SAVE) SUBJECT \"$own\""
+            imap_ask "$5" "e$n" 'STORE $ +FLAGS (\Seen \Flagged)'
             case $((10#$n % 3)) in
-                1) printf 'f%s MOVE $ Archive\r\n' "$n" ;;
-                2) printf 'f%s STORE $ +FLAGS (\\Deleted)\r\ng%s EXPUNGE\r\n' "$n" "$n" ;;
+                1) imap_ask "$5" "f$n" 'MOVE $ Archive' ;;
+                2)
+                    imap_ask "$5" "f$n" 'STORE $ +FLAGS (\Deleted)'
+                    imap_ask "$5" "g$n" 'EXPUNGE'
+                    ;;
             esac
-            printf 'h%s SEARCH RETURN (SAVE) SUBJECT "%s"\r\ni%s STORE $ +FLAGS (%s)\r\n' "$n" "$BOX-shared-$n" "$n" "$3"
+            imap_ask "$5" "h$n" "SEARCH RETURN (SAVE) SUBJECT \"$BOX-shared-$n\""
+            imap_ask "$5" "i$n" "STORE \$ +FLAGS ($3)"
             sleep 0.2
         done
         printf 'a9 LOGOUT\r\n'
@@ -2198,9 +2214,9 @@ if should_run 40; then
         for n in $ROUNDS; do SHARED+=("$(JAR="$BOB_JAR" box_import "$BOX-shared-$n")"); done
         marker="$SCRATCH/box-start"
         rm -f "$marker"
-        imap_writer a "$BOB_KEY" '\Flagged' "$marker" >"$SCRATCH/box-a" &
+        imap_writer a "$BOB_KEY" '\Flagged' "$marker" "$SCRATCH/box-a" >"$SCRATCH/box-a" &
         writer_a=$!
-        imap_writer b "$CAROL_KEY" '\Answered' "$marker" >"$SCRATCH/box-b" &
+        imap_writer b "$CAROL_KEY" '\Answered' "$marker" "$SCRATCH/box-b" >"$SCRATCH/box-b" &
         writer_b=$!
         for _ in $(seq 1 25); do
             if grep -qs '^a2 OK' "$SCRATCH/box-a" && grep -qs '^a2 OK' "$SCRATCH/box-b"; then
