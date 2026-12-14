@@ -34,7 +34,7 @@ describe('eventSurfaceClasses', () => {
         );
         expect(pending).not.toContain('bg-(--surface-bg)');
         expect(pending.some((c) => c.startsWith('dark:bg-[color-mix'))).toBe(false);
-        expect(pending).not.toContain('shadow-[inset_2px_0_0_0_var(--surface-indicator)]');
+        expect(pending.some((c) => c.includes('shadow-[inset'))).toBe(false);
         expect(classes('dot', { ...plain, inviteStatus: 'pending' })).not.toContain('border-dashed');
     });
 

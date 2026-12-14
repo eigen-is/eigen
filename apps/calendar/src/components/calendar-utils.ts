@@ -48,7 +48,7 @@ export function eventSurfaceClasses(variant: EventPillVariant, { past, freeBusy,
               : 'cursor-pointer hover:bg-accent',
         variant === 'block' &&
             inviteStatus === 'pending' &&
-            'border border-dashed bg-background text-foreground shadow-none dark:bg-background',
+            'border border-dashed bg-background text-foreground shadow-none dark:bg-background dark:shadow-none',
         inviteStatus === 'declined' && 'opacity-40 line-through',
     );
 }

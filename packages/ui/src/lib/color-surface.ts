@@ -1,6 +1,6 @@
-// A block in a color a person picked, such as a card or a calendar event, drawn one way everywhere: a 2px stripe of the
-// indicator tone at its left edge, as a mail list row, over the color's pale tone lightened toward white, or in dark
-// mode over a faint wash of the indicator. A small tile you scan by color takes a stronger tint than a large panel you
+// A block in a color a person picked, such as a card or a calendar event, drawn one way everywhere: the color's pale
+// tone lightened toward white, with a 2px stripe at its left edge halfway between that fill and the indicator tone. In
+// dark mode the stripe is the indicator itself, over a faint wash of it. A small tile you scan by color takes a stronger tint than a large panel you
 // read in. A caller merges its own classes, such as an event state, after these with cn.
 
 import { indicatorColor, lightenColor, paleTone, readableTextColor } from '@workspace/lib/constants/colors';
@@ -16,7 +16,7 @@ type ColorSurfaceStyle = CSSProperties & Record<'--surface-bg' | '--surface-fg' 
 // An inset shadow, not a border, so the stripe doesn't shift the text. The border color is the indicator too, so a
 // caller that adds an edge, such as a dashed outline, draws it in the surface's color.
 const COLOR_SURFACE_CLASS =
-    'border-(--surface-indicator) bg-(--surface-bg) text-(--surface-fg) shadow-[inset_2px_0_0_0_var(--surface-indicator)] dark:bg-[color-mix(in_oklab,var(--surface-indicator)_14%,var(--background))] dark:text-card-foreground';
+    'border-(--surface-indicator) bg-(--surface-bg) text-(--surface-fg) shadow-[inset_2px_0_0_0_color-mix(in_oklab,var(--surface-indicator),var(--surface-bg))] dark:shadow-[inset_2px_0_0_0_var(--surface-indicator)] dark:bg-[color-mix(in_oklab,var(--surface-indicator)_14%,var(--background))] dark:text-card-foreground';
 
 export function colorSurface(color: string, tone: ColorSurfaceTone): { className: string; style: ColorSurfaceStyle } {
     const fill = lightenColor(paleTone(color), TONE_TINT[tone]);
