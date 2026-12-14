@@ -9,8 +9,7 @@ import { useSearchQuery } from '../../search';
 import { useDebouncedValue } from '../../use-debounced-value';
 import { parseQuery } from '../parse-query';
 
-// Debounce keystrokes before firing the mail search. 150ms is short enough that the user
-// doesn't notice the wait but long enough to coalesce a fast typing burst.
+// Short enough that nobody notices the wait, long enough to take a fast typing burst as one search.
 const MAIL_SEARCH_DEBOUNCE_MS = 150;
 
 export function useMailSearchResults(
@@ -24,9 +23,10 @@ export function useMailSearchResults(
     const debouncedInput = useDebouncedValue(input, MAIL_SEARCH_DEBOUNCE_MS);
     const parsed = parseQuery(debouncedInput);
 
-    // Skip the network call when hosted mail is off or the scope is another kind. The effective scope already
-    // merges the typed prefix (`mail:`, `>`, `@`) with the chip scope set via Tab.
+    // Nothing to search without a mailbox of the user's own, or in a scope of another kind, typed or set with Tab.
     const scopeBlocks = !ctx.hasMailbox || (!!scope && scope !== 'mail');
+    // A lone operator, such as `from:alice@x`, searches too.
+    const willSearch = !scopeBlocks && (parsed.q.length > 0 || !!parsed.from || !!parsed.to);
 
     const { data, isFetching } = useSearchQuery({
         ownerId: ctx.ownerId,
@@ -35,7 +35,7 @@ export function useMailSearchResults(
         from: parsed.from,
         to: parsed.to,
         limit: 6,
-        enabled: !scopeBlocks && (parsed.q.length > 0 || !!parsed.from || !!parsed.to),
+        enabled: willSearch,
     });
 
     const results = useMemo<PaletteResult[]>(() => {
@@ -56,9 +56,6 @@ export function useMailSearchResults(
         });
     }, [data, parsed.q, ctx.ownerId]);
 
-    // `willSearch` mirrors the `enabled` predicate above so `isPending` tracks the
-    // query's real state — a lone operator (`from:alice@x` with no q) searches too.
-    const willSearch = !scopeBlocks && (parsed.q.length > 0 || !!parsed.from || !!parsed.to);
     const isDebouncing = !scopeBlocks && input.trim().length > 0 && input !== debouncedInput;
     return { results, isPending: (willSearch && isFetching) || isDebouncing };
 }
