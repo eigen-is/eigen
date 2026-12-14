@@ -111,6 +111,12 @@ test('a name of only spaces is a missing one', async () => {
     expect(register.mutateAsync).not.toHaveBeenCalled();
 });
 
+test('an empty username is a missing one, not a too short one', async () => {
+    await renderInDocument(form());
+    await act(async () => pressEnter(field('Name')));
+    expect(messageUnder('Username')).toBe('Add a username');
+});
+
 test('the name stops at the length the server takes', async () => {
     await renderInDocument(form());
     expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX_LENGTH));
