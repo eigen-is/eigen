@@ -100,7 +100,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                     setContext((ctx, apply) => saveLink(ctx, apply, link, linkText, linkType, linkAddress));
                 }}
             >
-                <LinkTextField value={linkText} onValueChange={setLinkText} autoFocus />
+                <LinkTextField value={linkText} onValueChange={setLinkText} />
                 <Field>
                     <FieldLabel htmlFor="link-type">Link type</FieldLabel>
                     <Select

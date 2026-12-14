@@ -11,10 +11,8 @@ import { EMPTY_S3, isS3ConfigValid, mountStorageIdentity, toS3Draft } from '@wor
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
 import { useId, useState } from 'react';
-import { Field, FieldDescription, FieldError, FieldLabel } from '../field';
+import { Field, FieldDescription, FieldLabel } from '../field';
 import { FormDialogForm } from '../form-dialog';
-import { useFormSubmitted } from '../form-shell';
-import { Input } from '../input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../select';
 import { TextField } from '../text-field';
 import { S3ConfigCard } from './s3-config-card';
@@ -49,15 +47,22 @@ export function MountForm({
 }: MountFormProps) {
     const savedS3 = initialValues?.s3Config;
     const [initial] = useState(
-        (): MountDraft => ({
+        (): { name: string; storageType: MountStorageType; size: string; s3Config: S3Config } => ({
             name: initialValues?.name ?? '',
             storageType: initialValues?.storageType ?? defaultStorageType,
+            // As typed, so a value below the minimum stays to be corrected.
             size: String(initialValues?.maxSizeMB ?? defaultMaxSizeMB),
             s3Config: savedS3 ? toS3Draft(savedS3) : EMPTY_S3,
         }),
     );
     const [draft, setDraft] = useState(initial);
+    const id = useId();
+    const update = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
     const isS3 = draft.storageType === 's3';
+    const problems = {
+        name: !draft.name.trim() && FIELD_MESSAGES.nameMissing,
+        size: Number(draft.size) < QUOTA_MIN_MB && `Use at least ${QUOTA_MIN_MB} MB`,
+    };
 
     return (
         <FormDialogForm
@@ -69,7 +74,8 @@ export function MountForm({
             submitLabel={submitLabel}
             onSubmit={() => {
                 const { name, storageType, size, s3Config } = draft;
-                if (!name.trim() || !sizeFits(size) || (isS3 && !isS3ConfigValid(s3Config, savedS3))) return false;
+                const s3Invalid = isS3 && !isS3ConfigValid(s3Config, savedS3);
+                if (Object.values(problems).some(Boolean) || s3Invalid) return false;
                 return onSubmit({
                     name: name.trim(),
                     storageType,
@@ -78,57 +84,19 @@ export function MountForm({
                 });
             }}
         >
-            <MountFields
-                draft={draft}
-                onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
-                onS3Check={onS3Check}
-                onS3Harden={onS3Harden}
-                isEdit={isEdit}
-                savedS3={savedS3}
-            />
-        </FormDialogForm>
-    );
-}
-
-// What the fields hold while they are edited: the size as typed, so a value below the minimum stays to be corrected.
-type MountDraft = { name: string; storageType: MountStorageType; size: string; s3Config: S3Config };
-
-const sizeFits = (size: string) => Number(size) >= QUOTA_MIN_MB;
-
-// Inside the form, so it reads whether its Save was pressed and a missing name or a small size says so.
-function MountFields({
-    draft,
-    onChange,
-    onS3Check,
-    onS3Harden,
-    isEdit,
-    savedS3,
-}: {
-    draft: MountDraft;
-    onChange: (patch: Partial<MountDraft>) => void;
-    onS3Check: MountFormProps['onS3Check'];
-    onS3Harden: MountFormProps['onS3Harden'];
-    isEdit: boolean;
-    savedS3: S3ConfigView | undefined;
-}) {
-    const id = useId();
-    const sizeRefused = useFormSubmitted() && !sizeFits(draft.size);
-
-    return (
-        <>
             <TextField
                 label="Name"
                 value={draft.name}
-                onChange={(name) => onChange({ name })}
+                onChange={(name) => update({ name })}
                 placeholder="e.g. shared files"
-                problem={!draft.name.trim() && FIELD_MESSAGES.nameMissing}
+                problem={problems.name}
             />
 
             <Field>
                 <FieldLabel htmlFor={`${id}-type`}>Storage type</FieldLabel>
                 <Select
                     value={draft.storageType}
-                    onValueChange={(value) => isStorageType(value) && onChange({ storageType: value })}
+                    onValueChange={(value) => isStorageType(value) && update({ storageType: value })}
                     disabled={isEdit}
                 >
                     <SelectTrigger id={`${id}-type`}>
@@ -145,30 +113,25 @@ function MountFields({
                 <FieldDescription>{STORAGE_TYPE_HINTS[draft.storageType]}</FieldDescription>
             </Field>
 
-            <Field>
-                <FieldLabel htmlFor={`${id}-size`}>Max size (MB)</FieldLabel>
-                <Input
-                    id={`${id}-size`}
-                    type="number"
-                    min={QUOTA_MIN_MB}
-                    value={draft.size}
-                    onChange={(e) => onChange({ size: e.target.value })}
-                    aria-invalid={sizeRefused || undefined}
-                    aria-describedby={sizeRefused ? `${id}-size-error` : undefined}
-                />
-                {sizeRefused && <FieldError id={`${id}-size-error`}>Use at least {QUOTA_MIN_MB} MB</FieldError>}
-            </Field>
+            <TextField
+                label="Max size (MB)"
+                type="number"
+                min={QUOTA_MIN_MB}
+                value={draft.size}
+                onChange={(size) => update({ size })}
+                problem={problems.size}
+            />
 
-            {draft.storageType === 's3' && (
+            {isS3 && (
                 <S3ConfigCard
                     value={draft.s3Config}
-                    onChange={(s3Config) => onChange({ s3Config })}
+                    onChange={(s3Config) => update({ s3Config })}
                     onCheck={onS3Check}
                     onHarden={onS3Harden}
                     isEdit={isEdit}
                     saved={savedS3}
                 />
             )}
-        </>
+        </FormDialogForm>
     );
 }
