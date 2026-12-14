@@ -99,6 +99,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Landing page buttons in Admin** — a button with only a title or only an address says what is missing, where Save dropped it without a word
 - **Limits in Admin** — you can empty a storage limit or the number of backups to keep and type a new one, where the old number came back or the new one jumped
 - **Settings that fail to load** — Admin's settings pages and Space's **Mail** and **Preferences** say so, where Admin kept loading and Space showed the defaults as your choices
+- **A wrong password or a taken username** — Space's **Change password** and **Two-factor authentication** and the sign-up from an invitation say so in red under the field, where it was only a notice at the edge of the screen
 - **Restoring a backup in Admin** — the question names the person or team, not their internal id
 - **Keyboard shortcuts in Space** — a click on the words turns them on too, where only the switch itself worked
 - **Screen readers** — switches, menus and copy fields that had no name, such as a team drive's switch and Calendar's view choice, say what they are

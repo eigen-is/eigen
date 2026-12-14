@@ -1,8 +1,8 @@
 // The steps of Space's two-factor page: turning it on (confirm the password, scan the QR code or type the key into an
 // authenticator app, check a code, save the recovery codes) and the form that turns it off again. The page keeps which
-// step shows, and each step's form sends its own request. A wrong password or code reads under its field, and leaving the codes
-// step asks first, since those codes show only once. Turning it on ends no session, so the codes step points to the
-// page that signs other browsers out.
+// step shows, and each step's form sends its own request. A wrong password or code reads under its field, and leaving
+// the codes step asks first, since those codes show only once. Turning it on ends no session, so the codes step points
+// to the page that signs other browsers out.
 
 import { Link, useNavigate } from '@tanstack/react-router';
 import { isWrongCode, isWrongPassword, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';

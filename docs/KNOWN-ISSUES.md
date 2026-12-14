@@ -45,6 +45,10 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **A person removed from a team loses the paths shared with them by name from Shared with me** (S): They can still open them. `reconcileShares` (`apps/api/src/lib/share/reconciliation.ts`) runs when someone joins a team; run it at a removal too.
 - **A guest on an international domain can't sign in** (S): `zoe@münchen.de` gets a code, but the sign-in then fails, because better-auth refuses the address, and a guest account nobody can use stays behind. Refuse it at `request-otp` (`apps/api/src/lib/auth/guest-auth.ts`), or sign such a guest in by the `xn--` form.
 
+## Interface
+
+- **Cancel on a page's edit form drops the focus** (S): Team settings, a user's page and a Reset in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `PageForm` (`packages/ui/src/components/layout/app/page-form.tsx`) is the place.
+
 ## Code and tests
 
 - **An app's actions are built again in each menu** (M, an app at a time): The toolbar, right-click menu, command palette and phone menus of Mail, Calendar, Contacts and others have drifted in who may do what, labels and keys. Give each a small list of actions as Drive has (`DRIVE_ACTIONS` in `packages/lib/src/core/drive/drive-actions.ts`), not one framework for all.
