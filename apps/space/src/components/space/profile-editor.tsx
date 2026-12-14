@@ -12,7 +12,6 @@ import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { ErrorState, LoadingState, PageForm } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useContactAvatarUpload } from '@workspace/ui/components/use-contact-avatar-upload';
-import { InfoIcon } from 'lucide-react';
 
 export function ProfileEditor() {
     const { data: contact, error } = useMeContact();
@@ -64,7 +63,6 @@ function ProfileForm({ contact }: { contact: Contact }) {
                     label="First name"
                     name="firstName"
                     autoComplete="given-name"
-                    placeholder="Enter your first name"
                     value={fields.firstName}
                     onChange={(firstName) => edit({ firstName })}
                     problem={problems.firstName}
@@ -73,23 +71,13 @@ function ProfileForm({ contact }: { contact: Contact }) {
                     label="Last name"
                     name="lastName"
                     autoComplete="family-name"
-                    placeholder="Enter your last name"
                     value={fields.lastName}
                     onChange={(lastName) => edit({ lastName })}
                 />
             </div>
-            <div className="bg-accent border text-accent-foreground rounded-md p-4">
-                <div className="flex">
-                    <InfoIcon className="h-5 w-5 text-primary mr-2" />
-                    <div>
-                        <h3 className="font-medium">Important</h3>
-                        <p className="text-sm">
-                            Your profile picture and name are public information visible to other users. These details
-                            may appear in shared workspaces, messages, and documents throughout Eigen.
-                        </p>
-                    </div>
-                </div>
-            </div>
+            <p className="text-sm text-muted-foreground">
+                Other people see your picture and name throughout Eigen, such as in shared files and messages.
+            </p>
         </PageForm>
     );
 }

@@ -4,7 +4,7 @@
 import { useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
 import type { EmailSettings } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
-import { ErrorState, LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 
 const AUTO_ADVANCE_OPTIONS = [
@@ -20,14 +20,7 @@ export function MailPrefsSection() {
     if (!data) return isError ? <ErrorState message="Failed to load your mail preferences." /> : <LoadingState />;
 
     return (
-        <div className="space-y-6">
-            <div>
-                <h2 className="text-lg font-medium">Keyboard and navigation</h2>
-                <p className="text-sm text-muted-foreground">
-                    Speed up Mail with single-key shortcuts and choose where you land after acting on a conversation.
-                </p>
-            </div>
-
+        <SettingsSection title="Keyboard and navigation">
             <SwitchRow
                 label="Keyboard shortcuts"
                 description="Gmail-style single-key shortcuts in Mail: j/k navigate, e archives, and more. Press ? in Mail for the full list."
@@ -45,6 +38,6 @@ export function MailPrefsSection() {
                     className="w-full sm:w-96"
                 />
             </div>
-        </div>
+        </SettingsSection>
     );
 }

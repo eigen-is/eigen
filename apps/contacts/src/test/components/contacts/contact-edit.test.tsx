@@ -99,7 +99,11 @@ async function open(fields: Partial<Contact>) {
     ({ unmount } = await renderInDocument(createElement(router.RouterProvider, { router: memory })));
 }
 
-const rows = (label: string) => [...document.querySelectorAll<HTMLInputElement>(`input[placeholder="${label}"]`)];
+const rows = (label: string) =>
+    [...document.querySelectorAll('label')]
+        .filter((tag) => tag.textContent === label)
+        .map((tag) => document.getElementById(tag.htmlFor))
+        .filter((input) => input instanceof HTMLInputElement);
 const row = (label: string, index: number) => {
     const input = rows(label)[index];
     if (!input) throw new Error(`no ${label} ${index}`);
@@ -121,7 +125,7 @@ const pressEnterOn = (target: HTMLElement) =>
 
 test('Add puts the cursor in the new row of each list', async () => {
     await open({});
-    for (const [index, label] of ['Email address', 'Phone number', 'Street address'].entries()) {
+    for (const [index, label] of ['Email address', 'Phone number', 'Street'].entries()) {
         await press(buttons('Add')[index]);
         expect(document.activeElement).toBe(row(label, 1));
     }

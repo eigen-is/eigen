@@ -8,16 +8,16 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { getErrorMessage } from '@workspace/lib/api-error';
 import { isWrongCode, useDisable2FA, useInitialize2FA, useVerifyTotp } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
+import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent } from '@workspace/ui/components/card';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { LeaveGuard } from '@workspace/ui/components/layout/app';
+import { LeaveGuard, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { Copy, InfoIcon } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import type { ReactNode } from 'react';
 import { useState } from 'react';
 
 export type TwoFactorSecret = { totpURI: string; backupCodes: string[] };
@@ -35,16 +35,15 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <Notice title="Important">
+            <p className="text-sm text-muted-foreground">
                 Two-factor authentication adds an extra layer of security to your account. Once enabled, you'll need
                 both your password and a verification code from your authenticator app to sign in.
-            </Notice>
+            </p>
 
             <TextField
                 label="Current password"
                 name="password"
                 type="password"
-                placeholder="Enter current password"
                 autoComplete="current-password"
                 value={password}
                 onChange={setPassword}
@@ -71,15 +70,10 @@ export function TwoFactorQrStep({
 }) {
     return (
         <div className="space-y-6">
-            <Notice title="Set up authenticator app">
-                Scan the QR code below with your authenticator app (like Google Authenticator, Authy, or Microsoft
-                Authenticator) to set up two-factor authentication.
-            </Notice>
-
-            <div className="space-y-4">
-                <h3 className="text-lg font-medium">Step 1: Scan QR code</h3>
-                <p className="text-sm text-muted-foreground">Scan this QR code with your authenticator app.</p>
-
+            <SettingsSection
+                title="Scan the QR code"
+                description="Use an authenticator app, such as Google Authenticator, Authy or Microsoft Authenticator."
+            >
                 <Card className="border-dashed">
                     <CardContent className="flex items-center justify-center p-6">
                         <div className="w-48 h-48 flex items-center justify-center">
@@ -87,20 +81,15 @@ export function TwoFactorQrStep({
                         </div>
                     </CardContent>
                 </Card>
-            </div>
+            </SettingsSection>
 
-            <div className="space-y-4">
-                <h3 className="text-lg font-medium">Step 2: Or enter setup key manually</h3>
-                <p className="text-sm text-muted-foreground">
-                    If you can't scan the QR code, you can manually enter this setup key into your app.
-                </p>
-
+            <SettingsSection title="Or enter the setup key" description="For an app that can't scan the QR code.">
                 <CopyInput
                     label="Setup key"
                     value={new URL(totpURI).searchParams.get('secret') ?? ''}
                     successMessage="Setup key copied to clipboard"
                 />
-            </div>
+            </SettingsSection>
 
             <div className="flex justify-between">
                 <Button variant="outline" onClick={onBack}>
@@ -134,16 +123,11 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
 
     return (
         <FormShell autoFocus className="space-y-6" onSubmit={() => run(onSubmit)}>
-            <Notice title="Verify your setup">
-                Enter the 6-digit verification code from your authenticator app to complete the setup.
-            </Notice>
-
             <TextField
                 label="Verification code"
                 name="verificationCode"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                placeholder="Enter 6-digit code"
                 maxLength={6}
                 value={code}
                 onChange={(value) => {
@@ -172,10 +156,12 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
 
     return (
         <div className="space-y-6">
-            <Notice title="Save your recovery codes">
-                Save these codes in a safe place. If you lose access to your authenticator app, you can use one of these
-                codes to sign in. Each code can only be used once.
-            </Notice>
+            <Alert>
+                <AlertDescription>
+                    Save these recovery codes somewhere safe, such as a password manager. You won't be able to see them
+                    again. If you lose your authenticator app, each code signs you in once.
+                </AlertDescription>
+            </Alert>
 
             <Card>
                 <CardContent className="p-4">
@@ -197,10 +183,6 @@ export function TwoFactorCodesStep({ backupCodes }: { backupCodes: readonly stri
                 <Copy className="h-4 w-4 mr-2" />
                 Copy all codes
             </Button>
-
-            <p className="text-sm text-muted-foreground text-center">
-                Store these codes somewhere safe, like a password manager. You won't be able to see them again.
-            </p>
 
             <Button className="w-full" onClick={() => navigate({ to: '/', ignoreBlocker: true })}>
                 I've saved my recovery codes
@@ -261,7 +243,6 @@ export function TwoFactorDisable() {
                 label="Confirm your password"
                 name="password"
                 type="password"
-                placeholder="Enter current password"
                 autoComplete="current-password"
                 value={password}
                 onChange={setPassword}
@@ -276,19 +257,5 @@ export function TwoFactorDisable() {
                 </Button>
             </div>
         </FormShell>
-    );
-}
-
-function Notice({ title, children }: { title: string; children: ReactNode }) {
-    return (
-        <div className="bg-accent border text-accent-foreground rounded-md p-4">
-            <div className="flex">
-                <InfoIcon className="h-5 w-5 text-primary mr-2" />
-                <div>
-                    <h3 className="font-medium">{title}</h3>
-                    <p className="text-sm">{children}</p>
-                </div>
-            </div>
-        </div>
     );
 }

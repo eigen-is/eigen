@@ -15,10 +15,11 @@ import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { Label } from '@workspace/ui/components/label';
-import { PageForm } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Toolbar, ToolbarTitle } from '@workspace/ui/components/layout/toolbar';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { Textarea } from '@workspace/ui/components/textarea';
 import { useContactAvatarUpload } from '@workspace/ui/components/use-contact-avatar-upload';
@@ -87,12 +88,7 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                             />
                         </div>
 
-                        <div className="space-y-6">
-                            <div>
-                                <h3 className="text-lg font-medium">Basic information</h3>
-                                <p className="text-sm text-muted-foreground">Update your basic contact information.</p>
-                            </div>
-
+                        <SettingsSection title="Basic information">
                             <div className="grid gap-4">
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <TextField
@@ -174,16 +170,11 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                                     {labelsError && <FieldError>Labels could not be loaded</FieldError>}
                                 </Field>
                             </div>
-                        </div>
+                        </SettingsSection>
 
-                        <div className="space-y-6">
-                            <div>
-                                <h3 className="text-lg font-medium">Contact information</h3>
-                                <p className="text-sm text-muted-foreground">
-                                    Manage how people can reach this contact.
-                                </p>
-                            </div>
+                        <Separator />
 
+                        <SettingsSection title="Contact information">
                             <div className="grid gap-6">
                                 <ValueRows
                                     label="Email addresses"
@@ -223,14 +214,11 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                                     ))}
                                 </RepeatableField>
                             </div>
-                        </div>
+                        </SettingsSection>
 
-                        <div className="space-y-6">
-                            <div>
-                                <h3 className="text-lg font-medium">Additional information</h3>
-                                <p className="text-sm text-muted-foreground">Add extra details about this contact.</p>
-                            </div>
+                        <Separator />
 
+                        <SettingsSection title="Additional information">
                             <div className="grid gap-4">
                                 <TextField
                                     label="Birthday"
@@ -246,11 +234,10 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
                                         rows={4}
                                         value={fields.notes}
                                         onChange={(e) => edit({ notes: e.target.value })}
-                                        placeholder="Add notes about this contact"
                                     />
                                 </Field>
                             </div>
-                        </div>
+                        </SettingsSection>
                     </PageForm>
                 </div>
             </div>
@@ -292,7 +279,7 @@ function RepeatableField({ label, onAdd, className, children }: RepeatableFieldP
     return (
         <div>
             <div className="flex items-center justify-between">
-                <Label className="text-base">{label}</Label>
+                <Label>{label}</Label>
                 <Button type="button" variant="outline" size="sm" className="h-7 gap-1" onClick={add}>
                     <Plus className="h-3.5 w-3.5" />
                     <span className="text-xs">Add</span>
@@ -350,38 +337,21 @@ function AddressRow({ title, address, onChange, onRemove }: AddressRowProps) {
                 {onRemove && <RemoveRowButton onClick={onRemove} />}
             </div>
 
-            <TextField
-                label="Street"
-                placeholder="Street address"
-                value={address.street ?? ''}
-                onChange={(street) => onChange({ street })}
-            />
+            <TextField label="Street" value={address.street ?? ''} onChange={(street) => onChange({ street })} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <TextField
-                    label="City"
-                    placeholder="City"
-                    value={address.city ?? ''}
-                    onChange={(city) => onChange({ city })}
-                />
-                <TextField
-                    label="State"
-                    placeholder="State/Province"
-                    value={address.state ?? ''}
-                    onChange={(state) => onChange({ state })}
-                />
+                <TextField label="City" value={address.city ?? ''} onChange={(city) => onChange({ city })} />
+                <TextField label="State" value={address.state ?? ''} onChange={(state) => onChange({ state })} />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <TextField
                     label="Postal code"
-                    placeholder="Postal/ZIP code"
                     value={address.zipCode ?? ''}
                     onChange={(zipCode) => onChange({ zipCode })}
                 />
                 <TextField
                     label="Country"
-                    placeholder="Country"
                     value={address.country ?? ''}
                     onChange={(country) => onChange({ country })}
                 />

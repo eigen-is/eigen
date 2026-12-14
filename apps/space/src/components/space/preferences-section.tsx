@@ -5,7 +5,7 @@
 import { useSpaceSettings, useTheme, useUpdateSpaceSettings } from '@workspace/lib/space';
 import { celebrationsOn, THEMES } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
-import { ErrorState, LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 
 export function PreferencesSection() {
@@ -16,9 +16,7 @@ export function PreferencesSection() {
     if (!data) return isError ? <ErrorState message="Failed to load your preferences." /> : <LoadingState />;
 
     return (
-        <div className="space-y-6">
-            <h2 className="text-lg font-medium">Appearance</h2>
-
+        <SettingsSection title="Appearance">
             <div className="space-y-2">
                 <Label htmlFor="theme">Theme</Label>
                 <OptionSelect
@@ -37,6 +35,6 @@ export function PreferencesSection() {
                 checked={celebrationsOn(data)}
                 onChange={(celebrations) => update.mutate({ celebrations })}
             />
-        </div>
+        </SettingsSection>
     );
 }
