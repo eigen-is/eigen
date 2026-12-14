@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2679 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2680 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -398,7 +398,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (353)
+## Hooks (354)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -685,6 +685,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUpdateTeamMount` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
 | `useUploadTeamAvatar` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-avatar.ts |
 | `useDebouncedValue` | `@workspace/lib/use-debounced-value` | packages/lib/src/core/use-debounced-value.ts |
+| `useFollowedFields` | `@workspace/lib/use-followed-fields` | packages/lib/src/core/use-followed-fields.ts |
 | `useHeldEtag` | `@workspace/lib/use-held-etag` | packages/lib/src/core/use-held-etag.ts |
 | `useDeleteVersions` | `@workspace/lib/versioning` | packages/lib/src/core/versioning/hooks/use-versions.ts |
 | `useRestoreVersion` | `@workspace/lib/versioning` | packages/lib/src/core/versioning/hooks/use-versions.ts |
