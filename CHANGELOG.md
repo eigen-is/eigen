@@ -52,7 +52,6 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Guests with an international address** — someone with an address such as `zoe@münchen.de`, or `zoë@example.com` with an accent before the @, can sign in as a guest, where the right code was refused
 - **One guest per mailbox** — an address counts as one person however its domain is written, so `zoe@münchen.de` and `zoe@xn--mnchen-3ya.de` share one guest account, where they were two guests with separate shares
 - **Calendar mail from international domains** — an invitation, a cancellation or an answer from an address such as `zoe@münchen.de` reaches your calendar, where it stayed only an email
-- **Server held up by calendar mail** — a small calendar mail about many dates of an event with a long guest list no longer holds up the server for everyone
 - **Odd spellings of a member's address** — sharing with `jan@acme.com.`, with a dot at the end, reaches Jan, where it made a guest beside them. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Contacts with an international address** — a contact with an address such as `jan@münchen.de` can be edited and saved
 - **Long names** — Create user, first-run setup and the sign-up from an invitation stop a person's name at 100 characters, and a longer one from a sign-in provider or a contact card is cut to that. Thanks to [Tobias Sattler](https://github.com/seitsu)
