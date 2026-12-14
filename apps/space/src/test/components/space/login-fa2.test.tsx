@@ -112,6 +112,13 @@ test('each form sends its code and the trust choice', async () => {
     expect(verifyBackupCode.mutateAsync.mock.calls).toEqual([[{ code: 'abcde-fghij', trustDevice: false }]]);
 });
 
+test('an app code is offered by what holds the codes, and a backup code is not', async () => {
+    await renderPage();
+    expect(field('Verification code').getAttribute('autocomplete')).toBe('one-time-code');
+    await press('Use a backup code instead');
+    expect(field('Backup code').getAttribute('autocomplete')).toBe('off');
+});
+
 test('a wrong code reads under the field, with no toast', async () => {
     // The hook raises no toast for a wrong code, and the form shows better-auth's words.
     verifyTotp.mutateAsync.mockImplementation(async () => {
@@ -159,7 +166,7 @@ test('any other refusal is the hook toast, with no field marked', async () => {
     await type('Backup code', 'abcde-fghij');
     await act(async () => pressEnter(field('Backup code')));
     expect(toasts).toEqual(['Account temporarily locked']);
-    expect(field('Backup code').getAttribute('aria-invalid')).toBe('false');
+    expect(field('Backup code').getAttribute('aria-invalid')).toBeNull();
 });
 
 async function renderPage(redirect?: string) {
@@ -189,7 +196,7 @@ function field(label: string): HTMLElement {
 function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'form-message' ? (message.textContent ?? undefined) : undefined;
+    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
 
 // React reads the value off its own tracker, so the native setter is what a keystroke looks like.

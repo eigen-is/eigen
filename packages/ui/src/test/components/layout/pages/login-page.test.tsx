@@ -311,7 +311,7 @@ test('a deactivated account reads above the password form, with no field marked,
 
     expect(alertText()).toBe(deactivated);
     expect(messageUnder('Password')).toBeUndefined();
-    expect(field('Password').getAttribute('aria-invalid')).toBe('false');
+    expect(field('Password').getAttribute('aria-invalid')).toBeNull();
     expect(toasts).toEqual([]);
 
     signIn.mockImplementation(async () => {
@@ -333,6 +333,42 @@ test('a full address in the username field hides the mail domain and goes as typ
     expect(signIn.mock.calls).toEqual([[{ email: 'anouk@acme.example', password: 'secret' }]]);
 });
 
+// A password manager fills both fields and presses the button in one go, with an input event or a change event each.
+test.each(['input', 'change'])('what a password manager fills with %s events is sent', async (event) => {
+    await renderPage(<LoginPage />);
+    const fields = [field('Username'), field('Password')];
+    await act(async () => {
+        for (const [input, value] of [
+            [fields[0], 'anouk'],
+            [fields[1], 'secret'],
+        ] as const) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+            input?.dispatchEvent(new Event(event, { bubbles: true }));
+        }
+        fields[0]?.closest('form')?.requestSubmit();
+    });
+    expect(signIn.mock.calls).toEqual([[{ email: 'anouk@tuimel.example', password: 'secret' }]]);
+    expect([field('Username'), field('Password')]).toEqual(fields);
+});
+
+test('a password manager knows each field by its autocomplete and its name', async () => {
+    ssoDomains = ['acme.example', 'tuimel.example'];
+    const known = (label: string) => ['autocomplete', 'name'].map((name) => field(label).getAttribute(name));
+    await renderPage(<LoginPage />);
+    expect(known('Username')).toEqual(['username', 'email']);
+    expect(known('Password')).toEqual(['current-password', 'password']);
+    expect(field('Username').closest('form')).toBe(field('Password').closest('form'));
+
+    await act(async () => button(SSO_BUTTON).click());
+    expect(known('Work email')).toEqual(['email', 'email']);
+
+    await clickTab('Guest');
+    expect(known('Email')).toEqual(['email', 'email']);
+    await type('Email', 'joris@example.com');
+    await act(async () => pressEnter(field('Email')));
+    expect(known('One-time code')).toEqual(['one-time-code', 'otp']);
+});
+
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.
 test("any other sign-in refusal is the hook's toast, with no field marked", async () => {
     signIn.mockImplementation(async () => {
@@ -347,8 +383,8 @@ test("any other sign-in refusal is the hook's toast, with no field marked", asyn
 
     expect(toasts).toEqual(['Too many requests']);
     expect(messageUnder('Password')).toBeUndefined();
-    expect(field('Password').getAttribute('aria-invalid')).toBe('false');
-    expect(field('Username').getAttribute('aria-invalid')).toBe('false');
+    expect(field('Password').getAttribute('aria-invalid')).toBeNull();
+    expect(field('Username').getAttribute('aria-invalid')).toBeNull();
 });
 
 test("a guest's code goes to the address it was sent to, and each refusal reads under its field", async () => {
@@ -388,12 +424,14 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
             'Too many requests for this email — try again later',
         ],
         [refusal('Failed to send verification code', 500), 'Failed to send verification code'],
+        [refusal('Not from here', 403), 'Not from here'],
         [offline, 'Failed to send code'],
     ] as const) {
         answers['request-otp'] = answer;
         await act(async () => pressEnter(field('Email')));
         expect(toasts.splice(0)).toEqual([toast]);
-        expect(field('Email').getAttribute('aria-invalid')).toBe('false');
+        expect(field('Email').getAttribute('aria-invalid')).toBeNull();
+        expect(alertText()).toBeNull();
     }
 
     delete answers['request-otp'];
@@ -406,7 +444,7 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
         answers['verify-otp'] = answer;
         await act(async () => pressEnter(field('One-time code')));
         expect(toasts.splice(0)).toEqual([toast]);
-        expect(field('One-time code').getAttribute('aria-invalid')).toBe('false');
+        expect(field('One-time code').getAttribute('aria-invalid')).toBeNull();
     }
 });
 
@@ -427,7 +465,7 @@ test("a deactivated guest's right code reads above the code form, with no field 
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
     expect(alertText()).toBe('This account is deactivated. Ask your administrator.');
-    expect(field('One-time code').getAttribute('aria-invalid')).toBe('false');
+    expect(field('One-time code').getAttribute('aria-invalid')).toBeNull();
     expect(toasts).toEqual([]);
 });
 
@@ -504,7 +542,7 @@ function theTab(label: string): HTMLElement {
 function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'form-message' ? (message.textContent ?? undefined) : undefined;
+    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
 
 function buttonOrNull(label: string): HTMLButtonElement | null {
@@ -517,6 +555,7 @@ function button(label: string): HTMLButtonElement {
     return found;
 }
 
+// The sentence above a form, not a field's own message, which is read out as an alert too.
 function alertText(): string | null {
-    return document.querySelector('[role="alert"]')?.textContent ?? null;
+    return document.querySelector('[role="alert"]:not([data-slot="field-error"])')?.textContent ?? null;
 }
