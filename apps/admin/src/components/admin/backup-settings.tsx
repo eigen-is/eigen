@@ -82,10 +82,7 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
 
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={reset}>
-            <SettingsSection
-                title="Schedule"
-                description="A backup of the whole server: every user and team, and the server's own databases and settings. Backups are not encrypted."
-            >
+            <SettingsSection title="Schedule">
                 <SwitchRow
                     label="Back up every night"
                     description="A Full backup once a day at the time below. Turned on after that time, the first one starts within a few minutes."

@@ -6,7 +6,7 @@ category: Basics
 tags: [admin, setup, getting-started, configuration]
 related: [admin/manage-members, admin/server-settings]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 The setup wizard creates your admin account and gets the server ready for everyone else. It opens from the setup link that `./eigen setup` prints when it finishes.
@@ -42,7 +42,7 @@ Once you are signed in, Eigen opens the admin panel at [/admin](/admin). The sid
 - **Guests**: see the people outside your organization you shared files with.
 - **Security log**: who signed in, who failed to, and what changed about accounts, one day at a time. See [Read the security log](/support/admin/security-log).
 
-A user's or team's detail pane also has a **Backup** section. See [Back up a user or team](/support/admin/back-up-home).
+A user's or team's detail pane also has their **Backups**. See [Back up a user or team](/support/admin/back-up-home).
 
 As the server owner, you also see:
 
