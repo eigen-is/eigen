@@ -193,16 +193,13 @@ export function EventFormFields({
 
             <div className="flex items-start gap-3">
                 <MapPin className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0" />
-                <Label htmlFor={`${id}-location`} className="sr-only">
-                    Location
-                </Label>
-                <Input
-                    id={`${id}-location`}
+                <TextField
+                    label="Location"
+                    labelClassName="sr-only"
                     placeholder="Add location"
                     value={texts.location}
-                    onChange={(e) => onTextsChange({ location: e.target.value })}
+                    onChange={(location) => onTextsChange({ location })}
                     disabled={detailsDisabled}
-                    className="flex-1"
                 />
             </div>
 
