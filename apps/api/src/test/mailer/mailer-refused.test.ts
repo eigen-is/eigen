@@ -68,6 +68,17 @@ describe('a send some recipients are refused for', () => {
     };
     const everyone = ['bob@test.eigen.is', 'bbo@test.eigen.is', 'carol@test.eigen.is'];
 
+    // nodemailer hands a refused address back with the `xn--` domain it sent.
+    test.each([
+        [true, 'a server that takes the rest'],
+        [false, 'a server that takes nobody'],
+    ])('names a recipient by the domain people read, sent %p by %s', async (sent) => {
+        refuse = new Map([['zoe@xn--mnchen-3ya.de', UNKNOWN]]);
+        const zoe = { name: 'Zoe', address: 'zoe@münchen.de' };
+        const to = sent ? [...message.to, zoe] : [zoe];
+        expect(await trySendMail({ ...message, to, cc: [] })).toEqual({ sent, refused: ['zoe@münchen.de'] });
+    });
+
     test('names the refused recipients and still sends to the rest', async () => {
         refuse = new Map([['bbo@test.eigen.is', UNKNOWN]]);
         expect(await trySendMail(message)).toEqual({ sent: true, refused: ['bbo@test.eigen.is'] });
