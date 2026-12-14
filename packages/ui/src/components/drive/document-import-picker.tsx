@@ -100,7 +100,6 @@ export function DocumentImportPicker({ path, open, onOpenChange, target, afterFr
     );
 }
 
-// Mounted with the dialog, so each pick starts on the default.
 function ImportModeForm({
     target,
     onImport,
@@ -127,7 +126,7 @@ function ImportModeForm({
                                 aria-describedby={`import-${choice.mode}-detail`}
                                 className="mt-0.5"
                             />
-                            <div className="flex flex-col gap-1">
+                            <div className="flex flex-col gap-2">
                                 <Label htmlFor={`import-${choice.mode}`}>{choice.label}</Label>
                                 <span id={`import-${choice.mode}-detail`} className="text-sm text-muted-foreground">
                                     {choice.detail}
