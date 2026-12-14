@@ -43,7 +43,7 @@ export function parseOwnerId(ownerId: string): ParsedOwnerId {
 }
 
 // The address is asked first, because `team_lead@other.org` is one. An address in a reference is lower case with
-// no space around it; an id keeps its case.
+// no space around it; an id keeps its case. emailReference gives the spelling Eigen stores.
 export function parseReference(value: string): ParsedReference | null {
     const parsed = { kind: valueKind(value), ref: value };
     return isParsedReference(parsed) ? parsed : null;

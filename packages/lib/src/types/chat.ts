@@ -41,7 +41,7 @@ export type ChatMessage = {
 };
 
 // A chat slash command as validateCommand reads it. One about a person in the chat, such as a whisper, names them by
-// reference, and /invite by the address as typed.
+// reference, and /invite by the address.
 export type ChatCommand =
     | { kind: 'help' }
     | { kind: 'whoami' }
