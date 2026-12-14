@@ -4,7 +4,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loadIntoSession, useInviteRegister } from '@workspace/lib/auth';
-import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, MEMBER_NAME_MAX, MIN_PASSWORD_LENGTH, validateUsername } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@workspace/ui/components/form';
 import { FormShell } from '@workspace/ui/components/form-shell';
@@ -52,7 +52,7 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
                         <FormItem>
                             <FormLabel>Name</FormLabel>
                             <FormControl>
-                                <Input {...field} />
+                                <Input maxLength={MEMBER_NAME_MAX} {...field} />
                             </FormControl>
                             <FormMessage />
                         </FormItem>

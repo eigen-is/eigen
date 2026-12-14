@@ -3,9 +3,11 @@
 // one verb, "Add".
 
 import { MIN_PASSWORD_LENGTH } from './password';
+import { MEMBER_NAME_MAX } from './text';
 
 export const FIELD_MESSAGES = {
     nameMissing: 'Add a name',
+    nameTooLong: `A name can have at most ${MEMBER_NAME_MAX} characters`,
     titleMissing: 'Add a title',
     usernameMissing: 'Add a username',
     passwordTooShort: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,

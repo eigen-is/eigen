@@ -1,14 +1,15 @@
 // The Email collaborators dialog: a message about one Drive file to everyone it is shared with. The server adds a link
 // to the file. Drive's Share dialog and an editor's File menu open it, for example. The subject starts as the file's
-// name, and the message starts as the user's first signature. A message that says no more than the signature, or one
-// past the limit, is refused with its reason under the message. Send or Cmd+Enter sends the email, and plain Enter
-// never does.
+// name, cut to fit, and the message starts as the user's first signature. A message that says no more than the
+// signature, or one past the limit, is refused with its reason under the message. Send or Cmd+Enter sends the email,
+// and plain Enter never does.
 
 import { MAX_SHARE_SUBJECT_LENGTH } from '@workspace/lib/constants/mail';
 import { useEmailCollaborators } from '@workspace/lib/drive';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { fitLength } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { LightEditor } from '@workspace/ui/components/editor/light-editor';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
@@ -51,7 +52,8 @@ function EmailCollaboratorsBody({ path }: { path: DrivePath }) {
 
 // Mounted with the dialog, so each opening starts from the file's name and the signature.
 function EmailCollaboratorsForm({ path, signature }: { path: DrivePath; signature: string }) {
-    const defaultSubject = stripEigenExtension(path.name);
+    // A file's name may be longer than a subject, and maxLength doesn't cut a value the field starts with.
+    const defaultSubject = fitLength(stripEigenExtension(path.name), MAX_SHARE_SUBJECT_LENGTH);
     const [subject, setSubject] = useState(defaultSubject);
     const [message, setMessage] = useState(signature);
     const [messageText, setMessageText] = useState('');

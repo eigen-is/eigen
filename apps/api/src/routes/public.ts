@@ -4,7 +4,7 @@
 
 import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
 import type { InviteCheck, Person, PublicConfig } from '@workspace/lib/types/public';
-import { MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { MAX_EMAIL_LENGTH, MEMBER_NAME_MAX, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { clientOf } from '../lib/auth/access';
 import { provenSsoDomains } from '../lib/auth/sso';
@@ -87,7 +87,7 @@ export const publicRouter = new Elysia({ name: 'public' })
         },
         {
             body: t.Object({
-                name: t.String({ minLength: 1 }),
+                name: t.String({ minLength: 1, maxLength: MEMBER_NAME_MAX }),
                 username: t.String({ minLength: 2 }),
                 password: t.String({ minLength: MIN_PASSWORD_LENGTH }),
             }),

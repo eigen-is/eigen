@@ -27,7 +27,7 @@ You can change all of these later on the **Settings** page.
 
 ### Admin account
 
-- **Full name** is your display name.
+- **Full name** is your display name, up to 100 characters.
 - **Username** is the first part of your admin address, on the mail domain you picked in `./eigen setup`. You sign in with this address. Use your own name, like `jane`: names like `admin` and `postmaster` are reserved.
 - **Password** needs at least eight characters.
 

@@ -14,6 +14,7 @@ import {
 import { join } from 'node:path';
 import { ORG_NAME_MAX } from '@workspace/lib/constants/settings';
 import type { S3Config } from '@workspace/lib/types/mount';
+import { MEMBER_NAME_MAX } from '@workspace/lib/validation';
 import { getServerDataPath } from '../../lib/config/paths';
 import { getDomain, getPublicOrigin, getServedOrigin } from '../../lib/config/server-config';
 import type { ControlStatus } from '../../lib/config/server-status';
@@ -271,6 +272,16 @@ describe('the /setup routes before setup', () => {
             expect((await (await fetch(`${base}/setup/status`)).json()).setupRequired).toBe(true);
         });
     }
+
+    test("/setup/complete refuses an admin's name longer than a member's may be, and leaves the server to set up", async () => {
+        const res = await post('complete', {
+            ...admin,
+            adminName: 'A'.repeat(MEMBER_NAME_MAX + 1),
+            setupToken: await freshToken(),
+        });
+        expect(res.status).toBe(422);
+        expect((await (await fetch(`${base}/setup/status`)).json()).setupRequired).toBe(true);
+    });
 
     test('the right token reaches S3 on both checks', async () => {
         const setupToken = await freshToken();

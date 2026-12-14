@@ -10,7 +10,13 @@ import { ORG_NAME_MAX, SENDER_NAME_MAX } from '@workspace/lib/constants/settings
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupStatus } from '@workspace/lib/types/settings';
-import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateEmailAddress, validateUsername } from '@workspace/lib/validation';
+import {
+    FIELD_MESSAGES,
+    MEMBER_NAME_MAX,
+    MIN_PASSWORD_LENGTH,
+    validateEmailAddress,
+    validateUsername,
+} from '@workspace/lib/validation';
 import { EigenLoader } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
@@ -259,6 +265,7 @@ function SetupFieldset({
                         id="adminName"
                         value={fields.adminName}
                         onChange={(e) => onChange({ adminName: e.target.value })}
+                        maxLength={MEMBER_NAME_MAX}
                         className="mt-1.5"
                         {...adminName.input}
                     />

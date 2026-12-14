@@ -13,6 +13,7 @@ import {
     addressLocalPart,
     FIELD_MESSAGES,
     isSsoAddress,
+    MEMBER_NAME_MAX,
     MIN_PASSWORD_LENGTH,
     memberAddress,
     validateEmailAddress,
@@ -155,6 +156,7 @@ function CreateUserFields({
                 value={user.name}
                 onChange={(name) => onChange({ name })}
                 message={FIELD_MESSAGES.nameMissing}
+                maxLength={MEMBER_NAME_MAX}
             />
 
             <Field>
