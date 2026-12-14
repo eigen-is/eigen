@@ -6,6 +6,7 @@
 import { getCalendarAppUrl } from '@workspace/lib/api';
 import { calendarEventLink, formatEventWhen, viewerTimeZone } from '@workspace/lib/calendar';
 import type { CalendarInvite } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { cn } from '@workspace/ui/lib/utils';
 import { Calendar } from 'lucide-react';
@@ -31,11 +32,8 @@ export function CalendarInviteWidget({ invite, held }: CalendarInviteWidgetProps
     const isReply = invite.method === 'REPLY';
     // A cancel or an answer concerns an event already on the calendar.
     const heldInSpam = held && invite.forRecipient && !isCancelled && !isReply;
-    const organizer = invite.organizer
-        ? invite.organizer.name
-            ? `${invite.organizer.name} <${invite.organizer.email}>`
-            : invite.organizer.email
-        : null;
+    const address = invite.organizer && cleanAddress(invite.organizer.email);
+    const organizer = invite.organizer?.name ? `${invite.organizer.name} <${address}>` : address;
 
     return (
         <div

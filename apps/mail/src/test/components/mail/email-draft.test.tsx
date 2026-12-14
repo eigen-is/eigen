@@ -230,7 +230,10 @@ test('Cmd+Enter sends, and does nothing while a dialog or an alert dialog is ope
 });
 
 // A draft that links a plan to the recipients, whose access check answers each as given. Resolves once Send was pressed.
-async function sendPlanTo(recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[]) {
+async function sendPlanTo(
+    recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[],
+    { to = recipients.map((r) => r.email).join(', '), bcc = '' } = {},
+) {
     const sendDraft = mock(async () => {});
     network = async (url) => {
         if (!url.includes('/access-check')) throw new TypeError(`no route for ${url}`);
@@ -244,7 +247,8 @@ async function sendPlanTo(recipients: readonly { email: string; ref: string | nu
             createElement(EmailDraft, {
                 email: null,
                 prefillDraft: {
-                    to: { value: [], text: recipients.map((r) => r.email).join(', ') },
+                    to: { value: [], text: to },
+                    bcc: { value: [], text: bcc },
                     subject: 'Plan',
                     html: '<p>See the plan</p>',
                     text: 'See the plan',
@@ -286,6 +290,21 @@ test('a recipient on this server with no account is named in the share question 
     expect(dialog).toContain('Give jan@other.org access to:');
     expect(dialog).toContain('No account with new@test.eigen.is yet, so it gets no access');
     expect(dialog).not.toContain('Give new@test.eigen.is');
+});
+
+// The draft holds the address as typed, and the server answers with the one spelling it knows.
+test('a Bcc recipient typed in xn-- is never listed as getting access', async () => {
+    await sendPlanTo(
+        [
+            { email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false },
+            { email: 'zoe@münchen.de', ref: 'zoe@münchen.de', hasReadAccess: false },
+        ],
+        { to: 'jan@other.org', bcc: 'zoe@xn--mnchen-3ya.de' },
+    );
+    const dialog = document.querySelector('[role="dialog"]')?.textContent ?? '';
+    expect(dialog).toContain('Give jan@other.org access to:');
+    expect(dialog).toContain('Bcc recipients are not granted access');
+    expect(dialog).not.toContain('zoe@');
 });
 
 // As the server answers for a document anyone with its link reads.
