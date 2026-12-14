@@ -16,7 +16,7 @@ Your changes count once you click **Save** at the bottom of the page. **Reset** 
 
 ## General
 
-**Organization name** is the name people see in Eigen and in the mail it sends. **Web address** and **Mail domain** were set when the server was first set up, and are shown here for reference.
+**Organization name** is the name people see in Eigen and in the mail it sends.
 
 ::: grid columns="1"
 ![The top of Settings: the organization name, the web address and the server](/data/about/media/admin-still-settings.webp)
@@ -24,10 +24,12 @@ Your changes count once you click **Save** at the bottom of the page. **Reset** 
 
 ## Server
 
-This section shows how the server is doing.
+This section shows how the server was set up and how it is doing.
 
 | Row | What it shows |
 |---|---|
+| **Web address** | The address people open Eigen at, set at first setup |
+| **Mail domain** | What comes after the `@` in everyone's address, set at first setup |
 | **Version** | The version of Eigen the server runs |
 | **Mail** | Whether this server hosts mailboxes, sends its mail through your relay, or sends no email |
 | **Disk** | How much disk space is free |
