@@ -13,18 +13,13 @@ import {
     selectionParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@workspace/ui/components/field';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { useId, useState } from 'react';
 
-type IndentationOptionsDialogProps = {
-    editor: Editor;
-    normal: NormalStyle;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onCloseAutoFocus: (event: Event) => void;
-};
+type IndentationOptionsFormProps = { editor: Editor; normal: NormalStyle };
 
 const SPECIAL_INDENTS = [
     { value: 'none', label: 'None' },
@@ -39,12 +34,11 @@ const cm = (pt: number) => cmText(ptToMm(pt), 2);
 const pt = (text: string) => mmToPt(readCm(text));
 
 export function IndentationOptionsDialog({
-    editor,
-    normal,
     open,
     onOpenChange,
     onCloseAutoFocus,
-}: IndentationOptionsDialogProps) {
+    ...form
+}: DialogProps & IndentationOptionsFormProps) {
     return (
         <FormDialog
             open={open}
@@ -52,14 +46,14 @@ export function IndentationOptionsDialog({
             title="Indentation options"
             onCloseAutoFocus={onCloseAutoFocus}
         >
-            <IndentationOptionsForm editor={editor} normal={normal} />
+            <IndentationOptionsForm {...form} />
         </FormDialog>
     );
 }
 
 // Mounted with the dialog, so each opening starts from the selection's first paragraph. As in Google and Word, Left is
 // where the body lines stand, and a first line or hanging indent moves the first line right or left of it.
-function IndentationOptionsForm({ editor, normal }: { editor: Editor; normal: NormalStyle }) {
+function IndentationOptionsForm({ editor, normal }: IndentationOptionsFormProps) {
     const [initial] = useState(() => {
         const { indentLeft, indentRight, indentFirstLine } = selectionParagraphFormat(
             editor.state,

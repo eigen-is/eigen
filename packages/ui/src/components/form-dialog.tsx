@@ -27,6 +27,10 @@ type FormDialogProps = {
     children: ReactNode;
 };
 
+// What a host, such as Docs' toolbar, hands a dialog it opens. The host says where the focus goes on a close, since it
+// would otherwise return to a menu's trigger.
+export type DialogProps = Required<Pick<FormDialogProps, 'open' | 'onOpenChange' | 'onCloseAutoFocus'>>;
+
 type FormDialogFormProps = {
     // Returns or resolves false to stay open, such as a check that marked a field invalid, which then gets the focus.
     onSubmit: DialogAction;

@@ -13,19 +13,13 @@ type LinkFieldProps = {
     onValueChange: (value: string) => void;
 };
 
-export function LinkTextField({
-    value,
-    onValueChange,
-    autoFocus,
-    disabled,
-}: LinkFieldProps & { autoFocus?: boolean; disabled?: boolean }) {
+export function LinkTextField({ value, onValueChange, disabled }: LinkFieldProps & { disabled?: boolean }) {
     return (
         <Field>
             <FieldLabel htmlFor="link-text">Display text</FieldLabel>
             <Input
                 id="link-text"
                 spellCheck="false"
-                autoFocus={autoFocus}
                 disabled={disabled}
                 value={value}
                 onChange={(e) => onValueChange(e.target.value)}

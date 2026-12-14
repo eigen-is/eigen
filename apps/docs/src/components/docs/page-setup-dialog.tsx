@@ -16,6 +16,7 @@ import type { DocsTextWidth } from '@workspace/lib/types/settings';
 import { DOCS_TEXT_WIDTHS } from '@workspace/lib/types/settings';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from '@workspace/ui/components/field';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
@@ -29,11 +30,7 @@ import { TEXT_WIDTHS } from './page-setup';
 // The reader's text width and its write; none on a phone, whose column is the screen.
 type TextWidthProps = { textWidth?: DocsTextWidth; onTextWidthChange?: (width: DocsTextWidth) => void };
 
-type PageSetupDialogProps = TextWidthProps & {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    // Hands the focus back to the editor the caret was in, as Radix would give it to the menu's trigger.
-    onCloseAutoFocus: (event: Event) => void;
+type PageSetupFormProps = TextWidthProps & {
     setup: PageSetup;
     canWrite: boolean;
     onSetupChange: (from: PageSetup, to: PageSetup) => void;
@@ -60,34 +57,13 @@ const paperLabel = (name: string, width: number, height: number) =>
     `${name} (${(Math.min(width, height) / 10).toFixed(1)} cm × ${(Math.max(width, height) / 10).toFixed(1)} cm)`;
 
 // Google Docs' Page setup without Apply to, Page color and Set as default: a doc has one page and no page color.
-export function PageSetupDialog({
-    open,
-    onOpenChange,
-    onCloseAutoFocus,
-    setup,
-    canWrite,
-    onSetupChange,
-    textWidth,
-    onTextWidthChange,
-}: PageSetupDialogProps) {
+export function PageSetupDialog({ open, onOpenChange, onCloseAutoFocus, ...form }: DialogProps & PageSetupFormProps) {
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} title="Page setup" onCloseAutoFocus={onCloseAutoFocus}>
-            <PageSetupForm
-                setup={setup}
-                canWrite={canWrite}
-                onSetupChange={onSetupChange}
-                textWidth={textWidth}
-                onTextWidthChange={onTextWidthChange}
-            />
+            <PageSetupForm {...form} />
         </FormDialog>
     );
 }
-
-type PageSetupFormProps = TextWidthProps & {
-    setup: PageSetup;
-    canWrite: boolean;
-    onSetupChange: (from: PageSetup, to: PageSetup) => void;
-};
 
 const PAGES = 'pages';
 const PAGELESS = 'pageless';
@@ -266,14 +242,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
     );
 }
 
-type HeadersAndFootersDialogProps = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    // Hands the focus back to the band's editor, as Radix would give it to the menu's trigger.
-    onCloseAutoFocus: (event: Event) => void;
-    setup: PageSetup;
-    onSetupChange: (from: PageSetup, to: PageSetup) => void;
-};
+type HeadersAndFootersFormProps = Pick<PageSetupFormProps, 'setup' | 'onSetupChange'>;
 
 const DISTANCE_FIELDS = [
     { key: 'headerDistance', label: 'Header (centimeters from top)' },
@@ -288,9 +257,8 @@ export function HeadersAndFootersDialog({
     open,
     onOpenChange,
     onCloseAutoFocus,
-    setup,
-    onSetupChange,
-}: HeadersAndFootersDialogProps) {
+    ...form
+}: DialogProps & HeadersAndFootersFormProps) {
     return (
         <FormDialog
             open={open}
@@ -298,13 +266,13 @@ export function HeadersAndFootersDialog({
             title="Headers and footers"
             onCloseAutoFocus={onCloseAutoFocus}
         >
-            <HeadersAndFootersForm setup={setup} onSetupChange={onSetupChange} />
+            <HeadersAndFootersForm {...form} />
         </FormDialog>
     );
 }
 
 // Mounted with the dialog, as the page setup form is.
-function HeadersAndFootersForm({ setup, onSetupChange }: Pick<PageSetupFormProps, 'setup' | 'onSetupChange'>) {
+function HeadersAndFootersForm({ setup, onSetupChange }: HeadersAndFootersFormProps) {
     const [initial] = useState(setup);
     const [text, setText] = useState({
         headerDistance: marginText(initial.headerDistance),
