@@ -6,8 +6,8 @@
 import type { parseArgs } from 'node:util';
 import { RESTART_REASONS } from '@workspace/lib/types/sse';
 import {
-    MAX_RESTART_MESSAGE_LENGTH,
     MAX_RESTART_WAIT_SECONDS,
+    RESTART_MESSAGE_MAX_LENGTH,
     RESTART_NOTICE_EXPIRY_MS,
 } from '@workspace/lib/validation';
 import type { AnnouncedRestart } from '../lib/config/restart-notice';
@@ -34,7 +34,7 @@ after its time.
 
   --in       Seconds until the restart, 0 to ${MAX_RESTART_WAIT_SECONDS}
   --reason   update, rollback or demo-reset, which the tabs say
-  --message  A line of up to ${MAX_RESTART_MESSAGE_LENGTH} characters the tabs show with it
+  --message  A line of up to ${RESTART_MESSAGE_MAX_LENGTH} characters the tabs show with it
   --clear    Take the notice back: Eigen does not restart`;
 
 type RestartNoticeFlags = ReturnType<typeof parseArgs<{ options: typeof RESTART_NOTICE_OPTIONS }>>['values'];
@@ -58,8 +58,8 @@ export async function restartNotice(flags: RestartNoticeFlags): Promise<void> {
     if (!/^\d+$/.test(flags.in ?? '') || inSeconds > MAX_RESTART_WAIT_SECONDS)
         return refuseUsage(`--in takes whole seconds up to ${MAX_RESTART_WAIT_SECONDS}.`, RESTART_NOTICE_USAGE);
     if (!reason) return refuseUsage(`--reason takes ${RESTART_REASONS.join(', ')}.`, RESTART_NOTICE_USAGE);
-    if (message && message.length > MAX_RESTART_MESSAGE_LENGTH)
-        return refuseUsage(`The message is over ${MAX_RESTART_MESSAGE_LENGTH} characters.`, RESTART_NOTICE_USAGE);
+    if (message && message.length > RESTART_MESSAGE_MAX_LENGTH)
+        return refuseUsage(`The message is over ${RESTART_MESSAGE_MAX_LENGTH} characters.`, RESTART_NOTICE_USAGE);
 
     const res = await callNotice(ui, {
         method: 'POST',

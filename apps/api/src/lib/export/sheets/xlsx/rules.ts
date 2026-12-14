@@ -11,6 +11,7 @@ import {
     rangesOverlap,
 } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { truncateText } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import { iscelldata, rangeWithout } from '@workspace/sheet/engine';
@@ -31,7 +32,6 @@ import {
 } from '../../../ooxml/spreadsheetml';
 import type { GridContext } from './cells';
 import { formulaText, rectToA1, respelled } from './cells';
-import { cut } from './strings';
 import { argbOf } from './styles';
 
 // The names a rule's text is written with.
@@ -173,7 +173,7 @@ function dataValidationsXml(
         }
         let prompt = promptOf(rule);
         if (prompt.length > MAX_PROMPT_LENGTH) {
-            prompt = cut(prompt, MAX_PROMPT_LENGTH);
+            prompt = truncateText(prompt, MAX_PROMPT_LENGTH);
             lost('validation-prompts-cut');
         }
         const { type, operator, formulas } = validation;

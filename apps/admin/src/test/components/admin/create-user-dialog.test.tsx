@@ -7,7 +7,8 @@
 // and creates nothing, an address the server already has shows under the username, the name stops at the length the
 // route takes, and the dialog shows no form until the server's config has loaded.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { FIELD_MESSAGES, MEMBER_NAME_MAX, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
+import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -121,7 +122,7 @@ test('a full address on the mail domain goes whole and hides the domain beside t
 
 test('the name stops at the length the server takes', async () => {
     ({ unmount } = await renderInDocument(createElement(Toolbar)));
-    expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX));
+    expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX_LENGTH));
 });
 
 test('without SSO domains the field is a username alone', async () => {

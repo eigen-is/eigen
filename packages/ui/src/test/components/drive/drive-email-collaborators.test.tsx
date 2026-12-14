@@ -5,7 +5,7 @@
 // typed: Enter in the subject does nothing, and Enter in the message starts a new paragraph.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
-import { MAX_SHARE_SUBJECT_LENGTH } from '@workspace/lib/constants/mail';
+import { SHARE_SUBJECT_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, type } from '../../form-contract';
@@ -163,13 +163,13 @@ test('an emptied subject sends as the file name', async () => {
 
 test("a file's name longer than a subject sends cut to the length the server takes, never in half a character", async () => {
     // The 200th unit is the first half of an emoji, so the cut drops it whole.
-    fileName = `${'N'.repeat(MAX_SHARE_SUBJECT_LENGTH - 1)}😀 and more.eigendoc`;
+    fileName = `${'N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1)}😀 and more.eigendoc`;
     await open();
-    expect(subjectField().value).toBe('N'.repeat(MAX_SHARE_SUBJECT_LENGTH - 1));
+    expect(subjectField().value).toBe('N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1));
     await typeMessage('Hi. ');
     await act(async () => button('Send')?.click());
     await settle();
-    expect(sendEmail.mock.calls[0]?.[0].subject).toBe('N'.repeat(MAX_SHARE_SUBJECT_LENGTH - 1));
+    expect(sendEmail.mock.calls[0]?.[0].subject).toBe('N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1));
 });
 
 test('a first open before the settings arrive shows the loader and Close alone, then the signature', async () => {

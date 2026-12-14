@@ -2,6 +2,7 @@
 // longer than Excel holds cut and counted.
 
 import type { Run } from '@workspace/lib/sheets/ops';
+import { truncateText } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
@@ -64,14 +65,7 @@ export function sharedStringTable(lost: Lost): SharedStringTable {
 export function cutText(text: string, lost: Lost): string {
     if (text.length <= MAX_TEXT_LENGTH) return text;
     lost('texts-cut');
-    return cut(text, MAX_TEXT_LENGTH);
-}
-
-// Never between a surrogate pair's halves.
-export function cut(text: string, length: number): string {
-    if (text.length <= length) return text;
-    const code = text.charCodeAt(length - 1);
-    return text.slice(0, code >= 0xd800 && code <= 0xdbff ? length - 1 : length);
+    return truncateText(text, MAX_TEXT_LENGTH);
 }
 
 // XML collapses no whitespace, but Excel trims a text's edges unless told.

@@ -1,11 +1,8 @@
 // Personal info keeps the page contract, against a server stub that judges etags as the API does, through the real
 // route and hooks. A field the user changed stays, and the others follow the card. A Save answers to the card typing
-// began on, and a refused one keeps the form, so the next Save sends the new etag. A first and last name together
-// longer than an account's name may be say so under First name, until either is shortened, while one the card
-// already holds saves.
+// began on, and a refused one keeps the form, so the next Save sends the new etag.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Contact, UpdateContactInput } from '@workspace/lib/types/contact';
-import { FIELD_MESSAGES, MEMBER_NAME_MAX } from '@workspace/lib/validation';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -160,44 +157,6 @@ test('Personal info keeps the page contract', async () => {
         makeInvalid: () => type(field('First name'), ''),
         invalidField: 'First name',
     });
-});
-
-test('a first and last name together past the limit say so under First name, and nothing is sent', async () => {
-    const page = await open();
-    const writes = server.writes.length;
-    await type(field('First name'), 'A'.repeat(MEMBER_NAME_MAX - 5));
-    await type(field('Last name'), 'Lovelace');
-
-    await save();
-    expect(server.writes).toHaveLength(writes);
-    expect(page.pathname()).toBe('/user');
-    const message = document.getElementById(
-        field('First name').getAttribute('aria-describedby')?.split(' ').at(-1) ?? '',
-    );
-    expect(message?.textContent).toBe(FIELD_MESSAGES.nameTooLong);
-});
-
-const messageUnder = (label: string) =>
-    document.getElementById(field(label).getAttribute('aria-describedby')?.split(' ').at(-1) ?? '')?.textContent;
-
-test('shortening Last name clears the length message under First name', async () => {
-    await open();
-    await type(field('First name'), 'A'.repeat(MEMBER_NAME_MAX - 5));
-    await type(field('Last name'), 'Lovelace');
-    await save();
-    expect(messageUnder('First name')).toBe(FIELD_MESSAGES.nameTooLong);
-
-    await type(field('Last name'), 'L');
-    await settle();
-    expect(messageUnder('First name')).not.toBe(FIELD_MESSAGES.nameTooLong);
-});
-
-test('a name past the limit the card holds already, as a contact app wrote it, still saves', async () => {
-    server.contact = { ...me, firstName: 'C'.repeat(MEMBER_NAME_MAX + 10) };
-    const page = await open();
-    await save();
-    expect(server.writes).toEqual(['v1']);
-    expect(page.pathname()).toBe('/');
 });
 
 test('a refused Save keeps what was typed and follows the rest, and the next Save sends the new etag', async () => {

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
-import { MEMBER_NAME_MAX } from '@workspace/lib/validation';
 // `setup` must run before any module that touches server-config — it sets EIGEN_DATA_ROOT
 // at module-load time. Importing waitlist statically would pull in server-config under the
 // production default, so buildInviteEmail is dynamically imported inside the test below.
@@ -221,7 +221,7 @@ describe('Waitlist', () => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    name: 'W'.repeat(MEMBER_NAME_MAX + 1),
+                    name: 'W'.repeat(MEMBER_NAME_MAX_LENGTH + 1),
                     username: 'waitlistuser',
                     password: 'testpassword123',
                 }),

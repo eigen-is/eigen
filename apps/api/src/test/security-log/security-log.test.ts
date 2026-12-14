@@ -91,11 +91,11 @@ describe('the security log', () => {
         expect(securityLogText('2031-01-13').split('\n')).toHaveLength(3);
     });
 
-    test('cuts by characters, so a character above U+FFFF at the boundary stays whole', () => {
+    test('a character above U+FFFF that the cut would split is left out whole', () => {
         setSystemTime(new Date('2031-01-27T12:00:00Z'));
         const smile = String.fromCodePoint(0x1f600);
         writeSecurityLog(failedWeb(undefined, `${'a'.repeat(FIELD_MAX - 1)}${smile}${smile}`));
-        expect(securityLogLines('2031-01-27')[0]?.['browser']).toBe(`${'a'.repeat(FIELD_MAX - 1)}${smile}…`);
+        expect(securityLogLines('2031-01-27')[0]?.['browser']).toBe(`${'a'.repeat(FIELD_MAX - 1)}…`);
     });
 
     test('removes line and paragraph separators and bidi controls, so no reader splits or reverses a line', () => {

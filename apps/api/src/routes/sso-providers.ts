@@ -4,6 +4,7 @@
 // Home holds a provider.
 
 import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
+import { DOMAIN_MAX_LENGTH } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireOwner } from '../lib/auth/access';
@@ -23,7 +24,7 @@ import type { TypesEqual } from './shared-schemas';
 const pasted = (maxLength: number) => t.String({ maxLength, pattern: '\\S' });
 const clientSecret = pasted(1024);
 const ssoProviderBody = t.Object({
-    domain: t.String({ minLength: 1, maxLength: 253 }),
+    domain: t.String({ minLength: 1, maxLength: DOMAIN_MAX_LENGTH }),
     issuer: pasted(2048),
     clientId: pasted(1024),
     clientSecret,

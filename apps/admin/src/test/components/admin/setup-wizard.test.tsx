@@ -2,8 +2,9 @@
 // username. Complete setup with fields missing names each under its field and sends nothing, and the success card
 // follows a completed setup.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import { ORG_NAME_MAX, SENDER_NAME_MAX } from '@workspace/lib/constants/settings';
-import { MEMBER_NAME_MAX, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
+import { ORG_NAME_MAX_LENGTH, SENDER_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
+import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -88,7 +89,7 @@ test('Complete setup with fields missing names each under its field and sends no
     await act(async () => completeButton()?.click());
     expect(completeSetup).not.toHaveBeenCalled();
     expect(messageUnder('Organization name')).toBe('Add a name');
-    expect(messageUnder('Full name')).toBe('Add your name');
+    expect(messageUnder('Full name')).toBe('Add a name');
     expect(messageUnder('Username')).toBe('Add a username');
     expect(messageUnder('Password')).toBe(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     expect(document.activeElement).toBe(field('Organization name'));
@@ -96,9 +97,9 @@ test('Complete setup with fields missing names each under its field and sends no
 
 test("the organization's, the sender's and the admin's names stop at the length the server takes", async () => {
     ({ unmount } = await renderInDocument(wizard()));
-    expect(field('Organization name').getAttribute('maxlength')).toBe(String(ORG_NAME_MAX));
-    expect(field('Sender name').getAttribute('maxlength')).toBe(String(SENDER_NAME_MAX));
-    expect(field('Full name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX));
+    expect(field('Organization name').getAttribute('maxlength')).toBe(String(ORG_NAME_MAX_LENGTH));
+    expect(field('Sender name').getAttribute('maxlength')).toBe(String(SENDER_NAME_MAX_LENGTH));
+    expect(field('Full name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX_LENGTH));
 });
 
 test('a username the rules refuse and a wrong sender say so as they are typed', async () => {

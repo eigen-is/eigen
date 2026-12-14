@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2680 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2685 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (343)
+## Components (344)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -262,6 +262,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FontPicker` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-picker.tsx |
 | `FontSizeStepper` | `@workspace/ui/components/media` | packages/ui/src/components/media/font-size-stepper.tsx |
 | `ImagePlaceholder` | `@workspace/ui/components/media` | packages/ui/src/components/media/image-placeholder.tsx |
+| `MemberNameField` | `@workspace/ui/components/member-name-field` | packages/ui/src/components/member-name-field.tsx |
 | `Menubar` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `MenubarContent` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `MenubarMenu` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
@@ -1288,7 +1289,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1428)
+## Utilities & constants (1432)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1644,6 +1645,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `findCardIdByChatName` | `@workspace/lib/comments` | packages/lib/src/core/comments/find-card-id-by-chat-name.ts |
 | `isCommentCard` | `@workspace/lib/comments` | packages/lib/src/core/comments/hooks/use-comment-cards.ts |
 | `matchesCommentFilter` | `@workspace/lib/comments` | packages/lib/src/core/comments/filter.ts |
+| `APP_PASSWORD_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `APP_URLS` | `@workspace/lib/constants` | packages/lib/src/constants/app-urls.ts |
 | `BACKUP_KEEP_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/backup.ts |
 | `BACKUP_LEVEL_NAMES` | `@workspace/lib/constants` | packages/lib/src/constants/backup.ts |
@@ -1723,8 +1725,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isStandardMailbox` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `isStorageType` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `LABEL_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
-| `LANDING_LINK_TITLE_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
-| `LANDING_LINK_URL_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
+| `LANDING_LINK_TITLE_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
+| `LANDING_LINK_URL_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `LANDING_LINKS_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `lightenColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `MAIL_PREVIEW_CHARS` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
@@ -1745,11 +1747,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_REQUEST_BODY_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/mount.ts |
 | `MAX_SEND_RECIPIENTS` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `MAX_SEND_REFERENCES` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
-| `MAX_SHARE_SUBJECT_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
+| `MEMBER_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `MIN_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `NEW_EVENT_MINUTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `nextFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
-| `ORG_NAME_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
+| `ORG_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `paleTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `PASTE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
@@ -1771,8 +1773,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SECURITY_LOG_DAYS_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `SECURITY_LOG_DAYS_MIN` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `SELECT_ALL_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
-| `SENDER_NAME_MAX` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
+| `SENDER_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `SETUP_LINK_PARAM` | `@workspace/lib/constants` | packages/lib/src/constants/setup.ts |
+| `SHARE_MESSAGE_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
+| `SHARE_SUBJECT_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
 | `SIDEBAR_MAILBOXES` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `SMALL_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `snapFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
@@ -1791,6 +1795,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `userColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `VCARD_CONTENT_TYPE` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
 | `VCARD_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
+| `WAITLIST_NOTES_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/public.ts |
 | `XLSX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
 | `EMOJI_COMPONENTS` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slices.ts |
 | `FIRST_NON_ASCII` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slices.ts |
@@ -2259,11 +2264,11 @@ rather than inlining `queryClient.invalidateQueries`.
 | `canUploadServerArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `CONTROL_CHARS` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `cutOnTokenEdge` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
+| `DOMAIN_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/domain.ts |
+| `EMAIL_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `FAILED_RESTORE_SUFFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `FIELD_MESSAGES` | `@workspace/lib/validation` | packages/lib/src/validation/field-messages.ts |
 | `findMentions` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
-| `fitLength` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
-| `fitMemberName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `fitName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `formatMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -2272,11 +2277,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `isStringList` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
-| `MAX_EMAIL_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `MAX_NAME_BYTES` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
-| `MAX_RESTART_MESSAGE_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
-| `MEMBER_NAME_MAX` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
 | `mentionsAsText` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `MIN_PASSWORD_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
@@ -2301,11 +2303,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `reservedLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `resolveWebLink` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
+| `RESTART_MESSAGE_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `RESTART_MESSAGE_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `RESTART_NOTICE_EXPIRY_MS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
 | `ROLE_MAILBOX_LOCAL_PARTS` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `SERVER_ARCHIVE_EXTENSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `SERVER_ARCHIVE_PREFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
+| `truncateText` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
+| `truncateToBytes` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `validateCommand` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `validateDomainName` | `@workspace/lib/validation` | packages/lib/src/validation/domain.ts |
 | `validateEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |

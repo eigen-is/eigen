@@ -4,7 +4,7 @@
 // from someone who has none yet, and the caller's permissions, which getReaderAccess answers for a
 // visitor without a login too. Guests can't share, so the sharing routes refuse them.
 
-import { MAX_SEND_RECIPIENTS, MAX_SHARE_SUBJECT_LENGTH } from '@workspace/lib/constants/mail';
+import { MAX_SEND_RECIPIENTS, SHARE_MESSAGE_MAX_LENGTH, SHARE_SUBJECT_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import type {
     DriveAccessCheckResult,
     DrivePathPermissions,
@@ -13,7 +13,6 @@ import type {
 } from '@workspace/lib/types/drive-access';
 import type { ClientFileEventInput, FileEvent, PathWatchStatus } from '@workspace/lib/types/file-history';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
-import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest } from '../lib/auth/access';
@@ -22,10 +21,10 @@ import { propagateAccessRequest } from '../lib/drive/access-request-propagation'
 import { getHome } from '../lib/home';
 import { betterAuth } from './auth';
 import type { TypesEqual } from './shared-schemas';
+import { emailSchema } from './shared-schemas';
 
-// The longest free-text note a share route takes, such as a mail to the collaborators or an access
-// request. A longer note is never stored or mailed.
-const MAX_SHARE_MESSAGE_LENGTH = 12000;
+// The form counts the text of the message, and the route gets its HTML, whose tags and links come on top.
+const SHARE_MESSAGE_HTML_MAX_LENGTH = 5 * SHARE_MESSAGE_MAX_LENGTH;
 
 // One object per event type, so the identity guard below can hold it against ClientFileEventInput.
 const CARD_TEXT = { maxLength: CARD_TITLE_MAX_LENGTH };
@@ -78,16 +77,14 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
                 add: t.Optional(
                     t.Array(
                         t.Object({
-                            id: t.String({ maxLength: MAX_EMAIL_LENGTH }),
+                            id: emailSchema,
                             read: t.Boolean(),
                             write: t.Boolean(),
                         }),
                         { maxItems: MAX_SEND_RECIPIENTS },
                     ),
                 ),
-                remove: t.Optional(
-                    t.Array(t.String({ maxLength: MAX_EMAIL_LENGTH }), { maxItems: MAX_SEND_RECIPIENTS }),
-                ),
+                remove: t.Optional(t.Array(emailSchema, { maxItems: MAX_SEND_RECIPIENTS })),
                 visibility: t.Optional(visibilitySchema),
                 sharingRestricted: t.Optional(t.Boolean()),
             }),
@@ -115,7 +112,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         },
         {
             body: t.Object({
-                emails: t.Array(t.String({ maxLength: MAX_EMAIL_LENGTH }), { maxItems: MAX_SEND_RECIPIENTS }),
+                emails: t.Array(emailSchema, { maxItems: MAX_SEND_RECIPIENTS }),
             }),
             auth: true,
         },
@@ -136,8 +133,8 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         },
         {
             body: t.Object({
-                subject: t.Optional(t.String({ maxLength: MAX_SHARE_SUBJECT_LENGTH })),
-                message: t.String({ maxLength: MAX_SHARE_MESSAGE_LENGTH }),
+                subject: t.Optional(t.String({ maxLength: SHARE_SUBJECT_MAX_LENGTH })),
+                message: t.String({ maxLength: SHARE_MESSAGE_HTML_MAX_LENGTH }),
                 sendCopyToSelf: t.Boolean(),
             }),
             auth: true,
@@ -157,7 +154,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         {
             auth: true,
             body: t.Object({
-                message: t.Optional(t.String({ maxLength: MAX_SHARE_MESSAGE_LENGTH })),
+                message: t.Optional(t.String({ maxLength: SHARE_MESSAGE_MAX_LENGTH })),
             }),
         },
     )

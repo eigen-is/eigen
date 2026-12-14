@@ -9,10 +9,10 @@ import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import {
     GUEST_INACTIVITY_DAYS_MAX,
     GUEST_INACTIVITY_DAYS_MIN,
-    LANDING_LINK_TITLE_MAX,
-    LANDING_LINK_URL_MAX,
+    LANDING_LINK_TITLE_MAX_LENGTH,
+    LANDING_LINK_URL_MAX_LENGTH,
     LANDING_LINKS_MAX,
-    ORG_NAME_MAX,
+    ORG_NAME_MAX_LENGTH,
     QUOTA_MIN_MB,
     SECURITY_LOG_DAYS_MAX,
     SECURITY_LOG_DAYS_MIN,
@@ -30,7 +30,6 @@ import type {
     ServerSettingsView,
 } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
-import { MEMBER_NAME_MAX } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireAdmin, requireOwner } from '../lib/auth/access';
@@ -62,6 +61,7 @@ import { resetUserPassword } from '../lib/user/reset-password';
 import { betterAuth } from './auth';
 import {
     enumOf,
+    memberNameSchema,
     optionalEnum,
     s3ConfigBody,
     s3HardenBody,
@@ -223,10 +223,10 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                         links: t.Optional(
                             t.Array(
                                 t.Object({
-                                    title: t.String({ minLength: 1, maxLength: LANDING_LINK_TITLE_MAX }),
+                                    title: t.String({ minLength: 1, maxLength: LANDING_LINK_TITLE_MAX_LENGTH }),
                                     url: t.String({
                                         minLength: 1,
-                                        maxLength: LANDING_LINK_URL_MAX,
+                                        maxLength: LANDING_LINK_URL_MAX_LENGTH,
                                         pattern: '^https?://',
                                     }),
                                 }),
@@ -314,7 +314,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
             logAdmin(user, { action: 'org.renamed', from, to: name });
             return { name };
         },
-        { body: t.Object({ name: t.String({ minLength: 1, maxLength: ORG_NAME_MAX }) }), auth: true },
+        { body: t.Object({ name: t.String({ minLength: 1, maxLength: ORG_NAME_MAX_LENGTH }) }), auth: true },
     )
 
     // From the owner, as a share notification is, so it tests whether the relay sends as users.
@@ -383,7 +383,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
         },
         {
             body: t.Object({
-                name: t.String({ minLength: 1, maxLength: MEMBER_NAME_MAX }),
+                name: memberNameSchema,
                 email: t.String(),
                 password: t.Optional(t.String()),
                 role: roleSchema,

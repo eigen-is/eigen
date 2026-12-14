@@ -4,12 +4,12 @@
 // signature, or one past the limit, is refused with its reason under the message. Send or Cmd+Enter sends the email,
 // and plain Enter never does.
 
-import { MAX_SHARE_SUBJECT_LENGTH } from '@workspace/lib/constants/mail';
+import { SHARE_MESSAGE_MAX_LENGTH, SHARE_SUBJECT_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { useEmailCollaborators } from '@workspace/lib/drive';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
-import { fitLength } from '@workspace/lib/validation';
+import { truncateText } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { LightEditor } from '@workspace/ui/components/editor/light-editor';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
@@ -25,8 +25,6 @@ type DriveEmailCollaboratorsProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
 };
-
-const MESSAGE_TEXT_LIMIT = 10000;
 
 export function DriveEmailCollaborators({ path, open, onOpenChange }: DriveEmailCollaboratorsProps) {
     return (
@@ -53,7 +51,7 @@ function EmailCollaboratorsBody({ path }: { path: DrivePath }) {
 // Mounted with the dialog, so each opening starts from the file's name and the signature.
 function EmailCollaboratorsForm({ path, signature }: { path: DrivePath; signature: string }) {
     // A file's name may be longer than a subject, and maxLength doesn't cut a value the field starts with.
-    const defaultSubject = fitLength(stripEigenExtension(path.name), MAX_SHARE_SUBJECT_LENGTH);
+    const defaultSubject = truncateText(stripEigenExtension(path.name), SHARE_SUBJECT_MAX_LENGTH);
     const [subject, setSubject] = useState(defaultSubject);
     const [message, setMessage] = useState(signature);
     const [messageText, setMessageText] = useState('');
@@ -64,7 +62,7 @@ function EmailCollaboratorsForm({ path, signature }: { path: DrivePath; signatur
 
     const trimmedMessageText = messageText.trim();
     const hasContent = trimmedMessageText.length > 0 && trimmedMessageText !== seedText.trim();
-    const overLimit = messageText.length > MESSAGE_TEXT_LIMIT;
+    const overLimit = messageText.length > SHARE_MESSAGE_MAX_LENGTH;
 
     return (
         <FormDialogForm
@@ -90,7 +88,7 @@ function EmailCollaboratorsForm({ path, signature }: { path: DrivePath; signatur
                     onKeyDown={(e) => {
                         if (e.key === 'Enter') e.preventDefault();
                     }}
-                    maxLength={MAX_SHARE_SUBJECT_LENGTH}
+                    maxLength={SHARE_SUBJECT_MAX_LENGTH}
                 />
             </Field>
             <MessageField
@@ -137,8 +135,8 @@ function MessageField({
     const errorId = useId();
     const submitted = useFormSubmitted();
     const error =
-        length > MESSAGE_TEXT_LIMIT
-            ? `Shorten the message to ${MESSAGE_TEXT_LIMIT.toLocaleString()} characters`
+        length > SHARE_MESSAGE_MAX_LENGTH
+            ? `Shorten the message to ${SHARE_MESSAGE_MAX_LENGTH.toLocaleString()} characters`
             : submitted && empty
               ? 'Add a message'
               : undefined;
@@ -162,7 +160,7 @@ function MessageField({
             <div className="flex justify-between gap-2 text-xs">
                 {error ? <FieldError id={errorId}>{error}</FieldError> : <span />}
                 <span className="text-muted-foreground">
-                    {length.toLocaleString()}/{MESSAGE_TEXT_LIMIT.toLocaleString()}
+                    {length.toLocaleString()}/{SHARE_MESSAGE_MAX_LENGTH.toLocaleString()}
                 </span>
             </div>
         </Field>

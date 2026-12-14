@@ -10,7 +10,7 @@ import { DRIVE_TYPE_CHAT, stripEigenExtension, withEigenExtension } from '@works
 import type { InviteResult } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
-import { MAX_EMAIL_LENGTH } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest, requireSelf, requireTeamAccess } from '../lib/auth/access';
 import { findChatsByMembers } from '../lib/chat/find-by-members';
@@ -24,7 +24,7 @@ import { getTeamHome } from '../lib/home';
 import { getMemberships } from '../lib/user';
 import { acceptReference } from '../lib/user/references';
 import { betterAuth } from './auth';
-import { attachmentReferenceSchema } from './shared-schemas';
+import { attachmentReferenceSchema, emailSchema } from './shared-schemas';
 
 const MAX_CHAT_MEMBERS = 100;
 const MAX_MESSAGE_LENGTH = 50000;
@@ -55,7 +55,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
         {
             // One address plus its comma per member, so the string cap matches the member cap.
             query: t.Object({
-                members: t.Optional(t.String({ maxLength: MAX_CHAT_MEMBERS * (MAX_EMAIL_LENGTH + 1) })),
+                members: t.Optional(t.String({ maxLength: MAX_CHAT_MEMBERS * (EMAIL_MAX_LENGTH + 1) })),
             }),
             auth: true,
         },
@@ -134,7 +134,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
             body: t.Object({
                 parentId: t.Optional(t.String()),
                 fileName: t.String({ maxLength: 255 }),
-                members: t.Optional(t.Array(t.String({ maxLength: MAX_EMAIL_LENGTH }), { maxItems: MAX_CHAT_MEMBERS })),
+                members: t.Optional(t.Array(emailSchema, { maxItems: MAX_CHAT_MEMBERS })),
                 dedupeName: t.Optional(t.Boolean()),
             }),
             auth: true,
@@ -237,7 +237,7 @@ export const chatRouter = new Elysia({ name: 'chat' })
             return await drive.inviteToChat(params.mountId, params.chatId, body.member, user);
         },
         {
-            body: t.Object({ member: t.String({ maxLength: MAX_EMAIL_LENGTH }) }),
+            body: t.Object({ member: emailSchema }),
             auth: true,
         },
     );

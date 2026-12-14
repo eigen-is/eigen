@@ -46,7 +46,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Long names** — a person's name keeps at most 100 characters, also from a sign-in provider or a contact app, and Create user, first-run setup, the sign-up from an invitation and Personal info in Space stop it there. A mail to a file's people cuts a long file name to fit its subject, which the server refused before. Thanks to [Tobias Sattler](https://github.com/seitsu)
+- **Long names** — Create user, first-run setup and the sign-up from an invitation stop a person's name at 100 characters, and a longer one from a sign-in provider or a contact card is cut to that. Email collaborators cuts a very long file name to fit the subject, which the server refused before. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again

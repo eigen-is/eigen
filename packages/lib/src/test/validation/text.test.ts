@@ -1,8 +1,7 @@
 // A name a suffix makes too long loses the end of its stem, never part of a character and never the suffix, and one
-// that fits stays as it is. A text cut to a field's length keeps whole surrogate pairs, and a member's name is trimmed
-// on both sides of its cut.
+// that fits stays as it is. A text cut to a field's length keeps whole surrogate pairs.
 import { expect, test } from 'bun:test';
-import { fitLength, fitMemberName, fitName, MAX_NAME_BYTES, MEMBER_NAME_MAX } from '../../validation/text';
+import { fitName, MAX_NAME_BYTES, truncateText, truncateToBytes } from '../../validation/text';
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
@@ -20,14 +19,15 @@ test.each(['a', 'é', '名', '😀'])('a stem of %p too long is cut on a whole c
 });
 
 test("a text cut to a field's length keeps what fits and drops a surrogate pair the cut would split", () => {
-    expect(fitLength('short', 10)).toBe('short');
-    expect(fitLength('abcdef', 3)).toBe('abc');
-    expect(fitLength('ab😀cd', 3)).toBe('ab');
-    expect(fitLength('ab😀cd', 4)).toBe('ab😀');
+    expect(truncateText('short', 10)).toBe('short');
+    expect(truncateText('abcdef', 3)).toBe('abc');
+    expect(truncateText('ab😀cd', 3)).toBe('ab');
+    expect(truncateText('ab😀cd', 4)).toBe('ab😀');
 });
 
-test("a member's name is trimmed, cut to MEMBER_NAME_MAX and trimmed again", () => {
-    expect(fitMemberName('  Ada  ')).toBe('Ada');
-    expect(fitMemberName(`${'a'.repeat(MEMBER_NAME_MAX - 1)} b`)).toBe('a'.repeat(MEMBER_NAME_MAX - 1));
-    expect(fitMemberName('x'.repeat(MEMBER_NAME_MAX + 5))).toBe('x'.repeat(MEMBER_NAME_MAX));
+test.each(['a', 'é', '名', '😀'])('a text of %p cut to bytes keeps as many whole characters as fit', (char) => {
+    for (const max of [0, 1, 2, 3, 4, 5, 10]) {
+        const cut = truncateToBytes(char.repeat(10), max);
+        expect(cut).toBe(char.repeat(Math.min(10, Math.floor(max / bytes(char)))));
+    }
 });

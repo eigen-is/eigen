@@ -20,14 +20,13 @@ import {
 } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isTexts } from '@workspace/lib/sheets/ops-validate';
-import { resolveWebLink } from '@workspace/lib/validation';
+import { resolveWebLink, truncateText } from '@workspace/lib/validation';
 import { unquoteSheetName } from '@workspace/sheet/engine';
 import { peakRss } from '../lib/document/transform/peak-rss';
 import type { SheetsImportJob } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
 import { sheetNames } from '../lib/export/sheets/xlsx/package';
-import { cut } from '../lib/export/sheets/xlsx/strings';
 import type { writeXlsx } from '../lib/export/sheets/xlsx/to-xlsx';
 import type { readXlsx } from '../lib/import/sheets/from-xlsx';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, R_NS, SML_NS } from '../lib/ooxml/ooxml';
@@ -1375,7 +1374,7 @@ export const LISTED: Listed<RoundtripDifference, RoundtripContext>[] = [
             isRecord(b) &&
             typeof a['hintValue'] === 'string' &&
             a['hintValue'].length > MAX_PROMPT_LENGTH &&
-            canonical(b) === canonical({ ...a, hintValue: cut(a['hintValue'], MAX_PROMPT_LENGTH) }),
+            canonical(b) === canonical({ ...a, hintValue: truncateText(a['hintValue'], MAX_PROMPT_LENGTH) }),
     },
     {
         kind: 'sheet names repaired',

@@ -20,7 +20,6 @@ import type { Caller } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
-import { fitLength } from '@workspace/lib/validation';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
 import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { alias } from 'drizzle-orm/sqlite-core';
@@ -88,8 +87,7 @@ export class Calendar {
 
         if (this.db.select({ id: schema.calendars.id }).from(schema.calendars).all().length === 0) {
             await this.createCalendar({
-                // An account named before its name had a limit may hold a longer one than a calendar's.
-                name: fitLength(this.home.user.name, CALENDAR_NAME_MAX_LENGTH) || 'Personal',
+                name: this.home.user.name || 'Personal',
                 color: EIGEN_ACCENT_COLORS_SHUFFLED[0].value,
                 isDefault: true,
             });

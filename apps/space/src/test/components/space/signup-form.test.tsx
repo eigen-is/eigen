@@ -2,8 +2,9 @@
 // runs, and each problem reads under its own field instead of a browser bubble or a banner. Pinned beside the
 // contract: it sends the invite route the name, the username in lower case and the password, as before, and the name
 // stops at the length the route takes.
+
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import { MEMBER_NAME_MAX } from '@workspace/lib/validation';
+import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -57,9 +58,18 @@ test('sends the name, the username in lower case and the password', async () => 
     ]);
 });
 
+test('a name of only spaces is a missing one', async () => {
+    await renderInDocument(form());
+    await fillIn();
+    await type('Name', '   ');
+    await act(async () => pressEnter(field('Name')));
+    expect(messageUnder('Name')).toBe('Add a name');
+    expect(register.mutateAsync).not.toHaveBeenCalled();
+});
+
 test('the name stops at the length the server takes', async () => {
     await renderInDocument(form());
-    expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX));
+    expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX_LENGTH));
 });
 
 test('the mail domain stays beside the username while a full address is typed', async () => {
@@ -86,5 +96,6 @@ test('each problem reads under its own field, and nothing is sent', async () => 
 function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'form-message' ? (message.textContent ?? undefined) : undefined;
+    const slot = message?.dataset.slot;
+    return slot === 'form-message' || slot === 'field-error' ? (message?.textContent ?? undefined) : undefined;
 }

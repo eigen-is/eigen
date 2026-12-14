@@ -4,6 +4,7 @@
 // anything past the caps is refused. The deck reader calls it once per slide.
 
 import { escapeHtml } from '@workspace/lib/html';
+import { truncateText } from '@workspace/lib/validation';
 import type {
     Arrowhead,
     NewVectorElement,
@@ -163,7 +164,7 @@ export function readSlideShapes(deck: DeckWalk, inheritance: SlideInheritance): 
     if (tree) readTree(walk, xmlElements(tree), root, 0, undefined);
     // A slide without a title keeps the name its cSld gives it, which the writer writes a frame's name to.
     const cSld = childOf(inheritance.slide.root, P_NS, 'cSld');
-    out.title ||= clippedTitle((cSld && xmlAttr(cSld, '', 'name')?.trim()) ?? '');
+    out.title ||= truncateText((cSld && xmlAttr(cSld, '', 'name')?.trim()) ?? '', MAX_TITLE_CHARS);
     return out;
 }
 
@@ -490,11 +491,7 @@ function droppedBox(walk: Walk, shape: XmlElement, what: Dropped, box: Box, line
 }
 
 function titleOf(body: XmlElement): string {
-    return clippedTitle(drawingLines(body).join(' ').replace(/\s+/g, ' ').trim());
-}
-
-function clippedTitle(text: string): string {
-    return Array.from(text).slice(0, MAX_TITLE_CHARS).join('');
+    return truncateText(drawingLines(body).join(' ').replace(/\s+/g, ' ').trim(), MAX_TITLE_CHARS);
 }
 
 const TRANSPARENT_FILL_JSON = PPTX_STYLE.fill;

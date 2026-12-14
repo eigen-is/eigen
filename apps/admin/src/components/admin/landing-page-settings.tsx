@@ -2,7 +2,11 @@
 // beside its Log in, each a title and a web address. Changes collect in a draft on a PageForm and save together
 // through the server-settings hooks. The Landing page route shows it.
 
-import { LANDING_LINK_TITLE_MAX, LANDING_LINK_URL_MAX, LANDING_LINKS_MAX } from '@workspace/lib/constants/settings';
+import {
+    LANDING_LINK_TITLE_MAX_LENGTH,
+    LANDING_LINK_URL_MAX_LENGTH,
+    LANDING_LINKS_MAX,
+} from '@workspace/lib/constants/settings';
 import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
 import type { LandingLink, ServerSettings } from '@workspace/lib/types/settings';
 import { Button } from '@workspace/ui/components/button';
@@ -62,13 +66,13 @@ function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing
                         <div key={i} className="flex items-center gap-2">
                             <Input
                                 placeholder="Title"
-                                maxLength={LANDING_LINK_TITLE_MAX}
+                                maxLength={LANDING_LINK_TITLE_MAX_LENGTH}
                                 value={link.title}
                                 onChange={(e) => patchLink(i, { title: e.target.value })}
                             />
                             <Input
                                 placeholder="https://..."
-                                maxLength={LANDING_LINK_URL_MAX}
+                                maxLength={LANDING_LINK_URL_MAX_LENGTH}
                                 value={link.url}
                                 onChange={(e) => patchLink(i, { url: e.target.value })}
                             />

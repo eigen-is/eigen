@@ -2,11 +2,11 @@
 // pending, a test and harden of the bucket the wizard picks, and the setup itself. Every one but the status needs the
 // setup token that the setup link carries, and the harden and the setup go into the security log as the setup's.
 
-import { ORG_NAME_MAX } from '@workspace/lib/constants/settings';
+import { ORG_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { S3CheckResult, S3HardenResult, SetupResult, SetupStatus } from '@workspace/lib/types/settings';
 import { SERVER_STORAGE_TYPES } from '@workspace/lib/types/settings';
-import { MEMBER_NAME_MAX, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { logAdmin } from '../lib/security-log/security-log';
 import { completeSetup, getSetupStatus } from '../lib/setup/setup';
@@ -14,6 +14,7 @@ import { requireSetupToken } from '../lib/setup/setup-token';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import {
     enumOf,
+    memberNameSchema,
     s3ConfigBody,
     s3HardenBody,
     senderAddressSchema,
@@ -59,12 +60,12 @@ export const setupRouter = new Elysia({ name: 'setup' })
         {
             body: t.Object({
                 setupToken: t.Optional(t.String()),
-                orgName: t.String({ minLength: 1, maxLength: ORG_NAME_MAX }),
+                orgName: t.String({ minLength: 1, maxLength: ORG_NAME_MAX_LENGTH }),
                 storageType: enumOf(SERVER_STORAGE_TYPES),
                 s3Config: t.Optional(s3ConfigBody),
                 adminUsername: t.String({ minLength: 1 }),
                 adminPassword: t.String({ minLength: MIN_PASSWORD_LENGTH }),
-                adminName: t.String({ minLength: 1, maxLength: MEMBER_NAME_MAX }),
+                adminName: memberNameSchema,
                 senderName: t.Optional(senderNameSchema),
                 senderAddress: t.Optional(senderAddressSchema),
             }),
