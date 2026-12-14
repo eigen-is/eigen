@@ -108,6 +108,7 @@ export function EmailDetailToolbar({
 
 type EmailDetailProps = {
     email: Email;
+    refetching: boolean;
     toggleMailRead: (mail: Email, isRead: boolean) => void;
     highlightTerm?: string;
     remoteImagesLoaded: boolean;
@@ -116,6 +117,7 @@ type EmailDetailProps = {
 
 export function EmailDetail({
     email,
+    refetching,
     toggleMailRead,
     highlightTerm,
     remoteImagesLoaded,
@@ -129,12 +131,13 @@ export function EmailDetail({
         toggleMailRead(mail, true);
     });
 
-    // On opening only: a team's message another member marks unread while it is open here stays unread.
+    // On opening only: a team's message another member marks unread while it is open here stays unread. An old copy
+    // that says read may be wrong, so it waits for its refetch.
     useEffect(() => {
-        if (openedId.current === email.id) return;
+        if (openedId.current === email.id || (email.isRead && refetching)) return;
         openedId.current = email.id;
         if (!email.isRead) markRead(email);
-    }, [email]);
+    }, [email, refetching]);
 
     return (
         <div className="flex flex-col h-full bg-background">

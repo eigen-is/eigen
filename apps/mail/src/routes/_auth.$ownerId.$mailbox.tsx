@@ -58,7 +58,7 @@ function MailRoute() {
     // starts a new compose session, which remounts the composer.
     const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
 
-    const { data: selectedEmail = null, isPending: isEmailPending } = useEmail(mailId);
+    const { data: selectedEmail = null, isPending: isEmailPending, isFetching: isEmailFetching } = useEmail(mailId);
     // The composer reads its draft only as it mounts, so after a reload it waits too. The id auto-save adds mid-session
     // comes with the saved draft already in the cache, so it never waits here.
     const isMissing = !!mailId && !selectedEmail;
@@ -284,6 +284,7 @@ function MailRoute() {
     ) : selectedEmail ? (
         <EmailDetail
             email={selectedEmail}
+            refetching={isEmailFetching}
             toggleMailRead={actions.handleToggleMailRead}
             highlightTerm={q}
             remoteImagesLoaded={actions.imagesLoadedFor === selectedEmail.id}

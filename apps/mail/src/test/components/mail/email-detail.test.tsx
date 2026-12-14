@@ -45,14 +45,14 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 // Opens a message, and answers the ids marked read since and a way to show the next one or the next state of this one.
-async function open(opened: Email) {
+async function open(opened: Email, refetching = false) {
     const marked: string[] = [];
     let show = (_email: Email) => {};
     function Reader() {
-        const [shown, setShown] = useState(opened);
-        show = setShown;
+        const [shown, setShown] = useState({ email: opened, refetching });
+        show = (next) => setShown({ email: next, refetching: false });
         return createElement(EmailDetail, {
-            email: shown,
+            ...shown,
             toggleMailRead: (mail) => marked.push(mail.id),
             remoteImagesLoaded: false,
             onLoadRemoteImages: () => {},
@@ -78,4 +78,15 @@ test('each unread message opened after another is marked read', async () => {
     await reader.show(email('m2', false));
     await reader.show(email('m1', false));
     expect(reader.marked).toEqual(['m2', 'm1']);
+});
+
+// The copy in the cache can be from before a laptop slept, when another member had not marked it unread yet.
+test('a message opened from an old copy that said read is marked read once its refetch says unread', async () => {
+    const reader = await open(email('m1', true), true);
+    expect(reader.marked).toEqual([]);
+    await reader.show(email('m1', false));
+    expect(reader.marked).toEqual(['m1']);
+    await reader.show(email('m1', true));
+    await reader.show(email('m1', false));
+    expect(reader.marked).toEqual(['m1']);
 });
