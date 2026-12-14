@@ -2,7 +2,7 @@
 
 This proposal lets an org admin give a team or a person extra mail addresses. Mail to `contact@`, `privacy@` and `press@` can then land in the `support@` team mailbox, and mail to `jo@` in the mailbox of `johanna@`.
 
-**Status:** proposed, nothing is built. It comes after the team mailbox ([PROPOSAL_TEAM_MAILBOX.md](PROPOSAL_TEAM_MAILBOX.md)) and replaces the personal aliases part of [PROPOSAL_TEAM_ADDRESSES.md](PROPOSAL_TEAM_ADDRESSES.md#personal-aliases-join-the-same-table). Asked for in [#35](https://github.com/eigen-is/eigen/issues/35). Mail is described in [MAIL.md](../MAIL.md).
+**Status:** proposed, nothing is built. It builds on a team's mail as it is today ([ORGANISATIONS-AND-TEAMS.md](../ORGANISATIONS-AND-TEAMS.md#a-teams-mail-is-off-a-copy-to-every-member-or-a-mailbox)). Asked for in [#35](https://github.com/eigen-is/eigen/issues/35). Mail is described in [MAIL.md](../MAIL.md).
 
 > **TLDR:** A team and a person each have one main address and any number of extra ones. **Mail to an extra address goes wherever mail to the main address goes.** Signing in, writing mail and organizing events stay with the main address. Postfix rewrites an extra address, as it already rewrites a team's address to its members, so delivery doesn't change. Extra addresses are rows in the address table that exists, with one new column. Teams come first, because they need little more than that. People come second, because an outside invitation to an extra address must reach their calendar. Writing mail from an extra address is a third step.
 
