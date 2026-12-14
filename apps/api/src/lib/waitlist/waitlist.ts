@@ -77,31 +77,18 @@ export async function submitWaitlist(typed: string, notes: string): Promise<void
 
 export async function listWaitlist(status?: string): Promise<WaitlistEntry[]> {
     const d = await db();
-    if (status) {
-        return d
-            .select()
-            .from(schema.waitlist)
-            .where(eq(schema.waitlist.status, status))
-            .orderBy(desc(schema.waitlist.createdAt))
-            .all();
-    }
-    return d.select().from(schema.waitlist).orderBy(desc(schema.waitlist.createdAt)).all();
+    return d
+        .select()
+        .from(schema.waitlist)
+        .where(status ? eq(schema.waitlist.status, status) : undefined)
+        .orderBy(desc(schema.waitlist.createdAt))
+        .all();
 }
 
 export async function acceptWaitlistEntry(id: string): Promise<InvitedEntry | null> {
     const entry = await getWaitlistEntry(id);
     if (!entry || (entry.status !== 'pending' && entry.status !== 'rejected')) return null;
-
-    const d = await db();
-    const inviteToken = crypto.randomUUID();
-    const inviteExpiresAt = new Date(Date.now() + INVITE_EXPIRY_MS);
-
-    await d
-        .update(schema.waitlist)
-        .set({ status: 'invited', inviteToken, inviteExpiresAt, invitedAt: new Date(), updatedAt: new Date() })
-        .where(eq(schema.waitlist.id, id));
-
-    return { ...entry, status: 'invited', inviteToken, inviteExpiresAt };
+    return inviteEntry(entry);
 }
 
 export async function rejectWaitlistEntry(id: string): Promise<boolean> {
@@ -119,17 +106,7 @@ export async function rejectWaitlistEntry(id: string): Promise<boolean> {
 export async function resendWaitlistInvite(id: string): Promise<InvitedEntry | null> {
     const entry = await getWaitlistEntry(id);
     if (entry?.status !== 'invited') return null;
-
-    const d = await db();
-    const inviteToken = crypto.randomUUID();
-    const inviteExpiresAt = new Date(Date.now() + INVITE_EXPIRY_MS);
-
-    await d
-        .update(schema.waitlist)
-        .set({ inviteToken, inviteExpiresAt, invitedAt: new Date(), updatedAt: new Date() })
-        .where(eq(schema.waitlist.id, id));
-
-    return { ...entry, inviteToken, inviteExpiresAt };
+    return inviteEntry(entry);
 }
 
 export async function validateInviteToken(token: string): Promise<WaitlistEntry | null> {
@@ -217,6 +194,20 @@ export function buildInviteEmail(entry: { email: string; inviteToken: string }):
         .replaceAll('{inviteLink}', escapeHtml(inviteLink));
 
     return composeInviteEmail(entry.email, subject, bodyHtml, orgName);
+}
+
+// A new token each time, so a link sent before stops working.
+async function inviteEntry(entry: WaitlistEntry): Promise<InvitedEntry> {
+    const d = await db();
+    const inviteToken = crypto.randomUUID();
+    const inviteExpiresAt = new Date(Date.now() + INVITE_EXPIRY_MS);
+
+    await d
+        .update(schema.waitlist)
+        .set({ status: 'invited', inviteToken, inviteExpiresAt, invitedAt: new Date(), updatedAt: new Date() })
+        .where(eq(schema.waitlist.id, entry.id));
+
+    return { ...entry, status: 'invited', inviteToken, inviteExpiresAt };
 }
 
 // The update matches only while the token is still set, so of racing registrations only one gets the entry back.
