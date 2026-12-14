@@ -10,7 +10,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { useCommandPalette, useOptionalCommandPalette } from '@workspace/lib/command-palette';
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import { useIsMobile, useIsTablet } from '@workspace/lib/media';
-import { useHasMailbox } from '@workspace/lib/public';
+import { useHasMailAccount, useHasMailbox } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
 import type { CommandContext } from '@workspace/lib/types/command-palette';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
@@ -110,9 +110,8 @@ export function AppShell({
 // The create dialog the palette asked for with openDriveCreate, or null when none is open.
 type CreateDialogKind = EigenDocType | 'folder' | null;
 
-// The index app's public pages, such as the blog, render AppShell without EigenApp, so they have
-// no command palette or preview provider. There this renders nothing, which lets
-// PaletteRunnerInner read both providers without a check.
+// Nothing on the index app's public pages, which render AppShell without EigenApp and so without the
+// palette's and the preview's providers.
 function PaletteRunner() {
     const palette = useOptionalCommandPalette();
     const preview = useOptionalPreview();
@@ -129,6 +128,7 @@ function PaletteRunnerInner() {
     const { theme, setTheme } = useTheme();
     const { openPreview } = usePreview();
     const hasMailbox = useHasMailbox();
+    const hasMailAccount = useHasMailAccount();
     const [createDialog, setCreateDialog] = useState<CreateDialogKind>(null);
 
     // The palette hands out drive paths, and the preview takes subjects. It is memoized because
@@ -143,6 +143,7 @@ function PaletteRunnerInner() {
         () => ({
             ownerId,
             hasMailbox,
+            hasMailAccount,
             selection,
             selectionActions,
             docSearch,
@@ -154,13 +155,14 @@ function PaletteRunnerInner() {
             // The same create dialogs as the New menu in the Drive sidebar. The dialog asks
             // the user where to create.
             openDriveCreate: (kind) => setCreateDialog(kind),
-            openMailComposeWith,
+            openMailComposeWith: (opts) => openMailComposeWith(ownerId, opts),
             openPreview: openPathPreview,
             toggleTheme,
         }),
         [
             ownerId,
             hasMailbox,
+            hasMailAccount,
             selection,
             selectionActions,
             docSearch,

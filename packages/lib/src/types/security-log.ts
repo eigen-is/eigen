@@ -93,6 +93,8 @@ export type SecurityLogAdminChange =
           target: Reference;
           from: string | null;
           to: string | null;
+          // Missing on a line written before a team could have a mailbox.
+          mailbox?: boolean;
           internalOnly: boolean;
       }
     | { action: 'team.mount-added'; target: Reference; mountId: string; name: string; storageType: MountStorageType }

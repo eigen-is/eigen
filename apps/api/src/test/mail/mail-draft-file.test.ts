@@ -335,7 +335,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
             const home = await getHome(user.id);
             const fields = { subject: 'Went out', to, text: 'as sent', html: '<p>as sent</p>' };
             const draft = await home.mail.messageHandleDraft(fields);
-            await home.mail.messageSend({ ...fields, id: draft.id });
+            await home.mail.messageSend({ ...fields, id: draft.id }, home.user);
             const before = await download(draft.id);
 
             const res = await putRaw({ ...fields, id: draft.id, text: 'stale tab', html: '<p>stale tab</p>' });
@@ -368,7 +368,7 @@ describe('Mail — a draft file is the only copy of the draft', () => {
                 return rename(from, dest);
             });
             try {
-                await home.mail.messageSend({ ...fields, id: draft.id });
+                await home.mail.messageSend({ ...fields, id: draft.id }, home.user);
             } finally {
                 renaming.mockRestore();
                 saving.mockRestore();

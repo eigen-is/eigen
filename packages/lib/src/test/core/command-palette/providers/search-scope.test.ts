@@ -9,12 +9,13 @@ installHappyDom();
 // The Eden search client, stubbed to count the requests the palette's async sources make.
 const realApiModule = await import('../../../../core/api');
 const requested: string[] = [];
+const hits: { id: string; subject: string; mailbox: string }[] = [];
 mock.module('../../../../core/api', () => ({
     ...realApiModule,
     searchApi: () => ({
         get: async ({ query }: { query: { sources?: string } }) => {
             requested.push(query.sources ?? '');
-            return { data: { files: [], mail: [] }, error: null, status: 200 };
+            return { data: { files: [], mail: hits }, error: null, status: 200 };
         },
     }),
 }));
@@ -26,6 +27,7 @@ afterAll(() => {
 const ctx: CommandContext = {
     ownerId: 'owner-1',
     hasMailbox: true,
+    hasMailAccount: true,
     selection: { items: [] },
     selectionActions: null,
     docSearch: null,
@@ -65,4 +67,22 @@ describe('the palette search sources honor the scope', () => {
     test('the help scope searches neither', async () => {
         expect(await sourcesRequested('help')).toEqual([]);
     });
+});
+
+test("a mail hit opens its message in the user's own account", async () => {
+    const { act } = await import('react');
+    const { useMailSearchResults } = await import('../../../../core/command-palette/providers/mail-search');
+    hits.push({ id: 'm1', subject: 'Budget', mailbox: 'Sent' });
+    const opened: string[] = [];
+    const seen: ReturnType<typeof useMailSearchResults>[] = [];
+    const { unmount } = await renderHook(
+        () => seen.push(useMailSearchResults(ctx, 'budget 2026', 'mail')),
+        new QueryClient(),
+    );
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    seen.at(-1)?.results[0]?.run({ ...ctx, navigate: (url) => opened.push(url) });
+    expect(opened).toEqual(['/owner-1/sent?mailId=m1&q=budget+2026']);
+    await unmount();
 });

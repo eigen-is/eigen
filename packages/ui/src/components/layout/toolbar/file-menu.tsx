@@ -11,6 +11,7 @@ import { useAuth, useIsGuest } from '@workspace/lib/auth';
 import { copyToClipboard } from '@workspace/lib/clipboard';
 import { usePaletteSelection } from '@workspace/lib/command-palette';
 import { useDriveActionsFor, useMakeCopy, useRecentPaths, useWritesByName } from '@workspace/lib/drive';
+import { useMailAccount } from '@workspace/lib/mail';
 import type { DrivePath, EigenDocType, ExportFormat } from '@workspace/lib/types/drive';
 import {
     DRIVE_MIME_CHAT,
@@ -89,6 +90,7 @@ export function FileMenu({
     onCloseAutoFocus,
 }: FileMenuProps) {
     const { user } = useAuth();
+    const mailAccount = useMailAccount();
     const [createOpen, setCreateOpen] = useState(false);
     const [openPickerOpen, setOpenPickerOpen] = useState(false);
     const [renameOpen, setRenameOpen] = useState(false);
@@ -121,7 +123,7 @@ export function FileMenu({
         share: onAccessDialogOpen,
         'email-collaborators': () => setEmailOpen(true),
         'copy-link': () => copyToClipboard(getDriveShareUrl(path), 'Link copied to clipboard'),
-        'mail-to': () => openMailComposeWith({ attachments: [path] }),
+        'mail-to': () => openMailComposeWith(mailAccount.ownerId, { attachments: [path] }),
         trash: () => setDeleteOpen(true),
         'remove-shared': () => setDeleteOpen(true),
     };

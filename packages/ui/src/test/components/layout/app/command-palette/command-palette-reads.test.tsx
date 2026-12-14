@@ -49,6 +49,7 @@ const { CommandPalette } = await import('../../../../../components/layout/app/co
 const ctx: CommandContext = {
     ownerId: ME.id,
     hasMailbox: true,
+    hasMailAccount: true,
     selection: null,
     selectionActions: null,
     docSearch: null,

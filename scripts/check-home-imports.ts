@@ -13,6 +13,7 @@ const ALLOWED = new Set([
     'contacts/get-contacts.ts',
     'drive/get-drive.ts',
     'config/enforcement.ts',
+    'mail/get-mail.ts',
     'mail/mail.ts',
     'caldav/caldav-router.ts',
 ]);

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2682 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2691 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -360,12 +360,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FrameThumbnail` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/frame-view.tsx |
 | `FrameView` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/frame-view.tsx |
 
-## Providers (8)
+## Providers (9)
 
 | Name | Import from | File |
 |------|-------------|------|
 | `AuthProvider` | `@workspace/lib/auth` | packages/lib/src/core/auth/auth-context.tsx |
 | `MediaResolverProvider` | `@workspace/lib/drive` | packages/lib/src/core/drive/media-resolver.tsx |
+| `MailAccountProvider` | `@workspace/lib/mail` | packages/lib/src/core/mail/mail-account.tsx |
 | `CommandPaletteProvider` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/command-palette/command-palette-provider.tsx |
 | `ThemeProvider` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/theme-provider.tsx |
 | `PreviewProvider` | `@workspace/ui/components/preview-provider` | packages/ui/src/components/preview-provider/preview-provider.tsx |
@@ -399,7 +400,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (353)
+## Hooks (357)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -620,6 +621,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useEmailById` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useEmails` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
 | `useImportMail` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-transfer.ts |
+| `useInboxUnread` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
+| `useMailAccount` | `@workspace/lib/mail` | packages/lib/src/core/mail/mail-account.tsx |
+| `useMailAccounts` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mail-accounts.ts |
 | `useMailboxes` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `useMailEmlPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
 | `useMailIcsPreview` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-attachment-preview.ts |
@@ -645,6 +649,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUnreadNotificationCount` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useDemoMode` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useEnabledApps` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
+| `useHasMailAccount` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useHasMailbox` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useHomeDataLabel` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useJoinWaitlist` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
@@ -757,7 +762,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (527)
+## Types (530)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -831,6 +836,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `TocPreset` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/table-of-contents.ts |
 | `CanonicalRecipient` | `@workspace/lib/mail` | packages/lib/src/core/mail/addresses.ts |
 | `EmailPatch` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/keys.ts |
+| `MailAccount` | `@workspace/lib/mail` | packages/lib/src/core/mail/mail-account.tsx |
 | `BorderSide` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `BorderStyleName` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `BorderType` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
@@ -1033,6 +1039,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SSEventDrive` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventHomeDataEpochs` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventLabel` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
+| `SSEventMail` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
+| `SSEventMailAccountChanged` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventMailChanged` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventMailDeleted` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `SSEventNotificationChanged` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
@@ -1289,7 +1297,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1429)
+## Utilities & constants (1430)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1412,6 +1420,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getMailAppUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailAttachmentEmbedUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailAttachmentUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
+| `getMailboxUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailComposeUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailDraftAttachmentUploadUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |
 | `getMailImportUrl` | `@workspace/lib/api` | packages/lib/src/core/api.ts |

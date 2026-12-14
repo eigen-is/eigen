@@ -176,6 +176,8 @@ An outside organizer who invites `marketing@` gets no answer from the team. The 
 
 ## Personal aliases join the same table
 
+**Replaced by [PROPOSAL_MAIL_ALIASES.md](PROPOSAL_MAIL_ALIASES.md)**, which gives teams and people extra addresses in this table. What is below about SSO and changing an address is not part of it.
+
 An admin gives a user more addresses. Postfix delivers them to that user, who may also send as them.
 
 - **An alias is a `mail_address` row** with `user_id` set where a team's row sets `team_id`, plus a column that says who proved it: `admin`, or `sso:<providerId>`. That column is a migration.

@@ -12,6 +12,7 @@ import {
     canonicalRecipients,
     useAttachFromDrive,
     useAttachMailPart,
+    useMailAccount,
     useUploadDraftAttachment,
 } from '@workspace/lib/mail';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -128,6 +129,7 @@ export function EmailDraft({
         notes: string[];
     } | null>(null);
     const { user } = useAuth();
+    const account = useMailAccount();
     const uploadMutation = useUploadDraftAttachment();
     const attachFromDriveMutation = useAttachFromDrive();
     const attachMailPartMutation = useAttachMailPart();
@@ -338,7 +340,7 @@ export function EmailDraft({
                     continue;
                 }
                 if (!result.canShare) {
-                    notes.push(`You can't share ${stripEigenExtension(ref.name)}. Recipients can request access.`);
+                    notes.push(`You can't share ${stripEigenExtension(result.name)}. Recipients can request access.`);
                     continue;
                 }
                 // The server grants only To and Cc, since a Bcc grant would show the Bcc to every reader. A shareable
@@ -348,7 +350,7 @@ export function EmailDraft({
                 if (needingToCc.length === 0) continue;
                 grants.push({
                     id: ref.id,
-                    name: stripEigenExtension(ref.name),
+                    name: stripEigenExtension(result.name),
                     mimeType: ref.mimeType,
                     driveType: ref.driveType,
                     recipients: needingToCc.map((r) => r.email),
@@ -400,7 +402,7 @@ export function EmailDraft({
     const { targetProps, isDragging } = useFileDropTarget(uploadFiles);
     const { onPaste } = useFilePasteTarget(uploadFiles);
 
-    const fromDisplay = user ? `${user.name || user.email} <${user.email}>` : '';
+    const fromDisplay = `${account.name || account.address} <${account.address}>`;
 
     return (
         <div className="relative flex flex-col h-full w-full" {...targetProps} onPaste={onPaste}>
@@ -536,8 +538,8 @@ export function EmailDraft({
     );
 }
 
-// Recipients as the server will see them at send, minus the sender, so this preview's grant set matches what it grants.
-// `bcc` holds the lowercased addresses that resolved as Bcc-only, which the server never grants.
+// Recipients as the server grants them at send: minus the person who sends, also from a team's account. `bcc` holds the
+// lowercased addresses that resolved as Bcc-only, which it never grants.
 function collectRecipientEmails(draft: NewDraft, ownEmail: string | undefined): { all: string[]; bcc: Set<string> } {
     const own = ownEmail?.toLowerCase();
     const all: string[] = [];

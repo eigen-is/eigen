@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import { api, contactsApi, getDriveItemUrl, openDocument } from '../../core/api';
+import { api, contactsApi, getDriveItemUrl, getMailboxUrl, getMailComposeUrl, openDocument } from '../../core/api';
 import { AppError } from '../../core/api-error';
 import { DRIVE_MIME_FOLDER } from '../../types/drive';
 
@@ -238,4 +238,13 @@ test('openDocument opens a folder in Drive', () => {
     } finally {
         g.window = realWindow;
     }
+});
+
+describe('links into the Mail app', () => {
+    test("name the account, and the mailbox as the sidebar's link does", () => {
+        expect(getMailboxUrl('u1', 'INBOX')).toBe('/u1/inbox');
+        expect(getMailboxUrl('team_1', 'Sent', { mailId: 'm1', q: 'a b&c' })).toBe('/team_1/sent?mailId=m1&q=a+b%26c');
+        expect(getMailboxUrl('u1', 'Clients.Acme & co')).toBe('/u1/Clients.Acme%20%26%20co');
+        expect(getMailComposeUrl('u1', 'jan@example.com')).toBe('/u1/inbox?mode=compose&to=jan%40example.com');
+    });
 });

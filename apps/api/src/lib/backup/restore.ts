@@ -15,7 +15,7 @@ import { getAvatarsDir, PATHS } from '../config/paths';
 import { ApiError } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
-import { kickImap } from '../mail/dovecot';
+import { kickAddress, kickTeam } from '../mail/dovecot';
 import { addRegistryEntry, storedTarget } from '../share/registry';
 import { getTeamExists } from '../team/team';
 import { getOwnerExists, getUserById } from '../user/user';
@@ -238,9 +238,11 @@ async function replaceHomeFolder<Judged>(
         // Throws when another restore or a deletion of this home holds it, before anything below runs.
         markHomeRestoring(ownerId);
         try {
-            // An open IMAP session would act on the old Maildir's UIDs once the new one is in. A team has no login.
+            // An open IMAP session would act on the old Maildir's UIDs once the new one is in.
+            const owner = parseOwnerId(ownerId);
             const user = await getUserById(ownerId);
-            if (user) await kickImap(user);
+            if (user) await kickAddress(user.email, ownerId);
+            else if (owner.type === 'team') await kickTeam(owner.id);
             await evictHome(ownerId);
 
             // Picked now, so the safety copies are dated by the swap, however long the unpack took.

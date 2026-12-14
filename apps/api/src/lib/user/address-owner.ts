@@ -12,7 +12,7 @@ import { getUserByEmail } from './user';
 
 export type AddressOwner =
     | { kind: 'user'; user: User }
-    | { kind: 'team'; teamId: string; internalOnly: boolean }
+    | { kind: 'team'; teamId: string; mailbox: boolean; internalOnly: boolean }
     | { kind: 'role' }
     | { kind: 'free' };
 
@@ -22,11 +22,17 @@ export async function addressOwner(address: string): Promise<AddressOwner> {
     const stored = memberAddress(address, getMailDomain());
     if (isInternalAddress(stored)) {
         const row = getAuthDrizzleDb()
-            .select({ teamId: mailAddress.teamId, internalOnly: mailAddress.internalOnly })
+            .select({
+                teamId: mailAddress.teamId,
+                mailbox: mailAddress.mailbox,
+                internalOnly: mailAddress.internalOnly,
+            })
             .from(mailAddress)
             .where(eq(mailAddress.address, stored))
             .get();
-        if (row?.teamId) return { kind: 'team', teamId: row.teamId, internalOnly: row.internalOnly };
+        if (row?.teamId) {
+            return { kind: 'team', teamId: row.teamId, mailbox: row.mailbox, internalOnly: row.internalOnly };
+        }
     }
     const user = await getUserByEmail(stored);
     if (user) return { kind: 'user', user };

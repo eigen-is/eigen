@@ -1,5 +1,7 @@
-import { getMailAppUrl } from '@workspace/lib/api';
-import { mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
+// The palette's mail source: it searches the signed-in user's own mailbox for what is typed, and a hit opens its
+// message in the Mail app.
+
+import { getMailboxUrl } from '@workspace/lib/api';
 import type { CommandContext, PaletteResult, PaletteScope } from '@workspace/lib/types/command-palette';
 import { Mail } from 'lucide-react';
 import { useMemo } from 'react';
@@ -38,11 +40,9 @@ export function useMailSearchResults(
 
     const results = useMemo<PaletteResult[]>(() => {
         if (!data) return [];
-        const encodedQ = parsed.q ? encodeURIComponent(parsed.q) : '';
         return data.mail.map((email, i) => {
-            // The mail route lives at /_auth/$filterType/$filterId — `box/<mailbox>` is
-            // its canonical shape, with a standard mailbox lowercased as the sidebar URLs are.
-            const filterId = mailboxRouteSegment(email.mailbox);
+            const params: Record<string, string> = { mailId: email.id };
+            if (parsed.q) params.q = parsed.q;
             return {
                 kind: 'mail' as const,
                 id: `mail.${email.id}`,
@@ -51,13 +51,10 @@ export function useMailSearchResults(
                 group: 'mail',
                 rank: -i,
                 payload: email,
-                run: (rctx) =>
-                    rctx.navigate(
-                        getMailAppUrl(`box/${filterId}?mailId=${email.id}${encodedQ ? `&q=${encodedQ}` : ''}`),
-                    ),
+                run: (rctx) => rctx.navigate(getMailboxUrl(ctx.ownerId, email.mailbox, params)),
             };
         });
-    }, [data, parsed.q]);
+    }, [data, parsed.q, ctx.ownerId]);
 
     // `willSearch` mirrors the `enabled` predicate above so `isPending` tracks the
     // query's real state — a lone operator (`from:alice@x` with no q) searches too.

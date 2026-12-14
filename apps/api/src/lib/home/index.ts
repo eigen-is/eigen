@@ -1,6 +1,7 @@
 export {
     atHome,
     beginShutdown,
+    evictHome,
     getHome,
     getTeamHome,
     getUserHome,

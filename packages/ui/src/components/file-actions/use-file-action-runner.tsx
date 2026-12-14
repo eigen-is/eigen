@@ -117,11 +117,10 @@ export function useFileActionRunner(
                 runImport(importContacts.mutate);
                 return;
             case 'import-mail':
-                runImport(importMail.mutate);
+                runImport((source) => importMail.mutate({ source, ownerId: subject.mail?.ownerId }));
                 return;
-            // Unlike its siblings this import needs a target first, so the row opens the picker and
-            // the picker runs the import it chose a calendar for. Snapshotted like a save: the menu
-            // that drew the row is already closed by the time the picker is confirmed.
+            // This import needs a calendar first, so the picker runs it. Snapshotted like a save, since the menu
+            // has closed by the time the picker is confirmed.
             case 'import-calendar':
                 setPicker({ subjects: [subject] });
                 setCalendarPickerOpen(true);

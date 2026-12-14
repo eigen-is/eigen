@@ -285,8 +285,16 @@ describe('the security log of admin actions', () => {
         },
         'PUT /team/:ownerId/address': async () => {
             const address = `logged-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;
-            const res = await as('PUT', `/team/${teamOwnerId(teamId)}/address`, { address, internalOnly: true });
-            await as('PUT', `/team/${teamOwnerId(teamId)}/address`, { address: null, internalOnly: false });
+            const res = await as('PUT', `/team/${teamOwnerId(teamId)}/address`, {
+                address,
+                mailbox: false,
+                internalOnly: true,
+            });
+            await as('PUT', `/team/${teamOwnerId(teamId)}/address`, {
+                address: null,
+                mailbox: false,
+                internalOnly: false,
+            });
             return {
                 res,
                 line: {
@@ -294,6 +302,7 @@ describe('the security log of admin actions', () => {
                     target: teamOwnerId(teamId),
                     from: null,
                     to: address,
+                    mailbox: false,
                     internalOnly: true,
                 },
             };
@@ -605,16 +614,32 @@ describe('the security log of admin actions', () => {
         const first = `first-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;
         const second = `second-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;
         const before = securityLogLines().length;
-        await as('PUT', path, { address: first, internalOnly: false });
-        await as('PUT', path, { address: second, internalOnly: false });
-        await as('PUT', path, { address: second, internalOnly: false });
-        await as('PUT', path, { address: null, internalOnly: false });
+        await as('PUT', path, { address: first, mailbox: false, internalOnly: false });
+        await as('PUT', path, { address: second, mailbox: false, internalOnly: false });
+        await as('PUT', path, { address: second, mailbox: false, internalOnly: false });
+        await as('PUT', path, { address: null, mailbox: false, internalOnly: false });
         const lines = securityLogLinesSince(before, { action: 'team.address-changed', target: teamOwnerId(teamId) });
         expect(lines.map((row) => [row['from'], row['to']])).toEqual([
             [null, first],
             [first, second],
             [second, null],
         ]);
+    });
+
+    test("turning a team's mailbox on and off is logged each time, with its address as it was", async () => {
+        const path = `/team/${teamOwnerId(teamId)}/address`;
+        const address = `mailbox-${crypto.randomUUID().slice(0, 8)}@${getMailDomain()}`;
+        await as('PUT', path, { address, mailbox: false, internalOnly: false });
+        const before = securityLogLines().length;
+        await as('PUT', path, { address, mailbox: true, internalOnly: false });
+        await as('PUT', path, { address, mailbox: true, internalOnly: false });
+        await as('PUT', path, { address, mailbox: false, internalOnly: false });
+        const lines = securityLogLinesSince(before, { action: 'team.address-changed', target: teamOwnerId(teamId) });
+        expect(lines.map((row) => [row['from'], row['to'], row['mailbox']])).toEqual([
+            [address, address, true],
+            [address, address, false],
+        ]);
+        await as('PUT', path, { address: null, mailbox: false, internalOnly: false });
     });
 
     test('a harden that changed nothing on the bucket writes nothing', async () => {

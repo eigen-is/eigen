@@ -5,9 +5,8 @@
 
 import { useBlocker } from '@tanstack/react-router';
 import { AppError, rethrowUntoasted } from '@workspace/lib/api-error';
-import { useAuth } from '@workspace/lib/auth';
-import { flattenAddresses } from '@workspace/lib/mail';
-import type { AuthUser } from '@workspace/lib/types/auth';
+import type { MailAccount } from '@workspace/lib/mail';
+import { flattenAddresses, useMailAccount } from '@workspace/lib/mail';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import type {
     AddressObject,
@@ -89,7 +88,7 @@ export function useDraft({
     onSave,
     onDraftIdAssigned,
 }: UseDraftOptions): Draft {
-    const { user } = useAuth();
+    const account = useMailAccount();
     const [state, dispatch] = useReducer(draftReducer, undefined, () =>
         savedState(initFields(email, prefillTo, prefillDraft, signatureHtml)),
     );
@@ -98,16 +97,16 @@ export function useDraft({
     const disabledRef = useRef(false);
 
     // For code that runs after an `await`, where the captured closure may be stale: the timer, the closing save, the send flush.
-    const latestRef = useRef({ state, user, onSave, onDraftIdAssigned });
-    latestRef.current = { state, user, onSave, onDraftIdAssigned };
+    const latestRef = useRef({ state, onSave, onDraftIdAssigned });
+    latestRef.current = { state, onSave, onDraftIdAssigned };
 
     const runSave = async (): Promise<void> => {
         // One save at a time, because each needs the answer before it: the draft's id and the uploads it embedded.
         while (inFlightRef.current) await inFlightRef.current.catch(() => {});
         if (disabledRef.current) return;
-        const { state: s, user: u, onSave: cb } = latestRef.current;
+        const { state: s, onSave: cb } = latestRef.current;
         if (!hasUnsavedEdit(s)) return;
-        const promise = cb(fieldsToDraft(s.fields, u), buildSaveOptions(s.fields));
+        const promise = cb(fieldsToDraft(s.fields, account), buildSaveOptions(s.fields));
         inFlightRef.current = promise;
         try {
             const saved = await promise;
@@ -176,8 +175,7 @@ export function useDraft({
         // Saves stay enabled: the caller disables them only once it commits to sending.
         flushAndGetDraft: async (): Promise<NewDraft> => {
             await runSave();
-            const { state: s, user: u } = latestRef.current;
-            return fieldsToDraft(s.fields, u);
+            return fieldsToDraft(latestRef.current.state.fields, account);
         },
     };
 }
@@ -304,11 +302,11 @@ function fingerprintFields(f: DraftFields): string {
     });
 }
 
-function fieldsToDraft(f: DraftFields, user: AuthUser | null | undefined): NewDraft {
+function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
     return {
         id: f.id,
         from: {
-            value: [{ name: user?.name || '', address: user?.email || '' }],
+            value: [{ name: account.name, address: account.address }],
             text: '',
         },
         to: stringToAddressObject(f.to),

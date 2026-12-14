@@ -45,8 +45,8 @@ export type JoinedEvent = {
     series: { id: string; data: EventData | null } | null;
 };
 
-// An event is the owner's own while its organizer's stamp names them, and one with no organizer is everyone's own. A
-// team names no person, so there the invitation link decides: an event a member organized carries the member's stamp.
+// An event is the owner's own while its organizer's stamp names them, and one with no organizer is everyone's own. On a
+// team the invitation link decides, as the team's own events name the team or the member who first gave them guests.
 export function toEvent(row: JoinedEvent, ownerId: string): CalendarEvent {
     const data = row.series ? row.series.data : row.events.data;
     const team = parseOwnerId(ownerId).type === 'team';

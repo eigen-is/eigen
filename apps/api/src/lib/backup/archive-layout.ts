@@ -21,8 +21,8 @@ import { paths } from '../mount/schema';
 import { NOTIFICATION_CENTER_DB_CONFIG } from '../notification-center/db-config';
 import { isVersionsName } from '../versioning/versions-folder';
 
-// Home-level databases outside the mounts. Absent files are skipped: a team home has no mail,
-// contacts or notifications, and opening one through getLocalDatabase would create it empty.
+// Home-level databases outside the mounts. Absent files are skipped: a team home has no contacts or
+// notifications, and mail only once it had a mailbox, and opening one through getLocalDatabase would create it empty.
 export const HOME_DATABASES: [DatabaseConfig<SchemaType>, string][] = [
     [SHARED_DB_CONFIG, PATHS.DRIVE.SHARED_DB],
     [MAIL_DB_CONFIG, PATHS.MAIL.DB],

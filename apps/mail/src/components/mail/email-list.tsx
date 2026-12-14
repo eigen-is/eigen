@@ -195,7 +195,8 @@ export function EmailList({
         return <LoadingState />;
     }
 
-    if (error) {
+    // A failed refetch leaves the rows it has on screen.
+    if (error && orderedEmails.length === 0) {
         return <ErrorState message="Could not load emails." detail={error.message} />;
     }
 

@@ -151,7 +151,7 @@ test('the address goes first, before the name, the share and the settings', asyn
     );
     await act(async () => {
         await latest.mutateAsync({
-            address: { address: 'sales@test.eigen.is', internalOnly: true },
+            address: { address: 'sales@test.eigen.is', mailbox: false, internalOnly: true },
             name: 'Design',
             calendar: { id: 'cal-1', shares: null },
             settings: SETTINGS,
@@ -173,7 +173,10 @@ test('a taken address stops the other writes and is not toasted', async () => {
     let failure: unknown;
     await act(async () => {
         await latest
-            .mutateAsync({ address: { address: 'sales@test.eigen.is', internalOnly: false }, settings: SETTINGS })
+            .mutateAsync({
+                address: { address: 'sales@test.eigen.is', mailbox: false, internalOnly: false },
+                settings: SETTINGS,
+            })
             .catch((error) => {
                 failure = error;
             });
@@ -196,7 +199,7 @@ test('a conflict on a write other than the address is toasted, not shown as a ta
     await act(async () => {
         await latest
             .mutateAsync({
-                address: { address: 'sales@test.eigen.is', internalOnly: false },
+                address: { address: 'sales@test.eigen.is', mailbox: false, internalOnly: false },
                 calendar: { id: 'cal-1', shares: null },
                 settings: SETTINGS,
             })
@@ -219,7 +222,7 @@ test('an address refused for another reason is toasted', async () => {
     );
     await act(async () => {
         await latest
-            .mutateAsync({ address: { address: null, internalOnly: false }, settings: SETTINGS })
+            .mutateAsync({ address: { address: null, mailbox: false, internalOnly: false }, settings: SETTINGS })
             .catch(() => {});
     });
     await unmount();

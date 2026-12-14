@@ -1,7 +1,7 @@
 // The routes of the mail app: mailboxes, messages, drafts, sending, attachments with their previews, and import. They
-// also include the local delivery route that the mail server calls for each incoming message. A server without
-// hosted mail refuses all of them, and refuses a user whose address it keeps no mailbox for, such as a member on a
-// sign-in provider's domain.
+// also include the local delivery route that the mail server calls for each incoming message. The owner in the URL is
+// the signed-in user or a team they are in, and resolveMail refuses anyone else, or an owner with no mailbox here. A
+// server without hosted mail refuses all of them.
 
 import { EML_MAX_BYTES, MAX_SEND_REFERENCES } from '@workspace/lib/constants/mail';
 import type { BulkResult } from '@workspace/lib/types/bulk';
@@ -21,17 +21,12 @@ import { mailAttachmentName } from '@workspace/lib/types/mail';
 import type { EmlPreview, IcsPreview, TextPreviewResult, VCardPreview } from '@workspace/lib/types/preview';
 import type { ElysiaCustomStatusResponse, Static } from 'elysia';
 import { Elysia, t } from 'elysia';
-import { requireLocalhost, requireMailbox, requireMailEnabled, requireSelf } from '../lib/auth/access';
+import { requireLocalhost, requireMailEnabled } from '../lib/auth/access';
+import { getMailUploadMaxSize } from '../lib/config/enforcement';
 import { ApiError, NOT_AN_EMAIL_FILE, readBoundedBodyBytes } from '../lib/core';
 import { readImportSourceBytes } from '../lib/drive';
-import {
-    attachFromDrive,
-    getMailClient,
-    mailboxDeliver,
-    messageGet,
-    saveAttachmentsToDrive,
-    uploadDraftAttachment,
-} from '../lib/mail/mail';
+import { resolveMail } from '../lib/mail/get-mail';
+import { attachFromDrive, mailboxDeliver, messageGet, saveAttachmentsToDrive } from '../lib/mail/mail';
 import { answerMailMessage, answerMailPart, serveMailPart } from '../lib/mail/serve-mail-part';
 import {
     assertEmlPreviewable,
@@ -81,8 +76,7 @@ const MailDraftSchema = t.Object({
     driveReferences: t.Optional(t.Array(attachmentReferenceSchema, { maxItems: MAX_SEND_REFERENCES })),
     repliedToId: t.Optional(t.String()),
 });
-// Compile-time guard: a field added to NewDraft without a schema entry here would be stripped by Elysia's
-// normalize, so the key sets must match (a structural `extends` check would not catch it).
+// Elysia strips a field the schema doesn't name, so one added to NewDraft alone fails to compile here.
 type _MailDraftSchemaCoversNewDraft =
     Exclude<keyof NewDraft, keyof Static<typeof MailDraftSchema>> extends never ? true : never;
 const _mailDraftSchemaCheck: _MailDraftSchemaCoversNewDraft = true;
@@ -120,18 +114,14 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/mailboxes',
         async ({ params, user }): Promise<MaildirMailbox[]> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).mailboxesList();
+            return await (await resolveMail(user, params.ownerId)).mailboxesList();
         },
         { auth: true },
     )
     .get(
         '/mail/:ownerId/mailbox/:mailboxPath',
         async ({ params, query, user }): Promise<MailboxPage> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).mailboxGet(params.mailboxPath, query);
+            return await (await resolveMail(user, params.ownerId)).mailboxGet(params.mailboxPath, query);
         },
         {
             auth: true,
@@ -145,27 +135,21 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/message/:id',
         async ({ params, user }): Promise<Email> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await messageGet(user, params.id);
+            return await messageGet(await resolveMail(user, params.ownerId), params.id);
         },
         { auth: true },
     )
     .get(
         '/mail/:ownerId/message/:id/download',
         async ({ params, request, user, set }): Promise<ArrayBuffer | ElysiaCustomStatusResponse<304>> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await answerMailMessage(await getMailClient(user), params.id, request, set);
+            return await answerMailMessage(await resolveMail(user, params.ownerId), params.id, request, set);
         },
         { auth: true },
     )
     .put(
         '/mail/:ownerId/message/move',
         async ({ params, body, user }): Promise<BulkResult> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messagesMove(body.ids, body.mailbox);
+            return await (await resolveMail(user, params.ownerId)).messagesMove(body.ids, body.mailbox);
         },
         {
             auth: true,
@@ -176,9 +160,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .post(
         '/mail/:ownerId/message/delete',
         async ({ params, body, user }): Promise<BulkResult> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messagesDelete(body.ids);
+            return await (await resolveMail(user, params.ownerId)).messagesDelete(body.ids);
         },
         {
             auth: true,
@@ -188,9 +170,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .put(
         '/mail/:ownerId/message/flags',
         async ({ params, body, user }): Promise<BulkResult> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messagesSetFlags(body.ids, body);
+            return await (await resolveMail(user, params.ownerId)).messagesSetFlags(body.ids, body);
         },
         {
             auth: true,
@@ -204,9 +184,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .put(
         '/mail/:ownerId/message/draft',
         async ({ params, body, user }): Promise<EmailDraft> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageHandleDraft(body.mail, {
+            return await (await resolveMail(user, params.ownerId)).messageHandleDraft(body.mail, {
                 tempAttachmentIds: body.tempAttachmentIds,
                 keepAttachments: body.keepAttachments,
             });
@@ -223,9 +201,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .post(
         '/mail/:ownerId/message/draft/attachment',
         async ({ params, user, request }): Promise<DraftAttachmentUpload> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await uploadDraftAttachment(user, request);
+            const mail = await resolveMail(user, params.ownerId);
+            return await mail.uploadDraftAttachment(request, await getMailUploadMaxSize(params.ownerId));
         },
         {
             auth: true,
@@ -235,9 +212,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .post(
         '/mail/:ownerId/message/draft/attachment-from-drive',
         async ({ params, body, user }): Promise<DraftAttachmentUpload> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await attachFromDrive(user, body.sourceOwnerId, body.sourceMountId, body.sourcePathId);
+            const mail = await resolveMail(user, params.ownerId);
+            return await attachFromDrive(mail, user, body.sourceOwnerId, body.sourceMountId, body.sourcePathId);
         },
         {
             auth: true,
@@ -247,9 +223,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .post(
         '/mail/:ownerId/message/send',
         async ({ params, body, user }): Promise<SentMailResult> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
-            return await (await getMailClient(user)).messageSend(body.mail, {
+            return await (await resolveMail(user, params.ownerId)).messageSend(body.mail, user, {
                 grantAccessRefIds: body.grantAccessRefIds,
             });
         },
@@ -264,9 +238,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .post(
         '/mail/:ownerId/message/:id/attachments/save-to-drive',
         async ({ params, body, user }): Promise<DrivePath[]> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
             return await saveAttachmentsToDrive(
+                await resolveMail(user, params.ownerId),
                 user,
                 params.id,
                 body.indexes,
@@ -288,10 +261,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/message/:id/attachment/:index/:fileName',
         async ({ params, request, user, set }): Promise<Response | ElysiaCustomStatusResponse<304>> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
             const index = Number(params.index);
-            return answerMailPart(await getMailClient(user), params.id, index, request, set, (att) =>
+            return answerMailPart(await resolveMail(user, params.ownerId), params.id, index, request, set, (att) =>
                 serveMailPart(att, index, 'attachment', request.headers.get('range')),
             );
         },
@@ -300,10 +271,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/message/:id/attachment/:index/embed/:fileName',
         async ({ params, request, user, set }): Promise<Response | ElysiaCustomStatusResponse<304>> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
             const index = Number(params.index);
-            return answerMailPart(await getMailClient(user), params.id, index, request, set, (att) =>
+            return answerMailPart(await resolveMail(user, params.ownerId), params.id, index, request, set, (att) =>
                 serveMailPart(att, index, 'inline', request.headers.get('range')),
             );
         },
@@ -314,10 +283,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/message/:id/attachment/:index/preview/text',
         async ({ params, request, user, set }): Promise<TextPreviewResult | ElysiaCustomStatusResponse<304>> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
             const index = Number(params.index);
-            const mail = await getMailClient(user);
+            const mail = await resolveMail(user, params.ownerId);
             return answerMailPart(
                 mail,
                 params.id,
@@ -338,10 +305,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/message/:id/attachment/:index/preview/vcard',
         async ({ params, request, user, set }): Promise<VCardPreview | ElysiaCustomStatusResponse<304>> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
             const index = Number(params.index);
-            const mail = await getMailClient(user);
+            const mail = await resolveMail(user, params.ownerId);
             return answerMailPart(
                 mail,
                 params.id,
@@ -362,10 +327,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/message/:id/attachment/:index/preview/eml',
         async ({ params, request, user, set }): Promise<EmlPreview | ElysiaCustomStatusResponse<304>> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
             const index = Number(params.index);
-            const mail = await getMailClient(user);
+            const mail = await resolveMail(user, params.ownerId);
             return answerMailPart(
                 mail,
                 params.id,
@@ -385,10 +348,8 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .get(
         '/mail/:ownerId/message/:id/attachment/:index/preview/ics',
         async ({ params, request, user, set }): Promise<IcsPreview | ElysiaCustomStatusResponse<304>> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
             const index = Number(params.index);
-            const mail = await getMailClient(user);
+            const mail = await resolveMail(user, params.ownerId);
             return answerMailPart(
                 mail,
                 params.id,
@@ -408,12 +369,10 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .post(
         '/mail/:ownerId/import',
         async ({ params, request, user, server }): Promise<ImportMailResult> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
+            const mail = await resolveMail(user, params.ownerId);
             // The whole message uploads, parses and indexes before this answers. At EML_MAX_BYTES that
             // outlasts any server-wide idleTimeout, so exempt this request.
             server?.timeout(request, 0);
-            const mail = await getMailClient(user);
             return await mail.home.withHomeHeld(async () => {
                 const bytes = await readBoundedBodyBytes(request, EML_MAX_BYTES);
                 return await mail.messageImport(Buffer.from(bytes));
@@ -424,11 +383,9 @@ export const mailRouter = new Elysia({ name: 'mail' })
     .post(
         '/mail/:ownerId/import-from-drive',
         async ({ params, body, request, user, server }): Promise<ImportMailResult> => {
-            requireMailbox(user);
-            requireSelf(params.ownerId, user.id);
+            const mail = await resolveMail(user, params.ownerId);
             // The same idle-timeout exemption as the raw import route: silent until the message is indexed.
             server?.timeout(request, 0);
-            const mail = await getMailClient(user);
             return await mail.home.withHomeHeld(async () => {
                 const bytes = await readImportSourceBytes(user, body, {
                     accepts: isEmlFile,

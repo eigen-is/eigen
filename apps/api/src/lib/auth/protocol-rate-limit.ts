@@ -1,4 +1,4 @@
-// The limit on failed sign-ins over the mail and DAV protocols. verifyProtocolAuth checks passwords itself, outside
+// The limit on failed sign-ins over the mail and DAV protocols. Protocol auth checks passwords itself, outside
 // better-auth's HTTP rate limit, so without this the protocol servers would take unlimited password guesses. Only
 // failures count, per email and per IP, over a 15-minute window, because protocol clients sign in again on every
 // poll and a limit on every attempt would lock out busy clients and offices behind one address.
@@ -22,11 +22,8 @@ export function recordProtocolAuthFailure(email: string, ip?: string): void {
     if (ip) ipFailures.record(ip);
 }
 
-// A success clears its email's bucket, so a polling client never fills its own. The IP bucket only ages out: if a
-// success cleared it, one valid account could reset the count for guesses across many emails. A full bucket only
-// blocks the account password, because verifyProtocolAuth accepts a valid app password first. One cost is accepted:
-// a flood aimed at an account that uses its account password, and has no app password, locks that account's clients
-// out until the window passes.
+// A success clears its email's bucket, so a polling client never fills its own. The IP's only ages out, or one valid
+// account could reset the count for guesses across many emails.
 export function clearProtocolAuthFailures(email: string): void {
     emailFailures.release(email.toLowerCase());
 }

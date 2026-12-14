@@ -36,8 +36,19 @@ describe('addressOwner', () => {
         const internal = fresh('billing');
         giveTeam(open, teamId);
         giveTeam(internal, teamId, true);
-        expect(await addressOwner(open)).toEqual({ kind: 'team', teamId, internalOnly: false });
-        expect(await addressOwner(internal.toUpperCase())).toEqual({ kind: 'team', teamId, internalOnly: true });
+        expect(await addressOwner(open)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
+        expect(await addressOwner(internal.toUpperCase())).toEqual({
+            kind: 'team',
+            teamId,
+            mailbox: false,
+            internalOnly: true,
+        });
+    });
+
+    test("a team mailbox's address says so", async () => {
+        const address = fresh('support');
+        getAuthDrizzleDb().insert(mailAddress).values({ address, teamId, mailbox: true }).run();
+        expect(await addressOwner(address)).toEqual({ kind: 'team', teamId, mailbox: true, internalOnly: false });
     });
 
     test('a role address is a role, and a reserved name nobody holds is free', async () => {
@@ -87,6 +98,6 @@ describe('addressOwner', () => {
     test('an account and a live team row on one address: the team owns it', async () => {
         const holder = await createTestUser(fresh('late'), 'testpassword123', 'Late Holder');
         giveTeam(holder.email, teamId);
-        expect(await addressOwner(holder.email)).toEqual({ kind: 'team', teamId, internalOnly: false });
+        expect(await addressOwner(holder.email)).toEqual({ kind: 'team', teamId, mailbox: false, internalOnly: false });
     });
 });

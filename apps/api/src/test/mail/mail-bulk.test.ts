@@ -320,16 +320,12 @@ describe('A batch whose index write fails partway', () => {
         }
 
         const { failed } = await assertJson<BulkResult>(res);
-        const moved = tab.events.flatMap((event) =>
-            event.type === SSEventType.MAIL_MOVED && ids.includes(event.email.id) ? [event.email.id] : [],
-        );
-        expect(moved.length).toBe(250);
         expect(failed.length).toBe(50);
-        expect([...moved, ...failed.map((f) => f.id)].toSorted()).toEqual(ids.toSorted());
         expect(failed.filter((f) => f.message.includes('/'))).toEqual([]);
-        expect(moved.filter((id) => !ids.includes(id))).toEqual([]);
-        const inTarget = await idsIn(target);
-        expect(moved.filter((id) => !inTarget.includes(id))).toEqual([]);
+        const moved = await idsIn(target);
+        expect(moved.length).toBe(250);
+        expect([...moved, ...failed.map((f) => f.id)].toSorted()).toEqual(ids.toSorted());
+        expect(tab.events).toEqual([{ type: SSEventType.MAIL_ACCOUNT_CHANGED, ownerId: user.id }]);
     });
 });
 

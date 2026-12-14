@@ -94,8 +94,9 @@ export type TeamSettings = {
 // What a member reads of the team's settings, without the mounts and their storage secrets.
 export type TeamSettingsView = Omit<TeamSettings, 'mounts'>;
 
-// A team's mail address, null when the team has none, and whether it refuses mail from outside the server.
-export type TeamAddress = { address: string | null; internalOnly: boolean };
+// A team's mail address, null when the team has none. Its mail lands in a mailbox of the team's own, or as a copy in
+// each member's, and internalOnly, which refuses mail from outside the server, goes with the copies alone.
+export type TeamAddress = { address: string | null; mailbox: boolean; internalOnly: boolean };
 
 // What a member reads of the team: its settings, its address and whether no member has a mailbox on this server, which
 // sends the address's mail to the admins.
@@ -245,6 +246,8 @@ export type MyTeam = {
     members: MyTeamMember[];
     mounts: { id: string; name: string; rootPathId: string }[];
     calendars: Pick<CalendarItem, 'id' | 'name' | 'color'>[];
+    // The team mailbox's address, null when the team has no mailbox.
+    mailAddress: string | null;
 };
 
 export type MyTeamMember = { ref: Reference; email: string; name: string };
