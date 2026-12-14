@@ -3,7 +3,7 @@
 // to, the way every view of a person reads them, such as a guest list, a contact card or a self card pushed to the
 // user's profile.
 
-import { isOnMailDomain } from '../validation';
+import { addressDomain } from '../validation';
 import type { Reference } from './owner';
 
 export type Address = {
@@ -61,7 +61,7 @@ export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>
 // listed first on the card.
 export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: string | undefined): string {
     const addresses = contact.email.map((email) => email.trim()).filter((email) => email.length > 0);
-    return addresses.find((email) => isOnMailDomain(email, mailDomain)) ?? addresses[0] ?? '';
+    return addresses.find((email) => addressDomain(email) === mailDomain) ?? addresses[0] ?? '';
 }
 
 // A list of a whole book asks once per row, so each list is indexed once. A list is never changed in place: a change

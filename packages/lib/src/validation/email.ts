@@ -1,7 +1,6 @@
 // Everything Eigen asks of a mail address: whether a typed value is one, whether it may sign in by SSO, its local part,
-// its domain, whether that is the server's mail domain, and the address a member is known by. The server's identity
-// checks and the browser's forms both ask here, such as a share's people field or a guest's sign-in, so they never
-// disagree on one.
+// its domain, and the address a member is known by. The server's identity checks and the browser's forms both ask here,
+// such as a share's people field or a guest's sign-in, so they never disagree on one.
 
 // A loose shape, which the reference grammar reads stored addresses with too: whether anyone receives mail there is the
 // mail server's to say.
@@ -10,8 +9,10 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // RFC 5321 caps the SMTP path at 256 octets including the angle brackets, so 254 bounds any address.
 export const MAX_EMAIL_LENGTH = 254;
 
+// The length goes first: the regex takes seconds on a hostile sender's 100 KB of dots.
 export function validateEmailAddress(value: string): boolean {
-    return EMAIL_REGEX.test(value.trim());
+    const address = value.trim();
+    return address.length <= MAX_EMAIL_LENGTH && EMAIL_REGEX.test(address);
 }
 
 // A username goes on the mail domain and a whole address on its own, in the one spelling an account has.
@@ -26,18 +27,19 @@ export function addressLocalPart(address: string): string {
     return at < 0 ? address : address.slice(0, at);
 }
 
-// The domain as a mailer reads it, so every spelling that reaches one mailbox is one domain: capitals, the DNS root's
-// dot at the end, fullwidth letters, invisible characters, and an international domain as its xn-- form. URL folds a
-// host the same way (UTS #46) in the browser and on the server, and leaves the root's dot.
+// The domain of an address, or a bare domain, as the mailer reads it, so every spelling that reaches one mailbox is one
+// domain. URL folds a host as the mailer does (UTS #46), in the browser too, but would cut text at a path or a port,
+// which the mailer sends on as it is.
 export function addressDomain(address: string): string {
-    const domain = address.slice(address.lastIndexOf('@') + 1).toLowerCase();
+    let domain = address
+        .slice(address.lastIndexOf('@') + 1)
+        .toLowerCase()
+        .replace(/[<>\p{Cc}]+/gu, ' ')
+        .trim();
     const url = `http://${domain}`;
-    return (URL.canParse(url) ? new URL(url).hostname : domain).replace(/\.$/, '');
-}
-
-// Before the config loads there is no mail domain, and no address is on it.
-export function isOnMailDomain(address: string, mailDomain: string | undefined): boolean {
-    return !!mailDomain && addressDomain(address) === addressDomain(mailDomain);
+    if (!/[/\\?#%:]/.test(domain) && URL.canParse(url)) domain = new URL(url).hostname;
+    while (domain.endsWith('.')) domain = domain.slice(0, -1);
+    return domain;
 }
 
 // Many mail servers read a quoted, tagged or routed local part as another mailbox, and a character past ASCII can

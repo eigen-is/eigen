@@ -10,7 +10,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
-import { addressDomain, isOnMailDomain } from '@workspace/lib/validation';
+import { addressDomain } from '@workspace/lib/validation';
 import { useMemo } from 'react';
 import { useContacts } from './use-contacts';
 
@@ -83,7 +83,8 @@ export function useContactSuggestions(
                 if (!nameMatch && !emailMatch) continue;
 
                 const bestEmail = emailMatch || contactAddress(contact, domain);
-                const internal = isOnMailDomain(bestEmail, domain) || !!ssoDomains?.includes(addressDomain(bestEmail));
+                const emailDomain = addressDomain(bestEmail);
+                const internal = emailDomain === domain || !!ssoDomains?.includes(emailDomain);
                 if (onlyInternalMails && !internal) continue;
                 const emailKey = bestEmail.toLowerCase();
                 const ref = refOf(emailKey);

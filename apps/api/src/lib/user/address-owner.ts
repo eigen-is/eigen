@@ -17,8 +17,7 @@ export type AddressOwner =
     | { kind: 'free' };
 
 // A team gets only an address no account holds, so an account beside a team's row was made later, past that check,
-// and the team keeps it. Off the mail domain no row is a team's, so a changed domain frees the old addresses. The
-// lookup takes the one spelling an account has, so `bob@acme.com.` is Bob's too.
+// and the team keeps it. Off the mail domain no row is a team's, so a changed domain frees the old addresses.
 export async function addressOwner(address: string): Promise<AddressOwner> {
     const stored = memberAddress(address, getMailDomain());
     if (isInternalAddress(stored)) {

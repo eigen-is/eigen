@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2676 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2675 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1288,7 +1288,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1424)
+## Utilities & constants (1423)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2265,7 +2265,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `formatMention` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `incompleteReason` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
-| `isOnMailDomain` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `isPersonRefusal` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |

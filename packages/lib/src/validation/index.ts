@@ -35,7 +35,6 @@ export { validateDomainName } from './domain';
 export {
     addressDomain,
     addressLocalPart,
-    isOnMailDomain,
     isSsoAddress,
     MAX_EMAIL_LENGTH,
     memberAddress,

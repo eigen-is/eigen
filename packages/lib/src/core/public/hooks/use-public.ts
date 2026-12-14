@@ -6,7 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { publicApi } from '@workspace/lib/api';
 import { apps, isMailApp } from '@workspace/lib/apps';
 import { useAuth } from '@workspace/lib/auth';
-import { isOnMailDomain } from '@workspace/lib/validation';
+import { addressDomain } from '@workspace/lib/validation';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
 import { publicKeys } from './keys';
@@ -36,7 +36,7 @@ export function useHasMailbox(): boolean {
     const { data: config } = usePublicConfig();
     const { user } = useAuth();
     if (!config) return true;
-    return config.mailEnabled && (!user || isOnMailDomain(user.email, config.mailDomain));
+    return config.mailEnabled && (!user || addressDomain(user.email) === config.mailDomain);
 }
 
 // A demo server serves a landing page prerendered as a demo, marked on its <html>, so the page's first render

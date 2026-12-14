@@ -124,7 +124,7 @@ describe('Guest Auth', () => {
         test("open signup refuses a member's address in another spelling of its domain, and makes no code", async () => {
             await updateServerSettings({ guests: { openSignup: true } });
             const [name] = ctx.alice.user.email.split('@');
-            for (const domain of ['test.eigen.is.', `test${String.fromCharCode(0x3002)}eigen.is`]) {
+            for (const domain of ['test.eigen.is.', 'test.eigen.is>', `test${String.fromCharCode(0x3002)}eigen.is`]) {
                 const email = `${name}@${domain}`;
                 const res = await ctx.app.handle(
                     new Request('http://localhost/guest-auth/request-otp', {

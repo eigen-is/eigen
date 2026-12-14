@@ -12,7 +12,6 @@ import {
     addressDomain,
     addressLocalPart,
     FIELD_MESSAGES,
-    isOnMailDomain,
     isSsoAddress,
     MIN_PASSWORD_LENGTH,
     memberAddress,
@@ -188,8 +187,9 @@ function addressProblem(
 ): string | undefined {
     if (!username) return FIELD_MESSAGES.usernameMissing;
     const address = memberAddress(username, mailDomain);
-    if (isOnMailDomain(address, mailDomain)) return validateUsername(addressLocalPart(address)) ?? undefined;
-    if (!ssoDomains.includes(addressDomain(address))) {
+    const domain = addressDomain(address);
+    if (domain === mailDomain) return validateUsername(addressLocalPart(address)) ?? undefined;
+    if (!ssoDomains.includes(domain)) {
         return `Use an address on ${[...new Set([mailDomain, ...ssoDomains])].join(' or ')}`;
     }
     if (!validateEmailAddress(address)) return FIELD_MESSAGES.invalidEmail;

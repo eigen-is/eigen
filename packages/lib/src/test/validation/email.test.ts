@@ -2,9 +2,16 @@
 // either end or two in a row, one @ and a domain of dot-separated labels of letters, digits and hyphens. Capitals pass,
 // since better-auth lower-cases the address; anything that lower-cases or escapes into something else does not. A
 // local part is what comes before the last @, and a value with no @ is all local part. A domain reads as the mailer
-// reads it, so every spelling that reaches one mail domain is that domain.
+// reads it, so every spelling that reaches one mail domain is that domain, and text no mailer sends there is not.
 import { expect, test } from 'bun:test';
-import { addressDomain, addressLocalPart, isOnMailDomain, isSsoAddress, memberAddress } from '../../validation/email';
+import {
+    addressDomain,
+    addressLocalPart,
+    isSsoAddress,
+    MAX_EMAIL_LENGTH,
+    memberAddress,
+    validateEmailAddress,
+} from '../../validation/email';
 
 test.each(['jan@acme.com', 'Jan.Doe-1@Acme.com', 'jan_doe@login.acme.co.uk', '-jan@a-b.example', 'j@a'])(
     '%p signs in by SSO',
@@ -66,19 +73,33 @@ test.each([
     [`jan@${MUNICH}`, 'xn--mnchen-3ya.de'],
     ['jan@xn--mnchen-3ya.de', 'xn--mnchen-3ya.de'],
     ['jan@home@acme.com', 'acme.com'],
+    ['Acme.com.', 'acme.com'],
+    ['jan@acme.com..', 'acme.com'],
+    ['jan@acme.com>', 'acme.com'],
+    ['jan@<acme.com', 'acme.com'],
+    [`jan@acme.com${String.fromCharCode(0x7f)}`, 'acme.com'],
+    ['jan@ac>me.com', 'ac me.com'],
+    ['jan@acme.com/x.y', 'acme.com/x.y'],
+    ['jan@acme.com?x.y', 'acme.com?x.y'],
+    ['jan@acme.com#x.y', 'acme.com#x.y'],
+    ['jan@acme.com\\x.y', 'acme.com\\x.y'],
+    ['jan@acme.com:80', 'acme.com:80'],
+    ['jan@acme%2Ecom', 'acme%2ecom'],
     ['jan@localhost', 'localhost'],
     ['jan@not a domain', 'not a domain'],
     ['jan@', ''],
 ])('the domain of %p is %p', (address, domain) => {
     expect(addressDomain(address)).toBe(domain);
+    expect(addressDomain(domain)).toBe(domain);
 });
 
-test('an address is on the mail domain in any spelling, and on none before the config loads', () => {
-    expect(isOnMailDomain('jan@acme.com.', 'Acme.com')).toBe(true);
-    expect(isOnMailDomain('jan@xn--mnchen-3ya.de', MUNICH)).toBe(true);
-    expect(isOnMailDomain('jan@login.acme.com', 'acme.com')).toBe(false);
-    expect(isOnMailDomain('jan@evilacme.com', 'acme.com')).toBe(false);
-    expect(isOnMailDomain('jan@acme.com', undefined)).toBe(false);
+test('an address is at most 254 characters, and a longer text is refused without reading it', () => {
+    const longest = `${'j'.repeat(MAX_EMAIL_LENGTH - '@acme.com'.length)}@acme.com`;
+    expect(validateEmailAddress(` ${longest} `)).toBe(true);
+    expect(validateEmailAddress(`j${longest}`)).toBe(false);
+    const start = performance.now();
+    expect(validateEmailAddress(`jan@${'.'.repeat(100_000)}@`)).toBe(false);
+    expect(performance.now() - start).toBeLessThan(100);
 });
 
 test.each([

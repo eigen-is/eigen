@@ -20,7 +20,7 @@ export function verifyImipSender(
     }
 
     const aligned = dkimResults(header).some(
-        (r) => r.result === 'pass' && r.domain !== null && domainsAligned(r.domain, fromDomain),
+        (r) => r.result === 'pass' && r.signer !== undefined && domainsAligned(r.signer, fromDomain),
     );
     return aligned
         ? { verified: true, reason: 'aligned dkim=pass' }
@@ -28,8 +28,7 @@ export function verifyImipSender(
 }
 
 // DMARC-style relaxed alignment: equal, or one is a subdomain of the other. A full organizational-domain
-// (public-suffix) comparison would need the PSL; subdomain-suffix matching covers the real cases without it. The mail
-// parser decodes a From domain to Unicode while OpenDKIM writes ASCII, and addressDomain reads both as one.
+// (public-suffix) comparison would need the PSL; subdomain-suffix matching covers the real cases without it.
 export function domainsAligned(a: string, b: string): boolean {
     const x = addressDomain(a);
     const y = addressDomain(b);
@@ -43,17 +42,18 @@ function authservIdOf(value: string): string | undefined {
     return /^[ \t]*([A-Za-z0-9.-]+)(?:[ \t]+[0-9]+)?[ \t]*;/.exec(value)?.[1].toLowerCase();
 }
 
-// Each `dkim=<result>` method segment in one Authentication-Results value, with its signing domain
-// (from `header.d`, else the domain part of `header.i`). One header can carry several DKIM results.
-// Comments go first: OpenDKIM writes `(2048-bit key; unprotected)`, and its ';' would split a result.
-function dkimResults(value: string): { result: string; domain: string | null }[] {
-    const out: { result: string; domain: string | null }[] = [];
-    for (const segment of value.replace(/\([^)]*\)/g, '').split(';')) {
+// Each `dkim=<result>` method segment in one Authentication-Results value, with who signed: the domain in `header.d`,
+// else the address in `header.i`. One header can carry several DKIM results. Comments go first: OpenDKIM writes
+// `(2048-bit key; unprotected)`, and its ';' would split a result. One starts after a space, since a bracket inside the
+// sender's own domain would otherwise cut it.
+function dkimResults(value: string): { result: string; signer: string | undefined }[] {
+    const out: { result: string; signer: string | undefined }[] = [];
+    for (const segment of value.replace(/\s\([^)]*\)/g, '').split(';')) {
         const result = /^\s*dkim\s*=\s*([a-z]+)/i.exec(segment);
         if (!result) continue;
-        const d = /\bheader\.d\s*=\s*([^\s;()]+)/i.exec(segment);
-        const i = /\bheader\.i\s*=\s*([^\s;()]+)/i.exec(segment);
-        out.push({ result: result[1].toLowerCase(), domain: d?.[1] ?? i?.[1] ?? null });
+        const d = /\bheader\.d\s*=\s*([^\s;]+)/i.exec(segment);
+        const i = /\bheader\.i\s*=\s*([^\s;]+)/i.exec(segment);
+        out.push({ result: result[1].toLowerCase(), signer: d?.[1] ?? i?.[1] });
     }
     return out;
 }
