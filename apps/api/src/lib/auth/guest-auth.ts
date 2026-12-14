@@ -5,7 +5,7 @@
 
 import { generateId } from '@better-auth/core/utils/id';
 import type { SecurityLogClient } from '@workspace/lib/types/security-log';
-import { addressLocalPart, validateEmailAddress } from '@workspace/lib/validation';
+import { addressLocalPart } from '@workspace/lib/validation';
 import { and, eq, like, lt } from 'drizzle-orm';
 import { user as userTable, verification } from '../../../auth-schema';
 import { getDomain, getOrgName, isMemberDomainAddress } from '../config/server-config';
@@ -28,7 +28,6 @@ const OTP_EXPIRY_MS = 15 * 60 * 1000;
 const MEMBER_ADDRESS = 'This address signs in on the Sign in tab.';
 
 export async function requestOtp(email: string, ip: string): Promise<void> {
-    if (!validateEmailAddress(email)) throw new ApiError(400, 'Not a valid email address');
     checkOtpRateLimit(email, ip);
 
     // Every member's address is on a member domain, so this refuses them all.

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { eq } from 'drizzle-orm';
+import { eq, like } from 'drizzle-orm';
 import { user as userSchema, verification as verificationSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
@@ -150,7 +150,7 @@ describe('Guest Auth', () => {
                 const code = getAuthDrizzleDb()
                     .select()
                     .from(verificationSchema)
-                    .where(eq(verificationSchema.identifier, `guest-otp:${email}`))
+                    .where(eq(verificationSchema.identifier, `guest-otp:${ctx.alice.user.email}`))
                     .get();
                 expect(code).toBeUndefined();
             }
@@ -183,14 +183,16 @@ describe('Guest Auth', () => {
         expect(body).toBe('This address signs in on the Sign in tab.');
     });
 
-    test('request-otp returns 429 after exceeding the per-email rate limit', async () => {
-        const email = `rl-${crypto.randomUUID()}@example.com`;
+    test('request-otp returns 429 after exceeding the per-email rate limit, whatever the spelling', async () => {
+        const local = `rl-${crypto.randomUUID()}`;
+        const email = `${local}@münchen.de`;
+        const spellings = [email, `${local}@xn--mnchen-3ya.de`];
         for (let i = 0; i < MAX_OTP_REQUESTS_PER_EMAIL; i++) {
             const ok = await ctx.app.handle(
                 new Request('http://localhost/guest-auth/request-otp', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email }),
+                    body: JSON.stringify({ email: spellings[i % 2] }),
                 }),
             );
             expect(ok.status).toBe(200);
@@ -379,7 +381,7 @@ describe('Guest Auth', () => {
             );
         });
 
-        async function requestOtpAndCapture(email: string): Promise<string> {
+        async function requestOtpAndCapture(email: string, sentTo = email): Promise<string> {
             const mailer = await import('../../lib/mailer/mailer');
             const spy = spyOn(mailer, 'sendMail').mockResolvedValue(true);
             spy.mockClear();
@@ -391,7 +393,7 @@ describe('Guest Auth', () => {
                 }),
             );
             expect(res.status).toBe(200);
-            const otpCall = spy.mock.calls.find((c) => c[0].to.some((t) => t.address === email));
+            const otpCall = spy.mock.calls.find((c) => c[0].to.some((t) => t.address === sentTo));
             if (!otpCall) throw new Error('OTP email not sent');
             const text = otpCall[0].text;
             const match = text.match(/\b(\d{6})\b/);
@@ -478,6 +480,35 @@ describe('Guest Auth', () => {
             expect(guest.email).toBe(email);
             const me = await authedRequest(extractSessionToken(res.headers), `/notifications/${guest.id}`);
             expect(me.status).toBe(200);
+        });
+
+        test('two spellings of one address are one guest, one code and one set of shares', async () => {
+            const local = `zoe-${crypto.randomUUID()}`;
+            const readable = `${local}@münchen.de`;
+            const encoded = `${local}@xn--mnchen-3ya.de`;
+            const shared = await authedRequest(
+                ctx.alice.user.sessionToken,
+                `/drive/${ctx.alice.user.id}/default/path/${folderId}/acl`,
+                {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ add: [{ id: encoded, read: true, write: false }] }),
+                },
+            );
+            expect(shared.status).toBe(200);
+
+            const first = await verifyOtp(readable, await requestOtpAndCapture(encoded, readable));
+            expect(first.status).toBe(200);
+            const guest = present(await getUserByEmail(readable), 'the guest');
+            const withMe = await authedRequest(extractSessionToken(first.headers), `/drive/${guest.id}/shared/with-me`);
+            expect((await assertJson<DrivePath[]>(withMe)).map((path) => path.id)).toEqual([folderId]);
+
+            expect((await verifyOtp(encoded, await requestOtpAndCapture(readable))).status).toBe(200);
+            const accounts = getAuthDrizzleDb()
+                .select()
+                .from(userSchema)
+                .where(like(userSchema.email, `${local}@%`));
+            expect(accounts.all().map((account) => account.id)).toEqual([guest.id]);
         });
 
         test('a code asked for before its domain became a member domain makes no guest', async () => {
