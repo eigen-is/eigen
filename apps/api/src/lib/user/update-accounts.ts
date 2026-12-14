@@ -5,7 +5,8 @@
 // It loads nothing that opens a file, because ./eigen restore loads the same migrations beside a live server.
 
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { emailReference, parseReference, referenceOf } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 
 export type UpdateAccounts = {
@@ -41,22 +42,20 @@ export function accountsFrom(
     let memberByAddress: Map<string, Reference> | undefined;
     const members = () =>
         (memberByAddress ??= new Map(
-            loadMembers().map((member) => [member.email.toLowerCase(), referenceOf({ ...member, isGuest: false })]),
+            loadMembers().map((member) => [cleanAddress(member.email), referenceOf({ ...member, isGuest: false })]),
         ));
     let memberIds: Set<string> | undefined;
     return {
         convertAddress(address) {
-            const lower = address.trim().toLowerCase();
-            const member = members().get(lower);
+            const member = members().get(cleanAddress(address));
             if (member) return member;
-            if (isMemberDomain(lower)) return null;
-            return parseReference(lower)?.ref ?? null;
+            if (isMemberDomain(address)) return null;
+            return emailReference(address) ?? null;
         },
         convertActor(userId, address) {
             memberIds ??= new Set(members().values());
-            const lower = address.trim().toLowerCase();
-            const keepsId = lower === '' || isMemberDomain(lower) || memberIds.has(userId);
-            return parseReference(keepsId ? userId : lower)?.ref ?? null;
+            const keepsId = address.trim() === '' || isMemberDomain(address) || memberIds.has(userId);
+            return (keepsId ? parseReference(userId)?.ref : emailReference(address)) ?? null;
         },
     };
 }
