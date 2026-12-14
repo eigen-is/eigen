@@ -3,10 +3,10 @@
 // soon as it changes. The theme draws at once and saves in the background.
 
 import { useSpaceSettings, useTheme, useUpdateSpaceSettings } from '@workspace/lib/space';
-import { celebrationsOn, isUserTheme, THEMES } from '@workspace/lib/types/settings';
+import { celebrationsOn, THEMES } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
 import { ErrorState, LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 
 export function PreferencesSection() {
     const { data, isError } = useSpaceSettings();
@@ -19,25 +19,15 @@ export function PreferencesSection() {
         <div className="space-y-6">
             <h2 className="text-lg font-medium">Appearance</h2>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
                 <Label htmlFor="theme">Theme</Label>
-                <Select
+                <OptionSelect
+                    id="theme"
                     value={theme}
-                    onValueChange={(v) => {
-                        if (isUserTheme(v)) setTheme(v);
-                    }}
-                >
-                    <SelectTrigger id="theme" className="w-full sm:w-96">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {THEMES.map(({ value, label }) => (
-                            <SelectItem key={value} value={value}>
-                                {label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                    onChange={setTheme}
+                    options={THEMES}
+                    className="w-full sm:w-96"
+                />
                 <p className="text-sm text-muted-foreground">System follows your computer's light or dark setting.</p>
             </div>
 

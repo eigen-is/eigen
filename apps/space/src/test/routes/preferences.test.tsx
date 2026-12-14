@@ -132,6 +132,14 @@ test("the Keyboard shortcuts label names the switch of Mail's preferences, which
     expect(update.mutate).toHaveBeenCalledWith({ email: { keyboardShortcuts: true } });
 });
 
+test('the label of what opens after an archive names its list, and a pick saves it', async () => {
+    ({ unmount } = await renderInDocument(createElement(MailPrefsSection)));
+    expect(control('After archiving, deleting, or reporting spam')?.textContent).toBe('Go to the mail below (older)');
+    await click(control('After archiving, deleting, or reporting spam'));
+    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Go back to the list'));
+    expect(update.mutate).toHaveBeenCalledWith({ email: { autoAdvance: 'list' } });
+});
+
 // The defaults in their place would read as the user's own choices.
 test.each([
     ['Preferences', PreferencesSection],

@@ -5,7 +5,7 @@ import { useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
 import type { EmailSettings } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
 import { ErrorState, LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 
 const AUTO_ADVANCE_OPTIONS = [
     { value: 'older', label: 'Go to the mail below (older)' },
@@ -18,8 +18,6 @@ export function MailPrefsSection() {
     const update = useUpdateSpaceSettings();
 
     if (!data) return isError ? <ErrorState message="Failed to load your mail preferences." /> : <LoadingState />;
-
-    const autoAdvance = data.email?.autoAdvance ?? 'older';
 
     return (
         <div className="space-y-6">
@@ -37,26 +35,15 @@ export function MailPrefsSection() {
                 onChange={(keyboardShortcuts) => update.mutate({ email: { keyboardShortcuts } })}
             />
 
-            <div className="space-y-1.5">
-                <Label>After archiving, deleting, or reporting spam</Label>
-                <Select
-                    value={autoAdvance}
-                    onValueChange={(v) => {
-                        const option = AUTO_ADVANCE_OPTIONS.find((o) => o.value === v);
-                        if (option) update.mutate({ email: { autoAdvance: option.value } });
-                    }}
-                >
-                    <SelectTrigger className="w-full sm:w-96">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {AUTO_ADVANCE_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                                {option.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+            <div className="space-y-2">
+                <Label htmlFor="auto-advance">After archiving, deleting, or reporting spam</Label>
+                <OptionSelect
+                    id="auto-advance"
+                    value={data.email?.autoAdvance ?? 'older'}
+                    onChange={(autoAdvance) => update.mutate({ email: { autoAdvance } })}
+                    options={AUTO_ADVANCE_OPTIONS}
+                    className="w-full sm:w-96"
+                />
             </div>
         </div>
     );
