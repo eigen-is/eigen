@@ -176,7 +176,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                 jobs={latest ? [latest] : []}
                 jobsFailed={jobsFailed}
                 isLoading={isLoading}
-                isError={isError}
+                isError={isError || !data}
                 isEmpty={artifacts.length + safetyCopies.length === 0}
             >
                 {artifacts.length > 0 && (

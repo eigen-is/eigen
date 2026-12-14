@@ -39,11 +39,14 @@ export function BackupRow({
         <div className="space-y-1 py-2">
             <div className="flex items-center gap-3">
                 <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
-                <div className="flex-1 min-w-0">
-                    <div className="text-sm truncate">{formatDateTime(createdAt)}</div>
-                    <div className="text-xs text-muted-foreground break-words">{detail}</div>
+                {/* On a phone the badges drop under the date, which would have no room beside them. */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="min-w-32 flex-1">
+                        <div className="text-sm truncate">{formatDateTime(createdAt)}</div>
+                        <div className="text-xs text-muted-foreground break-words">{detail}</div>
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 empty:hidden">{badges}</div>
                 </div>
-                {badges}
                 {primary && (
                     <Button variant="outline" size="sm" disabled={primary.disabled} onClick={primary.onClick}>
                         {primary.label}

@@ -88,7 +88,7 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                 jobs={shown}
                 jobsFailed={jobsFailed}
                 isLoading={isLoading}
-                isError={isError}
+                isError={isError || !data}
                 isEmpty={archives.length === 0}
             >
                 <DetailList>
