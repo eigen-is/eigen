@@ -95,6 +95,7 @@ function LandingPageSettingsForm({ landing }: { landing: ServerSettings['landing
                         <Button
                             variant="outline"
                             size="sm"
+                            className="flex ml-auto"
                             onClick={() => updateLinks([...current.links, { title: '', url: '' }])}
                         >
                             <Plus className="h-4 w-4 mr-1" />

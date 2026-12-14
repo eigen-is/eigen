@@ -136,7 +136,8 @@ test('a half switched off with its number emptied saves without that number', as
 test('the backups page with a saved secret opens with nothing to save', async () => {
     backups = WITH_SAVED_SECRET;
     await openPage();
-    expect(button('Save')).toBeUndefined();
+    await act(async () => button('Save')?.click());
+    expect(save).not.toHaveBeenCalled();
 });
 
 test('a blank backup secret saves, the bucket sent whole', async () => {

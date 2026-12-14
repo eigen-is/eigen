@@ -47,7 +47,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Interface
 
-- **Cancel on a page's edit form drops the focus** (S): Team settings, a user's page and a Reset in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `PageForm` (`packages/ui/src/components/layout/app/page-form.tsx`) is the place.
+- **Cancel on a page's edit form drops the focus** (S): Team settings and a user's page in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `PageForm` (`packages/ui/src/components/layout/app/page-form.tsx`) is the place.
 
 ## Code and tests
 

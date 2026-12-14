@@ -151,9 +151,9 @@ test('an emptied organization name says so only once Save was pressed', async ()
 test('a change put back by hand leaves nothing to save', async () => {
     await openPage();
     await type('Organization name', 'Acme Labs');
-    expect(button('Save')).toBeDefined();
     await type('Organization name', 'Acme');
-    expect(button('Save')).toBeUndefined();
+    await act(async () => button('Save')?.click());
+    expect(save).not.toHaveBeenCalled();
 });
 
 test('Send test mail sends without saving, and Enter in a field saves rather than sending', async () => {
@@ -258,7 +258,8 @@ const withSavedSecret: ServerSettingsView = {
 test('the settings page with a saved secret opens with nothing to save', async () => {
     settings = withSavedSecret;
     await openPage();
-    expect(button('Save')).toBeUndefined();
+    await act(async () => button('Save')?.click());
+    expect(save).not.toHaveBeenCalled();
 });
 
 test('each notification switch is named by its label and described by its sentence', async () => {
@@ -292,7 +293,8 @@ test('a quota can be emptied and retyped, and an empty one saves nothing', async
         expect(save).not.toHaveBeenCalled();
         await type(label, saved);
     }
-    expect(button('Save')).toBeUndefined();
+    await act(async () => button('Save')?.click());
+    expect(save).not.toHaveBeenCalled();
 });
 
 test("a quota's first digit can be replaced, with the zeros after it left alone", async () => {
