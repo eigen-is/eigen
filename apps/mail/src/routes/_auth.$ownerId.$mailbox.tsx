@@ -1,11 +1,13 @@
 // The mail app's one page: a mailbox's message list beside the open message or the composer, in a detail column.
-// It reads the mailbox and message from the URL and the compose prefill from history state, and hands both to the
-// list, the reader and the composer, which share one set of mail actions and shortcuts.
+// It reads the mailbox and the message from the URL, whose account the root route provides, and the compose prefill from
+// history state. It hands them to the list, the reader and the composer, which share one set of mail actions and
+// shortcuts.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
+import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
-import { useEmail, useEmails, useMailboxes } from '@workspace/lib/mail';
+import { useEmail, useEmails, useMailAccount, useMailboxes } from '@workspace/lib/mail';
 import { useSearchQuery } from '@workspace/lib/search';
 import { useSpaceSettings } from '@workspace/lib/space';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -35,7 +37,7 @@ type MailSearchParams = {
     q?: string;
 };
 
-export const Route = createFileRoute('/_auth/$filterType/$filterId')({
+export const Route = createFileRoute('/_auth/$ownerId/$mailbox')({
     component: MailRoute,
     validateSearch: (search: Record<string, unknown>): MailSearchParams => ({
         mailId: typeof search.mailId === 'string' ? search.mailId : undefined,
@@ -48,12 +50,18 @@ export const Route = createFileRoute('/_auth/$filterType/$filterId')({
 });
 
 function MailRoute() {
-    const { filterType, filterId } = Route.useParams();
+    const { mailbox } = Route.useParams();
+    const { ownerId } = useMailAccount();
     const { mailId, mode, to, attach, q } = Route.useSearch();
     const navigate = useNavigate();
     // Reply, Forward and Compose hand the composer its prefill through history state. A new composeSessionKey
     // starts a new compose session, which remounts the composer.
     const { prefillDraft, forwardedParts, composeSessionKey } = useLocation().state;
+
+    const { data: selectedEmail = null, isPending: isEmailPending, isFetching: isEmailFetching } = useEmail(mailId);
+    // The composer reads its draft only as it mounts, so after a reload it waits too. The id auto-save adds mid-session
+    // comes with the saved draft already in the cache, so it never waits here.
+    const isMissing = !!mailId && !selectedEmail;
 
     // The composer applies its Drive attachments once, so the list waits until every ?attach= item has resolved.
     const attachRefs = useMemo(() => parseAttachRefs(attach), [attach]);
@@ -65,19 +73,19 @@ function MailRoute() {
         return paths.length > 0 ? paths : undefined;
     }, [allSettled, pathQueries]);
 
-    // Drop ?attach= once resolved, or a reload or auto-save's ?mailId rewrite would attach the items again.
+    // Drop ?attach= once resolved, or a reload or auto-save's ?mailId rewrite would attach the items again. It stays while
+    // the composer waits for its draft, which has to attach them first.
     useEffect(() => {
-        if (!allSettled) return;
+        if (!allSettled || isMissing) return;
         navigate({
             to: Route.fullPath,
-            params: { filterType, filterId },
+            params: { ownerId, mailbox },
             search: (prev) => ({ ...prev, attach: undefined }),
             state: true,
             replace: true,
         });
-    }, [allSettled, navigate, filterType, filterId]);
+    }, [allSettled, isMissing, navigate, ownerId, mailbox]);
 
-    const { user } = Route.useRouteContext();
     const [searchQuery, setSearchQuery] = useState('');
     const deleteDialog = useDialogValue<EmailSummary[]>();
     const pendingDeleteEmails = deleteDialog.value;
@@ -88,8 +96,7 @@ function MailRoute() {
         isFetchingNextPage,
         isLoading: isEmailsLoading,
         error: emailsError,
-    } = useEmails(filterId);
-    const { data: selectedEmail = null, isPending: isEmailPending } = useEmail(mailId);
+    } = useEmails(mailbox);
     const { data: mailboxes = [] } = useMailboxes();
     const { data: spaceSettings } = useSpaceSettings();
     const signatureHtml = spaceSettings?.email?.signatures?.[0]?.html;
@@ -98,10 +105,10 @@ function MailRoute() {
     // replace the paged list while it runs.
     const isSearching = searchQuery.trim().length > 0;
     const { data: searchData, isLoading: isSearchLoading } = useSearchQuery({
-        ownerId: user.id,
+        ownerId,
         q: searchQuery,
         sources: ['mail'],
-        mailbox: filterId,
+        mailbox,
         limit: 50,
         enabled: isSearching,
     });
@@ -182,8 +189,8 @@ function MailRoute() {
         openEmailId: mailId,
         onRowClick: openEmail,
         closeDetail: actions.closeDetail,
-        navigateToMailbox: (targetFilterId: string) =>
-            navigate({ to: Route.fullPath, params: { filterType: 'box', filterId: targetFilterId }, search: {} }),
+        navigateToMailbox: (target: string) =>
+            navigate({ to: Route.fullPath, params: { ownerId, mailbox: target }, search: {} }),
         onCompose: actions.openCompose,
         focusSearch: () => searchInputRef.current?.focus(),
         openHelp: () => setHelpOpen((o) => !o),
@@ -206,6 +213,7 @@ function MailRoute() {
     // so EmailDraft reports that earlier window here and both it and the toolbar read one flag.
     const [preparingSend, setPreparingSend] = useState(false);
     const isSending = actions.isSendPending || preparingSend;
+    const [isAttaching, setIsAttaching] = useState(false);
     const showDetail = !!mailId || mode === 'compose';
 
     const listToolbar = (
@@ -217,18 +225,20 @@ function MailRoute() {
         />
     );
 
-    const detailToolbar = isComposing ? (
+    const detailToolbar = isMissing ? null : isComposing ? (
         <EmailDraftToolbar
             onDelete={() =>
                 isEmailDraft(selectedEmail) && actions.handleDeleteEmail(selectedEmail).then(confirmIfNeeded)
             }
             onAttach={() => setFilePickerOpen(true)}
             isSending={isSending}
+            isAttaching={isAttaching}
             hasId={!!selectedEmail?.id}
         />
     ) : selectedEmail ? (
         <EmailDetailToolbar
             email={selectedEmail}
+            isRead={(orderedEmails.find((e) => e.id === selectedEmail.id) ?? selectedEmail).isRead}
             onDelete={() => actOnOpenEmail('delete')}
             onArchive={() => actOnOpenEmail('archive')}
             onReportSpam={() => actOnOpenEmail('spam')}
@@ -237,12 +247,19 @@ function MailRoute() {
             onReply={actions.handleReplyEmail}
             onReplyAll={actions.handleReplyAllEmail}
             onForward={actions.handleForwardEmail}
+            onSetRead={actions.handleSetReadByIds}
             mailboxes={mailboxes}
         />
     ) : null;
 
     // Leaving compose is safe: EmailDraft saves the draft on unmount.
-    const detail = !showDetail ? null : isComposing ? (
+    const detail = !showDetail ? null : isMissing ? (
+        isEmailPending ? (
+            <LoadingState />
+        ) : (
+            <EmptyState message="Email not found" />
+        )
+    ) : isComposing ? (
         <EmailDraft
             // A compose session stays mounted across auto-save's URL update. An open
             // draft keys on its id, because the editor reads its content on mount only.
@@ -252,6 +269,7 @@ function MailRoute() {
             forwardedParts={forwardedParts}
             to={to}
             initialDriveAttachments={initialDriveAttachments}
+            driveAttachmentsPending={attachRefs.length > 0}
             signatureHtml={signatureHtml}
             sendDraft={actions.handleSendEmail}
             onAutoSave={actions.saveDraft}
@@ -259,22 +277,20 @@ function MailRoute() {
             onForwardedPartsSaved={actions.handleForwardedPartsSaved}
             isSending={isSending}
             onPreparingSendChange={setPreparingSend}
+            onAttachingChange={setIsAttaching}
             filePickerOpen={filePickerOpen}
             onFilePickerOpenChange={setFilePickerOpen}
         />
     ) : selectedEmail ? (
         <EmailDetail
             email={selectedEmail}
+            refetching={isEmailFetching}
             toggleMailRead={actions.handleToggleMailRead}
             highlightTerm={q}
             remoteImagesLoaded={actions.imagesLoadedFor === selectedEmail.id}
             onLoadRemoteImages={() => actions.loadRemoteImages(selectedEmail.id)}
         />
-    ) : isEmailPending ? (
-        <LoadingState />
-    ) : (
-        <EmptyState message="Email not found" />
-    );
+    ) : null;
 
     return (
         <>
@@ -318,7 +334,7 @@ function MailRoute() {
                     <EmailList
                         // A new mailbox or search text scrolls the list to the top. A refined search
                         // that shrinks the results would otherwise keep a scroll offset past the end.
-                        resetKey={`${filterId}:${searchQuery.trim()}`}
+                        resetKey={`${mailbox}:${searchQuery.trim()}`}
                         orderedEmails={orderedEmails}
                         selection={selection}
                         cursorIndex={cursorIndex}
@@ -343,9 +359,10 @@ function MailRoute() {
                         onReply={actions.handleReplyEmail}
                         onReplyAll={actions.handleReplyAllEmail}
                         onForward={actions.handleForwardEmail}
+                        onSetRead={actions.handleSetReadByIds}
                         notice={
-                            canonicalMailbox(filterId) === MAILBOX_JUNK && !isSearching
-                                ? 'Messages that have been in Spam for more than 30 days are deleted.'
+                            canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
+                                ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
                                 : undefined
                         }
                     />

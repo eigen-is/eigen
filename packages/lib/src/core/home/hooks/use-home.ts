@@ -1,3 +1,6 @@
+// Hooks over the signed-in user's Home: what it stores, for the quota bars, and the teams the user is in, which the
+// pickers, the sidebars and the mail accounts list.
+
 import { useQuery } from '@tanstack/react-query';
 import { homeApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -5,10 +8,9 @@ import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import { AppError } from '../../api-error';
 import { homeKeys } from './keys';
 
-// Hook to fetch home storage size information
 export function useHomeSize() {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useQuery({
         queryKey: homeKeys.size(ownerId),
@@ -22,9 +24,9 @@ export function useHomeSize() {
     });
 }
 
-export function useMyTeams() {
+export function useMyTeams({ enabled = true } = {}) {
     const { user } = useAuth();
-    const ownerId = user?.id || '';
+    const ownerId = user?.id ?? '';
 
     return useQuery({
         queryKey: homeKeys.myTeams(ownerId),
@@ -34,6 +36,6 @@ export function useMyTeams() {
             return response.data;
         },
         staleTime: STALE_TIME.TWO_MINUTES,
-        enabled: !!ownerId,
+        enabled: enabled && !!ownerId,
     });
 }

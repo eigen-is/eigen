@@ -6,11 +6,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import type { BulkResult } from '@workspace/lib/types/bulk';
-import type { MaildirMailbox } from '@workspace/lib/types/mail';
+import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getHome } from '../../lib/home';
 import { MailDB } from '../../lib/mail/maildb';
@@ -304,6 +304,76 @@ describe('A file an IMAP client renamed before a sync saw it', () => {
     });
 });
 
+// The index learns of another program's rename only at the next sync, and of a batch of ours only at the end of its
+// chunk, so the row of a message a member opens may name a file that is no longer there.
+describe('A message whose file is not where its row says', () => {
+    const ATTACHED = [
+        'From: sender@external.com',
+        'Subject: With a file',
+        'Content-Type: multipart/mixed; boundary="b"',
+        '',
+        '--b',
+        'Content-Type: text/plain',
+        '',
+        'The body',
+        '--b',
+        'Content-Type: text/plain; name="notes.txt"',
+        'Content-Disposition: attachment; filename="notes.txt"',
+        '',
+        'The notes',
+        '--b--',
+    ].join('\r\n');
+
+    async function seeded(): Promise<{ box: string; id: string; file: string }> {
+        const { box } = await seededFolder('Displaced', 0);
+        const id = `${Date.now()}.displaced`;
+        const file = seedMaildirFile(user.id, box, id, ATTACHED, { flags: '' });
+        await (await getHome(user.id)).mail.mailboxGet(box);
+        return { box, id, file };
+    }
+
+    const open = (id: string, rest = '') => authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}${rest}`);
+
+    test.each([
+        ['renamed in its folder', (own: string, _: string, name: string) => join(own, 'cur', `${name}FS`), true],
+        ['moved to another folder', (_: string, other: string, name: string) => join(other, 'cur', `${name}FS`), true],
+        [
+            'moved unread, as Dovecot files it',
+            (_: string, other: string, name: string) => join(other, 'new', name.split(':')[0]),
+            false,
+        ],
+    ])('opens, downloads and serves its part when %s', async (_name, target, isRead) => {
+        const { box, id, file } = await seeded();
+        const { box: other } = await seededFolder('Displaced-to', 0);
+        renameSync(file, target(boxDir(user.id, box), boxDir(user.id, other), basename(file)));
+
+        const message = await assertJson<Email>(await open(id));
+        expect([message.text?.trim(), message.isRead, message.isFlagged]).toEqual(['The body', isRead, isRead]);
+        const answers = [await open(id, '/download'), await open(id, '/attachment/0/notes.txt')];
+        expect(answers.map((res) => res.status)).toEqual([200, 200]);
+        expect(await Promise.all(answers.map((res) => res.text()))).toEqual([ATTACHED, 'The notes']);
+    });
+
+    test('is not found once another program deleted it', async () => {
+        const { id, file } = await seeded();
+        rmSync(file);
+        for (const rest of ['', '/download', '/attachment/0/notes.txt']) {
+            expect((await open(id, rest)).status).toBe(404);
+        }
+    });
+
+    test('opens while a move has renamed it and its row is not written yet', async () => {
+        const mail = (await getHome(user.id)).mail;
+        const { ids } = await seededFolder('Mid-move', 2);
+        const reads: Promise<ArrayBuffer>[] = [];
+
+        await moveWatchingWrites(ids, MAILBOX_ARCHIVE, () => reads.push(...ids.map((id) => mail.messageGetFile(id))));
+
+        const texts = (await Promise.all(reads)).map((bytes) => Buffer.from(bytes).toString());
+        expect(texts.map((text) => /Subject: (.*)/.exec(text)?.[1]).toSorted()).toEqual(['Mid-move 0', 'Mid-move 1']);
+    });
+});
+
 describe('A batch whose index write fails partway', () => {
     test('still counts the chunks it finished, and answers the rest as failed', async () => {
         const { ids } = await seededFolder('Half-written', 300);
@@ -320,16 +390,12 @@ describe('A batch whose index write fails partway', () => {
         }
 
         const { failed } = await assertJson<BulkResult>(res);
-        const moved = tab.events.flatMap((event) =>
-            event.type === SSEventType.MAIL_MOVED && ids.includes(event.email.id) ? [event.email.id] : [],
-        );
-        expect(moved.length).toBe(250);
         expect(failed.length).toBe(50);
-        expect([...moved, ...failed.map((f) => f.id)].toSorted()).toEqual(ids.toSorted());
         expect(failed.filter((f) => f.message.includes('/'))).toEqual([]);
-        expect(moved.filter((id) => !ids.includes(id))).toEqual([]);
-        const inTarget = await idsIn(target);
-        expect(moved.filter((id) => !inTarget.includes(id))).toEqual([]);
+        const moved = await idsIn(target);
+        expect(moved.length).toBe(250);
+        expect([...moved, ...failed.map((f) => f.id)].toSorted()).toEqual(ids.toSorted());
+        expect(tab.events).toEqual([{ type: SSEventType.MAIL_ACCOUNT_CHANGED, ownerId: user.id }]);
     });
 });
 

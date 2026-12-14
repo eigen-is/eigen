@@ -2,7 +2,6 @@
 // such as the message list's right-click show it.
 
 import { getMailMessageDownloadUrl } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
 import {
     canReportSpam,
     MAILBOX_ARCHIVE,
@@ -10,6 +9,7 @@ import {
     mailboxDisplayName,
     specialMailboxFromFlags,
 } from '@workspace/lib/constants/mailboxes';
+import { useMailAccount } from '@workspace/lib/mail';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { MenuSections } from '@workspace/ui/components/context-menu';
 import {
@@ -25,6 +25,8 @@ import {
     FolderInput,
     Forward,
     Inbox,
+    Mail,
+    MailOpen,
     Printer,
     Reply,
     ReplyAll,
@@ -34,11 +36,14 @@ import {
 type EmailContextMenuProps = {
     messageIds: string[];
     isSingleSelect: boolean;
+    // Whether any of the messages is unread: one row marks them all read, or else all unread.
+    hasUnread: boolean;
     mailboxes: MaildirMailbox[];
     currentMailboxId: string;
     onReply?: (emailId: string) => void;
     onReplyAll?: (emailId: string) => void;
     onForward?: (emailId: string) => void;
+    onSetRead?: (emailIds: string[], isRead: boolean) => void;
     onArchive?: (emailIds: string[]) => void;
     onReportSpam?: (emailIds: string[]) => void;
     onNotSpam?: (emailIds: string[]) => void;
@@ -51,11 +56,13 @@ type EmailContextMenuProps = {
 export function EmailContextMenu({
     messageIds,
     isSingleSelect,
+    hasUnread,
     mailboxes,
     currentMailboxId,
     onReply,
     onReplyAll,
     onForward,
+    onSetRead,
     onArchive,
     onReportSpam,
     onNotSpam,
@@ -64,7 +71,7 @@ export function EmailContextMenu({
     onClose,
     onPrint,
 }: EmailContextMenuProps) {
-    const { user } = useAuth();
+    const { ownerId } = useMailAccount();
     const firstId = messageIds[0] || '';
 
     const run = (fn: () => void) => () => {
@@ -94,6 +101,10 @@ export function EmailContextMenu({
             }
             organize={
                 <>
+                    <DropdownMenuItem onClick={run(() => onSetRead?.(messageIds, hasUnread))}>
+                        {hasUnread ? <MailOpen /> : <Mail />}
+                        {hasUnread ? 'Mark as read' : 'Mark as unread'}
+                    </DropdownMenuItem>
                     {currentMailboxId !== MAILBOX_ARCHIVE && (
                         <DropdownMenuItem onClick={run(() => onArchive?.(messageIds))}>
                             <Archive />
@@ -139,9 +150,7 @@ export function EmailContextMenu({
                 isSingleSelect && (
                     <>
                         <DropdownMenuItem
-                            onClick={run(() => {
-                                if (user) window.open(getMailMessageDownloadUrl(user.id, firstId), '_blank');
-                            })}
+                            onClick={run(() => window.open(getMailMessageDownloadUrl(ownerId, firstId), '_blank'))}
                         >
                             <Download />
                             Download

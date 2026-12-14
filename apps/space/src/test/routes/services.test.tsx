@@ -1,6 +1,7 @@
 // A confirm with SSO comes back to the Integrations page, with the code of its failure when it failed.
 // The App passwords card shows that code's fixed words, and the code leaves the URL with its description, so a reload
-// doesn't show it again.
+// doesn't show it again. Mail's card shows to anyone with a mailbox to read, their own or a team's, and names the
+// address each one signs in with.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -22,8 +23,16 @@ mock.module('@workspace/lib/auth', () => ({
 }));
 mock.module('@workspace/lib/drive', () => ({ ...realDrive, useMounts: () => none }));
 mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => none }));
-mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => none }));
-mock.module('@workspace/lib/public', () => ({ ...realPublic, useHasMailbox: () => false }));
+const teams: { data: { id: string; name: string; mailAddress: string | null; mounts: [] }[] | undefined } = {
+    data: undefined,
+};
+mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ ...teams, isLoading: false }) }));
+const config = { data: { mailEnabled: true, mailDomain: 'elsewhere.example' }, isPending: false };
+mock.module('@workspace/lib/public', () => ({
+    ...realPublic,
+    usePublicConfig: () => config,
+    useHasMailbox: () => config.data.mailDomain === 'test.eigen.is',
+}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);
@@ -45,22 +54,58 @@ const auth = {
 };
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    teams.data = undefined;
+    config.data.mailDomain = 'elsewhere.example';
+    await unmount();
+});
 
-test("a failed confirm's code shows in the App passwords card, in fixed words, and leaves the URL", async () => {
+async function open(url: string) {
     const router = createRouter({
         routeTree,
-        history: createMemoryHistory({
-            initialEntries: ['/services?error=access_denied&error_description=Call%20555-0100'],
-        }),
+        history: createMemoryHistory({ initialEntries: [url] }),
         context: { auth },
     });
     await router.load();
     const rendered = await renderInDocument(createElement(RouterProvider, { router }));
     unmount = rendered.unmount;
+    return { router, container: rendered.container };
+}
 
-    expect(rendered.container.textContent).toContain('Sign-in was cancelled.');
-    expect(rendered.container.textContent).toContain('Confirm with SSO');
-    expect(rendered.container.textContent).not.toContain('555-0100');
+test("a failed confirm's code shows in the App passwords card, in fixed words, and leaves the URL", async () => {
+    const { router, container } = await open('/services?error=access_denied&error_description=Call%20555-0100');
+
+    expect(container.textContent).toContain('Sign-in was cancelled.');
+    expect(container.textContent).toContain('Confirm with SSO');
+    expect(container.textContent).not.toContain('555-0100');
     expect(router.state.location.searchStr).toBe('');
+});
+
+// The labels and values of Mail's card, or null without one.
+function mailCard(container: HTMLElement): string[] | null {
+    const card = [...container.querySelectorAll('[data-slot="card"]')].find((c) => c.textContent?.includes('IMAP ('));
+    if (!card) return null;
+    const labels = [...card.querySelectorAll('label')].map((label) => label.textContent);
+    return [...card.querySelectorAll('input')].map((input, i) => `${labels[i]} ${input.value}`);
+}
+
+const sales = { id: '5a1e'.repeat(8), name: 'Sales', mailAddress: 'sales@test.eigen.is', mounts: [] satisfies [] };
+
+test("Mail's card shows the own address, and names each account once a team has a mailbox", async () => {
+    config.data.mailDomain = 'test.eigen.is';
+    expect(mailCard((await open('/services')).container)).toContain('Username me@test.eigen.is');
+    await unmount();
+    teams.data = [sales, { ...sales, id: 'b0a4'.repeat(8), name: 'Board', mailAddress: null }];
+    const { container } = await open('/services');
+    expect(mailCard(container)?.filter((row) => row.startsWith('Username'))).toEqual([
+        'Username — Me me@test.eigen.is',
+        'Username — Sales sales@test.eigen.is',
+    ]);
+});
+
+test("Mail's card shows to someone with only a team's mailbox, and to nobody without one", async () => {
+    expect(mailCard((await open('/services')).container)).toBeNull();
+    await unmount();
+    teams.data = [sales];
+    expect(mailCard((await open('/services')).container)).toContain('Username sales@test.eigen.is');
 });

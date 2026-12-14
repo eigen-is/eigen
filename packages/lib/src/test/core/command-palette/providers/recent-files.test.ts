@@ -36,7 +36,8 @@ const PATHS = [OPEN, recent('a', 'Budget.txt'), recent('b', 'Plan.txt')];
 
 const ctx: CommandContext = {
     ownerId: OWNER,
-    hasMailbox: true,
+    mailOwnerId: OWNER,
+    hasMailAccount: true,
     selection: { items: [OPEN] },
     selectionActions: null,
     docSearch: null,

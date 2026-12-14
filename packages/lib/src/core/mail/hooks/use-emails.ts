@@ -6,24 +6,23 @@
 import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
-import { useAuth } from '@workspace/lib/auth';
 import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
+import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import { useCallback, useMemo } from 'react';
 import { AppError, onMutationError } from '../../api-error';
 import { searchKeys } from '../../search';
+import { useMailAccount } from '../mail-account';
 import type { EmailPatch } from './keys';
 import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails, removeEmailDetails } from './keys';
 
-const MAIL_PAGE_SIZE = 200;
 const MESSAGES = { one: 'The message', many: 'messages' };
 
 export function useEmails(
     mailboxPath: string,
 ): UseInfiniteQueryResult<InfiniteData<MailboxPage>> & { emails: readonly EmailSummary[] } {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     const query = useInfiniteQuery({
         queryKey: emailKeys.list(ownerId, mailboxPath),
@@ -51,8 +50,7 @@ export function useEmails(
 }
 
 export function useEmail(messageId: string | undefined) {
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useQuery({
         queryKey: emailKeys.detail(ownerId, messageId ?? ''),
@@ -66,8 +64,7 @@ export function useEmail(messageId: string | undefined) {
 // For reply and forward, which need the body. A message that fails to load reads as none.
 export function useEmailById(): (messageId: string) => Promise<Email | null> {
     const queryClient = useQueryClient();
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return async (messageId: string): Promise<Email | null> => {
         if (!ownerId) return null;
@@ -87,8 +84,7 @@ export function useEmailById(): (messageId: string) => Promise<Email | null> {
 // messages back, and one toast counts them.
 export function useMoveEmails() {
     const queryClient = useQueryClient();
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
@@ -110,8 +106,7 @@ export function useMoveEmails() {
 
 export function useDeleteEmails() {
     const queryClient = useQueryClient();
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
@@ -134,8 +129,7 @@ export function useDeleteEmails() {
 // A flag shows on the row, so the open message refetches only when the change failed: its patch may be wrong.
 export function useSetEmailFlags() {
     const queryClient = useQueryClient();
-    const { user } = useAuth();
-    const ownerId = user?.id ?? '';
+    const { ownerId } = useMailAccount();
 
     return useMutation({
         mutationKey: emailKeys.owner(ownerId),
@@ -159,10 +153,12 @@ export function useSetEmailFlags() {
 }
 
 export function useOpenWriteEmailTo(): (addresses: string | readonly string[]) => void {
+    const { ownerId } = useMailAccount();
+
     // Several addresses join into one comma-separated `to` field, which the composer splits back into recipients.
     return (addresses) => {
         const to = typeof addresses === 'string' ? addresses : addresses.join(', ');
-        window.location.href = getMailComposeUrl(to);
+        window.location.href = getMailComposeUrl(ownerId, to);
     };
 }
 

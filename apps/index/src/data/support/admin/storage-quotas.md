@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, quotas, storage, settings]
 related: [admin/server-settings, admin/teams]
 order: 60
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Storage quotas set how much space each user can use. The server owner sets the defaults for everyone on the [**Settings**](/admin/settings) page, and a team's settings can raise them for its members.
@@ -43,4 +43,4 @@ Give the members of one team more space, and keep the defaults for everyone else
 3. Under **Quota overrides**, enter a value in **Mail, Contacts & Calendar (MB)**, **Default mount (MB)**, or both. Leave a field empty to keep the server default.
 4. Click **Save**.
 
-The override applies to everyone in the team, now and later. A member of several teams gets the highest limit. Clear the field and save to return them to the server defaults.
+The override applies to everyone in the team, now and later. The team's own calendar and mailbox share the server default. A member of several teams gets the highest limit. Clear the field and save to return them to the server defaults.

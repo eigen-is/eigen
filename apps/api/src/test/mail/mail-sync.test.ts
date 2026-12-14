@@ -446,7 +446,11 @@ describe('Only the delivered message is new', () => {
 
         expect(broadcast).toEqual([]);
         expect(sse.events.filter((event) => 'email' in event && event.email.id === id)).toEqual([
-            { type: SSEventType.MAIL_MOVED, email: expect.objectContaining({ id, mailbox: to }) },
+            {
+                type: SSEventType.MAIL_MOVED,
+                ownerId: user.id,
+                email: expect.objectContaining({ id, mailbox: to }),
+            },
         ]);
         expect(mail.messageGetSummary(id)?.mailbox).toBe(to);
     });
@@ -545,7 +549,7 @@ describe('A sync that joins a running one', () => {
         let joined: Promise<MailboxPage> | undefined;
         // Runs inside the first open's pass, after it read the folder: the file lands too late for it.
         const listener = (event: SSEvent): void => {
-            if (joined || event.type !== SSEventType.MAIL_RECEIVED || event.email.mailbox !== 'Filed') return;
+            if (joined || event.type !== SSEventType.MAIL_ACCOUNT_CHANGED) return;
             seedMaildirFile(user.id, 'Filed', lateId, makeEml('Filed during the sync'));
             joined = home.mail.mailboxGet('Filed');
         };

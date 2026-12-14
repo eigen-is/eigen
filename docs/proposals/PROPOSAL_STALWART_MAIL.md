@@ -39,9 +39,9 @@ This proposal offers Stalwart, a mail server that speaks JMAP, as an opt-in repl
   installations keep their Postfix+Dovecot stack untouched.
 - **Hot-migrating live mail.** Moving an existing user's mail from Maildir to Stalwart is a
   one-shot import (out of scope here; sketched in *§ Migration* as a follow-up).
-- **Team or shared mailboxes.** Eigen mail is personal-only today (`requireSelf(ownerId,
-  user.id)` in every route); this proposal keeps that invariant. Shared mailboxes would be a
-  separate proposal whether or not we adopt Stalwart.
+- **Team mailboxes as Stalwart groups.** A team can have a mailbox of its own, and
+  `resolveMail` decides who opens it, whatever the store. A Stalwart store would hold it as one
+  more account.
 - **Re-architecting iMIP.** The synchronous `processInboundImip()` path stays; we just move the
   trigger point (see *§ Inbound mail*).
 - **Building a JMAP client for FE consumption.** The FE talks to Eigen's REST as it does today.
@@ -66,7 +66,7 @@ Three things make this a sensible option to evaluate, not a vanity feature:
    policy enforcement, SPF check, ARC), Sieve scripting, and a spam pipeline — none of which
    exist in the current stack. See [stalwartlabs/stalwart](https://github.com/stalwartlabs/stalwart).
 3. **Our seams are clean.** `../../apps/api/src/lib/mail/mail.ts` is already a thin facade
-   (`getMailClient(user)` → `home.mail`); the routes in `../../apps/api/src/routes/mail.ts` never
+   (`resolveMail(user, ownerId)` → `home.mail`); the routes in `../../apps/api/src/routes/mail.ts` never
    touch the Maildir filesystem directly. Swapping the implementation is a localized change.
 
 This is exploratory. The goal of this proposal is to decide whether to **prototype** a Stalwart
@@ -137,8 +137,8 @@ Key facts that constrain any swap:
   API process.
 - **Outbound is nodemailer.** `../../apps/api/src/lib/mailer/mailer.ts` uses nodemailer with either
   `SMTP_HOST` or local `/usr/sbin/sendmail`. Stalwart would simply *be* the SMTP host.
-- **Mail is per-user only.** `home.mail` is a singleton per `UserHome`. No `TeamHome` or
-  `OrgHome` mail exists. The proposal preserves that.
+- **One mail account per Home.** `home.mail` is a singleton per `UserHome` and per `TeamHome`,
+  and no other Home has one. The proposal preserves that.
 
 ## Integration model
 

@@ -1,8 +1,8 @@
 // Gives users3.db the columns better-auth expects, the indexes its hot lookups need and the tables that came after
-// setup's first ones, such as the former members, the sign-in providers and the team addresses. That database has no
-// versioned migrations: setup creates better-auth's first tables once, so a column they lack is added here, at boot,
-// before better-auth reads the database. A new column on one of those tables goes here, in the schema and in setup's
-// DDL together. Setup runs this too, so an index lives here alone, and a new table here and in the schema.
+// setup's first ones, such as the former members and the team addresses. That database has no versioned migrations, so
+// this runs at boot, before better-auth reads it, and in setup. A new column on one of setup's tables goes here, in the
+// schema and in setup's DDL together. An index lives here alone, and a later table and its columns here and in the
+// schema.
 
 import type { Database } from 'bun:sqlite';
 
@@ -21,7 +21,7 @@ const LOOKUP_INDEXES = [
 
 export function ensureAuthSchemaColumns(db: Database): void {
     const columnsOf = (table: string) => db.query<{ name: string }, []>(`PRAGMA table_info("${table}")`).all();
-    // A table that does not exist yet is skipped, because setup's CREATE TABLE has every column.
+    // A table that does not exist yet is skipped, because its CREATE TABLE has every column.
     const missing = (table: string, column: string): boolean => {
         const columns = columnsOf(table);
         return columns.length > 0 && !columns.some((existing) => existing.name === column);
@@ -55,6 +55,9 @@ export function ensureAuthSchemaColumns(db: Database): void {
         db.run(`ALTER TABLE "two_factor" ADD COLUMN "failed_verification_count" integer`);
         db.run(`ALTER TABLE "two_factor" ADD COLUMN "locked_until" integer`);
     }
+    if (missing('mail_address', 'mailbox')) {
+        db.run(`ALTER TABLE "mail_address" ADD COLUMN "mailbox" integer NOT NULL DEFAULT 0`);
+    }
     if (columnsOf('user').length > 0) {
         db.run(`CREATE TABLE IF NOT EXISTS "former_member" (
             "id" text PRIMARY KEY NOT NULL,
@@ -78,6 +81,7 @@ export function ensureAuthSchemaColumns(db: Database): void {
             "team_id" text REFERENCES "team"("id") ON DELETE CASCADE,
             "user_id" text REFERENCES "user"("id") ON DELETE CASCADE,
             "internal_only" integer NOT NULL DEFAULT 0,
+            "mailbox" integer NOT NULL DEFAULT 0,
             CHECK (("team_id" IS NULL) <> ("user_id" IS NULL)),
             CHECK ("address" = lower("address"))
         )`);

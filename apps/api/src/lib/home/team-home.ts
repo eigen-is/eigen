@@ -1,5 +1,6 @@
-// A team home holds what a team shares, such as its drives and its calendar. Nobody signs in as a
-// team: members reach it through their own access, and it has no notification center of its own.
+// A team home holds what a team shares, such as its drives, its calendar and its mailbox. Nobody signs in
+// to Eigen as a team: members reach it through their own access, and it has no notification center of its own. Only a
+// mail app signs in with the team's address, on a member's own app password.
 // The team's admins add and change its drives here. A drive's new storage or on/off switch closes the
 // whole home, which opens again on the next request.
 
@@ -12,9 +13,12 @@ import { Calendar } from '../calendar/calendar';
 import { getTeamHomePath } from '../config/paths';
 import { ApiError } from '../core';
 import { Drive } from '../drive';
+import { Mail } from '../mail/mail-domain';
+import { MaildirStore } from '../mail/maildir-store';
 import { createMountConfig, newMountSettings } from '../mount';
 import { checkS3Connection } from '../storage';
 import { getTeamMembers } from '../team';
+import { teamMailboxAddress } from '../team/team-address';
 import type { User } from '../user';
 import { makeSyntheticUser } from '../user';
 import { referenceOfUser } from '../user/references';
@@ -39,6 +43,7 @@ export class TeamHome extends Home {
         const teamId = parseOwnerId(syntheticUser.id).id;
         super(syntheticUser, getTeamHomePath(teamId), onClosed);
         this.teamId = teamId;
+        this._mail = new Mail(this, new MaildirStore(this));
         this._drive = new Drive(this);
         this._calendar = new Calendar(this);
     }
@@ -50,6 +55,12 @@ export class TeamHome extends Home {
 
     public override get hasCalendar(): boolean {
         return this.settings.get().calendar?.enabled !== false;
+    }
+
+    // Never the stand-in user's email: the calendar takes that as the owner's own, and would file an invitation to the
+    // team as one person's.
+    public override get mailAddress(): string {
+        return teamMailboxAddress(this.teamId) ?? '';
     }
 
     public override get memberOverrides(): TeamQuotaOverrides {

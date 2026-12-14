@@ -51,7 +51,7 @@ export function UserItem({
                 <div className="flex justify-between items-center gap-1 text-xs text-muted-foreground whitespace-nowrap">
                     {resolvedEmail && (resolvedEmail !== displayName || mailLink) && (
                         <span className="truncate">
-                            <MailComposeLink email={resolvedEmail} mailLink={mailLink} />
+                            {mailLink ? <MailComposeLink email={resolvedEmail} /> : resolvedEmail}
                         </span>
                     )}
                     {label && <span className="ml-auto">{label}</span>}

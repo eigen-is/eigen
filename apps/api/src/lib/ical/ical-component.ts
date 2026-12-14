@@ -263,11 +263,11 @@ export function patchEvent(
 }
 
 // Guests answer the ORGANIZER (RFC 5546), and an event on one person's calendar has none (RFC 5545). So a VEVENT names
-// one exactly while it has guests: the line the file holds, else the saver's, and none for a saver with no address.
-export function keepOrganizers(resource: ICAL.Component, saver: Organizer, ctx: WriteContext): boolean {
+// one exactly while it has guests: the line the file holds, else one for `organizer`, and none while that has no address.
+export function keepOrganizers(resource: ICAL.Component, organizer: Organizer, ctx: WriteContext): boolean {
     const vevents = resource.getAllSubcomponents('vevent');
     const held = vevents.find((vevent) => vevent.hasProperty('organizer'))?.getFirstProperty('organizer');
-    const line = held ?? (saver.email ? addressProperty('organizer', saver) : undefined);
+    const line = held ?? (organizer.email ? addressProperty('organizer', organizer) : undefined);
     const stamps = userStampsOf(resource);
     let changed = false;
     for (const vevent of vevents) {
@@ -846,9 +846,9 @@ function dropAttendees(
     return gone.size > 0;
 }
 
-// A row with no reference keeps the stamp the line holds.
+// A row with no reference keeps the stamp the line holds. Compared as written, since an organizer's may name a team.
 function restamp(prop: ICAL.Property, ref: Reference | undefined): boolean {
-    if (!ref || readUserStamp(prop) === ref) return false;
+    if (!ref || prop.getFirstParameter(EIGEN.user) === ref) return false;
     prop.setParameter(EIGEN.user, ref);
     return true;
 }

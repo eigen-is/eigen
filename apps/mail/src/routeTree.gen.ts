@@ -9,16 +9,12 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as AuthFilterTypeFilterIdRouteImport } from './routes/_auth.$filterType.$filterId'
+import { Route as AuthIndexRouteImport } from './routes/_auth.index'
+import { Route as AuthOwnerIdMailboxRouteImport } from './routes/_auth.$ownerId.$mailbox'
+import { Route as AuthBoxMailboxRouteImport } from './routes/_auth.box.$mailbox'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
@@ -28,52 +24,63 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthFilterTypeFilterIdRoute = AuthFilterTypeFilterIdRouteImport.update({
-  id: '/$filterType/$filterId',
-  path: '/$filterType/$filterId',
+const AuthIndexRoute = AuthIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthOwnerIdMailboxRoute = AuthOwnerIdMailboxRouteImport.update({
+  id: '/$ownerId/$mailbox',
+  path: '/$ownerId/$mailbox',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthBoxMailboxRoute = AuthBoxMailboxRouteImport.update({
+  id: '/box/$mailbox',
+  path: '/box/$mailbox',
   getParentRoute: () => AuthRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof AuthIndexRoute
   '/login': typeof LoginRoute
-  '/$filterType/$filterId': typeof AuthFilterTypeFilterIdRoute
+  '/$ownerId/$mailbox': typeof AuthOwnerIdMailboxRoute
+  '/box/$mailbox': typeof AuthBoxMailboxRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
   '/login': typeof LoginRoute
-  '/$filterType/$filterId': typeof AuthFilterTypeFilterIdRoute
+  '/': typeof AuthIndexRoute
+  '/$ownerId/$mailbox': typeof AuthOwnerIdMailboxRoute
+  '/box/$mailbox': typeof AuthBoxMailboxRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
   '/_auth': typeof AuthRouteWithChildren
   '/login': typeof LoginRoute
-  '/_auth/$filterType/$filterId': typeof AuthFilterTypeFilterIdRoute
+  '/_auth/': typeof AuthIndexRoute
+  '/_auth/$ownerId/$mailbox': typeof AuthOwnerIdMailboxRoute
+  '/_auth/box/$mailbox': typeof AuthBoxMailboxRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/$filterType/$filterId'
+  fullPaths: '/' | '/login' | '/$ownerId/$mailbox' | '/box/$mailbox'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/$filterType/$filterId'
-  id: '__root__' | '/' | '/_auth' | '/login' | '/_auth/$filterType/$filterId'
+  to: '/login' | '/' | '/$ownerId/$mailbox' | '/box/$mailbox'
+  id:
+    | '__root__'
+    | '/_auth'
+    | '/login'
+    | '/_auth/'
+    | '/_auth/$ownerId/$mailbox'
+    | '/_auth/box/$mailbox'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRouteWithChildren
   LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_auth': {
       id: '/_auth'
       path: ''
@@ -88,28 +95,45 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_auth/$filterType/$filterId': {
-      id: '/_auth/$filterType/$filterId'
-      path: '/$filterType/$filterId'
-      fullPath: '/$filterType/$filterId'
-      preLoaderRoute: typeof AuthFilterTypeFilterIdRouteImport
+    '/_auth/': {
+      id: '/_auth/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AuthIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/$ownerId/$mailbox': {
+      id: '/_auth/$ownerId/$mailbox'
+      path: '/$ownerId/$mailbox'
+      fullPath: '/$ownerId/$mailbox'
+      preLoaderRoute: typeof AuthOwnerIdMailboxRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/box/$mailbox': {
+      id: '/_auth/box/$mailbox'
+      path: '/box/$mailbox'
+      fullPath: '/box/$mailbox'
+      preLoaderRoute: typeof AuthBoxMailboxRouteImport
       parentRoute: typeof AuthRoute
     }
   }
 }
 
 interface AuthRouteChildren {
-  AuthFilterTypeFilterIdRoute: typeof AuthFilterTypeFilterIdRoute
+  AuthIndexRoute: typeof AuthIndexRoute
+  AuthOwnerIdMailboxRoute: typeof AuthOwnerIdMailboxRoute
+  AuthBoxMailboxRoute: typeof AuthBoxMailboxRoute
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
-  AuthFilterTypeFilterIdRoute: AuthFilterTypeFilterIdRoute,
+  AuthIndexRoute: AuthIndexRoute,
+  AuthOwnerIdMailboxRoute: AuthOwnerIdMailboxRoute,
+  AuthBoxMailboxRoute: AuthBoxMailboxRoute,
 }
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
   AuthRoute: AuthRouteWithChildren,
   LoginRoute: LoginRoute,
 }

@@ -7,7 +7,7 @@
 import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
+import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { cleanAddress } from '@workspace/lib/validation';
 import { isHostedAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
@@ -37,11 +37,13 @@ export async function propagateInvitation(
 ): Promise<void> {
     const held = new Map(oldAttendees.map((a) => [cleanAddress(a.email), a]));
     const listed = new Set(newAttendees.map((a) => cleanAddress(a.email)));
-    const selves = [user, organizerHome.user].map(calendarPersonOf);
+    // On a team's calendar the member who saves is a guest like any other, unless they organize the event.
+    const onTeam = referenceKind(organizer.userId) === 'team';
+    const selves = onTeam ? [organizer] : [user, organizerHome.user].map(calendarPersonOf);
     const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
     const invited = newAttendees.filter(notSelf);
     const accounts = await resolveReferences(referencesOf(organizer, invited));
-    const named = withTodaysAddress(organizer, accounts);
+    const named = withTodaysAddress(organizerHome, organizer, accounts);
     const guestLists = exceptions.map((e) => ({
         exception: e,
         guests: new Set(e.data?.attendees?.map((a) => cleanAddress(a.email))),
@@ -56,15 +58,25 @@ export async function propagateInvitation(
         try {
             const reach = reachOf(attendee, accounts);
             if (reach?.by === 'mail') {
+                if (!named.email) {
+                    console.warn(`Skipped the iMIP invitation to ${attendee.email}: the organizer has no address`);
+                    continue;
+                }
                 request ??= composeInviteRequest(event, named, series, exceptions);
                 const mail = composeInviteEmail(event, named, [attendee], request, updated);
                 sendMail(mail).catch((err) => console.error('Failed to send iMIP invite:', err));
             } else if (reach) {
+                // No update rewrites a copy's organizer, so a copy never starts without an address.
+                const stored = named.email ? named : organizer;
                 await pushToHomes([reach.member.id], {
                     type: 'calendar:request',
-                    ...invitationRequest(named, referenceOfUser(user), address, event, series, guestLists),
+                    ...invitationRequest(stored, referenceOfUser(user), address, event, series, guestLists),
                 });
-                if (!updated && getServerSettings().notifications.email.userOnCalendarInvite) {
+                if (
+                    !updated &&
+                    reach.member.id !== user.id &&
+                    getServerSettings().notifications.email.userOnCalendarInvite
+                ) {
                     // A local recipient has the event from pushToHomes, so an iMIP attachment would update it twice.
                     const mail = composeInviteEmail(event, named, [{ ...attendee, email: reach.member.email }]);
                     sendMail(mail).catch((err) => console.error('Failed to send Eigen invite email:', err));
@@ -91,7 +103,7 @@ export async function propagateCancellation(
     if (attendees.length === 0) return;
     const occurrence = occurrenceRevision(event, series);
     const accounts = await resolveReferences(referencesOf(organizer, attendees));
-    const named = withTodaysAddress(organizer, accounts);
+    const named = withTodaysAddress(organizerHome, organizer, accounts);
     for (const attendee of attendees) {
         try {
             const reach = reachOf(attendee, accounts);
@@ -145,14 +157,13 @@ export function answerOrganizer(
 type HomeOrganizer = Organizer & { userId: Reference };
 
 // A guest answers the ORGANIZER, and only the calendar's own Home holds the event, so every message names the one its
-// file stores. A file that stores none is organized by the Home's user, or on a team, which has no address, by `user`.
+// file stores. A file that stores none is organized by the Home while its mail has an address, else by `user`.
 export function organizerOf(organizerHome: Home, user: User | undefined, stored?: Organizer): HomeOrganizer {
     const userId = referenceOfUser(organizerHome.user);
     if (stored) return { ...stored, userId };
-    const named = organizerHome.user.email ? organizerHome.user : user;
-    return named
-        ? { userId, email: named.email, name: named.name, ref: referenceOfUser(named) }
-        : { userId, email: '' };
+    const address = organizerHome.mailAddress;
+    if (address) return { userId, email: address, name: organizerHome.user.name, ref: userId };
+    return user ? { userId, email: user.email, name: user.name, ref: referenceOfUser(user) } : { userId, email: '' };
 }
 
 // The organizer's and the guests' stamps, for one read of the accounts behind them.
@@ -160,10 +171,16 @@ function referencesOf(organizer: Organizer, attendees: readonly Attendee[]): Ref
     return [organizer.ref, ...attendees.map((a) => a.ref)].filter((ref) => ref !== undefined);
 }
 
-// A member's address can change, so a message names the address the organizer's stamp holds today. An organizer whose
-// account is gone keeps the address the file stores.
-function withTodaysAddress<Named extends Organizer>(organizer: Named, accounts: ReadonlyMap<Reference, User[]>): Named {
-    const [member] = organizer.ref ? (accounts.get(organizer.ref) ?? []) : [];
+// An address can change, so a message names the one the organizer's stamp holds today, and a mail none for a team
+// whose mailbox is gone. An organizer whose account is gone keeps the address the file stores.
+function withTodaysAddress<Named extends Organizer>(
+    organizerHome: Home,
+    organizer: Named,
+    accounts: ReadonlyMap<Reference, User[]>,
+): Named {
+    if (!organizer.ref) return organizer;
+    if (referenceKind(organizer.ref) === 'team') return { ...organizer, email: organizerHome.mailAddress };
+    const [member] = accounts.get(organizer.ref) ?? [];
     return member ? { ...organizer, email: member.email } : organizer;
 }
 

@@ -4,7 +4,6 @@
 // do the same thing.
 
 import { useNavigate } from '@tanstack/react-router';
-import { useAuth } from '@workspace/lib/auth';
 import {
     canReportSpam,
     MAILBOX_ARCHIVE,
@@ -20,21 +19,29 @@ import {
     formatReplyQuote,
     useDeleteEmails,
     useEmailById,
+    useMailAccount,
     useMoveEmails,
     useSendDraft,
     useSetEmailFlags,
     useUpdateDraft,
 } from '@workspace/lib/mail';
-import type { DraftUpdateOptions, Email, EmailDraft, EmailSummary, NewDraft } from '@workspace/lib/types/mail';
+import type {
+    DraftUpdateOptions,
+    Email,
+    EmailDraft,
+    EmailSummary,
+    NewDraft,
+    SendDraftOptions,
+} from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import { cleanAddress } from '@workspace/lib/validation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Route } from '../../../routes/_auth.$filterType.$filterId';
+import { Route } from '../../../routes/_auth.$ownerId.$mailbox';
 import { useMailDetail } from './use-mail-detail';
 
-// Undo has one slot, as in Gmail: only the latest reversible action is kept. `done` stops one action from being
-// reversed twice, such as by `z` and then its toast's Undo, and a flag change keeps the state to go back to.
+// The undo slot's one action, with what it takes to go back. `done` stops a second reverse, such as by `z` and then the
+// toast's Undo, and `answered` settles once the server answered the action.
 type Reversible = { done?: boolean; answered: Promise<unknown> };
 type MoveUndo = Reversible & { kind: 'move'; items: { emailId: string; from: string }[] };
 type Undoable = MoveUndo | (Reversible & { kind: 'flags'; ids: string[]; read?: boolean; flagged?: boolean });
@@ -68,13 +75,14 @@ type MailActions = {
     handleNotSpamByIds: (emailIds: readonly string[]) => void;
     moveEmailByIdOnly: (emailId: string, move: OneClickMove) => void;
     deleteEmailByIdOnly: (emailId: string) => DeleteResult;
+    handleSetReadByIds: (emailIds: readonly string[], isRead: boolean) => void;
     setReadByIds: (rows: readonly EmailSummary[], isRead: boolean) => void;
     setFlaggedByIds: (rows: readonly EmailSummary[], flagged: boolean) => void;
     undoLast: () => void;
     handleReplyEmail: (emailId: string) => Promise<void>;
     handleReplyAllEmail: (emailId: string) => Promise<void>;
     handleForwardEmail: (emailId: string) => Promise<void>;
-    handleSendEmail: (mail: NewDraft, grantAccessRefIds?: string[]) => Promise<void>;
+    handleSendEmail: (mail: NewDraft, options: SendDraftOptions) => Promise<void>;
     handleToggleMailRead: (email: Email, isRead: boolean) => void;
     saveDraft: (draft: NewDraft, options?: DraftUpdateOptions) => Promise<EmailDraft>;
     handleDraftIdAssigned: (id: string) => void;
@@ -87,10 +95,10 @@ type MailActions = {
 // `shown` is every row the page shows and the open message: an action finds its emails there, so it sends one request
 // and asks the server for no message first.
 export function useMailActions(shown: readonly EmailSummary[]): MailActions {
-    const { filterType, filterId } = Route.useParams();
+    const { mailbox } = Route.useParams();
     const { mailId } = Route.useSearch();
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { ownerId, address: myAddress } = useMailAccount();
     const moveMails = useMoveEmails();
     const deleteMails = useDeleteEmails();
     const setFlags = useSetEmailFlags();
@@ -107,8 +115,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         return ids.flatMap((id) => byId.get(id) ?? []);
     };
 
-    // Uses the raw mutations, or the undo would record itself, and waits for the action's answer, or an undo pressed
-    // at once could reach the server first.
+    // The raw mutations, or the undo would record itself. It waits for the action's answer, or an undo pressed at once
+    // could reach the server first.
     const reverse = (action: Undoable) => {
         if (action.done) return;
         action.done = true;
@@ -146,8 +154,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         });
     };
 
-    // The slot is taken at once, so `z` undoes the latest action. The answer then cuts the undo down to what moved, so
-    // a move that failed leaves an undo already pressed nothing to move.
+    // The slot is taken at once, so `z` undoes the latest action. The answer then cuts the undo down to what moved, and
+    // a move of which nothing succeeded gives the slot up.
     const moveWithUndo = (rows: readonly EmailSummary[], mailbox: string, wording: string) => {
         if (rows.length === 0) return;
         const giveUp = () => {
@@ -194,8 +202,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         if (mailId && ids.includes(mailId)) detail.close();
     };
 
-    const handleSendEmail = async (mail: NewDraft, grantAccessRefIds?: string[]) => {
-        await sendDraftMutation.mutateAsync({ draft: mail, grantAccessRefIds });
+    const handleSendEmail = async (mail: NewDraft, options: SendDraftOptions) => {
+        await sendDraftMutation.mutateAsync({ draft: mail, ...options });
         detail.close();
     };
 
@@ -204,7 +212,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const handleDraftIdAssigned = (id: string) => {
         navigate({
             to: Route.fullPath,
-            params: { filterType, filterId },
+            params: { ownerId, mailbox },
             search: (prev) => ({ ...prev, mailId: id, mode: 'compose' }),
             state: true,
             replace: true,
@@ -215,7 +223,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
     const handleForwardedPartsSaved = () => {
         navigate({
             to: Route.fullPath,
-            params: { filterType, filterId },
+            params: { ownerId, mailbox },
             search: true,
             state: (prev) => ({ ...prev, forwardedParts: undefined }),
             replace: true,
@@ -267,11 +275,10 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         const email = await getEmailById(emailId);
         if (!email) return;
         const sender = email.replyTo || email.from;
-        const myEmail = cleanAddress(user?.email ?? '');
         const everyone = [sender, email.to, email.cc]
             .flat()
             .flatMap((field) => flattenAddresses(field?.value))
-            .filter((addr) => cleanAddress(addr.address) !== myEmail);
+            .filter((addr) => cleanAddress(addr.address) !== cleanAddress(myAddress));
         const prior = email.references ? (Array.isArray(email.references) ? email.references : [email.references]) : [];
         detail.open({
             prefillDraft: {
@@ -288,14 +295,14 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
 
     const handleForwardEmail = async (emailId: string) => {
         const email = await getEmailById(emailId);
-        if (!email || !user) return;
+        if (!email) return;
         // Every part the reader shows as a chip goes along, an inline image included: the quote drops images.
         detail.open({
             prefillDraft: createDraftEmail({ subject: `FW: ${email.subject}`, html: formatEmailQuote(email) }),
             forwardedParts: email.attachments
                 .filter(isListedFile)
                 .map(({ index, filename, contentType, size }) =>
-                    subjectFromMailAttachment(user.id, email.id, index, { filename, contentType, size }),
+                    subjectFromMailAttachment(ownerId, email.id, index, { filename, contentType, size }),
                 ),
         });
     };
@@ -328,6 +335,7 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
             moveOneClick(rowsOf([emailId]), move);
         },
         deleteEmailByIdOnly: (emailId) => deleteRows(rowsOf([emailId])),
+        handleSetReadByIds: (emailIds, isRead) => setReadByIds(rowsOf(emailIds), isRead),
         setReadByIds,
         setFlaggedByIds,
         undoLast,

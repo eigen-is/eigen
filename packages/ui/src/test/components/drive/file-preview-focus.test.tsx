@@ -62,7 +62,8 @@ async function mountListing() {
         controls.openPalette = () => setOpen(true);
         const ctx: CommandContext = {
             ownerId: 'owner-1',
-            hasMailbox: false,
+            mailOwnerId: null,
+            hasMailAccount: false,
             selection: { items: [item] },
             selectionActions: [
                 {

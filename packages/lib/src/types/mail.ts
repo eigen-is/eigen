@@ -181,6 +181,9 @@ export type DraftUpdateOptions = {
     keepAttachments?: Pick<AttachmentMeta, 'filename' | 'size'>[];
 };
 
+// Sent with a send: the parts its composer shows, and the linked documents to share with the recipients.
+export type SendDraftOptions = Pick<DraftUpdateOptions, 'keepAttachments'> & { grantAccessRefIds?: string[] };
+
 export type DraftAttachmentUpload = {
     tempId: string;
     filename: string;

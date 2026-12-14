@@ -37,7 +37,7 @@ export function handleNotificationSSEvent(event: SSEvent, queryClient: QueryClie
                 options.action = {
                     label: 'View',
                     onClick: () => {
-                        resolveNotificationLink({ type: notificationType, tag, details: null })
+                        resolveNotificationLink({ type: notificationType, tag, details: null }, userId)
                             .then((url) => {
                                 if (url) window.location.assign(url);
                             })

@@ -4,7 +4,7 @@
 
 Each keystroke runs a set of sources over the typed text. A source is one kind of result and the code that produces it: the command catalog, contacts, smart suggestions, recent files, files, mail, help, the open document's matches and its comment threads. The catalog, contacts and recent files answer at once from data the browser holds. The others are async: files and mail go to the search route ([SEARCH.md](SEARCH.md)), help to the help center's Pagefind index ([HELP-CENTER.md](HELP-CENTER.md#the-landing-and-the-palette-share-one-loader)), comment threads to their own server index. So the palette grows whenever a source does: a file type the search index learns to read shows up with no palette change.
 
-A result is a row with a `run` function. Running it gets a `CommandContext` built in `PaletteRunner` (`app-shell.tsx`): the signed-in owner, whether the server has mail, the selection and a few helpers (navigate, open a create dialog, compose mail, preview). So a command never imports app code. The palette never finds the selection itself: a page publishes it, with the rows it can run on it.
+A result is a row with a `run` function. Running it gets a `CommandContext` built in `PaletteRunner` (`app-shell.tsx`): the signed-in owner, whose mail it uses, the selection and a few helpers (navigate, open a create dialog, compose mail, preview). So a command never imports app code. The palette never finds the selection itself: a page publishes it, with the rows it can run on it.
 
 Three things surprise people: a document match never becomes the Top hit, a slow source keeps its last results on screen, and a publishing hook that doesn't stabilise its value loops React.
 
@@ -26,6 +26,12 @@ With text, the first three recent files whose title matches join Files ahead of 
 
 A scope skips work, not just sections: each async source checks it and sends no request when excluded, so `@` never queries the search route. Selection actions stay visible under every scope, since acting on the current item is still possible while the list is narrowed. Tab stops on In document only while a document is open, and comment-thread hits appear under `doc:` only ([IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md#comment-threads-are-searched-on-the-server)).
 
+## In the Mail app the palette uses the mailbox on screen
+
+`ctx.mailOwnerId` names whose mail the palette searches and writes from. The Mail app hands `AppShell` the owner id of the account on screen, such as a team's, so the mail search finds that account's mail and Mail to opens its composer. Every other app passes none, and the palette uses the person's own mailbox, or shows no mail rows to someone without one (null). Files, contacts and everything else read `ctx.ownerId`, the person's own.
+
+The palette sits outside Mail's `MailAccountProvider`, so a switch keeps it mounted. A source held at its last results drops them when the mailbox changes, so one account's mail never shows under another, and a hit opens in the account it was found in.
+
 ## The Top hit is a sure parse or a strong title match, never a guess
 
 The Top hit is the row Enter runs. In the unscoped palette a sure parse claims it: the whole input is an email address (Mail to, or Send the selection to when the page published a Mail to row) or an `http` or `https` URL (Open link). Only those two shapes count, because a wrong confident suggestion costs more trust than a right one earns, and only those protocols, so a `javascript:` URL never becomes a link (`parse-smart-input.ts`).
@@ -40,7 +46,7 @@ A catalog command has a `baseRank` that orders it within its section, plus a boo
 
 ## The catalog is derived from the shared registries
 
-The Go to commands map the shared `apps` registry, and the New commands map `EIGEN_DOC_TYPE_INFO` and `EIGEN_DOC_ICONS`, so a new app or document type appears with the same label and icon as in the app switcher and Drive's New menu. New opens the same create dialogs Drive uses. On a server without hosted mail, every row that leads into Mail checks `ctx.mailEnabled` and is gone.
+The Go to commands map the shared `apps` registry, and the New commands map `EIGEN_DOC_TYPE_INFO` and `EIGEN_DOC_ICONS`, so a new app or document type appears with the same label and icon as in the app switcher and Drive's New menu. New opens the same create dialogs Drive uses. Go to Mail shows only to someone with an account in Mail (`ctx.hasMailAccount`), a team's mailbox included.
 
 ## A route publishes its selection and the actions it can run
 
@@ -69,6 +75,7 @@ Mod+K is captured on `window`, inside other inputs too, and toggles the dialog (
 
 ## See also
 
+- [MAIL.md](MAIL.md#a-mailbox-opens-for-its-owner-and-for-its-teams-members): the accounts of the Mail app
 - [SEARCH.md](SEARCH.md): the search route behind the file and mail sources
 - [IN_DOCUMENT_SEARCH.md](IN_DOCUMENT_SEARCH.md): the find controller behind the `doc:` scope
 - [HELP-CENTER.md](HELP-CENTER.md): the Pagefind index behind the help source

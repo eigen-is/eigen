@@ -53,7 +53,7 @@ Includes the bugs that lose data, leak access or can take the server down.
 
 ## Packs from the Follow the Money checklist
 
-[FTM-CHECKLIST.md](FTM-CHECKLIST.md) scores Eigen against the 228 requirements Follow the Money set for leaving Google Workspace, and names the row for each gap. The four packs bundle what an organisation of 50 to 100 people meets first (owner, 15 November 2026), in build order, except the team mailbox, which goes first. A row that didn't come from the checklist says where it did come from.
+[FTM-CHECKLIST.md](FTM-CHECKLIST.md) scores Eigen against the 228 requirements Follow the Money set for leaving Google Workspace, and names the row for each gap. The four packs bundle what an organisation of 50 to 100 people meets first (owner, 15 November 2026), in build order. A row that didn't come from the checklist says where it did come from.
 
 ### Security pack
 
@@ -67,17 +67,16 @@ An admin can see and enforce how people sign in. The rows are in build order.
 
 ### Mail pack
 
-The mail basics people expect on day one. The team mailbox goes first: the owner starts it on 14 December 2026.
+The mail basics people expect on day one.
 
-- **A team mailbox the members work from together** ([proposal](proposals/PROPOSAL_TEAM_MAILBOX.md)) (M–L, migration): An admin picks off, a copy to every member, or a mailbox of the team's own that members open in Mail and answer from as the team. Mail's To field then suggests a team by name.
-- **A team organizes its events once it has a mailbox** ([proposal](proposals/PROPOSAL_TEAM_MAILBOX.md)) (M, from [#35](https://github.com/eigen-is/eigen/issues/35), not the checklist): An outside guest's answer to a team event is lost today, since it goes to the member who added the guests. [#52](https://github.com/eigen-is/eigen/pull/52) holds the calendar side and comes back on top of the mailbox. A team whose address copies to its members keeps organizing through a member.
+- **Mail's To field suggests a team by name** (S, not the checklist): Typing "Sales" suggests its members, never `sales@`. `GET /home/:ownerId/my-teams` gives only a team mailbox's address, so it also needs the address of a team whose mail is copied, and the picker must not offer a team as a calendar guest.
 - **Recent recipients in the address fields** (S–M, route, from the feedback board, not the checklist): An outside address you mailed last week must be typed again. Read recents from the Sent index; no contact is made automatically (owner).
 - **Search mail by date and attachment** (S): `after:`, `before:` and `has:attachment`, as `from:` and `to:` work today. The index already holds both.
 - **Answer an invitation and save a sender from the mail** (S): An invitation in Mail only links to Calendar. Add its answer buttons, and Add to contacts on a sender.
 - **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
 - **Forwarding, an away reply and filter rules** (M–L, package): Space writes one Sieve script per user from three simple forms. Forwarding outside the server also needs SRS, or the receiver refuses it.
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
-- **Personal aliases** ([proposal](proposals/PROPOSAL_TEAM_ADDRESSES.md#personal-aliases-join-the-same-table)) (M, migration): An admin gives a user more addresses, which deliver to them and which they can send as. Sending needs its own sender check and From choice, since the team addresses won't bring them.
+- **Extra addresses for a team or a person** ([proposal](proposals/PROPOSAL_MAIL_ALIASES.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M–L, migration, route): An admin gives a team or a person more addresses, whose mail goes wherever the main address's goes. Teams first, then people, then writing from an extra address.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
 
 ### Admin pack

@@ -1,5 +1,6 @@
-// Mail's sidebar: the compose button, the special mailboxes such as Inbox and Sent with their unread counts,
-// and the folders the user made in another mail client. A mailbox row takes a dragged message as a move into it.
+// Mail's sidebar for the account on screen: the account switcher, the compose button, the special mailboxes such as
+// Inbox and Sent with their unread counts, and the folders made in another mail client. A mailbox row takes a dragged
+// message as a move into it. With the user's own account it also warns when their storage is nearly full.
 
 import {
     mailboxDisplayName,
@@ -7,25 +8,24 @@ import {
     SIDEBAR_MAILBOXES,
     specialMailboxFromFlags,
 } from '@workspace/lib/constants/mailboxes';
-import { useMailboxes, useMoveEmails } from '@workspace/lib/mail';
+import { useMailAccount, useMailboxes, useMoveEmails } from '@workspace/lib/mail';
 import { CUSTOM_MAILBOX_ICON, MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
+import { parseOwnerId } from '@workspace/lib/types/owner';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import { DroppableSidebarItem } from '@workspace/ui/components/layout/sidebar/droppable-sidebar-item';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo } from 'react';
+import { AccountSwitcher } from './account-switcher';
 import { EmailComposeButton } from './email-compose-button';
 
 type SidebarMailbox = {
     path: string;
     name: string;
     icon: ReactNode;
-    href: string;
     unread: number;
 };
-
-const mailboxHref = (path: string) => `/box/${mailboxRouteSegment(path)}`;
 
 const renderIcon = (Icon: LucideIcon) => <Icon className="h-4 w-4" />;
 
@@ -33,11 +33,11 @@ const defaultMailboxes: SidebarMailbox[] = SIDEBAR_MAILBOXES.map((box) => ({
     path: box.path,
     name: box.label,
     icon: renderIcon(MAILBOX_ICONS[box.path]),
-    href: mailboxHref(box.path),
     unread: 0,
 }));
 
 export function EmailSidebar({ condensed }: { condensed: boolean }) {
+    const { ownerId } = useMailAccount();
     // The last list the server sent, which a failed refetch keeps; missing until a first load succeeds.
     const { data: mailboxes, isLoading } = useMailboxes();
     const moveEmails = useMoveEmails();
@@ -54,7 +54,6 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 path: mailbox.path,
                 name: special.label,
                 icon: renderIcon(MAILBOX_ICONS[special.path]),
-                href: mailboxHref(mailbox.path),
                 unread: mailbox.unread,
             });
         }
@@ -71,13 +70,13 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 path: mailbox.path,
                 name: mailboxDisplayName(mailbox.path),
                 icon: renderIcon(CUSTOM_MAILBOX_ICON),
-                href: mailboxHref(mailbox.path),
                 unread: mailbox.unread,
             }));
     }, [mailboxes]);
 
     return (
         <SidebarBody>
+            <AccountSwitcher condensed={condensed} />
             <EmailComposeButton condensed={condensed} />
 
             <SidebarSection condensed={condensed} loading={isLoading}>
@@ -94,7 +93,10 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 </SidebarSection>
             )}
 
-            <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+            {/* It tells the user's own storage, which a team's mail doesn't fill. */}
+            {parseOwnerId(ownerId).type !== 'team' && (
+                <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+            )}
         </SidebarBody>
     );
 }
@@ -108,11 +110,14 @@ function MailboxRow({
     condensed: boolean;
     onMoveToFolder: (emailIds: string[], mailbox: string) => void;
 }) {
+    const { ownerId } = useMailAccount();
+
     return (
         <DroppableSidebarItem
             icon={item.icon}
             label={item.unread > 0 ? `${item.name} (${item.unread})` : item.name}
-            to={item.href}
+            to="/$ownerId/$mailbox"
+            params={{ ownerId, mailbox: mailboxRouteSegment(item.path) }}
             condensed={condensed}
             acceptTypes={['email']}
             onDrop={(data) => onMoveToFolder(data.ids, item.path)}

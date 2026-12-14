@@ -6,7 +6,7 @@ category: Writing
 tags: [mail, attachments, files, drive, compose]
 related: [drive/share-a-file]
 order: 100
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Send files with your email, from your computer or straight from Drive. The same attach options are there in a new message, a reply, and a forward.
@@ -18,6 +18,8 @@ Send files with your email, from your computer or straight from Drive. The same 
 3. Pick one or more files, then confirm.
 
 The files appear as chips above the message. You can also drag files from your desktop and drop them on the message.
+
+While a file is still uploading, you see **Attaching...** and you can't click **Send** yet.
 
 ## Attach a file from Drive
 

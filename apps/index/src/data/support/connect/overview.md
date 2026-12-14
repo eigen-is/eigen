@@ -5,7 +5,7 @@ type: overview
 tags: [connect, imap, caldav, carddav, webdav, app-passwords, integrations]
 related: [connect/app-passwords, connect/mount-drive-on-your-computer, connect/contacts-client]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Eigen works in the browser, and your Mail, Calendar, Contacts, and Drive also work in the apps on your computer or phone. You sign each app in with an app password.
@@ -23,7 +23,7 @@ Each app signs in with an **app password**, not your main password. You can revo
 
 Open the [**Integrations** page](/space/services) in Space, type a name under **App passwords**, such as `Thunderbird` or `iPhone`, and click **Generate**. Copy the password straight away: it's shown only once. See [Create and manage app passwords](/support/connect/app-passwords).
 
-Your Eigen **email address** is the username in every app.
+Your Eigen **email address** is the username in every app. Only a [team mailbox](/support/connect/mail-client#add-a-team-mailbox) uses the team's address instead.
 
 ## Your connection details
 

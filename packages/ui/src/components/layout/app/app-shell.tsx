@@ -10,7 +10,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { useCommandPalette, useOptionalCommandPalette } from '@workspace/lib/command-palette';
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import { useIsMobile, useIsTablet } from '@workspace/lib/media';
-import { useHasMailbox } from '@workspace/lib/public';
+import { useHasMailAccount, useHasMailbox } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
 import type { CommandContext } from '@workspace/lib/types/command-palette';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
@@ -36,6 +36,8 @@ type AppShellProps = {
     };
     sidebar?: ReactNode | ((props: SidebarProps) => ReactNode);
     sidebarMode?: 'collapsible' | 'none';
+    // The mail account on screen, whose mail the palette uses. Without one it uses the user's own.
+    mailOwnerId?: string;
     children?: ReactNode;
 };
 
@@ -44,6 +46,7 @@ export function AppShell({
     rootRoute,
     sidebar,
     sidebarMode = 'collapsible',
+    mailOwnerId,
     children,
 }: AppShellProps) {
     const [appName, setAppName] = useState(initialAppName);
@@ -93,7 +96,7 @@ export function AppShell({
         <LayoutContext.Provider value={layoutValue}>
             <div className="flex flex-col h-dvh">
                 <Topbar rootRoute={rootRoute} />
-                <PaletteRunner />
+                <PaletteRunner mailOwnerId={mailOwnerId} />
                 <div className="flex flex-1 w-full overflow-hidden">
                     {sidebar && !sidebarHidden && <SidebarContainer sidebar={sidebar} />}
                     <main className={cn('flex-1 flex h-full overflow-hidden', sidebarColumnShown && 'hidden')}>
@@ -110,25 +113,25 @@ export function AppShell({
 // The create dialog the palette asked for with openDriveCreate, or null when none is open.
 type CreateDialogKind = EigenDocType | 'folder' | null;
 
-// The index app's public pages, such as the blog, render AppShell without EigenApp, so they have
-// no command palette or preview provider. There this renders nothing, which lets
-// PaletteRunnerInner read both providers without a check.
-function PaletteRunner() {
+// Nothing on the index app's public pages, which render AppShell without EigenApp and so without the
+// palette's and the preview's providers.
+function PaletteRunner({ mailOwnerId }: { mailOwnerId?: string }) {
     const palette = useOptionalCommandPalette();
     const preview = useOptionalPreview();
     const auth = useAuth();
     // The palette is for signed-in users only, so for a visitor Mod+K does nothing.
     if (!palette || !preview || !auth.isAuthenticated) return null;
-    return <PaletteRunnerInner />;
+    return <PaletteRunnerInner mailOwnerOnScreen={mailOwnerId} />;
 }
 
-function PaletteRunnerInner() {
+function PaletteRunnerInner({ mailOwnerOnScreen }: { mailOwnerOnScreen?: string }) {
     usePaletteShortcuts();
     const auth = useAuth();
     const { selection, selectionActions, docSearch, docSearchSession, docCommentSearch } = useCommandPalette();
     const { theme, setTheme } = useTheme();
     const { openPreview } = usePreview();
     const hasMailbox = useHasMailbox();
+    const hasMailAccount = useHasMailAccount();
     const [createDialog, setCreateDialog] = useState<CreateDialogKind>(null);
 
     // The palette hands out drive paths, and the preview takes subjects. It is memoized because
@@ -138,11 +141,13 @@ function PaletteRunnerInner() {
     const toggleTheme = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme]);
 
     const ownerId = auth.user?.id ?? '';
+    const mailOwnerId = mailOwnerOnScreen ?? (hasMailbox ? ownerId : null);
 
     const ctx = useMemo<CommandContext>(
         () => ({
             ownerId,
-            hasMailbox,
+            mailOwnerId,
+            hasMailAccount,
             selection,
             selectionActions,
             docSearch,
@@ -160,7 +165,8 @@ function PaletteRunnerInner() {
         }),
         [
             ownerId,
-            hasMailbox,
+            mailOwnerId,
+            hasMailAccount,
             selection,
             selectionActions,
             docSearch,

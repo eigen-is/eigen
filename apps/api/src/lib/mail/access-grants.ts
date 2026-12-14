@@ -39,7 +39,7 @@ export async function grantAccessForReferences(
             throw new ApiError(400, 'Chat references cannot be granted from mail');
         }
         const { canShare, recipients } = await drive.checkAccessForEmails(ref.mountId, ref.id, grantEmails);
-        if (!canShare) throw new ApiError(403, `You can no longer share "${ref.name}"`);
+        if (!canShare) throw new ApiError(403, `You can no longer share "${path.name}"`);
         preflighted.push({ drive, ref, path, recipients });
     }
 

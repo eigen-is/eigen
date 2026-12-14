@@ -106,6 +106,11 @@ export abstract class Home {
         return {};
     }
 
+    // The address the home's mail goes out from. Whether this server keeps a mailbox for it is another question.
+    public get mailAddress(): string {
+        return this.user.email;
+    }
+
     public get closing(): boolean {
         return this._closing;
     }
@@ -317,6 +322,10 @@ export abstract class Home {
         } catch (err) {
             console.error(`recent: recording ${path.pathId} for ${this.user.id} failed:`, err);
         }
+    }
+
+    public markNotificationRead(tag: string): void {
+        this._notifications?.markReadByTag(tag);
     }
 
     // Uses the fields, not the getters: a getter may refuse a part that is switched off, but its

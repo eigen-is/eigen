@@ -32,10 +32,11 @@ function path(p: Partial<DrivePath> & { name: string; type: DrivePathType }): Dr
     };
 }
 
-function context(items: DrivePath[], selectionActions: PaletteSelectionActions, hasMailbox = true): CommandContext {
+function context(items: DrivePath[], selectionActions: PaletteSelectionActions, hasMailAccount = true): CommandContext {
     return {
         ownerId: 'owner-1',
-        hasMailbox,
+        mailOwnerId: null,
+        hasMailAccount,
         selection: items.length > 0 ? { items } : null,
         selectionActions,
         docSearch: null,
@@ -142,9 +143,9 @@ describe('download as', () => {
 });
 
 describe('the catalog', () => {
-    test('the Mail commands stand down for a user without a mailbox here', () => {
-        const available = (id: string, hasMailbox: boolean) =>
-            navCommands.find((c) => c.id === id)?.availability?.(context([], null, hasMailbox)) ?? true;
+    test('the Mail commands stand down for a user without any mail account', () => {
+        const available = (id: string, hasMailAccount: boolean) =>
+            navCommands.find((c) => c.id === id)?.availability?.(context([], null, hasMailAccount)) ?? true;
         expect(available('nav.mail', true)).toBe(true);
         expect(available('nav.mail', false)).toBe(false);
         expect(available('nav.drive', false)).toBe(true);

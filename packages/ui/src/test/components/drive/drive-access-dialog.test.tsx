@@ -77,7 +77,14 @@ const ADDRESSES: Record<string, string> = {
     [MARK]: 'mark@test.eigen.is',
     [testRef('jan@other.org')]: 'jan@other.org',
 };
-const team = (id: string): MyTeam => ({ id, name: 'Design', members: [], mounts: [], calendars: [] });
+const team = (id: string): MyTeam => ({
+    id,
+    name: 'Design',
+    members: [],
+    mounts: [],
+    calendars: [],
+    mailAddress: null,
+});
 const NO_ACCOUNT = 'No account with this address yet. Ask an admin to create it, or share with a team.';
 
 // What the Drive hooks answer, which a test changes before it opens the dialog.

@@ -67,8 +67,8 @@ type EmailListProps = {
     setCursorIndex: (index: number) => void;
     onRowClick: (emailId: string) => void;
     activeRowId?: string;
-    // True while the inline composer owns typing. The list then neither takes nor reclaims the focus, or the arrows
-    // would switch conversations under a half-written reply. The shortcuts layer stands down on the same signal.
+    // The list then neither takes nor reclaims the focus, or the arrows would switch conversations under a half-written
+    // reply.
     isComposing?: boolean;
     isLoading?: boolean;
     error?: Error | null;
@@ -82,6 +82,7 @@ type EmailListProps = {
     onReply?: (emailId: string) => void;
     onReplyAll?: (emailId: string) => void;
     onForward?: (emailId: string) => void;
+    onSetRead?: (emailIds: string[], isRead: boolean) => void;
     onArchive?: (emailIds: string[]) => void;
     onReportSpam?: (emailIds: string[]) => void;
     onNotSpam?: (emailIds: string[]) => void;
@@ -109,6 +110,7 @@ export function EmailList({
     onReply,
     onReplyAll,
     onForward,
+    onSetRead,
     onArchive,
     onReportSpam,
     onNotSpam,
@@ -133,14 +135,13 @@ export function EmailList({
         resetKey,
     });
 
-    // Keep the keyboard cursor in view. Some code moves the cursor without the list's own key handler: j and k in the
-    // shortcuts layer, and useMailList when it moves the cursor to an opened row.
+    // The cursor also moves outside the list's own key handler, such as by j and k in the shortcuts layer.
     useEffect(() => {
         if (cursorIndex >= 0) virtualizer.scrollToIndex(cursorIndex);
     }, [cursorIndex, virtualizer]);
 
-    // Scrolling and j and k both draw the last rows, so the next page loads as they near the end, or at once when a change
-    // emptied the rows. Never after a failed load, which would be asked for again forever.
+    // The next page loads as the drawn rows near the end, or at once when a change emptied them. Never after a failed
+    // load, which would be asked for again forever.
     useEffect(() => {
         const last = virtualItems.at(-1);
         const nearEnd = orderedEmails.length === 0 || (last && last.index >= orderedEmails.length - 1 - 6);
@@ -180,17 +181,14 @@ export function EmailList({
         : [];
     const contextIds = contextRows.map((e) => e.id);
     const isSingleSelect = contextIds.length === 1;
-    // A search or a label shows rows from many mailboxes, so the menu goes by the rows' own: rows that share one get its
-    // menu, such as Not spam in Spam, and a mix gets the menu of none, with Report spam.
+    // A search shows rows from many mailboxes, so the menu goes by the rows' own: rows that share one get its menu, such
+    // as Not spam in Spam, and a mix gets the menu of none.
     const contextMailbox = contextRows.every((e) => e.mailbox === contextRows[0].mailbox)
         ? (contextRows[0]?.mailbox ?? '')
         : '';
 
-    if (isLoading) {
-        return <LoadingState />;
-    }
-
-    if (error) {
+    // A failed refetch leaves the rows it has on screen.
+    if (error && orderedEmails.length === 0) {
         return <ErrorState message="Could not load emails." detail={error.message} />;
     }
 
@@ -297,7 +295,7 @@ export function EmailList({
                             );
                         })}
                     </div>
-                ) : hasMore ? (
+                ) : isLoading || hasMore ? (
                     <LoadingState />
                 ) : (
                     <EmptyState message="No emails found" />
@@ -308,11 +306,13 @@ export function EmailList({
                 <EmailContextMenu
                     messageIds={contextIds}
                     isSingleSelect={isSingleSelect}
+                    hasUnread={contextRows.some((e) => !e.isRead)}
                     mailboxes={mailboxes}
                     currentMailboxId={contextMailbox}
                     onReply={onReply}
                     onReplyAll={onReplyAll}
                     onForward={onForward}
+                    onSetRead={onSetRead}
                     onArchive={onArchive}
                     onReportSpam={onReportSpam}
                     onNotSpam={onNotSpam}

@@ -43,7 +43,8 @@ A reference holds no name. So a new name or photo changes nothing stored. Each p
 | Chat author, whisper target, comment author, card creator, assignee | yes | no | yes |
 | The actor of a history row or a notification | yes | no | yes |
 | Mention | yes | no | yes |
-| Calendar attendee and organizer | yes, as a stamp on the line | no | the line's address itself |
+| Calendar attendee | yes, as a stamp on the line | no | the line's address itself |
+| Calendar organizer | yes, as a stamp on the line | yes, for a team with a mailbox | the line's address itself |
 | Owner of a Home | yes | yes | never |
 
 The domain docs explain each rule ([ACL.md](ACL.md), [CALENDAR.md](CALENDAR.md), [CHAT.md](CHAT.md), [COMMENTS.md](COMMENTS.md)).

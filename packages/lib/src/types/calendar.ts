@@ -31,7 +31,7 @@ export type CalendarPerson = { ref?: Reference; email?: string };
 export type RsvpStatus = Exclude<Attendee['status'], 'pending'>;
 
 // `userId` is the organizer's Home, known only from the invitation link a guest's copy carries, and `ref` the person,
-// as on an attendee.
+// as on an attendee, or the team that organizes its own event.
 export type Organizer = { userId?: Reference; email: string; name?: string; ref?: Reference };
 
 export type EventData = {

@@ -23,23 +23,27 @@ export function EmlPreviewContent({ path }: { path: DrivePath }) {
 export function MailEmlPreviewContent({ part, size }: { part: MailPartRef; size: number }) {
     const oversize = size > EML_MAX_BYTES;
     const { data, status } = useMailEmlPreview(part.ownerId, part.messageId, part.index, !oversize);
-    return <EmlMessage data={data} status={status} oversize={oversize} />;
+    return <EmlMessage data={data} status={status} oversize={oversize} ownerId={part.ownerId} />;
 }
 
 function EmlMessage({
     data,
     status,
     oversize,
+    ownerId,
 }: {
     data: EmlPreview | undefined;
     status: PreviewStatus;
     oversize: boolean;
+    // The mail account that holds the message, which a file in Drive has none of.
+    ownerId?: string;
 }) {
     return (
         <PreviewPane oversize={oversize} maxBytes={EML_MAX_BYTES} status={status}>
             {data && (
                 <div className={PREVIEW_BODY_CLASS}>
                     <MessageView
+                        ownerId={ownerId}
                         subject={data.subject}
                         from={data.from}
                         to={data.to}
@@ -55,8 +59,7 @@ function EmlMessage({
     );
 }
 
-// A quick look reads a message, it does not act on it: the parts are named and sized, and nothing else —
-// the payload carries no bytes to download or preview.
+// The parts are only named: the payload carries no bytes to download or preview.
 function PreviewAttachments({ data }: { data: EmlPreview }) {
     if (data.attachments.length === 0) return null;
 

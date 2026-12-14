@@ -1,13 +1,15 @@
-// A message's menu in the one menu order: the replies first, Delete last, alone and red.
-import { afterEach, expect, test } from 'bun:test';
+// A message's menu in the one menu order: the replies first, Delete last, alone and red. Download reads the message
+// from the account on screen.
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
-const { createElement } = await import('react');
+const { act, createElement } = await import('react');
 const { AuthProvider } = await import('@workspace/lib/auth');
+const { MailAccountProvider } = await import('@workspace/lib/mail');
 const { ContextMenuAnchor } = await import('@workspace/ui/components/context-menu');
 const { EmailContextMenu } = await import('../../../components/mail/email-context-menu');
 
@@ -16,20 +18,24 @@ afterEach(() => unmount());
 
 const noop = () => {};
 
-async function openMenu(messageIds: string[]) {
+async function openMenu(messageIds: string[], hasUnread = false) {
     ({ unmount } = await renderInDocument(
         createElement(
             AuthProvider,
             null,
-            createElement(ContextMenuAnchor, {
-                contextMenu: { isOpen: true, position: { x: 0, y: 0 }, close: noop, restoreFocus: noop },
-                children: createElement(EmailContextMenu, {
-                    messageIds,
-                    isSingleSelect: messageIds.length === 1,
-                    mailboxes: [],
-                    currentMailboxId: 'INBOX',
-                    onClose: noop,
-                    onPrint: noop,
+            createElement(MailAccountProvider, {
+                account: { ownerId: 'team_sales', name: 'Sales', address: 'sales@example.com' },
+                children: createElement(ContextMenuAnchor, {
+                    contextMenu: { isOpen: true, position: { x: 0, y: 0 }, close: noop, restoreFocus: noop },
+                    children: createElement(EmailContextMenu, {
+                        messageIds,
+                        isSingleSelect: messageIds.length === 1,
+                        hasUnread,
+                        mailboxes: [],
+                        currentMailboxId: 'INBOX',
+                        onClose: noop,
+                        onPrint: noop,
+                    }),
                 }),
             }),
         ),
@@ -37,12 +43,13 @@ async function openMenu(messageIds: string[]) {
     return menuRows();
 }
 
-test('a message reads Reply | Archive, Report spam, Move to folder | Download, Print | Delete', async () => {
+test('a message reads Reply | Mark as unread, Archive, Report spam, Move to folder | Download, Print | Delete', async () => {
     expect(await openMenu(['m1'])).toEqual([
         'Reply',
         'Reply all',
         'Forward',
         '—',
+        'Mark as unread',
         'Archive',
         'Report spam',
         'Move to folder',
@@ -57,10 +64,25 @@ test('a message reads Reply | Archive, Report spam, Move to folder | Download, P
 
 test('a selection drops the single-message rows', async () => {
     expect(await openMenu(['m1', 'm2'])).toEqual([
+        'Mark as unread',
         'Archive 2 emails',
         'Report spam',
         'Move to folder',
         '—',
         'Delete 2 emails',
     ]);
+});
+
+test('a message or selection with unread mail offers Mark as read instead', async () => {
+    const rows = await openMenu(['m1', 'm2'], true);
+    expect(rows).toContain('Mark as read');
+    expect(rows).not.toContain('Mark as unread');
+});
+
+test("Download reads the message from the account's mailbox", async () => {
+    await openMenu(['m1']);
+    const opened = spyOn(window, 'open').mockReturnValue(null);
+    const download = [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === 'Download');
+    await act(async () => void download?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(opened.mock.calls[0]?.[0]).toContain('/mail/team_sales/message/m1/');
 });

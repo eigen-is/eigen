@@ -36,7 +36,7 @@ export function useCommandResults(ctx: CommandContext, input: string, scope: Pal
     // docComment is async but doc (sync IN DOCUMENT) is not — smoothing only the comment section
     // keeps the sync section instant while IN COMMENTS never collapses mid-flight.
     const stableDocComment = useStableWhilePending(docComment.results, docComment.isPending);
-    const stableMail = useStableWhilePending(mail.results, mail.isPending);
+    const stableMail = useStableWhilePending(mail.results, mail.isPending, ctx.mailOwnerId);
     const stableFile = useStableWhilePending(file.results, file.isPending);
     const stableHelp = useStableWhilePending(help.results, help.isPending);
 
@@ -74,8 +74,13 @@ export function useCommandResults(ctx: CommandContext, input: string, scope: Pal
 
 // Holds an async source's last results while its own query is in flight, so its section never flickers and a slow
 // source, such as Pagefind's first load, can't freeze the others (the React docs' ref-in-render caching pattern).
-function useStableWhilePending(results: PaletteResult[], isPending: boolean): PaletteResult[] {
-    const ref = useRef(results);
-    if (!isPending) ref.current = results;
-    return ref.current;
+// Results of another owner are never held, so one mailbox's mail can't show under the next.
+function useStableWhilePending(
+    results: PaletteResult[],
+    isPending: boolean,
+    ownerId: string | null = null,
+): PaletteResult[] {
+    const ref = useRef({ results, ownerId });
+    if (!isPending || ref.current.ownerId !== ownerId) ref.current = { results, ownerId };
+    return ref.current.results;
 }

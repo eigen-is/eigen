@@ -3,7 +3,6 @@
 // passes in and the body, whose remote images wait until the viewer loads them. A sender the server named as a member
 // shows as that member; any other shows as usePerson shows an address, with the name the header gives.
 
-import { getMailComposeUrl } from '@workspace/lib/api';
 import { formatDateTime } from '@workspace/lib/date';
 import { flattenAddresses, NO_SUBJECT, stripRemoteContent } from '@workspace/lib/mail';
 import { usePerson } from '@workspace/lib/public';
@@ -17,12 +16,15 @@ import { Button } from '../button';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
 import { Separator } from '../separator';
 import { ShadowContent } from '../shadow-content';
+import { MailComposeLink } from '../user/mail-compose-link';
 import { UserAvatar } from '../user/user-avatar';
 
 // A repeated header parses to a list, a single one to an object.
 type AddressField = AddressObject | AddressObject[] | null | undefined;
 
 type MessageViewProps = {
+    // The account that holds the message, which its addresses write from. A file in Drive is in none.
+    ownerId?: string;
     subject?: string | undefined;
     from?: AddressField;
     // The member the server says sent it. Without one the sender shows the plain picture.
@@ -42,7 +44,7 @@ type MessageViewProps = {
     highlightTerm?: string;
     // The chips under the header: the reader's own, with their actions, or the preview's plain ones.
     attachments?: ReactNode;
-    // What the host draws after the body, inside the message's own spacing — the reader's invite widgets.
+    // What the host draws after the body, inside the message's own spacing, such as the reader's invite widgets.
     footer?: ReactNode;
     // The body is drawn without its remote content until the viewer loads it. A served preview comes stripped
     // from the server, so nothing is held back and no line shows.
@@ -51,6 +53,7 @@ type MessageViewProps = {
 };
 
 export function MessageView({
+    ownerId,
     subject,
     from,
     senderRef,
@@ -76,7 +79,7 @@ export function MessageView({
     );
     const shownHtml = stripped ? stripped.html : html;
     const body = shownHtml || textAsHtml || text || '';
-    const header: HeaderFields = { subject, from, replyTo, to, cc, bcc, formattedDate };
+    const header: HeaderFields = { ownerId, subject, from, replyTo, to, cc, bcc, formattedDate };
 
     return (
         <div className="space-y-4 mb-6">
@@ -129,56 +132,42 @@ export function MessageView({
     );
 }
 
-// A composer link, so a header address is one click from a reply. The URL is the shared cross-app one,
-// which is why this header needs nothing from the app that draws it.
-function MailLink({ email, name }: { email: string; name: string }) {
-    return (
-        <span className="text-xs text-muted-foreground">
-            <a className="hover:underline" href={getMailComposeUrl(email)} title={email}>
-                {name ? (
-                    <>
-                        {name} &lt;{email}&gt;
-                    </>
-                ) : (
-                    email
-                )}
-            </a>
-        </span>
-    );
-}
-
-// Normalize the ParsedMail AddressObject | AddressObject[] container of one header field.
 function addressObjects(field: AddressField): AddressObject[] {
     return Array.isArray(field) ? field : field ? [field] : [];
 }
 
-// The leaf addresses of a header field: RFC 2822 groups expand through the shared send-path helper,
-// so group members appear here too.
+// The addresses of a header field, with the members of an RFC 2822 group in place of the group.
 function collectAddresses(field: AddressField): { name: string; address: string }[] {
     return addressObjects(field).flatMap((obj) => flattenAddresses(obj.value));
 }
 
-function formatContactObjects(field: AddressField) {
+function AddressList({ field, ownerId }: { field: AddressField; ownerId: string | undefined }) {
     const addresses = collectAddresses(field);
     return addresses.map(({ name, address }, idx) => (
         <span key={address}>
-            <MailLink email={address} name={name} />
+            <span className="text-xs text-muted-foreground">
+                <MailComposeLink email={address} label={name ? `${name} <${address}>` : address} ownerId={ownerId} />
+            </span>
             {idx < addresses.length - 1 ? ', ' : ''}
         </span>
     ));
 }
 
-type HeaderFields = Pick<MessageViewProps, 'subject' | 'from' | 'replyTo' | 'to' | 'cc' | 'bcc'> & {
+type HeaderFields = Pick<MessageViewProps, 'ownerId' | 'subject' | 'from' | 'replyTo' | 'to' | 'cc' | 'bcc'> & {
     formattedDate: string;
 };
 
 function MailHeaderDetails({ header }: { header: HeaderFields }) {
-    const rows: { label: string; node: ReactNode }[] = [];
-    if (header.from) rows.push({ label: 'From', node: formatContactObjects(header.from) });
-    if (header.replyTo) rows.push({ label: 'Reply-to', node: formatContactObjects(header.replyTo) });
-    if (header.to) rows.push({ label: 'To', node: formatContactObjects(header.to) });
-    if (header.cc) rows.push({ label: 'Cc', node: formatContactObjects(header.cc) });
-    if (header.bcc) rows.push({ label: 'Bcc', node: formatContactObjects(header.bcc) });
+    const addressRows = [
+        { label: 'From', field: header.from },
+        { label: 'Reply-to', field: header.replyTo },
+        { label: 'To', field: header.to },
+        { label: 'Cc', field: header.cc },
+        { label: 'Bcc', field: header.bcc },
+    ];
+    const rows: { label: string; node: ReactNode }[] = addressRows
+        .filter(({ field }) => field)
+        .map(({ label, field }) => ({ label, node: <AddressList field={field} ownerId={header.ownerId} /> }));
     rows.push({ label: 'Date', node: <span className="text-foreground">{header.formattedDate}</span> });
     if (header.subject)
         rows.push({ label: 'Subject', node: <span className="text-foreground">{header.subject}</span> });
