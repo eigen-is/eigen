@@ -1,12 +1,12 @@
 // Everything Eigen asks of a mail address: whether a typed value is one, whether it may sign in by SSO, its local part,
-// its domain, the one spelling an address is kept in, and the address a member is known by. The server's identity checks
-// and the browser's forms both ask here, such as a share's people field or a guest's sign-in, so they never disagree.
+// its domain, the spelling people read and the one a machine takes, such as a member's account. The server's identity
+// checks and the browser's forms both ask here, such as a share's people field or a guest's sign-in, so they never
+// disagree.
 
 import { decodeLabel } from './punycode';
 
-// A loose shape, which the reference grammar reads stored addresses with too: whether anyone receives mail there is the
-// mail server's to say. A domain holds none of the characters an address is punctuated with (RFC 5322 § 3.2.3) and no
-// control character, since a mail server skips some of them and would deliver `bob@(x)acme.com` to Bob.
+// A loose shape, as only the mail server knows who gets mail. A domain holds no control character and none an address is
+// punctuated with (RFC 5322 § 3.2.3): a mail server skips some of them and would deliver `bob@(x)acme.com` to Bob.
 const EMAIL_REGEX = /^[^\s@]+@[^\s@()<>[\]:;\\,"\p{Cc}]+\.[^\s@()<>[\]:;\\,"\p{Cc}]+$/u;
 
 // RFC 5321 caps the SMTP path at 256 octets including the angle brackets, so 254 bounds any address.
@@ -18,9 +18,14 @@ export function validateEmailAddress(value: string): boolean {
     return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
-// The spelling Eigen compares and shows an address in, and stores it in for everyone but a member's account: lower
-// case, with the domain in the letters people read. An `xn--` label that stands for no domain, or for one with another
-// `xn--` form, stays, and text with no @ only loses its capitals and the space around it.
+// Typed text as a clean address, or null when it is none. It is checked as written, since folding a domain can drop the
+// character that makes it no address, such as a tab.
+export function parseEmailAddress(typed: string): string | null {
+    return validateEmailAddress(typed) ? cleanAddress(typed) : null;
+}
+
+// The spelling Eigen compares and shows, and stores for everyone but a member's account: lower case, with the domain in
+// the letters people read. An `xn--` label that stands for no domain, or for one with another `xn--` form, stays.
 export function cleanAddress(address: string): string {
     const typed = address.trim();
     if (!typed.includes('@')) return typed.toLowerCase();
@@ -49,9 +54,8 @@ export function addressLocalPart(address: string): string {
     return at < 0 ? address : address.slice(0, at);
 }
 
-// The domain of an address, or a bare domain, as the mailer reads it, so every spelling that reaches one mailbox is one
-// domain. URL folds a host as the mailer does (UTS #46), in the browser too, but would cut text at a path or a port,
-// which the mailer sends on as it is. Folding takes seconds on a hostile sender's 100 KB, which no address can hold.
+// The domain of an address, or a bare domain, as the mailer folds it (UTS #46). URL folds alike, but would cut text at a
+// path or a port, which the mailer sends on, and takes seconds on a hostile sender's 100 KB, which no address can hold.
 export function addressDomain(address: string): string {
     let domain = address.slice(address.lastIndexOf('@') + 1).toLowerCase();
     if (domain.length > EMAIL_MAX_LENGTH) return domain;

@@ -129,7 +129,6 @@ const eigenMembers = {
                 return ctx.json({ user });
             },
         ),
-        // For a guest whose emailed code was right, and a demo visitor. Its caller has checked who asks.
         signInWithoutPassword: createAuthEndpoint.serverOnly(
             { method: 'POST', body: z.object({ userId: z.string() }) },
             async (ctx) => {

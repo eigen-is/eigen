@@ -39,6 +39,7 @@ export {
     EMAIL_MAX_LENGTH,
     isSsoAddress,
     memberAddress,
+    parseEmailAddress,
     validateEmailAddress,
     wireAddress,
 } from './email';

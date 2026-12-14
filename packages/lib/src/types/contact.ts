@@ -68,8 +68,8 @@ export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: stri
 // makes a new one, which gets its own index.
 const indexes = new WeakMap<readonly Contact[], ReadonlyMap<string, Contact>>();
 
-// A card keeps an address as it was written, so a contact saved as Grace@example.com is grace@example.com. The user's own
-// card, the one with a self-link, is theirs alone: another address on it never names someone else as the user.
+// A card keeps an address as written, so both sides are cleaned first. The user's own card, the one with a self-link, is
+// theirs alone: another address on it never names someone else as the user.
 export function findContactByEmail(contacts: readonly Contact[], email: string): Contact | undefined {
     let index = indexes.get(contacts);
     if (!index) {
