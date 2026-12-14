@@ -4,6 +4,7 @@
 // shortcuts.
 
 import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router';
+import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import { canonicalMailbox, MAILBOX_JUNK, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
 import { usePathInfos } from '@workspace/lib/drive';
 import { useEmail, useEmails, useMailAccount, useMailboxes } from '@workspace/lib/mail';
@@ -344,7 +345,7 @@ function MailRoute() {
                         onForward={actions.handleForwardEmail}
                         notice={
                             canonicalMailbox(mailbox) === MAILBOX_JUNK && !isSearching
-                                ? 'Messages that have been in Spam for more than 30 days are deleted.'
+                                ? `Messages that have been in Spam for more than ${JUNK_MAX_AGE_DAYS} days are deleted.`
                                 : undefined
                         }
                     />

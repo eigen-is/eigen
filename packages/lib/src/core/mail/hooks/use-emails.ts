@@ -7,6 +7,7 @@ import type { InfiniteData, QueryClient, UseInfiniteQueryResult } from '@tanstac
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getMailComposeUrl, mailApi } from '@workspace/lib/api';
 import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
+import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Email, EmailFlags, EmailSummary, MailboxPage, MailPageCursor } from '@workspace/lib/types/mail';
 import { useCallback, useMemo } from 'react';
@@ -16,7 +17,6 @@ import { useMailAccount } from '../mail-account';
 import type { EmailPatch } from './keys';
 import { emailKeys, invalidateEmailDetails, invalidateMailChanged, patchEmails, removeEmailDetails } from './keys';
 
-const MAIL_PAGE_SIZE = 200;
 const MESSAGES = { one: 'The message', many: 'messages' };
 
 export function useEmails(

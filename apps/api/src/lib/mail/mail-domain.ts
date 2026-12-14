@@ -3,6 +3,7 @@
 // discovers, such as new mail arriving, into live updates and, for a user, notifications. Arriving mail
 // lands in the inbox, or in Junk when the spam filter marked it, and a move can teach that filter.
 
+import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import {
     canonicalMailbox,
     canReportSpam,
@@ -61,7 +62,7 @@ import { MAX_PERSONALISED_SEND_BYTES } from './recipients';
 import { appendDraftReferences, appendReferenceLinks } from './reference-links';
 import { learn } from './rspamd';
 import { draftToOutboundMail } from './sender';
-import { buildMailAccountChangedEvent, buildMailDeletedEvent, buildMailEvent, MAX_ROW_EVENTS } from './sse-events';
+import { buildMailAccountChangedEvent, buildMailDeletedEvent, buildMailEvent } from './sse-events';
 import { welcomeMail } from './welcome';
 
 // An answer to the browser names a part and its size. The bytes come from the part's own route, because the browser's
@@ -168,7 +169,9 @@ export class Mail {
     private broadcast(changes: readonly SSEventMail[]): void {
         if (changes.length === 0) return;
         const ownerId = this.home.user.id;
-        const events = changes.length > MAX_ROW_EVENTS ? [buildMailAccountChangedEvent(ownerId)] : changes;
+        // Patching more rows than a page keeps a tab about as busy as refetching the pages it has loaded, and each row
+        // of a team's mail goes to every member online.
+        const events = changes.length > MAIL_PAGE_SIZE ? [buildMailAccountChangedEvent(ownerId)] : changes;
         const owner = parseReference(ownerId);
         if (owner?.kind !== 'team') {
             for (const event of events) this.home.broadcast(event);
@@ -254,7 +257,7 @@ export class Mail {
         mailbox: string,
         opts?: { limit?: number; beforeReceivedAt?: number; beforeId?: string },
     ): Promise<MailboxPage> {
-        const { limit = 200, beforeReceivedAt, beforeId } = opts ?? {};
+        const { limit = MAIL_PAGE_SIZE, beforeReceivedAt, beforeId } = opts ?? {};
         // Half a cursor, such as a tab on an older build sends, would serve the first page over and over.
         if ((beforeReceivedAt === undefined) !== (beforeId === undefined)) {
             throw new ApiError(400, 'A page cursor needs both beforeReceivedAt and beforeId');

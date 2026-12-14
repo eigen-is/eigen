@@ -2,6 +2,7 @@
 // the members whose Home is loaded, once, in the order the changes were made, and names the team. An event row holds
 // the sender and the subject, so nobody outside the team hears one, a member who left included.
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { MAIL_PAGE_SIZE } from '@workspace/lib/constants/mail';
 import { MAILBOX_ARCHIVE, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -12,7 +13,6 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home';
 import { atHome } from '../../lib/home/get-home';
 import type { Mail } from '../../lib/mail/mail-domain';
-import { MAX_ROW_EVENTS } from '../../lib/mail/sse-events';
 import * as mailer from '../../lib/mailer/mailer';
 import * as references from '../../lib/user/references';
 import { deleteMessages, fileUntilIndexed, makeEml, moveMessages, setMessageFlags } from '../mail-test-helpers';
@@ -198,7 +198,7 @@ describe("A team mailbox's events", () => {
 describe('A batch', () => {
     test('up to the limit sends a row per message, and one past it a single event that names the team alone', async () => {
         const ids: string[] = [];
-        for (let i = 0; i <= MAX_ROW_EVENTS; i++) ids.push(await deliver(`Batch ${i}`));
+        for (let i = 0; i <= MAIL_PAGE_SIZE; i++) ids.push(await deliver(`Batch ${i}`));
         const atLimit = ids.slice(1);
         const [rows] = await heardBy([colleague], () => mail.messagesSetFlags(atLimit, { read: true }));
         expect(rows.map((event) => event.type)).toEqual(atLimit.map(() => SSEventType.MAIL_FLAGS_CHANGED));

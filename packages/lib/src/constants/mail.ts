@@ -1,5 +1,11 @@
 // The mail limits and defaults the app and the API share, such as the caps on one outgoing message, so the composer
-// refuses what the server would refuse.
+// refuses what the server would refuse and a notice names the age the server goes by.
+
+// One page of a mailbox's list.
+export const MAIL_PAGE_SIZE = 200;
+
+// How long a message stays in Spam before the server deletes it.
+export const JUNK_MAX_AGE_DAYS = 30;
 
 // The composer enforces the reference cap too, so a 21st linked document is refused before it 422s every save.
 export const MAX_SEND_RECIPIENTS = 100;

@@ -5,6 +5,7 @@
 
 import type { FSWatcher } from 'node:fs';
 import * as path from 'node:path';
+import { JUNK_MAX_AGE_DAYS } from '@workspace/lib/constants/mail';
 import {
     isStandardMailbox,
     MAILBOX_DRAFTS,
@@ -50,7 +51,7 @@ const BACKGROUND_RECONCILE_INTERVAL_MS = 60 * 1000;
 const DRAFT_ATTACHMENTS_DIR = 'draft-attachments';
 // A file uploaded for a draft is folded into the draft at its next save: one older than this was abandoned.
 const DRAFT_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const JUNK_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const JUNK_MAX_AGE_MS = JUNK_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 // Messages a batch or a sync changes in one go, with a turn of the event loop between: one transaction per message
 // dominates a cold index, and a change of thousands in one piece would hold the loop.
 const INDEX_CHUNK = 250;
