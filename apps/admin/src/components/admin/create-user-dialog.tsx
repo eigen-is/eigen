@@ -19,11 +19,9 @@ import {
     validateEmailAddress,
     validateUsername,
 } from '@workspace/lib/validation';
-import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
+import { Field, FieldContent, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { LoadingState } from '@workspace/ui/components/layout/app';
-import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
@@ -66,6 +64,12 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
     const email = memberAddress(user.username, mailDomain);
     const offersSsoOnly = role === 'member' && ssoDomains.includes(addressDomain(email));
     const passwordless = offersSsoOnly && ssoOnly;
+    const problems = {
+        name: !user.name.trim() && FIELD_MESSAGES.nameMissing,
+        username: addressProblem(user.username, { mailDomain, ssoDomains }, passwordless),
+        password: !passwordless && user.password.length < MIN_PASSWORD_LENGTH && FIELD_MESSAGES.passwordTooShort,
+    };
+    const update = (patch: Partial<NewUser>) => setUser((prev) => ({ ...prev, ...patch }));
 
     return (
         <FormDialogForm
@@ -74,13 +78,7 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
             }
             submitLabel="Create"
             onSubmit={async () => {
-                if (
-                    !user.name.trim() ||
-                    addressProblem(user.username, { mailDomain, ssoDomains }, passwordless) ||
-                    (!passwordless && user.password.length < MIN_PASSWORD_LENGTH)
-                ) {
-                    return false;
-                }
+                if (Object.values(problems).some(Boolean)) return false;
                 try {
                     await createUser.mutateAsync({
                         name: user.name.trim(),
@@ -96,14 +94,21 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
                 }
             }}
         >
-            <CreateUserFields
-                user={user}
-                onChange={(patch) => setUser((prev) => ({ ...prev, ...patch }))}
-                domains={{ mailDomain, ssoDomains }}
-                passwordless={passwordless}
-                taken={taken?.username === user.username ? taken.message : undefined}
+            <TextField
+                label="Name"
+                maxLength={MEMBER_NAME_MAX_LENGTH}
+                value={user.name}
+                onChange={(name) => update({ name })}
+                problem={problems.name}
             />
-
+            <TextField
+                label={ssoDomains.length > 0 ? 'Username or email' : 'Username'}
+                mailDomain={user.username.includes('@') ? null : mailDomain}
+                value={user.username}
+                onChange={(username) => update({ username })}
+                problem={problems.username}
+                error={taken?.username === user.username && taken.message}
+            />
             <Field>
                 <FieldLabel htmlFor={roleId}>Role</FieldLabel>
                 <FieldContent>
@@ -124,59 +129,11 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
                 <NewPasswordField
                     label="Password"
                     password={user.password}
-                    onPasswordChange={(password) => setUser((prev) => ({ ...prev, password }))}
+                    onPasswordChange={(password) => update({ password })}
+                    problem={problems.password}
                 />
             )}
         </FormDialogForm>
-    );
-}
-
-// Its own component, so it reads whether its form's Create was pressed.
-function CreateUserFields({
-    user,
-    onChange,
-    domains,
-    passwordless,
-    taken,
-}: {
-    user: NewUser;
-    onChange: (patch: Partial<NewUser>) => void;
-    domains: Domains;
-    passwordless: boolean;
-    taken?: string;
-}) {
-    const id = useId();
-    const submitted = useFormSubmitted();
-    const problem = taken ?? (submitted ? addressProblem(user.username, domains, passwordless) : undefined);
-
-    return (
-        <>
-            <TextField
-                label="Name"
-                maxLength={MEMBER_NAME_MAX_LENGTH}
-                value={user.name}
-                onChange={(name) => onChange({ name })}
-                problem={!user.name.trim() && FIELD_MESSAGES.nameMissing}
-            />
-
-            <Field>
-                <FieldLabel htmlFor={`${id}-username`}>
-                    {domains.ssoDomains.length > 0 ? 'Username or email' : 'Username'}
-                </FieldLabel>
-                <FieldContent>
-                    <MailDomainInput
-                        id={`${id}-username`}
-                        value={user.username}
-                        onChange={(e) => onChange({ username: e.target.value })}
-                        mailDomain={user.username.includes('@') ? null : domains.mailDomain}
-                        autoComplete="off"
-                        aria-invalid={!!problem || undefined}
-                        aria-describedby={problem ? `${id}-username-error` : undefined}
-                    />
-                    {problem && <FieldError id={`${id}-username-error`}>{problem}</FieldError>}
-                </FieldContent>
-            </Field>
-        </>
     );
 }
 
