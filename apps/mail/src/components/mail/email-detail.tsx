@@ -2,6 +2,7 @@
 // beside the list. Opening an unread message marks it read.
 
 import { canReportSpam, MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
+import { useMailAccount } from '@workspace/lib/mail';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
@@ -113,6 +114,7 @@ export function EmailDetail({
     remoteImagesLoaded,
     onLoadRemoteImages,
 }: EmailDetailProps) {
+    const { ownerId } = useMailAccount();
     const openedId = useRef<string | null>(null);
 
     // toggleMailRead is a new function on every render, so the Effect Event reads the latest.
@@ -132,6 +134,7 @@ export function EmailDetail({
             {/* Always a scrollbar: the body scales to the pane's width, so one that came and went would oscillate. */}
             <div className="app-gutter flex-1 overflow-y-scroll" data-document="email-detail">
                 <MessageView
+                    ownerId={ownerId}
                     subject={email.subject}
                     from={email.from}
                     senderRef={email.senderRef}

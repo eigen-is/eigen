@@ -227,6 +227,15 @@ test("someone with only a team's mailbox opens on it", async () => {
     expect(mailAskedOf(ME)).toEqual([]);
 });
 
+test("an address in a team's message opens the team's composer, also for someone with only that mailbox", async () => {
+    session.user = { ...session.user, email: 'jan@elsewhere.example' };
+    await open(`/${SALES}/inbox?mailId=ours`);
+    await showing('Hello');
+    await click([...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('To: ')));
+    const from = document.querySelector('[data-slot="popover-content"] a');
+    expect(from?.getAttribute('href')).toEndWith(`/${SALES}/inbox?mode=compose&to=ada%40example.com`);
+});
+
 test('an owner id that is no account of the user shows not found and asks for none of its mail', async () => {
     await open(`/${OTHER}/inbox?mailId=mine`);
     await showing('This page could not be found.');
