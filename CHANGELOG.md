@@ -24,6 +24,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **The row under the pointer** — in every list it turns grey, where it looked the same as the open row. In Drive's grid a hovered file gets a fainter border than the open one
 - **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
+- **Settings pages** — Space's and Admin's settings and the edit form of a contact look the same: small headings, every switch at the right and plain sentences instead of colored boxes
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner
 - **Large drives** — lists such as All docs or All images, search, sorting a big folder by name and moving or trashing a big folder are several times faster on a drive with many files
@@ -99,6 +100,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Limits in Admin** — you can empty a storage limit or the number of backups to keep and type a new one, where the old number came back or the new one jumped
 - **Settings that fail to load** — Admin's settings pages and Space's **Mail** and **Preferences** say so, where Admin kept loading and Space showed the defaults as your choices
 - **Restoring a backup in Admin** — the question names the person or team, not their internal id
+- **Keyboard shortcuts in Space** — a click on the words turns them on too, where only the switch itself worked
 - **Screen readers** — switches, menus and copy fields that had no name, such as a team drive's switch and Calendar's view choice, say what they are
 - **Tall text in Sheets** — text taller than its row shows its first lines on screen, as in Google Sheets, where a short row cut off its top
 

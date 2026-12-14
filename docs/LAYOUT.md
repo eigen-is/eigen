@@ -61,6 +61,12 @@ In an editor the bar that spans the screen is the editor bar. The detail takes t
 
 Every properties panel, in Vector, Slides, Docs and Sheets, writes its sections in one order: geometry (Transform, Layout), content (Text, Spacing, Image), paint (Fill, Color, Background, Stroke, Border, Shape, Arrowheads, Sketch), appearance, actions (Arrange, Align), then Delete. It is a convention, not a sort: a panel's titles are literals and its guards only filter, so the written order is the drawn order, and the tab order follows what the eye sees. A new section slots into its group, and a group a panel lacks is absent.
 
+## A settings page is sections under small capitals
+
+A page of settings in Admin or Space, Team settings and a contact's edit form are `SettingsSection`s (`packages/ui/src/components/layout/app/settings-section.tsx`) with a `Separator` between them: a small heading in grey capitals, at most one sentence on the whole section, and its fields. One on/off setting is a `SwitchRow` beside it, with its label and one sentence on what it does at the left and the switch at the right. Every hint under a field or a switch is 14px grey.
+
+A remark for the reader is a plain grey sentence, never a colored box. An `Alert` is for something the reader loses if they miss it, such as recovery codes that show once. A field's placeholder never repeats its label.
+
 ## Every horizontal inset is the one gutter
 
 **Every list, toolbar, header and pane takes its horizontal inset from `--app-gutter-x`**, through the `app-gutter-x` or `app-gutter` class (`packages/ui/src/styles/globals.css`). So a row, its header and the toolbar above it share one left edge. The gutter widens from the `sm` breakpoint. The navigation sidebar beside the content narrows it with `app-gutter-sidebar`, because its items are padded pills, and the topbar's left block takes the same class so it shares the sidebar's edge. It keeps it on a page without a sidebar, such as an editor or Mail, so the logo stands in one place on every page. A dialog pads with its own `p-6` instead.
