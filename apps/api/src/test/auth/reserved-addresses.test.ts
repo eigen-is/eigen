@@ -4,8 +4,9 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { authedRequest, createTeam, getTestContext, rejectionOf } from '../setup';
+import { authedRequest, createTeam, getTestContext } from '../setup';
 
 let ctx: TestContext;
 
@@ -15,9 +16,17 @@ beforeAll(async () => {
 
 describe('Reserved mail addresses', () => {
     test('createMember rejects a reserved local part on the mail domain', async () => {
-        await expect(
-            createMember({ email: 'postmaster@test.eigen.is', password: 'testpassword123', name: 'Fake Postmaster' }),
-        ).rejects.toThrow(/reserved/i);
+        expect(
+            (
+                await rejectionOf(
+                    createMember({
+                        email: 'postmaster@test.eigen.is',
+                        password: 'testpassword123',
+                        name: 'Fake Postmaster',
+                    }),
+                )
+            ).message,
+        ).toMatch(/reserved/i);
     });
 
     test('POST /settings/users returns 400 for a reserved address', async () => {

@@ -21,17 +21,9 @@ import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
 import type { User } from '../../lib/user';
 import * as snapshot from '../../lib/versioning/snapshot';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import {
-    authedRequest,
-    chatGet,
-    chatPost,
-    createTestUserOnStorage,
-    driveGet,
-    drivePost,
-    findOrFail,
-    rejectionOf,
-} from '../setup';
+import { authedRequest, chatGet, chatPost, createTestUserOnStorage, driveGet, drivePost, findOrFail } from '../setup';
 
 const M = 'default';
 

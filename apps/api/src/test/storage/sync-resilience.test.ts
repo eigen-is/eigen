@@ -40,8 +40,9 @@ import {
     settlesWithin,
 } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sync-resilience-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-sync-resilience-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {
@@ -527,7 +528,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
     });
 
     test('a data-dir relocation keeps pending uploads (stagingPath resolves against the current stagingDir)', async () => {
-        const id = `relocate-${Date.now()}`;
+        const id = `relocate-${crypto.randomUUID()}`;
         // The "S3" backing store is remote — a host migration does NOT move it; only the local data dir moves.
         const backing = new FaultStorage(new LocalStorage(join(TEST_DIR, `backing-${id}`)));
         const config = createS3MountConfig(id);
@@ -572,7 +573,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
     test('a pending row is a name in staging: an absolute path names nothing, so the file there is not uploaded', async () => {
         const { mount, fault } = await createS3Mount('absolute-staging-path');
         await mount.init();
-        const outside = join(TEST_DIR, `outside-${Date.now()}`);
+        const outside = join(TEST_DIR, `outside-${crypto.randomUUID()}`);
         writeFileSync(outside, 'a file of this host');
         const db = new Database(join(dirname(mount.stagingDir), 'metadata.db'));
         db.run(
@@ -603,7 +604,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
         // A non-empty directory at the temp path: the rename of the staged copy's side file onto it fails.
         mkdirSync(join(mount.getTempPath(tempId), 'blocker'), { recursive: true });
         const before = readdirSync(mount.tmpDir);
-        const error = await mount.downloadToTemp(dataDbId, tempId).catch((e: unknown) => e);
+        const error = await rejectionOf(mount.downloadToTemp(dataDbId, tempId));
         expect(error).toBeInstanceOf(Error);
         expect(error).not.toBeInstanceOf(ApiError);
         expect(readdirSync(mount.tmpDir)).toEqual(before);
@@ -834,7 +835,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
         await plantStaleWal(tempPath);
         const storageKey = await mount.getStorageKey(dataDbId);
         fault.failReadKeys.add(storageKey);
-        await expect(readItems(mount, docConfigNoSnap, dataDbId)).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(readItems(mount, docConfigNoSnap, dataDbId))).toBe(503);
         fault.failReadKeys.delete(storageKey);
 
         expect((await readItems(mount, docConfigNoSnap, dataDbId)).map((row) => row.data)).toEqual(['a', 'b', 'c']);
@@ -855,7 +856,7 @@ describe('data-loss guard — crash recovery must not overwrite a good object wi
         const dataDbId = await provisionStoredAbc(mount);
         mkdirSync(`${mount.getTempPath(dataDbId)}-wal`, { recursive: true });
 
-        await expect(mount.downloadToTemp(dataDbId, dataDbId)).rejects.toThrow('-wal');
+        expect((await rejectionOf(mount.downloadToTemp(dataDbId, dataDbId))).message).toContain('-wal');
     });
 
     test('a staged-copy recovery over an orphan -wal beside the temp path yields the staged bytes', async () => {
@@ -929,7 +930,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
         const mount = await Mount.open(
             OWNER_ID,
             TEST_DIR,
-            createTestMountConfig(`reindex-teardown-${Date.now()}`, 'local'),
+            createTestMountConfig(`reindex-teardown-${crypto.randomUUID()}`, 'local'),
             createGetLocalDatabase(TEST_DIR),
             extract,
         );
@@ -962,7 +963,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
     // Finding 3: a PUT that never resolves must hit the queue's client-side timeout and be treated as
     // a failure (back off, release the semaphore, advance the loop), not hang the drain forever.
     test('a hung PUT times out and backs off instead of stalling the queue', async () => {
-        const { mount, fault } = await createS3Mount(`put-timeout-${Date.now()}`);
+        const { mount, fault } = await createS3Mount(`put-timeout-${crypto.randomUUID()}`);
         await mount.init();
         const { dataDbId } = await provisionDoc(mount);
 
@@ -1005,7 +1006,7 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
         const mount = await Mount.open(
             OWNER_ID,
             TEST_DIR,
-            createTestMountConfig(`reindex-close-timeout-${Date.now()}`, 'local'),
+            createTestMountConfig(`reindex-close-timeout-${crypto.randomUUID()}`, 'local'),
             createGetLocalDatabase(TEST_DIR),
             extract,
         );

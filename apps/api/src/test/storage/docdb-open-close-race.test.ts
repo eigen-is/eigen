@@ -22,13 +22,13 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
-import { rejectionOf } from '../setup';
+import { rejectionOf, statusOf } from '../rejection-test-helpers';
 
 // Regression net for the open/close serialization in docs/SYNC.md: every open, create and close of
 // one pathId queues on its mount.documentDbs slot, and tick/close snapshots never park on the
 // container lock (the H→F→C deadlock).
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-docdb-open-close-race-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-docdb-open-close-race-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {
@@ -488,7 +488,7 @@ describe('unchanged paths', () => {
 
         // A sustained outage: the create's flush and the cleanup close's final sync both fail.
         storage.write = () => Promise.reject(new ApiError(503, 'storage unavailable'));
-        await expect(mount.createDatabase(docConfig, dataDbId)).rejects.toThrow('storage unavailable');
+        expect((await rejectionOf(mount.createDatabase(docConfig, dataDbId))).message).toContain('storage unavailable');
 
         // Pre-fix the connection stayed open (30s timer, fd, -wal/-shm) with no slot pointing at it.
         const tempPath = mount.getTempPath(dataDbId);
@@ -510,16 +510,11 @@ describe('mount teardown', () => {
         const teardown = mount.closeAllDatabases();
         await gate.parked;
         // Queues on the slot the sweep already visited; pre-fix it adopted the failed close's temp.
-        const queued = mount
-            .withDatabase(docConfig, dataDbId, async () => {})
-            .then(
-                () => null,
-                (err: unknown) => err,
-            );
+        const queued = statusOf(mount.withDatabase(docConfig, dataDbId, async () => {}));
         gate.fail(new ApiError(503, 'storage unavailable'));
 
         expect(await settlesWithin([teardown], SETTLE_BOUND_MS)).toBe(true);
-        expect(await queued).toMatchObject({ status: 503 });
+        expect(await queued).toBe(503);
         expect(mount.documentDbs.size).toBe(0);
         expect(existsSync(mount.getTempPath(dataDbId))).toBe(true);
     });

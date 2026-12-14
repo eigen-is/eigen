@@ -5,6 +5,7 @@ import { CollabDocument } from '../../lib/collab/collab-document';
 import { ApiError } from '../../lib/core/errors';
 import { getSyntheticTeamUser, TeamHome } from '../../lib/home/team-home';
 import { waitFor } from '../fault-storage-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { getTestContext } from '../setup';
 
 // Each test builds a team Home of its own, with one document on a team mount.
@@ -39,7 +40,7 @@ describe('collab documents at Home teardown', () => {
         const closeAllDatabases = mount.closeAllDatabases.bind(mount);
         let lateOpen: unknown = null;
         spyOn(mount, 'closeAllDatabases').mockImplementationOnce(async () => {
-            lateOpen = await home.drive.getCollabDocument(mountId, docId).catch((e: unknown) => e);
+            lateOpen = await rejectionOf(home.drive.getCollabDocument(mountId, docId));
             return closeAllDatabases();
         });
 

@@ -25,7 +25,7 @@ import {
 // after a newer PUT for the same key already landed. Pins the orphan-tracking repair
 // (trackOrphan) and the staged-copy integrity check. Sibling of sync-resilience.test.ts.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-uq-failure-injection-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-uq-failure-injection-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {

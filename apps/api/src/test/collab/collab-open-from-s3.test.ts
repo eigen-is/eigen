@@ -15,7 +15,7 @@ import { getTestContext, listenOnPort, present, stopListening } from '../setup';
 
 // Collab opens whose data.db comes over Bun's real S3 client from a fake S3; needs a listening server (app.handle() never upgrades).
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-open-from-s3-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-collab-open-from-s3-${crypto.randomUUID()}`);
 const MOUNT_ID = 'collab-open-s3';
 
 type CollabClient = { ws: WebSocket; frames: number[]; closed: Promise<{ code: number; reason: string }> };

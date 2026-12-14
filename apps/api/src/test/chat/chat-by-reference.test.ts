@@ -25,6 +25,7 @@ import {
     drivePost,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -369,7 +370,7 @@ describe('The target of a whisper or an emote', () => {
     });
 
     test('a whisper or an emote at a former member still on the ACL is refused', async () => {
-        const former = await createTestUser(`former-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Former');
+        const former = await freshUser('Former');
         await deleteUserCompletely(former.id);
         const chatId = await chatWith();
         await writeOldAcl(chatId, [{ id: testRef(former.id), read: true, write: true }]);

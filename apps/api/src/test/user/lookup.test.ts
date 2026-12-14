@@ -5,7 +5,7 @@ import type { Person } from '@workspace/lib/types/public';
 import { getServerConfig } from '../../lib/config/server-config';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, createTeam, createTestGuest, createTestUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, createTeam, createTestGuest, freshUser, getTestContext } from '../setup';
 
 function lookUp(sessionToken: string, ids: string[]): Promise<Response> {
     return authedRequest(sessionToken, '/users/lookup', {
@@ -30,11 +30,7 @@ describe('POST /users/lookup', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         guest = await createTestGuest('Lookup Guest');
-        leaver = await createTestUser(
-            `lookup-leaver-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Anna Jansen',
-        );
+        leaver = await freshUser('Anna Jansen');
         await deleteUserCompletely(leaver.id);
         const orgId = getServerConfig()?.orgId ?? '';
         teamRef = teamOwnerId(await createTeam(ctx, orgId, 'Lookup Team'));

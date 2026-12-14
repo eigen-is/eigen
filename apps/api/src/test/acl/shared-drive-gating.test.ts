@@ -5,6 +5,7 @@ import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, driveUpload, firstMountId, getTestContext } from '../setup';
 
@@ -357,15 +358,9 @@ describe('SharedDrive gating enumeration', () => {
             const call = entry.call;
             if (!call) throw new Error(`classification for ${name} needs a call`);
             switch (entry.gate) {
-                case 'denies': {
-                    const err = await call(sd).then(
-                        () => null,
-                        (e: unknown) => e,
-                    );
-                    expect(err).toBeInstanceOf(ApiError);
-                    expect((err as ApiError).status).toBe(403);
+                case 'denies':
+                    expect(await statusOf(call(sd))).toBe(403);
                     break;
-                }
                 case 'denies-each':
                     expect(await call(sd)).toMatchObject({ failed: [{ id: fileId }] });
                     break;

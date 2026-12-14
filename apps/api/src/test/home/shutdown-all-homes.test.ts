@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { atHome, getHome, shutdownAllHomes } from '../../lib/home/get-home';
 import { createSSEStream } from '../../lib/home/sse-stream';
+import { statusOf } from '../rejection-test-helpers';
 import { createTestUser, getTestContext } from '../setup';
 
 // shutdownAllHomes refuses every home for the rest of the process, so its test has a file of its own.
@@ -25,7 +26,7 @@ describe('shutdownAllHomes', () => {
         };
 
         const shutdown = shutdownAllHomes();
-        await expect(getHome(userId)).rejects.toMatchObject({ status: 503 });
+        expect(await statusOf(getHome(userId))).toBe(503);
         release();
         await shutdown;
         while (!(await reader.read()).done) {}

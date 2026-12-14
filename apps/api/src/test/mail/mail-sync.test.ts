@@ -44,6 +44,7 @@ import {
     ensureServer,
     eventually,
     findOrFail,
+    freshUser,
     present,
 } from '../setup';
 
@@ -142,7 +143,7 @@ describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', (
     let token: string;
 
     beforeAll(async () => {
-        const userEmail = `mailsync-${Date.now()}@test.eigen.is`;
+        const userEmail = `mailsync-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Sync Test');
         userId = user.id;
         token = user.sessionToken;
@@ -152,7 +153,7 @@ describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', (
     });
 
     test('serve-stale: listMessages returns the current DB state without waiting for a pending background sync', async () => {
-        const box = `Stale-${Date.now()}`;
+        const box = `Stale-${crypto.randomUUID()}`;
         seedMaildirFolder(userId, box);
 
         // First open (empty DB) — blocking path, gives us one known indexed row.
@@ -186,11 +187,11 @@ describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', (
     });
 
     test('cold-index correctness: batched insert produces the same counts/flags/FTS as the old per-row path', async () => {
-        const box = `Cold-${Date.now()}`;
+        const box = `Cold-${crypto.randomUUID()}`;
         seedMaildirFolder(userId, box);
 
         const TOTAL = 260; // > NEW_CHUNK (250) — spans two chunks
-        const NEEDLE = `coldindexneedle${Date.now()}`;
+        const NEEDLE = `coldindexneedle${crypto.randomUUID().replaceAll('-', '')}`;
         let flaggedId = '';
         let needleId = '';
         for (let i = 0; i < TOTAL; i++) {
@@ -223,7 +224,7 @@ describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', (
     });
 
     test("a bad .eml in a chunk does not drop the chunk's other inserts", async () => {
-        const box = `Bad-${Date.now()}`;
+        const box = `Bad-${crypto.randomUUID()}`;
         seedMaildirFolder(userId, box);
 
         const goodIds: string[] = [];
@@ -252,7 +253,7 @@ describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', (
         let coalesceToken: string;
 
         beforeAll(async () => {
-            coalesceEmail = `mailsync-coalesce-${Date.now()}@test.eigen.is`;
+            coalesceEmail = `mailsync-coalesce-${crypto.randomUUID()}@test.eigen.is`;
             const user = await createTestUser(coalesceEmail, 'testpassword123', 'Mail Sync Coalesce Test');
             coalesceUserId = user.id;
             coalesceToken = user.sessionToken;
@@ -284,7 +285,7 @@ describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', (
 
 describe('Only the delivered message is new', () => {
     test('a first index announces the delivery alone, not the welcome mail beside it', async () => {
-        const userEmail = `mailcold-${Date.now()}@test.eigen.is`;
+        const userEmail = `mailcold-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Cold Index Test');
         // Files the welcome mail with its row, announcing nothing.
         await initHome(user);
@@ -300,7 +301,7 @@ describe('Only the delivered message is new', () => {
     });
 
     test('a delivery after the index is lost re-announces nothing but itself', async () => {
-        const userEmail = `mailreindex-${Date.now()}@test.eigen.is`;
+        const userEmail = `mailreindex-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Reindex Test');
         await initHome(user);
 
@@ -326,7 +327,7 @@ describe('Only the delivered message is new', () => {
     });
 
     test('a file another program puts in cur/ or new/ announces no new mail, and a delivery does', async () => {
-        const userEmail = `mailcur-${Date.now()}@test.eigen.is`;
+        const userEmail = `mailcur-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Cur Test');
         await initHome(user);
         await deliverEmail(userEmail, 'Indexes the inbox', 'a');
@@ -354,14 +355,14 @@ describe('Only the delivered message is new', () => {
     // Dovecot files an unread message an IMAP client moves in the target's new/, under its name or a new one, and the
     // folder it left can sync first and drop its row, so the inbox finds a file it has no row for anywhere.
     test('an unread message an IMAP client moves into the inbox announces no new mail', async () => {
-        const userEmail = `mailimapmove-${Date.now()}@test.eigen.is`;
+        const userEmail = `mailimapmove-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail IMAP Move');
         await initHome(user);
         await deliverEmail(userEmail, 'Indexes the inbox', 'a');
         await dismissMailNotifications(user);
         const mail = (await getHome(user.id)).mail;
         // Outside the standard six, so only the read below syncs it.
-        const from = `Left-${Date.now()}`;
+        const from = `Left-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, from);
         const sameName = seedMaildirFile(user.id, from, `${Date.now()}.same`, makeEml('Moved under its name'), {
             flags: '',
@@ -394,7 +395,7 @@ describe('Only the delivered message is new', () => {
     });
 
     test('a delivery an open of the inbox waits behind is listed and announced once', async () => {
-        const userEmail = `mailwatcherfirst-${Date.now()}@test.eigen.is`;
+        const userEmail = `mailwatcherfirst-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Watcher First');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
@@ -420,10 +421,10 @@ describe('Only the delivered message is new', () => {
     // As Dovecot files an unread message an IMAP client moves: into the target's new/, under the same name. Both
     // folders sit outside the standard six, so no watcher syncs the folder the file left first.
     test('a file that moved to another folder before its row did is moved, not new', async () => {
-        const user = await createTestUser(`mailrehome-${Date.now()}@test.eigen.is`, 'testpassword123', 'Rehome');
+        const user = await freshUser('Rehome');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
-        const [from, to] = [`Left-${Date.now()}`, `Reached-${Date.now()}`];
+        const [from, to] = [`Left-${crypto.randomUUID()}`, `Reached-${crypto.randomUUID()}`];
         const id = `${Date.now()}.moved`;
         let filePath = '';
         for (const box of [from, to]) {
@@ -461,7 +462,7 @@ describe('Received time', () => {
     let user: TestUser;
 
     beforeAll(async () => {
-        user = await createTestUser(`mailreceived-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Received');
+        user = await freshUser('Mail Received');
         await initHome(user);
     });
 
@@ -471,7 +472,7 @@ describe('Received time', () => {
     };
 
     test('a message lists by when its file arrived, not by its Date header', async () => {
-        const box = `Received-${Date.now()}`;
+        const box = `Received-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, box);
         const stampedLongAgo = makeEml('Stamped long ago', { date: new Date('2020-01-01T00:00:00Z') });
         fileAt(box, `${Date.now()}.late`, stampedLongAgo, new Date('2026-11-20T10:00:00Z'));
@@ -495,7 +496,7 @@ describe('Received time', () => {
     };
 
     test('a row from before received times existed gets its file time on the next open', async () => {
-        const box = `Legacy-${Date.now()}`;
+        const box = `Legacy-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, box);
         const id = `${Date.now()}.legacy`;
         fileAt(box, id, makeEml('Indexed by an older build'), new Date('2025-06-01T12:00:00Z'));
@@ -511,7 +512,7 @@ describe('Received time', () => {
 
     // 0 means "not read from the file yet", so a file stamped at the epoch must store as something else.
     test('a file stamped in the first second of 1970 still gets a received time', async () => {
-        const box = `Epoch-${Date.now()}`;
+        const box = `Epoch-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, box);
         const id = `${Date.now()}.epoch`;
         fileAt(box, id, makeEml('Stamped at the epoch'), new Date(0));
@@ -535,7 +536,7 @@ describe('Received time', () => {
 
 describe('A sync that joins a running one', () => {
     test('settles only after a pass that read the folder after it joined', async () => {
-        const userEmail = `mailjoin-${Date.now()}@test.eigen.is`;
+        const userEmail = `mailjoin-${crypto.randomUUID()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Join Test');
         await initHome(user);
         // Outside the standard six, so no watcher syncs it. Two chunks: the first one's events fire while the pass still runs.
@@ -570,13 +571,13 @@ describe('The event loop during a large mailbox change', () => {
     let user: TestUser;
 
     beforeAll(async () => {
-        user = await createTestUser(`mailloop-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Loop');
+        user = await freshUser('Mail Loop');
         await initHome(user);
     });
 
     // A folder outside the standard six has no watcher, so only the reads here sync it.
     async function seededFolder(count: number): Promise<{ box: string; rows: EmailSummary[] }> {
-        const box = `Loop-${Date.now()}`;
+        const box = `Loop-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, box);
         for (let i = 0; i < count; i++) seedMaildirFile(user.id, box, `${Date.now()}.loop${i}`, makeEml(`Loop ${i}`));
         return { box, rows: (await (await getHome(user.id)).mail.mailboxGet(box, { limit: 500 })).emails };
@@ -633,7 +634,7 @@ describe('The event loop during a large mailbox change', () => {
     // A list reads the index while the batch yields, so at every yield the rows name the files on disk.
     test('a bulk move renames and indexes one chunk at a time', async () => {
         const { rows } = await seededFolder(300);
-        const target = `Loop-target-${Date.now()}`;
+        const target = `Loop-target-${crypto.randomUUID()}`;
         seedMaildirFolder(user.id, target);
         const filesInTarget: number[] = [];
         const updateFiles = MailDB.prototype.updateFiles;
@@ -702,7 +703,7 @@ describe('The event loop during a large mailbox change', () => {
 // A watched folder syncs from its watcher, so its list starts no second pass over the whole folder.
 describe('A list of a standard folder', () => {
     test('syncs the folder only while no watcher watches it', async () => {
-        const user = await createTestUser(`mailwatched-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Watched');
+        const user = await freshUser('Mail Watched');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
         // Outside the standard six, so changing its flag touches no watched folder.
@@ -744,7 +745,7 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
     }
 
     test("Eigen's own delivery, flag change, move, delete and draft save start no pass", async () => {
-        const user = await createTestUser(`mailownwrite-${Date.now()}@test.eigen.is`, 'testpassword123', 'Own');
+        const user = await freshUser('Own');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
         const boxes = [MAILBOX_INBOX, MAILBOX_ARCHIVE, MAILBOX_DRAFTS];
@@ -775,7 +776,7 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
     });
 
     test("another client's flag change and delete in cur/ reach the index", async () => {
-        const user = await createTestUser(`mailclient-${Date.now()}@test.eigen.is`, 'testpassword123', 'Client');
+        const user = await freshUser('Client');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
         const tab = await watchedTab(user, [MAILBOX_INBOX]);
@@ -808,7 +809,7 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
     });
 
     test('a changed file the check cannot stat is indexed by a pass over the folder', async () => {
-        const user = await createTestUser(`mailstat-${Date.now()}@test.eigen.is`, 'testpassword123', 'Stat');
+        const user = await freshUser('Stat');
         await initHome(user);
         const tab = await watchedTab(user, [MAILBOX_INBOX]);
         // No file in new/ stats, so whichever filed file's event comes through meets the failing check.
@@ -830,7 +831,7 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
     });
 
     test('a delivery is parsed once, filed unread in cur/ with its row and announced', async () => {
-        const user = await createTestUser(`mailonce-${Date.now()}@test.eigen.is`, 'testpassword123', 'Once');
+        const user = await freshUser('Once');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
         const parsed = spyOn(parser, 'parseMail');
@@ -852,7 +853,7 @@ describe('A watched folder diffs itself only for a change the index lacks', () =
     });
 
     test("a new home's welcome mail is indexed in cur/ and announces nothing", async () => {
-        const user = await createTestUser(`mailwelcome-${Date.now()}@test.eigen.is`, 'testpassword123', 'Welcome');
+        const user = await freshUser('Welcome');
         await initHome(user);
         const mail = (await getHome(user.id)).mail;
         const inbox = boxDir(user.id, MAILBOX_INBOX);

@@ -27,6 +27,7 @@ import {
     extractSessionToken,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
     guestSessionToken,
 } from '../setup';
@@ -73,11 +74,7 @@ describe('share reconciliation', () => {
     test('a member stores the strongest permission, their teams included', async () => {
         const defaultTeamId = getServerConfig()?.defaultTeamId;
         if (!defaultTeamId) throw new Error('the test server has no default team');
-        const created = await createTestUser(
-            `recon-perm-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Newcomer',
-        );
+        const created = await freshUser('Newcomer');
         const calendar = await aliceCalendar('Read by name, written by team', [
             { targetId: created.id, permission: 'read' },
             { targetId: teamOwnerId(defaultTeamId), permission: 'write' },
@@ -211,11 +208,7 @@ describe('share reconciliation', () => {
         const alice = await getHome(ctx.alice.user.id);
         const { root } = await aliceFolderAndRoot();
         const file = await aliceShares(root.id, teamOwnerId(teamId));
-        const member = await createTestUser(
-            `recon-member-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'M',
-        );
+        const member = await freshUser('M');
 
         await alice.drive.deletePath('default', file.id, alice.user);
         await addMember(ctx, teamId, member.id);

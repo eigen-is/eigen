@@ -17,6 +17,7 @@ import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/se
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { getUserById } from '../../lib/user';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     app,
@@ -40,7 +41,6 @@ import {
     firstMountId,
     getTestContext,
     present,
-    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 import { webdavRequest } from '../webdav/setup';

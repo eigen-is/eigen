@@ -30,11 +30,12 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { seedFile, TEST_ACTOR } from '../mount-test-helpers';
-import { getTestContext, rejectionOf } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { getTestContext } from '../setup';
 
 // A mount whose real S3Storage talks to a FakeS3Server that stalls, fails or cuts its reads.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-slow-download-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-slow-download-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {

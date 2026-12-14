@@ -1,8 +1,11 @@
+// The environment every API test file runs in, set by the preload before any test file loads: a run folder of the
+// worker's own as EIGEN_DATA_ROOT, set before the app and auth modules open their SQLite files, and the switch for
+// the suites that run only on CI or on request. setup.ts imports it first too.
+
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Sets EIGEN_DATA_ROOT before the app and auth modules open their SQLite files as they load; setup.ts imports it
-// first. Each worker process gets a run folder of its own, so no worker unlinks another's open databases.
+// Each worker gets a run folder of its own, so no worker unlinks another's open databases.
 const TEST_DATA_ROOT = join(import.meta.dir, '../../../../data-test');
 // Longer than any run, so a folder this old belongs to a dead one and a live worker's never is.
 const STALE_MS = 10 * 60 * 1000;
@@ -37,3 +40,6 @@ process.env['EIGEN_SSO_PRIVATE_ORIGINS'] = SSO_STUB_ORIGIN;
 
 mkdirSync(join(TEST_DATA_DIR, 'server'), { recursive: true });
 mkdirSync(join(TEST_DATA_DIR, 'home'), { recursive: true });
+
+// A suite of tens of seconds runs on CI and when EIGEN_SLOW_TESTS=1 asks, which takes --timeout=30000 too.
+export const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);

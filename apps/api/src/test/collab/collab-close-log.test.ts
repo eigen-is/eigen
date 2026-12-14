@@ -5,7 +5,7 @@ import * as decoding from 'lib0/decoding';
 import { evictHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestUser } from '../setup';
-import { createTestUser, driveGet, drivePost, driveTrash, getTestContext, listenOnPort, stopListening } from '../setup';
+import { driveGet, drivePost, driveTrash, freshUser, getTestContext, listenOnPort, stopListening } from '../setup';
 
 // A socket the Home's teardown closes reaches the route's close handler after the document has dropped
 // every connection. Needs a real listening server.
@@ -18,11 +18,7 @@ let docId: string;
 
 beforeAll(async () => {
     await getTestContext();
-    user = await createTestUser(
-        `collab-close-log-${crypto.randomUUID()}@test.eigen.is`,
-        'testpassword123',
-        'Close Log',
-    );
+    user = await freshUser('Close Log');
     const mountId = 'default';
     const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
     const doc = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}/create/doc`, {

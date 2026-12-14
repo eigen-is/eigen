@@ -9,6 +9,7 @@ import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { getSyntheticTeamUser, TeamHome } from '../../lib/home/team-home';
 import type { Mount } from '../../lib/mount/mount';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import {
     countBackingRows,
     countRowsInFile,
@@ -29,7 +30,7 @@ import { createTestUser, eventually, getTestContext, TEST_DATA_DIR } from '../se
 // keeps failing does not keep the Home open.
 
 const USER_IDLE_MS = 5 * 60_000;
-const BACKING = join(TEST_DATA_DIR, `upload-queue-home-hold-${Date.now()}`);
+const BACKING = join(TEST_DATA_DIR, `upload-queue-home-hold-${crypto.randomUUID()}`);
 
 const docSchema = {
     items: sqliteTable('items', { id: integer('id').primaryKey(), data: text('data') }),
@@ -74,6 +75,7 @@ async function provisionDatabase(mount: Mount): Promise<{ dataDbId: string }> {
 }
 
 describe('an upload on its way holds its Home', () => {
+    restoreEnvAfterEach(['TEAM_HOME_IDLE_MS']);
     test('a PUT keeps the Home open past its idle time, and the idle close after it waits for nothing', async () => {
         const { home, mount, fault } = await homeWithS3Mount('uq-hold-idle');
         const parked = await provisionDatabase(mount);
@@ -117,11 +119,8 @@ describe('an upload on its way holds its Home', () => {
 
     test('an upload that retries on a failing bucket lets the Home close its idle time after the last request', async () => {
         const idleMs = 600;
-        const previousIdle = process.env['TEAM_HOME_IDLE_MS'];
         process.env['TEAM_HOME_IDLE_MS'] = String(idleMs);
         const home = new TeamHome(getSyntheticTeamUser(teamOwnerId(crypto.randomUUID().replace(/-/g, ''))));
-        if (previousIdle === undefined) delete process.env['TEAM_HOME_IDLE_MS'];
-        else process.env['TEAM_HOME_IDLE_MS'] = previousIdle;
         try {
             await home.init();
             // Held while it is set up: opening a database on a slow machine can outlast the idle time.

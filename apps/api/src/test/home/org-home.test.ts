@@ -4,6 +4,7 @@ import { organization } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getHome } from '../../lib/home/get-home';
 import { getOrgExists } from '../../lib/org/org';
+import { statusOf } from '../rejection-test-helpers';
 import { getTestContext } from '../setup';
 
 describe('OrgHome', () => {
@@ -32,11 +33,6 @@ describe('OrgHome', () => {
     });
 
     test('getHome throws 404 for nonexistent org', async () => {
-        try {
-            await getHome(orgOwnerId('00000000000000000000000000000000'));
-            expect(true).toBe(false);
-        } catch (e) {
-            expect((e as { status: number }).status).toBe(404);
-        }
+        expect(await statusOf(getHome(orgOwnerId('00000000000000000000000000000000')))).toBe(404);
     });
 });

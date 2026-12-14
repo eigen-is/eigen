@@ -25,6 +25,7 @@ import {
     eventually,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -212,11 +213,7 @@ describe('The server checks every token', () => {
     });
 
     test('a person a share lets write but not read is not in the chat: no token names them, and nothing reaches them', async () => {
-        const writer = await createTestUser(
-            `writer-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Wri Ter',
-        );
+        const writer = await freshUser('Wri Ter');
         const chat = await chatWith(ctx.bob.user.email);
         const add = [{ id: writer.email, read: false, write: true }];
         await assertJson(await call(alice(), 'PUT', `/drive/${alice().id}/${mountId}/path/${chat.id}/acl`, { add }));
@@ -255,7 +252,7 @@ describe('The server checks every token', () => {
     });
 
     test('an edit of a message that mentions a former member keeps that token and saves', async () => {
-        const former = await createTestUser(`former-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Gone');
+        const former = await freshUser('Gone');
         const chat = await chatWith(former.email);
         const message = await assertJson<ChatMessage>(
             await post(alice(), chat.id, { content: `thanks ${mention(former.id)}` }),
@@ -326,7 +323,7 @@ describe('Text cut from a message', () => {
 
 describe('The search text names each token', () => {
     test('a search for Anna finds a comment that mentions her, and a member’s address is not in the text', async () => {
-        const anna = await createTestUser(`anna-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Anna Quist');
+        const anna = await freshUser('Anna Quist');
         const { doc, thread } = await threadWith(anna.email);
         await assertJson(await post(alice(), thread.id, { content: `ask ${mention(anna.id)} about it` }));
 
@@ -344,11 +341,7 @@ describe('The search text names each token', () => {
     });
 
     test('a deleted member is named "(deleted)", and their last address never enters the search text', async () => {
-        const leaver = await createTestUser(
-            `leaver-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Lea Ver',
-        );
+        const leaver = await freshUser('Lea Ver');
         const chat = await chatWith(leaver.email);
         await assertJson(await post(leaver, chat.id, { content: `/wave ${mention(alice().id)}` }));
         await assertJson(await post(alice(), chat.id, { content: `bye ${mention(leaver.id)}` }));

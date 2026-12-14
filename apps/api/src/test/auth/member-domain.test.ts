@@ -5,16 +5,9 @@ import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import { createMember } from '../../lib/user/member';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import {
-    authedRequest,
-    createTeam,
-    createTestGuest,
-    createTestUser,
-    extractSessionToken,
-    getTestContext,
-    rejectionOf,
-} from '../setup';
+import { authedRequest, createTeam, createTestGuest, extractSessionToken, freshUser, getTestContext } from '../setup';
 
 // A member's address is on a member domain and never changes; a guest's is outside and never changes either.
 describe('Member addresses', () => {
@@ -31,7 +24,7 @@ describe('Member addresses', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        member = await createTestUser(`moves-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Mo Ves');
+        member = await freshUser('Mo Ves');
     });
 
     test('an admin cannot create a member with an outside address', async () => {
@@ -90,7 +83,7 @@ describe('Member addresses', () => {
     });
 
     test('a member who already has an outside address keeps working', async () => {
-        const kept = await createTestUser(`kept-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Kept');
+        const kept = await freshUser('Kept');
         const outside = `kept-${crypto.randomUUID()}@other.org`;
         getAuthDrizzleDb().update(userSchema).set({ email: outside }).where(eq(userSchema.id, kept.id)).run();
         const signIn = await auth.api.signInEmail({

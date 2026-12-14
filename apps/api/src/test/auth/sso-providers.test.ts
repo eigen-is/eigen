@@ -12,15 +12,16 @@ import { isMemberDomainAddress, updateServerConfig } from '../../lib/config/serv
 import { addRegistryEntry, getEntriesForTarget } from '../../lib/share/registry';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import { testRef } from '../reference-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
     authedRequest,
     createTestUser,
     extractSessionToken,
+    freshUser,
     getTestContext,
     hasSession,
-    rejectionOf,
 } from '../setup';
 import {
     LOGIN_PAGE,
@@ -119,7 +120,7 @@ describe('the owner routes for sign-in providers', () => {
     afterAll(() => stub.stop(true));
 
     test('a member and an admin get 403 from every owner route', async () => {
-        const admin = await createTestUser(`ada-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Ada');
+        const admin = await freshUser('Ada');
         setOrgRole(admin.id, 'admin');
         const providers = () => getAuthDrizzleDb().select().from(ssoProvider).all().length;
         const before = providers();
@@ -339,7 +340,7 @@ describe('the owner routes for sign-in providers', () => {
 
     test('an admin marks members on a proven domain, and a marked account links at its next SSO sign-in', async () => {
         const { domain, providerId } = await prove(await add(newDomain()));
-        const admin = await createTestUser(`ada-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Ada');
+        const admin = await freshUser('Ada');
         setOrgRole(admin.id, 'admin');
         const pia = await createTestUser(`pia-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pia');
         const pim = await createTestUser(`pim-${crypto.randomUUID()}@${domain}`, 'testpassword123', 'Pim');

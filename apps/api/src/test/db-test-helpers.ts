@@ -1,3 +1,7 @@
+// What tests share to reach a SQLite file past the domain code: a transaction that rolls back on purpose, a file
+// as an older build left it, and reads of its stamp, its rows and what a statement wrote. Migration and store tests
+// call them with no server booted.
+
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -81,4 +85,12 @@ export function runOn(filePath: string, statement: string): void {
     } finally {
         db.close();
     }
+}
+
+// Rows a statement wrote, its triggers' writes included, such as a search index a migration's trigger keeps.
+export function rowsWrittenBy(db: Database, statement: string): number {
+    const total = () => db.query<{ n: number }, []>('SELECT total_changes() AS n;').get()?.n ?? 0;
+    const before = total();
+    db.exec(statement);
+    return total() - before;
 }

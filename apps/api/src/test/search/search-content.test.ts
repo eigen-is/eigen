@@ -14,13 +14,13 @@ import {
     authedRequest,
     chatPost,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     drivePut,
     driveTrash,
     driveUpload,
     firstMountId,
+    freshUser,
     getTestContext,
     present,
 } from '../setup';
@@ -211,11 +211,7 @@ describe('Drive content-index', () => {
     });
 
     test("a CHAT message is searchable by its author's name, and never by a member's address", async () => {
-        const ottoline = await createTestUser(
-            `ottoline-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Ottoline Brackwater',
-        );
+        const ottoline = await freshUser('Ottoline Brackwater');
         const chat = await drivePost(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,

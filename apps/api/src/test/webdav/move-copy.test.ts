@@ -6,10 +6,10 @@ import type { TestContext, TestUser } from '../setup';
 import {
     authedRequest,
     capUserDrive,
-    createTestUser,
     driveGet,
     drivePost,
     drivePut,
+    freshUser,
     getTestContext,
     setMaxUploadSizeMB,
 } from '../setup';
@@ -274,7 +274,7 @@ describe('WebDAV MOVE/COPY', () => {
 
         // The drive holds 100 MB: its own cap and the server default both, as the larger of the two applies.
         beforeAll(async () => {
-            user = await createTestUser(`dav-copy-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'D');
+            user = await freshUser('D');
             const driveId = await getDefaultMountId(user.sessionToken, user.id);
             restoreDrive = await capUserDrive(user.id, driveId, 100);
             href = `/webdav/${user.id}/${driveId}`;

@@ -3,13 +3,14 @@ import { eq } from 'drizzle-orm';
 import { account, apikey, user } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { createTestUser, getTestContext } from '../setup';
+import { freshUser, getTestContext } from '../setup';
 
 const PASSWORD = 'testpassword123';
 
 function freshMember(): Promise<TestUser> {
-    return createTestUser(`remembered-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Remembered Member');
+    return freshUser('Remembered Member');
 }
 
 async function appPassword(member: TestUser): Promise<{ id: string; key: string }> {
@@ -47,7 +48,9 @@ describe('a protocol credential that passed once', () => {
                 const { id, key } = await appPassword(member);
                 await verifyProtocolAuth(member.email, key, 'mail');
                 revoke(id);
-                await expect(verifyProtocolAuth(member.email, key, 'mail')).rejects.toThrow('Unauthorized');
+                expect((await rejectionOf(verifyProtocolAuth(member.email, key, 'mail'))).message).toContain(
+                    'Unauthorized',
+                );
             });
         }
 
@@ -56,7 +59,7 @@ describe('a protocol credential that passed once', () => {
             const other = await freshMember();
             const { key } = await appPassword(owner);
             await verifyProtocolAuth(owner.email, key, 'mail');
-            await expect(verifyProtocolAuth(other.email, key, 'mail')).rejects.toThrow('Unauthorized');
+            expect((await rejectionOf(verifyProtocolAuth(other.email, key, 'mail'))).message).toContain('Unauthorized');
         });
     });
 
@@ -91,7 +94,9 @@ describe('a protocol credential that passed once', () => {
         test('a wrong password is still refused after the right one', async () => {
             const member = await freshMember();
             await verifyProtocolAuth(member.email, PASSWORD, 'mail');
-            await expect(verifyProtocolAuth(member.email, 'wrongpassword', 'mail')).rejects.toThrow('Unauthorized');
+            expect((await rejectionOf(verifyProtocolAuth(member.email, 'wrongpassword', 'mail'))).message).toContain(
+                'Unauthorized',
+            );
         });
 
         test('is refused the moment the password changes', async () => {
@@ -100,7 +105,9 @@ describe('a protocol credential that passed once', () => {
             const { password } = await auth.$context;
             const changed = await password.hash('anotherpassword456');
             getAuthDrizzleDb().update(account).set({ password: changed }).where(eq(account.userId, member.id)).run();
-            await expect(verifyProtocolAuth(member.email, PASSWORD, 'mail')).rejects.toThrow('Unauthorized');
+            expect((await rejectionOf(verifyProtocolAuth(member.email, PASSWORD, 'mail'))).message).toContain(
+                'Unauthorized',
+            );
             expect((await verifyProtocolAuth(member.email, 'anotherpassword456', 'mail')).id).toBe(member.id);
         });
 
@@ -108,7 +115,9 @@ describe('a protocol credential that passed once', () => {
             const member = await freshMember();
             await verifyProtocolAuth(member.email, PASSWORD, 'mail');
             getAuthDrizzleDb().update(user).set({ twoFactorEnabled: true }).where(eq(user.id, member.id)).run();
-            await expect(verifyProtocolAuth(member.email, PASSWORD, 'mail')).rejects.toThrow('Unauthorized');
+            expect((await rejectionOf(verifyProtocolAuth(member.email, PASSWORD, 'mail'))).message).toContain(
+                'Unauthorized',
+            );
         });
     });
 });

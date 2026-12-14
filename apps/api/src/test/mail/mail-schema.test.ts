@@ -9,9 +9,9 @@ import { MAIL_DB_CONFIG } from '../../lib/mail/db-config';
 import { MailDB, readMailIndexSize } from '../../lib/mail/maildb';
 import * as schema from '../../lib/mail/schema';
 import { configAt } from '../db-test-helpers';
-import { createTestUser, ensureServer } from '../setup';
+import { ensureServer, freshUser } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mail-schema-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-mail-schema-${crypto.randomUUID()}`);
 
 // A WAL database its owner is not holding open has no -shm beside it, and a read-only open of one
 // fails outright. Read-write on purpose; only ever used for SELECTs and the v4 seed.
@@ -39,7 +39,7 @@ afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
 describe('mail.db schema', () => {
     test('a fresh home gets no label tables', async () => {
-        const user = await createTestUser(`mail-schema-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Schema');
+        const user = await freshUser('Mail Schema');
         const home = await getHome(user.id);
 
         const names = tableNames(join(home.homeDir, PATHS.MAIL.DB));
@@ -216,7 +216,7 @@ describe('mail.db query plans', () => {
     }
 
     test('the mail size sums the size index alone', async () => {
-        const user = await createTestUser(`mail-plan-size-${Date.now()}@test.eigen.is`, 'testpassword123', 'Plan');
+        const user = await freshUser('Plan');
         const dbPath = join((await getHome(user.id)).homeDir, PATHS.MAIL.DB);
 
         const sums = queriesOf('query', () => readMailIndexSize(dbPath)).filter((query) => query.includes('SUM('));
@@ -226,7 +226,7 @@ describe('mail.db query plans', () => {
     });
 
     test('the folder sync reads its rows from the sync index alone', async () => {
-        const user = await createTestUser(`mail-plan-sync-${Date.now()}@test.eigen.is`, 'testpassword123', 'Plan');
+        const user = await freshUser('Plan');
         const home = await getHome(user.id);
         const mailDb = new MailDB(home);
         await mailDb.init();
@@ -240,7 +240,7 @@ describe('mail.db query plans', () => {
     });
 
     test('the indexed folders come from a mailbox index alone', async () => {
-        const user = await createTestUser(`mail-plan-boxes-${Date.now()}@test.eigen.is`, 'testpassword123', 'Plan');
+        const user = await freshUser('Plan');
         const home = await getHome(user.id);
         const mailDb = new MailDB(home);
         await mailDb.init();

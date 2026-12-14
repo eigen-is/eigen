@@ -43,6 +43,7 @@ import {
     settlesWithin,
     unregisterFaultMount,
 } from '../fault-storage-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
     assertJson,
@@ -57,7 +58,6 @@ import {
     getTestContext,
     openMountMetadata,
     present,
-    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -473,7 +473,7 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
     test('a safety-copy restore killed before its marker goes is put back under the copy name at boot', async () => {
         const { userId, listRoot } = await restoredHome();
         const [copy] = safetyCopies(userId);
-        const jobId = `safety-killed-${Date.now()}`;
+        const jobId = `safety-killed-${crypto.randomUUID()}`;
         const spies = [
             spyOn(recoveryModule, 'dropRestoringMarker').mockImplementation(() => {}),
             spyOn(recoveryModule, 'wipeRestoreStagingDir').mockImplementation(async () => {}),
@@ -500,7 +500,9 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
         // moved, which is the one moment the rollback has to get right.
         writeFileSync(join(copyDir, 'eigen.calendar', 'calendar.db'), 'not a database at all');
 
-        const failed = await rejectionOf(restoreSafetyCopy(userId, copy, `safety-rollback-fail-${Date.now()}`));
+        const failed = await rejectionOf(
+            restoreSafetyCopy(userId, copy, `safety-rollback-fail-${crypto.randomUUID()}`),
+        );
         expect(failed.message).toBe(
             `${join(copyDir, 'eigen.calendar', 'calendar.db')} did not survive the restore: file is not a database`,
         );
@@ -530,7 +532,9 @@ describe('Backup restore of a safety copy that does not survive its checks', () 
             expect(existsSync(copyDir)).toBe(false);
 
             renameSync(aside, copyDir);
-            const refused = await rejectionOf(restoreSafetyCopy(userId, copy, `safety-rollback-gone-${Date.now()}`));
+            const refused = await rejectionOf(
+                restoreSafetyCopy(userId, copy, `safety-rollback-gone-${crypto.randomUUID()}`),
+            );
             expect(refused instanceof ApiError && refused.status).toBe(404);
             expect(refused.message).toBe(`${userId} no longer exists`);
             expect(existsSync(copyDir)).toBe(true);
@@ -586,7 +590,9 @@ describe('Backup restore of a safety copy that fails mid-swap', () => {
             rename(from, to);
         });
         try {
-            expect(await rejectionOf(restoreSafetyCopy(user.id, copy, `safety-midswap-${Date.now()}`))).toBe(FAILED);
+            expect(await rejectionOf(restoreSafetyCopy(user.id, copy, `safety-midswap-${crypto.randomUUID()}`))).toBe(
+                FAILED,
+            );
         } finally {
             renameSpy.mockRestore();
         }

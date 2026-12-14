@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
-import { auth } from '../../lib/auth/auth';
 import { packFolder, readArtifactManifest } from '../../lib/backup/archive';
 import { buildHomeFolderName, freeArtifactName, getBackupsDir } from '../../lib/backup/paths';
 import { restoreHome } from '../../lib/backup/restore';
@@ -13,26 +12,17 @@ import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { verifyFolder } from '../../lib/backup/verify';
 import { getHome } from '../../lib/home/get-home';
 import * as mountHelpers from '../../lib/mount/helpers';
+import { rejectionOf } from '../rejection-test-helpers';
+import type { TestUser } from '../setup';
 import {
     assertJson,
     authedRequest,
     driveUpload,
-    extractSessionToken,
+    freshUser,
     getTestContext,
-    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
-
-const PASSWORD = 'testpassword123';
-
-type TestUser = { id: string; email: string; sessionToken: string };
-
-async function createUser(email: string, name: string): Promise<TestUser> {
-    const signUp = await auth.api.signUpEmail({ body: { email, password: PASSWORD, name } });
-    const signIn = await auth.api.signInEmail({ returnHeaders: true, body: { email, password: PASSWORD } });
-    return { id: signUp.user.id, email, sessionToken: extractSessionToken(signIn.headers) };
-}
 
 describe('Backup refuses an archive that names another home', () => {
     let attacker: TestUser;
@@ -53,11 +43,8 @@ describe('Backup refuses an archive that names another home', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        attacker = await createUser(
-            `backup-traversal-attacker-${crypto.randomUUID()}@test.eigen.is`,
-            'Traversal Attacker',
-        );
-        victim = await createUser(`backup-traversal-victim-${crypto.randomUUID()}@test.eigen.is`, 'Traversal Victim');
+        attacker = await freshUser('Traversal Attacker');
+        victim = await freshUser('Traversal Victim');
 
         const victimMounts = await assertJson<{ id: string }[]>(
             await authedRequest(victim.sessionToken, `/drive/${victim.id}/mounts`),
@@ -105,9 +92,9 @@ describe('Backup refuses an archive that names another home', () => {
             );
 
             // A restore reads the same manifest for its room check, before it unpacks a byte.
-            expect((await rejectionOf(restoreHome(name, attacker.id, `traversal-${Date.now()}`))).message).toMatch(
-                /not an Eigen backup archive/,
-            );
+            expect(
+                (await rejectionOf(restoreHome(name, attacker.id, `traversal-${crypto.randomUUID()}`))).message,
+            ).toMatch(/not an Eigen backup archive/);
 
             expect(await victimFileStatus()).toBe(200);
             const victimData = join(TEST_DATA_DIR, 'home', victim.id, 'mounts', victimMountId, 'data');

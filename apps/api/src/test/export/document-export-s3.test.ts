@@ -13,7 +13,7 @@ import { authedRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
 
 // A doc export whose embedded image comes over Bun's real S3 client from a fake S3.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-export-s3-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-export-s3-${crypto.randomUUID()}`);
 const MOUNT_ID = 'export-s3';
 
 let ctx: TestContext;

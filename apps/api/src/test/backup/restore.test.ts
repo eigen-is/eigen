@@ -63,8 +63,10 @@ import { getEigenDb } from '../../lib/share/db';
 import * as registryModule from '../../lib/share/registry';
 import { shareRegistry } from '../../lib/share/schema';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -84,7 +86,6 @@ import {
     listenOnPort,
     openMountMetadata,
     present,
-    rejectionOf,
     stopListening,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
@@ -455,7 +456,7 @@ describe('Backup restoreHome', () => {
             'kept.png',
         ]);
 
-        await restoreHome(artifact, target.id, `restore-roundtrip-${Date.now()}`);
+        await restoreHome(artifact, target.id, `restore-roundtrip-${crypto.randomUUID()}`);
 
         expect(await rootNames(target.sessionToken, target.id, mountId, rootId)).toEqual([
             'Kept Doc.eigendoc',
@@ -575,7 +576,7 @@ describe('Backup restoreHome', () => {
             ws.onerror = (event) => reject(event);
         });
 
-        await restoreHome(artifact, target.id, `restore-ws-${Date.now()}`);
+        await restoreHome(artifact, target.id, `restore-ws-${crypto.randomUUID()}`);
 
         expect(await closed).toEqual({
             code: COLLAB_STORAGE_UNAVAILABLE_CLOSE,
@@ -594,7 +595,7 @@ describe('Backup restoreHome', () => {
             kicked.push(address);
         });
         try {
-            await restoreHome(artifact, target.id, `restore-kick-${Date.now()}`);
+            await restoreHome(artifact, target.id, `restore-kick-${crypto.randomUUID()}`);
         } finally {
             spy.mockRestore();
         }
@@ -612,7 +613,7 @@ describe('Backup restoreHome', () => {
             const otherBefore = await other.announced();
             expect(Object.keys(otherBefore)).not.toContain(target.id);
 
-            await restoreHome(artifact, target.id, `restore-sse-${Date.now()}`);
+            await restoreHome(artifact, target.id, `restore-sse-${crypto.randomUUID()}`);
             await owner.ended();
             const reconnected = await openEventStream(target.id);
             const after = await reconnected.announced();
@@ -648,7 +649,7 @@ describe('Backup restoreHome', () => {
         const before = safetyCopies(target.id, PRE_RESTORE_SUFFIX).length;
         markHomeRestoring(target.id);
         try {
-            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-second-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-second-${crypto.randomUUID()}`));
             expect(error.message).toContain('Restore already in progress');
         } finally {
             clearHomeRestoring(target.id);
@@ -669,7 +670,7 @@ describe('Backup restoreHome', () => {
         await localMount.db.update(paths).set({ name: 'renamed.png' }).where(eq(paths.id, nestedFileId));
 
         const artifactV7 = await backup(target.id, new Date(Date.now() + 120_000));
-        await restoreHome(artifactV7, target.id, `restore-renamed-${Date.now()}`);
+        await restoreHome(artifactV7, target.id, `restore-renamed-${crypto.randomUUID()}`);
 
         const download = await authedRequest(
             target.sessionToken,
@@ -692,7 +693,7 @@ describe('Backup restoreHome', () => {
         await localMount.db.update(paths).set({ name: 'Deduplicated (1)' }).where(eq(paths.id, folder.id));
 
         const artifactV7 = await backup(target.id, new Date(Date.now() + 180_000));
-        await restoreHome(artifactV7, target.id, `restore-renamed-folder-${Date.now()}`);
+        await restoreHome(artifactV7, target.id, `restore-renamed-folder-${crypto.randomUUID()}`);
 
         const rename = await authedRequest(
             target.sessionToken,
@@ -720,7 +721,9 @@ describe('Backup restoreHome', () => {
 
     test('an artifact for another owner is refused before anything is touched', async () => {
         const before = await rootNames(target.sessionToken, target.id, mountId, rootId);
-        const error = await rejectionOf(restoreHome(artifact, ctx.bob.user.id, `restore-mismatch-${Date.now()}`));
+        const error = await rejectionOf(
+            restoreHome(artifact, ctx.bob.user.id, `restore-mismatch-${crypto.randomUUID()}`),
+        );
         expect(error.message).toMatch(/another home|not for/i);
         expect(safetyCopies(ctx.bob.user.id, PRE_RESTORE_SUFFIX)).toEqual([]);
         expect(await rootNames(target.sessionToken, target.id, mountId, rootId)).toEqual(before);
@@ -730,13 +733,17 @@ describe('Backup restoreHome', () => {
         const before = await rootNames(target.sessionToken, target.id, mountId, rootId);
         const copies = safetyCopies(target.id, PRE_RESTORE_SUFFIX).length;
         expect(
-            await rejectionOf(restoreHome('not-an-archive.tar.zst', target.id, `restore-badname-${Date.now()}`)),
+            await rejectionOf(
+                restoreHome('not-an-archive.tar.zst', target.id, `restore-badname-${crypto.randomUUID()}`),
+            ),
         ).toMatchObject({
             status: 400,
             message: 'Not a backup artifact name',
         });
         const missing = freeArtifactName(target.id, new Date(Date.UTC(2001, 0, 1)));
-        expect(await rejectionOf(restoreHome(missing, target.id, `restore-missing-${Date.now()}`))).toMatchObject({
+        expect(
+            await rejectionOf(restoreHome(missing, target.id, `restore-missing-${crypto.randomUUID()}`)),
+        ).toMatchObject({
             status: 404,
             message: 'Artifact not found',
         });
@@ -748,7 +755,7 @@ describe('Backup restoreHome', () => {
     // home's disk, and nothing goes to the backups folder. Every restore removes that folder on its way out, so the wipe
     // is held off here to look at what is left.
     test('a finished restore leaves no marker beside the home', async () => {
-        const jobId = `restore-sentinel-${Date.now()}`;
+        const jobId = `restore-sentinel-${crypto.randomUUID()}`;
         const spy = spyOn(recoveryModule, 'wipeRestoreStagingDir').mockImplementation(async () => {});
         try {
             await restoreHome(artifact, target.id, jobId);
@@ -770,7 +777,7 @@ describe('Backup restoreHome', () => {
         });
         const before = await untakenState(target.id);
 
-        const error = await rejectionOf(restoreHome(doctored, target.id, `restore-ghost-${Date.now()}`));
+        const error = await rejectionOf(restoreHome(doctored, target.id, `restore-ghost-${crypto.randomUUID()}`));
         expect(error.message).toMatch(/ghost-mount/);
 
         await expectNotTaken(target.id, before);
@@ -783,7 +790,9 @@ describe('Backup restoreHome', () => {
             throw new ApiError(500, 'failed by the test');
         });
         try {
-            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-materialize-${Date.now()}`));
+            const error = await rejectionOf(
+                restoreHome(artifact, target.id, `restore-materialize-${crypto.randomUUID()}`),
+            );
             expect(error.message).toContain('failed by the test');
         } finally {
             spy.mockRestore();
@@ -800,7 +809,9 @@ describe('Backup restoreHome', () => {
             throw new ApiError(500, 'failed by the test');
         });
         try {
-            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-rollback-${Date.now()}`));
+            const error = await rejectionOf(
+                restoreHome(artifact, target.id, `restore-rollback-${crypto.randomUUID()}`),
+            );
             expect(error.message).toContain('failed by the test');
         } finally {
             spy.mockRestore();
@@ -825,7 +836,7 @@ describe('Backup restoreHome', () => {
             rename(from, to);
         });
         try {
-            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-install-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, target.id, `restore-install-${crypto.randomUUID()}`));
             expect(error.message).toContain('install failed');
         } finally {
             spy.mockRestore();
@@ -842,7 +853,7 @@ describe('Backup restoreHome', () => {
         const spy = spyOn(recoveryModule, 'dropRestoringMarker').mockImplementation(() => {
             throw new Error('failed by the test');
         });
-        const jobId = `restore-note-${Date.now()}`;
+        const jobId = `restore-note-${crypto.randomUUID()}`;
         try {
             const error = await rejectionOf(restoreHome(artifact, target.id, jobId));
             expect(error.message).toContain('failed by the test');
@@ -862,7 +873,7 @@ describe('Backup restoreHome', () => {
     test('a rollback that fails keeps the notes, and the boot puts the home back', async () => {
         const before = await rootNames(target.sessionToken, target.id, mountId, rootId);
         const homeDir = join(TEST_DATA_DIR, 'home', target.id);
-        const jobId = `restore-rollback-fails-${Date.now()}`;
+        const jobId = `restore-rollback-fails-${crypto.randomUUID()}`;
         const epochSpy = spyOn(dataEpochModule, 'rotateHomeDataEpoch').mockImplementation(async () => {
             throw new Error('failed by the test');
         });
@@ -873,7 +884,7 @@ describe('Backup restoreHome', () => {
             rename(from, to);
         });
         try {
-            const failed = await restoreHome(artifact, target.id, jobId).catch((error: unknown) => error);
+            const failed = await rejectionOf(restoreHome(artifact, target.id, jobId));
             // A failure that is not an ApiError is the server's own.
             expect(failed instanceof ApiError && failed.status).toBe(500);
             expect(failed instanceof Error && failed.message).toContain('failed by the test');
@@ -907,8 +918,8 @@ describe('Backup restoreHome', () => {
             rename(from, to);
         });
         try {
-            const failed = await restoreHome(artifact, target.id, `restore-left-aside-${Date.now()}`).catch(
-                (error: unknown) => error,
+            const failed = await rejectionOf(
+                restoreHome(artifact, target.id, `restore-left-aside-${crypto.randomUUID()}`),
             );
             // The admin sees only the job's error, so it says why the home answers 503 and what puts it back. The
             // first failure's status stays, so a refusal is not reported as the server's fault.
@@ -976,7 +987,7 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         );
         const before = await untakenState(user.id);
 
-        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-newer-${Date.now()}`));
+        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-newer-${crypto.randomUUID()}`));
         expect(error.message).toMatch(/newer than this server/);
 
         await expectNotTaken(user.id, before);
@@ -999,7 +1010,7 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         });
         const before = await untakenState(user.id);
 
-        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-newer-doc-${Date.now()}`));
+        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-newer-doc-${crypto.randomUUID()}`));
         expect(error.message).toMatch(/at collab schema v999, newer than this server/);
 
         await expectNotTaken(user.id, before);
@@ -1018,7 +1029,7 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         });
         const before = await untakenState(user.id);
 
-        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-before-050-${Date.now()}`));
+        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-before-050-${crypto.randomUUID()}`));
         expect(error).toBeInstanceOf(ApiError);
         expect(error.message).toBe(`${artifact} was made before Eigen 0.5.0, so it cannot be restored`);
 
@@ -1043,7 +1054,9 @@ describe('Backup restore refuses an archive this server cannot open', () => {
         const before = await untakenState(user.id);
 
         for (const artifact of [histories, notices]) {
-            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-before-050-${Date.now()}`));
+            const error = await rejectionOf(
+                restoreHome(artifact, user.id, `restore-before-050-${crypto.randomUUID()}`),
+            );
             expect(error.message).toBe(`${artifact} was made before Eigen 0.5.0, so it cannot be restored`);
             await expectNotTaken(user.id, before);
             rmSync(join(getBackupsDir(), artifact), { force: true });
@@ -1063,7 +1076,9 @@ describe('Backup restore refuses an archive this server cannot open', () => {
                 .status,
         ).toBe(200);
 
-        const error = await rejectionOf(restoreHome(artifact, doomed.id, `restore-deleted-newer-${Date.now()}`));
+        const error = await rejectionOf(
+            restoreHome(artifact, doomed.id, `restore-deleted-newer-${crypto.randomUUID()}`),
+        );
         expect(error.message).toMatch(/newer than this server/);
 
         // The rollback moves folders; nothing takes a users3.db row back. So the check has to run
@@ -1090,7 +1105,9 @@ describe('Backup restore refuses an archive this server cannot open', () => {
                 .status,
         ).toBe(200);
 
-        const error = await rejectionOf(restoreHome(artifact, doomed.id, `restore-deleted-shares-${Date.now()}`));
+        const error = await rejectionOf(
+            restoreHome(artifact, doomed.id, `restore-deleted-shares-${crypto.randomUUID()}`),
+        );
         expect(error).toBeInstanceOf(ApiError);
         expect(error.message).toMatch(message);
 
@@ -1154,7 +1171,7 @@ describe('Backup restore after the user is deleted', () => {
             );
             await restateEntry(manifest, folder, ARCHIVE_SHARES_FILE);
         });
-        await restoreHome(mixedCase, deleted.id, `restore-shares-case-${Date.now()}`);
+        await restoreHome(mixedCase, deleted.id, `restore-shares-case-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), mixedCase), { force: true });
         const rows = (await getEigenDb())
             .select()
@@ -1174,7 +1191,7 @@ describe('Backup restore after the user is deleted', () => {
         const authDb = getAuthDrizzleDb();
         expect(authDb.select().from(userScheme).where(eq(userScheme.id, deleted.id)).all()).toEqual([]);
 
-        await restoreHome(artifact, deleted.id, `restore-deleted-${Date.now()}`);
+        await restoreHome(artifact, deleted.id, `restore-deleted-${crypto.randomUUID()}`);
 
         expect(authDb.select().from(userScheme).where(eq(userScheme.id, deleted.id)).all().length).toBe(1);
         const shares = (await getEigenDb())
@@ -1202,7 +1219,7 @@ describe('Backup restore after the user is deleted', () => {
         const newer = new TextEncoder().encode('a picture chosen after the backup');
         await Bun.write(avatarPath, newer);
 
-        await restoreHome(artifact, deleted.id, `restore-avatar-${Date.now()}`);
+        await restoreHome(artifact, deleted.id, `restore-avatar-${crypto.randomUUID()}`);
 
         expect(new Uint8Array(await Bun.file(avatarPath).arrayBuffer())).toEqual(newer);
     });
@@ -1242,7 +1259,7 @@ describe('Backup restore when an auth row cannot be re-inserted', () => {
             })
             .run();
 
-        const failed = await rejectionOf(restoreHome(artifact, user.id, `restore-clash-${Date.now()}`));
+        const failed = await rejectionOf(restoreHome(artifact, user.id, `restore-clash-${crypto.randomUUID()}`));
         expect(failed.message).toBe('UNIQUE constraint failed: apikey.id');
 
         expect(authDb.select().from(userScheme).where(eq(userScheme.id, user.id)).all()).toEqual([]);
@@ -1295,7 +1312,7 @@ describe('Backup restore when a share row cannot be written', () => {
 
         const spy = spyOn(registryModule, 'addRegistryEntry').mockRejectedValue(new Error('failed by the test'));
         try {
-            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-sharefail-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-sharefail-${crypto.randomUUID()}`));
             expect(error.message).toContain('failed by the test');
         } finally {
             spy.mockRestore();
@@ -1307,7 +1324,7 @@ describe('Backup restore when a share row cannot be written', () => {
         expect(safetyCopies(user.id, FAILED_RESTORE_SUFFIX)).toEqual([]);
         expect(await sharesOf()).toEqual([]);
 
-        await restoreHome(artifact, user.id, `restore-sharefail-retry-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-sharefail-retry-${crypto.randomUUID()}`);
 
         expect(await sharesOf()).toEqual([SHARE_TARGET]);
         removeSafetyCopies(user.id);
@@ -1333,7 +1350,7 @@ describe('Backup restore of a team home', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ organizationId: orgId }),
         });
-        const teamId = await createTeam(ctx, orgId, `Restore Team ${Date.now()}`);
+        const teamId = await createTeam(ctx, orgId, `Restore Team ${crypto.randomUUID()}`);
         await addMember(ctx, teamId, ctx.alice.user.id);
         await addTeamMount(ctx, teamId, 'Team Restore Files');
         ownerId = teamOwnerId(teamId);
@@ -1372,7 +1389,7 @@ describe('Backup restore of a team home', () => {
             readdirSync(teamRoot).filter((name) => name.startsWith(`${ownerId.slice('team_'.length)}.`));
         const copiesBefore = teamCopies();
 
-        await restoreHome(artifact, ownerId, `restore-team-${Date.now()}`);
+        await restoreHome(artifact, ownerId, `restore-team-${crypto.randomUUID()}`);
 
         const names = await rootNames(token, ownerId, mountId, rootId);
         expect(names).toContain('team-file.png');
@@ -1417,7 +1434,7 @@ describe('Backup restore of a team home', () => {
             expect(before[ownerId]).toBe(getDataEpoch(ownerId));
             expect(Object.keys(outsiderBefore)).not.toContain(ownerId);
 
-            await restoreHome(artifact, ownerId, `restore-team-sse-${Date.now()}`);
+            await restoreHome(artifact, ownerId, `restore-team-sse-${crypto.randomUUID()}`);
             jest.advanceTimersByTime(15_000);
 
             const after = await member.announced();
@@ -1461,7 +1478,7 @@ describe('Backup restore over a live user', () => {
         const home = await getHome(user.id);
         const epoch = getDataEpoch(user.id);
 
-        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-email-${Date.now()}`));
+        const error = await rejectionOf(restoreHome(artifact, user.id, `restore-email-${crypto.randomUUID()}`));
         expect(error.message).toBe(`${user.id} is now ${emailOf('someone-else')}; the archive holds ${user.email}`);
 
         // Judged with the archive, before the home is taken: it was never evicted, moved aside or told to reload.
@@ -1498,7 +1515,7 @@ describe('Backup restore of the avatar', () => {
         });
         rmSync(own, { force: true });
 
-        await restoreHome(artifact, user.id, `restore-avatar-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-avatar-${crypto.randomUUID()}`);
 
         expect(existsSync(own)).toBe(true);
         expect(new Uint8Array(await Bun.file(own).arrayBuffer())).toEqual(TEST_PNG_BYTES);
@@ -1519,7 +1536,7 @@ describe('Backup restore of the avatar', () => {
         const copy = spyOn(nodeFsPromises, 'copyFile');
         let copied: string[] = [];
         try {
-            await restoreHome(artifact, user.id, `restore-avatar-copy-${Date.now()}`);
+            await restoreHome(artifact, user.id, `restore-avatar-copy-${crypto.randomUUID()}`);
             copied = copy.mock.calls.map(([, target]) => String(target));
         } finally {
             copy.mockRestore();
@@ -1555,7 +1572,7 @@ describe('Backup restore of a flat-key mount', () => {
         };
 
         const artifact = await backup(user.id, new Date());
-        await restoreHome(artifact, user.id, `restore-key-name-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-key-name-${crypto.randomUUID()}`);
 
         expect(await content(first.id)).toBe('the first file');
         expect(await content(second.id)).toBe('the second file');
@@ -1606,7 +1623,7 @@ describe('Backup restore of a disabled mount', () => {
         // Only what the archive carries can put the folder back.
         rmSync(mountDir, { recursive: true, force: true });
 
-        await restoreHome(artifact, user.id, `restore-disabled-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-disabled-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(existsSync(join(mountDir, 'metadata.db'))).toBe(true);
@@ -1670,7 +1687,7 @@ describe('Backup restore of a disabled mount', () => {
 
         // The archive holds nothing for it, so the restore's own verify passes and the mount is
         // simply not in the home it installs.
-        await restoreHome(artifact, user.id, `restore-skipped-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-skipped-${crypto.randomUUID()}`);
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect(existsSync(join(TEST_DATA_DIR, 'home', user.id, 'mounts', SKIPPED_MOUNT_ID))).toBe(false);
@@ -1757,7 +1774,7 @@ describe('Backup restore refuses a member that is not a complete home', () => {
 
     test('a Full member of a home without s3 mounts is complete and restores', async () => {
         const artifact = await backup(user.id, new Date(Date.now() + 60_000), undefined, 'full');
-        await restoreHome(artifact, user.id, `restore-full-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-full-${crypto.randomUUID()}`);
         expect(await rootNames(user.sessionToken, user.id, mountId, rootId)).toContain('live.png');
         rmSync(join(getBackupsDir(), artifact), { force: true });
         for (const name of safetyCopies(user.id, PRE_RESTORE_SUFFIX)) {
@@ -1778,7 +1795,7 @@ describe('Backup restore refuses a member that is not a complete home', () => {
             const epoch = getDataEpoch(user.id);
             const artifact = await backup(user.id, new Date(Date.now() + 120_000), undefined, 'full');
 
-            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-metadata-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-metadata-${crypto.randomUUID()}`));
             expect(error.message).toContain(`${artifact} holds only the metadata of mount ${S3_MOUNT_ID}`);
 
             await expectUntouched(home, before, epoch);
@@ -1805,7 +1822,7 @@ describe('Backup round trip of a home that stores files by name', () => {
     test('the per-home backup verifies and its restore puts every renamed, trashed and versioned item back', async () => {
         const shape = await realShapeHome();
         const { user } = shape;
-        await restoreHome(await backUp(user.id), user.id, `restore-real-shape-${Date.now()}`);
+        await restoreHome(await backUp(user.id), user.id, `restore-real-shape-${crypto.randomUUID()}`);
         expectRealShape(join(TEST_DATA_DIR, 'home', user.id), shape);
         await expectRealShapeServed(shape);
     });
@@ -1829,7 +1846,7 @@ describe('Backup round trip of a home that stores files by name', () => {
         };
         const artifact = await backUp(user.id);
 
-        await restoreHome(artifact, user.id, `restore-mtime-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-mtime-${crypto.randomUUID()}`);
         expect(restored()).toEqual({ mtime: received, mode: 0o600, folderMode: 0o700 });
     });
 });
@@ -1889,7 +1906,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
             throw new ApiError(400, 'refused by the test');
         });
         try {
-            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-judged-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-judged-${crypto.randomUUID()}`));
             expect(error.message).toContain('refused by the test');
         } finally {
             spy.mockRestore();
@@ -1905,7 +1922,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
             manifest.appVersion = '999.0.0';
         });
 
-        await restoreHome(artifact, user.id, `restore-newer-app-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-newer-app-${crypto.randomUUID()}`);
 
         expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toHaveLength(1);
         rmSync(join(getBackupsDir(), artifact), { force: true });
@@ -1919,7 +1936,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
             throw new Error('failed by the test');
         });
         try {
-            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-redate-${Date.now()}`));
+            const error = await rejectionOf(restoreHome(artifact, user.id, `restore-redate-${crypto.randomUUID()}`));
             expect(error.message).toContain(`the trash of ${user.id}'s home cannot be dated: failed by the test`);
         } finally {
             spy.mockRestore();
@@ -1933,7 +1950,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
     test('the mounts are put in place beside the home while it serves, and the swap is two renames', async () => {
         const artifact = await backup(user.id, new Date(Date.now() + 95_000));
         const homeDir = join(TEST_DATA_DIR, 'home', user.id);
-        const jobId = `restore-renames-${Date.now()}`;
+        const jobId = `restore-renames-${crypto.randomUUID()}`;
         const stagingDir = buildRestoreStagingDir(homeDir, jobId);
         const unpackedHome = join(stagingDir, 'unpack', buildHomeFolderName(user.id), 'home');
         const serving = await getHome(user.id);
@@ -1986,7 +2003,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
             checked = { needed, dir };
             return `${what} has no room by the test; ${where} is full`;
         });
-        const jobId = `restore-room-${Date.now()}`;
+        const jobId = `restore-room-${crypto.randomUUID()}`;
         const homeDir = join(getDataRoot(), 'home', user.id);
         try {
             const refused = await rejectionOf(restoreHome(artifact, user.id, jobId));
@@ -2057,7 +2074,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
 
     test('a safety copy from a newer server is refused while the home still serves', async () => {
         const artifact = await backup(user.id, new Date(Date.now() + 100_000));
-        await restoreHome(artifact, user.id, `restore-copy-newer-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-copy-newer-${crypto.randomUUID()}`);
         const [copy] = safetyCopies(user.id, PRE_RESTORE_SUFFIX);
         const db = openMountMetadata(join(TEST_DATA_DIR, 'home', copy, 'mounts', mountId, 'metadata.db'));
         try {
@@ -2067,7 +2084,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
         }
         const before = await untakenState(user.id);
 
-        const error = await rejectionOf(restoreSafetyCopy(user.id, copy, `restore-copy-newer-${Date.now()}`));
+        const error = await rejectionOf(restoreSafetyCopy(user.id, copy, `restore-copy-newer-${crypto.randomUUID()}`));
         expect(error.message).toMatch(/metadata schema v999, newer than this server/);
 
         await expectNotTaken(user.id, before);
@@ -2088,13 +2105,13 @@ describe('Backup restore of one home judges, then takes the home', () => {
         trashLongAgo(homeDir);
         const artifact = await backup(user.id, new Date(Date.now() + 120_000));
         const restoredAt = Math.floor(Date.now() / 1000);
-        await restoreHome(artifact, user.id, `restore-trash-${Date.now()}`);
+        await restoreHome(artifact, user.id, `restore-trash-${crypto.randomUUID()}`);
         expect(trashedAtIn(homeDir)).toBeGreaterThanOrEqual(restoredAt);
 
         const [copy] = safetyCopies(user.id, PRE_RESTORE_SUFFIX);
         expect(trashedAtIn(join(TEST_DATA_DIR, 'home', copy))).toBe(1000);
         const putBackAt = Math.floor(Date.now() / 1000);
-        await restoreSafetyCopy(user.id, copy, `restore-trash-copy-${Date.now()}`);
+        await restoreSafetyCopy(user.id, copy, `restore-trash-copy-${crypto.randomUUID()}`);
         expect(trashedAtIn(homeDir)).toBeGreaterThanOrEqual(putBackAt);
 
         rmSync(join(getBackupsDir(), artifact), { force: true });
@@ -2106,6 +2123,7 @@ describe('Backup restore of one home judges, then takes the home', () => {
 // the next boot finishes or undoes the restore from them. The notes sit on the home's own disk, so a boot that runs
 // without the backups folder reads them as well as one with it.
 describe('Backup restore killed at any point', () => {
+    restoreEnvAfterEach(['EIGEN_BACKUPS_DIR']);
     const KILLED = new Error('killed by the test');
     let user: TestUser;
     let mountId: string;
@@ -2172,9 +2190,7 @@ describe('Backup restore killed at any point', () => {
             }),
         ];
         try {
-            const failed = await restoreHome(artifact, user.id, `restore-killed-${Date.now()}`).catch(
-                (error: unknown) => error,
-            );
+            const failed = await rejectionOf(restoreHome(artifact, user.id, `restore-killed-${crypto.randomUUID()}`));
             // A kill that lands in the rollback reaches the caller as the cause of the error that says the account is
             // shut.
             expect(failed instanceof Error && failed.cause === KILLED ? failed.cause : failed).toBe(KILLED);
@@ -2221,14 +2237,10 @@ describe('Backup restore killed at any point', () => {
         expect(existsSync(homeDir)).toBe(true);
         expect(safetyCopies(user.id, PRE_RESTORE_SUFFIX)).toHaveLength(1);
 
-        const backupsDir = process.env['EIGEN_BACKUPS_DIR'];
+        const backupsDir = getBackupsDir();
         process.env['EIGEN_BACKUPS_DIR'] = join(TEST_DATA_DIR, 'restore-killed-no-backups');
-        try {
-            recoverRestoresAfterRestart();
-        } finally {
-            if (backupsDir === undefined) delete process.env['EIGEN_BACKUPS_DIR'];
-            else process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
-        }
+        recoverRestoresAfterRestart();
+        process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
         await expectHomeAsItWas();
         const parkedCopies = safetyCopies(user.id, FAILED_RESTORE_SUFFIX);
         expect(parkedCopies).toHaveLength(1);

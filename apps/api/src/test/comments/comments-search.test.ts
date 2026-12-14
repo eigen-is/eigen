@@ -8,12 +8,12 @@ import {
     authedRequest,
     chatPost,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     drivePut,
     findOrFail,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -188,11 +188,7 @@ describe('Comment search', () => {
     });
 
     test('an emote names its sender and target by name, and never by a member’s address', async () => {
-        const dana = await createTestUser(
-            `dana-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Dana Quillfeather',
-        );
+        const dana = await freshUser('Dana Quillfeather');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
             add: [{ id: dana.email, read: true, write: true }],
         });
@@ -244,11 +240,7 @@ describe('Comment search', () => {
     // not from the route handler — the sibling-route ACL pattern.
     describe('permissions (SharedDrive read ACL)', () => {
         test('non-member gets 403', async () => {
-            const stranger = await createTestUser(
-                `stranger-${crypto.randomUUID()}@test.eigen.is`,
-                'testpassword123',
-                'Stranger',
-            );
+            const stranger = await freshUser('Stranger');
             const res = await commentSearch(stranger.sessionToken, ctx.alice.user.id, mountId, docId, 'pineapple');
             expect(res.status).toBe(403);
         });

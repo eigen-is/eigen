@@ -11,6 +11,7 @@ import { evictHome, getTeamHome } from '../../lib/home/get-home';
 import type { TeamHome } from '../../lib/home/team-home';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { FakeS3Server } from '../fake-s3-server';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -146,9 +147,10 @@ describe('Changing a team mount', () => {
             const { ownerId, home } = await newTeam();
             const mount = await home.addMount({ name: 'Checked', storageType: 's3', s3Config: bucketA });
 
-            await expect(
-                home.updateMount(mount.id, { s3Config: { ...bucketA, secretAccessKey: 'typo' } }),
-            ).rejects.toThrow('S3 connection failed');
+            expect(
+                (await rejectionOf(home.updateMount(mount.id, { s3Config: { ...bucketA, secretAccessKey: 'typo' } })))
+                    .message,
+            ).toContain('S3 connection failed');
 
             expect(home.closing).toBe(false);
             expect(await getTeamHome(ownerId)).toBe(home);
@@ -220,7 +222,10 @@ describe('Changing a team mount', () => {
             const before = readFileSync(settingsFile, 'utf8');
             answerCheck();
 
-            await expect(saving).rejects.toMatchObject({ status: 503, message: 'Reloading. Try again in a moment.' });
+            expect(await rejectionOf(saving)).toMatchObject({
+                status: 503,
+                message: 'Reloading. Try again in a moment.',
+            });
             expect(readFileSync(settingsFile, 'utf8')).toBe(before);
             expect(next.closing).toBe(false);
             expect(next.drive.getMountConfig(mount.id).s3Config).toEqual(bucketA);
@@ -234,7 +239,7 @@ describe('Changing a team mount', () => {
         const { home } = await newTeam();
         const closing = home.close();
 
-        await expect(home.addMount({ name: 'Refused', storageType: 'local' })).rejects.toMatchObject({
+        expect(await rejectionOf(home.addMount({ name: 'Refused', storageType: 'local' }))).toMatchObject({
             status: 503,
             message: 'Reloading. Try again in a moment.',
         });

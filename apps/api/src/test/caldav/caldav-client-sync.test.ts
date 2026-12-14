@@ -305,7 +305,7 @@ describe('CalDAV client sync on web-created events', () => {
         const delta = async (token: string): Promise<string> => davSync(token);
 
         test("an organizer's update reaches the client", async () => {
-            const uid = `l43-update-${Date.now()}@external.com`;
+            const uid = `l43-update-${crypto.randomUUID()}@external.com`;
             const { uri } = await seedInvitation(uid, null);
             const before = await syncToken();
 
@@ -325,7 +325,7 @@ describe('CalDAV client sync on web-created events', () => {
         });
 
         test('a PARTSTAT change reaches the client, under a new etag', async () => {
-            const uid = `l43-partstat-${Date.now()}@external.com`;
+            const uid = `l43-partstat-${crypto.randomUUID()}@external.com`;
             const { uri, eventId } = await seedInvitation(uid, null);
             const etagBefore = (await davGet(uri)).etag;
             const before = await syncToken();
@@ -341,7 +341,7 @@ describe('CalDAV client sync on web-created events', () => {
         });
 
         test('an occurrence RSVP on an existing exception reaches the client', async () => {
-            const uid = `l43-occurrence-${Date.now()}@external.com`;
+            const uid = `l43-occurrence-${crypto.randomUUID()}@external.com`;
             const { uri, eventId } = await seedInvitation(uid, 'FREQ=WEEKLY;COUNT=5');
             const home = await getHome(userId);
             // The first RSVP writes the exception; the second moves the PARTSTAT on the one that exists.
@@ -361,7 +361,7 @@ describe('CalDAV client sync on web-created events', () => {
         });
 
         test('declining this-and-following reaches the client', async () => {
-            const uid = `l43-following-${Date.now()}@external.com`;
+            const uid = `l43-following-${crypto.randomUUID()}@external.com`;
             const { uri, eventId } = await seedInvitation(uid, 'FREQ=WEEKLY;COUNT=5');
             const before = await syncToken();
 
@@ -386,7 +386,7 @@ describe('CalDAV client sync on web-created events', () => {
         });
 
         test('a cancelled invitation leaves one tombstone and no orphan rows', async () => {
-            const uid = `l43-cancel-${Date.now()}@external.com`;
+            const uid = `l43-cancel-${crypto.randomUUID()}@external.com`;
             const { uri, eventId } = await seedInvitation(uid, 'FREQ=WEEKLY;COUNT=5');
             const home = await getHome(userId);
             await home.calendar.receiveRsvpForOccurrence(eventId, { email: ctx.alice.user.email }, 'accepted', {

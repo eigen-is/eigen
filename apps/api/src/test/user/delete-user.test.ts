@@ -13,6 +13,7 @@ import { LocalStorage } from '../../lib/storage/local-storage';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getOwnerExists } from '../../lib/user/user';
 import { FakeS3Server } from '../fake-s3-server';
+import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -216,7 +217,7 @@ describe('Delete user', () => {
             };
             expect(res.status).toBe(409);
             await expectStillSignedIn();
-            await expect(deleteUserCompletely(userId)).rejects.toMatchObject({ status: 409 });
+            expect(await statusOf(deleteUserCompletely(userId))).toBe(409);
             await expectStillSignedIn();
             expect(existsSync(homePath)).toBe(true);
             expect(existsSync(preRestore)).toBe(true);

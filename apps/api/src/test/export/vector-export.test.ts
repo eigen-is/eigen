@@ -13,6 +13,7 @@ import {
     seedVectorDoc,
 } from '../fixtures/golden-documents';
 import { weasyPrintPython } from '../pdf-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { authedRequest, driveGet, drivePost, getTestContext, TEST_PNG_BYTES } from '../setup';
 
@@ -89,7 +90,9 @@ describe('Eigenvector export — empty drawing', () => {
     test('pdf export of an empty drawing is rejected with 400', async () => {
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile(mountId, emptyPath.id);
-        await expect(exportDocument(mount, path, 'pdf', 'foreground')).rejects.toThrow('The drawing is empty');
+        expect((await rejectionOf(exportDocument(mount, path, 'pdf', 'foreground'))).message).toContain(
+            'The drawing is empty',
+        );
     }, 60_000);
 });
 
@@ -282,9 +285,13 @@ describe('Eigenvector export — the pdf-html document (what WeasyPrint is hande
     test('an empty drawing is still a 400', async () => {
         const home = await getHome(ctx.alice.user.id);
         const { mount, path } = await home.drive.resolveFile(mountId, emptyPath.id);
-        await expect(
-            runDocumentExport({ documentType: 'eigenvector', format: 'pdf-html' }, mount, path, 'foreground'),
-        ).rejects.toThrow('The drawing is empty');
+        expect(
+            (
+                await rejectionOf(
+                    runDocumentExport({ documentType: 'eigenvector', format: 'pdf-html' }, mount, path, 'foreground'),
+                )
+            ).message,
+        ).toContain('The drawing is empty');
     }, 60_000);
 });
 

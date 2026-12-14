@@ -15,12 +15,12 @@ import {
     assertJson,
     authedRequest,
     createTeam,
-    createTestUser,
     driveGet,
     drivePut,
     driveUpload,
     eventually,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -45,7 +45,7 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
     afterEach(() => mock.restore());
 
     async function newOwner(): Promise<TestUser> {
-        const owner = await createTestUser(`owner-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Owner');
+        const owner = await freshUser('Owner');
         await getHome(owner.id);
         return owner;
     }

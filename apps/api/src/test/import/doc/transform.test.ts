@@ -12,6 +12,7 @@ import { docExtensions, docSchema } from '../../../lib/document/doc-schema';
 import { asOpened, importDocxToEigendocUpdate, MAX_TABLE_REPAIRS } from '../../../lib/import/doc/transform';
 import { MAX_DECOMPRESSED_BYTES } from '../../../lib/ooxml/zip';
 import { buildDocxWithBands, buildDocxWithBody, nodesOfType } from '../../fixtures/golden-docx';
+import { rejectionOf } from '../../rejection-test-helpers';
 
 const JOB = { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES };
 
@@ -177,9 +178,7 @@ describe('a slip converting the doc is refused as the reader refuses one', () =>
         });
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            const error = await Promise.resolve()
-                .then(() => importDocxToEigendocUpdate(docx, JOB))
-                .catch((reason: unknown) => reason);
+            const error = await rejectionOf(Promise.resolve().then(() => importDocxToEigendocUpdate(docx, JOB)));
             expect(error).toBeInstanceOf(ApiError);
             expect(error).toMatchObject({ status, message });
             expect(warn).toHaveBeenCalledTimes(logged);
@@ -197,9 +196,7 @@ describe('a slip converting the doc is refused as the reader refuses one', () =>
             throw outOfMemory;
         });
         try {
-            const error = await Promise.resolve()
-                .then(() => importDocxToEigendocUpdate(docx, JOB))
-                .catch((reason: unknown) => reason);
+            const error = await rejectionOf(Promise.resolve().then(() => importDocxToEigendocUpdate(docx, JOB)));
             expect(error).toBe(outOfMemory);
         } finally {
             slip.mockRestore();
@@ -214,9 +211,7 @@ describe('a slip converting the doc is refused as the reader refuses one', () =>
             throw outOfMemory;
         });
         try {
-            const error = await Promise.resolve()
-                .then(() => importDocxToEigendocUpdate(docx, JOB))
-                .catch((reason: unknown) => reason);
+            const error = await rejectionOf(Promise.resolve().then(() => importDocxToEigendocUpdate(docx, JOB)));
             expect(error).toBe(outOfMemory);
         } finally {
             check.mockRestore();

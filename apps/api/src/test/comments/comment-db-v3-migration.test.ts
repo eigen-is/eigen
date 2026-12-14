@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
+import { rowsWrittenBy } from '../db-test-helpers';
 
 function migrateUpTo(db: Database, version: number) {
     for (const m of COMMENT_INDEX_DB_CONFIG.migrations) {
@@ -14,14 +15,6 @@ function ftsMatch(db: Database, term: string): string | undefined {
             `SELECT c.chatName AS chatName FROM comments_fts JOIN comments c ON c.rowid = comments_fts.rowid WHERE comments_fts MATCH '${term}';`,
         )
         .get()?.chatName;
-}
-
-// Rows the statement wrote, its triggers' writes to the search index included.
-function rowsWrittenBy(db: Database, statement: string): number {
-    const total = () => db.query<{ n: number }, []>('SELECT total_changes() AS n;').get()?.n ?? 0;
-    const before = total();
-    db.exec(statement);
-    return total() - before;
 }
 
 describe('comment-db v3 migration', () => {

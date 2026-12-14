@@ -6,10 +6,12 @@ import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { FOLD_MAX_UPDATES, FOLD_MIN_BYTES } from '../../lib/collab/db-provider';
 import { docSnapshots, docUpdates } from '../../lib/collab/schema';
 import { loadYjsState } from '../../lib/collab/yjs-loader';
+import { eventLoopTurn } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, eventually, getTestContext, rejectionOf } from '../setup';
+import { driveGet, drivePost, eventually, getTestContext } from '../setup';
 
 // The stored updates fold into one snapshot once they hold a share of the document's size, or once there are many of
 // them. The fold runs a turn after the update that triggers it and compresses off the event loop, so it must keep the
@@ -62,9 +64,6 @@ describe('a collab document folds its updates into one snapshot', () => {
         }, `a snapshot through update ${updateId}`);
     }
 
-    // A fold starts on the turn after the update that triggers it.
-    const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
-
     // Only a fold compresses with the async zstd, so the spy counts the folds, and a held gate parks them. The parked
     // compress answers at once when the gate opens, so the fold has written by the next turn.
     function watchFolds(gate?: Promise<void>) {
@@ -84,7 +83,8 @@ describe('a collab document folds its updates into one snapshot', () => {
         try {
             const map = collab.doc.getMap('fold');
             for (let i = 1; i < FOLD_MAX_UPDATES; i++) map.set('n', i);
-            await nextTurn();
+            // A fold starts on the turn after the update that triggers it.
+            await eventLoopTurn();
             expect(spy).toHaveBeenCalledTimes(0);
 
             map.set('n', FOLD_MAX_UPDATES);
@@ -115,7 +115,7 @@ describe('a collab document folds its updates into one snapshot', () => {
             // Over a small document's limit, under a quarter of this one, and 300 updates.
             map.set('more', 'm'.repeat(1.5 * FOLD_MIN_BYTES));
             for (let i = 0; i < 300; i++) map.set('n', i);
-            await nextTurn();
+            await eventLoopTurn();
             expect(spy).toHaveBeenCalledTimes(1);
 
             map.set('last', 'l'.repeat(FOLD_MIN_BYTES));
@@ -138,7 +138,7 @@ describe('a collab document folds its updates into one snapshot', () => {
             const lastDuring = await lastUpdateId(collab);
             gate.resolve();
             await gate.promise;
-            await nextTurn();
+            await eventLoopTurn();
 
             const { snapshots, updates, loaded } = await stored(collab);
             expect(snapshots).toHaveLength(1);
@@ -165,7 +165,7 @@ describe('a collab document folds its updates into one snapshot', () => {
         try {
             gate.resolve();
             await gate.promise;
-            await nextTurn();
+            await eventLoopTurn();
 
             const { loaded } = await stored(reopened);
             expect(loaded.getMap('fold').get('during')).toBe('kept');

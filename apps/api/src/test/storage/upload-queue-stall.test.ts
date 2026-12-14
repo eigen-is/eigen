@@ -21,7 +21,7 @@ import { overwriteFile, seedFile } from '../mount-test-helpers';
 
 // Shutdown drain, further edits and direct (non-queued) PUTs while one PUT is parked on the wire.
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-stall-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-upload-queue-stall-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-id';
 
 const docSchema = {
@@ -89,7 +89,7 @@ describe('shutdown drain with a stalled PUT', () => {
     });
 
     test('the shutdown flush returns by its deadline while the destination semaphore is held', async () => {
-        const bucket = `shared-${Date.now()}`;
+        const bucket = `shared-${crypto.randomUUID()}`;
         const { mount, fault } = await createS3Mount('semaphore-waiter', bucket);
         await mount.init();
         const { dataDbId, managed } = await openSettledDoc(mount);

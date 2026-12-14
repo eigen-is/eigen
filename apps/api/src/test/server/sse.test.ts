@@ -6,6 +6,7 @@ import { announceRestart, clearRestartNotice } from '../../lib/config/restart-no
 import { createSSEStream, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -365,7 +366,7 @@ describe('SSE', () => {
             for (let i = 0; i < 100_000; i++) home.broadcast({ type: SSEventType.NOTIFICATION_CHANGED });
 
             expect(released).toBe(true);
-            await expect(reader.read()).rejects.toThrow();
+            expect(await rejectionOf(reader.read())).toBeInstanceOf(Error);
             await home.close();
         });
 

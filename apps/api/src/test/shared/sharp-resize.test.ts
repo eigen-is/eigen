@@ -8,7 +8,7 @@ import { INTERLACED_PNG_MAX_PIXELS, sharpResize } from '../../lib/shared/sharp-r
 import type { WorkerInput } from '../../lib/shared/thumbnail-worker';
 import { cpuClock } from '../cpu-time';
 
-const TMP_DIR = join(tmpdir(), `eigen-sharp-resize-test-${Date.now()}`);
+const TMP_DIR = join(tmpdir(), `eigen-sharp-resize-test-${crypto.randomUUID()}`);
 
 // What the export asks for: a JPEG, at most 2560 px.
 const AS_JPEG: WorkerInput['options'] = { maxSize: 2560, quality: 90, fit: 'inside', format: 'jpeg' };

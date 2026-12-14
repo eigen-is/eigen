@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { auth } from '../../lib/auth/auth';
 import * as mailer from '../../lib/mailer/mailer';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { createTestUser, getTestContext, rejectionOf } from '../setup';
+import { createTestUser, getTestContext } from '../setup';
 import type { Browser } from '../two-factor-test-helpers';
 import {
     asksForCode,

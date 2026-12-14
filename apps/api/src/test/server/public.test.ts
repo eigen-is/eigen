@@ -14,7 +14,7 @@ import {
     assertJson,
     authedRequest,
     createTestGuest,
-    createTestUser,
+    freshUser,
     getTestContext,
     present,
     TEST_PNG_BYTES,
@@ -161,11 +161,7 @@ describe('Public Routes', () => {
 
     describe('/p/users', () => {
         test('a visitor gets a member and a team by name and photo, and never an address', async () => {
-            const leaver = await createTestUser(
-                `p-leaver-${crypto.randomUUID()}@test.eigen.is`,
-                'testpassword123',
-                'P',
-            );
+            const leaver = await freshUser('P');
             await deleteUserCompletely(leaver.id);
             const guest = await createTestGuest('Public Guest');
             const team = `team_${getServerConfig()?.defaultTeamId}`;
@@ -223,11 +219,7 @@ describe('Public Routes', () => {
         test('the fallback for an id is drawn from the id, so it gives no hash of the address away', async () => {
             const fallbackOf = async (id: string) =>
                 (await ctx.app.handle(new Request(`http://localhost/p/avatar/${id}`))).text();
-            const leaver = await createTestUser(
-                `fallback-${crypto.randomUUID()}@test.eigen.is`,
-                'testpassword123',
-                'Fallback Leaver',
-            );
+            const leaver = await freshUser('Fallback Leaver');
             const whileMember = await fallbackOf(leaver.id);
             await deleteUserCompletely(leaver.id);
             expect(await fallbackOf(leaver.id)).toBe(whileMember);

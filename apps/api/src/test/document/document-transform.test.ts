@@ -91,6 +91,7 @@ import {
 } from '../fixtures/transform-results';
 import { linkRels, OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
 import { seedFile } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
     authedRequest,
@@ -102,7 +103,6 @@ import {
     getTestContext,
     NO_MEDIA,
     present,
-    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 
@@ -1154,9 +1154,7 @@ describe('document transform (eigendoc)', () => {
         await withDeclaredMedia('heavy-svgs', svgs, async (doc) => {
             const read = spyOn(previewCache, 'getScreenPreview');
             try {
-                const failure = await exportDocument(doc.mount, doc.path, 'pdf', 'foreground').catch(
-                    (err: unknown) => err,
-                );
+                const failure = await rejectionOf(exportDocument(doc.mount, doc.path, 'pdf', 'foreground'));
                 expect(read).not.toHaveBeenCalled();
                 expect(failure).toMatchObject({ status: 413 });
             } finally {
@@ -1775,14 +1773,16 @@ describe('document transform (input bound)', () => {
         try {
             const upload = Buffer.allocUnsafe(MAX_DECOMPRESSED_BYTES + 1);
             const path = { id: 'too-large', type, mimeType } as DrivePath;
-            const error = await importIntoDocument(
-                UNOPENED_DRIVE,
-                path,
-                upload,
-                { mode: 'replace' },
-                {} as unknown as User,
-                'foreground',
-            ).catch((reason: unknown) => reason);
+            const error = await rejectionOf(
+                importIntoDocument(
+                    UNOPENED_DRIVE,
+                    path,
+                    upload,
+                    { mode: 'replace' },
+                    {} as unknown as User,
+                    'foreground',
+                ),
+            );
             expect(error).toMatchObject({ status: 413, message });
             expect(runSpy.mock.calls.filter(([request]) => request.kind === 'import')).toHaveLength(0);
         } finally {
@@ -1802,14 +1802,9 @@ describe('document transform (input bound)', () => {
                 },
             } as unknown as Mount;
             const path = { id: 'too-large', parentId: 'parent', name, size: MAX_DECOMPRESSED_BYTES + 1 } as DrivePath;
-            const error = await convertToDocument(
-                WRITABLE_DRIVE,
-                mount,
-                path,
-                target,
-                {} as unknown as User,
-                Infinity,
-            ).catch((reason: unknown) => reason);
+            const error = await rejectionOf(
+                convertToDocument(WRITABLE_DRIVE, mount, path, target, {} as unknown as User, Infinity),
+            );
             expect(error).toMatchObject({ status: 413, message });
         },
     );
@@ -1821,14 +1816,16 @@ describe('document transform (input bound)', () => {
             name: 'large.txt',
             size: MAX_DECOMPRESSED_BYTES + 1,
         } as DrivePath;
-        const error = await convertToDocument(
-            {} as unknown as Drive,
-            {} as unknown as Mount,
-            path,
-            'eigensheets',
-            {} as unknown as User,
-            Infinity,
-        ).catch((reason: unknown) => reason);
+        const error = await rejectionOf(
+            convertToDocument(
+                {} as unknown as Drive,
+                {} as unknown as Mount,
+                path,
+                'eigensheets',
+                {} as unknown as User,
+                Infinity,
+            ),
+        );
         expect(error).toMatchObject({ status: 400, message: 'Only .xlsx files can be converted to Sheets' });
     });
 });

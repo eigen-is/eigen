@@ -9,8 +9,9 @@ import { readContactsTotalSize } from '../../lib/contacts/card-store';
 import { CONTACTS_DB_CONFIG } from '../../lib/contacts/db-config';
 import * as schema from '../../lib/contacts/schema';
 import { LocalFilesystem, ManagedDatabase } from '../../lib/core';
+import { rejectionOf } from '../rejection-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-contacts-mig-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-contacts-mig-${crypto.randomUUID()}`);
 let counter = 0;
 const nextDbPath = () => join(TEST_DIR, `contacts-${counter++}.db`);
 
@@ -235,7 +236,7 @@ describe('Contacts index-schema migrations', () => {
             ],
         };
         const broken = new ManagedDatabase(failing, dbPath, {}, true);
-        await expect(broken.open(0)).rejects.toThrow('migration boom');
+        expect((await rejectionOf(broken.open(0))).message).toContain('migration boom');
         // A failed open releases its own raw handle — inspecting the file below needs no close().
 
         // On-disk state is untouched v1: version stayed 1, the row survived, the dropped table is back.

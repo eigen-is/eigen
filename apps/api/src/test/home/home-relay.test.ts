@@ -6,8 +6,7 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { getPublicConfig, getServerConfig } from '../../lib/config/server-config';
-import { ApiError } from '../../lib/core';
-import { eventLoopTurn } from '../../lib/core/stream';
+import { ApiError, eventLoopTurn } from '../../lib/core';
 import { Drive } from '../../lib/drive/drive';
 import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
@@ -37,6 +36,7 @@ import {
     driveUpload,
     eventually,
     firstMountId,
+    freshUser,
     getTestContext,
 } from '../setup';
 
@@ -373,11 +373,6 @@ describe('A get from many homes', () => {
         for (const owner of owners) await getHomeModule.evictHome(owner.id);
     }
 
-    // One turn of the event loop. Fake timers leave setImmediate alone, so it also passes while they are on.
-    function loopTurn(): Promise<void> {
-        return new Promise((resolve) => setImmediate(resolve));
-    }
-
     // Moves the fake clock past the deadline until the get has given up on every home it still waits for. The turns
     // before each move let the homes that can answer do so first.
     async function pastDeadline<T>(get: Promise<T>): Promise<T> {
@@ -386,9 +381,9 @@ describe('A get from many homes', () => {
             settled = true;
         });
         while (!settled) {
-            for (let turn = 0; turn < 20; turn++) await loopTurn();
+            for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             jest.advanceTimersByTime(HOME_OPEN_DEADLINE_MS);
-            await loopTurn();
+            await eventLoopTurn();
         }
         return get;
     }
@@ -555,7 +550,7 @@ describe('A get from many homes', () => {
         let answers: Map<string, DrivePath[]>;
         try {
             answers = await pastDeadline(watchesOf(cold));
-            for (let turn = 0; turn < 20; turn++) await loopTurn();
+            for (let turn = 0; turn < 20; turn++) await eventLoopTurn();
             expect(held.peak()).toBe(HOME_OPENS_AT_ONCE);
         } finally {
             jest.useRealTimers();
@@ -735,11 +730,7 @@ describe('An answer that asks the relay again', () => {
     // A team Home never receives a shared row: one is put in each by hand, so each answer opens the sharer's closed
     // home, a nested get. With more teams than slots, every answer needs one more open while every slot is busy.
     test('finishes while every slot is busy', async () => {
-        const sharer = await createTestUser(
-            `relay-sharer-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Sharer',
-        );
+        const sharer = await freshUser('Sharer');
         const root = await driveGet<DrivePath>(sharer.sessionToken, sharer.id, 'default', 'root');
         const file = await driveUpload(
             sharer.sessionToken,

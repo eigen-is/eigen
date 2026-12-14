@@ -3,6 +3,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
@@ -38,7 +39,7 @@ describe('opening a document copy before its data.db lands', () => {
         let earlyOpen: unknown = null;
         const spy = spyOn(mount, 'createFolder').mockImplementationOnce(async (...args) => {
             const containerId = await createFolder(...args);
-            earlyOpen = await home.drive.getCollabDocument(mountId, containerId).catch((e: unknown) => e);
+            earlyOpen = await rejectionOf(home.drive.getCollabDocument(mountId, containerId));
             return containerId;
         });
         let copy: DrivePath;

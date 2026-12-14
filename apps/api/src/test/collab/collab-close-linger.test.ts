@@ -1,31 +1,15 @@
 import { afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { ServerWebSocket } from 'elysia/ws/bun';
 import { CLOSE_LINGER_MS, CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
+import { makeSpyConn } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, getTestContext } from '../setup';
 
 // The last unsubscribe schedules the close instead of running it at once. A reconnect right after, such
 // as a tab reload or a y-websocket retry, then reattaches to the loaded document instead of downloading
 // and loading it again.
-
-type SpyConn = ServerWebSocket<undefined> & { readyState: number; sent: Uint8Array[] };
-
-function makeSpyConn(): SpyConn {
-    const conn = {
-        readyState: 1, // OPEN
-        sent: [] as Uint8Array[],
-        send(data: Uint8Array) {
-            conn.sent.push(data);
-        },
-        close() {
-            conn.readyState = 3;
-        },
-    };
-    return conn as unknown as SpyConn;
-}
 
 describe('CollabDocument close linger', () => {
     let ctx: TestContext;

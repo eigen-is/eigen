@@ -7,8 +7,9 @@ import { REPORT_DATA_BUDGET_BYTES } from '../../lib/dav/report-row';
 import { getHome } from '../../lib/home/get-home';
 import { receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
-import { app, createTestUser, findOrFail, getTestContext } from '../setup';
+import { app, findOrFail, freshUser, getTestContext } from '../setup';
 
 describe('CalDAV', () => {
     let ctx: TestContext;
@@ -1490,7 +1491,7 @@ describe('CalDAV', () => {
             new ApiError(502, 'Home unreachable'),
         );
         const deleting = handleDeleteCalendar(home.calendar, 'shared-cal');
-        await expect(deleting).rejects.toMatchObject({ status: 502, message: 'Home unreachable' });
+        expect(await rejectionOf(deleting)).toMatchObject({ status: 502, message: 'Home unreachable' });
         spy.mockRestore();
     });
 
@@ -1852,11 +1853,7 @@ describe('CalDAV', () => {
 
         test('a calendar-data REPORT serves up to its byte budget and lists the rest by etag alone', async () => {
             // A third of a home's data budget in bulk bytes: a fresh user, not the shared alice home.
-            const owner = await createTestUser(
-                `caldav-budget-${Date.now()}@test.eigen.is`,
-                'testpassword123',
-                'Budget',
-            );
+            const owner = await freshUser('Budget');
             const home = await getHome(owner.id);
             const bulk = await home.calendar.createCalendar({ name: 'Budget', color: '#2563eb' });
             const padding = 'x'.repeat(4_000_000);

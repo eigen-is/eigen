@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { eventually, rejectionOf } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
+import { eventually } from '../setup';
 
 afterEach(() => setSystemTime());
 

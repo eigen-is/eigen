@@ -3,7 +3,7 @@ import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@work
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import type { TestUser } from '../setup';
-import { assertJson, authedRequest, createTestUser, findOrFail, getTestContext } from '../setup';
+import { assertJson, authedRequest, findOrFail, freshUser, getTestContext } from '../setup';
 
 // A legal RRULE nothing bounds: an ordinal BYDAY list for a yearly rule runs past 500 characters.
 const LONG_RRULE = `FREQ=YEARLY;BYDAY=${Array.from({ length: 53 }, (_, i) => `${i + 1}MO,${i + 1}TU`).join(',')}`;
@@ -15,7 +15,7 @@ describe('the REST event bounds against what a CalDAV PUT stores', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        user = await createTestUser('cal-bounds@test.eigen.is', 'testpassword123', 'Cal Bounds');
+        user = await freshUser('Cal Bounds');
         calendarId = findOrFail(
             await assertJson<CalendarItem[]>(await authedRequest(user.sessionToken, `/calendar/${user.id}/calendars`)),
             (c) => c.isDefault,

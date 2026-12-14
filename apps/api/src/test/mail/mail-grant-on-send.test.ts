@@ -12,6 +12,7 @@ import { ApiError } from '../../lib/core/errors';
 import { Drive } from '../../lib/drive/drive';
 import * as mailer from '../../lib/mailer/mailer';
 import { getEntriesForTarget } from '../../lib/share/registry';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
@@ -63,8 +64,8 @@ afterEach(() => {
     spy = undefined;
     daclSpy?.mockRestore();
     daclSpy = undefined;
-    delete process.env['EIGEN_DEMO'];
 });
+restoreEnvAfterEach(['EIGEN_DEMO']);
 
 function addr(list: string): AddressObject {
     const value = list

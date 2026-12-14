@@ -22,6 +22,7 @@ import { avatarNameOf } from '../../lib/contacts/card-store';
 import { getHome } from '../../lib/home/get-home';
 import { createMountConfig } from '../../lib/mount';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
+import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -29,19 +30,18 @@ import {
     assertJson,
     authedRequest,
     createTeam,
-    createTestUser,
     driveGetList,
     drivePost,
     driveTrash,
     driveUpload,
     eventually,
     findOrFail,
+    freshUser,
     getTestContext,
     present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
-import { editorSocket, syncUpdateMessage } from './backup-test-helpers';
 
 const LOCAL_MOUNT_ID = 'backup-local';
 const PROBE_TEXT = 'backup-probe';
@@ -132,7 +132,7 @@ describe('Backup snapshotHome', () => {
         const collab = await home.drive.getCollabDocument(defaultMountId, docId);
         const edit = new Y.Doc();
         edit.getText('probe').insert(0, PROBE_TEXT);
-        await collab.handleMessage(editorSocket(), syncUpdateMessage(edit), async () => true);
+        await collab.handleMessage(makeSpyConn(), syncUpdateMessage(edit), async () => true);
 
         liveUpdateCount = await home.drive.withDatabase(
             defaultMountId,
@@ -303,7 +303,7 @@ describe('Backup snapshotHome', () => {
             body: { name: 'backup-bob-password' },
             headers: cookie(ctx.bob.user.sessionToken),
         });
-        twoFactorId = `backup-2fa-${Date.now()}`;
+        twoFactorId = `backup-2fa-${crypto.randomUUID()}`;
         getAuthDrizzleDb()
             .insert(twoFactorScheme)
             .values([
@@ -311,7 +311,7 @@ describe('Backup snapshotHome', () => {
                 { id: `${twoFactorId}-bob`, secret: 'seeded', backupCodes: 'seeded', userId: ctx.bob.user.id },
             ])
             .run();
-        const authTeamId = await createTeam(ctx, getPublicConfig().orgId, `Backup Auth Team ${Date.now()}`);
+        const authTeamId = await createTeam(ctx, getPublicConfig().orgId, `Backup Auth Team ${crypto.randomUUID()}`);
         await addMember(ctx, authTeamId, alice.id);
         await addMember(ctx, authTeamId, ctx.bob.user.id);
 
@@ -556,11 +556,7 @@ describe('Backup snapshotHome under contention', () => {
         await getTestContext();
         // A home of its own: each test here takes a full snapshot, and alice's home holds what every
         // earlier test file left in it — seconds per walk by the time CI reaches this file.
-        owner = await createTestUser(
-            `backup-contention-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Backup Contention',
-        );
+        owner = await freshUser('Backup Contention');
         home = await getHome(owner.id);
         const mounts = await assertJson<{ id: string }[]>(
             await authedRequest(owner.sessionToken, `/drive/${owner.id}/mounts`),
@@ -575,7 +571,7 @@ describe('Backup snapshotHome under contention', () => {
         const root = await assertJson<DrivePath>(
             await authedRequest(alice.sessionToken, `/drive/${alice.id}/${mountId}/root`),
         );
-        const docName = `Backup Race ${Date.now()}`;
+        const docName = `Backup Race ${crypto.randomUUID()}`;
         const doc = await drivePost(alice.sessionToken, alice.id, mountId, `folder/${root.id}/create/doc`, {
             fileName: docName,
         });
@@ -583,7 +579,7 @@ describe('Backup snapshotHome under contention', () => {
         // Written through the live handle and never checkpointed: only a VACUUM INTO of that handle
         // sees them, a copy of the main file does not.
         const collab = await home.drive.getCollabDocument(mountId, doc.id);
-        const conn = editorSocket();
+        const conn = makeSpyConn();
         for (let i = 0; i < UPDATE_COUNT; i++) {
             const edit = new Y.Doc();
             edit.getText(`probe-${i}`).insert(0, `${PROBE_TEXT}-${i}`);
@@ -641,7 +637,7 @@ describe('Backup snapshotHome under contention', () => {
         const root = await assertJson<DrivePath>(
             await authedRequest(alice.sessionToken, `/drive/${alice.id}/${mountId}/root`),
         );
-        const docName = `Backup Deleted ${Date.now()}`;
+        const docName = `Backup Deleted ${crypto.randomUUID()}`;
         const doc = await drivePost(alice.sessionToken, alice.id, mountId, `folder/${root.id}/create/doc`, {
             fileName: docName,
         });
@@ -692,7 +688,7 @@ describe('Backup snapshotHome for a team', () => {
     beforeAll(async () => {
         const ctx = await getTestContext();
         const orgId = getPublicConfig().orgId;
-        const teamId = await createTeam(ctx, orgId, `Backup Team ${Date.now()}`);
+        const teamId = await createTeam(ctx, orgId, `Backup Team ${crypto.randomUUID()}`);
         await addTeamMount(ctx, teamId, 'Team Files');
 
         const home = await getHome(teamOwnerId(teamId));

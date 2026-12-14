@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { time, timeSync } from '../../utils/timing';
+import { rejectionOf } from '../rejection-test-helpers';
 
 describe('time()', () => {
     let logs: string[];
@@ -44,12 +45,16 @@ describe('time()', () => {
     });
 
     test('logs even if a slow function throws', async () => {
-        await expect(
-            time('test.throws', async () => {
-                await Bun.sleep(120);
-                throw new Error('boom');
-            }),
-        ).rejects.toThrow('boom');
+        expect(
+            (
+                await rejectionOf(
+                    time('test.throws', async () => {
+                        await Bun.sleep(120);
+                        throw new Error('boom');
+                    }),
+                )
+            ).message,
+        ).toContain('boom');
         const own = logs.filter((l) => l.startsWith('[timing] test.throws '));
         expect(own.length).toBe(1);
         expect(own[0]).toMatch(/^\[timing\] test\.throws \d+\.\d+ms$/);

@@ -8,7 +8,7 @@ import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-iic-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-iic-${crypto.randomUUID()}`);
 const OWNER_ID = 'test-owner-iic';
 
 function createGetLocalDatabase(baseDir: string) {

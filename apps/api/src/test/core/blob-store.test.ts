@@ -78,7 +78,7 @@ describe('newSyncGen', () => {
 });
 
 describe('readBlobTableSize', () => {
-    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-blob-size-${Date.now()}`);
+    const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-blob-size-${crypto.randomUUID()}`);
     let counter = 0;
 
     // A database holding one two-byte blob.

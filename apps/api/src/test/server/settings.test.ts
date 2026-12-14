@@ -33,10 +33,10 @@ import {
     assertJson,
     authedRequest,
     createTeam,
-    createTestUser,
     driveGet,
     driveUpload,
     findOrFail,
+    freshUser,
     getTestContext,
     present,
 } from '../setup';
@@ -1499,7 +1499,7 @@ describe('GET /settings/users/usage', () => {
 
     test('a second load counts what changed since the first', async () => {
         const ctx = await getTestContext();
-        const owner = await createTestUser('usage-fresh@test.eigen.is', 'testpassword123', 'Usage Fresh');
+        const owner = await freshUser('Usage Fresh');
         const load = async () =>
             (
                 await assertJson<Record<string, HomeSizeResponse>>(
@@ -1518,7 +1518,7 @@ describe('GET /settings/users/usage', () => {
         // A home of its own: Alice's carries documents earlier files left open, whose 30 s syncs re-stat
         // sizes between the two reads below. One file and one card give both halves something to add up.
         await getTestContext();
-        const owner = await createTestUser('usage-totals@test.eigen.is', 'testpassword123', 'Usage Totals');
+        const owner = await freshUser('Usage Totals');
         const root = await driveGet(owner.sessionToken, owner.id, 'default', 'root');
         await driveUpload(owner.sessionToken, owner.id, 'default', root.id, new File(['some bytes'], 'sized.txt'));
         const cardRes = await authedRequest(owner.sessionToken, `/contacts/${owner.id}/contacts`, {

@@ -23,7 +23,7 @@ import {
     seedEigendoc,
     seedVectorDoc,
 } from '../fixtures/golden-documents';
-import { rejectionOf } from '../setup';
+import { rejectionOf } from '../rejection-test-helpers';
 
 // A container document attached to a card names a Drive id, never a file in media/.
 const DRIVE_DOCUMENT: AttachmentReference = {

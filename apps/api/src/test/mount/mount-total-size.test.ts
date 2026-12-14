@@ -8,9 +8,10 @@ import { ManagedDatabase } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import * as sizes from '../../lib/mount/sizes';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../setup';
 
-const DIR = join(TEST_DATA_DIR, `mount-total-size-${Date.now()}`);
+const DIR = join(TEST_DATA_DIR, `mount-total-size-${crypto.randomUUID()}`);
 const OWNER_ID = 'total-size-owner';
 mkdirSync(DIR, { recursive: true });
 
@@ -194,17 +195,19 @@ describe("a mount's total size", () => {
             expect(mount.totalSize).toBe(16);
 
             const failing = failAfterWrite();
-            await expect(seedFile(mount, root, 'lost.txt', 'text/plain', 50, bytes(50))).rejects.toThrow();
+            expect(await rejectionOf(seedFile(mount, root, 'lost.txt', 'text/plain', 50, bytes(50)))).toBeInstanceOf(
+                Error,
+            );
             failing.mockRestore();
             expect(mount.totalSize).toBe(summed(mount));
 
             const failingDelete = failAfterWrite();
-            await expect(mount.deletePath(kept)).rejects.toThrow();
+            expect(await rejectionOf(mount.deletePath(kept))).toBeInstanceOf(Error);
             failingDelete.mockRestore();
             expect(mount.totalSize).toBe(summed(mount));
 
             const failingSubtree = failAfterWrite();
-            await expect(mount.deletePath(folder)).rejects.toThrow();
+            expect(await rejectionOf(mount.deletePath(folder))).toBeInstanceOf(Error);
             failingSubtree.mockRestore();
             expect(mount.totalSize).toBe(16);
             expect(summed(mount)).toBe(16);

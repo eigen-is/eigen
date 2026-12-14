@@ -45,7 +45,7 @@ import {
     call,
     createTeam,
     createTestGuest,
-    createTestUser,
+    freshUser,
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -112,7 +112,7 @@ describe('the security log of admin actions', () => {
     }
 
     async function freshMember(): Promise<TestUser> {
-        return createTestUser(`admin-log-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Logged Member');
+        return freshUser('Logged Member');
     }
 
     async function freshProvider(): Promise<SsoProvider> {

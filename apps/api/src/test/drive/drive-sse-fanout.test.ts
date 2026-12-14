@@ -10,6 +10,7 @@ import { atHome, evictHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
 import * as teams from '../../lib/team/team';
 import * as references from '../../lib/user/references';
+import { rejectionOf } from '../rejection-test-helpers';
 import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -18,7 +19,6 @@ import {
     chatPost,
     collectSSE,
     createTeam,
-    createTestUser,
     driveGet,
     driveMove,
     drivePost,
@@ -28,8 +28,8 @@ import {
     driveUpload,
     eventually,
     firstMountId,
+    freshUser,
     getTestContext,
-    rejectionOf,
 } from '../setup';
 
 let ctx: TestContext;
@@ -74,11 +74,7 @@ beforeAll(async () => {
     // Alice and Bob are members. Charlie never is, and the ex-member leaves before the tests run.
     teamId = await createTeam(ctx, orgId, 'SSE Fanout Team');
     teamOwner = teamOwnerId(teamId);
-    exMember = await createTestUser(
-        `sse-fanout-ex-${crypto.randomUUID()}@test.eigen.is`,
-        'testpassword123',
-        'Ex Member',
-    );
+    exMember = await freshUser('Ex Member');
     await addMember(ctx, teamId, ctx.alice.user.id);
     await addMember(ctx, teamId, ctx.bob.user.id);
     await addMember(ctx, teamId, exMember.id);
@@ -194,11 +190,7 @@ describe('a drive change on a team drive', () => {
     });
 
     test('opens no home of a member that is not loaded, and reaches it once it is', async () => {
-        const away = await createTestUser(
-            `sse-fanout-away-${crypto.randomUUID()}@test.eigen.is`,
-            'testpassword123',
-            'Away Member',
-        );
+        const away = await freshUser('Away Member');
         await addMember(ctx, teamId, away.id);
         await homeRelay.drainHomeDeliveries();
         await evictHome(away.id);
