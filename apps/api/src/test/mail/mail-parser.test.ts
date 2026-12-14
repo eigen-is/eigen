@@ -249,6 +249,22 @@ describe('Header names and values are read as RFC 5322 writes them', () => {
     });
 });
 
+describe('The domain of an address reads as people write it', () => {
+    test.each([
+        ['Zoe@xn--mnchen-3ya.de', 'zoe@münchen.de'],
+        ['Zoe@XN--MNCHEN-3YA.DE', 'zoe@münchen.de'],
+        ['Zoe@mail.xn--mnchen-3ya.de', 'zoe@mail.münchen.de'],
+        ['xn--zoe@Example.COM', 'xn--zoe@Example.COM'],
+        // Mail to it doesn't go to münchen.de, so it isn't shown as that.
+        ['Zoe@xn--mnchen-3ya.de/evil.com', 'zoe@xn--mnchen-3ya.de/evil.com'],
+        ['Zoe@xn--mnchen-3ya.de?.evil.com', 'zoe@xn--mnchen-3ya.de?.evil.com'],
+        ['Zoe@xn--mnchen-3ya.de#.evil.com', 'zoe@xn--mnchen-3ya.de#.evil.com'],
+    ])('%s shows as %s', (written, shown) => {
+        const mail = parseMail(Buffer.from(PLAIN_EMAIL.replace('sender@example.com', written)));
+        expect(mail.from?.value).toEqual([{ name: '', address: shown }]);
+    });
+});
+
 describe('A header any sender writes parses in linear time', () => {
     // Delivery parses on the API's one thread. A run four times as long costs about four times as much when parsing is
     // linear, and sixteen times when it is quadratic.

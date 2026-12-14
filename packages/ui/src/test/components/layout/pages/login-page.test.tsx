@@ -1,9 +1,11 @@
 // The sign-in page keeps the page rules on its four forms: username and password, an SSO work email, a guest's email
 // and the code the guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal
 // reads under its field while a rate limit, a server error or no connection is a toast, a failed SSO sign-in's fixed
-// words show above the form until the next try, and each form still sends exactly what it sent before. A config read
-// that fails says so in the card, with a way to read it again.
+// words show above the form until the next try, and each form still sends exactly what it sent before. A guest's address goes
+// as typed, trimmed, and a work email in the form its account has. A config read that fails says so in the card, with a
+// way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';
 import { pressEnter } from '../../../press-enter';
@@ -34,8 +36,8 @@ mock.module('sonner', () => ({
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
     useAuth: () => ({ isAuthenticated: signedIn }),
-    usePasswordSignIn: () => ({ mutateAsync: signIn }),
-    useSsoSignIn: () => ({ mutateAsync: ssoSignIn, mutate: ssoSignIn, isPending: false }),
+    usePasswordSignIn: () => useMutation({ mutationFn: (input: Parameters<typeof signIn>[0]) => signIn(input) }),
+    useSsoSignIn: () => useMutation({ mutationFn: (start: Parameters<typeof ssoSignIn>[0]) => ssoSignIn(start) }),
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
@@ -99,6 +101,7 @@ const offline = () => {
 };
 
 const { act, createElement, useEffect } = await import('react');
+const { useMutation } = await import('@tanstack/react-query');
 const router = await import('@tanstack/react-router');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
 const { expectFormContract, field, type } = await import('../../../form-contract');
@@ -221,6 +224,16 @@ test('with several SSO domains the button asks for the work email, sends it trim
     expect(document.activeElement).toBe(field('Username'));
 });
 
+// The start finds a provider by its domain, which is stored in the xn-- form.
+test.each(['Zoe@münchen.de', 'zoe@XN--mnchen-3ya.de'])('the work email %p goes in the xn-- form', async (typed) => {
+    ssoDomains = ['acme.example', 'xn--mnchen-3ya.de'];
+    await renderPage(<LoginPage />);
+    await act(async () => button(SSO_BUTTON).click());
+    await type('Work email', typed);
+    await act(async () => pressEnter(field('Work email')));
+    expect(ssoSignIn.mock.calls).toEqual([[{ email: 'zoe@xn--mnchen-3ya.de' }]]);
+});
+
 test("a work email the start refuses reads under the field, in the hook's words", async () => {
     ssoDomains = ['acme.example', 'tuimel.example'];
     ssoSignIn.mockImplementation(async () => {
@@ -230,8 +243,11 @@ test("a work email the start refuses reads under the field, in the hook's words"
     await act(async () => button(SSO_BUTTON).click());
     await type('Work email', 'anouk@elsewhere.example');
     await act(async () => pressEnter(field('Work email')));
+    await waitUntil(
+        () => document.activeElement === field('Work email') && messageUnder('Work email') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('Work email')).toBe('Not here');
-    expect(document.activeElement).toBe(field('Work email'));
 });
 
 test('a code from a failed sign-in shows its fixed sentence above the sign-in form, never a description', async () => {
@@ -261,6 +277,7 @@ test("a failed sign-in's sentence goes on the next submit", async () => {
     await type('Username', 'anouk');
     await type('Password', 'wrong');
     await act(async () => pressEnter(field('Password')));
+    await waitUntil(() => messageUnder('Password') !== undefined, 'the refusal');
     expect(alertText()).toBeNull();
     expect(messageUnder('Password')).toBe('Invalid');
 });
@@ -291,12 +308,31 @@ test('sends the username at the mail domain, and a wrong password reads under th
     await type('Password', 'wrong');
     await act(async () => pressEnter(field('Password')));
 
+    await waitUntil(
+        () => document.activeElement === field('Password') && messageUnder('Password') !== undefined,
+        'the refusal and the focus',
+    );
     expect(signIn.mock.calls).toEqual([[{ email: 'anouk@tuimel.example', password: 'wrong' }]]);
     expect(messageUnder('Password')).toBe('Invalid');
     expect(field('Password').getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(field('Password'));
     expect(messageUnder('Username')).toBeUndefined();
     expect(toasts).toEqual([]);
+});
+
+test('a wrong password reads under it when the user typed on while the server checked it', async () => {
+    const answer = Promise.withResolvers<void>();
+    signIn.mockImplementation(() => answer.promise);
+    await renderPage(<LoginPage />);
+    await type('Username', 'anouk');
+    await type('Password', 'wrong');
+    await act(async () => pressEnter(field('Password')));
+    await type('Password', 'wrong!');
+
+    await act(async () =>
+        answer.reject(new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } })),
+    );
+    await waitUntil(() => messageUnder('Password') !== undefined, 'the refusal');
+    expect(messageUnder('Password')).toBe('Invalid');
 });
 
 test('a deactivated account reads above the password form, with no field marked, and goes on the next submit', async () => {
@@ -309,15 +345,17 @@ test('a deactivated account reads above the password form, with no field marked,
     await type('Password', 'secret');
     await act(async () => pressEnter(field('Password')));
 
+    await waitUntil(() => alertText() !== null, 'the refusal');
     expect(alertText()).toBe(deactivated);
     expect(messageUnder('Password')).toBeUndefined();
-    expect(field('Password').getAttribute('aria-invalid')).toBe('false');
+    expect(field('Password').getAttribute('aria-invalid')).toBeNull();
     expect(toasts).toEqual([]);
 
     signIn.mockImplementation(async () => {
         throw new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } });
     });
     await act(async () => pressEnter(field('Password')));
+    await waitUntil(() => messageUnder('Password') !== undefined, 'the refusal');
     expect(alertText()).toBeNull();
     expect(messageUnder('Password')).toBe('Invalid');
 });
@@ -331,6 +369,57 @@ test('a full address in the username field hides the mail domain and goes as typ
     await act(async () => pressEnter(field('Password')));
 
     expect(signIn.mock.calls).toEqual([[{ email: 'anouk@acme.example', password: 'secret' }]]);
+});
+
+// A password manager fills both fields and presses the button in one go, with an input event or a change event each.
+test.each(['input', 'change'])('what a password manager fills with %s events is sent', async (event) => {
+    await renderPage(<LoginPage />);
+    const fields = [field('Username'), field('Password')];
+    await act(async () => {
+        for (const [input, value] of [
+            [fields[0], 'anouk'],
+            [fields[1], 'secret'],
+        ] as const) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+            input?.dispatchEvent(new Event(event, { bubbles: true }));
+        }
+        fields[0]?.closest('form')?.requestSubmit();
+    });
+    expect(signIn.mock.calls).toEqual([[{ email: 'anouk@tuimel.example', password: 'secret' }]]);
+    expect([field('Username'), field('Password')]).toEqual(fields);
+});
+
+test('a password manager knows each field by its autocomplete and its name', async () => {
+    ssoDomains = ['acme.example', 'tuimel.example'];
+    const known = (label: string) => ['autocomplete', 'name'].map((name) => field(label).getAttribute(name));
+    await renderPage(<LoginPage />);
+    expect(known('Username')).toEqual(['username', 'email']);
+    expect(known('Password')).toEqual(['current-password', 'password']);
+    expect(field('Username').closest('form')).toBe(field('Password').closest('form'));
+
+    await act(async () => button(SSO_BUTTON).click());
+    expect(known('Work email')).toEqual(['email', 'email']);
+
+    await clickTab('Guest');
+    expect(known('Email')).toEqual(['email', 'email']);
+    await type('Email', 'joris@example.com');
+    await act(async () => pressEnter(field('Email')));
+    expect(known('One-time code')).toEqual(['one-time-code', 'otp']);
+});
+
+// Chrome's own email field refuses zoë@example.com and rewrites münchen.de, which happy-dom does not imitate.
+// A corrected name would send the code to another person.
+test('an address field is a text field with the email keyboard, which corrects nothing', async () => {
+    ssoDomains = ['acme.example', 'tuimel.example'];
+    const kind = (label: string) =>
+        ['type', 'inputmode', 'autocapitalize', 'autocorrect', 'spellcheck'].map((name) =>
+            field(label).getAttribute(name),
+        );
+    await renderPage(<LoginPage />);
+    await act(async () => button(SSO_BUTTON).click());
+    expect(kind('Work email')).toEqual(['text', 'email', 'none', 'off', 'false']);
+    await clickTab('Guest');
+    expect(kind('Email')).toEqual(['text', 'email', 'none', 'off', 'false']);
 });
 
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.
@@ -347,16 +436,19 @@ test("any other sign-in refusal is the hook's toast, with no field marked", asyn
 
     expect(toasts).toEqual(['Too many requests']);
     expect(messageUnder('Password')).toBeUndefined();
-    expect(field('Password').getAttribute('aria-invalid')).toBe('false');
-    expect(field('Username').getAttribute('aria-invalid')).toBe('false');
+    expect(field('Password').getAttribute('aria-invalid')).toBeNull();
+    expect(field('Username').getAttribute('aria-invalid')).toBeNull();
 });
 
 test("a guest's code goes to the address it was sent to, and each refusal reads under its field", async () => {
     answers['request-otp'] = refusal('No shared resources found for this email');
     await renderPage(<LoginPage email="joris@example.com" />);
     await act(async () => pressEnter(field('Email')));
+    await waitUntil(
+        () => document.activeElement === field('Email') && messageUnder('Email') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('Email')).toBe('No shared resources found for this email');
-    expect(document.activeElement).toBe(field('Email'));
 
     delete answers['request-otp'];
     await act(async () => pressEnter(field('Email')));
@@ -369,14 +461,33 @@ test("a guest's code goes to the address it was sent to, and each refusal reads 
     answers['verify-otp'] = refusal('Invalid or expired code');
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
+    await waitUntil(
+        () => document.activeElement === field('One-time code') && messageUnder('One-time code') !== undefined,
+        'the refusal and the focus',
+    );
     expect(messageUnder('One-time code')).toBe('Invalid or expired code');
-    expect(document.activeElement).toBe(field('One-time code'));
 
     const sent = fetchSpy.mock.calls.map(([url, init]) => [String(url).split('/guest-auth/')[1], init]);
     expect(sent).toEqual([
         ['request-otp', { ...post({ email: 'joris@example.com' }), credentials: 'same-origin' }],
         ['request-otp', { ...post({ email: 'joris@example.com' }), credentials: 'same-origin' }],
         ['verify-otp', { ...post({ email: 'joris@example.com', otp: '123456' }), credentials: 'include' }],
+    ]);
+});
+
+test.each([
+    ['zoë@example.com', 'zoë@example.com'],
+    [' Zoe@münchen.de ', 'Zoe@münchen.de'],
+])('a guest who types %p gets and enters the code as %p', async (typed, sentAs) => {
+    await renderPage(<LoginPage />);
+    await clickTab('Guest');
+    await type('Email', typed);
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', '123456');
+    await act(async () => pressEnter(field('One-time code')));
+    expect(fetchSpy.mock.calls.map(([, init]) => init?.body)).toEqual([
+        JSON.stringify({ email: sentAs }),
+        JSON.stringify({ email: sentAs, otp: '123456' }),
     ]);
 });
 
@@ -388,12 +499,14 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
             'Too many requests for this email — try again later',
         ],
         [refusal('Failed to send verification code', 500), 'Failed to send verification code'],
+        [refusal('Not from here', 403), 'Not from here'],
         [offline, 'Failed to send code'],
     ] as const) {
         answers['request-otp'] = answer;
         await act(async () => pressEnter(field('Email')));
         expect(toasts.splice(0)).toEqual([toast]);
-        expect(field('Email').getAttribute('aria-invalid')).toBe('false');
+        expect(field('Email').getAttribute('aria-invalid')).toBeNull();
+        expect(alertText()).toBeNull();
     }
 
     delete answers['request-otp'];
@@ -406,7 +519,7 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
         answers['verify-otp'] = answer;
         await act(async () => pressEnter(field('One-time code')));
         expect(toasts.splice(0)).toEqual([toast]);
-        expect(field('One-time code').getAttribute('aria-invalid')).toBe('false');
+        expect(field('One-time code').getAttribute('aria-invalid')).toBeNull();
     }
 });
 
@@ -416,6 +529,7 @@ test('too many wrong codes reads under the code, since only a new one helps', as
     await act(async () => pressEnter(field('Email')));
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
+    await waitUntil(() => messageUnder('One-time code') !== undefined, 'the refusal');
     expect(messageUnder('One-time code')).toBe('Too many wrong attempts — request a new code');
     expect(toasts).toEqual([]);
 });
@@ -426,8 +540,9 @@ test("a deactivated guest's right code reads above the code form, with no field 
     await act(async () => pressEnter(field('Email')));
     await type('One-time code', '123456');
     await act(async () => pressEnter(field('One-time code')));
+    await waitUntil(() => alertText() !== null, 'the refusal');
     expect(alertText()).toBe('This account is deactivated. Ask your administrator.');
-    expect(field('One-time code').getAttribute('aria-invalid')).toBe('false');
+    expect(field('One-time code').getAttribute('aria-invalid')).toBeNull();
     expect(toasts).toEqual([]);
 });
 
@@ -504,7 +619,7 @@ function theTab(label: string): HTMLElement {
 function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'form-message' ? (message.textContent ?? undefined) : undefined;
+    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
 
 function buttonOrNull(label: string): HTMLButtonElement | null {
@@ -517,6 +632,7 @@ function button(label: string): HTMLButtonElement {
     return found;
 }
 
+// The sentence above a form, not a field's own message, which is read out as an alert too.
 function alertText(): string | null {
-    return document.querySelector('[role="alert"]')?.textContent ?? null;
+    return document.querySelector('[role="alert"]:not([data-slot="field-error"])')?.textContent ?? null;
 }

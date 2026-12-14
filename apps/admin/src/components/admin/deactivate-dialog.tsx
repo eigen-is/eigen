@@ -26,9 +26,7 @@ export function DeactivateDialog({ open, onOpenChange, user, guest, active }: De
             onOpenChange={onOpenChange}
             title={`${verb} ${user.name}`}
             description={<ActiveText name={user.name} guest={guest} active={active} />}
-            onConfirm={async () => {
-                await setUserActive.mutateAsync({ userId: user.id, active });
-            }}
+            onConfirm={() => setUserActive.mutateAsync({ userId: user.id, active })}
             confirmText={verb}
             destructive={!active}
         />

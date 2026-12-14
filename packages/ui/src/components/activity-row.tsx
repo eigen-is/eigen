@@ -39,7 +39,7 @@ export function ActivityRow({
     className,
 }: ActivityRowProps) {
     const rowClassName = cn(
-        'relative flex items-start gap-3 app-gutter-x py-2.5 transition-colors',
+        'relative flex items-start gap-3 app-gutter-x py-2.5',
         (href || onOpen) && 'cursor-pointer hover:bg-muted/50',
         className,
     );

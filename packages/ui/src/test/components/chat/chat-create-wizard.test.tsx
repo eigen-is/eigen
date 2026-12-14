@@ -26,6 +26,7 @@ const DESIGN_TEAM = {
 };
 // A real 32-character id, because the contact suggestions read the user's own reference.
 const ME_ID = 'me000000000000000000000000000000';
+let myAddress = 'me@example.com';
 let myTeams: (typeof DESIGN_TEAM)[] = [];
 const createdRooms: unknown[] = [];
 const createRoom = mock(async (room: unknown) => {
@@ -39,6 +40,7 @@ let existingChats: ChatMatch[] = [];
 const lookups: string[][] = [];
 afterEach(() => {
     existingChats = [];
+    myAddress = 'me@example.com';
     myTeams = [];
     rootLoaded = false;
 });
@@ -47,7 +49,7 @@ afterEach(() => {
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAuth: () => ({ user: { id: ME_ID, name: 'Me', email: 'me@example.com' } }),
+    useAuth: () => ({ user: { id: ME_ID, name: 'Me', email: myAddress } }),
     useIsGuest: () => false,
 }));
 const realChat = { ...(await import('@workspace/lib/chat')) };
@@ -235,9 +237,16 @@ test('a person typed but not added counts as a change, and Next adds them before
     expect(document.body.textContent).toContain('Discard changes?');
     await act(async () => button('Keep editing').click());
 
+    button('Next').focus();
     await act(async () => button('Next').click());
     expect(buttonNamed('Remove ada@example.com')).not.toBeNull();
     expect(document.querySelector('#chat-wizard-name')).toBeNull();
+    // While it looks for an existing chat Next spins and keeps the focus, which a disabled button would drop.
+    expect(button('Next').getAttribute('aria-busy')).toBe('true');
+    expect(button('Next').disabled).toBe(false);
+    await act(async () => button('Next').click());
+    expect(document.querySelector('#chat-wizard-name')).toBeNull();
+    expect(document.activeElement === button('Next')).toBe(true);
     await lookUp();
     await act(async () => button('Next').click());
     expect(document.querySelector('#chat-wizard-name')).not.toBeNull();
@@ -465,6 +474,27 @@ test('two contacts with one address are one person, by the first name', async ()
     await lookUp();
     await act(async () => button('Next').click());
     expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('Ada & Grace');
+});
+
+test('two spellings of one address are one person, shown as people read it, and your own in another is dropped', async () => {
+    myAddress = 'me@xn--mnchen-3ya.de';
+    const { openWith } = await renderStartChat();
+    await openWith([
+        { email: 'Zoe@xn--mnchen-3ya.de', name: '' },
+        { email: 'zoe@münchen.de', name: 'Zoe' },
+        { email: 'me@münchen.de', name: 'Me' },
+    ]);
+    expect(pickedPeople()).toEqual(['zoe@münchen.de']);
+    await lookUp();
+    await act(async () => button('Next').click());
+    expect(document.querySelector<HTMLInputElement>('#chat-wizard-name')?.value).toBe('zoe@münchen.de & Me');
+});
+
+test('your own address typed in another spelling is refused with the reason', async () => {
+    myAddress = 'me@xn--mnchen-3ya.de';
+    await openWizard();
+    await pick('me@münchen.de');
+    expect(document.body.textContent).toContain('You are already in the chat');
 });
 
 test('a taken name loses its reason once the chat goes to another folder', async () => {

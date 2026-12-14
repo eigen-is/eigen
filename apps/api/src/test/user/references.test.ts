@@ -3,12 +3,14 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { getTeamMemberIds } from '../../lib/team/team';
+import { getUserByEmail } from '../../lib/user';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import {
     acceptReference,
+    acceptStamp,
     accountsAmong,
     referenceForAddress,
     resolveReference,
@@ -138,6 +140,40 @@ describe('references', () => {
         getAuthDrizzleDb().insert(mailAddress).values({ address: held.email, teamId }).run();
         expect(await stampForAddress(held.email)).toBeNull();
         expect(await stampForAddress(held.email.toUpperCase())).toBeNull();
+    });
+
+    // Such a member's account has the `xn--` form, and everyone else writes and stores the readable one.
+    describe('a member on an international domain', () => {
+        const DOMAIN = 'xn--mnchen-3ya.de';
+
+        async function memberInBothSpellings(): Promise<{ member: TestUser; spellings: string[] }> {
+            const local = `mia-${crypto.randomUUID()}`;
+            const member = await createTestUser(`${local}@${DOMAIN}`, 'testpassword123', 'Mia');
+            return { member, spellings: [member.email, `${local}@münchen.de`, `${local.toUpperCase()}@MÜNCHEN.DE.`] };
+        }
+
+        beforeAll(async () => {
+            await updateServerConfig({ memberDomains: { [DOMAIN]: true } });
+        });
+
+        test('is found, shared with and stamped in either spelling', async () => {
+            const { member, spellings } = await memberInBothSpellings();
+            for (const address of spellings) {
+                expect((await getUserByEmail(address))?.id).toBe(member.id);
+                expect<string>(await acceptReference(address, ['person'])).toBe(member.id);
+                expect<string | null>(await acceptStamp(member.id, address)).toBe(member.id);
+            }
+            expect(await acceptStamp(member.id, `someone-else@${DOMAIN}`)).toBeNull();
+        });
+
+        test('keeps a stamp in either spelling once deleted', async () => {
+            const { member, spellings } = await memberInBothSpellings();
+            await deleteUserCompletely(member.id);
+            for (const address of spellings) {
+                expect<string | null>(await stampForAddress(address)).toBe(member.id);
+                expect<string | null>(await acceptStamp(member.id, address)).toBe(member.id);
+            }
+        });
     });
 
     describe('resolveReference', () => {

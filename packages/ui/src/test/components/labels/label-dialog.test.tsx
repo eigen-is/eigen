@@ -1,11 +1,11 @@
-// Add label and Edit label keep the dialog contract. Create or Save with a name of only spaces says "Add a name" under
+// New label and Edit label keep the dialog contract. Create or Save with a name of only spaces says "Add a name" under
 // the field and saves nothing; otherwise it hands the trimmed name and the color on and closes. A new color alone
 // counts as a change. Delete waits while a save runs, and asks first, on top of the open dialog, so a cancelled delete
 // keeps the edits. The label header's pencil edits its label, and a failed save there stays open.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants';
 import type { Label } from '@workspace/lib/types/label';
-import { expectFormContract, type } from '../../form-contract';
+import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { pressEnter } from '../../press-enter';
 import { renderInDocument } from '../../render-in-document';
@@ -78,8 +78,8 @@ const button = (dialog: Element | undefined, label: string) =>
         (b) => (b.textContent || b.getAttribute('aria-label')) === label,
     );
 const nameField = () => {
-    const input = document.querySelector<HTMLInputElement>('input[placeholder="Enter label name"]');
-    if (!input) throw new Error('the dialog has no name field');
+    const input = field('Label name');
+    if (!(input instanceof HTMLInputElement)) throw new Error('the dialog has no name field');
     return input;
 };
 const click = (target: HTMLButtonElement | undefined) =>
@@ -92,7 +92,7 @@ const isDisabled = (target: HTMLButtonElement | undefined) =>
     !!target && (target.disabled || target.closest('fieldset')?.disabled === true);
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 
-test('Add label keeps the dialog contract', async () => {
+test('New label keeps the dialog contract', async () => {
     await expectFormContract({
         kind: 'dialog',
         render: () => createElement(Harness, { selectedLabel: null }),
@@ -120,7 +120,7 @@ test('Edit label keeps the dialog contract', async () => {
 
 test('Create hands the trimmed name and the next color on and closes', async () => {
     await open(null);
-    const dialog = dialogTitled('Add label');
+    const dialog = dialogTitled('New label');
     expect(dialog?.querySelector('[data-slot="dialog-description"]')).toBeNull();
     expect(button(dialog, 'Delete label')).toBeUndefined();
     await type('Label name', ' Family ');
@@ -203,10 +203,9 @@ test("the label header's pencil saves its label, and a failed save stays open", 
     expect(dialogTitled('Edit label')).toBeUndefined();
 });
 
-test('the color swatch sits inside the name field, which its label names', async () => {
+test('the color swatch sits inside the name field', async () => {
     await open(urgent);
     expect(
         nameField().closest('[data-slot="input-group"]')?.querySelector('button[aria-label="Color"]'),
     ).not.toBeNull();
-    expect(document.querySelector<HTMLLabelElement>(`label[for="${nameField().id}"]`)?.textContent).toBe('Label name');
 });

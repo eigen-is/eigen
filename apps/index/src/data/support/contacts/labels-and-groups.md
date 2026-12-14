@@ -5,14 +5,14 @@ type: how-to
 tags: [contacts, labels, organize, filter, groups]
 related: [contacts/add-a-contact, contacts/edit-or-delete]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Labels group your contacts however you like, such as by work, family, or project. Click a label in the sidebar to see only the contacts that have it.
 
 ## Create a label
 
-1. Click the **+** button next to **Labels** in the sidebar. The **Add label** dialog opens.
+1. Click the **+** button next to **Labels** in the sidebar. The **New label** dialog opens.
 2. Type a name in the **Label name** field.
 3. Click the color swatch at the start of the field to pick a color.
 4. Click **Create**.

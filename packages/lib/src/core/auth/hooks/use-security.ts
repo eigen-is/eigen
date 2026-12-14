@@ -1,8 +1,8 @@
 // The user's own security settings, through better-auth's client: whether the account has a password at all, changing
 // it, and whether two-factor authentication is on, turning it on, checking its codes and turning it off. Screens such
 // as Space's security pages and its two-factor sign-in step call them. A refusal carries better-auth's status and
-// words. A wrong code is the form's to show under its field, so no toast; a sign-in step that expired is a toast that
-// says so.
+// words, though its backup code is a recovery code here. A wrong password or code is the form's to show under its
+// field, so no toast; a sign-in step that expired is a toast that says so.
 
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CREDENTIAL_PROVIDER_ID } from '@workspace/lib/constants/auth';
@@ -13,14 +13,22 @@ import { useAuth } from '../auth-context';
 import { loginKeys, twoFactorKeys } from './keys';
 import { authClient } from './use-auth-client';
 
-// better-auth refuses a code that isn't the current one, or a backup code already used, with a 401.
-export function isWrongCode(error: unknown): boolean {
+export function isWrongPassword(error: unknown): error is AppError {
+    return error instanceof AppError && error.code === 'INVALID_PASSWORD';
+}
+
+// better-auth refuses a code that isn't the current one, or a recovery code already used, with a 401.
+export function isWrongCode(error: unknown): error is AppError {
     return error instanceof AppError && error.status === 401 && !isExpiredSignIn(error);
 }
 
 // The sign-in step waited too long for its code, so better-auth no longer knows whose code it is.
 export function isExpiredSignIn(error: unknown): boolean {
     return error instanceof AppError && error.code === 'INVALID_TWO_FACTOR_COOKIE';
+}
+
+function onPasswordError(error: unknown): void {
+    if (!isWrongPassword(error)) onMutationError(error);
 }
 
 function onCodeError(error: unknown): void {
@@ -72,7 +80,7 @@ export function useChangePassword() {
         onSuccess: () => {
             toast.success('Password changed successfully');
         },
-        onError: onMutationError,
+        onError: onPasswordError,
     });
 }
 
@@ -84,7 +92,7 @@ export function useInitialize2FA() {
             if (result.data.method !== 'totp') throw new Error('Unexpected two-factor method');
             return result.data;
         },
-        onError: onMutationError,
+        onError: onPasswordError,
     });
 }
 
@@ -106,7 +114,12 @@ export function useVerifyBackupCode() {
     return useMutation({
         mutationFn: async (input: { code: string; trustDevice?: boolean }) => {
             const result = await authClient.twoFactor.verifyBackupCode(input);
-            if (result.error) throw authFailure(result.error, 'Invalid backup code');
+            if (result.error) {
+                // better-auth says "backup code" for what every page calls a recovery code.
+                const message =
+                    result.error.code === 'INVALID_BACKUP_CODE' ? 'Invalid recovery code' : result.error.message;
+                throw authFailure({ ...result.error, message }, 'Failed to verify recovery code');
+            }
             return result.data;
         },
         onError: onCodeError,
@@ -125,6 +138,6 @@ export function useDisable2FA() {
             queryClient.invalidateQueries({ queryKey: twoFactorKeys.all });
             toast.success('Two-factor authentication disabled');
         },
-        onError: onMutationError,
+        onError: onPasswordError,
     });
 }

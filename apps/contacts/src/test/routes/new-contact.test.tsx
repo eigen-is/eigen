@@ -76,7 +76,7 @@ test('a contact with neither a first nor a last name is refused', async () => {
     const page = await open();
     await type('First name', '   ');
     await save();
-    expect(page.text()).toContain('Either first name or last name is required');
+    expect(page.text()).toContain('Add a first or last name');
     expect(addContact.mutateAsync).not.toHaveBeenCalled();
 });
 

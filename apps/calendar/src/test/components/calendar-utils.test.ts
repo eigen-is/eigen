@@ -1,30 +1,10 @@
-// An all-day event is stored as midnight UTC with an exclusive end, and an event reads its state the same way in
-// every view: a past one dims, free/busy can't be opened, a pending invite is an outline, a declined one fades.
+// An event reads its state the same way in every view: a past one dims, free/busy can't be opened, a pending invite is
+// an outline, a declined one fades.
 import { describe, expect, test } from 'bun:test';
 import { eigenColor } from '@workspace/lib/constants/colors';
 import { colorSurface } from '@workspace/ui/lib/color-surface';
 import { cn } from '@workspace/ui/lib/utils';
-import { buildEventTimes, eventSurfaceClasses } from '../../components/calendar-utils';
-
-describe('buildEventTimes', () => {
-    test('a one-day all-day event runs from its midnight UTC to the next', () => {
-        const { start, end } = buildEventTimes(true, '2026-10-27', '2026-10-27', '09:00', '09:30');
-        expect(start.toISOString()).toBe('2026-10-27T00:00:00.000Z');
-        expect(end.toISOString()).toBe('2026-10-28T00:00:00.000Z');
-    });
-
-    test('a multi-day all-day event ends the midnight after its last day, across a month end', () => {
-        const { start, end } = buildEventTimes(true, '2026-10-30', '2026-10-31', '09:00', '09:30');
-        expect(start.toISOString()).toBe('2026-10-30T00:00:00.000Z');
-        expect(end.toISOString()).toBe('2026-11-01T00:00:00.000Z');
-    });
-
-    test('a timed event keeps its dates and times as the viewer picked them', () => {
-        const { start, end } = buildEventTimes(false, '2026-10-27', '2026-10-28', '23:30', '00:15');
-        expect(start).toEqual(new Date(2026, 9, 27, 23, 30));
-        expect(end).toEqual(new Date(2026, 9, 28, 0, 15));
-    });
-});
+import { eventSurfaceClasses } from '../../components/calendar-utils';
 
 describe('eventSurfaceClasses', () => {
     const plain = { past: false, freeBusy: false, inviteStatus: null };

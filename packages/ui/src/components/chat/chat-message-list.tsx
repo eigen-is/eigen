@@ -318,7 +318,7 @@ export function ChatMessageList({
                         <div
                             key={message.id}
                             className={cn(
-                                'group relative flex gap-3 app-gutter-x hover:bg-muted/50 transition-colors',
+                                'group relative flex gap-3 app-gutter-x hover:bg-muted/50',
                                 grouped ? 'py-1' : 'pt-3',
                             )}
                             {...actionProps}
@@ -361,7 +361,7 @@ export function ChatMessageList({
                         <div
                             key={message.id}
                             className={cn(
-                                'group relative flex gap-3 app-gutter-x hover:bg-primary/10 transition-colors bg-primary/5',
+                                'group relative flex gap-3 app-gutter-x hover:bg-primary/10 bg-primary/5',
                                 grouped ? 'pt-0.5' : 'pt-3',
                             )}
                             {...actionProps}
@@ -398,7 +398,7 @@ export function ChatMessageList({
                     <div
                         key={message.id}
                         className={cn(
-                            'group relative flex gap-3 app-gutter-x hover:bg-muted/50 transition-colors',
+                            'group relative flex gap-3 app-gutter-x hover:bg-muted/50',
                             grouped ? 'pt-0.5' : 'pt-3',
                         )}
                         {...actionProps}

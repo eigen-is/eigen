@@ -21,7 +21,6 @@ import {
     getMergedValue,
     isMixed,
     MergedSelect,
-    numToStr,
     PropertiesPanel,
     PropertyRow,
     PropertySection,
@@ -30,13 +29,10 @@ import {
 import { Bold, Italic } from 'lucide-react';
 import { useState } from 'react';
 
-const LEVEL_OPTIONS: readonly { value: string; label: string }[] = Array.from(
-    { length: MAX_HEADING_LEVEL },
-    (_, index) => ({
-        value: String(index + 1),
-        label: String(index + 1),
-    }),
-);
+const LEVEL_OPTIONS = Array.from({ length: MAX_HEADING_LEVEL }, (_, index) => ({
+    value: index + 1,
+    label: `${index + 1}`,
+}));
 
 // Google's three layouts, in the order its panel lists them.
 const PRESET_OPTIONS: readonly { value: TocPreset; label: string }[] = [
@@ -77,25 +73,21 @@ export function TableOfContentsPropertiesPanel({ editor, pageless }: { editor: E
     return (
         <PropertiesPanel title="Table of contents">
             <PropertySection title="Layout">
-                <PropertyRow label="Format">
-                    <MergedSelect
-                        value={tocPreset(attrs, pageless)}
-                        onChange={(preset) => editor.commands.updateTableOfContents(TOC_PRESETS[preset])}
-                        options={pageless ? PAGELESS_PRESET_OPTIONS : PRESET_OPTIONS}
-                    />
-                </PropertyRow>
-                <PropertyRow label="Levels">
-                    <MergedSelect
-                        value={numToStr(readTocLevels(attrs['levels']))}
-                        onChange={(value) => editor.commands.updateTableOfContents({ levels: Number(value) })}
-                        options={LEVEL_OPTIONS}
-                    />
-                </PropertyRow>
+                <MergedSelect
+                    label="Format"
+                    value={tocPreset(attrs, pageless)}
+                    onChange={(preset) => editor.commands.updateTableOfContents(TOC_PRESETS[preset])}
+                    options={pageless ? PAGELESS_PRESET_OPTIONS : PRESET_OPTIONS}
+                />
+                <MergedSelect
+                    label="Levels"
+                    value={readTocLevels(attrs['levels'])}
+                    onChange={(levels) => editor.commands.updateTableOfContents({ levels })}
+                    options={LEVEL_OPTIONS}
+                />
             </PropertySection>
             <PropertySection title="Text">
-                <PropertyRow label="Level">
-                    <MergedSelect value={picked} onChange={setPicked} options={PICKED_OPTIONS} />
-                </PropertyRow>
+                <MergedSelect label="Level" value={picked} onChange={setPicked} options={PICKED_OPTIONS} />
                 <FontRow value={font} onChange={(name) => restyle((look) => ({ ...look, font: name }))} />
                 <PropertyRow label="Size">
                     <FontSizeStepper

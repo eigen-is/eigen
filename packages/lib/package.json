@@ -54,6 +54,7 @@
     "./revive-timestamp": "./src/core/revive-timestamp.ts",
     "./transfer": "./src/core/transfer.ts",
     "./use-debounced-value": "./src/core/use-debounced-value.ts",
+    "./use-followed-fields": "./src/core/use-followed-fields.ts",
     "./use-held-etag": "./src/core/use-held-etag.ts",
     "./xml": "./src/core/xml.ts",
     "./auth": "./src/core/auth/index.ts",

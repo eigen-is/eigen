@@ -12,7 +12,7 @@ type LineOf<K extends SecurityLogLine['kind']> = Extract<SecurityLogLine, { kind
 const METHODS: Record<SignInMethod, string> = {
     password: 'a password',
     totp: 'a 2FA code',
-    'backup-code': 'a backup code',
+    'backup-code': 'a recovery code',
     sso: 'single sign-on',
     'guest-code': 'a guest code',
     invite: 'an invitation',
@@ -39,7 +39,7 @@ const OWN_CHANGES: Record<LineOf<'own-change'>['change'], string> = {
     password: 'password changes',
     'two-factor-on': 'turning on 2FA',
     'two-factor-off': 'turning off 2FA',
-    'backup-codes': 'new backup codes',
+    'backup-codes': 'new recovery codes',
     'app-password-created': 'new app passwords',
     'app-password-changed': 'app password changes',
     'app-password-deleted': 'deleted app passwords',
@@ -127,7 +127,7 @@ function describeOwnChange(line: LineOf<'own-change'>): string {
         case 'two-factor-off':
             return 'Turned off 2FA';
         case 'backup-codes':
-            return 'Made new backup codes';
+            return 'Made new recovery codes';
         case 'app-password-created':
             return `Created the app password “${line.name}”`;
         case 'app-password-changed':

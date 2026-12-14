@@ -44,7 +44,6 @@ export function EmailListToolbar({ searchQuery, onSearchChange, inputRef, onShow
                 placeholder="Search emails..."
                 value={searchQuery}
                 onChange={onSearchChange}
-                maxWidth="full"
                 inputClassName="h-8 bg-background"
                 inputRef={inputRef}
             />
@@ -151,15 +150,15 @@ export function EmailList({
 
     const drag = useListDrag({ selection, getId: (e) => e.id, dragType: 'email' });
 
-    // The rows are drawn inline, with no row component to call a hook in, so one useLongPress for the list carries the
-    // pressed row through bind(email).
+    // The rows are drawn inline, with no component to call a hook in, so one useLongPress serves them all, and
+    // bind(email) carries the pressed row.
     const { contextMenu, handleContextMenu, openAt, openBelow } = useSelectableContextMenu({
         selection,
         getId: (e) => e.id,
     });
     const longPress = useLongPress(openAt);
 
-    // Delete and Backspace live in useMailShortcuts, which also covers an open conversation, so there is no onDelete and
+    // There is no onDelete: Delete and Backspace live in useMailShortcuts, which also covers an open conversation, and
     // the list only swallows the key.
     const { handleKeyDown } = useKeyboardListNavigation({
         items: orderedEmails,
@@ -245,9 +244,7 @@ export function EmailList({
                                             </span>
                                         )}
                                         <div className="flex-1 min-w-0">
-                                            {/* items-center, not items-baseline: the star is no text, and under
-                                                baseline alignment it shifts the date up. Centered, the date stays put
-                                                whether or not the row is starred. */}
+                                            {/* Not items-baseline: the star is no text and would shift the date up. */}
                                             <div className="flex justify-between items-center">
                                                 <div
                                                     className={cn(

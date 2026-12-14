@@ -5,17 +5,16 @@ import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import type { OrgRole } from '@workspace/lib/types/admin';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId, referenceOf } from '@workspace/lib/types/owner';
-import { addressLocalPart, truncateText } from '@workspace/lib/validation';
+import { addressLocalPart, cleanAddress, memberAddress, truncateText, wireAddress } from '@workspace/lib/validation';
 import { and, desc, eq, gt, inArray, or } from 'drizzle-orm';
 import { formerMember, member, session, teamMember, user } from '../../../auth-schema';
 import type { auth } from '../auth/auth';
 import { getAuthDrizzleDb } from '../auth/auth';
-import { getServerConfig } from '../config/server-config';
+import { getMailDomain, getServerConfig, isMemberDomainAddress } from '../config/server-config';
 import { getTeamExists } from '../team/team';
 
-// The better-auth session user with its plugin and Eigen's own columns, such as twoFactorEnabled and the guest marker
-// role. It is inferred from the configured `auth`, so it follows the plugins and matches what getSession hands the
-// route handlers.
+// Inferred from the configured `auth`, so it has the columns of the plugins and Eigen's own, such as the guest marker
+// role, and matches what getSession hands the route handlers.
 export type User = typeof auth.$Infer.Session.user;
 
 // The name to show for whoever did something: their name, else the part of their address before the @.
@@ -23,9 +22,12 @@ export function actorDisplayName(name?: string | null, email?: string | null): s
     return name ?? (email ? addressLocalPart(email) : undefined);
 }
 
+// Any spelling of the address finds its account, which holds a member's in the `xn--` form and a guest's as people
+// read it.
 export async function getUserByEmail(email: string): Promise<User | null> {
     const db = getAuthDrizzleDb();
-    return (await db.select().from(user).where(eq(user.email, email.toLowerCase())).get()) ?? null;
+    const stored = isMemberDomainAddress(email) ? wireAddress(email) : cleanAddress(email);
+    return (await db.select().from(user).where(eq(user.email, stored)).get()) ?? null;
 }
 
 export async function getUserById(id: string): Promise<User | null> {
@@ -55,7 +57,7 @@ export async function getFormerMemberIdByEmail(email: string): Promise<Reference
     const row = await db
         .select({ id: formerMember.id })
         .from(formerMember)
-        .where(eq(formerMember.email, email.toLowerCase()))
+        .where(eq(formerMember.email, memberAddress(email, getMailDomain())))
         .orderBy(desc(formerMember.deletedAt))
         .get();
     return row ? referenceOf({ id: row.id, email, isGuest: false }) : null;
@@ -67,7 +69,7 @@ export async function isFormerHolder(id: string, email: string): Promise<boolean
     const row = await db
         .select({ id: formerMember.id })
         .from(formerMember)
-        .where(and(eq(formerMember.id, id), eq(formerMember.email, email.toLowerCase())))
+        .where(and(eq(formerMember.id, id), eq(formerMember.email, wireAddress(email))))
         .get();
     return row !== undefined;
 }

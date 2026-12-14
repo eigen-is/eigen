@@ -16,12 +16,13 @@ import type { DocsTextWidth } from '@workspace/lib/types/settings';
 import { DOCS_TEXT_WIDTHS } from '@workspace/lib/types/settings';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from '@workspace/ui/components/field';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { numberAtStep } from '@workspace/ui/components/properties-panel';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@workspace/ui/components/tabs';
 import { useId, useState } from 'react';
 import { TEXT_WIDTHS } from './page-setup';
@@ -29,11 +30,7 @@ import { TEXT_WIDTHS } from './page-setup';
 // The reader's text width and its write; none on a phone, whose column is the screen.
 type TextWidthProps = { textWidth?: DocsTextWidth; onTextWidthChange?: (width: DocsTextWidth) => void };
 
-type PageSetupDialogProps = TextWidthProps & {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    // Hands the focus back to the editor the caret was in, as Radix would give it to the menu's trigger.
-    onCloseAutoFocus: (event: Event) => void;
+type PageSetupFormProps = TextWidthProps & {
     setup: PageSetup;
     canWrite: boolean;
     onSetupChange: (from: PageSetup, to: PageSetup) => void;
@@ -60,40 +57,18 @@ const paperLabel = (name: string, width: number, height: number) =>
     `${name} (${(Math.min(width, height) / 10).toFixed(1)} cm × ${(Math.max(width, height) / 10).toFixed(1)} cm)`;
 
 // Google Docs' Page setup without Apply to, Page color and Set as default: a doc has one page and no page color.
-export function PageSetupDialog({
-    open,
-    onOpenChange,
-    onCloseAutoFocus,
-    setup,
-    canWrite,
-    onSetupChange,
-    textWidth,
-    onTextWidthChange,
-}: PageSetupDialogProps) {
+export function PageSetupDialog({ open, onOpenChange, onCloseAutoFocus, ...form }: DialogProps & PageSetupFormProps) {
     return (
         <FormDialog open={open} onOpenChange={onOpenChange} title="Page setup" onCloseAutoFocus={onCloseAutoFocus}>
-            <PageSetupForm
-                setup={setup}
-                canWrite={canWrite}
-                onSetupChange={onSetupChange}
-                textWidth={textWidth}
-                onTextWidthChange={onTextWidthChange}
-            />
+            <PageSetupForm {...form} />
         </FormDialog>
     );
 }
 
-type PageSetupFormProps = TextWidthProps & {
-    setup: PageSetup;
-    canWrite: boolean;
-    onSetupChange: (from: PageSetup, to: PageSetup) => void;
-};
-
 const PAGES = 'pages';
 const PAGELESS = 'pageless';
 
-// Mounted with the dialog, so each opening starts from the doc's page as it was then. A viewer can't change the doc's
-// format, but on a page-less doc still picks their own text width, which Apply saves.
+// A viewer can't change the doc's format, but on a page-less doc still picks their own text width, which Apply saves.
 function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthChange }: PageSetupFormProps) {
     const [initial] = useState(setup);
     const [pageless, setPageless] = useState(initial.pageless);
@@ -105,6 +80,13 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
         bottom: marginText(initial.margin.bottom),
         left: marginText(initial.margin.left),
     });
+
+    const papers = [
+        ...PAPER_SIZES.map(({ name, width, height }) => ({ value: name, label: paperLabel(name, width, height) })),
+        ...(matchPaperSize(initial)
+            ? []
+            : [{ value: CUSTOM, label: paperLabel(CUSTOM, initial.width, initial.height), disabled: true }]),
+    ];
 
     const landscape = paper.width > paper.height;
     // An untouched field keeps the stored size, not its rounding.
@@ -164,7 +146,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                     <div className="grid gap-6 sm:grid-cols-2">
                         <div className="flex flex-col gap-6">
                             <FieldSet>
-                                <FieldLegend variant="label">Orientation</FieldLegend>
+                                <FieldLegend>Orientation</FieldLegend>
                                 <RadioGroup
                                     value={landscape ? 'landscape' : 'portrait'}
                                     onValueChange={(value) => turn(paper, value === 'landscape')}
@@ -183,35 +165,22 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
 
                             <Field>
                                 <FieldLabel htmlFor="page-setup-paper">Paper size</FieldLabel>
-                                <Select
+                                <OptionSelect
+                                    id="page-setup-paper"
                                     value={matchPaperSize(paper) ?? CUSTOM}
-                                    onValueChange={(name) => {
+                                    onChange={(name) => {
                                         const size = PAPER_SIZES.find((p) => p.name === name);
                                         if (size) turn(size, landscape);
                                     }}
+                                    options={papers}
                                     disabled={!canWrite}
-                                >
-                                    <SelectTrigger id="page-setup-paper" className="w-full">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {PAPER_SIZES.map(({ name, width, height }) => (
-                                            <SelectItem key={name} value={name}>
-                                                {paperLabel(name, width, height)}
-                                            </SelectItem>
-                                        ))}
-                                        {!matchPaperSize(initial) && (
-                                            <SelectItem value={CUSTOM} disabled>
-                                                {paperLabel(CUSTOM, initial.width, initial.height)}
-                                            </SelectItem>
-                                        )}
-                                    </SelectContent>
-                                </Select>
+                                    className="w-full"
+                                />
                             </Field>
                         </div>
 
                         <FieldSet className="gap-3">
-                            <FieldLegend variant="label">Margins (centimeters)</FieldLegend>
+                            <FieldLegend>Margins (centimeters)</FieldLegend>
                             {MARGIN_FIELDS.map(({ side, label }) => (
                                 <Field key={side} orientation="horizontal">
                                     <FieldLabel htmlFor={`page-setup-${side}`}>{label}</FieldLabel>
@@ -242,7 +211,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                     </p>
                     {widthShown && (
                         <FieldSet>
-                            <FieldLegend variant="label">Text width</FieldLegend>
+                            <FieldLegend>Text width</FieldLegend>
                             <FieldDescription>
                                 Your own view: it applies to every page-less document you open, and the people you share
                                 with keep theirs.
@@ -266,14 +235,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
     );
 }
 
-type HeadersAndFootersDialogProps = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    // Hands the focus back to the band's editor, as Radix would give it to the menu's trigger.
-    onCloseAutoFocus: (event: Event) => void;
-    setup: PageSetup;
-    onSetupChange: (from: PageSetup, to: PageSetup) => void;
-};
+type HeadersAndFootersFormProps = Pick<PageSetupFormProps, 'setup' | 'onSetupChange'>;
 
 const DISTANCE_FIELDS = [
     { key: 'headerDistance', label: 'Header (centimeters from top)' },
@@ -288,9 +250,8 @@ export function HeadersAndFootersDialog({
     open,
     onOpenChange,
     onCloseAutoFocus,
-    setup,
-    onSetupChange,
-}: HeadersAndFootersDialogProps) {
+    ...form
+}: DialogProps & HeadersAndFootersFormProps) {
     return (
         <FormDialog
             open={open}
@@ -298,13 +259,12 @@ export function HeadersAndFootersDialog({
             title="Headers and footers"
             onCloseAutoFocus={onCloseAutoFocus}
         >
-            <HeadersAndFootersForm setup={setup} onSetupChange={onSetupChange} />
+            <HeadersAndFootersForm {...form} />
         </FormDialog>
     );
 }
 
-// Mounted with the dialog, as the page setup form is.
-function HeadersAndFootersForm({ setup, onSetupChange }: Pick<PageSetupFormProps, 'setup' | 'onSetupChange'>) {
+function HeadersAndFootersForm({ setup, onSetupChange }: HeadersAndFootersFormProps) {
     const [initial] = useState(setup);
     const [text, setText] = useState({
         headerDistance: marginText(initial.headerDistance),
@@ -340,7 +300,7 @@ function HeadersAndFootersForm({ setup, onSetupChange }: Pick<PageSetupFormProps
         >
             <div className="flex flex-col gap-6">
                 <FieldSet className="gap-3">
-                    <FieldLegend variant="label">Margins</FieldLegend>
+                    <FieldLegend>Margins</FieldLegend>
                     {DISTANCE_FIELDS.map(({ key, label }) => (
                         <Field key={key} orientation="horizontal">
                             <FieldLabel htmlFor={`headers-and-footers-${key}`}>{label}</FieldLabel>
@@ -362,7 +322,7 @@ function HeadersAndFootersForm({ setup, onSetupChange }: Pick<PageSetupFormProps
                 </FieldSet>
 
                 <FieldSet className="gap-3">
-                    <FieldLegend variant="label">Layout</FieldLegend>
+                    <FieldLegend>Layout</FieldLegend>
                     <div className="flex items-center gap-2">
                         <Checkbox
                             id="headers-and-footers-first-page"

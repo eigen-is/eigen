@@ -219,11 +219,7 @@ test('a double-click enters the band under the pointer, or none in particular be
 });
 
 // Radix would hand focus back to the Options trigger, where the next keystrokes reach nothing.
-test.each([
-    ['Page setup…', 'Cancel'],
-    ['Page setup…', 'Apply'],
-    ['Header format…', 'Cancel'],
-])("%s from a band's Options, closed with %s, gives focus back to the band's editor", async (item, close) => {
+test("Header format… from a band's Options, closed, gives focus back to the band's editor", async () => {
     const editor = new Editor({
         element: document.body.appendChild(document.createElement('div')),
         extensions: getDocExtensions(),
@@ -234,6 +230,7 @@ test.each([
             editor,
             setup: DEFAULT_PAGE_SETUP,
             onSetupChange: () => {},
+            onPageSetup: () => {},
             onDifferentFirstPage: () => {},
             onPageNumbers: () => {},
             onRemove: () => {},
@@ -245,14 +242,14 @@ test.each([
             trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
         });
         const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-            (candidate) => candidate.textContent?.trim() === item,
+            (candidate) => candidate.textContent?.trim() === 'Header format…',
         );
         // A browser runs the frame that refocuses after a pick once the menu has closed.
         await withBrowserFrames(() => act(async () => entry?.click()));
         const button = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-            (candidate) => candidate.textContent === close,
+            (candidate) => candidate.textContent === 'Cancel',
         );
-        if (!button) throw new Error(`no ${close} button`);
+        if (!button) throw new Error('no Cancel button');
         await withBrowserFrames(() => act(async () => button.click()));
         expect(document.querySelector('[role="dialog"]')).toBeNull();
         expect(document.activeElement === editor.view.dom).toBe(true);

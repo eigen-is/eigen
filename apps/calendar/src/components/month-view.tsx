@@ -122,7 +122,7 @@ export function MonthView({
                                         <div
                                             key={key}
                                             className={cn(
-                                                'border-r last:border-r-0 p-1 cursor-pointer hover:bg-accent/30 transition-colors',
+                                                'border-r last:border-r-0 p-1 cursor-pointer hover:bg-accent/30',
                                                 !isCurrentMonth && 'bg-muted/30',
                                             )}
                                             onClick={(e) => e.target === e.currentTarget && onDayClick(day)}

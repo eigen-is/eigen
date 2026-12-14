@@ -167,7 +167,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                     {ownsPasswordAndBackups && (
                         <>
                             <Separator />
-                            <BackupSection ownerId={user.id} />
+                            <BackupSection ownerId={user.id} ownerName={user.name} />
                         </>
                     )}
                 </>
@@ -198,9 +198,8 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                         title="Delete user"
                         description={
                             <>
-                                Permanently delete <strong>{user.name}</strong> and all their data? This removes the
-                                user account, files, emails, contacts, and calendars.
-                                <span className="mt-2 block">This cannot be undone.</span>
+                                Delete <strong>{user.name}</strong>? Their files, emails, contacts and calendars are
+                                deleted too. This cannot be undone.
                             </>
                         }
                         onConfirm={handleDelete}

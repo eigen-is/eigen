@@ -1,9 +1,8 @@
 // The canvas's properties panel, mounted whenever the user can edit: with nothing selected it edits the canvas
 // background, otherwise every selected element at once, showing a mixed value as '—'. Each row gates on a capability,
-// never on a type list, and a kind adds what no capability expresses through its own PanelSection. The one chart
-// exception: a selection of only charts titles Fill and Stroke as Background and Border, and its Sketch says when the
-// data draws without it. A control change is one undo step, and a control the user drags or types into holds one
-// gesture open over the whole edit.
+// never on a type list, and a kind adds what no capability expresses through its own PanelSection. A selection of only
+// charts is the one exception: it titles Fill and Stroke as Background and Border. A control change is one undo step,
+// and a control the user drags or types into holds one gesture open over the whole edit.
 
 import { isInlineSketchCapped, readChartSpec } from '@workspace/lib/charts';
 import type { Fill } from '@workspace/lib/types/background';
@@ -285,13 +284,12 @@ export function CanvasPropertiesPanel({
                                     <CornersRow value={corners} onChange={(v) => applyToAll({ corners: v })} />
                                 )}
                                 {showEdges && (
-                                    <PropertyRow label="Edges">
-                                        <MergedSelect
-                                            value={roundness}
-                                            onChange={(v) => applyToAll({ roundness: v })}
-                                            options={EDGES_OPTIONS}
-                                        />
-                                    </PropertyRow>
+                                    <MergedSelect
+                                        label="Edges"
+                                        value={roundness}
+                                        onChange={(v) => applyToAll({ roundness: v })}
+                                        options={EDGES_OPTIONS}
+                                    />
                                 )}
                             </PropertySection>
                         )}

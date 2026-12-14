@@ -6,23 +6,25 @@
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { addressLocalPart, memberAddress, validateTeamLocalPart } from '@workspace/lib/validation';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
-import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
-import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { Label } from '@workspace/ui/components/label';
-import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { SwitchRow } from '@workspace/ui/components/layout/app';
+import { OptionSelect } from '@workspace/ui/components/option-select';
+import { TextField } from '@workspace/ui/components/text-field';
 import { AlertTriangle } from 'lucide-react';
 import { useId } from 'react';
-import { SwitchRow } from './switch-row';
 
-const TEAM_MAIL_CHOICES = ['off', 'copies', 'mailbox'] as const;
-type TeamMailChoice = (typeof TEAM_MAIL_CHOICES)[number];
+type TeamMailChoice = 'off' | 'copies' | 'mailbox';
 
 export const TEAM_MAIL_LABELS: Record<TeamMailChoice, string> = {
     off: 'Off',
     copies: 'Copy to every member',
     mailbox: 'Team mailbox',
 };
+
+const TEAM_MAIL_OPTIONS = (['off', 'copies', 'mailbox'] as const).map((value) => ({
+    value,
+    label: TEAM_MAIL_LABELS[value],
+}));
 
 const TEAM_MAIL_HINTS: Record<TeamMailChoice, string> = {
     off: 'The team has no address, so it gets no mail.',
@@ -52,8 +54,6 @@ export function TeamAddressFields({
     taken?: string;
 }) {
     const id = useId();
-    const submitted = useFormSubmitted();
-    const problem = taken ?? (submitted ? teamAddressProblem(draft) : undefined);
 
     const warnings: string[] = [];
     if (saved.mail === 'mailbox' && draft.mail !== 'mailbox') {
@@ -77,46 +77,26 @@ export function TeamAddressFields({
 
     return (
         <div className="space-y-4">
-            <div className="space-y-1.5">
+            <div className="space-y-2">
                 <Label htmlFor={`${id}-mail`}>Team mail</Label>
-                <Select
+                <OptionSelect
+                    id={`${id}-mail`}
                     value={draft.mail}
-                    onValueChange={(value) => {
-                        const mail = TEAM_MAIL_CHOICES.find((choice) => choice === value);
-                        if (mail) onChange({ mail });
-                    }}
-                >
-                    <SelectTrigger id={`${id}-mail`} aria-describedby={`${id}-mail-hint`} className="w-56">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {TEAM_MAIL_CHOICES.map((choice) => (
-                            <SelectItem key={choice} value={choice}>
-                                {TEAM_MAIL_LABELS[choice]}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <p id={`${id}-mail-hint`} className="text-xs text-muted-foreground">
-                    {TEAM_MAIL_HINTS[draft.mail]}
-                </p>
+                    onChange={(mail) => onChange({ mail })}
+                    options={TEAM_MAIL_OPTIONS}
+                    className="w-56"
+                />
+                <p className="text-sm text-muted-foreground">{TEAM_MAIL_HINTS[draft.mail]}</p>
             </div>
             {draft.mail !== 'off' && (
-                <Field>
-                    <FieldLabel htmlFor={`${id}-address`}>Address</FieldLabel>
-                    <FieldContent>
-                        <MailDomainInput
-                            id={`${id}-address`}
-                            value={draft.address}
-                            onChange={(e) => onChange({ address: e.target.value })}
-                            mailDomain={mailDomain}
-                            autoComplete="off"
-                            aria-invalid={!!problem || undefined}
-                            aria-describedby={problem ? `${id}-address-error` : undefined}
-                        />
-                        {problem && <FieldError id={`${id}-address-error`}>{problem}</FieldError>}
-                    </FieldContent>
-                </Field>
+                <TextField
+                    label="Address"
+                    endAddon={`@${mailDomain}`}
+                    value={draft.address}
+                    onChange={(address) => onChange({ address })}
+                    problem={teamAddressProblem(draft)}
+                    error={taken}
+                />
             )}
             {draft.mail === 'copies' && (
                 <SwitchRow
@@ -141,11 +121,11 @@ export function TeamAddressFields({
 }
 
 // A team's local part has a username's format and none of the names blocked for everyone.
-export function teamAddressProblem(draft: TeamAddressDraft): string | undefined {
+export function teamAddressProblem(draft: TeamAddressDraft): string | null | undefined {
     if (draft.mail === 'off') return undefined;
     const localPart = draft.address.trim().toLowerCase();
     if (!localPart) return 'Add an address';
-    return validateTeamLocalPart(localPart) ?? undefined;
+    return validateTeamLocalPart(localPart);
 }
 
 // The form's choice for an address as it is saved, undefined while the team loads.

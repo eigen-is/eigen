@@ -68,8 +68,7 @@ const footerButtons = () => [
 const button = (label: string) =>
     footerButtons().find((b) => (b.textContent || b.getAttribute('aria-label')) === label);
 
-const DELETE_SENTENCE =
-    'This will delete the column To do and 1 card within it. You can undo this straight after, until you close the board.';
+const DELETE_SENTENCE = 'Delete To do and its card? You can undo this until you close the board.';
 
 test('Column settings keeps the dialog contract', async () => {
     // Each write to a fresh board's document is a save.

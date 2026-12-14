@@ -2,7 +2,7 @@
 
 import type { ObjectFit, VectorImageElement } from '@workspace/lib/vector';
 import { OBJECT_FITS } from '@workspace/lib/vector';
-import { getMergedValue, MergedSelect, PropertyRow, PropertySection } from '@workspace/ui/components/properties-panel';
+import { getMergedValue, MergedSelect, PropertySection } from '@workspace/ui/components/properties-panel';
 import type { KindPanelSectionProps } from './index';
 
 const OBJECT_FIT_LABELS: Record<ObjectFit, string> = { fill: 'Stretch', contain: 'Fit', cover: 'Fill' };
@@ -14,13 +14,12 @@ export function ImagePanelSection({ elements, onChange }: KindPanelSectionProps)
     const objectFit = getMergedValue(images, (el) => el.objectFit);
     return (
         <PropertySection title="Image">
-            <PropertyRow label="Fit">
-                <MergedSelect
-                    value={objectFit}
-                    onChange={(v) => onChange({ objectFit: v })}
-                    options={OBJECT_FIT_OPTIONS}
-                />
-            </PropertyRow>
+            <MergedSelect
+                label="Fit"
+                value={objectFit}
+                onChange={(v) => onChange({ objectFit: v })}
+                options={OBJECT_FIT_OPTIONS}
+            />
         </PropertySection>
     );
 }

@@ -1,7 +1,9 @@
 // Backups keeps the page contract, and its Save sends only the backup settings that changed. A saved secret is never
 // shown: the page opens with nothing to save and saves the bucket with it blank, until the bucket moves, which asks for
-// it again. A save that brings a notice about the bucket shows it until dismissed.
+// it again. The number of backups to keep can be emptied and retyped, and one the server refuses saves nothing. A save
+// that brings a notice about the bucket shows it until dismissed.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -102,10 +104,40 @@ test('a change to the schedule alone saves the schedule and nothing else', async
     expect(save.mock.calls).toEqual([[{ backups: { schedule: { enabled: true, keep: 14 } } }]]);
 });
 
+test('the backups to keep can be emptied and retyped, and a number out of range saves nothing', async () => {
+    const keep = 'Backups to keep in the bucket';
+    backups = WITH_SAVED_SECRET;
+    await openPage();
+    for (const value of ['', '0', String(BACKUP_KEEP_MAX + 1), '2.5']) {
+        await type(keep, value);
+        expect(input(keep).value).toBe(value);
+        await clickSave();
+        expect(document.getElementById(input(keep).getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+            `Use a whole number from 1 to ${BACKUP_KEEP_MAX}`,
+        );
+        expect(save).not.toHaveBeenCalled();
+    }
+    await type(keep, '5');
+    await clickSave();
+    expect(save.mock.calls).toEqual([[{ backups: { upload: { keep: 5 } } }]]);
+});
+
+test('a half switched off with its number emptied saves without that number', async () => {
+    backups = { schedule: { ...BACKUPS.schedule, enabled: true }, upload: WITH_SAVED_SECRET.upload };
+    await openPage();
+    await type('Nightly backups to keep', '');
+    await act(async () => field('Back up every night').click());
+    await type('Backups to keep in the bucket', '0');
+    await act(async () => field('Upload to a backup bucket').click());
+    await clickSave();
+    expect(save.mock.calls).toEqual([[{ backups: { schedule: { enabled: false }, upload: { enabled: false } } }]]);
+});
+
 test('the backups page with a saved secret opens with nothing to save', async () => {
     backups = WITH_SAVED_SECRET;
     await openPage();
-    expect(button('Save')).toBeUndefined();
+    await act(async () => button('Save')?.click());
+    expect(save).not.toHaveBeenCalled();
 });
 
 test('a blank backup secret saves, the bucket sent whole', async () => {
@@ -137,4 +169,9 @@ test('a notice the save brings shows until dismissed', async () => {
     expect(document.body.textContent).toContain('Versioning is off.');
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')?.click());
     expect(document.body.textContent).not.toContain('Write the keys down.');
+});
+
+test('the choice of what to back up has a name', async () => {
+    await openPage();
+    expect(field('What to back up').getAttribute('role')).toBe('combobox');
 });

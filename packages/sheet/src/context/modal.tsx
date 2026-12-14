@@ -4,6 +4,7 @@
 // draws a shell around it. Either way the slot keeps a dialog's mouse events from the React handlers above it.
 
 import { Dialog, DialogContent } from '@workspace/ui/components/dialog';
+import type { DialogProps } from '@workspace/ui/components/form-dialog';
 import { cn } from '@workspace/ui/lib/utils';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useCellEditorRefocus } from '../hooks/useCellEditorRefocus';
@@ -43,12 +44,6 @@ type ModalState = {
 
 // What a FormDialog in the slot spreads on itself. Its close does nothing once another dialog holds the slot, so a
 // submit that opened a confirm doesn't close the confirm as it finishes.
-export type DialogProps = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    onCloseAutoFocus: (event: Event) => void;
-};
-
 export const DialogPropsContext = React.createContext<DialogProps>({
     open: false,
     onOpenChange: () => {},

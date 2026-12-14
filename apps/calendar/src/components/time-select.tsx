@@ -68,13 +68,11 @@ export function TimeSelect({ id, value, onChange, referenceTime, minTime, disabl
 
     const commitInput = () => {
         const trimmed = inputValue.trim();
-        if (isValidTime(trimmed)) {
-            const minutes = timeToMinutes(trimmed);
-            const dayOffset = refMinutes != null && minutes <= refMinutes ? 1 : 0;
-            onChange(minutesToTime(minutes), dayOffset);
-        } else {
-            setInputValue(value);
-        }
+        const minutes = timeToMinutes(isValidTime(trimmed) ? trimmed : value);
+        const time = minutesToTime(minutes);
+        setInputValue(time);
+        // Leaving the field as it was must not move the end of an event over several days to the start's day.
+        if (time !== value) onChange(time, refMinutes != null && minutes <= refMinutes ? 1 : 0);
     };
 
     return (

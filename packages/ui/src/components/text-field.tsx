@@ -1,9 +1,10 @@
-// A labelled text field a form can't do without, such as a name, a title or a secret. Once its form's Save was
-// pressed, a blank value shows the field's message under it and marks the field invalid, so the shell focuses it,
-// unless the user may not change it; a reason from elsewhere, such as a taken name, shows the same way. An addon, such
-// as a color swatch, sits before the text and a description under it. Password managers stay out, unless the caller
-// names its autocomplete, as a secret's new-password does.
+// A labeled text field of a form, such as a name, a title, a secret or a sign-in code. The form says what is wrong
+// with the value, and the field shows it and marks itself invalid once Save was pressed, so the shell focuses it,
+// unless the user may not change it; an error shows at once, such as a number typed out of its range. An addon, such as
+// a color swatch, sits before the text, and an end addon, such as a mail domain or a copy button, after it. Password
+// managers stay out, unless the caller names its autocomplete, as a sign-in field does.
 
+import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';
 import { Field, FieldDescription, FieldError, FieldLabel } from './field';
@@ -11,21 +12,36 @@ import { useFormSubmitted } from './form-shell';
 import { Input } from './input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from './input-group';
 
-type RequiredTextFieldProps = {
+type TextFieldProps = {
     label: string;
-    value: string;
+    value: string | number;
     onChange: (value: string) => void;
-    // What a blank value says, such as FIELD_MESSAGES.nameMissing.
-    message: string;
-    error?: string;
+    problem?: string | false | null;
+    error?: string | false | null;
     addon?: ReactNode;
+    // False draws nothing but keeps the box, so the input keeps its focus when the addon comes and goes as one types.
+    endAddon?: ReactNode;
     description?: ReactNode;
     className?: string;
     labelClassName?: string;
     inputClassName?: string;
 } & Pick<
     ComponentProps<'input'>,
-    'ref' | 'id' | 'type' | 'autoComplete' | 'placeholder' | 'maxLength' | 'autoFocus' | 'disabled'
+    | 'ref'
+    | 'id'
+    | 'name'
+    | 'type'
+    | 'inputMode'
+    | 'autoCapitalize'
+    | 'autoComplete'
+    | 'autoCorrect'
+    | 'spellCheck'
+    | 'placeholder'
+    | 'min'
+    | 'max'
+    | 'maxLength'
+    | 'autoFocus'
+    | 'disabled'
 >;
 
 // The ignore attributes of 1Password, LastPass and Bitwarden; browsers' own autofill reads autocomplete.
@@ -36,26 +52,38 @@ export const NO_AUTOFILL = {
     'data-bwignore': true,
 };
 
-export function RequiredTextField({
+// Not type="email": Chrome refuses zoë@example.com there.
+export const EMAIL_INPUT = {
+    type: 'text',
+    inputMode: 'email',
+    autoComplete: 'email',
+    autoCapitalize: 'none',
+    autoCorrect: 'off',
+    spellCheck: false,
+    maxLength: EMAIL_MAX_LENGTH,
+} as const;
+
+export function TextField({
     label,
     value,
     onChange,
-    message,
+    problem,
     error,
     addon,
+    endAddon,
     description,
     className,
     labelClassName,
     inputClassName,
     id,
     ...inputProps
-}: RequiredTextFieldProps) {
+}: TextFieldProps) {
     const ownId = useId();
     const errorId = useId();
     const descriptionId = useId();
     const submitted = useFormSubmitted();
     const fieldId = id ?? ownId;
-    const shown = error || (submitted && !inputProps.disabled && !value.trim() ? message : undefined);
+    const shown = error || (submitted && !inputProps.disabled && problem);
     const props = {
         ...(inputProps.autoComplete ? {} : NO_AUTOFILL),
         ...inputProps,
@@ -71,13 +99,14 @@ export function RequiredTextField({
             <FieldLabel htmlFor={fieldId} className={labelClassName}>
                 {label}
             </FieldLabel>
-            {addon ? (
-                <InputGroup>
-                    <InputGroupAddon>{addon}</InputGroupAddon>
-                    <InputGroupInput {...props} />
-                </InputGroup>
-            ) : (
+            {addon === undefined && endAddon === undefined ? (
                 <Input {...props} />
+            ) : (
+                <InputGroup>
+                    {addon && <InputGroupAddon>{addon}</InputGroupAddon>}
+                    <InputGroupInput {...props} />
+                    {endAddon && <InputGroupAddon align="inline-end">{endAddon}</InputGroupAddon>}
+                </InputGroup>
             )}
             {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
             {shown && <FieldError id={errorId}>{shown}</FieldError>}

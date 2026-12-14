@@ -130,9 +130,8 @@ const HEADER = cn(
 // background, a sticky header stays opaque over the cells scrolling under it.
 const HIGHLIGHT = 'bg-linear-to-r from-(--sheet-header-highlight) to-(--sheet-header-highlight)';
 
-// Mounted with the dialog, so every opening starts from the chart as stored. One input sits on the active
-// cell and keeps the focus, invisible until a cell is edited, as Sheets' cell input does: a key lands in
-// it, and a canvas host's clipboard and keys stand down for a focused input.
+// One input sits on the active cell and keeps the focus, invisible until a cell is edited, as Sheets' cell input does.
+// A canvas host's clipboard and keys stand down for a focused input.
 function EditableGrid({ spec, onSave }: { spec: InlineChartSpec; onSave: (change: ChartSpecChange) => void }) {
     // As the chart was when the dialog opened, so Apply writes only what the grid changed since.
     const [opened] = useState(() => gridOf(spec));

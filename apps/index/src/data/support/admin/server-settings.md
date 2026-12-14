@@ -5,14 +5,14 @@ type: reference
 tags: [admin, settings, quotas, storage, notifications, mail, security]
 related: [admin/get-started, admin/storage-quotas, admin/security-log, self-hosting/back-up-and-restore, admin/landing-page-buttons]
 order: 80
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 The **Settings** page in Admin is where the server owner sets up the organization, mail, storage, the security log, and notifications. Only the owner sees it: go to [Admin](/admin) and click **Settings** under **Server** in the sidebar.
 
 Backups of the whole server and the landing page have pages of their own next to it, **Backups** and **Landing page**. See [Back up and restore the whole server](/support/self-hosting/back-up-and-restore) and [Add your own buttons to the landing page](/support/admin/landing-page-buttons).
 
-The **Save** button appears at the bottom of the page once you change something. **Reset** throws away every unsaved change.
+Your changes count once you click **Save** at the bottom of the page. **Reset** throws away every unsaved change.
 
 ## General
 

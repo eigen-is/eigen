@@ -34,6 +34,7 @@ import type {
     SendDraftOptions,
 } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Route } from '../../../routes/_auth.$ownerId.$mailbox';
@@ -275,9 +276,9 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         if (!email) return;
         const sender = email.replyTo || email.from;
         const everyone = [sender, email.to, email.cc]
-            .flatMap((field) => (Array.isArray(field) ? field : [field]))
+            .flat()
             .flatMap((field) => flattenAddresses(field?.value))
-            .filter((addr) => addr.address.toLowerCase() !== myAddress.toLowerCase());
+            .filter((addr) => cleanAddress(addr.address) !== cleanAddress(myAddress));
         const prior = email.references ? (Array.isArray(email.references) ? email.references : [email.references]) : [];
         detail.open({
             prefillDraft: {

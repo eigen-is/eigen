@@ -25,6 +25,7 @@ import type {
     NewDraft,
     SendDraftOptions,
 } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ContactAutosuggest } from '@workspace/ui/components/contacts';
@@ -597,13 +598,13 @@ export function EmailDraft({
 }
 
 // Recipients as the server grants them at send: minus the person who sends, also from a team's account. `bcc` holds the
-// lowercased addresses that resolved as Bcc-only, which it never grants.
+// Bcc-only ones, which it never grants, in the spelling its answer names them by.
 function collectRecipientEmails(draft: NewDraft, ownEmail: string | undefined): { all: string[]; bcc: Set<string> } {
-    const own = ownEmail?.toLowerCase();
+    const own = cleanAddress(ownEmail ?? '');
     const all: string[] = [];
     const bcc = new Set<string>();
     for (const { address, field } of canonicalRecipients(draft)) {
-        const key = address.toLowerCase();
+        const key = cleanAddress(address);
         if (key === own) continue;
         all.push(address);
         if (field === 'bcc') bcc.add(key);

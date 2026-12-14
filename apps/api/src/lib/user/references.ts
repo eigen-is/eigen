@@ -14,7 +14,7 @@ import {
     teamOwnerId,
 } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { PERSON_REFUSALS } from '@workspace/lib/validation';
+import { cleanAddress, PERSON_REFUSALS } from '@workspace/lib/validation';
 import { isHostedAddress, isMemberDomainAddress } from '../config/server-config';
 import { ApiError } from '../core';
 import { getTeam, getTeamExists, getTeamMemberIds, getTeamMembers } from '../team/team';
@@ -185,7 +185,7 @@ export async function acceptStamp(value: string, address: string): Promise<Refer
     const email = emailReference(address);
     if (parsed?.kind !== 'person' || !email) return null;
     const member = await getUserById(parsed.ref);
-    if (member) return !isGuest(member) && member.email === email ? parsed.ref : null;
+    if (member) return !isGuest(member) && cleanAddress(member.email) === email ? parsed.ref : null;
     return (await isFormerHolder(parsed.ref, email)) ? parsed.ref : null;
 }
 

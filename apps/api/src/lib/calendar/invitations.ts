@@ -16,6 +16,7 @@ import type {
 import type { Reference } from '@workspace/lib/types/owner';
 import { referenceKind } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { cleanAddress, wireAddress } from '@workspace/lib/validation';
 import { and, eq, isNull } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
@@ -285,7 +286,7 @@ async function decideInboundRequest(
         if (!master) return { kind: 'dropped', reason: 'an occurrence of a series nobody organizes here yet' };
         claim = {
             userId: link.organizerUserId,
-            email: link.organizerEmail,
+            email: wireAddress(link.organizerEmail),
             name: master.data?.organizer?.name,
             ref: named.ref,
         };
@@ -322,11 +323,17 @@ async function decideInboundRequest(
     }
     const revisions = storedRevisions(component);
     const cut = guestCutOf(component);
+    const me = calendarPersonOf(calendar.home.user);
+    const seriesAnswer = answerOf(series, me);
     const edits = new Map<string | null, VEventEdit>();
     for (const [key, parsed] of latest) {
         // A date from the guest's own cut of the series on stays cut.
         if (key && cut && key >= cut) continue;
-        const edit = requestedEdit(calendar, series, held.get(key), parsed, key, revisions, cut);
+        const existing = held.get(key);
+        // A removed date holds no list, so the guest's answer for the series is no answer to it.
+        const own = existing ? answerOf(existing, me) : seriesAnswer;
+        const attendees = keepOwnAnswer(me, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
+        const edit = requestedEdit(series, existing, parsed, attendees, key, revisions, cut);
         if (edit) edits.set(key, edit);
     }
     const changed = applyEdits(component, edits);
@@ -345,19 +352,15 @@ async function decideInboundRequest(
 // What one requested event does to the copy: nothing, a patch of what the copy holds for its key, or a new override or
 // exclusion. `revisions` are the copy's, read before any edit, and `cut` is the guest's own cut.
 function requestedEdit(
-    calendar: Calendar,
     series: CalendarEvent,
     existing: CalendarEvent | undefined,
     parsed: ParsedEvent,
+    attendees: Attendee[] | undefined,
     key: string | null,
     revisions: ReadonlyMap<string | null, Revision>,
     cut: string | null,
 ): VEventEdit | null {
-    const stored = revisions.get(key) ?? null;
-    if (!isNewerRevision(parsed, stored)) return null;
-    // A removed date holds no list, so the guest's answer for the series is no answer to it.
-    const held = (existing ?? series).data?.attendees ?? [];
-    const attendees = keepOwnAnswer(calendar, parsed, held, stored ?? revisions.get(null) ?? null, cut);
+    if (!isNewerRevision(parsed, revisions.get(key) ?? null)) return null;
     const cancelled = parsed.status === 'cancelled';
     const timezone = key ? (parsed.timezone ?? series.timezone) : parsed.timezone;
     // The copy's own VEVENT, a master or a single date, is cancelled by its status. Only an exception is an EXDATE.
@@ -374,7 +377,7 @@ function requestedEdit(
         ...parsed,
         timezone,
         recurrenceDate: key,
-        data: { ...series.data, attendees: attendees ?? held },
+        data: { ...series.data, attendees: attendees ?? (existing ?? series).data?.attendees ?? [] },
         createByUserId: series.createByUserId,
     };
     return events.exceptionEdit(series, exception, events.writeContext(false, parsed));
@@ -394,7 +397,7 @@ async function fileNewInvitation(
 ): Promise<InboundRequestOutcome> {
     // A new invitation is attributed to its sender, so the body's ORGANIZER must be that address.
     const organizer = requested[0].data?.organizer;
-    if (!organizer || organizer.email.toLowerCase() !== link.organizerEmail) {
+    if (!organizer || cleanAddress(organizer.email) !== link.organizerEmail) {
         return { kind: 'dropped', reason: 'the ICS organizer is not the sender' };
     }
     const calendarId =
@@ -416,6 +419,7 @@ async function fileNewInvitation(
     });
     if (stale) return { kind: 'dropped', reason: 'nothing newer to apply' };
     const kept = replaces?.dates.values().next().value?.data;
+    const me = calendarPersonOf(calendar.home.user);
 
     const now = new Date();
     const rows = requested.map((parsed) => {
@@ -432,7 +436,7 @@ async function fileNewInvitation(
                     organizer: { ...organizer, userId: link.organizerUserId },
                     organizerEventId: link.organizerEventId,
                     attendees: held
-                        ? keepOwnAnswer(calendar, parsed, held.data?.attendees ?? [], heldRevision(held), null)
+                        ? keepOwnAnswer(me, parsed, answerOf(held, me), heldRevision(held), null)
                         : parsed.data?.attendees,
                     // A linked copy lets the guest keep their own reminders and color.
                     reminders: kept?.reminders ?? parsed.data?.reminders,
@@ -451,18 +455,20 @@ async function fileNewInvitation(
     return { kind: 'created', calendarId };
 }
 
+function answerOf(event: CalendarEvent, who: CalendarPerson): Attendee['status'] | undefined {
+    return event.data?.attendees?.find((a) => isAttendee(a, who))?.status;
+}
+
 // The guest's own answer stands until the organizer reschedules, which asks again as NEEDS-ACTION. Without one the
 // message's stands, except the decline a cut copy's organizer echoes, which answers none of the dates kept.
 function keepOwnAnswer(
-    calendar: Calendar,
+    me: CalendarPerson,
     parsed: ParsedEvent,
-    held: readonly Attendee[],
+    own: Attendee['status'] | undefined,
     stored: Revision | null,
     cut: string | null,
 ): Attendee[] | undefined {
     const incoming = parsed.data?.attendees;
-    const me = calendarPersonOf(calendar.home.user);
-    const own = held.find((a) => isAttendee(a, me))?.status;
     const theirs = incoming?.find((a) => isAttendee(a, me))?.status;
     const asked = theirs === 'pending' && stored && parsed.sequence > stored.sequence;
     const echoedCut = cut && theirs === 'declined';

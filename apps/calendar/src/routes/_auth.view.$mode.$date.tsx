@@ -1,8 +1,8 @@
 // The calendar's main page: the signed-in user's own and shared events over the days one view shows, such as a week
 // or a month. The URL names the view's mode and its focused local day, so switching mode keeps the day, and an
 // unknown mode or day is the not-found page. A click on an event opens its detail column, which `?eventId=` and, for
-// an occurrence of a series, `?occurrence=` name; on a phone it covers the grid. A click on empty time opens New event
-// there, or only closes an open event, and a drawn range opens it either way.
+// an occurrence of a series, `?occurrence=` name; on a phone it covers the grid. A click on the open event edits it. A
+// click on empty time opens New event there, or only closes an open event, and a drawn range opens it either way.
 
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import {
@@ -28,11 +28,12 @@ import {
     useLayout,
 } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarToolbar } from '../components/calendar-toolbar';
 import { occurrenceKey } from '../components/calendar-utils';
 import type { NewEventTimes } from '../components/create-event-dialog';
 import { CreateEventDialog } from '../components/create-event-dialog';
+import type { EventDetailHandle } from '../components/event-detail';
 import { EventDetail } from '../components/event-detail';
 import type { EventKey } from '../components/hooks/use-event-detail-state';
 import { eventKey, useEventDetailState } from '../components/hooks/use-event-detail-state';
@@ -100,9 +101,12 @@ function CalendarView() {
     });
     const shown = detailState.event;
     const openKey = shown ? occurrenceKey(shown) : undefined;
+    const detailRef = useRef<EventDetailHandle>(null);
     const handleEventClick = (event: CalendarEventOccurrence, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!isFreeBusyEvent(event)) detailHistory.open(eventKey(event));
+        if (isFreeBusyEvent(event)) return;
+        if (occurrenceKey(event) === openKey) detailRef.current?.edit();
+        else detailHistory.open(eventKey(event));
     };
 
     // A link, such as an invitation's, names a series without a date, so the URL takes the date of the occurrence it
@@ -123,6 +127,7 @@ function CalendarView() {
     const detail = !openEvent ? null : shown ? (
         <EventDetail
             key={`${openEvent.eventId}@${openEvent.occurrence ?? ''}`}
+            ref={detailRef}
             {...detailState}
             event={shown}
             onClose={detailHistory.close}

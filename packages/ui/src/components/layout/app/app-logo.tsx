@@ -4,29 +4,18 @@
 import { Link } from '@tanstack/react-router';
 import { getDriveAppUrl, getSpaceAppUrl } from '@workspace/lib/api';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
-import { cn } from '../../../lib/utils';
 import { Bar } from '../../braket/bar';
 import { Ket } from '../../braket/ket';
 
-type AppLogoProps = {
-    appName?: string;
-    className?: string;
-    logoHref?: string;
-};
-
-export function AppLogo({ appName = 'mail', className, logoHref }: AppLogoProps) {
+export function AppLogo({ appName }: { appName: string }) {
     const { isAuthenticated } = useAuth();
     const isGuest = useIsGuest();
-    const app = appName.toLowerCase();
-    const isSpace = app === 'space';
-    // "eigen" links to: the public landing page when signed out, Drive for guests
-    // (no Space access), or the user's Space. undefined → <Link to="/"> (app root).
-    const defaultHref = !isAuthenticated || isSpace ? undefined : isGuest ? getDriveAppUrl() : getSpaceAppUrl();
-    const href = logoHref ?? defaultHref;
+    // Drive for a guest, who has no Space. Signed out, or in Space itself, the link is the app's own root.
+    const href = !isAuthenticated || appName === 'space' ? undefined : isGuest ? getDriveAppUrl() : getSpaceAppUrl();
 
     return (
-        <div className={cn('text-xl flex items-center select-none whitespace-nowrap', className)}>
-            {isSpace || href === undefined ? (
+        <div className="text-xl flex items-center select-none whitespace-nowrap">
+            {href === undefined ? (
                 <Link to="/" className="text-[var(--topbar-fg)] font-medium hover:opacity-75 transition-opacity">
                     eigen
                 </Link>
@@ -35,11 +24,11 @@ export function AppLogo({ appName = 'mail', className, logoHref }: AppLogoProps)
                     eigen
                 </a>
             )}
-            {app && (
+            {appName && (
                 <span style={{ color: 'var(--topbar-bracket)' }}>
                     <Bar />
-                    <a href={`/${app}`} className="hover:opacity-75 transition-opacity">
-                        {app}
+                    <a href={`/${appName}`} className="hover:opacity-75 transition-opacity">
+                        {appName}
                     </a>
                     <Ket />
                 </span>

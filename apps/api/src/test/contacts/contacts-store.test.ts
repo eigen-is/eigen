@@ -7,7 +7,7 @@ import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts, validContact } from '../contacts-test-helpers';
 import { breakTransaction } from '../db-test-helpers';
-import { ensureServer } from '../setup';
+import { ensureServer, present } from '../setup';
 
 const rowOf = (db: Contacts['db'], id: string) =>
     db.select().from(contactsSchema.contacts).where(eq(contactsSchema.contacts.id, id)).get()!;
@@ -263,6 +263,22 @@ describe('self-profile propagation', () => {
         expect(broadcasts.some((e) => e.type === SSEventType.CONTACT_UPDATED)).toBe(true);
     });
 
+    test("an edit that keeps the user's address in another spelling adds no second one", async () => {
+        const { instance: contacts, user } = await makeContacts('me@xn--mnchen-3ya.de');
+        const profile = await import('../../lib/user/profile');
+        const push = spyOn(profile, 'writeUserProfile').mockImplementation(async () => {});
+        try {
+            const me = present(await contacts.getMe(), 'the own card');
+            await contacts.updateContact(me.id, validContact({ email: ['Me@münchen.de'] }));
+            expect((await contacts.getMe())?.email).toEqual(['Me@münchen.de']);
+
+            await contacts.updateContact(me.id, validContact({ email: ['other@example.com'] }));
+            expect((await contacts.getMe())?.email).toEqual([user.email, 'other@example.com']);
+        } finally {
+            push.mockRestore();
+        }
+    });
+
     test('a self card with only a first name writes that name without a trailing space', async () => {
         const { instance: contacts, user } = await makeContacts();
         const me = (await contacts.getMe())!;
@@ -314,6 +330,28 @@ describe('owner-contact seeding (one-shot latch)', () => {
             // The latch outlives the card: the user meant to remove it, so no init may put it back.
             expect((await contacts.getContacts()).some((c) => c.email.includes(owner.email))).toBe(false);
         } finally {
+            await updateServerSettings({ onboarding: { autoAddOwnerContact: setting } });
+        }
+    });
+
+    test('an owner already in the book under another spelling of the address is not seeded again', async () => {
+        const userModule = await import('../../lib/user/user');
+        const owner = { ...present(await userModule.getOrgOwner(), 'the owner'), email: 'owner@xn--mnchen-3ya.de' };
+        const lookup = spyOn(userModule, 'getOrgOwner').mockResolvedValue(null);
+        const setting = getServerSettings().onboarding.autoAddOwnerContact;
+        await updateServerSettings({ onboarding: { autoAddOwnerContact: true } });
+
+        try {
+            const { instance: contacts } = await makeContacts();
+            await contacts.addContact(validContact({ firstName: 'Owner', email: ['Owner@münchen.de'] }));
+            lookup.mockResolvedValue(owner);
+            await contacts.init();
+
+            expect(ownerSeededFlag(contacts.db)).toBe(1);
+            const emails = (await contacts.getContacts()).flatMap((c) => c.email);
+            expect(emails.filter((email) => /^owner@/i.test(email))).toEqual(['Owner@münchen.de']);
+        } finally {
+            lookup.mockRestore();
             await updateServerSettings({ onboarding: { autoAddOwnerContact: setting } });
         }
     });

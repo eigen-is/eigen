@@ -24,9 +24,7 @@ export function SignOutEverywhereDialog({ open, onOpenChange, user, guest }: Sig
             onOpenChange={onOpenChange}
             title={`Sign out ${user.name} everywhere`}
             description={<SignOutText user={user} guest={guest} />}
-            onConfirm={async () => {
-                await signOutEverywhere.mutateAsync(user.id);
-            }}
+            onConfirm={() => signOutEverywhere.mutateAsync(user.id)}
             confirmText="Sign out everywhere"
             destructive
         />

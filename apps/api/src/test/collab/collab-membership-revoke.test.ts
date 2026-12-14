@@ -461,7 +461,11 @@ describe('a share that goes', () => {
         return encoding.toUint8Array(encoder);
     }
 
-    test('refuses the next edit at once, and closes the socket at the next tick', async () => {
+    // Nothing but the close tells the tab: the share may be back before the next tick, and a viewer keeps the socket.
+    test.each([
+        ['a share that goes and comes back', null],
+        ['a writer made a viewer', { read: true, write: false }],
+    ])('%s: the edit in between is refused and closes the socket at once', async (_label, left) => {
         const sharee = await newUser('sharee');
         const owner = ctx.alice.user;
         const { mountId, docId } = await docNaming(owner, sharee);
@@ -470,29 +474,29 @@ describe('a share that goes', () => {
         const drive = (await getHome(owner.id)).drive;
         const document = await drive.getCollabDocument(mountId, docId);
         const probe = document.doc.getMap('probe');
-
         shareeSocket.ws.send(new Uint8Array(editFrame('while shared')));
         await waitFor(() => probe.has('while shared'), 5_000);
 
-        await drive.updateACLDelta(mountId, docId, { remove: [sharee.id] });
-
-        expect(shareeSocket.ws.readyState).toBe(WebSocket.OPEN);
+        await drive.updateACLDelta(
+            mountId,
+            docId,
+            left ? { add: [{ id: sharee.id, ...left }] } : { remove: [sharee.id] },
+        );
         const handled = spyOn(document, 'handleMessage');
         try {
-            shareeSocket.ws.send(new Uint8Array(editFrame('after the share went')));
+            shareeSocket.ws.send(new Uint8Array(editFrame('refused')));
             await eventually(
                 async () => (handled.mock.calls.length === 1 ? true : undefined),
                 'the edit to reach the document',
             );
             await handled.mock.results[0]?.value;
-            expect(await handled.mock.calls[0]?.[2]()).toBe(false);
-            expect(probe.has('after the share went')).toBe(false);
         } finally {
             handled.mockRestore();
         }
+        await drive.updateACLDelta(mountId, docId, { add: [{ id: sharee.id, read: true, write: true }] });
 
-        await tick();
         expect(await shareeSocket.closed).toEqual(REVOKED);
+        expect(probe.has('refused')).toBe(false);
         await expectStillReceiving(ownerSocket, owner.id, mountId, docId);
     });
 

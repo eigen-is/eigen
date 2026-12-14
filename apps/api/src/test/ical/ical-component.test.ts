@@ -6,7 +6,8 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
-import type { CalendarEvent } from '@workspace/lib/types/calendar';
+import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
+import * as validation from '@workspace/lib/validation';
 import type ICAL from 'ical.js';
 import {
     applyEdits,
@@ -21,7 +22,7 @@ import {
     storedOrganizer,
     storedRecurrenceIds,
 } from '../../lib/ical';
-import type { WriteContext } from '../../lib/ical/ical-component';
+import type { VEventEdit, WriteContext } from '../../lib/ical/ical-component';
 import * as icalParse from '../../lib/ical/ical-parse';
 import { vcal } from '../ics-test-helpers';
 import { testRef } from '../reference-test-helpers';
@@ -1532,6 +1533,109 @@ describe('stripping', () => {
     test('CalDAV GET keeps the stamps that only the owner clients see', () => {
         const served = parseResource(serializeResource(buildResource([MASTER, OVERRIDE, EXCLUSION])));
         expect(masterOf(served).getFirstPropertyValue('x-eigen-event-id')).toBe('evt-master');
+    });
+});
+
+describe('one mailbox in two spellings of its domain', () => {
+    const READABLE = 'zoe@münchen.de';
+    const ENCODED = 'zoe@xn--mnchen-3ya.de';
+    const series = (...lines: string[]) => [
+        'BEGIN:VEVENT',
+        'UID:spelled@client',
+        'DTSTAMP:20260101T000000Z',
+        'DTSTART:20260415T100000Z',
+        'DTEND:20260415T110000Z',
+        'SUMMARY:Spelled',
+        'RRULE:FREQ=DAILY;COUNT=4',
+        ...lines,
+        'END:VEVENT',
+    ];
+    const date = (day: string, ...lines: string[]) => [
+        'BEGIN:VEVENT',
+        'UID:spelled@client',
+        `RECURRENCE-ID:${day}T100000Z`,
+        `DTSTART:${day}T120000Z`,
+        `DTEND:${day}T130000Z`,
+        'SUMMARY:Spelled',
+        ...lines,
+        'END:VEVENT',
+    ];
+    const guest = (email: string): Attendee => ({ email, status: 'pending', role: 'required' });
+    const addressesOf = (vevent: ICAL.Component) =>
+        vevent.getAllProperties('attendee').map((prop) => String(prop.getFirstValue()));
+
+    test('is one guest to a series edit and to each of its dates', () => {
+        const resource = parseResource(
+            vcal(
+                series(`ATTENDEE:mailto:${ENCODED}`),
+                date('20260416', `ATTENDEE:mailto:${READABLE}`),
+                date('20260417', 'ATTENDEE:mailto:JAN@xn--mnchen-3ya.de'),
+            ),
+        );
+        patchEvent(resource, null, { data: { attendees: [guest(READABLE), guest('jan@münchen.de')] } }, CTX);
+        const [second, third] = overridesOf(resource);
+        expect(addressesOf(masterOf(resource))).toEqual([`mailto:${ENCODED}`, 'mailto:jan@münchen.de']);
+        expect(addressesOf(second)).toEqual([`mailto:${READABLE}`, 'mailto:jan@münchen.de']);
+        expect(addressesOf(third)).toEqual(['mailto:JAN@xn--mnchen-3ya.de']);
+
+        patchEvent(resource, null, { data: { attendees: [guest('jan@münchen.de')] } }, CTX);
+        expect(addressesOf(second)).toEqual(['mailto:jan@münchen.de']);
+    });
+
+    test('carries one person stamp, whichever spelling a client sends back', () => {
+        const stored = parseResource(vcal(series(`ATTENDEE;X-EIGEN-USER=${ALICE}:mailto:${ENCODED}`)));
+        const incoming = parseResource(vcal(series(`ATTENDEE:mailto:${READABLE}`)));
+        restampResource(incoming, stored, {}, new Map());
+        expect(masterOf(incoming).getFirstProperty('attendee')?.getFirstParameter('x-eigen-user')).toBe(ALICE);
+    });
+
+    test('rides along in a REQUEST once, as the attendee the organizer already is', () => {
+        const event: CalendarEvent = {
+            ...MASTER,
+            data: { organizer: { email: ENCODED }, attendees: [guest('Zoe@München.de')] },
+        };
+        const [sent] = parseIcs(serializeEventForImip(event, 'REQUEST')).events;
+        expect(sent.data?.attendees?.map((attendee) => attendee.email)).toEqual(['Zoe@München.de']);
+    });
+
+    describe('is cleaned far less often than once per guest and date', () => {
+        const guests = Array.from({ length: 200 }, (_, i) => guest(`guest${i}@münchen.de`));
+        const days = Array.from({ length: 100 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)));
+        const keyOf = (day: Date) => day.toISOString().slice(0, 10);
+        const master = series(...guests.map(({ email }) => `ATTENDEE:mailto:${email}`));
+        // Once per guest and date is 20,000, and a pass over the lines of these files costs 300 at most.
+        const cleaned = (run: () => unknown) =>
+            countCalls(2_000, (count) => count(spyOn(validation, 'cleanAddress')), run);
+
+        test('where a guest joins the series', async () => {
+            const dates = days.map((day) => date(keyOf(day).replaceAll('-', ''), 'ATTENDEE:mailto:jan@münchen.de'));
+            const resource = parseResource(vcal(master, ...dates));
+            const attendees = [...guests, guest('new@münchen.de')];
+            const calls = await cleaned(() => patchEvent(resource, null, { data: { attendees } }, CTX));
+
+            expect(calls).toBeGreaterThan(0);
+            expect(calls).toBeLessThan(2_000);
+            expect(overridesOf(resource).every((vevent) => addressesOf(vevent).length === 2)).toBe(true);
+        });
+
+        test('where each date gets its own event', async () => {
+            const resource = parseResource(vcal(master));
+            const edits = days.map((day): [string, VEventEdit] => {
+                const event = {
+                    ...OVERRIDE,
+                    recurrenceDate: keyOf(day),
+                    startTime: new Date(`${keyOf(day)}T10:00:00Z`),
+                    endTime: new Date(`${keyOf(day)}T11:00:00Z`),
+                    data: { attendees: guests },
+                };
+                return [keyOf(day), { kind: 'override', event, ctx: CTX }];
+            });
+            const calls = await cleaned(() => applyEdits(resource, new Map(edits)));
+
+            expect(calls).toBeGreaterThan(0);
+            expect(calls).toBeLessThan(2_000);
+            expect(overridesOf(resource)).toHaveLength(100);
+        });
     });
 });
 

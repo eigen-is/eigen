@@ -24,9 +24,7 @@ export function AllowSsoDialog({ open, onOpenChange, members }: AllowSsoDialogPr
             onOpenChange={onOpenChange}
             title={`Allow SSO for ${one?.name ?? 'everyone'}`}
             description={`Allow ${one?.name ?? `${members.length} members`} to sign in with SSO? Their first SSO sign-in links to their account. If an account isn't really the person's own, delete it instead, and if you're not sure who knows its password, reset the password first.`}
-            onConfirm={async () => {
-                await allowSso.mutateAsync(members.map((u) => u.id));
-            }}
+            onConfirm={() => allowSso.mutateAsync(members.map((u) => u.id))}
             confirmText="Allow"
         />
     );

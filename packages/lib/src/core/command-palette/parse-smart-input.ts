@@ -1,7 +1,7 @@
 // Reads what was typed into the command palette as a whole address or web link, for the rows that write a mail or open
 // the link. Anything else, such as a search, is neither.
 
-import { validateEmailAddress } from '../../validation';
+import { parseEmailAddress } from '../../validation';
 
 export type SmartInput = { kind: 'email'; value: string } | { kind: 'url'; value: string };
 
@@ -11,5 +11,6 @@ export function parseSmartInput(input: string): SmartInput | null {
     if (URL.canParse(trimmed)) {
         return /^https?:$/.test(new URL(trimmed).protocol) ? { kind: 'url', value: trimmed } : null;
     }
-    return validateEmailAddress(trimmed) ? { kind: 'email', value: trimmed } : null;
+    const address = parseEmailAddress(trimmed);
+    return address ? { kind: 'email', value: address } : null;
 }

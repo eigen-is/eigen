@@ -76,11 +76,15 @@ export async function openTestHome<T extends TestHomeDomain>(
 
 // Each harness gets its own home-N subdir under `root`, mkdir'd here so no shared beforeAll hook is needed (an
 // imported module's top-level hooks wouldn't fire per importing test file).
-export function makeTestHome<T extends TestHomeDomain>(create: (home: Home) => T, root: string): Promise<TestHome<T>> {
+export function makeTestHome<T extends TestHomeDomain>(
+    create: (home: Home) => T,
+    root: string,
+    email?: string,
+): Promise<TestHome<T>> {
     const n = counter++;
     return openTestHome(create, join(root, `home-${n}`), {
         id: crypto.randomUUID().replaceAll('-', ''),
-        email: `me-${n}@test.local`,
+        email: email ?? `me-${n}@test.local`,
         name: 'Ada Lovelace',
     });
 }

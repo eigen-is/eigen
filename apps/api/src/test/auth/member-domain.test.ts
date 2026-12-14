@@ -72,6 +72,13 @@ describe('Member addresses', () => {
         expect((await getUserById(member.id))?.name).toBe('Mo Repeated');
     });
 
+    test('no server path gives an account another spelling of its own address', async () => {
+        const { internalAdapter } = await auth.$context;
+        const error = await rejectionOf(internalAdapter.updateUser(member.id, { email: `${member.email}.` }));
+        expect(error.message).toContain("An account's address can't be changed");
+        expect((await getUserById(member.id))?.email).toBe(member.email);
+    });
+
     test("no server path moves an account to a team's address", async () => {
         const { internalAdapter } = await auth.$context;
         const teamId = await createTeam(ctx, getServerConfig()?.orgId ?? '', 'Moved To Team');

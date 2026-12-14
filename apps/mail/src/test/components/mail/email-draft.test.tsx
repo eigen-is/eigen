@@ -250,7 +250,13 @@ const planReference: AttachmentReference = {
 // A draft that links a plan to the recipients, whose access check answers each as given. Resolves once Send was pressed.
 async function sendPlanTo(
     recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[],
-    { name = 'Plan.eigendoc', canShare = true, status = 200 } = {},
+    {
+        name = 'Plan.eigendoc',
+        canShare = true,
+        status = 200,
+        to = recipients.map((r) => r.email).join(', '),
+        bcc = '',
+    } = {},
     onAutoSave: ComponentProps<typeof EmailDraft>['onAutoSave'] = async () => savedForward,
 ) {
     const sendDraft = mock(async () => {});
@@ -268,7 +274,8 @@ async function sendPlanTo(
             createElement(EmailDraft, {
                 email: null,
                 prefillDraft: {
-                    to: { value: [], text: recipients.map((r) => r.email).join(', ') },
+                    to: { value: [], text: to },
+                    bcc: { value: [], text: bcc },
                     subject: 'Plan',
                     html: '<p>See the plan</p>',
                     text: 'See the plan',
@@ -329,6 +336,21 @@ test('a linked document that is gone holds no mail back', async () => {
     const sendDraft = await sendPlanTo(outsider, { status: 404 });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(sendDraft).toHaveBeenCalledTimes(1);
+});
+
+// The draft holds the address as typed, and the server answers with the one spelling it knows.
+test('a Bcc recipient typed in xn-- is never listed as getting access', async () => {
+    await sendPlanTo(
+        [
+            { email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false },
+            { email: 'zoe@münchen.de', ref: 'zoe@münchen.de', hasReadAccess: false },
+        ],
+        { to: 'jan@other.org', bcc: 'zoe@xn--mnchen-3ya.de' },
+    );
+    const dialog = document.querySelector('[role="dialog"]')?.textContent ?? '';
+    expect(dialog).toContain('Give jan@other.org access to:');
+    expect(dialog).toContain('Bcc recipients are not granted access');
+    expect(dialog).not.toContain('zoe@');
 });
 
 // As the server answers for a document anyone with its link reads.

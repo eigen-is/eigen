@@ -227,26 +227,24 @@ export function ChartEditor({
     return (
         <>
             <PropertySection title="Chart">
-                <PropertyRow label="Type">
-                    <MergedSelect
-                        value={chartTypeName(spec.chart)}
-                        options={CHART_TYPE_OPTIONS}
-                        onChange={(name) => setPreset(CHART_TYPE_ROWS[name].preset)}
-                    />
-                </PropertyRow>
+                <MergedSelect
+                    label="Type"
+                    value={chartTypeName(spec.chart)}
+                    options={CHART_TYPE_OPTIONS}
+                    onChange={(name) => setPreset(CHART_TYPE_ROWS[name].preset)}
+                />
                 {isStackingChartType(type) && (
-                    <PropertyRow label="Stacking">
-                        <MergedSelect
-                            value={stacking}
-                            options={STACKING_OPTIONS}
-                            onChange={(next) =>
-                                onChange([
-                                    set(['plots', type, 'stacking'], next),
-                                    ...((next === 'percent') === percent ? [] : unbounded),
-                                ])
-                            }
-                        />
-                    </PropertyRow>
+                    <MergedSelect
+                        label="Stacking"
+                        value={stacking}
+                        options={STACKING_OPTIONS}
+                        onChange={(next) =>
+                            onChange([
+                                set(['plots', type, 'stacking'], next),
+                                ...((next === 'percent') === percent ? [] : unbounded),
+                            ])
+                        }
+                    />
                 )}
                 <PropertyRow label="Title">
                     <PropertyTextInput
@@ -256,15 +254,14 @@ export function ChartEditor({
                         onChange={(text) => onChange([set(['title', 'text'], text)])}
                     />
                 </PropertyRow>
-                <PropertyRow label="Legend">
-                    <MergedSelect
-                        value={spec.legend.position ?? 'auto'}
-                        options={LEGEND_OPTIONS}
-                        onChange={(position) =>
-                            onChange([set(['legend', 'position'], position === 'auto' ? null : position)])
-                        }
-                    />
-                </PropertyRow>
+                <MergedSelect
+                    label="Legend"
+                    value={spec.legend.position ?? 'auto'}
+                    options={LEGEND_OPTIONS}
+                    onChange={(position) =>
+                        onChange([set(['legend', 'position'], position === 'auto' ? null : position)])
+                    }
+                />
                 <FontRow
                     value={spec.chart.fontFamily}
                     onChange={(fontFamily) => onChange([set(['chart', 'fontFamily'], fontFamily)])}

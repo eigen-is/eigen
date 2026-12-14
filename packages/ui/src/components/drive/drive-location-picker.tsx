@@ -9,16 +9,11 @@ import { isNameTaken, useResolvedDriveLocation } from '@workspace/lib/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@workspace/ui/components/dialog';
-import { FooterTool, FormFooter } from '@workspace/ui/components/form-dialog';
-import { FormShell } from '@workspace/ui/components/form-shell';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
-import type { DialogAction } from '@workspace/ui/hooks/use-dialog-pending';
-import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
-import { useDiscardChanges } from '@workspace/ui/hooks/use-discard-changes';
+import { FooterTool, FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
+import { TextField } from '@workspace/ui/components/text-field';
 import { cn } from '@workspace/ui/lib/utils';
 import { Download } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { DriveLocationField } from './drive-location-field';
 
 type DriveLocationPickerProps = {
@@ -37,50 +32,25 @@ type DriveLocationPickerProps = {
     confirmLabel: string;
 };
 
-export function DriveLocationPicker({ open, onOpenChange, ...body }: DriveLocationPickerProps) {
-    const { pending, run } = useDialogPending({ open, onOpenChange });
-    const [named, setNamed] = useState(false);
-    const discard = useDiscardChanges({ open, changed: named, pending, onDiscard: () => onOpenChange(false) });
+export function DriveLocationPicker({ open, onOpenChange, title, ...form }: DriveLocationPickerProps) {
     return (
-        <>
-            <Dialog open={open} onOpenChange={discard.onOpenChange}>
-                <DialogContent className="flex flex-col" onFocus={discard.onFocus}>
-                    <DriveLocationPickerBody
-                        {...body}
-                        pending={pending}
-                        run={run}
-                        onCancel={() => onOpenChange(false)}
-                        onNamedChange={setNamed}
-                    />
-                </DialogContent>
-            </Dialog>
-            {discard.dialog}
-        </>
+        <FormDialog open={open} onOpenChange={onOpenChange} title={title}>
+            <DriveLocationPickerForm {...form} />
+        </FormDialog>
     );
 }
 
-// Mounted with the dialog's content, so each opening starts empty at the host's place.
-function DriveLocationPickerBody({
+function DriveLocationPickerForm({
     mode,
     onConfirm,
     refuseLocation,
     onDownloadInstead,
-    title,
     defaultOwnerId,
     defaultMountId = DEFAULT_MOUNT_ID,
     defaultFolderId = '',
     nameLabel = 'Name',
     confirmLabel,
-    pending,
-    run,
-    onCancel,
-    onNamedChange,
-}: Omit<DriveLocationPickerProps, 'open' | 'onOpenChange'> & {
-    pending: boolean;
-    run: (action: DialogAction) => Promise<false | undefined>;
-    onCancel: () => void;
-    onNamedChange: (named: boolean) => void;
-}) {
+}: Omit<DriveLocationPickerProps, 'open' | 'onOpenChange' | 'title'>) {
     const { user } = useAuth();
     const nameRef = useRef<HTMLInputElement>(null);
     const [name, setName] = useState('');
@@ -107,18 +77,13 @@ function DriveLocationPickerBody({
         moveTo(place);
     }
 
-    const named = name !== '';
-    useEffect(() => {
-        onNamedChange(named);
-        return () => onNamedChange(false);
-    }, [named, onNamedChange]);
-
     const hasName = mode === 'create';
+    const problem = hasName && !name.trim() && FIELD_MESSAGES.nameMissing;
 
     const confirm = async () => {
         const refusal = refuseLocation?.(destination);
         setLocationRefusal(refusal);
-        if (refusal || (hasName && !name.trim())) return false;
+        if (refusal || problem) return false;
         try {
             await onConfirm({ ...destination, name: hasName ? name.trim() : undefined });
         } catch (error) {
@@ -129,34 +94,30 @@ function DriveLocationPickerBody({
     };
 
     return (
-        <FormShell
-            onSubmit={() => (destination.folderId ? run(confirm) : undefined)}
-            className={cn(
-                'flex flex-col gap-4 min-h-0',
-                expanded && (hasName ? 'h-[600px] max-h-[85vh]' : 'h-[520px] max-h-[85vh]'),
-            )}
+        <FormDialogForm
+            onSubmit={confirm}
+            changed={name !== ''}
+            submitLabel={confirmLabel}
+            canSubmit={!!destination.folderId}
+            footerStart={
+                onDownloadInstead && <FooterTool icon={Download} label="Download instead" onClick={onDownloadInstead} />
+            }
+            // The dialog stays within 600px, or 520px with no name, of which its title and the gap under it take 34px.
+            className={cn(expanded && ['h-[80vh]', hasName ? 'max-h-[calc(600px-34px)]' : 'max-h-[calc(520px-34px)]'])}
         >
-            <DialogHeader>
-                <DialogTitle>{title}</DialogTitle>
-                <DialogDescription className="sr-only">
-                    Pick the folder in your Drive where this goes.
-                </DialogDescription>
-            </DialogHeader>
-
             {/* Edge to edge, so the folder browser's line spans the dialog. */}
             <div className="-mx-6 flex min-h-0 flex-1 flex-col">
                 {hasName && (
-                    <RequiredTextField
+                    <TextField
                         ref={nameRef}
                         label={nameLabel}
-                        autoFocus
                         className="px-6 pb-2"
                         value={name}
                         onChange={(next) => {
                             setName(next);
                             setTaken(undefined);
                         }}
-                        message={FIELD_MESSAGES.nameMissing}
+                        problem={problem}
                         error={taken}
                     />
                 )}
@@ -172,18 +133,6 @@ function DriveLocationPickerBody({
                     error={locationRefusal}
                 />
             </div>
-
-            <FormFooter
-                start={
-                    onDownloadInstead && (
-                        <FooterTool icon={Download} label="Download instead" onClick={onDownloadInstead} />
-                    )
-                }
-                pending={pending}
-                onCancel={onCancel}
-                canSubmit={!!destination.folderId}
-                submitLabel={confirmLabel}
-            />
-        </FormShell>
+        </FormDialogForm>
     );
 }

@@ -68,7 +68,6 @@ export function SharedCalendarConfigDialog({ open, onOpenChange, sharedCalendar 
     );
 }
 
-// Mounted with the dialog, so each opening starts from the color the user sees the calendar in.
 function SharedCalendarConfigForm({
     ownerId,
     sharedCalendar,

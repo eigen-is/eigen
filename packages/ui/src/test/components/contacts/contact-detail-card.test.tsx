@@ -45,6 +45,17 @@ test('a company without a job title adds no subtitle', async () => {
     expect(await subtitleOf({ ...base, company: 'Acme' })).toBeNull();
 });
 
+test('an address a phone saved in xn-- reads with the letters of its domain, and mails to it', async () => {
+    session.user = { id: 'u1', email: 'jan@example.org' };
+    const contact = { ...base, email: ['zoe@xn--mnchen-3ya.de'] };
+    const { container, unmount } = await renderInDocument(createElement(ContactDetailCard, { contact, labels: [] }));
+    const link = container.querySelector('a');
+    const shown = [link?.textContent, new URL(link?.href ?? '').searchParams.get('to')];
+    await unmount();
+    session.user = null;
+    expect(shown).toEqual(['zoe@münchen.de', 'zoe@münchen.de']);
+});
+
 test('each section sits under a caption, as in every detail', async () => {
     const contact = { ...base, address: [{ city: 'London' }], notes: 'Met at the Analytical Society' };
     const { container, unmount } = await renderInDocument(createElement(ContactDetailCard, { contact, labels: [] }));

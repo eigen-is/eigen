@@ -8,6 +8,7 @@
 // Opening a contact doesn't sort the book again. A team member's row has a menu to reach them, and your own has none.
 // Several members are selected and reached at once, as several contacts are, and never you.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
@@ -168,6 +169,18 @@ test('sorting by last name reorders the list and keeps each card named as it is'
     expect(rows()).toEqual(['Grace Hopper', 'Ada Lovelace', 'Me Myself']);
 });
 
+test('a search finds a card by the domain its row shows', async () => {
+    contacts.data = [ada, { ...grace, email: ['grace@xn--mnchen-3ya.de'] }];
+    await open('/book/all');
+    const search = document.querySelector<HTMLInputElement>('input[placeholder="Search contacts..."]');
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'münchen');
+        search?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await waitUntil(() => rows().length < 2, 'the search');
+    expect(rows()).toEqual(['Grace Hoppergrace@münchen.de']);
+});
+
 test('an empty book says so', async () => {
     contacts.data = [];
     const page = await open('/book/all');
@@ -261,7 +274,7 @@ test('Delete asks first, then deletes the card and closes the detail', async () 
         await click(document.querySelector('button[aria-label="Delete"]'));
         expect(deleteContacts.mutateAsync).not.toHaveBeenCalled();
         const dialog = document.querySelector('[role="dialog"]');
-        const sentence = 'Are you sure you want to delete <strong>Ada Lovelace</strong>?';
+        const sentence = 'Delete <strong>Ada Lovelace</strong>? This cannot be undone.';
         expect(dialog?.querySelector('h2')?.textContent).toBe('Delete contact');
         expect(dialog?.querySelector('p')?.innerHTML).toBe(sentence);
         const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
@@ -366,7 +379,7 @@ test('Delete on a selection of every card leaves your own out and deletes the ot
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Delete 2 contacts');
     expect(dialog?.querySelector('p')?.textContent).toBe(
-        'Are you sure you want to delete 2 contacts? Your own card stays.',
+        'Delete 2 contacts? Your own card stays. This cannot be undone.',
     );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());
@@ -390,7 +403,7 @@ test('a selection of your own card and a copy of it deletes the copy', async () 
     await press('Delete');
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('p')?.textContent).toBe(
-        'Are you sure you want to delete Me Imported? Your own card stays.',
+        'Delete Me Imported? Your own card stays. This cannot be undone.',
     );
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     await settle(() => confirm?.click());

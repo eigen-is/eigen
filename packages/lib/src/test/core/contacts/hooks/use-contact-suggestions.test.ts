@@ -1,7 +1,9 @@
 // The internal-only list, such as chat's /invite, holds every team member, whatever their address's domain, and a
-// contact card only on the mail domain or on a domain whose members sign in by SSO.
-import { afterAll, expect, mock, test } from 'bun:test';
+// contact card only on the mail domain or on a domain whose members sign in by SSO. A card keeps an address as a phone
+// wrote it, and the list offers it in the letters people read.
+import { afterAll, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { act, useState } from 'react';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
 
@@ -34,16 +36,14 @@ const card = (id: string, email: string) => ({
     email: [email],
     phone: [],
 });
+const book = [
+    card('Mail', 'kim.mail@example.org'),
+    card('Sso', 'kim.sso@acme.com'),
+    card('Outside', 'Kim@xn--mnchen-3ya.de'),
+];
 mock.module('../../../../core/contacts/hooks/use-contacts', () => ({
     ...realContacts,
-    useContacts: () => ({
-        data: [
-            card('Mail', 'kim.mail@example.org'),
-            card('Sso', 'kim.sso@acme.com'),
-            card('Outside', 'kim@elsewhere.net'),
-        ],
-        isLoading: false,
-    }),
+    useContacts: () => ({ data: book, isLoading: false }),
 }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -54,9 +54,9 @@ afterAll(() => {
 
 const { useContactSuggestions } = await import('../../../../core/contacts/hooks/use-contact-suggestions');
 
-async function suggested(onlyInternalMails: boolean): Promise<string[]> {
+async function suggested(onlyInternalMails: boolean, query = 'kim'): Promise<string[]> {
     const { latest, unmount } = await renderHook(
-        () => useContactSuggestions('kim', onlyInternalMails),
+        () => useContactSuggestions(query, onlyInternalMails),
         new QueryClient(),
     );
     await unmount();
@@ -69,6 +69,28 @@ test('an internal-only list keeps a teammate on an SSO domain and a card on the 
         'kim@acme.com',
         'kim.mail@example.org',
         'kim.sso@acme.com',
-        'kim@elsewhere.net',
+        'kim@münchen.de',
     ]);
+});
+
+test('a card with the `xn--` spelling is found by the domain as people read it', async () => {
+    expect(await suggested(false, 'kim@mü')).toEqual(['kim@münchen.de']);
+});
+
+// Cleaning every address of a book of thousands on each key press lags the field.
+test('the next letter typed cleans no card again', async () => {
+    let type = (_query: string) => {};
+    const { unmount } = await renderHook(() => {
+        const [query, setQuery] = useState('kim@m');
+        type = setQuery;
+        return useContactSuggestions(query);
+    }, new QueryClient());
+    const parsed = spyOn(URL, 'canParse');
+    try {
+        await act(async () => type('kim@mü'));
+        expect(parsed.mock.calls.filter(([url]) => String(url).includes('xn--'))).toEqual([]);
+    } finally {
+        parsed.mockRestore();
+        await unmount();
+    }
 });

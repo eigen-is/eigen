@@ -646,6 +646,20 @@ test('a typed whisper target of a member becomes a pill on the space after it', 
     await cleanup();
 });
 
+// A guest's address reads in letters, and a member's account keeps the xn-- form.
+test('a typed whisper target becomes a pill in either spelling of its domain', async () => {
+    const { sends, send, cleanup } = await mountSending({
+        roomMembers: [
+            { ref: ADA, email: 'ada@münchen.de', displayName: 'Ada Lovelace' },
+            { ref: GRACE, email: 'grace@xn--bcher-kva.example', displayName: 'Grace Hopper' },
+        ],
+    });
+    await send('/whisper ada@xn--mnchen-3ya.de hi');
+    await send('/whisper grace@bücher.example hi');
+    expect(sentTexts(sends)).toEqual([`/whisper ${ada} hi`, `/whisper ${grace} hi`]);
+    await cleanup();
+});
+
 test('a typed target made a pill keeps the space after it, before what is typed next', async () => {
     const { sends, box, cleanup } = await mountSending();
     for (const [typed, shown] of [

@@ -1,4 +1,4 @@
-// The dialog that adds or edits a label: its name and color, and deleting it after a confirmation. A name of only
+// The dialog that creates or edits a label: its name and color, and deleting it after a confirmation. A name of only
 // spaces is refused under the field, and the name is saved trimmed. Contacts opens it from its label list.
 
 import { EIGEN_ACCENT_COLORS_SHUFFLED, LABEL_NAME_MAX_LENGTH } from '@workspace/lib/constants';
@@ -8,7 +8,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
 import { ColorPickerSwatch } from '@workspace/ui/components/media';
-import { RequiredTextField } from '@workspace/ui/components/required-text-field';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -34,7 +34,7 @@ export function LabelDialog({
 
     return (
         <>
-            <FormDialog open={open} onOpenChange={onOpenChange} title={selectedLabel ? 'Edit label' : 'Add label'}>
+            <FormDialog open={open} onOpenChange={onOpenChange} title={selectedLabel ? 'Edit label' : 'New label'}>
                 <LabelForm
                     selectedLabel={selectedLabel}
                     labelCount={labelCount}
@@ -43,14 +43,14 @@ export function LabelDialog({
                 />
             </FormDialog>
 
-            {/* Stacked on the open form, so a cancelled delete leaves its edits in place. */}
+            {/* Stacked on the open form, so a canceled delete leaves its edits in place. */}
             <ConfirmDialog
                 open={showDeleteConfirmation}
                 onOpenChange={setShowDeleteConfirmation}
                 title="Delete label"
                 description={
                     <>
-                        Are you sure you want to delete the label <strong>{selectedLabel?.name}</strong>?
+                        Delete <strong>{selectedLabel?.name}</strong>? This cannot be undone.
                     </>
                 }
                 onConfirm={onDelete}
@@ -61,7 +61,6 @@ export function LabelDialog({
     );
 }
 
-// Mounted with the dialog, so each opening starts from the label as it is, or empty for a new one.
 function LabelForm({
     selectedLabel,
     labelCount,
@@ -82,24 +81,24 @@ function LabelForm({
     }));
     const [name, setName] = useState(initial.name);
     const [color, setColor] = useState(initial.color);
+    const problem = !name.trim() && FIELD_MESSAGES.nameMissing;
 
     return (
         <FormDialogForm
             changed={name !== initial.name || color !== initial.color}
             submitLabel={selectedLabel ? 'Save' : 'Create'}
             onSubmit={async () => {
-                if (!name.trim()) return false;
+                if (problem) return false;
                 await onSubmit({ name: name.trim(), color });
             }}
             footerStart={selectedLabel && <TooltipButton icon={Trash2} tooltipText="Delete label" onClick={onDelete} />}
         >
-            <RequiredTextField
+            <TextField
                 label="Label name"
-                placeholder="Enter label name"
                 maxLength={LABEL_NAME_MAX_LENGTH}
                 value={name}
                 onChange={setName}
-                message={FIELD_MESSAGES.nameMissing}
+                problem={problem}
                 addon={<ColorPickerSwatch value={color} onChange={setColor} className="size-6 rounded-sm" />}
             />
         </FormDialogForm>

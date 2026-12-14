@@ -30,7 +30,6 @@ export function AdminTeamsToolbar({ searchQuery, onSearchChange, organizationId 
                 placeholder="Search teams..."
                 value={searchQuery}
                 onChange={onSearchChange}
-                maxWidth="full"
                 inputClassName="h-8 bg-background"
             />
             <TooltipButton

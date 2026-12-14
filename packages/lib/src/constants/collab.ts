@@ -23,7 +23,7 @@ export const COLLAB_EPOCH_MESSAGE = 100;
 // HTTP 4xx): the client stops reconnecting and shows the recoveries instead of retrying an object that will not return.
 export const COLLAB_STORAGE_GONE_CLOSE = 4410;
 export const COLLAB_STORAGE_GONE_REASON = 'storage-gone';
-// Collab WS close for a reader who may not read this document, whether they just lost it or never had it. It sits in
-// the same terminal band: the client stops reconnecting and reloads onto the screen the page now shows them.
+// Collab WS close for a person who may not read this document, or a writer whose edit was refused. It sits in the same
+// terminal band: the client stops reconnecting and reloads onto the screen the page now shows them.
 export const COLLAB_ACCESS_LOST_CLOSE = 4403;
 export const COLLAB_ACCESS_LOST_REASON = 'access-lost';

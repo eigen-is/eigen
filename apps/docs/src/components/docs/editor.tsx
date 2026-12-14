@@ -74,7 +74,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { WebsocketProvider } from 'y-websocket';
 import type * as Y from 'yjs';
 import { ChartDataEditor, ChartPropertiesPanel } from './chart-properties-panel';
-import { chartClipboardItem, pasteFromClipboard, runClipboardCommand } from './clipboard';
+import { chartClipboardItem, pasteFromMenu, runClipboardCommand } from './clipboard';
 import { useBandEditors, useDocEditor, useDocMedia } from './doc-editor';
 import { EditorToolbar, keepEditorFocus } from './editor-toolbar';
 import { equationMenuSections } from './equation-menu-sections';
@@ -114,6 +114,7 @@ import { BandControls, PageBands } from './page-band';
 import type { PageNumberPreset } from './page-numbers';
 import { applyPageNumberPreset } from './page-numbers';
 import { createDocUndoManager, TEXT_WIDTHS, writePageSetup } from './page-setup';
+import { PageSetupDialog } from './page-setup-dialog';
 import { tableMenuSections } from './table-menu-sections';
 import { tableOfContentsMenuSections } from './table-of-contents-menu-sections';
 import { TableOfContentsPropertiesPanel } from './table-of-contents-properties-panel';
@@ -259,6 +260,7 @@ const TiptapEditor = ({
     const normalStyle = useYMapRead(yDoc.getMap(STYLE_ROOT), readNormalStyle);
     const { pageless } = pageSetup;
     const { textWidth, setTextWidth } = useDocsTextWidth();
+    const [pageSetupOpen, setPageSetupOpen] = useState(false);
     // The page at 96 dpi, for the layout math below and the text column before the page mounts.
     const page = pagePx(pageSetup);
     // Only the text column has to stay clear of the panel; the page's right margin may tuck under it.
@@ -736,6 +738,7 @@ const TiptapEditor = ({
             editor={bands[editingBand]}
             setup={pageSetup}
             onSetupChange={writeSetup}
+            onPageSetup={() => setPageSetupOpen(true)}
             onDifferentFirstPage={(differentFirstPage) => {
                 writeSetup(pageSetup, { ...pageSetup, differentFirstPage });
                 // Ticked, what was typed stays the other pages' and the caret goes into page 1's new band, as in
@@ -788,8 +791,7 @@ const TiptapEditor = ({
                                     canRedo={canRedo}
                                     pageSetup={pageSetup}
                                     onPageSetupChange={writeSetup}
-                                    textWidth={textWidth}
-                                    onTextWidthChange={setTextWidth}
+                                    onPageSetup={() => setPageSetupOpen(true)}
                                     onUpdateNormalStyle={
                                         editingBand || story.anchor
                                             ? undefined
@@ -1115,7 +1117,7 @@ const TiptapEditor = ({
                             <ClipboardMenuItems
                                 onCut={() => runClipboardCommand(tableItem.editor, 'cut')}
                                 onCopy={() => runClipboardCommand(tableItem.editor, 'copy')}
-                                onPaste={() => void pasteFromClipboard(tableItem.editor).catch(() => {})}
+                                onPaste={() => void pasteFromMenu(tableItem.editor)}
                             />
                         }
                         collaborate={commentRows(tableItem, canAnchorComment(tableItem.editor.state))}
@@ -1194,6 +1196,18 @@ const TiptapEditor = ({
                     />
                 )}
             </ContextMenuAnchor>
+
+            <PageSetupDialog
+                open={pageSetupOpen}
+                onOpenChange={setPageSetupOpen}
+                onCloseAutoFocus={keepEditorFocus(activeEditor)}
+                setup={pageSetup}
+                canWrite={canWrite}
+                onSetupChange={writeSetup}
+                // A phone's column is its screen.
+                textWidth={isMobile ? undefined : textWidth}
+                onTextWidthChange={isMobile ? undefined : setTextWidth}
+            />
 
             {linkDialog && (
                 <LinkDialog

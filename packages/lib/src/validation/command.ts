@@ -4,7 +4,7 @@
 
 import { getEmoteCommand, resolveEmoteKey } from '../core/chat/emotes';
 import type { ChatCommand } from '../types/chat';
-import { validateEmailAddress } from './email';
+import { parseEmailAddress } from './email';
 import { readMention } from './mention-token';
 
 export function validateCommand(raw: string): ChatCommand {
@@ -62,8 +62,8 @@ export function validateCommand(raw: string): ChatCommand {
 
     if (cmdWord === 'invite') {
         if (!rest) return { kind: 'error', error: 'invite target cannot be empty' };
-        if (!validateEmailAddress(rest)) return { kind: 'error', error: `'${rest}' is not a valid email address` };
-        return { kind: 'invite', target: rest };
+        const target = parseEmailAddress(rest);
+        return target ? { kind: 'invite', target } : { kind: 'error', error: `'${rest}' is not a valid email address` };
     }
 
     if (cmdWord === 'inspect' || cmdWord === 'look' || cmdWord === 'finger') {

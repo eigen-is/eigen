@@ -3,7 +3,7 @@
 // and sends it with the admin role in one write, which signs the person out everywhere else.
 
 import { useSetMemberRole } from '@workspace/lib/admin';
-import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useState } from 'react';
 import { generatePassword, NewPasswordField } from './new-password-field';
@@ -28,22 +28,22 @@ export function MakeAdminDialog({ open, onOpenChange, userId, userName }: MakeAd
     );
 }
 
-// Mounted with the dialog, so each opening suggests a new password, and a retry after a failure sends the same one.
 function MakeAdminForm({ userId }: { userId: string }) {
     const [suggested] = useState(generatePassword);
     const [password, setPassword] = useState(suggested);
     const setRole = useSetMemberRole();
+    const problem = password.length < MIN_PASSWORD_LENGTH && FIELD_MESSAGES.passwordTooShort;
 
     return (
         <FormDialogForm
             changed={password !== suggested}
             submitLabel="Make admin"
             onSubmit={async () => {
-                if (password.length < MIN_PASSWORD_LENGTH) return false;
+                if (problem) return false;
                 await setRole.mutateAsync({ userId, role: 'admin', password });
             }}
         >
-            <NewPasswordField label="Password" password={password} onPasswordChange={setPassword} />
+            <NewPasswordField label="Password" password={password} onPasswordChange={setPassword} problem={problem} />
         </FormDialogForm>
     );
 }
