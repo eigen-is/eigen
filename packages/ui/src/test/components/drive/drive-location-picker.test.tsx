@@ -2,9 +2,11 @@
 // refuses (403) or a name it won't take (422) keeps it open with the typed name, since a closed dialog would throw it
 // away; only a yes/no ConfirmDialog closes on a refusal. A name the folder has already, and a folder the host
 // refuses, show their reasons under their fields, until the name or the place changes. A host that moves the place
-// keeps what was typed, and a pick alone closes on Esc at once. In folder mode, as Move to uses it, Cmd+Enter confirms.
+// keeps what was typed, and a pick alone closes on Esc at once. In folder mode, as Move to uses it, Cmd+Enter confirms,
+// once there is a folder. Enter in the New folder dialog over the picker makes that folder and confirms nothing.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
+import type { ReactNode } from 'react';
 import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
@@ -23,6 +25,8 @@ const realLocationField = { ...(await import('../../../components/drive/drive-lo
 const field: { value?: DriveLocationValue; error?: string; pick: (location: DriveLocationValue) => void } = {
     pick: () => {},
 };
+// The dialog the folder browser opens over the picker.
+let newFolderDialog: ReactNode = null;
 mock.module('../../../components/drive/drive-location-field', () => ({
     DriveLocationField: (props: {
         value: DriveLocationValue;
@@ -32,17 +36,21 @@ mock.module('../../../components/drive/drive-location-field', () => ({
         field.value = props.value;
         field.error = props.error;
         field.pick = props.onChange;
-        return null;
+        return newFolderDialog;
     },
 }));
 afterAll(() => mock.module('../../../components/drive/drive-location-field', () => realLocationField));
 
 const { act, createElement, useState } = await import('react');
 const { AppError, onMutationError } = await import('@workspace/lib/api-error');
+const { DriveItemNameDialog } = await import('../../../components/drive/drive-item-name-dialog');
 const { DriveLocationPicker } = await import('../../../components/drive/drive-location-picker');
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    newFolderDialog = null;
+});
 
 const onConfirm = mock(async (_location: DriveLocationValue & { name?: string }) => {});
 const onOpenChange = mock((_open: boolean) => {});
@@ -218,6 +226,40 @@ test('Cmd+Enter in a folder picker confirms the folder shown', async () => {
     });
     await settle();
     expect(onConfirm.mock.calls).toEqual([[{ ownerId: 'owner-1', mountId: 'default', folderId: 'folder' }]]);
+});
+
+test('Cmd+Enter confirms nothing while no folder is picked, and its button is off', async () => {
+    await open('folder');
+    await act(async () => moveTo(''));
+    const submit = document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]');
+    expect(submit?.disabled).toBe(true);
+    await act(async () => {
+        submit?.form?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+    });
+    await settle();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+});
+
+test('Enter in New folder makes the folder and leaves the picker open', async () => {
+    const onSave = mock(async (_name: string) => {});
+    const closeNewFolder = mock((_open: boolean) => {});
+    newFolderDialog = createElement(DriveItemNameDialog, {
+        open: true,
+        onOpenChange: closeNewFolder,
+        onSave,
+        type: 'Folder',
+        title: 'New folder inside',
+        folder: [],
+    });
+    await open('folder');
+    await type('Folder name', 'Plans');
+    await act(async () => pressEnter(nameField()));
+    await settle();
+    expect(onSave.mock.calls).toEqual([['Plans']]);
+    expect(closeNewFolder.mock.calls).toEqual([[false]]);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
 });
 
 test('a second Enter while the picker fades out confirms nothing more, as a second Copy to would copy twice', async () => {
