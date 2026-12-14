@@ -3,8 +3,9 @@
 // such as a share's people field or a guest's sign-in, so they never disagree on one.
 
 // A loose shape, which the reference grammar reads stored addresses with too: whether anyone receives mail there is the
-// mail server's to say.
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// mail server's to say. A domain holds none of the characters an address is punctuated with (RFC 5322 § 3.2.3) and no
+// control character, since a mail server skips some of them and would deliver `bob@(x)acme.com` to Bob.
+const EMAIL_REGEX = /^[^\s@]+@[^\s@()<>[\]:;\\,"\p{Cc}]+\.[^\s@()<>[\]:;\\,"\p{Cc}]+$/u;
 
 // RFC 5321 caps the SMTP path at 256 octets including the angle brackets, so 254 bounds any address.
 export const MAX_EMAIL_LENGTH = 254;
@@ -31,11 +32,7 @@ export function addressLocalPart(address: string): string {
 // domain. URL folds a host as the mailer does (UTS #46), in the browser too, but would cut text at a path or a port,
 // which the mailer sends on as it is.
 export function addressDomain(address: string): string {
-    let domain = address
-        .slice(address.lastIndexOf('@') + 1)
-        .toLowerCase()
-        .replace(/[<>\p{Cc}]+/gu, ' ')
-        .trim();
+    let domain = address.slice(address.lastIndexOf('@') + 1).toLowerCase();
     const url = `http://${domain}`;
     if (!/[/\\?#%:]/.test(domain) && URL.canParse(url)) domain = new URL(url).hostname;
     while (domain.endsWith('.')) domain = domain.slice(0, -1);

@@ -75,10 +75,6 @@ test.each([
     ['jan@home@acme.com', 'acme.com'],
     ['Acme.com.', 'acme.com'],
     ['jan@acme.com..', 'acme.com'],
-    ['jan@acme.com>', 'acme.com'],
-    ['jan@<acme.com', 'acme.com'],
-    [`jan@acme.com${String.fromCharCode(0x7f)}`, 'acme.com'],
-    ['jan@ac>me.com', 'ac me.com'],
     ['jan@acme.com/x.y', 'acme.com/x.y'],
     ['jan@acme.com?x.y', 'acme.com?x.y'],
     ['jan@acme.com#x.y', 'acme.com#x.y'],
@@ -92,6 +88,30 @@ test.each([
     expect(addressDomain(address)).toBe(domain);
     expect(addressDomain(domain)).toBe(domain);
 });
+
+// A mail server skips or unquotes these, so each would reach jan@acme.com while it reads as another domain.
+test.each([
+    'jan@acme.com>',
+    'jan@acme.com>.',
+    'jan@<acme.com',
+    'jan@acme.com(x)',
+    'jan@(x)acme.com',
+    'jan@"acme.com"',
+    'jan@acme\\.com',
+    'jan@acme.com,x.y',
+    'jan@acme.com:25',
+    'jan@[10.0.0.2]',
+    `jan@acme.com${String.fromCharCode(0x7f)}`,
+])('%p is no address', (value) => {
+    expect(validateEmailAddress(value)).toBe(false);
+});
+
+test.each(['jan@acme.com', 'jan@acme.com.', `jan@${MUNICH}`, '"jan(x)"@acme.com', 'jan@a-b.example'])(
+    '%p is an address',
+    (value) => {
+        expect(validateEmailAddress(value)).toBe(true);
+    },
+);
 
 test('an address is at most 254 characters, and a longer text is refused without reading it', () => {
     const longest = `${'j'.repeat(MAX_EMAIL_LENGTH - '@acme.com'.length)}@acme.com`;
