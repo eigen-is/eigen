@@ -40,6 +40,14 @@ describe('iMIP sender authentication (unit)', () => {
         expect(request('alice@partner.com', `${authserv}; dkim=pass header.d=attacker.net`).verified).toBe(false);
     });
 
+    test('a signing domain that only starts like the sender is not the sender', () => {
+        for (const tail of ['/', '?', '#', '\\', ':', '(']) {
+            const signer = `partner.com${tail}.attacker.net`;
+            const { verified } = request('alice@partner.com', `${authserv}; dkim=pass header.d=${signer}`);
+            expect({ signer, verified }).toEqual({ signer, verified: false });
+        }
+    });
+
     test('a dkim=fail does not verify', () => {
         expect(request('alice@partner.com', `${authserv}; dkim=fail header.d=partner.com`).verified).toBe(false);
     });

@@ -5,7 +5,7 @@ type: reference
 tags: [chat, commands, slash, emotes, whisper]
 related: [chat/get-started, chat/mentions, chat/send-messages]
 order: 120
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Type `/` in the message box and a list of commands appears. Use the arrow keys to browse it, then press Tab or Enter to complete the command. Send `/help` to see the full list in the room, visible only to you.
@@ -26,10 +26,10 @@ After `/whisper `, a list of the people in the room appears. Pick one, and their
 
 | Command | What it does |
 |---|---|
-| `/inspect [email]` | Shows a contact card for that person, visible only to you. `/look` and `/finger` work too. |
-| `/whoami` | Shows your own contact card, visible only to you. |
+| `/inspect [person]` | Shows a card for one person in the room, picked the same way as for a whisper. Only you see it. `/look` and `/finger` work too. |
+| `/whoami` | Shows your own card. Only you see it. |
 
-The card shows the person's name and, if they are in your Contacts, their company and phone number.
+The card shows the person's name and email address and, if they are in your Contacts, their company and phone number.
 
 ## Custom emotes
 

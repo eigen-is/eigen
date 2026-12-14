@@ -120,6 +120,33 @@ describe('Guest Auth', () => {
             expect(db.select().from(userSchema).where(eq(userSchema.email, 'jan@localhost')).get()).toBeUndefined();
         });
 
+        // The mailer folds a domain before it sends, so each of these reaches the member's own mailbox.
+        test("open signup refuses a member's address in another spelling of its domain, and makes no code", async () => {
+            await updateServerSettings({ guests: { openSignup: true } });
+            const [name] = ctx.alice.user.email.split('@');
+            for (const domain of ['test.eigen.is.', `test${String.fromCharCode(0x3002)}eigen.is`]) {
+                const email = `${name}@${domain}`;
+                const res = await ctx.app.handle(
+                    new Request('http://localhost/guest-auth/request-otp', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email }),
+                    }),
+                );
+                expect({ email, status: res.status, body: await res.text() }).toEqual({
+                    email,
+                    status: 400,
+                    body: 'This address signs in on the Sign in tab.',
+                });
+                const code = getAuthDrizzleDb()
+                    .select()
+                    .from(verificationSchema)
+                    .where(eq(verificationSchema.identifier, `guest-otp:${email}`))
+                    .get();
+                expect(code).toBeUndefined();
+            }
+        });
+
         test('closed signup rejects unknown email', async () => {
             await updateServerSettings({ guests: { openSignup: false } });
             const res = await ctx.app.handle(

@@ -10,6 +10,7 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import {
     acceptReference,
     accountsAmong,
+    referenceForAddress,
     resolveReference,
     resolveReferences,
     stampForAddress,
@@ -49,6 +50,15 @@ describe('references', () => {
     describe('acceptReference with a typed address', () => {
         test("gives an own-domain member's id, in any case", async () => {
             expect<string>(await acceptReference(ctx.bob.user.email.toUpperCase(), ['person'])).toBe(ctx.bob.user.id);
+        });
+
+        test("gives a member's id for any spelling of the mail domain, and a mail's recipient reads the same", async () => {
+            const [name] = ctx.bob.user.email.split('@');
+            for (const domain of ['test.eigen.is.', `test${String.fromCharCode(0x3002)}eigen.is`]) {
+                const typed = `${name}@${domain}`;
+                expect<string>(await acceptReference(typed, ['person'])).toBe(ctx.bob.user.id);
+                expect<string | null>(await referenceForAddress(typed)).toBe(ctx.bob.user.id);
+            }
         });
 
         test('refuses an own-domain address with no member, and says what to do', async () => {

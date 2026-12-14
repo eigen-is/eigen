@@ -9,7 +9,7 @@ import { useLabels } from '@workspace/lib/contacts';
 import type { Contact, CreateContactInput } from '@workspace/lib/types/contact';
 import { contactFullName } from '@workspace/lib/types/contact';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
-import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
@@ -37,7 +37,14 @@ const formSchema = z
         lastName: z.string(),
         company: z.string(),
         jobTitle: z.string(),
-        email: z.array(z.object({ value: z.email(FIELD_MESSAGES.invalidEmail).or(z.literal('')) })),
+        email: z.array(
+            z.object({
+                value: z
+                    .string()
+                    .trim()
+                    .refine((value) => !value || validateEmailAddress(value), FIELD_MESSAGES.invalidEmail),
+            }),
+        ),
         phone: z.array(z.object({ value: z.string() })),
         address: z.array(
             z.object({

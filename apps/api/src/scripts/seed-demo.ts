@@ -32,6 +32,7 @@ import { toAttachmentReference } from '@workspace/lib/types/drive-reference';
 import { VCARD_MIMES } from '@workspace/lib/types/file-kinds';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import { addressDomain } from '@workspace/lib/validation';
 import { parseIdList, serializeIdList } from '@workspace/lib/vector';
 import { eq } from 'drizzle-orm';
 import { JSDOM } from 'jsdom';
@@ -879,7 +880,7 @@ async function main(): Promise<void> {
             ...eventSlot(invite),
             id: crypto.randomUUID(),
             calendarId: '',
-            uid: `${crypto.randomUUID()}@${organizer.email.split('@')[1]}`,
+            uid: `${crypto.randomUUID()}@${addressDomain(organizer.email)}`,
             uri: '',
             parentEventId: null,
             recurrenceDate: null,
@@ -963,7 +964,7 @@ async function main(): Promise<void> {
                         ? {
                               icalEvent: { method: 'REQUEST', content: inviteIcs(message.invite, external, recipient) },
                               headers: {
-                                  'Authentication-Results': `${MAIL_DOMAIN}; dkim=pass header.d=${external.email.split('@')[1]}`,
+                                  'Authentication-Results': `${MAIL_DOMAIN}; dkim=pass header.d=${addressDomain(external.email)}`,
                               },
                           }
                         : {};

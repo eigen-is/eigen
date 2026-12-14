@@ -52,11 +52,7 @@ const loginFormSchema = z.object({
     password: z.string().min(1, 'Password is required'),
 });
 
-const guestEmailSchema = z.object({
-    email: z.string().refine(validateEmailAddress, FIELD_MESSAGES.invalidEmail),
-});
-
-const workEmailSchema = z.object({
+const emailSchema = z.object({
     email: z.string().trim().refine(validateEmailAddress, FIELD_MESSAGES.invalidEmail),
 });
 
@@ -208,14 +204,14 @@ function MemberSignIn({
 }
 
 function WorkEmailForm({ onBack }: { onBack: () => void }) {
-    const form = useForm<z.infer<typeof workEmailSchema>>({
-        resolver: zodResolver(workEmailSchema),
+    const form = useForm<z.infer<typeof emailSchema>>({
+        resolver: zodResolver(emailSchema),
         defaultValues: { email: '' },
     });
 
     const signIn = useSsoSignIn();
 
-    const onSubmit = async ({ email }: z.infer<typeof workEmailSchema>) => {
+    const onSubmit = async ({ email }: z.infer<typeof emailSchema>) => {
         try {
             await signIn.mutateAsync({ email: email.toLowerCase() });
         } catch (error) {
@@ -365,14 +361,14 @@ function GuestLoginForm({ initialEmail }: { initialEmail?: string }) {
 }
 
 function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; onSent: (email: string) => void }) {
-    const form = useForm<z.infer<typeof guestEmailSchema>>({
-        resolver: zodResolver(guestEmailSchema),
+    const form = useForm<z.infer<typeof emailSchema>>({
+        resolver: zodResolver(emailSchema),
         defaultValues: { email: initialEmail },
     });
 
     const requestCode = useRequestGuestCode();
 
-    const onSubmit = async ({ email }: z.infer<typeof guestEmailSchema>) => {
+    const onSubmit = async ({ email }: z.infer<typeof emailSchema>) => {
         try {
             await requestCode.mutateAsync(email);
         } catch (error) {

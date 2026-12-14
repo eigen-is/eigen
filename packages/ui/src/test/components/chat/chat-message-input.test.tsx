@@ -606,25 +606,25 @@ test('an emote with nobody after it is sent as typed', async () => {
     await cleanup();
 });
 
-test('/inspect takes a member as their typed address, not a pill', async () => {
+test('/inspect takes a member as a pill, also one typed as their address', async () => {
     const { sends, box, cleanup } = await mountSending();
     await typeInBox(box, '/inspect gr');
     await pressInBox(box, 'Tab');
-    expect(shownText(box)).toBe('/inspect grace@example.com');
+    expect(shownText(box)).toBe('/inspect @Grace Hopper');
     await pressInBox(box, 'Enter');
-    expect(sentTexts(sends)).toEqual(['/inspect grace@example.com']);
+    await typeInBox(box, '/look grace@example.com');
+    await pressInBox(box, 'Enter');
+    expect(sentTexts(sends)).toEqual([`/inspect ${grace}`, `/look ${grace}`]);
     await cleanup();
 });
 
-test('after /inspect or /invite the @ list puts in the address as text, not a pill', async () => {
+test('after /invite the @ list puts in the address as text, not a pill', async () => {
     const { sends, box, cleanup } = await mountSending();
-    for (const command of ['/inspect', '/invite']) {
-        await typeInBox(box, `${command} @gr`);
-        await pressInBox(box, 'Tab');
-        expect(shownText(box)).toBe(`${command} grace@example.com `);
-        await pressInBox(box, 'Enter');
-    }
-    expect(sentTexts(sends)).toEqual(['/inspect grace@example.com', '/invite grace@example.com']);
+    await typeInBox(box, '/invite @gr');
+    await pressInBox(box, 'Tab');
+    expect(shownText(box)).toBe('/invite grace@example.com ');
+    await pressInBox(box, 'Enter');
+    expect(sentTexts(sends)).toEqual(['/invite grace@example.com']);
     await cleanup();
 });
 

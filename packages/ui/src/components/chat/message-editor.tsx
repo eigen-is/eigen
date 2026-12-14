@@ -1,8 +1,8 @@
 // The box a chat message is typed in, under a chat room or a comment thread, and the box a sent message is edited in
 // place: plain text, line breaks and a pill for each person picked, with the lists that complete an @-mention, a slash
 // command and the person it names. Enter hands the message to the host, such as the composer that sends it, which
-// reads, clears and refills the box through its handle. A pill is sent as a mention token. The person a whisper or an
-// emote names is always a pill: a typed address of someone in the chat becomes one, and nobody in the chat is refused.
+// reads, clears and refills the box through its handle. A pill is sent as a mention token. The person a command such
+// as a whisper names is always a pill: a typed address of someone in the chat becomes one, and nobody in the chat is refused.
 
 import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -164,7 +164,7 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
     // the person goes in as the target list would put them.
     const pickMention = ({ ref, email }: ContactSuggestion) => {
         if (!mention || !ref) return;
-        const person = slashTarget?.pill === false ? { type: 'text', text: email } : mentionPill(ref, roomMembers);
+        const person = slashTarget?.mode === 'contacts' ? { type: 'text', text: email } : mentionPill(ref, roomMembers);
         editor.chain().focus().insertContentAt({ from: mention.from, to: mention.to }, [person, SPACE]).run();
     };
     // Shift+Enter commits an @-mention but is a line break in the slash lists below. With no matches, Enter sends
@@ -191,15 +191,16 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
 
     const targetListVisible = slashTarget !== null && !slashListVisible;
     const otherMembers = roomMembers.filter((m) => m.ref !== viewer);
-    // The person goes in after the command's first space, in place of all that follows: a pill for a whisper or an
-    // emote, and for a command that runs here, such as /invite, the address as text.
+    // The person goes in after the command's first space, in place of all that follows: a pill for someone in the
+    // chat, and for /invite the address as text.
     const pickTarget = ({ ref, email }: ContactSuggestion) => {
         const { doc } = editor.state;
         const head = doc.firstChild?.firstChild;
         if (!head?.isText) return;
         const space = head.textContent.indexOf(' ');
         if (space <= 0) return;
-        const target = ref && slashTarget?.pill ? mentionPill(ref, roomMembers) : { type: 'text', text: email };
+        const target =
+            ref && slashTarget?.mode === 'members' ? mentionPill(ref, roomMembers) : { type: 'text', text: email };
         const person = slashTarget?.appendSpace ? [target, SPACE] : [target];
         editor
             .chain()
@@ -347,7 +348,7 @@ function findMentionQuery(state: EditorState): MentionQuery | null {
 
 type TypedTarget = { from: number; to: number; text: string; ended: boolean };
 
-// The person a whisper or an emote names while it is still typed text, such as the address after `/whisper `.
+// The person a command names while it is still typed text, such as the address after `/whisper `.
 function findTypedTarget(doc: ProseMirrorNode): TypedTarget | null {
     const head = doc.firstChild?.firstChild;
     if (!head?.isText) return null;

@@ -64,7 +64,7 @@ The Calendar and Drive `receive*` methods write the database, broadcast the SSE 
 
 ## lib/ may not import getHome
 
-`scripts/check-home-imports.ts`, part of `bun run check`, fails on a function that hands out a Home, such as `getHome`, anywhere in `apps/api/src/lib/` outside `lib/home/`. The per-domain `get-*.ts` resolvers are allowed by design, and a few older files are allowlisted pending a refactor. A route opens the Home its URL names; one Home reaching another goes through the relay. Passing the `Home` down from the route would empty the allowlist and make a wrong lookup impossible to write ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#code-and-tests)).
+`scripts/check-home-imports.ts`, part of `bun run check`, fails on a function that hands out a Home, such as `getHome`, anywhere in `apps/api/src/lib/` outside `lib/home/`. The per-domain `get-*.ts` resolvers are allowed by design, and a few older files are allowlisted pending a refactor. A route opens the Home its URL names; one Home reaching another goes through the relay. Passing the `Home` down from the route would empty the allowlist and make a wrong lookup impossible to write.
 
 The same check holds a domain's `home-calls.ts` to type imports only. The relay spreads each table while it loads, so a table that loaded a module leading back to the relay would make the relay run first and read the table before it exists. A handler needs no module of its own: it calls methods on the `Home` it is given.
 

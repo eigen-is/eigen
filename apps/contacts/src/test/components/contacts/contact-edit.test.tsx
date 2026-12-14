@@ -1,10 +1,10 @@
 // Create contact and Edit contact keep the page contract: the first name has the focus, Enter and Cmd+Enter save once,
 // a contact with no name is pointed at, Save shows that it is busy, and leaving with a change asks. A new contact's
-// button says Create, an edited one's Save.
+// button says Create, an edited one's Save. A card a phone saved with an international address saves here too.
 import { afterAll, mock, test } from 'bun:test';
 import { emptyContact } from '@workspace/lib/constants/contact';
 import type { Contact, CreateContactInput } from '@workspace/lib/types/contact';
-import { expectFormContract, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, expectFormProbe, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -62,5 +62,17 @@ test('Edit contact keeps the page contract', async () => {
             await type('Last name', '');
         },
         invalidField: 'First name',
+    });
+});
+
+test('a contact with an address on an international domain saves', async () => {
+    const jan = { ...ada, email: [`jan@m${String.fromCharCode(0xfc)}nchen.de`] };
+    await expectFormProbe('enter', {
+        kind: 'page',
+        render: page(jan, false),
+        submitLabel: 'Save',
+        firstField: 'First name',
+        onSubmit: save,
+        makeChanged: () => type('First name', 'Jan'),
     });
 });

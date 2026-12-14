@@ -90,6 +90,8 @@ The admin Users page sizes homes nobody has loaded, through `sizeUserHome` ([SER
 - Contacts and calendar: `readContactsTotalSize` (`card-store.ts`, plus the `avatars/` folder) and `readCalendarTotalSize` (`resource-store.ts`), both through `readBlobTableSize` (`apps/api/src/lib/core/blob-store.ts`).
 - Drive: `sizeHome` and `sizeUserHome` (`lib/home/home-jobs.ts`) both call `userHomeSize`, which takes the cap from the default mount in `settings.json`. A live Home answers from its default mount's folder sizes ([§ A mount's usage](#a-mounts-usage-is-read-from-its-folder-sizes)). A cold read, and a live Home whose default mount is switched off, sum the file rows of the default mount's `metadata.db` through `readMountTotalSize`, which comes to the same number. So a home whose default mount is switched off still answers its size, and still counts the files it kept. A `metadata.db` that SQLite can't read still fails a cold size.
 
+Accepted: what counts is written twice for a drive and for a mailbox, in the live query and in the cold one (`readMountTotalSize`, `readMailIndexSize`), so a change to it must land in both. One shared query on a closed file leaked its handles. Reopen if the two ever disagree.
+
 `readBlobTableSize` sizes a missing database as 0, and so a database whose table or column does not exist yet, on which the SUM throws. So a home not opened since an upgrade reports no cards and no events rather than dropping the user off the page.
 
 ## Over quota keeps the data and refuses growth

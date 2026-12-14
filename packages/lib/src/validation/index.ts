@@ -32,10 +32,16 @@ export { validateCommand } from './command';
 export type { ParsedContactInput } from './contact-input';
 export { parseContactInput } from './contact-input';
 export { validateDomainName } from './domain';
-export { EMAIL_MAX_LENGTH, validateEmailAddress, validateEmailTarget } from './email';
+export {
+    addressDomain,
+    addressLocalPart,
+    EMAIL_MAX_LENGTH,
+    isSsoAddress,
+    memberAddress,
+    validateEmailAddress,
+} from './email';
 export { FIELD_MESSAGES } from './field-messages';
 export { isStringList, parseJson, parseStringRecord } from './json';
-export { addressDomain, addressLocalPart, isSsoAddress, memberAddress } from './member-address';
 export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from './mention-token';
 export { MIN_PASSWORD_LENGTH, validatePasswordStrength } from './password';
 export { isPersonRefusal, PERSON_REFUSALS } from './person-refusals';

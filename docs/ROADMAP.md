@@ -52,7 +52,7 @@ Includes the bugs that lose data, leak access or can take the server down.
 
 ## Packs from the Follow the Money checklist
 
-[FTM-CHECKLIST.md](FTM-CHECKLIST.md) scores Eigen against the 228 requirements Follow the Money set for leaving Google Workspace, and names the row for each gap. The four packs bundle what an organisation of 50 to 100 people meets first (owner, 15 November 2026), in build order, except the team mailbox, which goes first.
+[FTM-CHECKLIST.md](FTM-CHECKLIST.md) scores Eigen against the 228 requirements Follow the Money set for leaving Google Workspace, and names the row for each gap. The four packs bundle what an organisation of 50 to 100 people meets first (owner, 15 November 2026), in build order, except the team mailbox, which goes first. A row that didn't come from the checklist says where it did come from.
 
 ### Security pack
 
@@ -68,11 +68,9 @@ An admin can see and enforce how people sign in. The rows are in build order.
 
 The mail basics people expect on day one. The team mailbox goes first: the owner starts it on 14 December 2026.
 
-- **A team mailbox the members work from together** ([proposal](proposals/PROPOSAL_TEAM_MAILBOX.md)) (M–L, migration): An admin picks off, a copy to every member, or a mailbox of the team's own that members open in Mail and answer from as the team.
-- **A team organizes its events once it has a mailbox** ([proposal](proposals/PROPOSAL_TEAM_MAILBOX.md), [#35](https://github.com/eigen-is/eigen/issues/35)) (M): An outside guest's answer to a team event is lost today, since it goes to the member who added the guests. [#52](https://github.com/eigen-is/eigen/pull/52) holds the calendar side and comes back on top of the mailbox. A team whose address copies to its members keeps organizing through a member.
-- **Turn a shared account into a team address** (not estimated): An org that runs `sales@` as an account can't give that address to a team without moving its mail out by hand first ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#a-teams-mail-address-is-a-row-in-users3db)).
-- **Mail's To field suggests a team's address** (S): Suggest a team by name, where it has an address.
-- **Recent recipients in the address fields** (S–M, route): An outside address you mailed last week must be typed again. Read recents from the Sent index; no contact is made automatically (owner).
+- **A team mailbox the members work from together** ([proposal](proposals/PROPOSAL_TEAM_MAILBOX.md)) (M–L, migration): An admin picks off, a copy to every member, or a mailbox of the team's own that members open in Mail and answer from as the team. Mail's To field then suggests a team by name.
+- **A team organizes its events once it has a mailbox** ([proposal](proposals/PROPOSAL_TEAM_MAILBOX.md)) (M, from [#35](https://github.com/eigen-is/eigen/issues/35), not the checklist): An outside guest's answer to a team event is lost today, since it goes to the member who added the guests. [#52](https://github.com/eigen-is/eigen/pull/52) holds the calendar side and comes back on top of the mailbox. A team whose address copies to its members keeps organizing through a member.
+- **Recent recipients in the address fields** (S–M, route, from the feedback board, not the checklist): An outside address you mailed last week must be typed again. Read recents from the Sent index; no contact is made automatically (owner).
 - **Search mail by date and attachment** (S): `after:`, `before:` and `has:attachment`, as `from:` and `to:` work today. The index already holds both.
 - **Answer an invitation and save a sender from the mail** (S): An invitation in Mail only links to Calendar. Add its answer buttons, and Add to contacts on a sender.
 - **Make, rename and delete mail folders in the web app** (S–M, route): Today only an IMAP client can.
@@ -80,10 +78,6 @@ The mail basics people expect on day one. The team mailbox goes first: the owner
 - **Conversation view** (M, migration): Group the list by thread and read the whole thread in the reader.
 - **Personal aliases** ([proposal](proposals/PROPOSAL_TEAM_ADDRESSES.md#personal-aliases-join-the-same-table)) (M, migration): An admin gives a user more addresses, which deliver to them and which they can send as. Sending needs its own sender check and From choice, since the team addresses won't bring them.
 - **Autoconfig on the mail domain, and Autodiscover for Outlook** (S–M): The `autoconfig.` record that setup suggests reaches no site when mail has a domain of its own, and Outlook finds nothing. Serve both, or drop the record from setup and its article.
-- **rspamd rejects the worst spam at the door** ([#18](https://github.com/eigen-is/eigen/issues/18)) (not estimated): Spam only goes to Junk today. Set the score, and decide greylisting, once real servers have measured theirs, because a rejected good mail is lost for good.
-- **A move to or from Junk in a mail client teaches rspamd** (not estimated, package): Only the web app's Report spam teaches the filter ([MAIL.md](MAIL.md#a-move-across-the-junk-boundary-teaches-rspamd)). A Dovecot hook applies the same rule to moves over IMAP.
-- **rspamd signs outbound DKIM and ARC** (not estimated): One program fewer in the Postfix container and automatic key rotation, for a DNS change on every server. It may add no `Authentication-Results` above the one invitations rely on ([CALENDAR.md](CALENDAR.md#inbound-imip-acts-only-on-a-sender-our-own-mta-verified)).
-- **rspamd on a network of its own** ([#23](https://github.com/eigen-is/eigen/pull/23)) (S–M): It reads every message other servers send, inside the subnet Postfix and the API trust, so a bug in its parsers would reach both.
 
 ### Admin pack
 

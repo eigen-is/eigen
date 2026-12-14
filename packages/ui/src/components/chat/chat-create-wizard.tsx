@@ -19,7 +19,7 @@ import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
-import { FIELD_MESSAGES, fitName } from '@workspace/lib/validation';
+import { addressLocalPart, FIELD_MESSAGES, fitName } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import {
     Dialog,
@@ -197,14 +197,13 @@ function ChatCreateForm({
     // A location the user opened has no folder until its drive's root has loaded.
     const locationLoading = !teamMode && !!location && !destination.folderId;
 
-    // Someone with no name anywhere is named by the local part of their address.
     const contactInput = useContactInput({
         listed: pickedEmails,
         onAdd: ({ email, displayName, ref }) => {
             if (email === myEmail) return 'You are already in the chat';
             // A card's address is free text, so a picked one may be no address at all.
             if (!ref && !emailReference(email)) return FIELD_MESSAGES.invalidEmail;
-            setPicked((prev) => [...prev, { email, displayName: displayName || email.split('@')[0], ref }]);
+            setPicked((prev) => [...prev, { email, displayName: displayName || addressLocalPart(email), ref }]);
         },
     });
     // A team without a drive stays on step 1, which says so.

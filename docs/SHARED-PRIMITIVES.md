@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2684 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2682 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1289,7 +1289,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1431)
+## Utilities & constants (1429)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2189,7 +2189,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isImageMime` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isInlineEditable` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isListedFile` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
-| `isOnMailDomain` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `isOpenable` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `isReference` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `isS3ConfigValid` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
@@ -2253,8 +2252,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isAttachmentReferenceShape` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
 | `toAttachmentReference` | `@workspace/lib/types/drive-reference` | packages/lib/src/types/drive-reference.ts |
 | `SECURITY_LOG_KINDS` | `@workspace/lib/types/security-log` | packages/lib/src/types/security-log.ts |
-| `addressDomain` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
-| `addressLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
+| `addressDomain` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
+| `addressLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `BACKUP_ARTIFACT_EXTENSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `BACKUP_FORMAT_VERSION` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `BACKUP_HOME_PREFIX` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
@@ -2274,10 +2273,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `isCompleteArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `isPersonRefusal` | `@workspace/lib/validation` | packages/lib/src/validation/person-refusals.ts |
 | `isSafeFileName` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
-| `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
+| `isSsoAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `isStringList` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `MAX_RESTART_WAIT_SECONDS` | `@workspace/lib/validation` | packages/lib/src/validation/restart.ts |
-| `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/member-address.ts |
+| `memberAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `mentionsAsText` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `MIN_PASSWORD_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
 | `NAME_MAX_BYTES` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
@@ -2313,7 +2312,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateCommand` | `@workspace/lib/validation` | packages/lib/src/validation/command.ts |
 | `validateDomainName` | `@workspace/lib/validation` | packages/lib/src/validation/domain.ts |
 | `validateEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
-| `validateEmailTarget` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `validatePasswordStrength` | `@workspace/lib/validation` | packages/lib/src/validation/password.ts |
 | `validateTeamLocalPart` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |

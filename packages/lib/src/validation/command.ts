@@ -1,10 +1,10 @@
 // Reads a chat slash command, for the browser and the server alike: which command it is, its person or text, and
-// whether it names its target as it must. A whisper or an emote names a person by the mention token the message box
-// writes for them, and a local command such as /invite by a typed address. It is the one reader of the grammar.
+// whether it names its target as it must. A command about someone in the chat, such as a whisper, names them by the
+// mention token the message box writes, and /invite names a person by their address. It is the one reader of the grammar.
 
 import { getEmoteCommand, resolveEmoteKey } from '../core/chat/emotes';
 import type { ChatCommand } from '../types/chat';
-import { validateEmailTarget } from './email';
+import { validateEmailAddress } from './email';
 import { readMention } from './mention-token';
 
 export function validateCommand(raw: string): ChatCommand {
@@ -62,16 +62,14 @@ export function validateCommand(raw: string): ChatCommand {
 
     if (cmdWord === 'invite') {
         if (!rest) return { kind: 'error', error: 'invite target cannot be empty' };
-        const emailError = validateEmailTarget(rest, 'invite target');
-        if (emailError) return { kind: 'error', error: emailError };
+        if (!validateEmailAddress(rest)) return { kind: 'error', error: `'${rest}' is not a valid email address` };
         return { kind: 'invite', target: rest };
     }
 
     if (cmdWord === 'inspect' || cmdWord === 'look' || cmdWord === 'finger') {
-        if (!rest) return { kind: 'error', error: 'inspect target cannot be empty' };
-        const emailError = validateEmailTarget(rest, 'inspect target');
-        if (emailError) return { kind: 'error', error: emailError };
-        return { kind: 'inspect', target: rest };
+        const target = readMention(rest);
+        if (!target) return { kind: 'error', error: `/${cmdWord} names a person picked from the list` };
+        return { kind: 'inspect', target };
     }
 
     const cmd = trimmed.split(' ')[0];
