@@ -33,7 +33,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
     };
 
     return (
-        <div className="space-y-6">
+        <div>
             <TeamSettingsSection team={team} organizationId={organizationId} />
             <TeamMountsSection teamId={team.id} />
             <BackupSection ownerId={teamOwnerId(team.id)} ownerName={team.name} />

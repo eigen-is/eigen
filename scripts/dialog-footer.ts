@@ -7,7 +7,7 @@ import type { SourceFile } from './unused-primitives';
 
 // The dialogs that draw their own footer, because they are not a form.
 export const OWN_DIALOG_FOOTER = new Set([
-    'apps/admin/src/components/admin/restore-server-dialog.tsx', // information only
+    'apps/admin/src/components/admin/restore-server-dialog.tsx', // information only, in a FormDialog shell
     'apps/docs/src/components/docs/word-count-dialog.tsx', // information only, in a FormDialog shell
     'apps/drive/src/components/editor/conflict-dialog.tsx', // three actions, in a FormDialog shell
     'apps/mail/src/components/mail/mail-shortcuts-dialog.tsx', // information only, in a FormDialog shell

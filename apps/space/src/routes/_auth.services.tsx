@@ -30,83 +30,81 @@ function ServicesComponent() {
 
     return (
         <SettingsPage title="Integrations">
-            <div className="space-y-8">
-                <p className="text-sm text-muted-foreground">
-                    {mailAccounts.length > 0
-                        ? 'Use your calendars, contacts, mail and files in other apps, such as Thunderbird, Apple Mail or Finder.'
-                        : 'Use your calendars, contacts and files in other apps, such as Thunderbird or Finder.'}{' '}
-                    Every app signs in with your username and an app password.
-                </p>
+            <p className="text-sm text-muted-foreground">
+                {mailAccounts.length > 0
+                    ? 'Use your calendars, contacts, mail and files in other apps, such as Thunderbird, Apple Mail or Finder.'
+                    : 'Use your calendars, contacts and files in other apps, such as Thunderbird or Finder.'}{' '}
+                Every app signs in with your username and an app password.
+            </p>
 
-                <AppPasswords email={user.email} />
+            <AppPasswords email={user.email} />
 
+            <SettingsSection
+                title="Calendar (CalDAV)"
+                description="An app that takes one calendar at a time uses that calendar's own address."
+            >
+                <SettingsRows wideControls>
+                    <CopyInput label="Server URL" value={`${DAV_HOST}/`} />
+                    <CopyInput label="Server URL (Thunderbird)" value={`${DAV_HOST}/calendars/${user.id}/`} />
+                    {calendars?.map((calendar) => (
+                        <CopyInput
+                            key={calendar.id}
+                            label={`Calendar — ${calendar.name}`}
+                            value={`${DAV_HOST}/calendars/${user.id}/${encodeURIComponent(calendar.id)}/`}
+                        />
+                    ))}
+                </SettingsRows>
+            </SettingsSection>
+
+            <SettingsSection title="Contacts (CardDAV)">
+                <SettingsRows wideControls>
+                    <CopyInput label="Server URL" value={`${DAV_HOST}/`} />
+                    <CopyInput label="Server URL (address book)" value={`${DAV_HOST}/addressbooks/${user.id}/`} />
+                </SettingsRows>
+            </SettingsSection>
+
+            {mailAccounts.length > 0 && (
                 <SettingsSection
-                    title="Calendar (CalDAV)"
-                    description="An app that takes one calendar at a time uses that calendar's own address."
+                    title="Mail (IMAP)"
+                    description={
+                        teamMailboxes.length > 0 &&
+                        "A team's mailbox takes the team's address as its username, with your own app password."
+                    }
                 >
                     <SettingsRows wideControls>
-                        <CopyInput label="Server URL" value={`${DAV_HOST}/`} />
-                        <CopyInput label="Server URL (Thunderbird)" value={`${DAV_HOST}/calendars/${user.id}/`} />
-                        {calendars?.map((calendar) => (
+                        <CopyInput label="IMAP server" description="Port 993, SSL/TLS." value={SERVER_HOSTNAME} />
+                        <CopyInput label="SMTP server" description="Port 465, SSL/TLS." value={SERVER_HOSTNAME} />
+                        {teamMailboxes.map((account) => (
                             <CopyInput
-                                key={calendar.id}
-                                label={`Calendar — ${calendar.name}`}
-                                value={`${DAV_HOST}/calendars/${user.id}/${encodeURIComponent(calendar.id)}/`}
+                                key={account.ownerId}
+                                label={`Username — ${account.name}`}
+                                value={account.address}
                             />
                         ))}
                     </SettingsRows>
                 </SettingsSection>
+            )}
 
-                <SettingsSection title="Contacts (CardDAV)">
-                    <SettingsRows wideControls>
-                        <CopyInput label="Server URL" value={`${DAV_HOST}/`} />
-                        <CopyInput label="Server URL (address book)" value={`${DAV_HOST}/addressbooks/${user.id}/`} />
-                    </SettingsRows>
-                </SettingsSection>
-
-                {mailAccounts.length > 0 && (
-                    <SettingsSection
-                        title="Mail (IMAP)"
-                        description={
-                            teamMailboxes.length > 0 &&
-                            "A team's mailbox takes the team's address as its username, with your own app password."
-                        }
-                    >
-                        <SettingsRows wideControls>
-                            <CopyInput label="IMAP server" description="Port 993, SSL/TLS." value={SERVER_HOSTNAME} />
-                            <CopyInput label="SMTP server" description="Port 465, SSL/TLS." value={SERVER_HOSTNAME} />
-                            {teamMailboxes.map((account) => (
-                                <CopyInput
-                                    key={account.ownerId}
-                                    label={`Username — ${account.name}`}
-                                    value={account.address}
-                                />
-                            ))}
-                        </SettingsRows>
-                    </SettingsSection>
-                )}
-
-                <SettingsSection title="Drive (WebDAV)" description="Each drive has its own address.">
-                    <SettingsRows wideControls>
-                        {personalMounts?.map((mount) => (
+            <SettingsSection title="Drive (WebDAV)" description="Each drive has its own address.">
+                <SettingsRows wideControls>
+                    {personalMounts?.map((mount) => (
+                        <CopyInput
+                            key={mount.id}
+                            label={`Personal — ${mount.name}`}
+                            value={`${webdavBase}/${user.id}/${mount.id}/`}
+                        />
+                    ))}
+                    {teams?.flatMap((team) =>
+                        team.mounts.map((mount) => (
                             <CopyInput
-                                key={mount.id}
-                                label={`Personal — ${mount.name}`}
-                                value={`${webdavBase}/${user.id}/${mount.id}/`}
+                                key={`${team.id}-${mount.id}`}
+                                label={`${team.name} — ${mount.name}`}
+                                value={`${webdavBase}/${teamOwnerId(team.id)}/${mount.id}/`}
                             />
-                        ))}
-                        {teams?.flatMap((team) =>
-                            team.mounts.map((mount) => (
-                                <CopyInput
-                                    key={`${team.id}-${mount.id}`}
-                                    label={`${team.name} — ${mount.name}`}
-                                    value={`${webdavBase}/${teamOwnerId(team.id)}/${mount.id}/`}
-                                />
-                            )),
-                        )}
-                    </SettingsRows>
-                </SettingsSection>
-            </div>
+                        )),
+                    )}
+                </SettingsRows>
+            </SettingsSection>
         </SettingsPage>
     );
 }

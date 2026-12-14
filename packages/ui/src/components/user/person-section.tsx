@@ -38,7 +38,7 @@ export function PersonSection({
     const uploadAvatar = useContactAvatarUpload((avatar) => onChange({ avatar }));
     return (
         <>
-            <div className="mb-8 flex justify-center">
+            <div className="flex justify-center">
                 <AvatarEditor
                     name={name}
                     avatar={fields.avatar || drawnPicture}

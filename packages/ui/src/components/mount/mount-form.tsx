@@ -15,11 +15,10 @@ import {
 } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { FIELD_MESSAGES, quotaProblem } from '@workspace/lib/validation';
-import { useId, useState } from 'react';
-import { Field, FieldDescription, FieldLabel } from '../field';
+import { useState } from 'react';
 import { FormDialogForm } from '../form-dialog';
 import { NumberField } from '../number-field';
-import { OptionSelect } from '../option-select';
+import { SelectField } from '../select-field';
 import { TextField } from '../text-field';
 import { S3ConfigCard } from './s3-config-card';
 
@@ -66,7 +65,6 @@ export function MountForm({
         }),
     );
     const [draft, setDraft] = useState(initial);
-    const id = useId();
     const update = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
     const isS3 = draft.storageType === 's3';
     const problems = {
@@ -102,17 +100,14 @@ export function MountForm({
                 problem={problems.name}
             />
 
-            <Field>
-                <FieldLabel htmlFor={`${id}-type`}>Storage type</FieldLabel>
-                <OptionSelect
-                    id={`${id}-type`}
-                    value={draft.storageType}
-                    onChange={(storageType) => update({ storageType })}
-                    options={STORAGE_TYPE_OPTIONS}
-                    disabled={isEdit}
-                />
-                <FieldDescription>{STORAGE_TYPE_HINTS[draft.storageType]}</FieldDescription>
-            </Field>
+            <SelectField
+                label="Storage type"
+                description={STORAGE_TYPE_HINTS[draft.storageType]}
+                value={draft.storageType}
+                onChange={(storageType) => update({ storageType })}
+                options={STORAGE_TYPE_OPTIONS}
+                disabled={isEdit}
+            />
 
             <NumberField
                 label="Max size (MB)"

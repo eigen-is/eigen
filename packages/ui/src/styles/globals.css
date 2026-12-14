@@ -808,14 +808,14 @@
 .eigen-settings-rows {
     --settings-row-columns: minmax(0, 1fr) 20rem;
     container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding-block: 0.5rem;
 }
 
 .eigen-settings-rows-wide {
     --settings-row-columns: 12rem minmax(0, 1fr);
-}
-
-.eigen-settings-rows > * {
-    padding-block: 0.5rem;
 }
 
 .eigen-settings-rows [data-slot="field"] > [data-slot="field-label"] {
