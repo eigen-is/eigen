@@ -1,7 +1,7 @@
-// The number field of the properties panels, such as a shape's size in Slides or a chart axis bound.
-// It writes on every change and folds one edit into one undo step. When it is not focused it shows
-// numberAtStep, the text other number fields share. The browser draws that number with the decimal
-// separator of the reader's locale.
+// The number field of the properties panels, such as a shape's size in Slides or a chart axis bound. It writes on every
+// change and folds one edit into one undo step, from the first change until Enter, Esc or leaving the field. During the
+// edit it shows what was typed, and after it the stored value as numberAtStep writes it, the text other number fields
+// share. The browser draws that number with the decimal separator of the reader's locale.
 
 import { Input } from '@workspace/ui/components/input';
 import { cn } from '@workspace/ui/lib/utils';
@@ -21,8 +21,6 @@ type PropertyNumberInputProps = {
     onClear?: () => void;
 };
 
-// A change is a keystroke, a spinner click or an arrow-key step. The edit is one gesture from the first
-// change until the field is left or committed, so typing "250" is one undo step, not three.
 export function PropertyNumberInput({
     value,
     onChange,
@@ -37,6 +35,10 @@ export function PropertyNumberInput({
     // While focused the field shows its own draft, so a half-typed "-" or a clamped value never jumps under the caret.
     const [draft, setDraft] = useState<string | null>(null);
     const { hold, end: endGesture, undoKey } = useHeldGesture();
+    const endEdit = () => {
+        endGesture();
+        setDraft(null);
+    };
     const shown = value === undefined ? '' : step === undefined ? String(value) : numberAtStep(value, step);
 
     return (
@@ -53,9 +55,7 @@ export function PropertyNumberInput({
                     onClear();
                 } else if (raw !== '' && raw !== '-') {
                     const v = Number(raw);
-                    // The value is clamped before it is written, as the input's own min and max only drive
-                    // the spinner and the validity styling. Without it, a 0 typed into a width would reach the
-                    // document. An absent bound is no bound, so a row such as Angle passes neither.
+                    // The input's own min and max only drive the spinner, so a typed 0 would reach the document.
                     const lo = min ?? Number.NEGATIVE_INFINITY;
                     const hi = max ?? Number.POSITIVE_INFINITY;
                     if (!Number.isNaN(v)) {
@@ -64,17 +64,12 @@ export function PropertyNumberInput({
                     }
                 }
             }}
-            // Enter and Escape end the edit while the caret stays in the field, so the next edit is a step
-            // of its own. ⌘Z ends it too and shows what the undo left. Every other way out is a blur.
+            // The caret stays in the field, so the next edit is an undo step of its own.
             onKeyDown={(e) => {
-                if (undoKey(e)) setDraft(null);
-                else if (e.key === 'Enter' || e.key === 'Escape') endGesture();
+                if (undoKey(e) || e.key === 'Enter' || e.key === 'Escape') endEdit();
             }}
             onFocus={() => setDraft(shown)}
-            onBlur={() => {
-                endGesture();
-                setDraft(null);
-            }}
+            onBlur={endEdit}
             min={min}
             max={max}
             step={step}
