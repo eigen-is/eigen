@@ -2,10 +2,10 @@
 // guest field adds the guest and Enter in a time field sets the time, and neither saves. A guest typed but not added
 // goes out with the event, and one the field refuses keeps the dialog open with the reason. The guest row's buttons are
 // named and save nothing. A save the server refuses keeps the dialog open with no unhandled rejection, every opening
-// starts empty, and there is no form until the calendars have loaded.
+// starts empty, and there is no form until the calendars have loaded. An emptied date keeps the form and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Attendee, CalendarItem, CreateEventInput } from '@workspace/lib/types/calendar';
-import { expectFormContract, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -268,6 +268,32 @@ test('times the caller gives fill the start and end, and all day', async () => {
         endTime: new Date(Date.UTC(2026, 9, 10)),
         allDay: true,
     });
+});
+
+const shown = (label: string) => {
+    const box = field(label);
+    return box instanceof HTMLInputElement ? box.value : undefined;
+};
+
+test('an emptied date keeps the form and the date it had, and shows it again once the field is left', async () => {
+    const day = new Date(2026, 9, 9);
+    const initial = { start: day, end: day, allDay: true };
+    ({ unmount } = await renderInDocument(createElement(CreateEventDialog, { open: true, onOpenChange, initial })));
+    await type(titleField(), 'Holiday');
+    for (const label of ['Start date', 'End date']) {
+        await act(async () => field(label).focus());
+        await type(label, '');
+        expect(shown(label)).toBe('');
+        await act(async () => titleField().focus());
+        expect(shown(label)).toBe('2026-10-09');
+    }
+    await type('Start date', '');
+    await create();
+    const saved = createEvent.mutateAsync.mock.calls[0]?.[0];
+    expect([saved?.startTime, saved?.endTime]).toEqual([
+        new Date(Date.UTC(2026, 9, 9)),
+        new Date(Date.UTC(2026, 9, 10)),
+    ]);
 });
 
 test('closing and reopening starts empty', async () => {

@@ -6,7 +6,7 @@
 // first, and each closes Edit event once its save is done. A move retried after a failed delete copies again.
 // "This event" saves the date's whole guest list, and "All events" from a date with its own list saves the series' own
 // list with only the guests added or removed there. Copying an invitation's guests saves nothing. A save hands back
-// what the server stored and where the occurrence starts now.
+// what the server stored and where the occurrence starts now. An emptied date keeps the form and its old date.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { CalendarEventOccurrence, CalendarItem, UpdateEventInput } from '@workspace/lib/types/calendar';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
@@ -256,6 +256,29 @@ test('an emptied title says "Add a title" under the field and saves nothing', as
     await save();
     expect(document.querySelector('[role="dialog"] [data-slot="field-error"]')?.textContent).toBe('Add a title');
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
+});
+
+// When the last Save of an event without a series starts and ends.
+const savedTimes = () => {
+    const saved = updateEvent.mutateAsync.mock.calls.at(-1)?.[0];
+    return [saved?.startTime, saved?.endTime];
+};
+
+test('an emptied start date or all-day end date keeps the form, and Save keeps the date', async () => {
+    await open();
+    await type('Start date', '');
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual([dentist.startTime, dentist.endTime]);
+    await unmount();
+
+    const startTime = new Date(Date.UTC(2026, 9, 9));
+    const endTime = new Date(Date.UTC(2026, 9, 11));
+    await open({ ...dentist, allDay: true, startTime, endTime });
+    await type('End date', '');
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual([startTime, endTime]);
 });
 
 test('a guest typed but not added is saved with the event', async () => {

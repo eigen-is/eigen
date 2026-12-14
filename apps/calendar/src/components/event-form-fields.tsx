@@ -1,5 +1,6 @@
 // The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place
-// and notes. The dialogs own the state; this file keeps an end after its start when the start or all day changes.
+// and notes. The dialogs own the state; this file keeps an end after its start when the start or all day changes, and
+// hands them only whole dates.
 
 import { toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
@@ -11,9 +12,10 @@ import { Label } from '@workspace/ui/components/label';
 import { RequiredTextField } from '@workspace/ui/components/required-text-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
 import { Textarea } from '@workspace/ui/components/textarea';
+import { cn } from '@workspace/ui/lib/utils';
 import { AlignLeft, Calendar, Clock, MapPin } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { calendarKey } from './calendar-utils';
 import { RecurrencePicker } from './recurrence-picker';
 import { addMinutes, endAfter, endForStart, roundToNext15Minutes, TimeSelect, toTimeString } from './time-select';
@@ -124,49 +126,36 @@ export function EventFormFields({
                 <div className="flex-1 space-y-3">
                     {allDay ? (
                         <div className="flex flex-wrap items-center gap-2">
-                            <Label htmlFor={`${id}-start-date`} className="sr-only">
-                                Start date
-                            </Label>
-                            <Input
-                                id={`${id}-start-date`}
-                                type="date"
+                            <DateField
+                                label="Start date"
                                 value={startDate}
-                                onChange={(e) => {
-                                    setStartDate(e.target.value);
-                                    if (endDate < e.target.value) setEndDate(e.target.value);
+                                onChange={(date) => {
+                                    setStartDate(date);
+                                    if (endDate < date) setEndDate(date);
                                 }}
                                 disabled={detailsDisabled}
-                                className="flex-1 min-w-fit h-8 text-sm"
+                                className="flex-1 min-w-fit"
                             />
                             <span className="text-muted-foreground text-sm">to</span>
-                            <Label htmlFor={`${id}-end-date`} className="sr-only">
-                                End date
-                            </Label>
-                            <Input
-                                id={`${id}-end-date`}
-                                type="date"
+                            <DateField
+                                label="End date"
                                 value={endDate}
                                 min={startDate}
-                                onChange={(e) => setEndDate(e.target.value)}
+                                onChange={setEndDate}
                                 disabled={detailsDisabled}
-                                className="flex-1 min-w-fit h-8 text-sm"
+                                className="flex-1 min-w-fit"
                             />
                         </div>
                     ) : (
                         <div className="flex flex-wrap items-center gap-2">
-                            <Label htmlFor={`${id}-start-date`} className="sr-only">
-                                Start date
-                            </Label>
-                            <Input
-                                id={`${id}-start-date`}
-                                type="date"
+                            <DateField
+                                label="Start date"
                                 value={startDate}
-                                onChange={(e) => {
-                                    setStartDate(e.target.value);
-                                    setEndDate(e.target.value);
+                                onChange={(date) => {
+                                    setStartDate(date);
+                                    setEndDate(date);
                                 }}
                                 disabled={detailsDisabled}
-                                className="h-8 text-sm"
                             />
                             <Label htmlFor={`${id}-start-time`} className="sr-only">
                                 Start time
@@ -289,5 +278,43 @@ export function EventFormFields({
                 </div>
             )}
         </div>
+    );
+}
+
+type DateFieldProps = {
+    label: string;
+    value: string;
+    min?: string;
+    onChange: (value: string) => void;
+    disabled?: boolean;
+    className?: string;
+};
+
+// A date input's value is empty while any part of the date is missing. Writing the old date back then would break off
+// the typing, so the box stays empty until it holds a whole date or loses the focus, and the form keeps its date.
+function DateField({ label, value, min, onChange, disabled, className }: DateFieldProps) {
+    const id = useId();
+    const [emptied, setEmptied] = useState(false);
+    return (
+        <>
+            <Label htmlFor={id} className="sr-only">
+                {label}
+            </Label>
+            <Input
+                id={id}
+                type="date"
+                value={emptied ? '' : value}
+                min={min}
+                // Without it the year takes six digits, which Date can't parse.
+                max="9999-12-31"
+                onChange={(e) => {
+                    setEmptied(!e.target.value);
+                    if (e.target.value) onChange(e.target.value);
+                }}
+                onBlur={() => setEmptied(false)}
+                disabled={disabled}
+                className={cn('h-8 text-sm', className)}
+            />
+        </>
     );
 }
