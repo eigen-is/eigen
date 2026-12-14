@@ -126,7 +126,7 @@ function ImportModeForm({
                                 aria-describedby={`import-${choice.mode}-detail`}
                                 className="mt-0.5"
                             />
-                            <div className="flex flex-col gap-2">
+                            <div className="flex flex-col gap-1">
                                 <Label htmlFor={`import-${choice.mode}`}>{choice.label}</Label>
                                 <span id={`import-${choice.mode}-detail`} className="text-sm text-muted-foreground">
                                     {choice.detail}
