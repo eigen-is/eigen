@@ -46,7 +46,7 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
             <TextField
                 label="Username"
                 name="username"
-                mailDomain={mailDomain}
+                endAddon={`@${mailDomain}`}
                 autoComplete="username"
                 value={username}
                 onChange={setUsername}

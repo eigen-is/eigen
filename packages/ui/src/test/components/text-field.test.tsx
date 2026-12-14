@@ -107,3 +107,27 @@ test('a plain field keeps password managers out, and a secret that names its aut
     }
     expect(field('Client secret').getAttribute('autocomplete')).toBe('new-password');
 });
+
+// Sign-in's username drops the mail domain once the value has its own.
+test('an end addon that goes while a person types leaves them in the same field', async () => {
+    function Username() {
+        const [value, setValue] = useState('');
+        return (
+            <TextField
+                label="Username"
+                value={value}
+                onChange={setValue}
+                endAddon={!value.includes('@') && '@eigen.is'}
+            />
+        );
+    }
+    ({ unmount } = await renderInDocument(<Username />));
+    const input = field('Username');
+    input.focus();
+    await type('Username', 'jane');
+    expect(document.body.textContent).toContain('@eigen.is');
+    await type('Username', 'jane@example.com');
+    expect(document.body.textContent).not.toContain('@eigen.is');
+    // A failing toBe would print the whole React tree.
+    expect(document.activeElement === input && field('Username') === input).toBe(true);
+});

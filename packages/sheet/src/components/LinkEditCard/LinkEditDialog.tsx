@@ -4,12 +4,12 @@
 // draft, back on the link's cell.
 
 import type { CellLinkType } from '@workspace/lib/sheets';
-import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
+import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { LinkAddressField, LinkTextField } from '@workspace/ui/components/link-fields';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import { useContext, useId, useState } from 'react';
+import { TextField } from '@workspace/ui/components/text-field';
+import { useContext, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
 import type { LinkCardProps, ViewportPoint } from '../../state';
@@ -23,7 +23,7 @@ import {
     overlayRegionForCell,
 } from '../../state';
 import { saveLink } from '../../state/writers/looks';
-import { CellRangeDialog, NO_RANGE_MESSAGE, RangeInput } from '../CellRangeDialog';
+import { CellRangeDialog, NO_RANGE_MESSAGE, PickRangeButton } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
 const RANGE_PICKER_GAP = 5;
@@ -123,11 +123,19 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                 </Field>
                 {linkType === 'webpage' && <LinkAddressField value={linkAddress} onValueChange={setLinkAddress} />}
                 {linkType === 'cellrange' && (
-                    <RangeField
+                    <TextField
+                        label="Cell range"
+                        spellCheck={false}
                         value={linkAddress}
-                        refusal={validity.tooltip}
-                        onValueChange={setLinkAddress}
-                        onPick={() => pickRange({ text: linkText, type: linkType, address: linkAddress })}
+                        onChange={setLinkAddress}
+                        endAddon={
+                            <PickRangeButton
+                                label="Select cell range"
+                                onPick={() => pickRange({ text: linkText, type: linkType, address: linkAddress })}
+                            />
+                        }
+                        problem={!linkAddress && NO_RANGE_MESSAGE}
+                        error={validity.tooltip}
                     />
                 )}
                 {linkType === 'sheet' && (
@@ -149,38 +157,5 @@ export function LinkEditDialog({ link, draft }: { link: LinkCardProps; draft?: L
                 )}
             </FormDialogForm>
         </FormDialog>
-    );
-}
-
-// A range typed in, or picked with the grid button. `refusal` says why Sheets can't read what was typed, and an empty
-// range says so once Apply was pressed.
-function RangeField({
-    value,
-    refusal,
-    onValueChange,
-    onPick,
-}: {
-    value: string;
-    refusal: string;
-    onValueChange: (value: string) => void;
-    onPick: () => void;
-}) {
-    const missing = useFormSubmitted() && !value;
-    const problem = refusal || (missing ? NO_RANGE_MESSAGE : '');
-    const problemId = useId();
-    return (
-        <Field>
-            <FieldLabel htmlFor="link-cell">Cell range</FieldLabel>
-            <RangeInput
-                id="link-cell"
-                pickLabel="Select cell range"
-                onPick={onPick}
-                aria-invalid={problem !== ''}
-                aria-describedby={problem ? problemId : undefined}
-                value={value}
-                onChange={(e) => onValueChange(e.target.value)}
-            />
-            {problem && <FieldError id={problemId}>{problem}</FieldError>}
-        </Field>
     );
 }

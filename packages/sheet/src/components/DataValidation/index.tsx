@@ -8,8 +8,10 @@ import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@workspace/ui/components/input-group';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { OptionSelect } from '@workspace/ui/components/option-select';
+import { TextField } from '@workspace/ui/components/text-field';
 import { isEqual } from 'es-toolkit';
 import { Trash2 } from 'lucide-react';
 import type React from 'react';
@@ -26,7 +28,7 @@ import {
     validationValueProblem,
 } from '../../state';
 import { removeValidation, setValidation } from '../../state/writers/data';
-import { CellRangeDialog, NO_RANGE_MESSAGE, RangeInput } from '../CellRangeDialog';
+import { CellRangeDialog, NO_RANGE_MESSAGE, PickRangeButton } from '../CellRangeDialog';
 
 const VALIDATION_TYPES = [
     { value: 'dropdown', label: 'Drop-down list' },
@@ -94,8 +96,6 @@ const HINT_TOGGLES = [
     { value: 'hintShow', label: 'Show prompt when the cell is selected' },
 ] as const;
 
-type TextField = 'rangeTxt' | 'value1' | 'value2' | 'hintValue';
-
 // Why Apply or Remove validation refused the draft: its range, or the values its condition compares against.
 type Problem = { field: 'range' | 'value'; message: string };
 
@@ -120,20 +120,14 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
         setProblem(undefined);
     };
 
-    // A field a label element names passes no `label`.
-    const textField = (field: TextField, label?: string) => {
-        const refused = problem?.field === (field === 'rangeTxt' ? 'range' : 'value');
-        return {
-            'aria-label': label,
-            'aria-invalid': refused,
-            'aria-describedby': refused ? problemId : undefined,
-            value: draft[field],
-            onChange: (e: React.ChangeEvent<HTMLInputElement>) => update({ [field]: e.target.value }),
-        };
-    };
-
-    const problemMessage = (field: Problem['field']) =>
-        problem?.field === field && <FieldError id={problemId}>{problem.message}</FieldError>;
+    const refused = problem?.field === 'value';
+    const textInput = (field: 'value1' | 'value2' | 'hintValue', label: string) => ({
+        'aria-label': label,
+        'aria-invalid': refused,
+        'aria-describedby': refused ? problemId : undefined,
+        value: draft[field],
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => update({ [field]: e.target.value }),
+    });
 
     // The picker's Select opens this dialog again with the pick, and Cancel or Escape with the draft as it was.
     const pickRange = (field: 'rangeTxt' | 'value1') => {
@@ -179,16 +173,14 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                 onSubmit={apply}
                 footerStart={<TooltipButton icon={Trash2} tooltipText="Remove validation" onClick={remove} />}
             >
-                <Field>
-                    <FieldLabel htmlFor={`${id}-range`}>Cell range</FieldLabel>
-                    <RangeInput
-                        id={`${id}-range`}
-                        pickLabel="Select cell range"
-                        onPick={() => pickRange('rangeTxt')}
-                        {...textField('rangeTxt')}
-                    />
-                    {problemMessage('range')}
-                </Field>
+                <TextField
+                    label="Cell range"
+                    spellCheck={false}
+                    value={draft.rangeTxt}
+                    onChange={(rangeTxt) => update({ rangeTxt })}
+                    endAddon={<PickRangeButton label="Select cell range" onPick={() => pickRange('rangeTxt')} />}
+                    error={problem?.field === 'range' && problem.message}
+                />
 
                 <Field>
                     <FieldLabel htmlFor={`${id}-type`}>Validation condition</FieldLabel>
@@ -212,12 +204,19 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
 
                     {draft.type === 'dropdown' && (
                         <>
-                            <RangeInput
-                                placeholder="Enter the options, separated by commas, such as 1,2,3,4,5"
-                                pickLabel="Select options from a range"
-                                onPick={() => pickRange('value1')}
-                                {...textField('value1', 'Options')}
-                            />
+                            <InputGroup>
+                                <InputGroupInput
+                                    spellCheck={false}
+                                    placeholder="Enter the options, separated by commas, such as 1,2,3,4,5"
+                                    {...textInput('value1', 'Options')}
+                                />
+                                <InputGroupAddon align="inline-end">
+                                    <PickRangeButton
+                                        label="Select options from a range"
+                                        onPick={() => pickRange('value1')}
+                                    />
+                                </InputGroupAddon>
+                            </InputGroup>
                             <Field orientation="horizontal">
                                 <Checkbox
                                     id={`${id}-multiple`}
@@ -233,11 +232,11 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                         <>
                             <div className="flex items-center gap-2">
                                 <span className="text-sm shrink-0">Selected</span>
-                                <Input placeholder="Enter a value" {...textField('value1', 'Selected')} />
+                                <Input placeholder="Enter a value" {...textInput('value1', 'Selected')} />
                             </div>
                             <div className="flex items-center gap-2">
                                 <span className="text-sm shrink-0">Not selected</span>
-                                <Input placeholder="Enter a value" {...textField('value2', 'Not selected')} />
+                                <Input placeholder="Enter a value" {...textInput('value2', 'Not selected')} />
                             </div>
                         </>
                     )}
@@ -256,25 +255,25 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                                     <Input
                                         type={comparison.input}
                                         placeholder="1"
-                                        {...textField('value1', `${comparison.name} 1`)}
+                                        {...textInput('value1', `${comparison.name} 1`)}
                                     />
                                     <span className="text-sm">-</span>
                                     <Input
                                         type={comparison.input}
                                         placeholder="100"
-                                        {...textField('value2', `${comparison.name} 2`)}
+                                        {...textInput('value2', `${comparison.name} 2`)}
                                     />
                                 </div>
                             ) : (
                                 <Input
                                     type={comparison.input}
                                     placeholder={comparison.placeholder}
-                                    {...textField('value1', comparison.name)}
+                                    {...textInput('value1', comparison.name)}
                                 />
                             )}
                         </>
                     )}
-                    {problemMessage('value')}
+                    {refused && <FieldError id={problemId}>{problem.message}</FieldError>}
                 </Field>
 
                 {HINT_TOGGLES.map(({ value, label }) => (
@@ -290,7 +289,7 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                 {draft.hintShow && (
                     <Input
                         placeholder="Enter the prompt shown when the cell is selected"
-                        {...textField('hintValue', 'Prompt')}
+                        {...textInput('hintValue', 'Prompt')}
                     />
                 )}
             </FormDialogForm>

@@ -273,7 +273,7 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
             <TextField
                 label="Username"
                 name="email"
-                mailDomain={username.includes('@') ? null : mailDomain}
+                endAddon={!username.includes('@') && `@${mailDomain}`}
                 autoComplete="username"
                 autoFocus
                 value={username}

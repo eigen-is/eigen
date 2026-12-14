@@ -1,8 +1,8 @@
-// A labelled text field of a form, such as a name, a title, a secret or a sign-in code. The form says what is wrong
+// A labeled text field of a form, such as a name, a title, a secret or a sign-in code. The form says what is wrong
 // with the value, and the field shows it and marks itself invalid once Save was pressed, so the shell focuses it,
 // unless the user may not change it; an error shows at once, such as a number typed out of its range. An addon, such as
-// a color swatch, sits before the text, a mail domain after it and a description under it. Password managers stay out,
-// unless the caller names its autocomplete, as a sign-in field does.
+// a color swatch, sits before the text, and an end addon, such as a mail domain or a copy button, after it. Password
+// managers stay out, unless the caller names its autocomplete, as a sign-in field does.
 
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';
@@ -10,7 +10,6 @@ import { Field, FieldDescription, FieldError, FieldLabel } from './field';
 import { useFormSubmitted } from './form-shell';
 import { Input } from './input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from './input-group';
-import { MailDomainInput } from './mail-domain-input';
 
 type TextFieldProps = {
     label: string;
@@ -19,8 +18,8 @@ type TextFieldProps = {
     problem?: string | false | null;
     error?: string | false;
     addon?: ReactNode;
-    // Null hides the domain while the value has its own.
-    mailDomain?: string | null;
+    // False draws nothing but keeps the box, so the input keeps its focus when the addon comes and goes as one types.
+    endAddon?: ReactNode;
     description?: ReactNode;
     className?: string;
     labelClassName?: string;
@@ -57,7 +56,7 @@ export function TextField({
     problem,
     error,
     addon,
-    mailDomain,
+    endAddon,
     description,
     className,
     labelClassName,
@@ -86,15 +85,14 @@ export function TextField({
             <FieldLabel htmlFor={fieldId} className={labelClassName}>
                 {label}
             </FieldLabel>
-            {addon ? (
-                <InputGroup>
-                    <InputGroupAddon>{addon}</InputGroupAddon>
-                    <InputGroupInput {...props} />
-                </InputGroup>
-            ) : mailDomain !== undefined ? (
-                <MailDomainInput {...props} mailDomain={mailDomain} />
-            ) : (
+            {addon === undefined && endAddon === undefined ? (
                 <Input {...props} />
+            ) : (
+                <InputGroup>
+                    {addon && <InputGroupAddon>{addon}</InputGroupAddon>}
+                    <InputGroupInput {...props} />
+                    {endAddon && <InputGroupAddon align="inline-end">{endAddon}</InputGroupAddon>}
+                </InputGroup>
             )}
             {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
             {shown && <FieldError id={errorId}>{shown}</FieldError>}

@@ -1,15 +1,11 @@
 // The password field of the admin's dialogs that set a user's password, such as Create user and Reset password.
 // The dialog fills it with generatePassword() and the admin may edit it. It shows the password in clear text with a
-// button that copies it, since the admin passes it on, and what the dialog finds wrong with it under it once Save was
-// pressed.
+// button that copies it, since the admin passes it on.
 
 import { copyToClipboard } from '@workspace/lib/clipboard';
-import { Field, FieldContent, FieldError, FieldLabel } from '@workspace/ui/components/field';
-import { useFormSubmitted } from '@workspace/ui/components/form-shell';
-import { Input } from '@workspace/ui/components/input';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar/tooltip-button';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Copy } from 'lucide-react';
-import { useId } from 'react';
 
 type NewPasswordFieldProps = {
     label: string;
@@ -18,36 +14,25 @@ type NewPasswordFieldProps = {
     problem: string | false;
 };
 
+// Clear text also keeps Chrome from taking the dialog for a sign-in form and filling in a saved login.
 export function NewPasswordField({ label, password, onPasswordChange, problem }: NewPasswordFieldProps) {
-    const id = useId();
-    const errorId = useId();
-    const shown = useFormSubmitted() && problem;
     return (
-        <Field>
-            <FieldLabel htmlFor={id}>{label}</FieldLabel>
-            <FieldContent>
-                <div className="flex items-center gap-2">
-                    {/* Clear text, so Chrome sees no sign-in form and fills in no saved login. */}
-                    <Input
-                        id={id}
-                        value={password}
-                        onChange={(e) => onPasswordChange(e.target.value)}
-                        autoComplete="off"
-                        spellCheck={false}
-                        className="font-mono"
-                        aria-invalid={!!shown || undefined}
-                        aria-describedby={shown ? errorId : undefined}
-                    />
-                    <TooltipButton
-                        icon={Copy}
-                        tooltipText="Copy password"
-                        className="shrink-0"
-                        onClick={() => copyToClipboard(password, 'Password copied')}
-                    />
-                </div>
-                {shown && <FieldError id={errorId}>{shown}</FieldError>}
-            </FieldContent>
-        </Field>
+        <TextField
+            label={label}
+            spellCheck={false}
+            inputClassName="font-mono"
+            value={password}
+            onChange={onPasswordChange}
+            endAddon={
+                <TooltipButton
+                    icon={Copy}
+                    tooltipText="Copy password"
+                    className="size-6"
+                    onClick={() => copyToClipboard(password, 'Password copied')}
+                />
+            }
+            problem={problem}
+        />
     );
 }
 

@@ -179,7 +179,7 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
                             />
                             <TextField
                                 label="Username"
-                                mailDomain={status.mailDomain}
+                                endAddon={`@${status.mailDomain}`}
                                 placeholder="jane"
                                 autoComplete="off"
                                 value={fields.adminUsername}

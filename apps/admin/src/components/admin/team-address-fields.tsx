@@ -33,7 +33,7 @@ export function TeamAddressFields({
                 <>
                     <TextField
                         label="Address"
-                        mailDomain={mailDomain}
+                        endAddon={`@${mailDomain}`}
                         value={draft.address}
                         onChange={(address) => onChange({ address })}
                         problem={teamAddressProblem(draft)}

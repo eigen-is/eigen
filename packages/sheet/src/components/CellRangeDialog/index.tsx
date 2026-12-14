@@ -1,18 +1,17 @@
 // The range picker: a small dialog that names the range selected on the grid, for a link or a validation rule to
 // use. It opens in the slot's non-modal shell, so the grid stays usable to pick on, and its field follows the
 // selection. Its opener decides what Select and Cancel do, such as opening its own dialog again with the pick. Its
-// form takes Enter and Cmd+Enter as a dialog form does, and Select waits until there is a range. RangeInput is the field
-// such an opener draws, with the grid button that calls for the picker.
+// form takes Enter and Cmd+Enter as a dialog form does, and Select waits until there is a range. PickRangeButton is the
+// button in such an opener's field that calls for the picker.
 
 import { DialogHeader, DialogTitle } from '@workspace/ui/components/dialog';
-import { FieldError } from '@workspace/ui/components/field';
 import { FormFooter } from '@workspace/ui/components/form-dialog';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@workspace/ui/components/input-group';
+import { InputGroupButton } from '@workspace/ui/components/input-group';
+import { TextField } from '@workspace/ui/components/text-field';
 import { Grid3x3 } from 'lucide-react';
-import type { ComponentProps } from 'react';
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { isLinkValid, rangeLabel } from '../../state';
 
@@ -32,7 +31,6 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
     const { context } = useContext(WorkbookContext);
     const [rangeText, setRangeText] = useState(value);
     const isLink = variant === 'link';
-    const refusalId = useId();
 
     // Only a typed range can be malformed, never one picked on the grid.
     const validity = isLinkValid('cellrange', rangeText);
@@ -67,18 +65,15 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
                 }}
             >
                 {isLink ? (
-                    <div className="space-y-1.5">
-                        <Input
-                            aria-label="Cell range"
-                            aria-invalid={invalid && !!rangeText}
-                            aria-describedby={invalid && rangeText ? refusalId : undefined}
-                            spellCheck={false}
-                            placeholder="Select cells using the cursor or enter directly"
-                            value={rangeText}
-                            onChange={(e) => setRangeText(e.target.value)}
-                        />
-                        {invalid && rangeText && <FieldError id={refusalId}>{validity.tooltip}</FieldError>}
-                    </div>
+                    <TextField
+                        label="Cell range"
+                        labelClassName="sr-only"
+                        spellCheck={false}
+                        placeholder="Select cells using the cursor or enter directly"
+                        value={rangeText}
+                        onChange={setRangeText}
+                        error={validity.tooltip}
+                    />
                 ) : (
                     // A value display, not a text box. Out of the tab order, Radix doesn't give it the opening focus,
                     // which would draw it with a ring and its value selected.
@@ -96,19 +91,11 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
     );
 }
 
-export function RangeInput({
-    pickLabel,
-    onPick,
-    ...input
-}: ComponentProps<'input'> & { pickLabel: string; onPick: () => void }) {
+// The grid button at the end of a range's field, which calls for the picker.
+export function PickRangeButton({ label, onPick }: { label: string; onPick: () => void }) {
     return (
-        <InputGroup>
-            <InputGroupInput spellCheck={false} {...input} />
-            <InputGroupAddon align="inline-end">
-                <InputGroupButton size="icon-xs" aria-label={pickLabel} onClick={onPick}>
-                    <Grid3x3 />
-                </InputGroupButton>
-            </InputGroupAddon>
-        </InputGroup>
+        <InputGroupButton size="icon-xs" aria-label={label} onClick={onPick}>
+            <Grid3x3 />
+        </InputGroupButton>
     );
 }

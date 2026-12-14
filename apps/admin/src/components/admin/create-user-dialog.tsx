@@ -102,7 +102,7 @@ function CreateUserForm({ mailDomain, ssoDomains }: Domains) {
             />
             <TextField
                 label={ssoDomains.length > 0 ? 'Username or email' : 'Username'}
-                mailDomain={user.username.includes('@') ? null : mailDomain}
+                endAddon={!user.username.includes('@') && `@${mailDomain}`}
                 value={user.username}
                 onChange={(username) => update({ username })}
                 problem={problems.username}
