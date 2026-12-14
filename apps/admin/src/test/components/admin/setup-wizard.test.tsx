@@ -103,10 +103,19 @@ test("the organization's, the sender's and the admin's names stop at the length 
     expect(field('Name').getAttribute('maxlength')).toBe(String(MEMBER_NAME_MAX_LENGTH));
 });
 
-test('a username the rules refuse and a wrong sender say so as they are typed', async () => {
+test('a username the rules refuse and a wrong sender say so once Complete setup is pressed', async () => {
     ({ unmount } = await renderInDocument(wizard()));
     await type('Username', 'a');
-    expect(messageUnder('Username')).toBe('Username must be 2-30 characters');
     await type('Sender address', 'nobody');
+    expect(messageUnder('Username')).toBeUndefined();
+    expect(messageUnder('Sender address')).toBeUndefined();
+    await act(async () => completeButton()?.click());
+    expect(messageUnder('Username')).toBe('Username must be 2-30 characters');
     expect(messageUnder('Sender address')).toBe('Enter a valid email address');
+});
+
+test('a password manager saves the admin under their username', async () => {
+    ({ unmount } = await renderInDocument(wizard()));
+    expect(field('Username').getAttribute('autocomplete')).toBe('username');
+    expect(field('Password').getAttribute('autocomplete')).toBe('new-password');
 });

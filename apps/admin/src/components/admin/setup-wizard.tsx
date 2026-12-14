@@ -73,7 +73,7 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
         orgName: !fields.orgName && FIELD_MESSAGES.nameMissing,
         senderAddress: !validateEmailAddress(fields.senderAddress) && FIELD_MESSAGES.invalidEmail,
         adminName: !fields.adminName.trim() && FIELD_MESSAGES.nameMissing,
-        adminUsername: username ? (validateUsername(username) ?? undefined) : FIELD_MESSAGES.usernameMissing,
+        adminUsername: username ? validateUsername(username) : FIELD_MESSAGES.usernameMissing,
         adminPassword: fields.adminPassword.length < MIN_PASSWORD_LENGTH && FIELD_MESSAGES.passwordTooShort,
     };
 
@@ -151,7 +151,6 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
                                     onChange={(address) => update({ senderAddress: address.trim() })}
                                     description="Notifications, codes and invitations are sent from this address. Your mail relay must be allowed to send from it."
                                     problem={problems.senderAddress}
-                                    error={fields.senderAddress !== '' && problems.senderAddress}
                                 />
                             </div>
                             <StorageTypePicker
@@ -181,12 +180,12 @@ function SetupForm({ status, setupToken }: { status: SetupStatus; setupToken: st
                                 label="Username"
                                 endAddon={`@${status.mailDomain}`}
                                 placeholder="jane"
-                                autoComplete="off"
+                                name="username"
+                                autoComplete="username"
                                 value={fields.adminUsername}
                                 onChange={(adminUsername) => update({ adminUsername })}
                                 description="You sign in with this address"
                                 problem={problems.adminUsername}
-                                error={username !== '' && problems.adminUsername}
                             />
                             <TextField
                                 label="Password"
