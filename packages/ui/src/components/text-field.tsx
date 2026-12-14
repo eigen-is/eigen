@@ -4,6 +4,7 @@
 // a color swatch, sits before the text, and an end addon, such as a mail domain or a copy button, after it. Password
 // managers stay out, unless the caller names its autocomplete, as a sign-in field does.
 
+import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';
 import { Field, FieldDescription, FieldError, FieldLabel } from './field';
@@ -31,7 +32,9 @@ type TextFieldProps = {
     | 'name'
     | 'type'
     | 'inputMode'
+    | 'autoCapitalize'
     | 'autoComplete'
+    | 'autoCorrect'
     | 'spellCheck'
     | 'placeholder'
     | 'min'
@@ -48,6 +51,17 @@ export const NO_AUTOFILL = {
     'data-lpignore': 'true',
     'data-bwignore': true,
 };
+
+// Not type="email": Chrome refuses zoë@example.com there.
+export const EMAIL_INPUT = {
+    type: 'text',
+    inputMode: 'email',
+    autoComplete: 'email',
+    autoCapitalize: 'none',
+    autoCorrect: 'off',
+    spellCheck: false,
+    maxLength: EMAIL_MAX_LENGTH,
+} as const;
 
 export function TextField({
     label,
