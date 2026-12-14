@@ -42,11 +42,17 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
 - **Vertical alignment in Sheets** — a cell without its own vertical alignment sits at the bottom, as in Excel and Google Sheets, on screen, in downloads and for tick boxes. Such cells in existing spreadsheets move down
+- **Shares with an `xn--` address** — share again with a guest whose address was typed or signed in as `zoe@xn--mnchen-3ya.de`. What was shared with that form no longer opens for them
+- **Addresses on a contact** — a contact's page shows email addresses in small letters, and an international domain as people read it. The contact keeps what you typed
 - **Bar charts** — a bar chart saved before this update in Docs, Sheets, Slides or Vector shows "This chart can't be shown" and must be made again
 - **Chart legend** — a pie chart made after this update shows its legend again when switched to another type, and Legend has an Auto choice that puts it back where the type has it
 
 ### Fixed
 
+- **Guests with an international address** — someone with an address such as `zoe@münchen.de`, or `zoë@example.com` with an accent before the @, can sign in as a guest, where the right code was refused
+- **One guest per mailbox** — an address counts as one person however its domain is written, so `zoe@münchen.de` and `zoe@xn--mnchen-3ya.de` share one guest account, where they were two guests with separate shares
+- **Calendar mail from international domains** — an invitation, a cancellation or an answer from an address such as `zoe@münchen.de` reaches your calendar, where it stayed only an email
+- **Server held up by calendar mail** — a small calendar mail about many dates of an event with a long guest list no longer holds up the server for everyone
 - **Odd spellings of a member's address** — sharing with `jan@acme.com.`, with a dot at the end, reaches Jan, where it made a guest beside them. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Contacts with an international address** — a contact with an address such as `jan@münchen.de` can be edited and saved
 - **Long names** — Create user, first-run setup and the sign-up from an invitation stop a person's name at 100 characters, and a longer one from a sign-in provider or a contact card is cut to that. Thanks to [Tobias Sattler](https://github.com/seitsu)

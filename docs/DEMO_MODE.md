@@ -2,7 +2,7 @@
 
 > **TLDR:** Demo mode is a deployment shape, not a code mode. A release install set up with `./eigen setup --demo`, which writes `EIGEN_DEMO=1`, lets visitors in through one public route, `GET /p/demo/enter`, as a random persona from a pool of 20. `scripts/demo-reset.sh` wipes the data root every hour and reruns `apps/api/src/scripts/seed-demo.ts`, which builds the "Tuimel Festival" world through the real product surfaces. What surprises: the reset is the security model, so the app only guards what a visitor could do within the hour; the reset shares the launcher's lock; and on a real install every demo branch is dead code.
 
-A demo box is a public Eigen that anyone can try without an account. A visitor clicks **Enter demo** and lands in a shared workspace as a persona: one of the made-up staff of the festival, an ordinary member account the seeder creates, with a team drive, chats, mail, calendars and documents already in it. The sign-in is real, through the same scoped-password mechanism guests use ([GUEST-ACCESS.md](GUEST-ACCESS.md)). Everything else is the normal product on a normal release install ([SELF-HOSTING.md](SELF-HOSTING.md)), with a handful of guards and the hourly reset added.
+A demo box is a public Eigen that anyone can try without an account. A visitor clicks **Enter demo** and lands in a shared workspace as a persona: one of the made-up staff of the festival, an ordinary member account the seeder creates, with a team drive, chats, mail, calendars and documents already in it. The sign-in makes a real session without a password, through the endpoint guests use ([GUEST-ACCESS.md](GUEST-ACCESS.md#verification-creates-the-guest-and-reconciles-on-every-sign-in)). Everything else is the normal product on a normal release install ([SELF-HOSTING.md](SELF-HOSTING.md)), with a handful of guards and the hourly reset added.
 
 ## One env var turns the whole instance into a demo
 
@@ -20,11 +20,11 @@ The branches are few, and each is inert when the var is unset:
 
 ## The entry route signs a visitor in as a persona
 
-`GET /p/demo/enter` (`apps/api/src/routes/demo.ts`) is public and 404s unless `isDemo()`. It allows 10 hits a minute per IP (`checkDemoRateLimit`), because it is unauthenticated and runs two scrypt hashes per hit.
+`GET /p/demo/enter` (`apps/api/src/routes/demo.ts`) is public and 404s unless `isDemo()`. It allows 10 hits a minute per IP (`entryLimiter`), because anyone can call it and each hit writes a session.
 
-`getDemoPersonaPool` reads the pool from org membership, so it cannot drift from the seeder. It takes role `member`, which leaves out the setup admin (the org `owner`), and skips members with 2FA on, whom `signInEmail` would divert into a challenge, and deactivated members, whom it refuses.
+`getDemoPersonaPool` reads the pool from org membership, so it cannot drift from the seeder. It takes role `member`, which leaves out the setup admin (the org `owner`), and skips members with 2FA on, because the entry asks for no code, and deactivated members, whose sign-in is refused.
 
-`signInWithScopedPassword('demo', …)` (`apps/api/src/lib/auth/guest-auth.ts`) is the guest-OTP mechanism. It overwrites the persona's password with `HMAC-SHA256('demo:' + email, auth secret)`, which nobody sees, then signs in for a real session. Overwriting on every entry heals tampering: a visitor who changes a persona's password cannot lock the next one out.
+`signInWithoutPassword` ([GUEST-ACCESS.md](GUEST-ACCESS.md#verification-creates-the-guest-and-reconciles-on-every-sign-in)) then makes the session for the persona's account id. It refuses a member on any other server. No password is read or written, so a visitor who changes a persona's password cannot lock the next one out.
 
 Two visitors can land on the same persona, about 1 in 20 per pair, and share its private drive. Per-visitor accounts would isolate them, but the team drive, chats and calendar are the point of the demo, and a shared pool shows them lived in.
 
@@ -147,6 +147,6 @@ An S3 team drive is not on the list: an `s3` mount keeps its bytes outside the d
 
 ## See also
 
-- [GUEST-ACCESS.md](GUEST-ACCESS.md): the guest OTP flow that shares the session mint
+- [GUEST-ACCESS.md](GUEST-ACCESS.md): the guest sign-in, which uses the same endpoint
 - [COMMENTS.md](COMMENTS.md) and [CANVAS.md](CANVAS.md): what the seeder writes
 - Tests: `apps/api/src/test/server/demo-mode.test.ts`, `apps/api/src/test/server/seed-demo.test.ts`

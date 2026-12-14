@@ -10,7 +10,7 @@ What surprises people: a successful mail or DAV sign-in writes nothing ([§ Only
 
 ## A person is a reference, and what was typed is never stored
 
-Every person in a line is a reference ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)): a member's id, a guest's lower-case address, `team_<id>` for a team. A deleted member's id still reads as their name through the former members, so a line outlives the account. A failed sign-in names an account only when the typed address is one; an address no account has is left out, since people type their password into the address field. No line has a field for a password, code, key, token or session id.
+Every person in a line is a reference ([IDENTITY.md](IDENTITY.md#a-reference-says-who-is-meant-and-nothing-else)): a member's id, a guest's address, `team_<id>` for a team. A deleted member's id still reads as their name through the former members, so a line outlives the account. A failed sign-in names an account only when the typed address is one; an address no account has is left out, since people type their password into the address field. No line has a field for a password, code, key, token or session id.
 
 Two addresses are stored as text, both ones an admin acted on: a waitlist entry's, which has no account yet, and a team's address on the server's own mail domain.
 
