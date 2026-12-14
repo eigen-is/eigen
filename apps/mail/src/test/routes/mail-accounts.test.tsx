@@ -1,7 +1,7 @@
 // The accounts in the Mail app, over the real hooks and a server of our own. The URL names the account: the start page
 // opens the first one's inbox, a link of before goes to the user's own mailbox, both with their search, and an owner
 // id that is no account of the user's shows not found and asks for none of its mail. The switcher shows for two
-// accounts or more, with each inbox's unread count, and switches to an inbox. A team's account writes, replies and
+// accounts or more, asks for each inbox's unread count only once it opens, and switches to an inbox. A team's account writes, replies and
 // forwards as the team. Nothing of one account goes along to the
 // next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
 // selection, the open message, the undo and a send on its way stay behind.
@@ -262,6 +262,8 @@ test('one account shows no switcher', async () => {
 
 test('the switcher lists each account with its address and unread count, and opens its inbox', async () => {
     const page = await open(`/${ME}/sent?q=plans`);
+    await showing('My plans');
+    expect(mailAskedOf(SALES)).toEqual([]);
     await openSwitcher();
     await waitUntil(() => options().some((o) => o.textContent?.includes('5 unread')), "the team's count");
     expect(options().map((option) => option.textContent)).toEqual([
@@ -307,8 +309,7 @@ test("a forward and a chip read the attachment from the team's mailbox", async (
     const part = `GET /mail/${SALES}/message/ours/attachment/0/quote.pdf`;
     await waitUntil(() => server.asked.includes(part), 'the forward to fetch the attachment');
     await waitUntil(() => document.getElementById('from') !== null && shows('quote.pdf'), 'the forwarded chip');
-    // The switcher's unread count is all the own mailbox is asked for.
-    expect(mailAskedOf(ME)).toEqual([`GET /mail/${ME}/mailboxes`]);
+    expect(mailAskedOf(ME)).toEqual([]);
 });
 
 test("a draft typed on while a save runs lands in its own account's Drafts after a switch", async () => {
