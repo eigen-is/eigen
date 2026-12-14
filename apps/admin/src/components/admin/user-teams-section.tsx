@@ -10,6 +10,7 @@ import { Button } from '@workspace/ui/components/button';
 import { DetailSection, EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserAvatar } from '@workspace/ui/components/user';
+import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { Plus, UsersRound, X } from 'lucide-react';
 import { useState } from 'react';
 import { AddToTeamDialog } from './add-to-team-dialog';
@@ -17,9 +18,7 @@ import { RemoveFromTeamDialog } from './remove-from-team-dialog';
 
 export function UserTeamsSection({ user }: { user: AdminUserRow }) {
     const [showAddDialog, setShowAddDialog] = useState(false);
-    // Kept after the question closes, so it still names the team while it fades out.
-    const [removing, setRemoving] = useState({ id: '', name: '' });
-    const [confirmOpen, setConfirmOpen] = useState(false);
+    const removeDialog = useDialogValue<AdminUserRow['teams'][number]>();
     const { data: config } = usePublicConfig();
     const teams = [...user.teams].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -48,10 +47,7 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
                                     icon={X}
                                     tooltipText={`Remove from ${team.name}`}
                                     className="h-7 w-7 shrink-0"
-                                    onClick={() => {
-                                        setRemoving(team);
-                                        setConfirmOpen(true);
-                                    }}
+                                    onClick={() => removeDialog.openDialog(team)}
                                 />
                             )}
                         </div>
@@ -59,12 +55,14 @@ export function UserTeamsSection({ user }: { user: AdminUserRow }) {
                 </div>
             )}
 
-            <RemoveFromTeamDialog
-                open={confirmOpen}
-                onOpenChange={setConfirmOpen}
-                team={removing}
-                member={{ userId: user.id, name: user.name }}
-            />
+            {removeDialog.value && (
+                <RemoveFromTeamDialog
+                    open={removeDialog.open}
+                    onOpenChange={removeDialog.setOpen}
+                    team={removeDialog.value}
+                    member={{ userId: user.id, name: user.name }}
+                />
+            )}
         </DetailSection>
     );
 }

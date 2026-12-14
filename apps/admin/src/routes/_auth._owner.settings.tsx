@@ -1,5 +1,5 @@
 // The admin app's Settings route. Only the server's owner reaches it. It shows the Server settings page, whose
-// sections hold the server-wide choices, such as the storage quotas and the landing page's links.
+// sections hold the server-wide choices, such as the storage quotas and the sending of mail.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { SettingsPage } from '@workspace/ui/components/layout/app';
