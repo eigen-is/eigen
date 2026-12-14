@@ -68,8 +68,8 @@ type EmailListProps = {
     setCursorIndex: (index: number) => void;
     onRowClick: (emailId: string) => void;
     activeRowId?: string;
-    // True while the inline composer owns typing. The list then neither takes nor reclaims the focus, or the arrows
-    // would switch conversations under a half-written reply. The shortcuts layer stands down on the same signal.
+    // The list then neither takes nor reclaims the focus, or the arrows would switch conversations under a half-written
+    // reply.
     isComposing?: boolean;
     isLoading?: boolean;
     error?: Error | null;
@@ -134,14 +134,13 @@ export function EmailList({
         resetKey,
     });
 
-    // Keep the keyboard cursor in view. Some code moves the cursor without the list's own key handler: j and k in the
-    // shortcuts layer, and useMailList when it moves the cursor to an opened row.
+    // The cursor also moves outside the list's own key handler, such as by j and k in the shortcuts layer.
     useEffect(() => {
         if (cursorIndex >= 0) virtualizer.scrollToIndex(cursorIndex);
     }, [cursorIndex, virtualizer]);
 
-    // Scrolling and j and k both draw the last rows, so the next page loads as they near the end, or at once when a change
-    // emptied the rows. Never after a failed load, which would be asked for again forever.
+    // The next page loads as the drawn rows near the end, or at once when a change emptied them. Never after a failed
+    // load, which would be asked for again forever.
     useEffect(() => {
         const last = virtualItems.at(-1);
         const nearEnd = orderedEmails.length === 0 || (last && last.index >= orderedEmails.length - 1 - 6);
@@ -150,20 +149,16 @@ export function EmailList({
 
     const drag = useListDrag({ selection, getId: (e) => e.id, dragType: 'email' });
 
-    // A right-click, a touch long-press and the menu key select the row, then open the one menu. The rows are drawn
-    // inline, with no row component to call a hook in, so one useLongPress for the list carries the pressed row
-    // through bind(email).
+    // The rows are drawn inline, with no row component to call a hook in, so one useLongPress for the list carries the
+    // pressed row through bind(email).
     const { contextMenu, handleContextMenu, openAt, openBelow } = useSelectableContextMenu({
         selection,
         getId: (e) => e.id,
     });
     const longPress = useLongPress(openAt);
 
-    // The shared keyboard model, with the cursor lifted: the mail route owns it, tracked by id and shared with the
-    // shortcuts layer, and the virtualizer scrolls. The hook also owns the list's focus. It takes the focus on mount and
-    // takes it back from <body>, which keeps the shortcuts alive after a click on something that takes no focus. It
-    // stands down while composing, so a reply keeps its keystrokes. There is no onDelete: Delete and Backspace live in
-    // useMailShortcuts, which also covers an open conversation, and the list only swallows the key.
+    // Delete and Backspace live in useMailShortcuts, which also covers an open conversation, so there is no onDelete and
+    // the list only swallows the key.
     const { handleKeyDown } = useKeyboardListNavigation({
         items: orderedEmails,
         getId: (e) => e.id,
@@ -185,15 +180,11 @@ export function EmailList({
         : [];
     const contextIds = contextRows.map((e) => e.id);
     const isSingleSelect = contextIds.length === 1;
-    // A search or a label shows rows from many mailboxes, so the menu goes by the rows' own: rows that share one get its
-    // menu, such as Not spam in Spam, and a mix gets the menu of none, with Report spam.
+    // A search shows rows from many mailboxes, so the menu goes by the rows' own: rows that share one get its menu, such
+    // as Not spam in Spam, and a mix gets the menu of none.
     const contextMailbox = contextRows.every((e) => e.mailbox === contextRows[0].mailbox)
         ? (contextRows[0]?.mailbox ?? '')
         : '';
-
-    if (isLoading) {
-        return <LoadingState />;
-    }
 
     // A failed refetch leaves the rows it has on screen.
     if (error && orderedEmails.length === 0) {
@@ -305,7 +296,7 @@ export function EmailList({
                             );
                         })}
                     </div>
-                ) : hasMore ? (
+                ) : isLoading || hasMore ? (
                     <LoadingState />
                 ) : (
                     <EmptyState message="No emails found" />

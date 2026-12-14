@@ -281,6 +281,22 @@ test('the switcher lists each account with its address and unread count, and ope
     expect(switcher()?.textContent).toContain('jan@example.org');
 });
 
+test('after a switch the keyboard is in the message list, not lost with the old sidebar', async () => {
+    await open(`/${ME}/inbox`);
+    await showing('My plans');
+    await act(async () => switcher()?.focus());
+    await openSwitcher();
+    await waitUntil(() => options().length === 2, 'the accounts');
+    // Longer than the list waits before it takes the focus.
+    hold(`/mail/${SALES}/mailbox/inbox`);
+    await click(options()[1]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+    await release(`/mail/${SALES}/mailbox/inbox`);
+    await showing('A quote');
+    const list = () => document.querySelector('.eigen-list-item')?.closest('[tabindex="0"]');
+    await waitUntil(() => document.activeElement === list(), 'the list to take the focus');
+});
+
 test("the composer writes from the team's name and address", async () => {
     await open(`/${SALES}/inbox?mode=compose`);
     await waitUntil(() => document.getElementById('from') !== null, 'the composer');
