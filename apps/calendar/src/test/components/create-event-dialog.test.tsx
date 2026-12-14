@@ -296,6 +296,26 @@ test('an emptied date keeps the form and the date it had, and shows it again onc
     ]);
 });
 
+test('a new start date moves the end along, all day or past midnight', async () => {
+    const move = async (initial: { start: Date; end: Date; allDay: boolean }) => {
+        createEvent.mutateAsync.mockClear();
+        ({ unmount } = await renderInDocument(createElement(CreateEventDialog, { open: true, onOpenChange, initial })));
+        await type(titleField(), 'Trip');
+        await type('Start date', '2026-10-30');
+        await create();
+        await unmount();
+        const saved = createEvent.mutateAsync.mock.calls[0]?.[0];
+        return [saved?.startTime, saved?.endTime];
+    };
+    expect(await move({ start: new Date(2026, 9, 9, 22, 0), end: new Date(2026, 9, 10, 2, 0), allDay: false })).toEqual(
+        [new Date(2026, 9, 30, 22, 0), new Date(2026, 9, 31, 2, 0)],
+    );
+    expect(await move({ start: new Date(2026, 9, 9), end: new Date(2026, 9, 11), allDay: true })).toEqual([
+        new Date(Date.UTC(2026, 9, 30)),
+        new Date(Date.UTC(2026, 10, 2)),
+    ]);
+});
+
 test('closing and reopening starts empty', async () => {
     await open();
     await type(titleField(), 'Dentist');

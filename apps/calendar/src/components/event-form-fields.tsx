@@ -1,8 +1,8 @@
 // The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place
-// and notes. The dialogs own the state; this file keeps an end after its start when the start or all day changes, and
-// hands them only whole dates.
+// and notes. The dialogs own the state; this file moves an end along with its start date, keeps it after a new start
+// time, and hands them only whole dates.
 
-import { toLocalDateString } from '@workspace/lib/calendar';
+import { occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
 import type { CalendarOption } from '@workspace/lib/types/calendar';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
@@ -94,6 +94,13 @@ export function EventFormFields({
     detailsDisabled,
 }: EventFormFieldsProps) {
     const id = useId();
+    // The end moves by as many days, so an event past midnight or over several days keeps its length.
+    const handleStartDateChange = (newStart: string) => {
+        const moved = Date.parse(newStart) - Date.parse(startDate);
+        setStartDate(newStart);
+        setEndDate(occurrenceDateToString(new Date(Date.parse(endDate) + moved)));
+    };
+
     const handleStartTimeChange = (newStart: string) => {
         setStartTime(newStart);
         const end = endForStart(new Date(`${startDate}T${newStart}`), { date: endDate, time: endTime });
@@ -124,62 +131,52 @@ export function EventFormFields({
             <div className="flex items-start gap-3">
                 <Clock className="h-4 w-4 mt-2 text-muted-foreground shrink-0" />
                 <div className="flex-1 space-y-3">
-                    {allDay ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <DateField
-                                label="Start date"
-                                value={startDate}
-                                onChange={(date) => {
-                                    setStartDate(date);
-                                    if (endDate < date) setEndDate(date);
-                                }}
-                                disabled={detailsDisabled}
-                                className="flex-1 min-w-fit"
-                            />
-                            <span className="text-muted-foreground text-sm">to</span>
-                            <DateField
-                                label="End date"
-                                value={endDate}
-                                min={startDate}
-                                onChange={setEndDate}
-                                disabled={detailsDisabled}
-                                className="flex-1 min-w-fit"
-                            />
-                        </div>
-                    ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <DateField
-                                label="Start date"
-                                value={startDate}
-                                onChange={(date) => {
-                                    setStartDate(date);
-                                    setEndDate(date);
-                                }}
-                                disabled={detailsDisabled}
-                            />
-                            <Label htmlFor={`${id}-start-time`} className="sr-only">
-                                Start time
-                            </Label>
-                            <TimeSelect
-                                id={`${id}-start-time`}
-                                value={startTime}
-                                onChange={handleStartTimeChange}
-                                disabled={detailsDisabled}
-                            />
-                            <span className="text-muted-foreground text-sm">–</span>
-                            <Label htmlFor={`${id}-end-time`} className="sr-only">
-                                End time
-                            </Label>
-                            <TimeSelect
-                                id={`${id}-end-time`}
-                                value={endTime}
-                                onChange={handleEndTimeChange}
-                                referenceTime={startTime}
-                                minTime={addMinutes(startTime, 15)}
-                                disabled={detailsDisabled}
-                            />
-                        </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <DateField
+                            label="Start date"
+                            value={startDate}
+                            onChange={handleStartDateChange}
+                            disabled={detailsDisabled}
+                            className={cn(allDay && 'flex-1 min-w-fit')}
+                        />
+                        {allDay ? (
+                            <>
+                                <span className="text-muted-foreground text-sm">to</span>
+                                <DateField
+                                    label="End date"
+                                    value={endDate}
+                                    min={startDate}
+                                    onChange={setEndDate}
+                                    disabled={detailsDisabled}
+                                    className="flex-1 min-w-fit"
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <Label htmlFor={`${id}-start-time`} className="sr-only">
+                                    Start time
+                                </Label>
+                                <TimeSelect
+                                    id={`${id}-start-time`}
+                                    value={startTime}
+                                    onChange={handleStartTimeChange}
+                                    disabled={detailsDisabled}
+                                />
+                                <span className="text-muted-foreground text-sm">–</span>
+                                <Label htmlFor={`${id}-end-time`} className="sr-only">
+                                    End time
+                                </Label>
+                                <TimeSelect
+                                    id={`${id}-end-time`}
+                                    value={endTime}
+                                    onChange={handleEndTimeChange}
+                                    referenceTime={startTime}
+                                    minTime={addMinutes(startTime, 15)}
+                                    disabled={detailsDisabled}
+                                />
+                            </>
+                        )}
+                    </div>
 
                     <div className="flex flex-wrap items-center gap-4">
                         <div className="flex items-center gap-2">

@@ -281,6 +281,23 @@ test('an emptied start date or all-day end date keeps the form, and Save keeps t
     expect(savedTimes()).toEqual([startTime, endTime]);
 });
 
+test.each([
+    { name: 'overnight', start: [22, 0], days: 1, end: [2, 0] },
+    { name: 'over three days', start: [10, 0], days: 2, end: [16, 0] },
+])('an event $name keeps its length when its start date changes', async ({ start, days, end }) => {
+    const from = (day: number) => [
+        new Date(2026, 9, day, start[0], start[1]),
+        new Date(2026, 9, day + days, end[0], end[1]),
+    ];
+    const [startTime, endTime] = from(9);
+    await open({ ...dentist, startTime, endTime });
+    // A year typed by hand passes through the years 2, 20 and 202.
+    for (const date of ['0002-10-30', '0020-10-30', '0202-10-30', '2026-10-30']) await type('Start date', date);
+    await save();
+    await settle();
+    expect(savedTimes()).toEqual(from(30));
+});
+
 test('a guest typed but not added is saved with the event', async () => {
     await open();
     await type(guestField(), 'ada@example.org');
