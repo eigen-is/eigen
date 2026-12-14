@@ -1073,7 +1073,7 @@ test('an empty week still has an all-day lane, and a click there opens an all-da
     });
 });
 
-test('in dark mode a block, a bar and a drawn range leave room after their color stripe', async () => {
+test('a block, a bar and a drawn range leave room after their color stripe', async () => {
     ownEvents.data = [
         event({ title: 'Review', startTime: at(14, 14) }),
         event({
@@ -1084,14 +1084,14 @@ test('in dark mode a block, a bar and a drawn range leave room after their color
         }),
     ];
     const { container } = await open('/view/week/2026-10-14');
-    expect(pill(container, 'Review')?.classList).toContain('dark:pl-2');
-    expect(pill(container, 'Retreat')?.classList).toContain('dark:pl-2');
+    expect(pill(container, 'Review')?.classList).toContain('pl-2');
+    expect(pill(container, 'Retreat')?.classList).toContain('pl-2');
     const column = dayColumn(container, 2);
     let draftClasses = '';
     await press(column, 10 * HOUR_HEIGHT, 11 * HOUR_HEIGHT, 'mouse', () => {
         draftClasses = column.querySelector('.pointer-events-none')?.className ?? '';
     });
-    expect(draftClasses.split(' ')).toContain('dark:pl-2');
+    expect(draftClasses.split(' ')).toContain('pl-2');
 });
 
 const typeKey = (key: string) =>

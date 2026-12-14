@@ -56,13 +56,13 @@ describe('colorSurface', () => {
         }
     });
 
-    test('dark mode is a 14% wash of the indicator over the background, with a 2px stripe in it', () => {
+    test('either mode draws a 2px stripe of the indicator, in dark mode over a 14% wash of it', () => {
         const { className, style } = colorSurface(eigenColor('orange', 100), 'tile');
         expect(className.split(' ')).toEqual(
             expect.arrayContaining([
                 'dark:bg-[color-mix(in_oklab,var(--surface-indicator)_14%,var(--background))]',
                 'dark:text-card-foreground',
-                'dark:shadow-[inset_2px_0_0_0_var(--surface-indicator)]',
+                'shadow-[inset_2px_0_0_0_var(--surface-indicator)]',
             ]),
         );
         expect(style['--surface-indicator']).toBe(eigenColor('orange', 400));

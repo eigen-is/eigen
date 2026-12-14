@@ -31,6 +31,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Delete questions** — they read the same in every app: what is deleted, what else goes with it, and that it cannot be undone when that is so
 - **Edit an event with a second click** — with an event open at the right, click it again in the calendar and **Edit event** opens
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
+- **Cards, comments and events** — in light mode each has a stripe of its color at the left, as it had in dark mode
+- **The column at the right** — an open event, mail or file, and a document's comments, no longer have a line at their left
 - **Settings pages** — Space's and Admin's settings and the edit form of a contact look the same: small headings, every switch at the right and plain sentences instead of colored boxes. **Reset** and **Save** are always there in Admin
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes
 - **Mail, calendar and file apps** — a mail app's sign-in and each request of a calendar, contacts or WebDAV app no longer check the password from scratch, so each answers about 50 ms sooner

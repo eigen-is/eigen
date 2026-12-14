@@ -8,7 +8,7 @@ import type { CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import { colorSurface } from '@workspace/ui/lib/color-surface';
 import { cn } from '@workspace/ui/lib/utils';
 import type { EventSurfaceProps } from './event-chip';
-import { EventSurface, STRIPE_INSET } from './event-chip';
+import { EventSurface } from './event-chip';
 
 type TimedEventBlockProps = EventSurfaceProps & {
     block: TimedBlock;
@@ -20,11 +20,10 @@ export const HOUR_HEIGHT = 48;
 // A block's text lines are text-xs at leading-4, inside 2px of padding above and below.
 const LINE_HEIGHT = 16;
 const BLOCK_PADDING = 4;
-// A block stops a pixel short of its slot's bottom and right, so its shadow shows between back-to-back and side-by-side
-// events. A ring in the background color would part them too, but Tailwind paints a ring over the shadow.
+// A block stops a pixel short of its slot's bottom and right, so back-to-back and side-by-side events stay apart.
 const BLOCK_GAP_PX = 1;
-// A button centers its content, so the lines stack from the top as a column.
-const BLOCK = cn('absolute flex flex-col justify-start px-1 py-0.5', STRIPE_INSET);
+// A button centers its content, so the lines stack from the top as a column. They start clear of the color stripe.
+const BLOCK = 'absolute flex flex-col justify-start py-0.5 pr-1 pl-2';
 
 export function atMinutes(day: Date, minutes: number): Date {
     return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes);
