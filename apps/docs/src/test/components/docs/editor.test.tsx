@@ -523,6 +523,34 @@ test('Options › Page setup… keeps focus in the dialog it opens', async () =>
     expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
 });
 
+// One dialog, opened from the menus and from a band's bar. Radix would hand the focus to the trigger, where the next
+// keystrokes reach nothing.
+test.each([
+    ['the body', 'Format', 'Page orientation', 'Apply'],
+    ['the body', 'Format', 'Page orientation', 'Cancel'],
+    ['the header', 'Options', 'Page setup…', 'Apply'],
+    ['the header', 'Options', 'Page setup…', 'Cancel'],
+])('Page setup opened from %s through %s gives the focus back there (%s, %s)', async (from, menu, item, close) => {
+    await render(WRITER);
+    if (from === 'the header') await doubleClick('header');
+    await openMenu(menu);
+    await pick(item);
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Page setup');
+    await inBrowserFrames(() => button(close)?.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement === (from === 'the header' ? bandView('header') : bodyView())).toBe(true);
+});
+
+test('Page setup opened from a band offers the reader’s own text width too', async () => {
+    await render(WRITER);
+    await doubleClick('header');
+    await openMenu('Options');
+    await pick('Page setup…');
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Page-less');
+    await act(async () => void tab?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })));
+    expect([...document.querySelectorAll('legend')].map((legend) => legend.textContent)).toContain('Text width');
+});
+
 // Google's Header format… and Footer format… open one dialog, which writes the page as Page setup does.
 test('Options › Footer format… sets the footer’s distance from the bottom, which the page draws and ⌘Z takes back', async () => {
     await render(WRITER);
