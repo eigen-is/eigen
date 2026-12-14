@@ -4,13 +4,7 @@
 // local part is what comes before the last @, and a value with no @ is all local part. A domain reads as the mailer
 // reads it, so every spelling that reaches one mail domain is that domain.
 import { expect, test } from 'bun:test';
-import {
-    addressDomain,
-    addressLocalPart,
-    isOnMailDomain,
-    isSsoAddress,
-    memberAddress,
-} from '../../validation/member-address';
+import { addressDomain, addressLocalPart, isOnMailDomain, isSsoAddress, memberAddress } from '../../validation/email';
 
 test.each(['jan@acme.com', 'Jan.Doe-1@Acme.com', 'jan_doe@login.acme.co.uk', '-jan@a-b.example', 'j@a'])(
     '%p signs in by SSO',
