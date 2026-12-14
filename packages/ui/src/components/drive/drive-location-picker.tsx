@@ -103,8 +103,7 @@ function DriveLocationPickerForm({
             footerStart={
                 onDownloadInstead && <FooterTool icon={Download} label="Download instead" onClick={onDownloadInstead} />
             }
-            // The title above takes 34px of the dialog's 600 or 520.
-            className={cn(expanded && ['max-h-[calc(85vh-34px)]', hasName ? 'h-[566px]' : 'h-[486px]'])}
+            className={cn(expanded && ['h-[80vh]', hasName ? 'max-h-[566px]' : 'max-h-[486px]'])}
         >
             {/* Edge to edge, so the folder browser's line spans the dialog. */}
             <div className="-mx-6 flex min-h-0 flex-1 flex-col">
