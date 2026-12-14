@@ -56,7 +56,7 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
                 value={username}
                 onChange={(value) => {
                     setUsername(value);
-                    register.reset();
+                    if (register.error) register.reset();
                 }}
                 problem={problems.username}
                 error={isUsernameTaken(register.error) && register.error.message}

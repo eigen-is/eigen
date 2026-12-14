@@ -212,7 +212,7 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
                     value={email}
                     onChange={(value) => {
                         setEmail(value);
-                        signIn.reset();
+                        if (signIn.error) signIn.reset();
                     }}
                     problem={problem}
                     error={isRefusedSsoAddress(signIn.error) && signIn.error.message}
@@ -279,7 +279,7 @@ function PasswordLoginForm({ mailDomain }: { mailDomain: string }) {
                 value={password}
                 onChange={(value) => {
                     setPassword(value);
-                    signIn.reset();
+                    if (signIn.error) signIn.reset();
                 }}
                 problem={problems.password}
                 error={isRefusedCredentials(signIn.error) && signIn.error.message}
@@ -356,7 +356,7 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
                 value={email}
                 onChange={(value) => {
                     setEmail(value);
-                    requestCode.reset();
+                    if (requestCode.error) requestCode.reset();
                 }}
                 problem={problem}
                 error={isRefusedAddress(requestCode.error) && requestCode.error.message}
@@ -400,7 +400,7 @@ function GuestCodeForm({ email }: { email: string }) {
                 value={otp}
                 onChange={(value) => {
                     setOtp(value);
-                    verifyCode.reset();
+                    if (verifyCode.error) verifyCode.reset();
                 }}
                 description="Check your email for the 6-digit code. If you asked for more than one, use the newest."
                 problem={problem}

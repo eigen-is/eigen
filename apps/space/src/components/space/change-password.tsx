@@ -51,7 +51,7 @@ export function ChangePassword() {
                 value={currentPassword}
                 onChange={(value) => {
                     setCurrentPassword(value);
-                    changePassword.reset();
+                    if (changePassword.error) changePassword.reset();
                 }}
                 problem={problems.currentPassword}
                 error={isWrongPassword(changePassword.error) && changePassword.error.message}

@@ -308,6 +308,22 @@ test('sends the username at the mail domain, and a wrong password reads under th
     expect(toasts).toEqual([]);
 });
 
+test('a wrong password reads under it when the user typed on while the server checked it', async () => {
+    const answer = Promise.withResolvers<void>();
+    signIn.mockImplementation(() => answer.promise);
+    await renderPage(<LoginPage />);
+    await type('Username', 'anouk');
+    await type('Password', 'wrong');
+    await act(async () => pressEnter(field('Password')));
+    await type('Password', 'wrong!');
+
+    await act(async () =>
+        answer.reject(new AppError({ status: 401, error: { status: 401, value: { message: 'Invalid' } } })),
+    );
+    await waitUntil(() => messageUnder('Password') !== undefined, 'the refusal');
+    expect(messageUnder('Password')).toBe('Invalid');
+});
+
 test('a deactivated account reads above the password form, with no field marked, and goes on the next submit', async () => {
     const deactivated = 'This account is deactivated. Ask your administrator.';
     signIn.mockImplementation(async () => {

@@ -54,7 +54,7 @@ export function TwoFactorPasswordStep({ onEnabled }: { onEnabled: (secret: TwoFa
                 value={password}
                 onChange={(value) => {
                     setPassword(value);
-                    initialize2FA.reset();
+                    if (initialize2FA.error) initialize2FA.reset();
                 }}
                 problem={problem}
                 error={isWrongPassword(initialize2FA.error) && initialize2FA.error.message}
@@ -141,7 +141,7 @@ export function TwoFactorVerifyStep({ onBack, onVerified }: { onBack: () => void
                 value={code}
                 onChange={(value) => {
                     setCode(value);
-                    verifyTotp.reset();
+                    if (verifyTotp.error) verifyTotp.reset();
                 }}
                 description="Enter the 6-digit code from your authenticator app"
                 problem={problem}
@@ -229,6 +229,7 @@ export function TwoFactorDisable() {
     const close = () => {
         setOpen(false);
         setPassword('');
+        disable2FA.reset();
     };
 
     const onSubmit = async () => {
@@ -262,7 +263,7 @@ export function TwoFactorDisable() {
                 value={password}
                 onChange={(value) => {
                     setPassword(value);
-                    disable2FA.reset();
+                    if (disable2FA.error) disable2FA.reset();
                 }}
                 problem={problem}
                 error={isWrongPassword(disable2FA.error) && disable2FA.error.message}

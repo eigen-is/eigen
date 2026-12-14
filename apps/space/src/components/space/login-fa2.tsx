@@ -111,7 +111,7 @@ function CodeForm({ mode, redirect, onSwitch }: { mode: Mode; redirect?: string;
                 value={code}
                 onChange={(value) => {
                     setCode(value);
-                    verify.reset();
+                    if (verify.error) verify.reset();
                 }}
                 problem={problem}
                 error={isWrongCode(verify.error) && verify.error.message}

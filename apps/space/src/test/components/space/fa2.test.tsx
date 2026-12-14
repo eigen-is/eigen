@@ -159,6 +159,21 @@ test.each([
     await waitUntil(() => messageUnder(label) === undefined, 'the refusal to go');
 });
 
+test('turning two-factor off starts clean after a refused password and Cancel', async () => {
+    disable2FA.mutateAsync.mockImplementationOnce(async () => {
+        const value = { message: 'Invalid password', code: 'INVALID_PASSWORD' };
+        throw new AppError({ status: 400, error: { status: 400, value } });
+    });
+    await renderAt(createElement(DisableOpen));
+    await type('Confirm your password', 'wrong');
+    await act(async () => pressEnter(field('Confirm your password')));
+    await waitUntil(() => messageUnder('Confirm your password') !== undefined, 'the refusal');
+
+    await act(async () => button('Cancel').click());
+    await act(async () => button('Disable two-factor authentication').click());
+    expect(messageUnder('Confirm your password')).toBeUndefined();
+});
+
 test('a password manager knows each field, and the setup key has a name', async () => {
     await renderAt(createElement(TwoFactorPasswordStep, { onEnabled: () => {} }));
     expect(field('Current password').autocomplete).toBe('current-password');
