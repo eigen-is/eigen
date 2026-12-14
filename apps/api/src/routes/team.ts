@@ -21,13 +21,13 @@ import { Elysia, t } from 'elysia';
 import { requireMailEnabled, requireTeamAccess, requireTeamAdmin } from '../lib/auth/access';
 import { enforceMaxUploadSize } from '../lib/config/enforcement';
 import { ApiError } from '../lib/core/errors';
-import { evictHome, getTeamHome } from '../lib/home';
-import { kickAddress } from '../lib/mail/dovecot';
+import { getTeamHome } from '../lib/home';
 import { logAdmin, settingChanges } from '../lib/security-log/security-log';
 import { generateImagePreview } from '../lib/shared/thumbnails';
 import { checkS3Connection, hardenS3Bucket } from '../lib/storage/s3-storage';
 import { getTeamExists, getTeamMembers } from '../lib/team';
-import { getTeamAddress, setTeamAddress, teamMemberAddresses } from '../lib/team/team-address';
+import { setTeamAddress } from '../lib/team/set-team-address';
+import { getTeamAddress, teamMemberAddresses } from '../lib/team/team-address';
 import { writeTeamAvatar } from '../lib/user/profile';
 import { referenceOfUser } from '../lib/user/references';
 import { betterAuth } from './auth';
@@ -142,11 +142,6 @@ export const teamRouter = new Elysia({ name: 'team' })
                     internalOnly: saved.internalOnly,
                 });
             }
-            if (before.mailbox && before.address && (!saved.mailbox || saved.address !== before.address)) {
-                await kickAddress(before.address, params.ownerId);
-            }
-            // A Home decides once, when it opens, whether it has a mailbox.
-            if (saved.mailbox !== before.mailbox) await evictHome(params.ownerId);
             return saved;
         },
         {

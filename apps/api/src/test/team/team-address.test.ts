@@ -5,6 +5,8 @@ import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerConfig } from '../../lib/config/server-config';
+import { getTeamHome } from '../../lib/home';
+import { setTeamAddress } from '../../lib/team/set-team-address';
 import { getTeamAddress } from '../../lib/team/team-address';
 import { addressOwner } from '../../lib/user/address-owner';
 import { restoreEnvAfterEach } from '../env-test-helpers';
@@ -84,6 +86,20 @@ describe("A team's mail address", () => {
         };
         await set(true);
         await set(false);
+    });
+
+    // Through the function and not the route, so the next caller of it gets the same.
+    test("turning the mailbox on or off closes the team's open Home, which then opens with or without it", async () => {
+        const ownerId = teamOwnerId(teamId);
+        const address = fresh('reopen');
+        await setTeamAddress(teamId, { address, mailbox: false, internalOnly: false });
+        for (const mailbox of [true, false]) {
+            const before = await getTeamHome(ownerId);
+            expect(before.mail.hasMailbox).toBe(!mailbox);
+            await setTeamAddress(teamId, { address, mailbox, internalOnly: false });
+            expect(before.closing).toBe(true);
+            expect((await getTeamHome(ownerId)).mail.hasMailbox).toBe(mailbox);
+        }
     });
 
     test('a team mailbox is refused as internal only, and the address stays as it was', async () => {
