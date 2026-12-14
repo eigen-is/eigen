@@ -250,6 +250,28 @@ describe('another spelling of a guest', () => {
         expect(subjects('Weekly')).toEqual(['Canceled: Weekly']);
     });
 
+    test.each(['Jan@Other.org', READABLE])('on one date that only gets a color is no news to %s', async (phoned) => {
+        const uid = crypto.randomUUID();
+        await put(uid, vcal(vevent(uid, 'SUMMARY:Plain', 'RRULE:FREQ=WEEKLY;COUNT=3', `ATTENDEE:mailto:${phoned}`)));
+        const [series] = await eventsOf(uid);
+        const colored = await write('POST', '', {
+            title: 'Plain',
+            startTime: new Date('2027-08-08T09:00:00Z'),
+            endTime: new Date('2027-08-08T10:00:00Z'),
+            allDay: false,
+            parentEventId: series.id,
+            recurrenceDate: '2027-08-08',
+            data: { ...series.data, color: '#ff0000' },
+        });
+        const date = await assertJson<CalendarEvent>(colored);
+        expect(date.data?.color).toBe('#ff0000');
+
+        // A real change made second takes the path the color must not.
+        expect((await write('PUT', `/${date.id}`, { title: 'Renamed date' })).status).toBe(200);
+        await eventually(async () => subjects('Renamed date').length || undefined, 'the mail about the new title');
+        expect(sent.mock.calls.map(([mail]) => mail.subject)).toEqual(['Updated invitation: Renamed date']);
+    });
+
     test('on one date leaves that date in the copy of a member', async () => {
         const uid = crypto.randomUUID();
         await put(

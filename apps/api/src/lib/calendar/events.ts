@@ -371,9 +371,10 @@ function heldStamps(
 function guestView(event: CalendarEvent, series: CalendarEvent | null): string {
     const never = new Date(0);
     const timezone = event.rrule ? event.timezone : null;
-    const data = { ...event.data, organizer: undefined };
+    const attendees = event.data?.attendees?.map((a) => ({ ...a, email: cleanAddress(a.email) }));
+    const data = { ...event.data, organizer: undefined, attendees };
     const view = { ...event, timezone, data, sequence: 0, createdAt: never, updatedAt: never };
-    const stamps = event.data?.attendees?.map((a) => a.ref);
+    const stamps = attendees?.map((a) => a.ref);
     return serializeEventForImip(view, 'REQUEST', series ?? undefined) + JSON.stringify(stamps);
 }
 
