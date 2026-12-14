@@ -154,6 +154,15 @@ describe('Mail — per-recipient send copies', () => {
         expect(options.messageId).toBe(expectedId);
     });
 
+    test('two spellings of one guest are one recipient with one copy', async () => {
+        startCapture();
+        const { res } = await sendDraftWithRef('zoe@xn--mnchen-3ya.de', { cc: 'Zoe@münchen.de' });
+        expect(res.status).toBe(200);
+        expect(sent.map((m) => m.envelope?.to)).toEqual([['zoe@münchen.de']]);
+        expect(sent[0].cc ?? []).toEqual([]);
+        expect(sent[0].html).toContain(`email=${encodeURIComponent('zoe@münchen.de')}`);
+    });
+
     test("a member on a sign-in provider's domain gets the members' copy, not a guest's", async () => {
         const domain = `sso-${crypto.randomUUID()}.com`;
         await updateServerConfig({ memberDomains: { [domain]: true } });
