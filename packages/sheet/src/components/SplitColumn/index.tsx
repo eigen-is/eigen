@@ -123,7 +123,7 @@ export function SplitColumn() {
                                 {...invalidIf(refusal?.field === 'other', refusalId)}
                                 value={otherValue}
                                 onChange={(e) => {
-                                    setRefusal(undefined);
+                                    toggle('other', true);
                                     setOtherValue(e.target.value);
                                 }}
                             />

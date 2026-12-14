@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, split text, data, columns]
 related: [sheets/sort-and-filter, sheets/rows-and-columns]
 order: 135
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 If one column holds values that belong in several, such as `Ada,Lovelace` in a single cell, split them apart. Sheets cuts each cell at the separator you pick and writes the pieces across the row.
@@ -14,7 +14,7 @@ If one column holds values that belong in several, such as `Ada,Lovelace` in a s
 
 1. Select the cells you want to split. Sheets splits the first column of the selection.
 2. Open the **Data** menu and click **Split text**.
-3. Under **Separators**, tick every separator your text uses: **Tab**, **Semicolon**, **Comma**, or **Space**. For anything else, tick **Other** and type the character in the box beside it.
+3. Under **Separators**, tick every separator your text uses: **Tab**, **Semicolon**, **Comma**, or **Space**. For anything else, type the character in the box beside **Other**.
 4. Tick **Treat consecutive separators as one** if two separators in a row should count as one. Without it, `Ada,,Lovelace` gives you an empty column in the middle.
 5. Check the **Preview** table, which shows the result as you change the separators.
 6. Click **Apply**.
