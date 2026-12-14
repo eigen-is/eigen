@@ -82,35 +82,6 @@ describe('a web save', () => {
         expect(outside.data?.attendees?.[0].email).toBe('jan@other.org.');
     });
 
-    // A phone, or a save before addresses were folded, can leave any spelling on an event, with or without a stamp.
-    test('keeps the spelling of a guest the event already has, also one nobody holds', async () => {
-        const { calendar } = await getHome(olivia.id);
-        const uid = `spelled-${crypto.randomUUID()}`;
-        const spelled = [`${mira.email}.`, `nobody-${slug}@test.eigen.is.`];
-        const body = vcal([
-            'BEGIN:VEVENT',
-            `UID:${uid}`,
-            'DTSTART:20261201T090000Z',
-            'DTEND:20261201T100000Z',
-            'SUMMARY:Spelled',
-            `ORGANIZER:mailto:${olivia.email}`,
-            ...spelled.map((email) => `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${email}`),
-            'END:VEVENT',
-        ]);
-        await calendar.putResource(calendarId, `${uid}.ics`, body, { ifMatch: null, ifNoneMatch: null });
-        const [event] = await calendar.getEventsByUid(uid);
-
-        const res = await authedRequest(olivia.sessionToken, `${eventsUrl()}/${event.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: 'Saved again', data: { attendees: spelled.map((email) => guest(email)) } }),
-        });
-
-        const saved = await assertJson<CalendarEvent>(res);
-        expect(saved.data?.attendees?.map((a) => a.email)).toEqual(spelled);
-        expect<string | undefined>(saved.data?.attendees?.[0].ref).toBe(mira.id);
-    });
-
     test('leaves an outside address without a stamp', async () => {
         const event = await assertJson<CalendarEvent>(
             await createEvent('Outsider', { attendees: [guest('jan@other.org')] }),

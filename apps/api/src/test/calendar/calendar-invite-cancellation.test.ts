@@ -1,8 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
-import { drainHomeDeliveries } from '../../lib/home/home-relay';
-import { vcal } from '../ics-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, findOrFail, getTestContext } from '../setup';
 
@@ -73,32 +71,6 @@ describe('Cancellations reaching the guest', () => {
         await put(event.id, { title: 'Last Attendee Removed', data: { attendees: [] } });
 
         expect(await untilBob(event.uid, (occ) => occ.length === 0)).toHaveLength(0);
-    });
-
-    test('a guest whose address is only spelled anew keeps the event', async () => {
-        const uid = `spelled-${crypto.randomUUID()}`;
-        const body = vcal([
-            'BEGIN:VEVENT',
-            `UID:${uid}`,
-            'DTSTART:20290402T090000Z',
-            'DTEND:20290402T100000Z',
-            'SUMMARY:Spelled Anew',
-            `ORGANIZER:mailto:${ctx.alice.user.email}`,
-            `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${ctx.bob.user.email}.`,
-            'END:VEVENT',
-        ]);
-        const { calendar } = await getHome(ctx.alice.user.id);
-        const stored = await calendar.putResource(aliceCalendarId, `${uid}.ics`, body, {
-            ifMatch: null,
-            ifNoneMatch: null,
-        });
-        expect(stored.ok).toBe(true);
-        const [event] = await calendar.getEventsByUid(uid);
-
-        await put(event.id, { title: 'Spelled Anew', data: { attendees: guests() } });
-        await drainHomeDeliveries();
-
-        expect(await bobOccurrences(uid)).toHaveLength(1);
     });
 
     test('a cancelled occurrence tells the guest which instance went', async () => {

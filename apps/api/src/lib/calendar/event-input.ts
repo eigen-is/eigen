@@ -72,9 +72,8 @@ export function eventForResource(args: {
 }
 
 // Each guest of a save with the person behind its address: a newly picked stamp must be one the line may carry, a new
-// address takes a lookup's stamp or is refused, and a listed one keeps the stamp read before the lock. A newly
-// added member's line gets the address their account has, since a copy compares the two; a listed line keeps its
-// spelling, which the other dates of its series are compared with.
+// address takes a lookup's stamp or is refused, and a listed one stays as it is, with the stamp read before the lock.
+// A new member's line gets the address their account has, since a copy of the event compares the two.
 export async function stampPeople(
     data: EventDataInput | null | undefined,
     held: ReadonlyMap<string, Reference | undefined>,
