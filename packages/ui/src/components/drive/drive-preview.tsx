@@ -22,7 +22,7 @@ import { useEmlPreview, useIcsPreview, useTextPreview, useVCardPreview } from '@
 import { NO_SUBJECT } from '@workspace/lib/mail';
 import { usePerson } from '@workspace/lib/public';
 import type { Contact } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
+import { contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isEmlFile, isIcsFile, isVCardFile } from '@workspace/lib/types/file-kinds';
 import { emailReference } from '@workspace/lib/types/owner';
@@ -221,7 +221,7 @@ function VCardRow({ contact }: { contact: Contact }) {
 
     return (
         <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar name={title} avatar={contact.avatar} email={email} />
+            <UserAvatar name={title} avatar={contactPicture(contact, undefined)} />
             <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{title}</p>
                 {email && email !== title && <p className="truncate text-xs text-muted-foreground">{email}</p>}

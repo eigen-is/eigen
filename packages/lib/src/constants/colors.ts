@@ -5,7 +5,6 @@
 // agree on what a color is.
 
 import { upperFirst } from 'es-toolkit';
-import { personSeed } from '../types/public';
 
 export type EigenColor = {
     label: string;
@@ -300,11 +299,18 @@ export const EIGEN_ACCENT_COLORS_SHUFFLED = EIGEN_ACCENT_ORDER.map(
     (name) => EIGEN_ACCENT_COLORS[EIGEN_COLOR_NAMES.indexOf(name)],
 );
 
-// A collaborator's accent color from their id, so they keep one color in every session and editor, the color of their
-// drawn picture.
-export function userColor(userId: string): string {
-    return EIGEN_ACCENT_COLORS_SHUFFLED[personSeed(userId) % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
+// A person's or a team's accent color from a hash of their id, so a cursor and a picture have one color everywhere.
+// Someone outside Eigen has no id, so theirs comes from their address or name.
+export function userColor(id: string): string {
+    const hash = Math.abs([...id].reduce((h, c) => (h << 5) - h + c.charCodeAt(0), 0));
+    return EIGEN_ACCENT_COLORS_SHUFFLED[hash % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
 }
+
+// The picture of a person without a photo, such as the one the public avatar route serves.
+export function colorSquareSvg(color: string): string {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${color}"/></svg>`;
+}
+
 export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][EIGEN_PALE_COLOR_ROW])];
 // The color of a card nobody picked one for.
 export const DEFAULT_CARD_COLOR = EIGEN_STICKIES_COLORS[0][1].value;

@@ -1684,6 +1684,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `COLLAB_STORAGE_UNAVAILABLE_CLOSE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_STORAGE_UNAVAILABLE_REASON` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_SYNC_MESSAGE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
+| `colorSquareSvg` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `commentIndicatorColor` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
 | `CONTAINER_CHAT_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
 | `CONTAINER_MEDIA_FOLDER` | `@workspace/lib/constants` | packages/lib/src/constants/container.ts |
@@ -2145,11 +2146,13 @@ rather than inlining `queryClient.invalidateQueries`.
 | `CODE_EXTENSIONS` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `contactAddress` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `contactFullName` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
+| `contactPicture` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `CONVERT_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `DEFAULT_MOUNT_ID` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `describeFileEvent` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `DOCS_TEXT_WIDTHS` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `docsTextWidth` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
+| `drawnAvatar` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `DRIVE_MIME_CHAT` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_DOC` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `DRIVE_MIME_FOLDER` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
@@ -2217,10 +2220,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `orgOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `parseOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `parseReference` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
-| `parseSeedAvatarId` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `peopleNamedIn` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `personLabel` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
-| `personSeed` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `readerRefs` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `RECURRENCE_SCOPES` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `referenceKind` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
@@ -2228,7 +2229,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `RESTART_REASONS` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |
 | `s3ConfigView` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `SEARCH_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
-| `seedAvatarId` | `@workspace/lib/types` | packages/lib/src/types/public.ts |
 | `SERVER_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `sharedChainHead` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `SSEventType` | `@workspace/lib/types` | packages/lib/src/types/sse.ts |

@@ -4,7 +4,6 @@
 
 import { MAX_PUBLIC_USERS_PER_BATCH, WAITLIST_NOTES_MAX_LENGTH } from '@workspace/lib/constants/public';
 import type { InviteCheck, Person, PublicConfig } from '@workspace/lib/types/public';
-import { parseSeedAvatarId } from '@workspace/lib/types/public';
 import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { clientOf } from '../lib/auth/access';
@@ -13,8 +12,7 @@ import { isDemo, isMailAppEnabled } from '../lib/config/env';
 import { getPublicConfig, isSetupRequired } from '../lib/config/server-config';
 import { arePublicLinksEnabled, getServerSettings } from '../lib/config/server-settings';
 import { setCacheHeaders } from '../lib/core/http';
-import { drawFallbackAvatar, GENERIC_AVATAR_SVG, getAvatarById } from '../lib/space/public';
-import { drawPersonAvatar } from '../lib/space/wave-avatar';
+import { generateFallbackSvg, getAvatarById } from '../lib/space/public';
 import { lookUpReferencesForVisitor } from '../lib/user/references';
 import {
     registerFromInvite,
@@ -24,26 +22,15 @@ import {
 } from '../lib/waitlist/waitlist';
 import { emailSchema, memberNameSchema } from './shared-schemas';
 
-// In seconds.
-const SEED_AVATAR_MAX_AGE = 30 * 24 * 60 * 60;
-
 export const publicRouter = new Elysia({ name: 'public' })
-    // An avatar URL built from an empty id, such as of someone with no photo, address or name, ends at `/p/avatar/`,
+    // An avatar URL built from an empty id, such as the plain picture of a person with no photo, ends at `/p/avatar/`,
     // which serves the generic picture rather than a 404.
     .get('/p/avatar', ({ set }) => {
         setCacheHeaders(set, 3600, 'public');
         set.headers['Content-Type'] = 'image/svg+xml';
-        return GENERIC_AVATAR_SVG;
+        return generateFallbackSvg('');
     })
     .get('/p/avatar/:id', async ({ params, set }) => {
-        // A seed has no owner to look up, and its picture never changes.
-        const seed = parseSeedAvatarId(params.id);
-        if (seed !== null) {
-            setCacheHeaders(set, SEED_AVATAR_MAX_AGE, 'public');
-            set.headers['Content-Type'] = 'image/webp';
-            return drawPersonAvatar(seed);
-        }
-
         const avatar = await getAvatarById(params.id);
 
         if (avatar) {
@@ -52,10 +39,9 @@ export const publicRouter = new Elysia({ name: 'public' })
             return avatar;
         }
 
-        const drawn = await drawFallbackAvatar(params.id);
         setCacheHeaders(set, 3600, 'public');
-        set.headers['Content-Type'] = drawn ? 'image/webp' : 'image/svg+xml';
-        return drawn ?? GENERIC_AVATAR_SVG;
+        set.headers['Content-Type'] = 'image/svg+xml';
+        return generateFallbackSvg(params.id);
     })
     .post('/p/users', async ({ body }): Promise<Record<string, Person>> => lookUpReferencesForVisitor(body.ids), {
         body: t.Object({ ids: t.Array(t.String(), { maxItems: MAX_PUBLIC_USERS_PER_BATCH }) }),

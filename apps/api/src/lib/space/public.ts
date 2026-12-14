@@ -1,16 +1,15 @@
 // The picture of a member or a team, looked up by id. The public avatar route serves it to anyone, a visitor without a
-// login included, so it never takes an address. An owner without a picture, or an id nobody has, gets one drawn from the
-// id, and anything else gets the generic one.
+// login included, so it never takes an address. An owner without a picture, or an id nobody has, gets a drawn SVG
+// whose color comes from the id, and anything else gets the generic one.
 
 import * as path from 'node:path';
+import { colorSquareSvg, userColor } from '@workspace/lib/constants/colors';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
-import { personSeed } from '@workspace/lib/types/public';
 import type { BunFile } from 'bun';
 import { getAvatarsDir } from '../config/paths';
 import { getTeamExists } from '../team';
 import { getUserById, isGuest } from '../user';
 import { avatarFileName } from '../user/profile';
-import { drawPersonAvatar, drawTeamAvatar } from './wave-avatar';
 
 export async function getAvatarById(id: string): Promise<BunFile | null> {
     switch (parseReference(id)?.kind) {
@@ -32,20 +31,25 @@ export async function getAvatarById(id: string): Promise<BunFile | null> {
     }
 }
 
-// The picture of an owner without a photo, former members included, drawn from their id. Null for anything else, such as
-// an empty id or an address.
-export async function drawFallbackAvatar(id: string): Promise<Buffer | null> {
+export function generateFallbackSvg(id: string): string {
     switch (parseReference(id)?.kind) {
         case 'person':
-            return drawPersonAvatar(personSeed(id));
+            return colorSquareSvg(userColor(id));
+        // Seven circles that touch each other and the edge of the round picture.
         case 'team':
-            return drawTeamAvatar(personSeed(id));
+            return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-3 -3 6 6">
+  <rect x="-3" y="-3" width="6" height="6" fill="#f1f5f9"/>
+  <g fill="${userColor(id)}">
+    <circle r="1"/>
+    <circle cy="-2" r="1"/>
+    <circle cy="2" r="1"/>
+    <circle cx="1.732" cy="-1" r="1"/>
+    <circle cx="1.732" cy="1" r="1"/>
+    <circle cx="-1.732" cy="-1" r="1"/>
+    <circle cx="-1.732" cy="1" r="1"/>
+  </g>
+</svg>`;
         default:
-            return null;
+            return colorSquareSvg('#94a3b8');
     }
 }
-
-export const GENERIC_AVATAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" fill="#f1f5f9"/>
-  <circle cx="128" cy="128" r="96" fill="#94a3b8"/>
-</svg>`;

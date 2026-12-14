@@ -13,7 +13,7 @@ import { contactFullName, findContactByEmail } from '@workspace/lib/types/contac
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference, parseReference, referenceKind } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
-import { personLabel, seedAvatarId } from '@workspace/lib/types/public';
+import { drawnAvatar, personLabel } from '@workspace/lib/types/public';
 import { useCallback } from 'react';
 import { fetchPerson, fetchPersonForVisitor } from '../user-batcher';
 import { publicUserKeys } from './keys';
@@ -126,11 +126,10 @@ function givenEmail(ref: string, { email }: GivenPerson): string {
     return emailReference(email ?? '') === ref ? ref : '';
 }
 
-// With no photo, a person has the same picture wherever their address shows, and without an address one from their name.
 function givenAvatar(ref: string, { avatar, email, name }: GivenPerson): string {
     if (!avatar) {
         const drawnFrom = ref || emailReference(email ?? '') || name?.trim();
-        return getPublicAvatarUrl(drawnFrom ? seedAvatarId(drawnFrom) : '');
+        return drawnFrom ? drawnAvatar(drawnFrom) : getPublicAvatarUrl('');
     }
     return /^(https?|data):/i.test(avatar) ? avatar : `${API_HOST}/${avatar}`;
 }

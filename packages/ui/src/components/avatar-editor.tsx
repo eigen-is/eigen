@@ -18,19 +18,17 @@ import { UserAvatar } from './user/user-avatar';
 export type AvatarEditorProps = {
     name: string;
     avatar: string;
-    // The saved address, whose drawn picture shows while there is no photo, as everywhere else.
-    email?: string;
     onUpload: (file: File) => void | Promise<void>;
     onRemove?: () => void | Promise<void>;
     className?: string;
 };
 
-export function AvatarEditor({ name, avatar, email, onUpload, onRemove, className }: AvatarEditorProps) {
+export function AvatarEditor({ name, avatar, onUpload, onRemove, className }: AvatarEditorProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     return (
         <div className={cn('group relative h-32 w-32', className)}>
-            <UserAvatar name={name} avatar={avatar} email={email} className="h-full w-full" />
+            <UserAvatar name={name} avatar={avatar} className="h-full w-full" />
 
             <input
                 ref={fileInputRef}

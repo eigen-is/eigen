@@ -2,6 +2,7 @@
 // for a member's or a team's name and photo and for the server's own config, such as its name and version. Someone
 // signed in asks the lookup for who a stored reference is, such as the author of a message or a share entry.
 
+import { colorSquareSvg, userColor } from '../constants/colors';
 import type { LandingLink } from './settings';
 
 // The lookup's answer for one reference. A former member keeps a name and never an address, and an address names
@@ -14,25 +15,10 @@ export type Person =
     | { kind: 'email'; email: string; memberDomain: boolean }
     | { kind: 'nobody' };
 
-// A number drawn from a person's id, address or name, for what Eigen picks for them, such as the color of their cursor
-// and the picture they have without a photo.
-export function personSeed(text: string): number {
-    let hash = 0;
-    for (let i = 0; i < text.length; i++) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
-    return Math.abs(hash);
-}
-
-// What the public avatar route takes in place of an id for a person it has none of, such as a contact outside Eigen:
-// their seed. The address itself never goes into a URL, where a log would keep it.
-const SEED_ID = /^seed_(\d{1,10})$/;
-
-export function seedAvatarId(text: string): string {
-    return `seed_${personSeed(text)}`;
-}
-
-export function parseSeedAvatarId(id: string): number | null {
-    const match = SEED_ID.exec(id);
-    return match && Number(match[1]);
+// The picture of someone without a photo, in the color of their id, address or name. The browser draws it, so an address
+// never goes into a URL, where a log would keep it.
+export function drawnAvatar(text: string): string {
+    return `data:image/svg+xml,${encodeURIComponent(colorSquareSvg(userColor(text)))}`;
 }
 
 const DELETED_ACCOUNT_LABEL = 'Deleted account';

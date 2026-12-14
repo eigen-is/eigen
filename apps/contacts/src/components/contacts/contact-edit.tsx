@@ -7,7 +7,7 @@ import { readableTextColor } from '@workspace/lib/constants/colors';
 import { useLabels } from '@workspace/lib/contacts';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { Address, Contact, CreateContactInput } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
+import { contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
@@ -59,7 +59,7 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
         <PageForm changed={typing} onSubmit={handleSubmit} onCancel={onCancel} submitLabel={isNew ? 'Create' : 'Save'}>
             <PersonSection
                 name={contactFullName(contact)}
-                email={contactAddress(contact, mailDomain)}
+                drawnPicture={contactPicture({ ...contact, avatar: '' }, mailDomain)}
                 fields={fields}
                 onChange={edit}
                 firstNameProblem={problems.firstName}

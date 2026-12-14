@@ -120,7 +120,8 @@ describe('POST /users/lookup', () => {
     test("a former member's photo is the drawn fallback, never a stored image", async () => {
         const res = await ctx.app.handle(new Request(`http://localhost/p/avatar/${leaver.id}`));
         expect(res.status).toBe(200);
-        expect(res.headers.get('Content-Type')).toBe('image/webp');
+        expect(res.headers.get('Content-Type')).toBe('image/svg+xml');
+        expect(await res.text()).toContain('<svg');
     });
 
     test('a value that is no reference is nobody', async () => {

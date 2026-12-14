@@ -1,6 +1,6 @@
 // The small round picture of a person in a comment's member lists and on a card, with their name as its tooltip, such
 // as the assignee chip and the rows of the assignee picker. It shows a stored reference as usePerson does, so an
-// address left in older data has the picture drawn from it and never takes today's holder's face.
+// address left in older data has the color of that address and never takes today's holder's face.
 
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';

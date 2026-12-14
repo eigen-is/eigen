@@ -32,4 +32,4 @@ The new picture shows in the preview straight away, and is saved when you click 
 3. Choose **Remove avatar**.
 4. Click **Save**.
 
-Without a photo, you have a colored pattern that Eigen draws for you. It's always the same one, and everyone sees it.
+Without a photo, your picture is one plain color, the same as your cursor in a shared document.

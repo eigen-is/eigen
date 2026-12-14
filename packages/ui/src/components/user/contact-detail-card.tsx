@@ -5,7 +5,7 @@ import { readableTextColor } from '@workspace/lib/constants/colors';
 import { formatDateOnly } from '@workspace/lib/date';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { Address, Contact } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
+import { contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import { cleanAddress } from '@workspace/lib/validation';
 import { cn } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
@@ -33,8 +33,7 @@ export function ContactDetailCard({ contact, labels, mailOwnerId, className }: C
             <UserDetailHero
                 layout="profile"
                 name={contactFullName(contact)}
-                avatar={contact.avatar}
-                email={contactAddress(contact, mailDomain)}
+                avatar={contactPicture(contact, mailDomain)}
                 subtitle={
                     contact.company && contact.jobTitle ? `${contact.jobTitle} at ${contact.company}` : contact.jobTitle
                 }

@@ -5,6 +5,8 @@
 
 import { addressDomain, cleanAddress } from '../validation';
 import type { Reference } from './owner';
+import { emailReference } from './owner';
+import { drawnAvatar } from './public';
 
 export type Address = {
     street?: string;
@@ -61,6 +63,15 @@ export function contactFullName(contact: Pick<Contact, 'firstName' | 'lastName'>
 export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: string | undefined): string {
     const addresses = contact.email.map((email) => email.trim()).filter((email) => email.length > 0);
     return addresses.find((email) => addressDomain(email) === mailDomain) ?? addresses[0] ?? '';
+}
+
+// The card's photo, or the picture drawn for whoever it is of: the user's own in the color of their id, as everyone sees
+// them, and anyone else's in the color of their address, as their mail shows it.
+export function contactPicture(contact: Contact, mailDomain: string | undefined): string {
+    if (contact.avatar) return contact.avatar;
+    const drawnFrom =
+        contact.eigenId || emailReference(contactAddress(contact, mailDomain)) || contactFullName(contact);
+    return drawnFrom ? drawnAvatar(drawnFrom) : '';
 }
 
 // A list of a whole book asks once per row, so each list is indexed once. A list is never changed in place: a change

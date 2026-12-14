@@ -14,7 +14,7 @@ To fill them in, open the contact and click the pencil icon (**Edit**) in the to
 
 ## Add a photo
 
-Click the camera button on the avatar circle at the top of the form and choose **Upload from files**. To take a photo off, choose **Remove avatar** in the same menu. A contact without a photo has a colored pattern, which Eigen draws from their email address, or from their name if they have none.
+Click the camera button on the avatar circle at the top of the form and choose **Upload from files**. To take a photo off, choose **Remove avatar** in the same menu. A contact without a photo has a plain color, which always stays the same for one email address.
 
 ## Workplace details
 
