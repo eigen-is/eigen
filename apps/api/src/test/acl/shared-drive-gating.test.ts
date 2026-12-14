@@ -337,11 +337,6 @@ describe('SharedDrive gating enumeration', () => {
         // Owner-only (trash surface).
         restorePaths: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.restorePaths(mountId, [fileId]) },
         listTrash: { gate: 'denies', reason: 'owner-only', call: (sd) => sd.listTrash(mountId) },
-        permanentlyDelete: {
-            gate: 'denies',
-            reason: 'owner-only',
-            call: (sd) => sd.permanentlyDelete(mountId, fileId),
-        },
         permanentlyDeletePaths: {
             gate: 'denies',
             reason: 'owner-only',

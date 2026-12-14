@@ -410,11 +410,6 @@ export class SharedDrive {
         return this.drive.listTrash(mountId);
     }
 
-    public async permanentlyDelete(mountId: string, pathId: string): Promise<void> {
-        await this.requireDriveOwner('Only the drive owner can permanently delete from trash');
-        return this.drive.permanentlyDelete(mountId, pathId, this.user);
-    }
-
     public async permanentlyDeletePaths(mountId: string, ids: readonly string[]): Promise<BulkResult> {
         await this.requireDriveOwner('Only the drive owner can permanently delete from trash');
         return this.drive.permanentlyDeletePaths(mountId, ids, this.user);
