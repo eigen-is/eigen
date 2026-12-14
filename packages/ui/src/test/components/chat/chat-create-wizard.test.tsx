@@ -235,9 +235,16 @@ test('a person typed but not added counts as a change, and Next adds them before
     expect(document.body.textContent).toContain('Discard changes?');
     await act(async () => button('Keep editing').click());
 
+    button('Next').focus();
     await act(async () => button('Next').click());
     expect(buttonNamed('Remove ada@example.com')).not.toBeNull();
     expect(document.querySelector('#chat-wizard-name')).toBeNull();
+    // While it looks for an existing chat Next spins and keeps the focus, which a disabled button would drop.
+    expect(button('Next').getAttribute('aria-busy')).toBe('true');
+    expect(button('Next').disabled).toBe(false);
+    await act(async () => button('Next').click());
+    expect(document.querySelector('#chat-wizard-name')).toBeNull();
+    expect(document.activeElement === button('Next')).toBe(true);
     await lookUp();
     await act(async () => button('Next').click());
     expect(document.querySelector('#chat-wizard-name')).not.toBeNull();
