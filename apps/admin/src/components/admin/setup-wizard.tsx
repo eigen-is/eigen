@@ -265,7 +265,6 @@ function SetupFieldset({
                     value={fields.adminName}
                     onChange={(adminName) => onChange({ adminName })}
                     autoComplete="name"
-                    className="gap-1.5"
                     labelClassName="leading-none"
                 />
 

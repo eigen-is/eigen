@@ -112,9 +112,9 @@ export function AppPasswords({ email }: { email: string }) {
                         onChange={setName}
                         message={FIELD_MESSAGES.nameMissing}
                         maxLength={APP_PASSWORD_NAME_MAX_LENGTH}
-                        className="flex-1 gap-1"
+                        className="flex-1"
                     />
-                    <Button type="submit" className="mt-6" pending={pending}>
+                    <Button type="submit" className="mt-7" pending={pending}>
                         <Plus className="h-4 w-4 mr-1" />
                         Generate
                     </Button>

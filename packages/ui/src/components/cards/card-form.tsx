@@ -156,7 +156,6 @@ export function CardForm({
                 <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto py-4">
                     <RequiredTextField
                         label="Title"
-                        className="gap-2"
                         value={title}
                         onChange={setTitle}
                         placeholder={placeholderTitle}

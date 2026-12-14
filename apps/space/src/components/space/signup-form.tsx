@@ -53,7 +53,6 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
                     render={({ field, fieldState }) => (
                         <MemberNameField
                             autoComplete="name"
-                            className="gap-2"
                             labelClassName={cn('leading-none', fieldState.error && 'text-destructive')}
                             error={fieldState.error?.message}
                             {...field}
