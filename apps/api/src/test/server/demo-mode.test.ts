@@ -1,10 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { and, eq } from 'drizzle-orm';
-import { account as accountSchema, member as memberSchema, user as userSchema } from '../../../auth-schema';
+import { member as memberSchema, user as userSchema } from '../../../auth-schema';
 import { requireMailEnabled } from '../../lib/auth/access';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getDemoPersonaPool } from '../../lib/auth/demo-persona-pool';
-import { signInWithScopedPassword } from '../../lib/auth/guest-auth';
 import { getServerConfig } from '../../lib/config/server-config';
 import { sendMail } from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
@@ -25,27 +24,12 @@ async function resolveUserId(res: Response): Promise<string> {
 describe('Demo mode', () => {
     let ctx: TestContext;
     let orgId: string;
-    let originalPasswords: { id: string; password: string | null }[];
 
     beforeAll(async () => {
         ctx = await getTestContext();
         const config = getServerConfig();
         if (!config) throw new Error('server config not set');
         orgId = config.orgId;
-        originalPasswords = getAuthDrizzleDb()
-            .select({ id: accountSchema.id, password: accountSchema.password })
-            .from(accountSchema)
-            .where(eq(accountSchema.providerId, 'credential'))
-            .all();
-    });
-
-    // Entry sign-ins overwrite the picked persona's password with the demo-derived HMAC; restore the
-    // originals so later suite files (WebDAV Basic auth) can still sign in with the seeded passwords.
-    afterAll(() => {
-        const db = getAuthDrizzleDb();
-        for (const row of originalPasswords) {
-            db.update(accountSchema).set({ password: row.password }).where(eq(accountSchema.id, row.id)).run();
-        }
     });
 
     // Restore the toggle after every test — a leaked EIGEN_DEMO would 403 api-key creation and
@@ -108,8 +92,8 @@ describe('Demo mode', () => {
             expect(res.headers.get('location')).toBe('/space');
             expect(res.headers.get('set-cookie') || '').toContain('better-auth.session_token');
 
-            // The pool is org members only (bob/charlie in isolation); the owner (alice) is excluded
-            // by the role='member' filter.
+            // The pool is org members only, so the owner is never a candidate, whatever the draw.
+            expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.alice.user.id)).toBe(false);
             const resolvedId = await resolveUserId(res);
             expect(resolvedId).not.toBe(ctx.alice.user.id);
             const memberRow = getAuthDrizzleDb()
@@ -125,35 +109,6 @@ describe('Demo mode', () => {
             const before = securityLogLines().length;
             expect((await enter('203.0.113.77')).status).toBe(302);
             expect(securityLogLinesSince(before, { ip: '203.0.113.77' })).toEqual([]);
-        });
-
-        test('re-entry overwrites a tampered persona password (self-healing)', async () => {
-            process.env['EIGEN_DEMO'] = '1';
-            const db = getAuthDrizzleDb();
-
-            // Corrupt bob's credential so a plain sign-in with his derived password would fail.
-            db.update(accountSchema)
-                .set({ password: 'tampered-not-a-valid-hash' })
-                .where(eq(accountSchema.userId, ctx.bob.user.id))
-                .run();
-
-            // The entry route re-derives and overwrites the persona password before signing in, so a
-            // visitor's tamper can't lock the next visitor out. Prove it against bob through the exact
-            // mechanism the route uses — the shared-DB suite can hold many members, so the route's
-            // random pick can't be forced onto bob without poisoning the pool.
-            const healed = await signInWithScopedPassword('demo', ctx.bob.user.id, ctx.bob.user.email);
-            expect(await resolveUserId(healed)).toBe(ctx.bob.user.id);
-            const bobAccount = db
-                .select({ password: accountSchema.password })
-                .from(accountSchema)
-                .where(eq(accountSchema.userId, ctx.bob.user.id))
-                .get();
-            expect(bobAccount?.password).not.toBe('tampered-not-a-valid-hash');
-
-            // The owner is never a candidate: the role='member' filter keeps alice out of the pool
-            // the route draws from — deterministically, not by luck across random draws.
-            const pool = getDemoPersonaPool(orgId);
-            expect(pool.some((p) => p.id === ctx.alice.user.id)).toBe(false);
         });
 
         test('rate-limits the public entry route per IP', async () => {
@@ -175,8 +130,7 @@ describe('Demo mode', () => {
             // exclusion below would pass vacuously.
             expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.charlie.user.id)).toBe(true);
 
-            // A 2FA member would divert signInEmail into the 2FA flow (no session cookie), so the
-            // pool query the route draws from must drop them the instant 2FA is enabled.
+            // The entry asks for no code, so it must never sign a visitor in past a member's 2FA.
             db.update(userSchema).set({ twoFactorEnabled: true }).where(eq(userSchema.id, ctx.charlie.user.id)).run();
             try {
                 expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.charlie.user.id)).toBe(false);
@@ -191,7 +145,7 @@ describe('Demo mode', () => {
             expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.charlie.user.id)).toBe(true);
         });
 
-        // signInEmail would answer a deactivated persona with 403, so the entry would fail at random.
+        // A deactivated persona's sign-in answers 403, so the entry would fail at random.
         test('a deactivated member is excluded from the pool', () => {
             expect(getDemoPersonaPool(orgId).some((p) => p.id === ctx.charlie.user.id)).toBe(true);
             setDeactivatedAt(ctx.charlie.user.id, new Date());

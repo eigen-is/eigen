@@ -27,12 +27,13 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq, isNull, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
-import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
+import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isDemo, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -96,7 +97,7 @@ const ssoStartBody = z.object({
     newUserCallbackURL: ssoReturn.optional(),
 });
 
-// better-auth runs validateUserInfo and its user hooks only inside one of its endpoints, so a member is made in one.
+// better-auth runs validateUserInfo and its user hooks, and signs a cookie, only inside one of its endpoints.
 const eigenMembers = {
     id: 'eigen-members',
     endpoints: {
@@ -126,6 +127,19 @@ const eigenMembers = {
                     });
                 }
                 return ctx.json({ user });
+            },
+        ),
+        // For a guest whose emailed code was right, and a demo visitor. Its caller has checked who asks.
+        signInWithoutPassword: createAuthEndpoint.serverOnly(
+            { method: 'POST', body: z.object({ userId: z.string() }) },
+            async (ctx) => {
+                const user = await getUserById(ctx.body.userId);
+                if (!user || !(isGuest(user) || isDemo())) {
+                    throw new APIError('FORBIDDEN', { message: 'Only a guest signs in without a password' });
+                }
+                const session = await ctx.context.internalAdapter.createSession(user.id);
+                await setSessionCookie(ctx, { session, user });
+                return ctx.json({ success: true });
             },
         ),
     },

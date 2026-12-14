@@ -19,7 +19,7 @@ import type { SSEvent } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
 import { app } from '../app';
 import { auth } from '../lib/auth/auth';
-import { createGuestUser, signInWithScopedPassword } from '../lib/auth/guest-auth';
+import { createGuestUser } from '../lib/auth/guest-auth';
 import { getServerSettings, updateServerSettings } from '../lib/config/server-settings';
 import { getHome } from '../lib/home';
 import { drainHomeDeliveries } from '../lib/home/home-relay';
@@ -192,8 +192,13 @@ export async function createTestUserOnStorage(storageType: ServerStorageType, na
 export async function createTestGuest(name: string): Promise<TestUser> {
     const email = `${name.toLowerCase().replaceAll(' ', '-')}-${crypto.randomUUID()}@external.com`;
     const guest = await createGuestUser(email);
-    const signIn = await signInWithScopedPassword('guest', guest.id, email);
-    return { id: guest.id, email, name: guest.name, sessionToken: extractSessionToken(signIn.headers) };
+    return { id: guest.id, email, name: guest.name, sessionToken: await guestSessionToken(guest.id) };
+}
+
+// The session a guest's right code gives them.
+export async function guestSessionToken(guestId: string): Promise<string> {
+    const { headers } = await auth.api.signInWithoutPassword({ body: { userId: guestId }, returnHeaders: true });
+    return extractSessionToken(headers);
 }
 
 export async function signsIn(email: string, password: string): Promise<boolean> {

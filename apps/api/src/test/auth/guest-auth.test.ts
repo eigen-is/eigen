@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq } from 'drizzle-orm';
-import { account, user as userSchema, verification as verificationSchema } from '../../../auth-schema';
+import { user as userSchema, verification as verificationSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
-import { createGuestUser, signInWithScopedPassword } from '../../lib/auth/guest-auth';
+import { createGuestUser } from '../../lib/auth/guest-auth';
 import { MAX_OTP_GUESSES, MAX_OTP_REQUESTS_PER_EMAIL } from '../../lib/auth/otp-rate-limit';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
@@ -11,65 +11,21 @@ import { getSharedDatabase } from '../../lib/drive/shared';
 import { sharedPaths } from '../../lib/drive/shared-schema';
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
-import { createMember } from '../../lib/user/member';
 import { testRef } from '../reference-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
-import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, present } from '../setup';
-
-// A member made with no login at all, as the tests of the credential account start from.
-async function memberWithoutLogins(email: string, name: string) {
-    const created = await createMember({ email, password: crypto.randomUUID(), name });
-    getAuthDrizzleDb().delete(account).where(eq(account.userId, created.id)).run();
-    return created;
-}
+import {
+    assertJson,
+    authedRequest,
+    createTestGuest,
+    extractSessionToken,
+    getTestContext,
+    hasSession,
+    present,
+} from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 
 describe('Guest Auth', () => {
-    test('a scoped sign-in stores the HMAC-SHA256 of scope:email under the auth secret, one per scope', async () => {
-        const email = `scoped-${crypto.randomUUID()}@test.eigen.is`;
-        const created = await createMember({ email, password: crypto.randomUUID(), name: 'Scoped' });
-        const signIn = (scope: string) => {
-            const password = new Bun.CryptoHasher('sha256', auth.options.secret)
-                .update(`${scope}:${email}`)
-                .digest('hex');
-            return auth.api.signInEmail({ body: { email, password }, asResponse: true });
-        };
-
-        expect((await signInWithScopedPassword('guest', created.id, email)).status).toBe(200);
-        expect((await signIn('guest')).status).toBe(200);
-        expect((await signIn('demo')).status).toBe(401);
-    });
-
-    test("a scoped sign-in writes the credential account and leaves another provider's account alone", async () => {
-        const email = `scoped-provider-${crypto.randomUUID()}@test.eigen.is`;
-        const created = await memberWithoutLogins(email, 'Scoped Provider');
-        const context = await auth.$context;
-        // The other provider's row comes first, so a lookup by user alone finds it before the credential row.
-        await context.internalAdapter.createAccount({
-            userId: created.id,
-            providerId: 'oidc',
-            accountId: `oidc-${crypto.randomUUID()}`,
-        });
-        await context.internalAdapter.createAccount({
-            userId: created.id,
-            providerId: 'credential',
-            accountId: created.id,
-            password: await context.password.hash(crypto.randomUUID()),
-        });
-
-        expect((await signInWithScopedPassword('guest', created.id, email)).status).toBe(200);
-        const accounts = await context.internalAdapter.findAccounts(created.id);
-        expect(accounts.find((account) => account.providerId === 'oidc')?.password).toBeFalsy();
-    });
-
-    test('a scoped sign-in creates the credential account when there is none', async () => {
-        const email = `scoped-none-${crypto.randomUUID()}@test.eigen.is`;
-        const created = await memberWithoutLogins(email, 'Scoped None');
-
-        expect((await signInWithScopedPassword('demo', created.id, email)).status).toBe(200);
-        expect(await (await auth.$context).internalAdapter.findCredentialAccount(created.id)).not.toBeNull();
-    });
-
     let ctx: TestContext;
     let aliceRootId: string;
 
@@ -79,6 +35,59 @@ describe('Guest Auth', () => {
         const rootRes = await authedRequest(ctx.alice.user.sessionToken, `/drive/${ctx.alice.user.id}/default/root`);
         const root = await assertJson<DrivePath>(rootRes);
         aliceRootId = root.id;
+    });
+
+    describe('signing in without a password', () => {
+        const signIn = (userId: string) => auth.api.signInWithoutPassword({ body: { userId }, asResponse: true });
+        // All but the cookie's value, which is the session's own.
+        const cookieFlags = (res: Response) =>
+            res.headers.getSetCookie().map((cookie) => cookie.replace(/=[^;]*/, '='));
+
+        test('gives a guest the cookie a password sign-in gives, and dates the sign-in', async () => {
+            const guest = await createGuestUser(`mint-${crypto.randomUUID()}@external.com`);
+            const res = await signIn(guest.id);
+            expect(res.status).toBe(200);
+            expect(await hasSession(extractSessionToken(res.headers))).toBe(true);
+            const row = getAuthDrizzleDb().select().from(userSchema).where(eq(userSchema.id, guest.id)).get();
+            expect(row?.lastLoginAt).toBeInstanceOf(Date);
+
+            const { email } = ctx.bob.user;
+            const byPassword = await auth.api.signInEmail({
+                body: { email, password: 'testpassword123' },
+                asResponse: true,
+            });
+            expect(cookieFlags(res)).toEqual(cookieFlags(byPassword));
+        });
+
+        test('refuses a member and an id nobody has, with no cookie', async () => {
+            for (const userId of [ctx.bob.user.id, crypto.randomUUID()]) {
+                const res = await signIn(userId);
+                expect(res.status).toBe(403);
+                expect(res.headers.getSetCookie()).toEqual([]);
+            }
+        });
+
+        test('refuses a deactivated guest, with no cookie', async () => {
+            const guest = await createTestGuest('Refused Guest');
+            setDeactivatedAt(guest.id, new Date());
+            const res = await signIn(guest.id);
+            expect(res.status).toBe(403);
+            expect(res.headers.getSetCookie()).toEqual([]);
+        });
+
+        test('is no route', async () => {
+            const { id } = await createTestGuest('Outside Caller');
+            for (const path of ['/auth/sign-in-without-password', '/auth/signInWithoutPassword', '/auth/']) {
+                const res = await ctx.app.handle(
+                    new Request(`http://localhost${path}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId: id }),
+                    }),
+                );
+                expect({ path, status: res.status }).toEqual({ path, status: 404 });
+            }
+        });
     });
 
     describe('open signup setting', () => {
@@ -448,18 +457,27 @@ describe('Guest Auth', () => {
         });
 
         test('a sign-in whose response is not ok writes no ok line', async () => {
-            const email = `logged-refused-${crypto.randomUUID()}@external.com`;
-            const otp = await requestOtpAndCapture(email);
-            // No password is set, so better-auth refuses the new guest's sign-in.
-            const credentials = await import('../../lib/auth/credential-password');
-            const unset = spyOn(credentials, 'setCredentialPassword').mockResolvedValue();
+            const guest = await createTestGuest('Logged Refused');
+            setDeactivatedAt(guest.id, new Date());
+            const otp = await requestOtpAndCapture(guest.email);
             const before = securityLogLines().length;
-            try {
-                expect((await verifyOtp(email, otp)).status).toBe(401);
-            } finally {
-                unset.mockRestore();
-            }
+            expect((await verifyOtp(guest.email, otp)).status).toBe(403);
             expect(securityLogLinesSince(before, { method: 'guest-code' })).toEqual([]);
+        });
+
+        // better-auth's password sign-in takes none of these.
+        test.each([
+            ['zoe', 'münchen.de'],
+            ['zoë', 'example.com'],
+            ['a&b', 'example.com'],
+        ])('%s@%s asks for a code and signs in', async (name, domain) => {
+            const email = `${name}-${crypto.randomUUID()}@${domain}`;
+            const res = await verifyOtp(email, await requestOtpAndCapture(email));
+            expect(res.status).toBe(200);
+            const guest = present(await getUserByEmail(email), 'the guest');
+            expect(guest.email).toBe(email);
+            const me = await authedRequest(extractSessionToken(res.headers), `/notifications/${guest.id}`);
+            expect(me.status).toBe(200);
         });
 
         test('a code asked for before its domain became a member domain makes no guest', async () => {
