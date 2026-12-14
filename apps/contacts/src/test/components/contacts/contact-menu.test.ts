@@ -69,6 +69,11 @@ test('a card with your email reaches you, in any case and with spaces around it'
     expect(reachesYou(card({ email: ['ada@example.com', '  ME@Test.Eigen.is '] }), user)).toBe(true);
 });
 
+test('a card with your email reaches you in either spelling of its domain', () => {
+    const me = { ...user, email: 'me@xn--mnchen-3ya.de' };
+    expect(reachesYou(card({ email: ['me@münchen.de'] }), me)).toBe(true);
+});
+
 test("someone else's card does not reach you", () => {
     expect(reachesYou(card({ eigenId: 'u2', email: ['ada@example.com'] }), user)).toBe(false);
 });

@@ -8,6 +8,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { isAttendee } from '@workspace/lib/calendar';
 import type { Attendee } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { Badge } from '@workspace/ui/components/badge';
 import { ATTENDEE_STATUS_ICON, ATTENDEE_STATUS_LABEL, AttendeeItem } from '@workspace/ui/components/calendar';
 import type { AddedPerson } from '@workspace/ui/components/contacts';
@@ -31,16 +32,16 @@ type GuestInput = ReturnType<typeof useContactInput> & {
 export function useGuestInput({ attendees, onChange }: GuestList): GuestInput {
     const { user } = useAuth();
     const withGuest = (guest: AddedPerson): Attendee[] => [
-        ...attendees.filter((a) => a.email.toLowerCase() !== guest.email),
+        ...attendees.filter((a) => cleanAddress(a.email) !== guest.email),
         { email: guest.email, name: guest.displayName, status: 'pending', role: 'required', ref: guest.ref },
     ];
     const input = useContactInput({
         listed: attendees.map((a) => a.email),
         listedRefs: new Map(
-            attendees.flatMap((a): [string, Reference][] => (a.ref ? [[a.email.toLowerCase(), a.ref]] : [])),
+            attendees.flatMap((a): [string, Reference][] => (a.ref ? [[cleanAddress(a.email), a.ref]] : [])),
         ),
         onAdd: (contact) => {
-            if (contact.email === user?.email?.toLowerCase()) return 'You cannot invite yourself';
+            if (contact.email === cleanAddress(user?.email ?? '')) return 'You cannot invite yourself';
             onChange(withGuest(contact));
         },
     });
@@ -87,7 +88,7 @@ export function AttendeeEditor({ attendees, onChange, input }: GuestList & { inp
                                     </Badge>
                                     <TooltipButton
                                         icon={XIcon}
-                                        tooltipText={`Remove ${attendee.email}`}
+                                        tooltipText={`Remove ${cleanAddress(attendee.email)}`}
                                         className={cn(HOVER_REVEAL_CLASS, 'h-6 w-6')}
                                         onClick={() => onChange(attendees.filter((a) => !isAttendee(a, attendee)))}
                                     />

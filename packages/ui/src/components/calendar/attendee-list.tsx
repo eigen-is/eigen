@@ -9,6 +9,7 @@ import { copyToClipboard } from '@workspace/lib/clipboard';
 import { usePeople } from '@workspace/lib/public';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
 import { emailReference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { Check, CircleDashed, ClipboardCopy, HelpCircle, X as XIcon } from 'lucide-react';
 import { Badge } from '../badge';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
@@ -56,7 +57,7 @@ export function AttendeeList({ attendees, organizer, remaining = 0 }: AttendeeLi
     const people = usePeople(refs);
     const handleCopyEmails = () => {
         const emails = listed.flatMap((line) => {
-            const email = line.ref ? people[line.ref]?.resolvedEmail : line.email;
+            const email = line.ref ? people[line.ref]?.resolvedEmail : cleanAddress(line.email);
             return email ? [email] : [];
         });
         copyToClipboard(emails.join(', '), 'Emails copied to clipboard');
@@ -106,7 +107,7 @@ export function AttendeeItem({ person }: { person: Attendee | Organizer }) {
     return (
         <UserItem
             reference={person.ref ?? emailReference(person.email)}
-            name={person.name || person.email}
+            name={person.name || cleanAddress(person.email)}
             email={person.email}
         />
     );

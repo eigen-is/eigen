@@ -1,13 +1,13 @@
 // Sign-in for the protocols that cannot use a browser session. authenticateBasic reads HTTP Basic auth for the DAV
-// servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an
-// internal route. The password is an app password or, for an account without 2FA, the account password. A
-// guest's or a deactivated account's address is refused like an unknown one, and failed attempts are rate limited per
-// email and per IP and written to the security log. A client signs in on every request or login, so a credential that
+// servers, such as CalDAV and WebDAV, and the mail server's login check reaches verifyProtocolAuth through an internal
+// route. The password is an app password or, for an account without 2FA, the account password. Failed attempts are rate
+// limited per email and per IP and written to the security log. A client signs in on every request, so a password that
 // passed is remembered.
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ProtocolRefusal } from '@workspace/lib/types/security-log';
+import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 import { writeSecurityLog } from '../security-log/security-log';
 import type { User } from '../user';
@@ -60,11 +60,13 @@ function decodeCredentials(base64: string): string {
 // `ip` is the client's address, not the caller's, such as the one Dovecot forwards for a mail login. Dovecot's own
 // sessions have none, and then only the email's failure count fills.
 export async function verifyProtocolAuth(
-    email: string,
+    address: string,
     password: string,
     via: 'mail' | 'dav',
     ip?: string,
 ): Promise<User> {
+    // Cleaned for the failure count too, or every spelling of one address would get guesses of its own.
+    const email = cleanAddress(address);
     const found = await getUserByEmail(email);
     // A guest signs in only with an emailed code, and a deactivated account nowhere, so here either is refused like an
     // unknown address.

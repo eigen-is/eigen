@@ -100,6 +100,15 @@ async function openLogin(url: string) {
     return { router, unmount };
 }
 
+test.each([
+    '/login?email=Zoe%40xn--mnchen-3ya.de',
+    `/login?redirect=${encodeURIComponent('/box/sent?email=Zoe%40xn--mnchen-3ya.de')}`,
+])("%s fills in the guest's address with the letters of its domain", async (url) => {
+    const { unmount } = await openLogin(url);
+    expect(document.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('zoe@münchen.de');
+    await unmount();
+});
+
 test("a failed sign-in's code shows its sentence and leaves the URL with its description, the rest kept", async () => {
     const { router, unmount } = await openLogin(
         '/login?redirect=%2Fbox%2Fsent&error=access_denied&error_description=Call%20555-0100',

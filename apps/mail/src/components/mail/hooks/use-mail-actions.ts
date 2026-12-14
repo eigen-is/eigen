@@ -27,14 +27,14 @@ import {
 } from '@workspace/lib/mail';
 import type { DraftUpdateOptions, Email, EmailDraft, EmailSummary, NewDraft } from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Route } from '../../../routes/_auth.$filterType.$filterId';
 import { useMailDetail } from './use-mail-detail';
 
 // Undo has one slot, as in Gmail: only the latest reversible action is kept. `done` stops one action from being
-// reversed twice, such as by `z` and then its toast's Undo. `answered` settles once the server answered the action. A
-// flag change keeps the state to go back to.
+// reversed twice, such as by `z` and then its toast's Undo, and a flag change keeps the state to go back to.
 type Reversible = { done?: boolean; answered: Promise<unknown> };
 type MoveUndo = Reversible & { kind: 'move'; items: { emailId: string; from: string }[] };
 type Undoable = MoveUndo | (Reversible & { kind: 'flags'; ids: string[]; read?: boolean; flagged?: boolean });
@@ -107,9 +107,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         return ids.flatMap((id) => byId.get(id) ?? []);
     };
 
-    // Reverses the passed snapshot with the raw mutations, or the undo would record itself, so an old toast undoes the
-    // action it was shown for. It waits for the action's answer, or an undo pressed at once could reach the server
-    // first. A move goes back in one request per mailbox its emails came from.
+    // Uses the raw mutations, or the undo would record itself, and waits for the action's answer, or an undo pressed
+    // at once could reach the server first.
     const reverse = (action: Undoable) => {
         if (action.done) return;
         action.done = true;
@@ -147,9 +146,8 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         });
     };
 
-    // The slot is taken at once, so `z` undoes the latest action. The toast waits for the answer and counts what moved,
-    // and the undo then covers only that; a move that failed as a whole or for every message gives the slot up and
-    // leaves an undo already pressed nothing to move.
+    // The slot is taken at once, so `z` undoes the latest action. The answer then cuts the undo down to what moved, so
+    // a move that failed leaves an undo already pressed nothing to move.
     const moveWithUndo = (rows: readonly EmailSummary[], mailbox: string, wording: string) => {
         if (rows.length === 0) return;
         const giveUp = () => {
@@ -269,11 +267,11 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         const email = await getEmailById(emailId);
         if (!email) return;
         const sender = email.replyTo || email.from;
-        const myEmail = user?.email?.toLowerCase();
+        const myEmail = cleanAddress(user?.email ?? '');
         const everyone = [sender, email.to, email.cc]
-            .flatMap((field) => (Array.isArray(field) ? field : [field]))
+            .flat()
             .flatMap((field) => flattenAddresses(field?.value))
-            .filter((addr) => addr.address.toLowerCase() !== myEmail);
+            .filter((addr) => cleanAddress(addr.address) !== myEmail);
         const prior = email.references ? (Array.isArray(email.references) ? email.references : [email.references]) : [];
         detail.open({
             prefillDraft: {

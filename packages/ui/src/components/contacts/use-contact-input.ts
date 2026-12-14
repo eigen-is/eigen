@@ -9,7 +9,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactFullName, findContactByEmail } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import type { ParsedContactInput } from '@workspace/lib/validation';
-import { FIELD_MESSAGES, parseContactInput } from '@workspace/lib/validation';
+import { cleanAddress, FIELD_MESSAGES, parseContactInput } from '@workspace/lib/validation';
 import { useState } from 'react';
 
 // A typed person is only an address. A picked one also has a reference when the list it came from knows it, such as a
@@ -38,8 +38,8 @@ export function useContactInput({
 }: {
     // The addresses or references the field's list holds already.
     listed: readonly string[];
-    // The reference a listed address holds, by lower-case address. One address has one holder, so a member picked
-    // under another reference is its new holder, and `onAdd` takes them to replace the former one.
+    // The reference each listed address holds, by clean address. A member picked under another is its new holder,
+    // and `onAdd` takes them to replace the former one.
     listedRefs?: ReadonlyMap<string, Reference>;
     // Returns the reason it refuses the person, or nothing to take them.
     onAdd: (person: AddedPerson) => string | undefined;
@@ -58,7 +58,7 @@ export function useContactInput({
     const take = (person: AddedPerson): Committed => {
         const held = listedRefs?.get(person.email);
         const replaces = person.ref !== undefined && held !== undefined && held !== person.ref;
-        if (!replaces && listed.some((id) => id.toLowerCase() === person.email || id === person.ref)) {
+        if (!replaces && listed.some((id) => cleanAddress(id) === person.email || id === person.ref)) {
             return refused(`${person.email} is already in the list`);
         }
         const reason = onAdd(person);
@@ -89,7 +89,7 @@ export function useContactInput({
         value,
         handleChange,
         pick: ({ email, displayName, ref }) => {
-            take({ email: email.toLowerCase(), displayName, ref });
+            take({ email: cleanAddress(email), displayName, ref });
         },
         submit: () => {
             commitTyped();

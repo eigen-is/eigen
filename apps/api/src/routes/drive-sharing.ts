@@ -13,6 +13,7 @@ import type {
 } from '@workspace/lib/types/drive-access';
 import type { ClientFileEventInput, FileEvent, PathWatchStatus } from '@workspace/lib/types/file-history';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
+import { cleanAddress } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest } from '../lib/auth/access';
@@ -60,8 +61,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         async ({ params, body, user }): Promise<{ success: boolean }> => {
             requireNonGuest(user);
             const drive = await getSharedDrive(params.ownerId, user);
-            // The server merges the change onto the ACL as it is now, so two people sharing at once can't undo each
-            // other. On another owner's drive SharedDrive ignores the user and uses its own.
+            // The change merges onto the ACL as it is now, so two people sharing at once can't undo each other.
             await drive.updateACLDelta(
                 params.mountId,
                 params.pathId,
@@ -105,8 +105,8 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         '/drive/:ownerId/:mountId/path/:pathId/access-check',
         async ({ params, body, user }): Promise<DriveAccessCheckResult> => {
             requireNonGuest(user);
-            const self = user.email.toLowerCase();
-            const emails = body.emails.filter((email) => email.toLowerCase() !== self);
+            const self = cleanAddress(user.email);
+            const emails = body.emails.filter((email) => cleanAddress(email) !== self);
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.checkAccessForEmails(params.mountId, params.pathId, emails);
         },
@@ -174,8 +174,7 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         },
         { auth: true, query: t.Object({ limit: t.Optional(t.Integer({ minimum: 1, maximum: 100 })) }) },
     )
-    // History events that a client sends. The body's union lists the event types that a client may
-    // post. Every other type is written by the server only.
+    // A client may post only the event types the body lists; the server alone writes the others.
     .post(
         '/drive/:ownerId/:mountId/path/:pathId/history',
         async ({ params, body, user }): Promise<{ success: boolean }> => {
@@ -188,7 +187,6 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
             body: clientFileEventBody,
         },
     )
-    // Watching a file or a folder. A folder's watch covers everything under it.
     .post(
         '/drive/:ownerId/:mountId/path/:pathId/watch',
         async ({ params, user }): Promise<{ success: boolean }> => {

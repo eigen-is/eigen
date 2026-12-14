@@ -6,7 +6,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { withCommentIndex } from '../../lib/chat/comment-index';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import type { OutboundMail } from '../../lib/mailer/mailer';
@@ -410,6 +410,32 @@ describe('Comment assignee, who may be picked', () => {
         const refused = { status: 400, text: expect.stringContaining(NOT_A_MEMBER) };
         expect(await ask(ctx.charlie.user.email)).toEqual(refused);
         expect(await ask(`nobody-${crypto.randomUUID()}@test.eigen.is`)).toEqual(refused);
+    });
+
+    test('a member and a guest on an international domain are picked in either spelling', async () => {
+        await updateServerConfig({ memberDomains: { 'xn--mnchen-3ya.de': true } });
+        const member = await createTestUser('zoe@xn--mnchen-3ya.de', 'testpassword123', 'Zoe Huber');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${docId}/acl`, {
+            add: [
+                { id: member.id, read: true, write: false },
+                { id: 'max@xn--kln-sna.example', read: true, write: false },
+            ],
+        });
+        const home = await getHome(ctx.alice.user.id);
+        for (const [typed, stored] of [
+            ['Zoe@münchen.de', member.id],
+            ['zoe@XN--MNCHEN-3YA.de', member.id],
+            ['max@köln.example', 'max@köln.example'],
+            ['max@xn--kln-sna.example', 'max@köln.example'],
+        ]) {
+            const token = ctx.alice.user.sessionToken;
+            const assign = (value: string | null) =>
+                patchAssignee(token, ctx.alice.user.id, mountId, docId, chatName, value);
+            expect([typed, (await assign(typed)).status]).toEqual([typed, 200]);
+            const row = await withCommentIndex(home.drive, mountId, docId, (index) => index.get(chatName));
+            expect(row?.assignee).toBe(testRef(stored));
+            await assertJson(await assign(null));
+        }
     });
 
     test('a member who may write but not read is refused', async () => {

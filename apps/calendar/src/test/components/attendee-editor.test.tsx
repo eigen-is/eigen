@@ -26,7 +26,8 @@ const grace: Contact = {
     phone: [],
 };
 let suggestions: ContactSuggestion[] = [];
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { email: 'Me@example.com' } }) }));
+const user = { email: 'Me@example.com' };
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user }) }));
 mock.module('@workspace/lib/contacts', () => ({
     ...realContacts,
     useContacts: () => ({ data: [grace] }),
@@ -112,6 +113,30 @@ test('a guest already on the list is refused under the field, and the list stays
     expect(message?.textContent).toBe('ada@example.org is already in the list');
 });
 
+// A line a phone wrote keeps its spelling, or the save would write it again.
+const zoe: Attendee = { email: 'Zoe@xn--mnchen-3ya.de', status: 'accepted', role: 'required' };
+
+test('a guest on the event in another spelling is refused, and reads with the letters of her domain', async () => {
+    expect(await addGuest('zoe@münchen.de', [zoe])).toEqual([]);
+    const message = document.querySelector('[data-slot="field-error"]');
+    expect(message?.textContent).toBe('zoe@münchen.de is already in the list');
+    expect(document.querySelector('button[aria-label="Remove zoe@münchen.de"]')).not.toBeNull();
+});
+
+test('another guest added sends the lines that are there back as they were', async () => {
+    expect(await addGuest('bob@example.org', [zoe])).toEqual([
+        zoe,
+        { email: 'bob@example.org', status: 'pending', role: 'required' },
+    ]);
+});
+
+test('your own address is yours in either spelling of its domain', async () => {
+    user.email = 'me@xn--mnchen-3ya.de';
+    expect(await addGuest('me@münchen.de')).toEqual([]);
+    user.email = 'Me@example.com';
+    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('You cannot invite yourself');
+});
+
 // Types into the guest field and picks the one suggestion, and answers the guest list the editor hands back.
 async function pickGuest(picked: ContactSuggestion, attendees: Attendee[]): Promise<Attendee[]> {
     suggestions = [picked];
@@ -157,6 +182,13 @@ test('a member picked for the address of a guest stamped with someone else repla
         { email: 'anna@example.org', name: 'Anna de Boer', status: 'pending', role: 'required', ref: NEW_ANNA },
     ]);
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
+});
+
+test('a member picked replaces a former one whose line spells the address another way', async () => {
+    const picked: ContactSuggestion = { ...newAnna, email: 'anna@münchen.de' };
+    expect(await pickGuest(picked, [{ ...anna(OLD_ANNA), email: 'Anna@xn--mnchen-3ya.de' }])).toEqual([
+        { email: 'anna@münchen.de', name: 'Anna de Boer', status: 'pending', role: 'required', ref: NEW_ANNA },
+    ]);
 });
 
 test('a member picked who is on the list already is refused under the field', async () => {

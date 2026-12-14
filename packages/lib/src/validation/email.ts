@@ -18,11 +18,11 @@ export function validateEmailAddress(value: string): boolean {
     return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
-// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Text that is no
-// address only loses its capitals and the space around it.
+// The one spelling Eigen keeps and compares an address in: lower case, with the domain people read. Text with no @ or
+// too long for an address only loses its capitals and the space around it.
 export function cleanAddress(address: string): string {
     const typed = address.trim();
-    if (!typed.includes('@')) return typed.toLowerCase();
+    if (!typed.includes('@') || typed.length > EMAIL_MAX_LENGTH) return typed.toLowerCase();
     return `${addressLocalPart(typed).toLowerCase()}@${readableDomain(typed)}`;
 }
 
@@ -30,6 +30,7 @@ export function cleanAddress(address: string): string {
 // that stands for no domain, or for one with another `xn--` form, stays.
 export function readableDomain(address: string): string {
     const domain = addressDomain(address);
+    if (!domain.includes('xn--')) return domain;
     const readable = domain.split('.').map(decodeLabel).join('.');
     return addressDomain(readable) === domain ? readable : domain;
 }
@@ -49,12 +50,12 @@ export function addressLocalPart(address: string): string {
 
 // The domain of an address, or a bare domain, as the mailer reads it, so every spelling that reaches one mailbox is one
 // domain. URL folds a host as the mailer does (UTS #46), in the browser too, but would cut text at a path or a port,
-// which the mailer sends on as it is. It takes seconds on a hostile sender's 100 KB, which no address can hold.
+// which the mailer sends on as it is. Folding takes seconds on a hostile sender's 100 KB, which no address can hold.
 export function addressDomain(address: string): string {
     let domain = address.slice(address.lastIndexOf('@') + 1).toLowerCase();
+    if (domain.length > EMAIL_MAX_LENGTH) return domain;
     const url = `http://${domain}`;
-    if (domain.length <= EMAIL_MAX_LENGTH && !/[/\\?#%:]/.test(domain) && URL.canParse(url))
-        domain = new URL(url).hostname;
+    if (!/[/\\?#%:]/.test(domain) && URL.canParse(url)) domain = new URL(url).hostname;
     while (domain.endsWith('.')) domain = domain.slice(0, -1);
     return domain;
 }

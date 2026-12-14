@@ -21,7 +21,7 @@ import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACLDelta, DriveVisibility } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind, teamOwnerId } from '@workspace/lib/types/owner';
-import { FIELD_MESSAGES } from '@workspace/lib/validation';
+import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import {
     DropdownMenu,
@@ -77,7 +77,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
     const { user } = useAuth();
     const updateACL = useUpdateACL(user?.id ?? '');
     const myRef = useMyReference();
-    const myEmail = user?.email.toLowerCase();
+    const myEmail = cleanAddress(user?.email ?? '');
 
     const { data: members } = useEffectiveMembers(path.ownerId, path.mountId, path.id);
     // Today's address of each person the item or the user's teams know, to the reference a share entry holds for them.
@@ -88,10 +88,10 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             new Map<string, Reference>([
                 ...(members ?? []).flatMap((member): [string, Reference][] => {
                     const email = people[member.ref]?.resolvedEmail;
-                    return email ? [[email.toLowerCase(), member.ref]] : [];
+                    return email ? [[cleanAddress(email), member.ref]] : [];
                 }),
                 ...(myTeams ?? []).flatMap((team) =>
-                    team.members.map((member): [string, Reference] => [member.email.toLowerCase(), member.ref]),
+                    team.members.map((member): [string, Reference] => [cleanAddress(member.email), member.ref]),
                 ),
             ]),
         [members, people, myTeams],
@@ -129,11 +129,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             .map(([email]) => email),
     ];
     // The suggestions also leave out every row shown, and you.
-    const notSuggested = [
-        ...listed,
-        ...[...directList, ...inheritedList].map((item) => item.id),
-        ...(myEmail ? [myEmail] : []),
-    ];
+    const notSuggested = [...listed, ...[...directList, ...inheritedList].map((item) => item.id), myEmail];
 
     const contactInput = useContactInput({
         listed,

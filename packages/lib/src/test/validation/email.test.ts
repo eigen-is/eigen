@@ -181,9 +181,12 @@ test('a domain in any script reads as Node reads it', () => {
     }
 });
 
-// The server reads these from a received mail, and folding a host takes quadratic time on marks out of order.
-test('a domain no address can hold is not folded', () => {
-    const marks = String.fromCharCode(0x323, 0x301).repeat(EMAIL_MAX_LENGTH);
-    expect(addressDomain(`zoe@a${marks}.com.`)).toBe(`a${marks}.com`);
-    expect(cleanAddress(`Zoe@a${marks}.com`)).toBe(`zoe@a${marks}.com`);
+// Anyone can send these, in a mail or at sign-in, and folding one takes the server seconds.
+test.each([
+    ['marks out of order', `a${String.fromCharCode(0x323, 0x301).repeat(EMAIL_MAX_LENGTH)}.com`],
+    ['dots at the end', `acme.com${'.'.repeat(EMAIL_MAX_LENGTH)}`],
+    ['encoded labels', 'xn--mnchen-3ya.'.repeat(EMAIL_MAX_LENGTH)],
+])('a domain longer than an address is not folded: %s', (_, domain) => {
+    expect(addressDomain(`zoe@${domain}`)).toBe(domain);
+    expect(cleanAddress(`Zoe@${domain}`)).toBe(`zoe@${domain}`);
 });

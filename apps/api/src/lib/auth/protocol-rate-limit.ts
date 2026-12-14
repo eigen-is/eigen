@@ -12,13 +12,13 @@ const ipFailures = new WindowLimiter(WINDOW_MS, 50);
 
 // Called before any password work, so a full bucket costs no hash.
 export function checkProtocolAuthLimit(email: string, ip?: string): void {
-    if (emailFailures.isFull(email.toLowerCase()) || (ip && ipFailures.isFull(ip))) {
+    if (emailFailures.isFull(email) || (ip && ipFailures.isFull(ip))) {
         throw new ApiError(429, 'Too many failed authentication attempts — try again later');
     }
 }
 
 export function recordProtocolAuthFailure(email: string, ip?: string): void {
-    emailFailures.record(email.toLowerCase());
+    emailFailures.record(email);
     if (ip) ipFailures.record(ip);
 }
 
@@ -28,5 +28,5 @@ export function recordProtocolAuthFailure(email: string, ip?: string): void {
 // a flood aimed at an account that uses its account password, and has no app password, locks that account's clients
 // out until the window passes.
 export function clearProtocolAuthFailures(email: string): void {
-    emailFailures.release(email.toLowerCase());
+    emailFailures.release(email);
 }
