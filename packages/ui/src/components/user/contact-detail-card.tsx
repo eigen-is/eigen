@@ -17,10 +17,12 @@ import { UserDetailHero } from './user-detail-hero';
 type ContactDetailCardProps = {
     contact: Contact;
     labels: { name: string; color?: string }[];
+    // The mail account its addresses write from, such as a team's. Without one, the viewer's own.
+    mailOwnerId?: string;
     className?: string;
 };
 
-export function ContactDetailCard({ contact, labels, className }: ContactDetailCardProps) {
+export function ContactDetailCard({ contact, labels, mailOwnerId, className }: ContactDetailCardProps) {
     const addresses = contact.address ?? [];
 
     return (
@@ -58,7 +60,7 @@ export function ContactDetailCard({ contact, labels, className }: ContactDetailC
                             <Field icon={Mail} label="Email">
                                 {contact.email.map((email, index) => (
                                     <div key={index}>
-                                        <MailComposeLink email={email} className="text-primary" />
+                                        <MailComposeLink email={email} ownerId={mailOwnerId} className="text-primary" />
                                     </div>
                                 ))}
                             </Field>

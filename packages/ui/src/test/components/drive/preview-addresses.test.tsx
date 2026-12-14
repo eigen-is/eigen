@@ -1,6 +1,6 @@
-// The quick look of a saved message links its addresses to the composer of an account the viewer has: for an .eml
-// attached to a message, the account that message is in, such as a team's, and for one in Drive the viewer's own
-// mailbox. Without one, the address is text.
+// The quick look of a saved message or a contact card links its addresses to the composer of an account the viewer has:
+// for a file attached to a message, the account that message is in, such as a team's, and for one in Drive the
+// viewer's own mailbox. Without one, the address is text.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '../../drive-path';
@@ -30,6 +30,24 @@ const MESSAGE = {
     remainingAttachments: 0,
 };
 
+const CARDS = {
+    cards: [
+        {
+            contact: {
+                id: 'c1',
+                etag: 'e1',
+                firstName: 'Grace',
+                lastName: 'Hopper',
+                email: ['grace@example.com'],
+                phone: [],
+            },
+            categories: [],
+        },
+    ],
+    dropped: 0,
+    total: 1,
+};
+
 beforeEach(() => {
     spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
@@ -37,6 +55,7 @@ beforeEach(() => {
                 const url = String(input);
                 if (url.endsWith('/p/config')) return Response.json({ mailEnabled: true, mailDomain: 'example.org' });
                 if (url.includes('/eml')) return Response.json(MESSAGE);
+                if (url.includes('/vcard')) return Response.json(CARDS);
                 return Response.json(url.endsWith('/users/lookup') ? {} : []);
             },
             { preconnect: fetch.preconnect },
@@ -46,6 +65,9 @@ beforeEach(() => {
 
 const { act, createElement } = await import('react');
 const { EmlPreviewContent, MailEmlPreviewContent } = await import('../../../components/drive/eml-preview-content');
+const { MailVCardPreviewContent, VCardPreviewContent } = await import(
+    '../../../components/drive/vcard-preview-content'
+);
 
 let unmount = async () => {};
 afterEach(async () => {
@@ -77,4 +99,26 @@ test.each([
     };
     // The config that says whether the viewer has a mailbox may land after the message.
     await waitUntil(() => opens() === composer, `the address to open ${composer}`);
+});
+
+test.each([
+    [
+        "a team's message",
+        createElement(MailVCardPreviewContent, { part: { ownerId: SALES, messageId: 'm1', index: 0 }, size: 1 }),
+        `/${SALES}/inbox`,
+    ],
+    [
+        'Drive',
+        createElement(VCardPreviewContent, { path: drivePath({ name: 'Grace.vcf', mimeType: 'text/vcard', size: 1 }) }),
+        `/${ME}/inbox`,
+    ],
+])('an address in a .vcf from %s', async (_where, preview, composer) => {
+    session.user.email = 'jan@example.org';
+    ({ unmount } = await renderInDocument(preview));
+    const opens = () => {
+        const href = document.querySelector('a')?.getAttribute('href');
+        return href ? new URL(href, 'http://localhost').pathname : null;
+    };
+    await waitUntil(() => opens() !== null, 'the address');
+    expect(opens()).toBe(composer);
 });
