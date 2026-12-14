@@ -332,20 +332,20 @@ describe('A message whose file is not where its row says', () => {
         return { box, id, file };
     }
 
-    const archive = () => boxDir(user.id, MAILBOX_ARCHIVE);
     const open = (id: string, rest = '') => authedRequest(user.sessionToken, `/mail/${user.id}/message/${id}${rest}`);
 
     test.each([
-        ['renamed in its folder', (box: string, name: string) => join(box, 'cur', `${name}FS`), true],
-        ['moved to another folder', (_: string, name: string) => join(archive(), 'cur', `${name}FS`), true],
+        ['renamed in its folder', (own: string, _: string, name: string) => join(own, 'cur', `${name}FS`), true],
+        ['moved to another folder', (_: string, other: string, name: string) => join(other, 'cur', `${name}FS`), true],
         [
             'moved unread, as Dovecot files it',
-            (_: string, name: string) => join(archive(), 'new', name.split(':')[0]),
+            (_: string, other: string, name: string) => join(other, 'new', name.split(':')[0]),
             false,
         ],
     ])('opens, downloads and serves its part when %s', async (_name, target, isRead) => {
         const { box, id, file } = await seeded();
-        renameSync(file, target(boxDir(user.id, box), basename(file)));
+        const { box: other } = await seededFolder('Displaced-to', 0);
+        renameSync(file, target(boxDir(user.id, box), boxDir(user.id, other), basename(file)));
 
         const message = await assertJson<Email>(await open(id));
         expect([message.text?.trim(), message.isRead, message.isFlagged]).toEqual(['The body', isRead, isRead]);
