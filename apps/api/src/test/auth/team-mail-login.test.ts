@@ -240,9 +240,8 @@ describe('Signing a mail app in to a team mailbox', () => {
 
     test('a guess at a team from a full IP is refused, and a valid app password from there is not', async () => {
         const ip = '198.51.100.65';
-        for (let i = 0; i < 50; i++) {
-            expect((await verify(`spray-${i}@test.eigen.is`, 'wrongpassword', ip)).status).toBe(401);
-        }
+        const guesses = Array.from({ length: 50 }, (_, i) => verify(`spray-${i}@test.eigen.is`, 'wrongpassword', ip));
+        expect((await Promise.all(guesses)).map((res) => res.status)).toEqual(Array(50).fill(401));
         expect((await verify(address, 'wrongpassword', ip)).status).toBe(429);
         expect((await verify(address, appPassword, ip)).status).toBe(200);
     });
