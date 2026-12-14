@@ -20,7 +20,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
 const formSchema = z.object({
-    firstName: z.string().min(1, 'First name is required'),
+    firstName: z.string().trim().min(1, 'First name is required'),
     lastName: z.string(),
     avatar: z.string().nullable(),
 });

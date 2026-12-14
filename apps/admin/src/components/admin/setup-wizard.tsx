@@ -6,11 +6,17 @@
 import { useCheckSetupS3, useCompleteSetup, useHardenSetupS3 } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
 import { defaultSenderAddress } from '@workspace/lib/constants/mail';
-import { ORG_NAME_MAX, SENDER_NAME_MAX } from '@workspace/lib/constants/settings';
+import { ORG_NAME_MAX_LENGTH, SENDER_NAME_MAX_LENGTH } from '@workspace/lib/constants/settings';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { ServerStorageType, SetupStatus } from '@workspace/lib/types/settings';
-import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH, validateEmailAddress, validateUsername } from '@workspace/lib/validation';
+import {
+    EMAIL_MAX_LENGTH,
+    FIELD_MESSAGES,
+    MIN_PASSWORD_LENGTH,
+    validateEmailAddress,
+    validateUsername,
+} from '@workspace/lib/validation';
 import { EigenLoader } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
@@ -20,6 +26,7 @@ import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { EmptyState } from '@workspace/ui/components/layout/app';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
+import { MemberNameField } from '@workspace/ui/components/member-name-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
 import { CheckCircle2, KeyRound } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -196,7 +203,6 @@ function SetupFieldset({
     };
     const orgName = note('orgName');
     const senderAddress = note('senderAddress');
-    const adminName = note('adminName');
     const adminUsername = note('adminUsername');
     const adminPassword = note('adminPassword');
 
@@ -212,7 +218,7 @@ function SetupFieldset({
                         value={fields.orgName}
                         onChange={(e) => onChange({ orgName: e.target.value.trimStart() })}
                         placeholder={ORG_NAME_PLACEHOLDER}
-                        maxLength={ORG_NAME_MAX}
+                        maxLength={ORG_NAME_MAX_LENGTH}
                         className="mt-1.5"
                         {...orgName.input}
                     />
@@ -228,7 +234,7 @@ function SetupFieldset({
                                 value={fields.senderName}
                                 onChange={(e) => onChange({ senderName: e.target.value })}
                                 placeholder={fields.orgName.trim() || ORG_NAME_PLACEHOLDER}
-                                maxLength={SENDER_NAME_MAX}
+                                maxLength={SENDER_NAME_MAX_LENGTH}
                                 className="mt-1.5"
                             />
                         </div>
@@ -237,6 +243,7 @@ function SetupFieldset({
                             <Input
                                 id="senderAddress"
                                 type="email"
+                                maxLength={EMAIL_MAX_LENGTH}
                                 value={fields.senderAddress}
                                 onChange={(e) => onChange({ senderAddress: e.target.value.trim() })}
                                 className="mt-1.5"
@@ -253,17 +260,14 @@ function SetupFieldset({
             <div className="space-y-4 pt-6 border-t">
                 <h3 className="font-medium text-lg">Admin account</h3>
 
-                <div>
-                    <Label htmlFor="adminName">Full name</Label>
-                    <Input
-                        id="adminName"
-                        value={fields.adminName}
-                        onChange={(e) => onChange({ adminName: e.target.value })}
-                        className="mt-1.5"
-                        {...adminName.input}
-                    />
-                    {adminName.line}
-                </div>
+                <MemberNameField
+                    label="Full name"
+                    value={fields.adminName}
+                    onChange={(adminName) => onChange({ adminName })}
+                    autoComplete="name"
+                    className="gap-1.5"
+                    labelClassName="leading-none"
+                />
 
                 <div>
                     <Label htmlFor="adminUsername">Username</Label>
@@ -315,7 +319,7 @@ function problemsOf(fields: SetupFields): Partial<Record<keyof SetupFields, stri
     return {
         orgName: fields.orgName ? undefined : FIELD_MESSAGES.nameMissing,
         senderAddress: validateEmailAddress(fields.senderAddress) ? undefined : FIELD_MESSAGES.invalidEmail,
-        adminName: fields.adminName.trim() ? undefined : 'Add your name',
+        adminName: fields.adminName.trim() ? undefined : FIELD_MESSAGES.nameMissing,
         adminUsername: username ? (validateUsername(username) ?? undefined) : FIELD_MESSAGES.usernameMissing,
         adminPassword: fields.adminPassword.length < MIN_PASSWORD_LENGTH ? FIELD_MESSAGES.passwordTooShort : undefined,
     };

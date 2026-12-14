@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
+import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
 import type { CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
@@ -337,4 +338,10 @@ describe('A calendar message to a home without a calendar', () => {
     test('is ignored by a team home whose calendar is off', async () => {
         expect(await errorsLoggedFor(teamOwnerId(await createTeamFor('nobody')))).toEqual([]);
     });
+});
+
+test('a team whose name is longer than a calendar takes still opens', async () => {
+    const teamId = await createTeam(ctx, getPublicConfig().orgId, 'T'.repeat(CALENDAR_NAME_MAX_LENGTH + 1));
+    const settings = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/settings`);
+    expect(settings.status).toBe(200);
 });

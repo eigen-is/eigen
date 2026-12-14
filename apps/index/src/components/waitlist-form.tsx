@@ -3,8 +3,9 @@
 // it once a visitor clicks Join waitlist, when the server's admin turned the waitlist on; a join closes it, and Cancel
 // closes it without asking.
 
+import { WAITLIST_NOTES_MAX_LENGTH } from '@workspace/lib/constants/public';
 import { useJoinWaitlist } from '@workspace/lib/public';
-import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
+import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
 import { Card, CardContent, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { FieldError } from '@workspace/ui/components/field';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
@@ -43,6 +44,7 @@ export function WaitlistForm({ onClose }: { onClose: () => void }) {
                             placeholder="What would you use Eigen for?"
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
+                            maxLength={WAITLIST_NOTES_MAX_LENGTH}
                         />
                     </div>
                 </PageForm>
@@ -69,6 +71,7 @@ function EmailField({ value, onChange }: { value: string; onChange: (value: stri
             <Input
                 id="email"
                 type="email"
+                maxLength={EMAIL_MAX_LENGTH}
                 placeholder="you@example.com"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}

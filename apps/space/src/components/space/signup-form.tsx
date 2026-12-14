@@ -10,13 +10,15 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
 import { MailDomainInput } from '@workspace/ui/components/mail-domain-input';
+import { MemberNameField } from '@workspace/ui/components/member-name-field';
 import { useDialogPending } from '@workspace/ui/hooks/use-dialog-pending';
+import { cn } from '@workspace/ui/lib/utils';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
 const signupSchema = z
     .object({
-        name: z.string().min(1, FIELD_MESSAGES.nameMissing),
+        name: z.string().trim().min(1, FIELD_MESSAGES.nameMissing),
         username: z.string().superRefine((username, context) => {
             const problem = validateUsername(username.toLowerCase());
             if (problem) context.addIssue({ code: 'custom', message: problem });
@@ -48,14 +50,14 @@ export function SignupForm({ token, mailDomain }: { token: string; mailDomain: s
                 <FormField
                     control={form.control}
                     name="name"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Name</FormLabel>
-                            <FormControl>
-                                <Input {...field} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
+                    render={({ field, fieldState }) => (
+                        <MemberNameField
+                            autoComplete="name"
+                            className="gap-2"
+                            labelClassName={cn('leading-none', fieldState.error && 'text-destructive')}
+                            error={fieldState.error?.message}
+                            {...field}
+                        />
                     )}
                 />
 

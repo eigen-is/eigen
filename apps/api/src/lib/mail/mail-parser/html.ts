@@ -1,12 +1,16 @@
+// The HTML work of the mail parser: words from an HTML mail for the snippet and the search index, a readable body with
+// links from a plain-text one, inline images put in place of their `cid:` links, and address lists as HTML.
+
 import { escapeHtml } from '@workspace/lib/html';
 import type { EmailAddress } from '@workspace/lib/types/mail';
+import { truncateText } from '@workspace/lib/validation';
 import { convert } from 'html-to-text';
 import { findLinks } from './linkify';
 
 // Both derivations (html→text in htmlToText, text→html in textToHtml) run synchronously on the shared event
 // loop, on every message open and every sync pass, so a multi-MB body is a DoS lever. Only the derived output
 // is cut off past this cap; the stored source part is never touched.
-const MAX_HTML_TEXT_LENGTH = 2 * 1024 * 1024;
+const HTML_TEXT_MAX_LENGTH = 2 * 1024 * 1024;
 
 export type CidImage = { cid: string; contentType: string; content: Buffer };
 
@@ -19,11 +23,11 @@ const HTML_TO_TEXT_OPTIONS = {
 };
 
 export function htmlToText(html: string): string {
-    return convert(html.slice(0, MAX_HTML_TEXT_LENGTH), HTML_TO_TEXT_OPTIONS);
+    return convert(truncateText(html, HTML_TEXT_MAX_LENGTH), HTML_TO_TEXT_OPTIONS);
 }
 
 export function textToHtml(str: string): string {
-    const body = linkifyText(str.slice(0, MAX_HTML_TEXT_LENGTH))
+    const body = linkifyText(truncateText(str, HTML_TEXT_MAX_LENGTH))
         .replace(/\r?\n/g, '\n')
         .trim()
         .replace(/[ \t]+$/gm, '')

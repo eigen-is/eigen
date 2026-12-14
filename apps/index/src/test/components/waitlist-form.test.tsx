@@ -1,7 +1,9 @@
 // Join the waitlist keeps the page contract: the email has the focus, Enter and Cmd+Enter join once, an address that
 // is none says so under the field instead of a browser bubble, the button shows that it is busy, and leaving with a
-// typed address asks. A join sends the trimmed address with the note and closes the card.
+// typed address asks. A join sends the trimmed address with the note, which stops at the length the route takes, and
+// closes the card.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { WAITLIST_NOTES_MAX_LENGTH } from '@workspace/lib/constants/public';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -52,13 +54,14 @@ test('Join the waitlist keeps the page contract', async () => {
     });
 });
 
-test('a join sends the trimmed address with the note and closes the card', async () => {
+test('the note stops at its limit, and a join sends the trimmed address with it and closes the card', async () => {
     join.mockClear();
     close.mockClear();
     const root = router.createRootRoute({ component: () => createElement(WaitlistForm, { onClose: close }) });
     const memory = router.createRouter({ routeTree: root, history: router.createMemoryHistory() });
     await memory.load();
     await renderInDocument(createElement(router.RouterProvider, { router: memory }));
+    expect(document.getElementById('notes')?.getAttribute('maxlength')).toBe(String(WAITLIST_NOTES_MAX_LENGTH));
     await type(' ada@example.com ');
     await act(async () => pressEnter(field('Email')));
     expect(join.mock.calls).toEqual([[{ email: 'ada@example.com', notes: '' }]]);

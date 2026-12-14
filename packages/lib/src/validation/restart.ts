@@ -12,7 +12,7 @@ export const MAX_RESTART_WAIT_SECONDS = 3600;
 export const RESTART_NOTICE_EXPIRY_MS = 5 * 60_000;
 
 // One line of a banner.
-export const MAX_RESTART_MESSAGE_LENGTH = 200;
+export const RESTART_MESSAGE_MAX_LENGTH = 200;
 
 // Some text, and no control character, C1 included: the \p{Cc} that the CLI turns into spaces.
 export const RESTART_MESSAGE_PATTERN = `^(?!\\s*$)[^${C0_CONTROL_RANGE}${C1_CONTROL_RANGE}]*$`;

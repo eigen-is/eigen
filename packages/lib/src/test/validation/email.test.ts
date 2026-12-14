@@ -7,8 +7,8 @@ import { expect, test } from 'bun:test';
 import {
     addressDomain,
     addressLocalPart,
+    EMAIL_MAX_LENGTH,
     isSsoAddress,
-    MAX_EMAIL_LENGTH,
     memberAddress,
     validateEmailAddress,
 } from '../../validation/email';
@@ -114,7 +114,7 @@ test.each(['jan@acme.com', 'jan@acme.com.', `jan@${MUNICH}`, '"jan(x)"@acme.com'
 );
 
 test('an address is at most 254 characters', () => {
-    const longest = `${'j'.repeat(MAX_EMAIL_LENGTH - '@acme.com'.length)}@acme.com`;
+    const longest = `${'j'.repeat(EMAIL_MAX_LENGTH - '@acme.com'.length)}@acme.com`;
     expect(validateEmailAddress(` ${longest} `)).toBe(true);
     expect(validateEmailAddress(`j${longest}`)).toBe(false);
 });

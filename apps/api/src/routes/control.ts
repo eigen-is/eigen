@@ -7,9 +7,9 @@ import * as fs from 'node:fs';
 import { BACKUP_LEVELS } from '@workspace/lib/types/backup';
 import { RESTART_REASONS } from '@workspace/lib/types/sse';
 import {
-    MAX_RESTART_MESSAGE_LENGTH,
     MAX_RESTART_WAIT_SECONDS,
     ON_DEMAND_BACKUP_REASONS,
+    RESTART_MESSAGE_MAX_LENGTH,
     RESTART_MESSAGE_PATTERN,
 } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
@@ -95,7 +95,7 @@ export const controlRouter = new Elysia({ name: 'control' })
                 inSeconds: t.Integer({ minimum: 0, maximum: MAX_RESTART_WAIT_SECONDS }),
                 reason: enumOf(RESTART_REASONS),
                 message: t.Optional(
-                    t.String({ maxLength: MAX_RESTART_MESSAGE_LENGTH, pattern: RESTART_MESSAGE_PATTERN }),
+                    t.String({ maxLength: RESTART_MESSAGE_MAX_LENGTH, pattern: RESTART_MESSAGE_PATTERN }),
                 ),
             }),
         },

@@ -35,8 +35,8 @@ export { validateDomainName } from './domain';
 export {
     addressDomain,
     addressLocalPart,
+    EMAIL_MAX_LENGTH,
     isSsoAddress,
-    MAX_EMAIL_LENGTH,
     memberAddress,
     validateEmailAddress,
 } from './email';
@@ -46,11 +46,19 @@ export { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMentio
 export { MIN_PASSWORD_LENGTH, validatePasswordStrength } from './password';
 export { isPersonRefusal, PERSON_REFUSALS } from './person-refusals';
 export {
-    MAX_RESTART_MESSAGE_LENGTH,
     MAX_RESTART_WAIT_SECONDS,
+    RESTART_MESSAGE_MAX_LENGTH,
     RESTART_MESSAGE_PATTERN,
     RESTART_NOTICE_EXPIRY_MS,
 } from './restart';
-export { CONTROL_CHARS, fitName, isSafeFileName, MAX_NAME_BYTES, NO_CONTROL_PATTERN } from './text';
+export {
+    CONTROL_CHARS,
+    fitName,
+    isSafeFileName,
+    NAME_MAX_BYTES,
+    NO_CONTROL_PATTERN,
+    truncateText,
+    truncateToBytes,
+} from './text';
 export { ROLE_MAILBOX_LOCAL_PARTS, reservedLocalPart, validateTeamLocalPart, validateUsername } from './username';
 export { resolveWebLink, webLinkHref } from './web-link';

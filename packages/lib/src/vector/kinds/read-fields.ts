@@ -5,6 +5,7 @@
 import { EIGEN_FONT_NAMES } from '../../constants/fonts';
 import { LIGHT_EDITOR_BLOCK_TAGS, LIGHT_EDITOR_TAGS, stripTagsServer, textToParagraphHtml } from '../../core/html';
 import { stripNonXmlChars } from '../../core/xml';
+import { truncateToBytes } from '../../validation/text';
 import { isColorToken, parseFill, serializeFill } from '../fill';
 import { MAX_FONT_SIZE_PX, MIN_FONT_SIZE_PX } from '../frames';
 import { parsePathCommands, serializePath } from '../outline';
@@ -194,7 +195,7 @@ function isEditorShaped(html: string): boolean {
 
 // Only a truncated body loses its trailing `<…`: an untouched one keeps a bare `<` as text.
 function capHtmlBytes(html: string): string {
-    const capped = capBytes(html, MAX_HTML_BYTES);
+    const capped = truncateToBytes(html, MAX_HTML_BYTES);
     if (capped === html) return html;
     const lt = capped.lastIndexOf('<');
     return lt > capped.lastIndexOf('>') ? capped.slice(0, lt) : capped;
@@ -212,16 +213,7 @@ export function parseNormalizedPath(v: unknown): string | null {
 // Newlines normalize here, not at the consumers, so the line cap and the label's height math count
 // the same lines whatever a peer stored.
 export function labelText(v: unknown): string {
-    const capped = capBytes(cleanStr(v, '').replace(/\r\n?/g, '\n'), MAX_ARROW_LABEL_BYTES);
+    const capped = truncateToBytes(cleanStr(v, '').replace(/\r\n?/g, '\n'), MAX_ARROW_LABEL_BYTES);
     const lines = capped.split('\n');
     return lines.length <= MAX_ARROW_LABEL_LINES ? capped : lines.slice(0, MAX_ARROW_LABEL_LINES).join('\n');
-}
-
-function capBytes(value: string, maxBytes: number): string {
-    const bytes = new TextEncoder().encode(value);
-    if (bytes.length <= maxBytes) return value;
-    let end = maxBytes;
-    // step back off a continuation byte so the truncation lands on a code-point boundary
-    while (end > 0 && (bytes[end] & 0b1100_0000) === 0b1000_0000) end--;
-    return new TextDecoder().decode(bytes.subarray(0, end));
 }

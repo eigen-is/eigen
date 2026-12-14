@@ -2,9 +2,9 @@
 // and the waitlist. Pre-auth pages and external callers use them, so every route here is meant to be
 // unauthenticated: do not add `auth: true` or `.use(betterAuth)`.
 
-import { MAX_PUBLIC_USERS_PER_BATCH } from '@workspace/lib/constants/public';
+import { MAX_PUBLIC_USERS_PER_BATCH, WAITLIST_NOTES_MAX_LENGTH } from '@workspace/lib/constants/public';
 import type { InviteCheck, Person, PublicConfig } from '@workspace/lib/types/public';
-import { MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
+import { MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
 import { clientOf } from '../lib/auth/access';
 import { provenSsoDomains } from '../lib/auth/sso';
@@ -20,6 +20,7 @@ import {
     submitWaitlist,
     validateInviteToken,
 } from '../lib/waitlist/waitlist';
+import { emailSchema, memberNameSchema } from './shared-schemas';
 
 export const publicRouter = new Elysia({ name: 'public' })
     // An avatar URL built from an empty id, such as the plain picture of a person with no photo, ends at `/p/avatar/`,
@@ -54,8 +55,8 @@ export const publicRouter = new Elysia({ name: 'public' })
         },
         {
             body: t.Object({
-                email: t.String({ maxLength: MAX_EMAIL_LENGTH }),
-                notes: t.String({ maxLength: 1000 }),
+                email: emailSchema,
+                notes: t.String({ maxLength: WAITLIST_NOTES_MAX_LENGTH }),
             }),
         },
     )
@@ -87,7 +88,7 @@ export const publicRouter = new Elysia({ name: 'public' })
         },
         {
             body: t.Object({
-                name: t.String({ minLength: 1 }),
+                name: memberNameSchema,
                 username: t.String({ minLength: 2 }),
                 password: t.String({ minLength: MIN_PASSWORD_LENGTH }),
             }),

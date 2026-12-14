@@ -3,12 +3,13 @@
 // drawing "says".
 
 import type { DocSearchMatch } from '../types/doc-search';
+import { truncateText } from '../validation/text';
 import { orderByFractionalIndex } from './fractional-index';
 import { ELEMENT_KINDS } from './kinds';
 import type { VectorElement, VectorScene } from './types';
 
 // The bar lists one row per match: a single line, short enough not to push the count off the row.
-const LABEL_MAX = 80;
+const LABEL_MAX_LENGTH = 80;
 
 type SearchSceneOptions = {
     // Where the match is, in the host's vocabulary ("Slide 3"). Omitted on the infinite canvas.
@@ -37,7 +38,7 @@ export function searchScene(scene: VectorScene, regex: RegExp, opts: SearchScene
         if (!regex.test(text)) continue;
         matches.push({
             id: el.id,
-            label: text.replace(/\s+/g, ' ').slice(0, LABEL_MAX),
+            label: truncateText(text.replace(/\s+/g, ' '), LABEL_MAX_LENGTH),
             context: opts.contextOf?.(el),
         });
     }

@@ -6,10 +6,12 @@ export const MAX_SEND_RECIPIENTS = 100;
 export const MAX_SEND_REFERENCES = 20;
 
 // The subject of a mail to the people a file is shared with.
-export const MAX_SHARE_SUBJECT_LENGTH = 200;
+export const SHARE_SUBJECT_MAX_LENGTH = 200;
+// The text of that mail, and of a request for access.
+export const SHARE_MESSAGE_MAX_LENGTH = 10_000;
 
 // Length of the list preview (`EmailSummary.textShort`) as stored for drafts and as served by the list route.
-export const MAIL_PREVIEW_CHARS = 200;
+export const MAIL_PREVIEW_MAX_LENGTH = 200;
 
 // One whole `.eml`: the preview guard and the import refuse a bigger file. It equals the cap on one outgoing
 // attachment, but is a separate fact, so a separate constant.

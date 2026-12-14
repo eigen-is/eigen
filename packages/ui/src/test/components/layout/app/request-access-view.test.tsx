@@ -3,6 +3,7 @@
 // refuses an access request from a guest, so the view offers none: a guest is told to ask the owner to share instead.
 // A visitor without a login, such as one whose public link closed while the page was open, goes to log in instead.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { SHARE_MESSAGE_MAX_LENGTH } from '@workspace/lib/constants/mail';
 import { expectFormContract, type } from '../../../form-contract';
 import { installHappyDom } from '../../../happy-dom';
 import { renderInDocument } from '../../../render-in-document';
@@ -85,6 +86,7 @@ test('Add a message shows the box with the focus in it, and the request carries 
     const { unmount } = await renderAt('/doc/a');
     await addMessage('I need this for the review');
     expect(document.activeElement === messageBox()).toBe(true);
+    expect(messageBox()?.getAttribute('maxlength')).toBe(String(SHARE_MESSAGE_MAX_LENGTH));
     await act(async () => button('Request access').click());
     expect(requestAccess.mock.calls).toEqual([[{ message: 'I need this for the review' }]]);
     await unmount();

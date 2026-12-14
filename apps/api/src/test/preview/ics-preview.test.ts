@@ -4,8 +4,8 @@ import { ICS_IMPORT_MAX_EVENTS } from '../../lib/core/transfer';
 import { toTransferableText } from '../../lib/document/transform/protocol';
 import {
     buildIcsPreviewPayload,
+    ICS_PREVIEW_DESCRIPTION_MAX_LENGTH,
     ICS_PREVIEW_MAX_ATTENDEES,
-    ICS_PREVIEW_MAX_DESCRIPTION_CHARS,
     ICS_PREVIEW_MAX_EVENTS,
 } from '../../lib/preview/ics-preview';
 import { vcal } from '../ics-test-helpers';
@@ -199,12 +199,12 @@ describe('buildIcsPreviewPayload', () => {
         const payload = payloadOf(
             vcal(
                 timed('long@eigen', '20260601T100000Z', '20260601T110000Z', [
-                    `DESCRIPTION:${'x'.repeat(ICS_PREVIEW_MAX_DESCRIPTION_CHARS + 5000)}`,
+                    `DESCRIPTION:${'x'.repeat(ICS_PREVIEW_DESCRIPTION_MAX_LENGTH + 5000)}`,
                 ]),
             ),
         );
 
-        expect(payload.events[0]?.description?.length).toBe(ICS_PREVIEW_MAX_DESCRIPTION_CHARS);
+        expect(payload.events[0]?.description?.length).toBe(ICS_PREVIEW_DESCRIPTION_MAX_LENGTH);
     });
 
     // A card that fetched what the file named would beacon whoever opens the quick look.

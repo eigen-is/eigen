@@ -3,7 +3,7 @@
 // preview route serves the cached result.
 
 import type { IcsPreview, IcsPreviewEvent } from '@workspace/lib/types/preview';
-import { validateEmailAddress } from '@workspace/lib/validation';
+import { truncateText, validateEmailAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 import { countVEvents, decodeUtf8Strict, ICS_IMPORT_MAX_EVENTS } from '../core/transfer';
 import { parseIcs } from '../ical';
@@ -11,7 +11,7 @@ import type { IcsParseResult, ParsedEvent } from '../ical/ical-parse';
 
 // A calendar export is a year of a team's meetings and an event's description is a whole agenda.
 export const ICS_PREVIEW_MAX_EVENTS = 200;
-export const ICS_PREVIEW_MAX_DESCRIPTION_CHARS = 10_000;
+export const ICS_PREVIEW_DESCRIPTION_MAX_LENGTH = 10_000;
 export const ICS_PREVIEW_MAX_ATTENDEES = 100;
 
 export const parseIcsPreview = (body: string): IcsPreview => JSON.parse(body);
@@ -35,7 +35,8 @@ function previewEvent(event: ParsedEvent): IcsPreviewEvent {
     return {
         uid: event.uid,
         title: event.title,
-        description: event.description?.slice(0, ICS_PREVIEW_MAX_DESCRIPTION_CHARS) ?? null,
+        description:
+            event.description == null ? null : truncateText(event.description, ICS_PREVIEW_DESCRIPTION_MAX_LENGTH),
         location: event.location,
         start: dateString(event.startTime, event.allDay),
         end: dateString(event.endTime, event.allDay),

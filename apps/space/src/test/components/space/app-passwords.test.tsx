@@ -3,6 +3,7 @@
 // asks first, since a deleted password can't be brought back. A member without a password whose session is too old
 // confirms with SSO first, and a failed confirm shows its fixed words as an alert in the notice.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { APP_PASSWORD_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
@@ -101,6 +102,11 @@ test('Generate shows the new password once and clears the name', async () => {
     expect(createAppPassword.mutateAsync.mock.calls).toEqual([['Thunderbird']]);
     expect(document.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('eigen_secret_key');
     expect(nameField().value).toBe('');
+});
+
+test('the name stops at the length better-auth takes', async () => {
+    await renderCard();
+    expect(nameField().getAttribute('maxlength')).toBe(String(APP_PASSWORD_NAME_MAX_LENGTH));
 });
 
 test('a delete asks first, and only Delete removes the password', async () => {

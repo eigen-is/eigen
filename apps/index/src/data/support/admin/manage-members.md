@@ -16,7 +16,7 @@ Members are the people with full accounts on your Eigen server. You manage them 
 ## Add a member
 
 1. On the [**Users**](/admin/users) page, click the **+** button in the toolbar.
-2. Fill in **Name** and **Username**. The username becomes the person's email address on your mail domain.
+2. Fill in **Name**, up to 100 characters, and **Username**. The username becomes the person's email address on your mail domain.
 3. A random **Password** is filled in. Keep it, or type your own of at least 8 characters.
 4. Set the **Role**: **Member**, or **Admin** to give the person admin access.
 5. Click **Create**.

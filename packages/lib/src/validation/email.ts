@@ -8,12 +8,12 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@()<>[\]:;\\,"\p{Cc}]+\.[^\s@()<>[\]:;\\,"\p{Cc}]+$/u;
 
 // RFC 5321 caps the SMTP path at 256 octets including the angle brackets, so 254 bounds any address.
-export const MAX_EMAIL_LENGTH = 254;
+export const EMAIL_MAX_LENGTH = 254;
 
 // The length goes first: the regex takes seconds on a hostile sender's 100 KB of dots.
 export function validateEmailAddress(value: string): boolean {
     const address = value.trim();
-    return address.length <= MAX_EMAIL_LENGTH && EMAIL_REGEX.test(address);
+    return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
 // A username goes on the mail domain and a whole address on its own, in the one spelling an account has.
