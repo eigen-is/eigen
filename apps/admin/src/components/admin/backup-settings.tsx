@@ -12,7 +12,7 @@ import type { ServerSettings, ServerSettingsSaved, ServerSettingsView } from '@w
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
 import { Field, FieldLabel } from '@workspace/ui/components/field';
-import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
 import { OptionSelect } from '@workspace/ui/components/option-select';
@@ -23,7 +23,6 @@ import { usePageDraft } from './hooks/use-page-draft';
 import { NumberField } from './number-field';
 import { ServerArchivesSection } from './server-archives-section';
 import { ServerSettingsLoaded } from './server-settings-loaded';
-import { SwitchRow } from './switch-row';
 
 type Backups = ServerSettings['backups'];
 

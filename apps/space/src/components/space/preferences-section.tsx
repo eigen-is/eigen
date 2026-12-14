@@ -5,9 +5,8 @@
 import { useSpaceSettings, useTheme, useUpdateSpaceSettings } from '@workspace/lib/space';
 import { celebrationsOn, isUserTheme, THEMES } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
-import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { Switch } from '@workspace/ui/components/switch';
 
 export function PreferencesSection() {
     const { data, isError } = useSpaceSettings();
@@ -42,19 +41,12 @@ export function PreferencesSection() {
                 <p className="text-sm text-muted-foreground">System follows your computer's light or dark setting.</p>
             </div>
 
-            <div className="space-y-1.5">
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id="celebrations"
-                        checked={celebrationsOn(data)}
-                        onCheckedChange={(v) => update.mutate({ celebrations: v })}
-                    />
-                    <Label htmlFor="celebrations">Celebrations</Label>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                    A small surprise now and then when you finish something.
-                </p>
-            </div>
+            <SwitchRow
+                label="Celebrations"
+                description="A small surprise now and then when you finish something."
+                checked={celebrationsOn(data)}
+                onChange={(celebrations) => update.mutate({ celebrations })}
+            />
         </div>
     );
 }

@@ -7,11 +7,8 @@
 import { GUEST_INACTIVITY_DAYS_MAX, GUEST_INACTIVITY_DAYS_MIN } from '@workspace/lib/constants/settings';
 import { useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
-import { Label } from '@workspace/ui/components/label';
-import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
-import { Switch } from '@workspace/ui/components/switch';
-import { useId } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
 import { NumberField } from './number-field';
 import { ServerSettingsLoaded } from './server-settings-loaded';
@@ -32,7 +29,6 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
         guests: { ...settings.guests, ...patch.guests },
         sharing: { ...settings.sharing, ...patch.sharing },
     }));
-    const fieldId = useId();
 
     const update = (patch: Partial<ServerSettings['guests']>) =>
         setDraft((prev) => ({ ...prev, guests: { ...prev.guests, ...patch } }));
@@ -49,34 +45,24 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
 
     return (
         <PageForm changed={changed} onSubmit={handleSave} onReset={reset}>
-            <SettingsSection
-                title="Open signup"
-                description="On, anyone can ask for a sign-in code with their email address, even before anything is shared with them. Off, only someone who has something shared with them gets a code."
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-open-signup`}
-                        checked={current.guests.openSignup}
-                        onCheckedChange={(openSignup) => update({ openSignup })}
-                    />
-                    <Label htmlFor={`${fieldId}-open-signup`}>Allow open guest signup</Label>
-                </div>
+            <SettingsSection title="Open signup">
+                <SwitchRow
+                    label="Allow open guest signup"
+                    description="On, anyone can ask for a sign-in code with their email address, even before anything is shared with them. Off, only someone who has something shared with them gets a code."
+                    checked={current.guests.openSignup}
+                    onChange={(openSignup) => update({ openSignup })}
+                />
             </SettingsSection>
 
             <Separator />
 
-            <SettingsSection
-                title="Public links"
-                description="Members can share a file, folder or document with anyone who has its link. No account needed."
-            >
-                <div className="flex items-center gap-3">
-                    <Switch
-                        id={`${fieldId}-public-links`}
-                        checked={current.sharing.publicLinks}
-                        onCheckedChange={(publicLinks) => setDraft((prev) => ({ ...prev, sharing: { publicLinks } }))}
-                    />
-                    <Label htmlFor={`${fieldId}-public-links`}>Allow public links</Label>
-                </div>
+            <SettingsSection title="Public links">
+                <SwitchRow
+                    label="Allow public links"
+                    description="Members can share a file, folder or document with anyone who has its link. No account needed."
+                    checked={current.sharing.publicLinks}
+                    onChange={(publicLinks) => setDraft((prev) => ({ ...prev, sharing: { publicLinks } }))}
+                />
             </SettingsSection>
 
             <Separator />

@@ -4,8 +4,8 @@
 
 import type { TeamAddress } from '@workspace/lib/types/settings';
 import { memberAddress, validateTeamLocalPart } from '@workspace/lib/validation';
+import { SwitchRow } from '@workspace/ui/components/layout/app';
 import { TextField } from '@workspace/ui/components/text-field';
-import { SwitchRow } from './switch-row';
 
 // The address as the admin types it: its local part, which the field shows before the mail domain.
 export type TeamAddressDraft = { addressEnabled: boolean; address: string; internalOnly: boolean };

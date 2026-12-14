@@ -27,7 +27,7 @@ import { EMAIL_MAX_LENGTH, FIELD_MESSAGES, validateEmailAddress } from '@workspa
 import { Button } from '@workspace/ui/components/button';
 import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { Input } from '@workspace/ui/components/input';
-import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadingState, PageForm, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
@@ -36,7 +36,6 @@ import { NumberField } from './number-field';
 import { ServerSettingsLoaded } from './server-settings-loaded';
 import { ServerStatusSection } from './server-status-section';
 import { StorageTypePicker } from './storage-type-picker';
-import { SwitchRow } from './switch-row';
 
 type PublicConfig = NonNullable<ReturnType<typeof usePublicConfig>['data']>;
 type EditableSettings = Pick<ServerSettings, 'mail' | 'quotas' | 'defaults' | 'notifications' | 'security'>;

@@ -1,9 +1,9 @@
-// One on/off setting on an admin page, such as an email notification in Server settings: its label and a sentence on
-// what it does, with the switch on the right. The label names the switch and the sentence describes it.
+// One on/off setting on a settings page, such as an email notification in Admin or Celebrations in Space: its label and
+// a sentence on what it does, with the switch on the right. The label names the switch and the sentence describes it.
 
-import { Label } from '@workspace/ui/components/label';
-import { Switch } from '@workspace/ui/components/switch';
 import { useId } from 'react';
+import { Label } from '../../label';
+import { Switch } from '../../switch';
 
 export function SwitchRow({
     label,

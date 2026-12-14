@@ -4,9 +4,8 @@
 import { useSpaceSettings, useUpdateSpaceSettings } from '@workspace/lib/space';
 import type { EmailSettings } from '@workspace/lib/types/settings';
 import { Label } from '@workspace/ui/components/label';
-import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import { ErrorState, LoadingState, SwitchRow } from '@workspace/ui/components/layout/app';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
-import { Switch } from '@workspace/ui/components/switch';
 
 const AUTO_ADVANCE_OPTIONS = [
     { value: 'older', label: 'Go to the mail below (older)' },
@@ -20,7 +19,6 @@ export function MailPrefsSection() {
 
     if (!data) return isError ? <ErrorState message="Failed to load your mail preferences." /> : <LoadingState />;
 
-    const keyboardShortcuts = data.email?.keyboardShortcuts ?? false;
     const autoAdvance = data.email?.autoAdvance ?? 'older';
 
     return (
@@ -32,19 +30,12 @@ export function MailPrefsSection() {
                 </p>
             </div>
 
-            <div className="space-y-1.5">
-                <div className="flex items-center gap-3">
-                    <Switch
-                        checked={keyboardShortcuts}
-                        onCheckedChange={(v) => update.mutate({ email: { keyboardShortcuts: v } })}
-                    />
-                    <Label>Keyboard shortcuts</Label>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                    Gmail-style single-key shortcuts in Mail: j/k navigate, e archives, and more. Press ? in Mail for
-                    the full list.
-                </p>
-            </div>
+            <SwitchRow
+                label="Keyboard shortcuts"
+                description="Gmail-style single-key shortcuts in Mail: j/k navigate, e archives, and more. Press ? in Mail for the full list."
+                checked={data.email?.keyboardShortcuts ?? false}
+                onChange={(keyboardShortcuts) => update.mutate({ email: { keyboardShortcuts } })}
+            />
 
             <div className="space-y-1.5">
                 <Label>After archiving, deleting, or reporting spam</Label>
