@@ -393,7 +393,7 @@
         --sidebar-newbtn-fg: #fff;
 
         /* The column of a page to read or fill in: an article on the website, a settings page in Space and Admin. */
-        --reading-col: 44rem;
+        --reading-col: 45.5rem;
 
         scroll-behavior: smooth;
     }

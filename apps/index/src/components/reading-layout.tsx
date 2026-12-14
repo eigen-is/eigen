@@ -1,6 +1,6 @@
 // The grid of a reading page: an optional left gutter, the column and an empty right gutter, centered, with the
 // page's vertical padding. The gutter holds what sits beside the column, such as a table of contents, stacked and stuck
-// at the top of the page's padding while the page scrolls. It goes below 76rem, where the column stands alone. Blog
+// at the top of the page's padding while the page scrolls. It goes below 77rem, where the column stands alone. Blog
 // posts, the changelog and Support articles read in it, for example.
 
 import type { ReactNode } from 'react';

@@ -6,7 +6,7 @@
 
     /* The one grid of the public site: a reading column between two gutters, and the wide container the landing
        blocks and the Support grid sit in. Both pad with the shell's gutter, so the content shares the top bar's
-       edge. Below 76rem (the wide container plus that padding) the gutters go and the column stands alone. */
+       edge. Below 77rem (the wide container plus that padding) the gutters go and the column stands alone. */
     --site-gutter: 12rem;
     --site-gap: 2.5rem;
     --site-wide: calc(var(--reading-col) + 2 * var(--site-gutter) + 2 * var(--site-gap));
@@ -43,7 +43,7 @@
     display: none;
 }
 
-@media (min-width: 76rem) {
+@media (min-width: 77rem) {
     .site-reading {
         grid-template-columns: var(--site-gutter) minmax(0, var(--reading-col)) var(--site-gutter);
         column-gap: var(--site-gap);

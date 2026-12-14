@@ -61,12 +61,12 @@ function BlogOverviewComponent() {
     );
 }
 
-// The date hangs in the left gutter; below 76rem there is none, and PostText shows it above the title instead.
+// The date hangs in the left gutter; below 77rem there is none, and PostText shows it above the title instead.
 function PostRow({ post, children }: { post: BlogPost; children: ReactNode }) {
     return (
         <div className="relative">
             {post.date && (
-                <time className="absolute top-3.5 right-full mr-(--site-gap) hidden w-(--site-gutter) text-sm leading-7 text-muted-foreground tabular-nums min-[76rem]:block">
+                <time className="absolute top-3.5 right-full mr-(--site-gap) hidden w-(--site-gutter) text-sm leading-7 text-muted-foreground tabular-nums min-[77rem]:block">
                     {formatDateOnly(post.date)}
                 </time>
             )}
@@ -79,7 +79,7 @@ function PostText({ post }: { post: BlogPost }) {
     return (
         <>
             {post.date && (
-                <time className="block text-sm leading-7 text-muted-foreground tabular-nums min-[76rem]:hidden">
+                <time className="block text-sm leading-7 text-muted-foreground tabular-nums min-[77rem]:hidden">
                     {formatDateOnly(post.date)}
                 </time>
             )}

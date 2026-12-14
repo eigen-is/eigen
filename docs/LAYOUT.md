@@ -63,7 +63,7 @@ Every properties panel, in Vector, Slides, Docs and Sheets, writes its sections 
 
 ## A page to fill in is as wide as an article
 
-`SettingsPage` (`packages/ui/src/components/layout/app/settings-page.tsx`) is the page of every form that has a page of its own: Space's and Admin's settings and a contact's Create and Edit. It puts the page's title above its groups, at the left beside the sidebar (the owner, 14 Dec 2026), as wide as the website's articles: `--reading-col` (44rem) in `globals.css`, which the website's grid takes too. It has no bar, but on a phone, whose back arrow opens the sidebar or runs the page's `onBack`. The titles are the shared classes of [TYPOGRAPHY.md](TYPOGRAPHY.md#every-title-is-one-of-five-classes).
+`SettingsPage` (`packages/ui/src/components/layout/app/settings-page.tsx`) is the page of every form that has a page of its own: Space's and Admin's settings and a contact's Create and Edit. It puts the page's title above its groups, at the left beside the sidebar (the owner, 14 Dec 2026), as wide as the website's articles: `--reading-col` (45.5rem) in `globals.css`, which the website's grid takes too. It has no bar, but on a phone, whose back arrow opens the sidebar or runs the page's `onBack`. The titles are the shared classes of [TYPOGRAPHY.md](TYPOGRAPHY.md#every-title-is-one-of-five-classes).
 
 The form of a person starts with `PersonSection` (`packages/ui/src/components/user/person-section.tsx`): the picture in the middle, then the group Basic information with the first and last name side by side. Personal info in Space and a contact's form both use it, and a contact's form adds its own fields to that group.
 

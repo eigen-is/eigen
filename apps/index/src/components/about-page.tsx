@@ -43,7 +43,7 @@ export function AboutPage({ app, page, body, previous, next }: AboutPageProps) {
                     <p className="mt-2 text-muted-foreground">{page.description}</p>
                     <ArticleContent body={body} className="mt-8" />
                     <DemoLine app={app} />
-                    <div className="mt-10 grid gap-4 min-[76rem]:hidden">
+                    <div className="mt-10 grid gap-4 min-[77rem]:hidden">
                         <PrincipleBoxes
                             app={app}
                             className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-4"

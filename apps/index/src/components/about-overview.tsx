@@ -29,7 +29,7 @@ export function AboutOverview({ overview, body }: AboutOverviewProps) {
             <ReadingLayout aside={<ArticleToc toc={overview.toc} />}>
                 <h1 className="eigen-page-title">{overview.title}</h1>
                 <ArticleContent body={body} blocks={{ apps: <AppRows rows={overview.rows} /> }} className="mt-8" />
-                <PrincipleBlocks className="site-reading-wide mt-14 md:grid-cols-1 md:gap-6 min-[76rem]:grid-cols-3 min-[76rem]:gap-10" />
+                <PrincipleBlocks className="site-reading-wide mt-14 md:grid-cols-1 md:gap-6 min-[77rem]:grid-cols-3 min-[77rem]:gap-10" />
             </ReadingLayout>
         </SitePage>
     );
