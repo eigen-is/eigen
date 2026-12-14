@@ -2,11 +2,13 @@
 // opens on the saved draft already holds them, so it fetches none of them again. The route drops them from
 // history state only once a saved draft holds them all. A send with no recipient, or with neither a subject nor a
 // message, says so under To or Subject and focuses it. Cmd+Enter sends, except while a dialog is open over the draft, and
-// a running send keeps Send's label beside a spinner. A linked document's share question names a recipient on this
+// a running send keeps Send's label beside a spinner. Send waits for a file still on its way to the draft. A linked document's share question names a recipient on this
 // server with no account, unless they can read it already.
-import { afterEach, expect, jest, mock, test } from 'bun:test';
+import { afterEach, describe, expect, jest, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
-import type { EmailDraft as EmailDraftType } from '@workspace/lib/types/mail';
+import type { EmailDraft as EmailDraftType, NewDraft, SendDraftOptions } from '@workspace/lib/types/mail';
+import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -88,6 +90,7 @@ async function openComposer(email: EmailDraftType | null) {
         onAutoSave: async () => savedForward,
         isSending: false,
         onPreparingSendChange: () => {},
+        onAttachingChange: () => {},
         filePickerOpen: false,
         onFilePickerOpenChange: () => {},
     });
@@ -133,6 +136,7 @@ test('a forward whose first save ran while its part uploaded reports the parts s
                 onForwardedPartsSaved: () => partsSaved++,
                 isSending: false,
                 onPreparingSendChange: () => {},
+                onAttachingChange: () => {},
                 filePickerOpen: false,
                 onFilePickerOpenChange: () => {},
             }),
@@ -167,6 +171,7 @@ async function openNewMail(to = '') {
             onAutoSave: async () => savedForward,
             isSending: false,
             onPreparingSendChange: () => {},
+            onAttachingChange: () => {},
             filePickerOpen: false,
             onFilePickerOpenChange: () => {},
         }),
@@ -269,6 +274,7 @@ async function sendPlanTo(
                 onAutoSave,
                 isSending: false,
                 onPreparingSendChange: () => {},
+                onAttachingChange: () => {},
                 filePickerOpen: false,
                 onFilePickerOpenChange: () => {},
             }),
@@ -311,31 +317,107 @@ test('a recipient with no account who can read already sends without a question'
     expect(sendDraft).toHaveBeenCalledTimes(1);
 });
 
-// The share question stays open as long as the sender thinks, and an upload started before Send can land meanwhile.
-test('a file that finishes uploading behind the share question goes out with the mail', async () => {
-    const parts: string[] = [];
+const pasteFile = async (target: Element | null, name: string) => {
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.assign(paste, { clipboardData: { files: [new File(['x'], name)], types: ['Files'] } });
+    await act(async () => void target?.dispatchEvent(paste));
+};
+
+// The share question is about the mail as Send found it, with every file in it.
+test('a file pasted on the share question is left alone, and the mail goes out as the one save before it left it', async () => {
+    const saves: (string[] | undefined)[] = [];
     const sendDraft = await sendPlanTo(
         [{ email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false }],
         {},
         async (_draft, options) => {
-            parts.push(...(options?.tempAttachmentIds ?? []));
+            saves.push(options?.tempAttachmentIds);
             return savedForward;
         },
     );
-    network = async () =>
-        Response.json({ tempId: 't1', filename: 'menu.pdf', size: 10, contentType: 'application/pdf' });
-    const paste = new Event('paste', { bubbles: true, cancelable: true });
-    Object.assign(paste, { clipboardData: { files: [new File(['x'], 'menu.pdf')], types: ['Files'] } });
-    await act(async () => void input('subject').dispatchEvent(paste));
-    await act(async () => {});
+    const savesBefore = saves.length;
+    fetched.length = 0;
+    await pasteFile(document.querySelector('[role="dialog"]'), 'late.pdf');
+    expect(fetched).toEqual([]);
 
     const share = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Share & send');
     await act(async () => share?.click());
 
-    expect(parts).toEqual(['t1']);
-    expect(sendDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'draft-1' }), {
-        grantAccessRefIds: ['plan'],
-        keepAttachments: [{ filename: 'menu.pdf', size: 10 }],
+    expect(saves).toHaveLength(savesBefore);
+    expect(sendDraft).toHaveBeenCalledTimes(1);
+});
+
+const drivePdf = drivePath({ name: 'menu.pdf', mimeType: 'application/pdf' });
+
+// Its chip shows only once the file has arrived, so a Send before that would leave it out.
+describe('a file still on its way to the draft', () => {
+    async function openWithHeldTransfer(from: 'upload' | 'Drive' | 'forward') {
+        const transfer = Promise.withResolvers<Response>();
+        network = () => transfer.promise.then((response) => response.clone());
+        const tempIds: string[] = [];
+        const sendDraft = mock(async (_draft: NewDraft, _options: SendDraftOptions) => {});
+        await renderUnderRoute(
+            createElement(EmailDraft, {
+                email: null,
+                to: from === 'forward' ? undefined : 'bob@test.eigen.is',
+                prefillDraft:
+                    from === 'forward'
+                        ? {
+                              to: { value: [], text: 'bob@test.eigen.is' },
+                              subject: 'FW: Lunch',
+                              html: '',
+                              text: 'quoted',
+                          }
+                        : undefined,
+                initialDriveAttachments: from === 'Drive' ? [drivePdf] : undefined,
+                forwardedParts: from === 'forward' ? [part] : undefined,
+                sendDraft,
+                onAutoSave: async (_draft, options) => {
+                    tempIds.push(...(options?.tempAttachmentIds ?? []));
+                    return { ...savedForward, attachments: tempIds.length > 0 ? savedForward.attachments : [] };
+                },
+                isSending: false,
+                onPreparingSendChange: () => {},
+                onAttachingChange: () => {},
+                filePickerOpen: false,
+                onFilePickerOpenChange: () => {},
+            }),
+        );
+        await type(input('subject'), 'Lunch');
+        if (from === 'upload') await pasteFile(input('subject'), 'menu.pdf');
+        return { transfer, sendDraft, tempIds };
+    }
+    const attaching = () => document.querySelector('[role="status"]')?.textContent?.includes('Attaching') === true;
+    const settled = async () => {
+        await waitUntil(() => !attaching(), 'the transfer to end');
+        await send();
+    };
+    afterEach(() => {
+        network = async () => {
+            throw new TypeError('A component test has no network');
+        };
+    });
+
+    test.each(['upload', 'Drive', 'forward'] as const)('holds Send back: %s', async (from) => {
+        const { transfer, sendDraft, tempIds } = await openWithHeldTransfer(from);
+        expect(attaching()).toBe(true);
+        await send();
+        await pressModEnter();
+        expect(sendDraft).not.toHaveBeenCalled();
+
+        const staged = { tempId: 't1', filename: 'menu.pdf', size: 10, contentType: 'application/pdf' };
+        await act(async () => transfer.resolve(Response.json(staged)));
+        await settled();
+        expect(sendDraft).toHaveBeenCalledTimes(1);
+        // A forwarded part alone is no edit, but the subject typed above is.
+        expect(tempIds).toEqual(['t1']);
+        expect(sendDraft.mock.calls[0][1].keepAttachments).toEqual([{ filename: 'menu.pdf', size: 10 }]);
+    });
+
+    test.each(['upload', 'Drive', 'forward'] as const)('frees Send when it fails: %s', async (from) => {
+        const { transfer, sendDraft } = await openWithHeldTransfer(from);
+        await act(async () => transfer.resolve(new Response('Upload too large', { status: 413 })));
+        await settled();
+        expect(sendDraft).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -346,7 +428,13 @@ test("a running send keeps Send's label beside a spinner and ignores another cli
     form.addEventListener('submit', submitted);
     document.body.append(form);
     ({ unmount } = await renderInDocument(
-        createElement(EmailDraftToolbar, { onDelete: () => {}, onAttach: () => {}, isSending: true, hasId: false }),
+        createElement(EmailDraftToolbar, {
+            onDelete: () => {},
+            onAttach: () => {},
+            isSending: true,
+            isAttaching: false,
+            hasId: false,
+        }),
     ));
     // A pending button's spinner comes before its label.
     const sendButton = [...document.querySelectorAll('button')].find((b) => b.lastChild?.textContent === 'Send');

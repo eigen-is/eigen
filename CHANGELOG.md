@@ -62,6 +62,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Folders deleted in a mail app** — once you open Mail, the messages of a folder you deleted in another mail app no longer show in search, where they failed to open, or count toward your storage. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Refused recipients in Mail** — when the mail server turns down some of a message's recipients, or all of them for good, Mail names them, instead of counting the message as sent to everyone or saying only that sending failed. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Mark as unread in Mail** — the open message you mark unread shows unread in the list, and Shift+I marks it read again
+- **Sending while a file uploads** — **Send** in Mail waits until every attachment is in, where a quick send went out without the file
 - **Your own copy of a team's event** — when you change a team's event you are a guest of, the event in your own calendar changes too
 - **Invitations in Mail** — an invitation that doesn't list you, such as a forwarded one, stays an email and no longer lands on your calendar. A cancellation that names only other guests leaves your event in place
 - **Calendar before 1970** — a day, week or month before 1970 shows its events, where Calendar showed none

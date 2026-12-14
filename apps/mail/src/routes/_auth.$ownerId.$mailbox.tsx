@@ -207,6 +207,7 @@ function MailRoute() {
     // so EmailDraft reports that earlier window here and both it and the toolbar read one flag.
     const [preparingSend, setPreparingSend] = useState(false);
     const isSending = actions.isSendPending || preparingSend;
+    const [isAttaching, setIsAttaching] = useState(false);
     const showDetail = !!mailId || mode === 'compose';
 
     const listToolbar = (
@@ -225,6 +226,7 @@ function MailRoute() {
             }
             onAttach={() => setFilePickerOpen(true)}
             isSending={isSending}
+            isAttaching={isAttaching}
             hasId={!!selectedEmail?.id}
         />
     ) : selectedEmail ? (
@@ -253,6 +255,7 @@ function MailRoute() {
             forwardedParts={forwardedParts}
             to={to}
             initialDriveAttachments={initialDriveAttachments}
+            driveAttachmentsPending={attachRefs.length > 0}
             signatureHtml={signatureHtml}
             sendDraft={actions.handleSendEmail}
             onAutoSave={actions.saveDraft}
@@ -260,6 +263,7 @@ function MailRoute() {
             onForwardedPartsSaved={actions.handleForwardedPartsSaved}
             isSending={isSending}
             onPreparingSendChange={setPreparingSend}
+            onAttachingChange={setIsAttaching}
             filePickerOpen={filePickerOpen}
             onFilePickerOpenChange={setFilePickerOpen}
         />

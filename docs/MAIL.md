@@ -112,6 +112,8 @@ Accepted: when the message goes out to others, a recipient the server refuses fo
 
 **Only what the composer shows goes out.** The send names the attachments on screen, so a file a colleague, or another tab, added to the same draft meanwhile is not mailed by someone who never saw it. Sent holds the message as it was sent.
 
+**Send waits for a file that is still on its way.** An upload, a copy from Drive and a forwarded part get their chip only once the server has staged them, so Send is disabled until then, with "Attaching..." beside the chips, and a failed one frees it. So a mail's files are settled when Send is pressed, and the composer ignores a file pasted or dropped on a question it asks before the send.
+
 ## A send with links splits per external recipient
 
 `canonicalizeRecipients` makes the one recipient list for delivery and for sharing: it flattens groups and removes doubles, To before Cc before Bcc. When a mail links documents and goes to outsiders, addresses on a member domain share one copy with plain links. Every other recipient gets a copy of their own whose links carry `?email=<address>`, which lands them on the guest login with their address filled in ([GUEST-ACCESS.md](GUEST-ACCESS.md)). Each copy has its own envelope, so a personal link can't reach the wrong person. Every copy carries the attachments again, so above `MAX_PERSONALISED_SEND_BYTES` everyone gets the plain copy, whose links still work.

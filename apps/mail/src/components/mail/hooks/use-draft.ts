@@ -66,7 +66,7 @@ type UseDraftOptions = {
 };
 
 // What a send mails: the draft as the server has it, and the parts of it the composer shows.
-type DraftToSend = { draft: NewDraft } & Pick<DraftUpdateOptions, 'keepAttachments'>;
+export type DraftToSend = { draft: NewDraft } & Pick<DraftUpdateOptions, 'keepAttachments'>;
 
 type Draft = {
     state: DraftFields;

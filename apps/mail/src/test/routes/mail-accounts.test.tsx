@@ -7,6 +7,7 @@
 // selection, the open message, the undo and a send on its way stay behind.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -67,6 +68,7 @@ async function answer(method: string, path: string, body: string): Promise<unkno
     const route = rest.join('/');
     const inbox = INBOX[ownerId];
     if (area === 'search' && inbox) return { files: [], mail: [message(inbox.id, `Found ${inbox.subject}`)] };
+    if (area === 'drive') return drivePath({ name: 'quote.pdf', mimeType: 'application/pdf' });
     if (area !== 'mail' || !inbox) return undefined;
     if (route === 'mailboxes') {
         const unread = ownerId === ME ? 2 : 5;
@@ -326,6 +328,34 @@ test("a forward and a chip read the attachment from the team's mailbox", async (
     await waitUntil(() => server.asked.includes(part), 'the forward to fetch the attachment');
     await waitUntil(() => document.getElementById('from') !== null && shows('quote.pdf'), 'the forwarded chip');
     expect(mailAskedOf(ME)).toEqual([]);
+});
+
+test('Send is disabled while a forward still fetches its attachment, and a closed composer leaves the next one free', async () => {
+    const page = await open(`/${ME}/inbox?mailId=mine`);
+    await showing('quote.pdf');
+    const part = `/mail/${ME}/message/mine/attachment/0/quote.pdf`;
+    hold(part);
+    await click(button('Forward'));
+    await showing('Attaching...');
+    expect(button('Send')?.disabled).toBe(true);
+
+    await click(button('Compose'));
+    await waitUntil(() => document.getElementById('subject') !== null && !shows('Attaching...'), 'the new mail');
+    expect(button('Send')?.disabled).toBe(false);
+    await page.back();
+    await release(part);
+});
+
+test('Send is disabled until the Drive file that opened the composer is attached', async () => {
+    const file = `/drive/${ME}/default/path/menu`;
+    hold(file);
+    const page = await open(`/${ME}/inbox?mode=compose&to=ada%40example.com&attach=${ME}/default/menu`);
+    await showing('Attaching...');
+    expect(button('Send')?.disabled).toBe(true);
+    await release(file);
+    await waitUntil(() => button('Send')?.disabled === false, 'Send to be free');
+    expect(shows('quote.pdf')).toBe(true);
+    expect(page.href()).not.toContain('attach=');
 });
 
 test("a draft typed on while a save runs lands in its own account's Drafts after a switch", async () => {

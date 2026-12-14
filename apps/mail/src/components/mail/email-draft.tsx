@@ -1,7 +1,7 @@
 // The mail composer: recipients, subject, body and attachments of one draft, and the send. Its state and auto-save
 // live in useDraft. Files come in from the disk, from Drive or from a forwarded message, and each is staged on the
-// server before a save embeds it. A send that lacks a recipient or any content says so under the field. At send time
-// it offers to share the Drive documents the mail links with recipients who cannot open them yet.
+// server before a save embeds it; Send waits for that. A send that lacks a recipient or any content says so under the
+// field. At send time it offers to share the Drive documents the mail links with recipients who cannot open them yet.
 
 import { useHotkey } from '@tanstack/react-hotkeys';
 import { rethrowUntoasted } from '@workspace/lib/api-error';
@@ -39,6 +39,7 @@ import { useFilePasteTarget } from '@workspace/ui/hooks/use-file-paste-target';
 import { Paperclip, Send, Trash2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { DraftAttachments } from './draft-attachments';
+import type { DraftToSend } from './hooks/use-draft';
 import { useDraft } from './hooks/use-draft';
 import type { ShareGrant } from './share-and-send-dialog';
 import { ShareAndSendDialog } from './share-and-send-dialog';
@@ -47,17 +48,19 @@ export function EmailDraftToolbar({
     onDelete,
     onAttach,
     isSending,
+    isAttaching,
     hasId,
 }: {
     onDelete: () => void;
     onAttach: () => void;
     isSending: boolean;
+    isAttaching: boolean;
     hasId: boolean;
 }) {
     return (
         <Toolbar>
             <div className="flex items-center gap-1">
-                <Button type="submit" form="draft-form" pending={isSending} size="sm">
+                <Button type="submit" form="draft-form" pending={isSending} disabled={isAttaching} size="sm">
                     <Send className="h-4 w-4" />
                     Send
                 </Button>
@@ -88,6 +91,8 @@ type EmailDraftProps = {
     // Drive paths to attach when the composer opens, such as palette "Mail to…". They go through handleDriveAttach,
     // once per compose session.
     initialDriveAttachments?: DrivePath[];
+    // True until those paths have loaded, so Send waits for them too.
+    driveAttachmentsPending?: boolean;
     signatureHtml?: string;
     sendDraft: (mail: NewDraft, options: SendDraftOptions) => Promise<unknown>;
     onAutoSave: (mail: NewDraft, options?: DraftUpdateOptions) => Promise<EmailDraftType>;
@@ -99,6 +104,8 @@ type EmailDraftProps = {
     // The draft flush and the access probe run before the send mutation starts; the route folds
     // that earlier window into the isSending it feeds back here and to the toolbar.
     onPreparingSendChange: (preparing: boolean) => void;
+    // The toolbar's Send is disabled while a file is on its way to the draft.
+    onAttachingChange: (attaching: boolean) => void;
     // File picker state lives in the route (the toolbar's attach button sits outside this
     // component), so open/close is controlled via props.
     filePickerOpen: boolean;
@@ -111,6 +118,7 @@ export function EmailDraft({
     forwardedParts,
     to,
     initialDriveAttachments,
+    driveAttachmentsPending = false,
     signatureHtml,
     sendDraft,
     onAutoSave,
@@ -118,6 +126,7 @@ export function EmailDraft({
     onForwardedPartsSaved,
     isSending,
     onPreparingSendChange,
+    onAttachingChange,
     filePickerOpen,
     onFilePickerOpenChange,
 }: EmailDraftProps) {
@@ -126,8 +135,13 @@ export function EmailDraft({
     const [sendRefused, setSendRefused] = useState(false);
     const [attachRefusal, setAttachRefusal] = useState<string>();
     const [confirmNoSubject, setConfirmNoSubject] = useState(false);
-    // Set once the time-of-send access check finds a grantable reference. Null closes the Share & send dialog.
-    const [shareState, setShareState] = useState<{ grants: ShareGrant[]; notes: string[] } | null>(null);
+    // Set once the time-of-send access check finds a grantable reference, with the mail the question is about. Null closes
+    // the Share & send dialog.
+    const [shareState, setShareState] = useState<{
+        mail: DraftToSend;
+        grants: ShareGrant[];
+        notes: string[];
+    } | null>(null);
     const { user } = useAuth();
     const account = useMailAccount();
     const uploadMutation = useUploadDraftAttachment();
@@ -156,8 +170,28 @@ export function EmailDraft({
         onDraftIdAssigned,
     });
 
-    const uploadFiles = async (files: FileList | File[] | null) => {
-        if (!files) return;
+    // How many attaches are on their way. Their chips show only once they end, so Send waits for them.
+    const [transfers, setTransfers] = useState(0);
+    const isAttaching = transfers > 0 || driveAttachmentsPending;
+    const whileAttaching =
+        <T,>(attach: (files: T) => Promise<void>) =>
+        async (files: T) => {
+            setTransfers((n) => n + 1);
+            try {
+                await attach(files);
+            } finally {
+                setTransfers((n) => n - 1);
+            }
+        };
+    // A closed composer's transfer must not hold back the next composer's Send.
+    useEffect(() => {
+        onAttachingChange(isAttaching);
+        return () => onAttachingChange(false);
+    }, [isAttaching, onAttachingChange]);
+
+    const uploadFiles = whileAttaching(async (files: FileList | File[] | null) => {
+        // A paste or drop on a question over the draft lands here too, and the mail it asks about is settled.
+        if (!files || isSending || confirmNoSubject || shareState) return;
         const list = files instanceof FileList ? Array.from(files) : files;
         // Uploads run in parallel so small attachments don't wait on each other. The mutation hook reports each
         // error, and one failed upload still lets the others finish.
@@ -180,9 +214,9 @@ export function EmailDraft({
                 localUrl,
             });
         }
-    };
+    });
 
-    const handleDriveAttach = async (paths: DrivePath[]) => {
+    const handleDriveAttach = whileAttaching(async (paths: DrivePath[]) => {
         // Every Drive attach comes through here, so the reference cap holds here: past it the draft schema refuses
         // every save and the draft is lost.
         const fresh = paths.filter((p) => isContainerType(p.type) && !state.driveReferences.some((r) => r.id === p.id));
@@ -223,7 +257,7 @@ export function EmailDraft({
                 contentType: result.contentType,
             });
         }
-    };
+    });
 
     // Once per compose session, so a re-render of the route doesn't attach them twice: attachFromDriveMutation is not
     // idempotent.
@@ -244,22 +278,24 @@ export function EmailDraft({
     // composer that opens on the saved draft finds them already in it.
     const didAttachForwardedPartsRef = useRef(false);
     const [forwardedPartsAttached, setForwardedPartsAttached] = useState(false);
-    const attachForwardedParts = useEffectEvent(async (parts: FileSubject[]) => {
-        const results = await Promise.all(
-            parts.map((part) => attachMailPartMutation.mutateAsync(part).catch(() => null)),
-        );
-        for (const result of results) {
-            if (!result) continue;
-            addPrefillAttachment({
-                key: `forward-${result.tempId}`,
-                tempId: result.tempId,
-                filename: result.filename,
-                size: result.size,
-                contentType: result.contentType,
-            });
-        }
-        setForwardedPartsAttached(true);
-    });
+    const attachForwardedParts = useEffectEvent(
+        whileAttaching(async (parts: FileSubject[]) => {
+            const results = await Promise.all(
+                parts.map((part) => attachMailPartMutation.mutateAsync(part).catch(() => null)),
+            );
+            for (const result of results) {
+                if (!result) continue;
+                addPrefillAttachment({
+                    key: `forward-${result.tempId}`,
+                    tempId: result.tempId,
+                    filename: result.filename,
+                    size: result.size,
+                    contentType: result.contentType,
+                });
+            }
+            setForwardedPartsAttached(true);
+        }),
+    );
     useEffect(() => {
         if (email || didAttachForwardedPartsRef.current || !forwardedParts?.length) return;
         didAttachForwardedPartsRef.current = true;
@@ -278,9 +314,8 @@ export function EmailDraft({
     }, [forwardedPartsSaved]);
 
     // Saves stop only at dispatch, which keeps the draft editable when the user backs out of "Share before sending?" or
-    // the send is rejected. It flushes again, since an upload can finish behind that question.
-    const dispatchSend = async (grantAccessRefIds?: string[]) => {
-        const { draft, keepAttachments } = await flushAndGetDraft();
+    // the send is rejected.
+    const dispatchSend = async ({ draft, keepAttachments }: DraftToSend, grantAccessRefIds?: string[]) => {
         disableSaves();
         await sendDraft(draft, { keepAttachments, grantAccessRefIds }).catch((error) => {
             enableSaves();
@@ -298,15 +333,16 @@ export function EmailDraft({
         sendingRef.current = true;
         onPreparingSendChange(true);
         try {
-            const { draft } = await flushAndGetDraft();
+            const mail = await flushAndGetDraft();
+            const { draft } = mail;
             const refs = draft.driveReferences ?? [];
             if (refs.length === 0) {
-                await dispatchSend();
+                await dispatchSend(mail);
                 return;
             }
             const { all: emails, bcc } = collectRecipientEmails(draft, user?.email);
             if (emails.length === 0) {
-                await dispatchSend();
+                await dispatchSend(mail);
                 return;
             }
 
@@ -360,12 +396,12 @@ export function EmailDraft({
             if (hasShareableBcc) notes.push('Bcc recipients are not granted access');
 
             if (grants.length === 0 && notes.length === 0) {
-                await dispatchSend();
+                await dispatchSend(mail);
                 return;
             }
             // Notes alone still open it: a sender whose link lands on request-access should hear it
             // first. Dedupe collapses the repeated chat note when several chat references are linked.
-            setShareState({ grants, notes: [...new Set(notes)] });
+            setShareState({ mail, grants, notes: [...new Set(notes)] });
         } finally {
             sendingRef.current = false;
             onPreparingSendChange(false);
@@ -381,6 +417,7 @@ export function EmailDraft({
     const shownMissing = sendRefused ? missing : null;
 
     const handleSendEmail = async () => {
+        if (isAttaching) return;
         if (missing) {
             setSendRefused(true);
             formRef.current?.querySelector<HTMLElement>(`#${missing}`)?.focus();
@@ -474,6 +511,7 @@ export function EmailDraft({
                 <DraftAttachments
                     attachments={state.attachments}
                     driveReferences={state.driveReferences}
+                    isAttaching={isAttaching}
                     onRemove={removeAttachment}
                     onRemoveReference={removeDriveReference}
                 />
@@ -524,8 +562,13 @@ export function EmailDraft({
                     }}
                     grants={shareState.grants}
                     notes={shareState.notes}
-                    onShareAndSend={() => dispatchSend(shareState.grants.map((g) => g.id))}
-                    onSendWithoutAccess={() => dispatchSend()}
+                    onShareAndSend={() =>
+                        dispatchSend(
+                            shareState.mail,
+                            shareState.grants.map((g) => g.id),
+                        )
+                    }
+                    onSendWithoutAccess={() => dispatchSend(shareState.mail)}
                 />
             )}
         </div>
