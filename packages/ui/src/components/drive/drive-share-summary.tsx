@@ -54,7 +54,8 @@ export function DriveShareSummary({
                     key={access.id}
                     reference={access.id}
                     size="sm"
-                    className={cn(index > 0 && '-ml-4')}
+                    // Two neighbors can have one color, so a ring keeps them apart.
+                    className={cn('ring-2 ring-background', index > 0 && '-ml-4')}
                     tooltip
                 />
             ))}
