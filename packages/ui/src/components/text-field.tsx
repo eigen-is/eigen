@@ -29,6 +29,7 @@ type TextFieldProps = {
     ComponentProps<'input'>,
     | 'ref'
     | 'id'
+    | 'name'
     | 'type'
     | 'inputMode'
     | 'autoComplete'

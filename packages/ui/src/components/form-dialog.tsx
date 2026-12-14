@@ -35,7 +35,7 @@ export type DialogProps = Required<Pick<FormDialogProps, 'open' | 'onOpenChange'
 type FormDialogFormProps = {
     // Returns or resolves false to stay open, such as a check that marked a field invalid, which then gets the focus.
     onSubmit: DialogAction;
-    // Whether the fields differ from what the dialog opened with, such as react-hook-form's isDirty.
+    // Whether the fields differ from what the dialog opened with.
     changed: boolean;
     submitLabel: string;
     // Tools on the left of the footer, such as a trash icon or Share with team, which wait while a submit runs. A raw

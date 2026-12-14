@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2679 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2672 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (343)
+## Components (336)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -173,13 +173,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FieldTitle` | `@workspace/ui/components/field` | packages/ui/src/components/field.tsx |
 | `FileActionMenuItems` | `@workspace/ui/components/file-actions` | packages/ui/src/components/file-actions/file-action-menu-items.tsx |
 | `FileDropOverlay` | `@workspace/ui/components/file-drop-overlay` | packages/ui/src/components/file-drop-overlay.tsx |
-| `Form` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormControl` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormDescription` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormField` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormItem` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormLabel` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
-| `FormMessage` | `@workspace/ui/components/form` | packages/ui/src/components/form.tsx |
 | `FooterTool` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
 | `FormDialog` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
 | `FormDialogForm` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
@@ -685,6 +678,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useUpdateTeamMount` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-mounts.ts |
 | `useUploadTeamAvatar` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-avatar.ts |
 | `useDebouncedValue` | `@workspace/lib/use-debounced-value` | packages/lib/src/core/use-debounced-value.ts |
+| `useFollowedFields` | `@workspace/lib/use-followed-fields` | packages/lib/src/core/use-followed-fields.ts |
 | `useHeldEtag` | `@workspace/lib/use-held-etag` | packages/lib/src/core/use-held-etag.ts |
 | `useDeleteVersions` | `@workspace/lib/versioning` | packages/lib/src/core/versioning/hooks/use-versions.ts |
 | `useRestoreVersion` | `@workspace/lib/versioning` | packages/lib/src/core/versioning/hooks/use-versions.ts |
@@ -741,7 +735,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useFilePasteTarget` | `@workspace/ui/hooks/use-file-paste-target` | packages/ui/src/hooks/use-file-paste-target.ts |
 | `useFocusInDetail` | `@workspace/ui/hooks/use-focus-in-detail` | packages/ui/src/hooks/use-focus-in-detail.ts |
 | `useFocusReturn` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
-| `useFollowedFields` | `@workspace/ui/hooks/use-followed-fields` | packages/ui/src/hooks/use-followed-fields.ts |
 | `useHoverCardHold` | `@workspace/ui/hooks/use-hover-card-hold` | packages/ui/src/hooks/use-hover-card-hold.ts |
 | `useKeyboardListNavigation` | `@workspace/ui/hooks/use-keyboard-list-navigation` | packages/ui/src/hooks/use-keyboard-list-navigation.ts |
 | `useLatchedDocSearchTerm` | `@workspace/ui/hooks/use-latched-doc-search-term` | packages/ui/src/hooks/use-latched-doc-search-term.ts |

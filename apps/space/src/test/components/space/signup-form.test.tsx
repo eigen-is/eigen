@@ -58,6 +58,29 @@ test('sends the name, the username in lower case and the password', async () => 
     ]);
 });
 
+// A password manager fills every field and presses the button in one go, with an input event or a change event each.
+test.each(['input', 'change'])('what a password manager fills with %s events is sent', async (event) => {
+    await renderInDocument(form());
+    const filled = { Name: 'Ada Lovelace', Username: 'ada', Password: 'long-enough-password' };
+    await act(async () => {
+        for (const [label, value] of Object.entries({ ...filled, 'Confirm password': filled.Password })) {
+            fill(field(label), value, event);
+        }
+        document.querySelector('form')?.requestSubmit();
+    });
+    expect(register.mutateAsync.mock.calls).toEqual([
+        [{ name: filled.Name, username: filled.Username, password: filled.Password }],
+    ]);
+});
+
+test('a password manager knows each field', async () => {
+    await renderInDocument(form());
+    const autocompletes = ['Username', 'Password', 'Confirm password'].map((label) =>
+        field(label).getAttribute('autocomplete'),
+    );
+    expect(autocompletes).toEqual(['username', 'new-password', 'new-password']);
+});
+
 test('a name of only spaces is a missing one', async () => {
     await renderInDocument(form());
     await fillIn();
@@ -93,9 +116,13 @@ test('each problem reads under its own field, and nothing is sent', async () => 
     expect(register.mutateAsync).not.toHaveBeenCalled();
 });
 
+function fill(input: HTMLElement, value: string, event: string) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+    input.dispatchEvent(new Event(event, { bubbles: true }));
+}
+
 function messageUnder(label: string): string | undefined {
     const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
     const message = id ? document.getElementById(id) : null;
-    const slot = message?.dataset.slot;
-    return slot === 'form-message' || slot === 'field-error' ? (message?.textContent ?? undefined) : undefined;
+    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
