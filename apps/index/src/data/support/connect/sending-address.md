@@ -7,7 +7,7 @@ tags: [mail, smtp, sending, aliases, integrations, "553"]
 related: [connect/mail-client, connect/auth-failures]
 crossSections: [mail]
 order: 210
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Your mail app has to send from the exact address you sign in with. If it uses any other address, your mail still comes in, but every message you send is refused.
@@ -18,7 +18,7 @@ Your mail app has to send from the exact address you sign in with. If it uses an
 
 ## Fix it
 
-1. Open the [**Integrations**](/space/services) page in Space and copy your address from the **Username** field.
+1. Open the [**Integrations**](/space/services) page in Space and copy your address from the **Username** field. For a team mailbox, copy the one with the team's name.
 2. In your mail app, open the settings of your Eigen account and find the address it sends from. Apps call it the identity, the sender address, or the account's email address.
 3. Paste your address in. Capitals don't matter, spelling does.
 4. Send a test message to yourself.

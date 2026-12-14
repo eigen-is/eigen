@@ -1,5 +1,6 @@
-// A team home holds what a team shares, such as its drives, its calendar and its mailbox. Nobody signs in as a
-// team: members reach it through their own access, and it has no notification center of its own.
+// A team home holds what a team shares, such as its drives, its calendar and its mailbox. Nobody signs in
+// to Eigen as a team: members reach it through their own access, and it has no notification center of its own. Only a
+// mail app signs in with the team's address, on a member's own app password.
 // The team's admins add and change its drives here. A drive's new storage or on/off switch closes the
 // whole home, which opens again on the next request.
 

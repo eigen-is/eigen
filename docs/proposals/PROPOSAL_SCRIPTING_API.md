@@ -62,7 +62,7 @@ An app adds a word of its own where it needs one, such as `send` on a draft, `se
 
 **Drive finds files, apps open them (owner).** A name is unique only within its folder, so `open` takes a file or a link, which each point at one document, and never a name. `find` always returns a list, also for one result, so choosing the first is something the script does in plain sight. When a person starts the script, an input field of type `file` is better: they pick, and the script gets the file.
 
-**Where something lives is an option.** A person can have more than one calendar and drive, and more than one mailbox once [a team can have its own](PROPOSAL_TEAM_MAILBOX.md). So `calendar`, `account`, `drive` and `folder` are options of `find` and `create`. Without one, `find` looks everywhere the person has access and `create` uses their default.
+**Where something lives is an option.** A person can have more than one calendar and drive, and more than one mailbox, since [a team can have its own](../MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share). So `calendar`, `account`, `drive` and `folder` are options of `find` and `create`. Without one, `find` looks everywhere the person has access and `create` uses their default.
 
 **Only a property that always exists is a property.** An earlier sketch had `row.Hours`, taken from the text in the first row, and the owner asked how a row could have that. It can't: a sheet is a grid and nothing in it marks a header row. A range gives its rows instead, a row is an array of cells, and the script names the columns itself. `range.values` is the same block as a plain array of arrays, for large data.
 

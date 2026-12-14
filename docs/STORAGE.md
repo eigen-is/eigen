@@ -15,11 +15,11 @@ Drive's **Recent files** page lists the paths a user lately opened or was notifi
 | Home | Folder | Services |
 |---|---|---|
 | `UserHome` | `data/home/{userId}/` | Drive, Mail, Contacts, Calendar, Notifications |
-| `TeamHome` | `data/team/{teamId}/` | Drive, Calendar ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)) |
+| `TeamHome` | `data/team/{teamId}/` | Drive, Calendar, Mail ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md)) |
 | `OrgHome` | `data/org/{orgId}/` | Only its filesystem |
 | `GuestHome` | `data/guest/{userId}/` | Drive, Notifications ([GUEST-ACCESS.md](GUEST-ACCESS.md)) |
 
-A getter for a part the Home lacks, such as `mail` on a guest's or `notifications` on a team's, throws `ApiError(404)`, so a route that reaches for it answers 404 instead of crashing. Code that may meet any kind of home checks first, through `hasCalendar` or `instanceof TeamHome`. A team whose calendar is switched off has no calendar: its `hasCalendar` is false, as a guest's is ([CALENDAR.md](CALENDAR.md#sharing-is-pushed-and-team-calendars-are-off-by-default)). A notice goes through `Home.notify`, which drops it on a home without a notification center, so a sender that means a team's members resolves them itself ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#every-user-and-guest-home-has-its-own-notification-database)).
+A getter for a part the Home lacks, such as `mail` on a guest's or `notifications` on a team's, throws `ApiError(404)`, so a route that reaches for it answers 404 instead of crashing. Code that may meet any kind of home checks first, through `hasCalendar` or `instanceof TeamHome`. A team whose calendar is switched off has no calendar: its `hasCalendar` is false, as a guest's is ([CALENDAR.md](CALENDAR.md#sharing-is-pushed-and-team-calendars-are-off-by-default)). A person's and a team's Home always has a `mail`, whose `hasMailbox` is false while no mail for the owner arrives on this server, so mail kept from before still counts toward its size. A notice goes through `Home.notify`, which drops it on a home without a notification center, so a sender that means a team's members resolves them itself ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#every-user-and-guest-home-has-its-own-notification-database)).
 
 A Home serves its own owner. Another owner's data goes through `home-relay.ts` ([SCALABILITY.md](SCALABILITY.md)).
 

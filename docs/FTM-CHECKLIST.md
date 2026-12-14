@@ -21,9 +21,9 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Section | Rows | Yes | Partly | No | Operator or n/a |
 |---|---|---|---|---|---|
 | Security | 13 | 5 | 1 | 5 | 2 |
-| Admin | 26 | 9 | 4 | 13 | 0 |
+| Admin | 26 | 10 | 4 | 12 | 0 |
 | Supplier | 19 | 3 | 3 | 11 | 2 |
-| Webmail | 19 | 9 | 3 | 7 | 0 |
+| Webmail | 19 | 10 | 3 | 6 | 0 |
 | Calendar | 17 | 5 | 3 | 9 | 0 |
 | Contacts and tasks | 4 | 3 | 1 | 0 | 0 |
 | Documents | 22 | 14 | 6 | 2 | 0 |
@@ -36,7 +36,7 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Platforms | 15 | 4 | 5 | 6 | 0 |
 | Migration | 5 | 1 | 2 | 2 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **88** | **35** | **101** | **4** |
+| **Total** | **228** | **90** | **35** | **99** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
@@ -46,7 +46,7 @@ Most gaps have no plan. The proposals that do exist cover a handful of rows each
 |---|---|---|---|
 | Single sign-on ([SSO.md](SSO.md)) | Built (issue #16). What is left, such as SAML, SCIM and mapping groups to teams, are the "SSO" rows of [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Sign-in to Eigen with the organisation's own identity provider over OIDC, and accounts made on first sign-in, so row 219 in part | Row 224 asks the opposite: Eigen as the identity provider for other services. Eigen's SSO makes Eigen a client of another provider. It builds on the identity change of 0.5.0, which names a member by id |
 | [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) | Not started, size L; [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Scripts in JavaScript over a list of actions that checks permissions. Phase 2 lets an outside assistant such as Claude write and run scripts over MCP, so it can read and change a user's files, mail and calendar with that user's rights: rows 201 and 202, in part. Its tokens give rows 226 and 227 an API, and its admin switch is a central off switch, row 203 | It brings no assistant inside Eigen: the user brings their own. The actions leave out Chat, so row 228 stays open. Its OAuth server serves MCP clients only, not sign-in elsewhere (row 224) |
-| [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md) | Phase 1 in part: a team's address delivers to its members ([MAIL.md](MAIL.md#a-teams-address-delivers-one-copy-to-each-member)); the rest is now [PROPOSAL_TEAM_MAILBOX.md](proposals/PROPOSAL_TEAM_MAILBOX.md), ROADMAP.md row "A team mailbox the members work from together" | A team gets an address whose mail reaches every member (rows 18 and 60, built); a team mailbox lets members answer as the team from one shared place (rows 19, 59 and 61, in part), and lets a team calendar invite outside guests properly | Personal aliases (rows 20 and 59) stay open |
+| Team mail ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)) | Built. A team's mail goes to every member as a copy, or to a mailbox the members share | Distribution lists (rows 18 and 60) and shared mailboxes (rows 19 and 61), and a team calendar that invites outside guests as the team | Personal aliases (rows 20 and 59), which [PROPOSAL_MAIL_ALIASES.md](proposals/PROPOSAL_MAIL_ALIASES.md) plans |
 | [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) | Not built, not planned. The spam filter itself is built (rows 7 and 9) | Rejection of the worst spam at the door, and training from mail clients over IMAP (row 9, in part) | Malware scanning (row 10) |
 | Public links ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) | Built, raised by the owner because users ask for it again and again | A view-only link that needs no account (row 106) | Edit links are a possible phase 2 |
 | [PROPOSAL_CALENDAR_IMPORT.md](proposals/PROPOSAL_CALENDAR_IMPORT.md) | File import built, subscriptions not; ROADMAP.md row "Calendar subscriptions" | Subscribing to an outside calendar feed (row 82) | Sharing a calendar with outside people (row 81) |
@@ -61,7 +61,7 @@ On 15 November 2026 the owner turned the gaps an organisation meets first into r
 | Pack | What it brings | Checklist rows |
 |---|---|---|
 | [Security pack](ROADMAP.md#security-pack) | In build order: requiring 2FA, a log of sign-ins and admin actions, password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 29 to 37 |
-| [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, team addresses and personal aliases, search by date and attachment, folders in the web app, forwarding, an away reply and rules, conversation view, Autoconfig and Autodiscover | 9, 18 to 20, 59 to 65, 67, 70, 74, 75, 217, 218 |
+| [Mail pack](ROADMAP.md#mail-pack) | Spam filtering, extra addresses for a team or a person, search by date and attachment, folders in the web app, forwarding, an away reply and rules, conversation view, Autoconfig and Autodiscover | 9, 20, 59, 62 to 65, 67, 70, 74, 75, 217, 218 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
 | [Calendar pack](ROADMAP.md#calendar-pack) | Every other week, reminders, a video link to an outside meeting server, private and free events, colleagues' free time, working hours, week start, subscriptions, search | 82, 84 to 87, 89, 90, 92, 93, 174 |
 
@@ -112,9 +112,9 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 15 | Create and delete users | Yes | | |
 | 16 | (Temporarily) deactivate users | Yes | Admin's Deactivate closes every way in, browser, SSO, mail, calendar and file apps, and keeps the account and its data; Reactivate lets the person in as before ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)) | |
 | 17 | Groups to share files and folders with | Yes | Teams, which a file or folder can be shared with | |
-| 18 | Distribution lists | Yes | An org admin gives a team an address, and mail to it reaches each member with a mailbox here as their own copy, or the org admins while the team has none ([MAIL.md](MAIL.md#a-teams-address-delivers-one-copy-to-each-member)). Only the team's members are on the list | |
-| 19 | Shared mailboxes | No | One mailbox per user, and a user can send only as themselves | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md), phase 2, as a copy per member rather than one shared mailbox; [Mail pack](ROADMAP.md#mail-pack) |
-| 20 | Mail aliases for users | No | One address per user, no aliases and no send-as (`docker/postfix/sender_login.regexp`) | [Mail pack](ROADMAP.md#mail-pack) |
+| 18 | Distribution lists | Yes | An org admin gives a team an address, and mail to it reaches each member with a mailbox here as their own copy, or the org admins while the team has none ([MAIL.md](MAIL.md#copy-to-every-member-is-a-rewrite-in-postfixs-lookup)). Only the team's members are on the list | |
+| 19 | Shared mailboxes | Yes | An org admin gives a team a mailbox, which every member opens in Mail or a mail app and answers from as the team ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)). Who may open it is who is in the team | |
+| 20 | Mail aliases for users | No | One address per user, with no aliases and no sending as another address from your own mailbox | [Mail pack](ROADMAP.md#mail-pack) |
 | 21 | Set other users' rights centrally | Partly | An admin sets a member's role (admin or member) and their teams, which decide team-drive access. Nothing finer | None |
 | 22 | Manage users in bulk | No | No multi-select, import or bulk edit | [Admin pack](ROADMAP.md#admin-pack) |
 | 23 | Add more than one domain | No | One mail domain, fixed at setup (`MAIL_DOMAIN`) | None |
@@ -166,8 +166,8 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
 | 59 | Send and receive with an alias on your account | No | One address per user | [Mail pack](ROADMAP.md#mail-pack) |
-| 60 | Send to and receive through a distribution list | Yes | Mail to a team's address reaches each member with a mailbox here as their own copy, or the org admins while the team has none. A member can't send as the team yet | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md), phase 2, to send as the team |
-| 61 | Open a shared mailbox and read and send from it | No | Mail is one personal mailbox per user; a team has none | [PROPOSAL_TEAM_ADDRESSES.md](proposals/PROPOSAL_TEAM_ADDRESSES.md), as a copy per member; [Mail pack](ROADMAP.md#mail-pack) |
+| 60 | Send to and receive through a distribution list | Yes | Mail to a team's address reaches each member with a mailbox here as their own copy, or the org admins while the team has none. A member answers from their own address; answering as the team takes a team mailbox | |
+| 61 | Open a shared mailbox and read and send from it | Yes | Members switch to the team's mailbox at the top of Mail's sidebar, and what they send there goes out from the team's address | |
 | 62 | Forward mail automatically | No | Forward is a button only | [Mail pack](ROADMAP.md#mail-pack) |
 | 63 | Rules to tag or forward mail | No | No Sieve and no rules | [Mail pack](ROADMAP.md#mail-pack) |
 | 64 | Folders and/or labels | Partly | Folders show and take messages by move or drag, but a new folder can be made only in an IMAP client. No labels | [Mail pack](ROADMAP.md#mail-pack) |

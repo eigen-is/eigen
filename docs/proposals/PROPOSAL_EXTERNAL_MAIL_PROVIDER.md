@@ -17,7 +17,7 @@ This proposal lets Eigen's Mail app work on a mailbox the user already has at an
 ## Non-goals
 
 - **Copying mail into Eigen** (provider-side dual delivery, forwarding rules, fetch-and-store). A copy is a second mailbox that drifts from the first: read state diverges, every message is stored twice, and setting it up needs tenant admin rights plus a public host. Considered and rejected — one mailbox, one source of truth.
-- **Multiple mail accounts per user**, or an external account *next to* a hosted one. v1 is one mailbox per home, and an instance either hosts mailboxes or fronts external ones.
+- **More than one mailbox per Home**, or an external account *next to* a hosted one. v1 is one mailbox per home, and an instance either hosts mailboxes or fronts external ones. The Mail app already switches between accounts, a person's own and their teams' (`useMailAccounts`), so a later version could list an external account there too.
 - **Migrating off the provider.** A one-shot IMAP import into the Maildir is a separate, smaller piece of work that can reuse this proposal's IMAP plumbing.
 - **Calendar and contacts sync with the provider.** Eigen keeps its own; only mail and identity are in scope.
 - **Serving IMAP for these mailboxes.** Dovecot fronts the local Maildir; with an external mailbox, protocol clients talk to the provider directly.
