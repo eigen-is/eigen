@@ -808,21 +808,16 @@ function personLines(resource: ICAL.Component | null): Map<string, ICAL.Property
 }
 
 // Each property is touched in place rather than re-emitted, so CUTYPE, RSVP, SCHEDULE-STATUS and every X- parameter a
-// client hung on it survive.
+// client hung on it survive. A file may list one mailbox in two spellings, so a line takes the row in its own first.
 function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]): boolean {
-    const byAddress = Map.groupBy(vevent.getAllProperties('attendee'), addressOf);
-    const wanted = new Set<string>();
+    const listed = Map.groupBy(vevent.getAllProperties('attendee'), addressOf);
+    const bySpelling = new Map(attendees.map((attendee) => [attendee.email, attendee]));
+    const byMailbox = new Map(attendees.map((attendee) => [cleanAddress(attendee.email), attendee]));
     let changed = false;
-    for (const attendee of attendees) {
-        const address = cleanAddress(attendee.email);
-        wanted.add(address);
-        const listed = byAddress.get(address);
-        if (!listed) {
-            vevent.addProperty(attendeeProperty(attendee));
-            changed = true;
-            continue;
-        }
-        for (const prop of listed) {
+    for (const [address, lines] of listed) {
+        for (const prop of lines) {
+            const attendee = bySpelling.get(calAddress(prop.getFirstValue())) ?? byMailbox.get(address);
+            if (!attendee) continue;
             const stored = new Map(attendeeParameters(projectAttendee(prop)));
             for (const [name, value] of attendeeParameters(attendee)) {
                 if (stored.get(name) === value) continue;
@@ -833,7 +828,12 @@ function patchAttendees(vevent: ICAL.Component, attendees: readonly Attendee[]):
             changed = restamp(prop, attendee.ref) || changed;
         }
     }
-    return dropAttendees(vevent, byAddress, (address) => !wanted.has(address)) || changed;
+    for (const attendee of attendees) {
+        if (listed.has(cleanAddress(attendee.email))) continue;
+        vevent.addProperty(attendeeProperty(attendee));
+        changed = true;
+    }
+    return dropAttendees(vevent, listed, (address) => !byMailbox.has(address)) || changed;
 }
 
 function dropAttendees(

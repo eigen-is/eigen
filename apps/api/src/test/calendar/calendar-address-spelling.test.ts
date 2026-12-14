@@ -327,4 +327,28 @@ describe("a phone's event", () => {
         expect((await eventsOf(uid))[0].title).toBe('Renamed');
         expect(await peopleLines(uid)).toEqual(lines);
     });
+
+    test("keeps the two lines it has for one mailbox apart when another guest's answer comes by mail", async () => {
+        const uid = crypto.randomUUID();
+        const zoe = [
+            `ATTENDEE;PARTSTAT=ACCEPTED;CN=Zoe:mailto:${READABLE}`,
+            `ATTENDEE;PARTSTAT=DECLINED;ROLE=OPT-PARTICIPANT;CN=Zoe Work:mailto:${ENCODED}`,
+        ];
+        await put(uid, vcal(vevent(uid, 'SUMMARY:Phoned', ...zoe, 'ATTENDEE:mailto:jan@other.org')));
+
+        const answer = vevent(uid, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:jan@other.org');
+        await deliver('REPLY', 'jan@other.org', 'other.org', answer);
+        expect(await peopleLines(uid)).toEqual([...zoe, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:jan@other.org']);
+    });
+
+    test('takes a web change to a guest on the line it has, in its own spelling', async () => {
+        const uid = crypto.randomUUID();
+        await put(uid, vcal(vevent(uid, 'SUMMARY:Phoned', `ATTENDEE;CUTYPE=ROOM:mailto:${READABLE}`)));
+        const [event] = await eventsOf(uid);
+
+        const save = { data: { attendees: [{ ...guest(READABLE), role: 'optional' }] } };
+        expect((await write('PUT', `/${event.id}`, save)).status).toBe(200);
+        const lines = (await peopleLines(uid)).filter((line) => line.startsWith('ATTENDEE'));
+        expect(lines).toEqual([`ATTENDEE;CUTYPE=ROOM;ROLE=OPT-PARTICIPANT:mailto:${READABLE}`]);
+    });
 });
