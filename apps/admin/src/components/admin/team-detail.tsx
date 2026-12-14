@@ -61,7 +61,7 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
                 <>
                     <DangerZone>
                         <DangerZoneRow
-                            description="Delete this team with its drives, their files and its calendar."
+                            description="Delete this team with its drives, their files, its calendar and its mail."
                             buttonLabel="Delete team"
                             onClick={() => setShowDelete(true)}
                         />
@@ -73,8 +73,8 @@ export function TeamDetail({ team, organizationId }: TeamDetailProps) {
                         title="Delete team"
                         description={
                             <>
-                                Delete <strong>{team.name}</strong>? Its drives, their files and its calendar are
-                                deleted too. This cannot be undone.
+                                Delete <strong>{team.name}</strong>? Its drives, their files, its calendar and its mail
+                                are deleted too. This cannot be undone.
                             </>
                         }
                         onConfirm={handleRemove}
