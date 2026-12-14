@@ -1,6 +1,6 @@
 // The fields the New event and Edit event dialogs share: title, dates and times, all day, repeat, calendar, place
 // and notes. The dialogs own the state; this file moves an end along with its start date, keeps it after a new start
-// time, and hands them only whole dates.
+// time, hands them only whole dates, and turns the fields into the start and end a save sends.
 
 import { addDays, occurrenceDateToString, toLocalDateString } from '@workspace/lib/calendar';
 import { NEW_EVENT_MINUTES } from '@workspace/lib/constants/calendar';
@@ -37,12 +37,26 @@ export function timesDiffer(a: EventFieldTimes, b: EventFieldTimes): boolean {
     return TIME_FIELDS.some((field) => a[field] !== b[field]);
 }
 
+// All-day bounds are midnight UTC with an exclusive end, so the last day counts one past it.
+export function buildEventTimes({ allDay, startDate, startTime, endDate, endTime }: EventFieldTimes): {
+    start: Date;
+    end: Date;
+} {
+    if (allDay) {
+        const start = new Date(`${startDate}T00:00:00Z`);
+        const end = new Date(`${endDate}T00:00:00Z`);
+        end.setUTCDate(end.getUTCDate() + 1);
+        return { start, end };
+    }
+    return { start: new Date(`${startDate}T${startTime}`), end: new Date(`${endDate}T${endTime}`) };
+}
+
 // What the user types or picks beside the times.
-export type EventFieldTexts = { title: string; description: string; location: string; calendarKey: string };
+export type EventFieldDetails = { title: string; description: string; location: string; calendarKey: string };
 
 type EventFormFieldsProps = {
-    texts: EventFieldTexts;
-    onTextsChange: (change: Partial<EventFieldTexts>) => void;
+    details: EventFieldDetails;
+    onDetailsChange: (change: Partial<EventFieldDetails>) => void;
     times: EventFieldTimes;
     onTimesChange: (change: Partial<EventFieldTimes>) => void;
     calendarOptions: CalendarOption[];
@@ -53,8 +67,8 @@ type EventFormFieldsProps = {
 };
 
 export function EventFormFields({
-    texts,
-    onTextsChange,
+    details,
+    onDetailsChange,
     times,
     onTimesChange,
     calendarOptions,
@@ -88,9 +102,9 @@ export function EventFormFields({
                 label="Title"
                 labelClassName="sr-only"
                 placeholder="Add title"
-                value={texts.title}
-                onChange={(title) => onTextsChange({ title })}
-                problem={!texts.title.trim() && FIELD_MESSAGES.titleMissing}
+                value={details.title}
+                onChange={(title) => onDetailsChange({ title })}
+                problem={!details.title.trim() && FIELD_MESSAGES.titleMissing}
                 disabled={detailsDisabled}
                 inputClassName="text-lg border-0 border-b rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
             />
@@ -197,8 +211,8 @@ export function EventFormFields({
                     label="Location"
                     labelClassName="sr-only"
                     placeholder="Add location"
-                    value={texts.location}
-                    onChange={(location) => onTextsChange({ location })}
+                    value={details.location}
+                    onChange={(location) => onDetailsChange({ location })}
                     disabled={detailsDisabled}
                 />
             </div>
@@ -211,8 +225,8 @@ export function EventFormFields({
                 <Textarea
                     id={`${id}-description`}
                     placeholder="Add description"
-                    value={texts.description}
-                    onChange={(e) => onTextsChange({ description: e.target.value })}
+                    value={details.description}
+                    onChange={(e) => onDetailsChange({ description: e.target.value })}
                     disabled={detailsDisabled}
                     rows={3}
                     className="flex-1"
@@ -225,7 +239,7 @@ export function EventFormFields({
                     <Label htmlFor={`${id}-calendar`} className="sr-only">
                         Calendar
                     </Label>
-                    <Select value={texts.calendarKey} onValueChange={(key) => onTextsChange({ calendarKey: key })}>
+                    <Select value={details.calendarKey} onValueChange={(key) => onDetailsChange({ calendarKey: key })}>
                         <SelectTrigger id={`${id}-calendar`} className="flex-1 min-w-0">
                             <SelectValue placeholder="Select calendar" />
                         </SelectTrigger>
