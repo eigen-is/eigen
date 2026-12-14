@@ -145,9 +145,7 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                             Permanently delete the backup <strong>{deleting}</strong>?
                         </>
                     }
-                    onConfirm={async () => {
-                        await deleteArchive.mutateAsync(deleting);
-                    }}
+                    onConfirm={() => deleteArchive.mutateAsync(deleting)}
                     confirmText="Delete"
                     destructive
                 />

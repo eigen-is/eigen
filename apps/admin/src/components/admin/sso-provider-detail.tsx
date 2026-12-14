@@ -165,9 +165,7 @@ function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider
                 }
                 confirmText="Delete"
                 destructive
-                onConfirm={async () => {
-                    await check.mutateAsync();
-                }}
+                onConfirm={() => check.mutateAsync()}
             />
         </div>
     );

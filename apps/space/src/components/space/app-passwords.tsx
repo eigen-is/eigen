@@ -171,9 +171,7 @@ export function AppPasswords({ email }: { email: string }) {
                             working.
                         </>
                     }
-                    onConfirm={async () => {
-                        await deleteAppPassword.mutateAsync(deleting.id);
-                    }}
+                    onConfirm={() => deleteAppPassword.mutateAsync(deleting.id)}
                     confirmText="Delete"
                     destructive
                 />

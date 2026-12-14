@@ -24,9 +24,7 @@ export function RemoveFromTeamDialog({ open, onOpenChange, team, member }: Remov
                     shared with the team.
                 </>
             }
-            onConfirm={async () => {
-                await removeMember.mutateAsync({ teamId: team.id, userId: member.userId });
-            }}
+            onConfirm={() => removeMember.mutateAsync({ teamId: team.id, userId: member.userId })}
             confirmText="Remove"
             destructive
         />
