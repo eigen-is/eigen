@@ -1,14 +1,16 @@
 // The picture of a member or a team, looked up by id. The public avatar route serves it to anyone, a visitor without a
-// login included, so it never takes an address. An owner without a picture, or an id nobody has, gets a drawn SVG
-// whose color comes from the id, and anything else gets the generic one.
+// login included, so it never takes an address. An owner without a picture, or an id nobody has, gets one drawn from the
+// id, and anything else gets the generic one.
 
 import * as path from 'node:path';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { personSeed } from '@workspace/lib/types/public';
 import type { BunFile } from 'bun';
 import { getAvatarsDir } from '../config/paths';
 import { getTeamExists } from '../team';
 import { getUserById, isGuest } from '../user';
 import { avatarFileName } from '../user/profile';
+import { drawPersonAvatar, drawTeamAvatar } from './wave-avatar';
 
 export async function getAvatarById(id: string): Promise<BunFile | null> {
     switch (parseReference(id)?.kind) {
@@ -30,36 +32,20 @@ export async function getAvatarById(id: string): Promise<BunFile | null> {
     }
 }
 
-export function generateFallbackSvg(id: string): string {
-    const kind = parseReference(id)?.kind;
-    const seed = kind === 'person' || kind === 'team' ? id : '';
-    let hash = 0;
-    for (let i = 0; i < seed.length; i++) {
-        hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
-    }
-    const hue = Math.abs(hash) % 360;
-    const color = `hsl(${hue}, 45%, 55%)`;
-
-    if (kind === 'team') {
-        return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" fill="#f1f5f9"/>
-  <g fill="${color}">
-    <circle cx="128" cy="128" r="32"/>
-    
-    <circle cx="128" cy="64" r="32"/>
-    <circle cx="128" cy="192" r="32"/>
-    
-    <circle cx="183.43" cy="96" r="32"/>
-    <circle cx="183.43" cy="160" r="32"/>
-    
-    <circle cx="72.57" cy="96" r="32"/>
-    <circle cx="72.57" cy="160" r="32"/>
-  </g>
-</svg>`;
-    } else {
-        return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" fill="#f1f5f9"/>
-  <circle cx="128" cy="128" r="96" fill="${color}"/>
-</svg>`;
+// The picture of an owner without a photo, former members included, drawn from their id. Null for anything else, such as
+// an empty id or an address.
+export async function drawFallbackAvatar(id: string): Promise<Buffer | null> {
+    switch (parseReference(id)?.kind) {
+        case 'person':
+            return drawPersonAvatar(personSeed(id));
+        case 'team':
+            return drawTeamAvatar(personSeed(id));
+        default:
+            return null;
     }
 }
+
+export const GENERIC_AVATAR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect width="256" height="256" fill="#f1f5f9"/>
+  <circle cx="128" cy="128" r="96" fill="#94a3b8"/>
+</svg>`;

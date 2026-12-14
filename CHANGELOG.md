@@ -33,6 +33,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Edit an event with a second click** — with an event open at the right, click it again in the calendar and **Edit event** opens
 - **Colors of a conditional format in Sheets** — the color grid closes once you pick one
 - **Cards, comments and events** — in light mode each has a soft stripe of its color at the left, as it had in dark mode
+- **People and teams without a photo** — each has a colored picture of its own, and a member's has the color of their cursor in a shared document. Contacts outside Eigen all had the same red circle. Some members' cursors change color once
 - **The column at the right** — an open event, mail or file, and a document's comments, no longer have a line at their left
 - **The top of every app** — the button that makes something new has the same plus everywhere and lines up with the bar beside it, and the title in that bar is a little bigger
 - **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name

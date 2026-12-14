@@ -5,6 +5,7 @@
 // agree on what a color is.
 
 import { upperFirst } from 'es-toolkit';
+import { personSeed } from '../types/public';
 
 export type EigenColor = {
     label: string;
@@ -299,10 +300,10 @@ export const EIGEN_ACCENT_COLORS_SHUFFLED = EIGEN_ACCENT_ORDER.map(
     (name) => EIGEN_ACCENT_COLORS[EIGEN_COLOR_NAMES.indexOf(name)],
 );
 
-// A collaborator's accent color from a hash of their id, so they keep one color in every session and editor.
+// A collaborator's accent color from their id, so they keep one color in every session and editor, the color of their
+// drawn picture.
 export function userColor(userId: string): string {
-    const hash = Math.abs([...userId].reduce((h, c) => (h << 5) - h + c.charCodeAt(0), 0));
-    return EIGEN_ACCENT_COLORS_SHUFFLED[hash % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
+    return EIGEN_ACCENT_COLORS_SHUFFLED[personSeed(userId) % EIGEN_ACCENT_COLORS_SHUFFLED.length].value;
 }
 export const EIGEN_STICKIES_COLORS = [[1, 3, 5, 7, 9, 11, 13, 15].map((ci) => EIGEN_COLORS[ci][EIGEN_PALE_COLOR_ROW])];
 // The color of a card nobody picked one for.

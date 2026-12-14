@@ -9,6 +9,7 @@ import { API_HOST } from '@workspace/lib/api';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
+import { seedAvatarId } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../../happy-dom';
 import { waitUntil } from '../../../wait-until';
 
@@ -305,7 +306,7 @@ describe("usePerson with the caller's own name and photo", () => {
         expect(own).toEqual({
             displayName: 'Anna from the header',
             resolvedEmail: '',
-            avatarSrc: `${API_HOST}/p/avatar/`,
+            avatarSrc: `${API_HOST}/p/avatar/${seedAvatarId(OWN_DOMAIN)}`,
         });
         expect(asked).not.toContain('/p/users');
     });
@@ -350,7 +351,19 @@ describe("the caller's photo of an address", () => {
         expect(await photo('data:image/jpeg;base64,AAAA')).toBe('data:image/jpeg;base64,AAAA');
     });
 
-    test('no photo is the generic picture, never one asked by address', async () => {
-        expect(await photo()).toBe(`${API_HOST}/p/avatar/`);
+    test('no photo is a picture drawn from the address, which is not in its URL', async () => {
+        expect(await photo()).toBe(`${API_HOST}/p/avatar/${seedAvatarId(OUTSIDER)}`);
+        expect(seedAvatarId(OUTSIDER)).toMatch(/^seed_\d+$/);
+    });
+
+    test('a person has that same picture where the caller holds only the address, in any spelling', async () => {
+        const held = await shown(undefined, { name: 'Jan', email: OUTSIDER.toUpperCase() });
+        expect(held.avatarSrc).toBe(await photo());
+    });
+
+    test('without an address the picture is drawn from the name, and without either it is the generic one', async () => {
+        const ada = await shown(undefined, { name: 'Ada' });
+        expect(ada.avatarSrc).toBe(`${API_HOST}/p/avatar/${seedAvatarId('Ada')}`);
+        expect((await shown(undefined)).avatarSrc).toBe(`${API_HOST}/p/avatar/`);
     });
 });

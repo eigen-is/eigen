@@ -4,6 +4,7 @@
 
 import { useAuth } from '@workspace/lib/auth';
 import { useUploadContactAvatar } from '@workspace/lib/contacts';
+import { seedAvatarId } from '@workspace/lib/types/public';
 import type { ReactNode } from 'react';
 import { AvatarEditor } from '../avatar-editor';
 import { SettingsSection } from '../layout/app/settings-section';
@@ -13,8 +14,9 @@ import { useUpload } from '../upload-provider/upload-provider';
 type PersonFields = { firstName: string; lastName: string; avatar: string };
 
 type PersonSectionProps = {
-    // The saved name, whose initial and color the picture falls back on while a new name is typed.
+    // The saved name and address, which the picture is drawn from without a photo, so typing a new one doesn't redraw it.
     name: string;
+    email?: string;
     fields: PersonFields;
     onChange: (change: Partial<PersonFields>) => void;
     firstNameProblem?: string | false;
@@ -26,6 +28,7 @@ type PersonSectionProps = {
 
 export function PersonSection({
     name,
+    email,
     fields,
     onChange,
     firstNameProblem,
@@ -33,13 +36,17 @@ export function PersonSection({
     own,
     children,
 }: PersonSectionProps) {
+    const { user } = useAuth();
+    // The user's own picture is drawn from their id, as everyone else sees it.
+    const ownPicture = own && user ? `p/avatar/${seedAvatarId(user.id)}` : '';
     const uploadAvatar = useContactAvatarUpload((avatar) => onChange({ avatar }));
     return (
         <>
             <div className="mb-8 flex justify-center">
                 <AvatarEditor
                     name={name}
-                    avatar={fields.avatar}
+                    email={email}
+                    avatar={fields.avatar || ownPicture}
                     onRemove={fields.avatar ? () => onChange({ avatar: '' }) : undefined}
                     onUpload={uploadAvatar}
                 />

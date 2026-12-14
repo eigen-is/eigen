@@ -78,7 +78,7 @@ describe('Team Avatar', () => {
         expect(res.status).toBe(403);
     });
 
-    test('DELETE removes the avatar, /p/avatar/team_{id} falls back to SVG', async () => {
+    test('DELETE removes the avatar, /p/avatar/team_{id} falls back to a drawn picture', async () => {
         const delRes = await authedRequest(ctx.alice.user.sessionToken, `/team/${teamOwnerId(teamId)}/avatar`, {
             method: 'DELETE',
         });
@@ -86,10 +86,10 @@ describe('Team Avatar', () => {
 
         const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${teamOwnerId(teamId)}`));
         expect(avatarRes.status).toBe(200);
-        expect(avatarRes.headers.get('Content-Type')).toBe('image/svg+xml');
+        expect(avatarRes.headers.get('Content-Type')).toBe('image/webp');
     });
 
-    test('unknown team id falls back to SVG without a 500', async () => {
+    test('an id no team can have gets the generic picture, not a 500', async () => {
         const avatarRes = await ctx.app.handle(new Request('http://localhost/p/avatar/team_does-not-exist'));
         expect(avatarRes.status).toBe(200);
         expect(avatarRes.headers.get('Content-Type')).toBe('image/svg+xml');

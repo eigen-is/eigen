@@ -221,7 +221,7 @@ function VCardRow({ contact }: { contact: Contact }) {
 
     return (
         <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar name={title} avatar={contact.avatar} />
+            <UserAvatar name={title} avatar={contact.avatar} email={email} />
             <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{title}</p>
                 {email && email !== title && <p className="truncate text-xs text-muted-foreground">{email}</p>}

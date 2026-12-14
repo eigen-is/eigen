@@ -1,13 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
+import { seedAvatarId } from '@workspace/lib/types/public';
 import type { LandingLink } from '@workspace/lib/types/settings';
 import { eq, inArray } from 'drizzle-orm';
+import sharp from 'sharp';
 import { ssoProvider } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import type { getPublicConfig } from '../../lib/config/server-config';
 import { getServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
+import { drawPersonAvatar } from '../../lib/space/wave-avatar';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import type { TestContext } from '../setup';
 import {
@@ -205,13 +208,44 @@ describe('Public Routes', () => {
     });
 
     describe('/p/avatar/:id', () => {
-        test('returns fallback SVG avatar for user without image', async () => {
+        test('a member without a photo has a drawn picture, the one their seed draws', async () => {
             const response = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.alice.user.id}`));
             expect(response.status).toBe(200);
-            expect(response.headers.get('Content-Type')).toBe('image/svg+xml');
+            expect(response.headers.get('Content-Type')).toBe('image/webp');
+            const bytes = await response.bytes();
+            expect(await sharp(bytes).metadata()).toMatchObject({ format: 'webp', width: 64, height: 64 });
 
-            const svg = await response.text();
-            expect(svg).toContain('<svg');
+            const bySeed = await ctx.app.handle(
+                new Request(`http://localhost/p/avatar/${seedAvatarId(ctx.alice.user.id)}`),
+            );
+            expect(await bySeed.bytes()).toEqual(bytes);
+        });
+
+        test('people outside Eigen each have a picture of their own, always the same one', async () => {
+            const pictureOf = async (address: string) => {
+                const response = await ctx.app.handle(
+                    new Request(`http://localhost/p/avatar/${seedAvatarId(address)}`),
+                );
+                expect(response.headers.get('Content-Type')).toBe('image/webp');
+                return (await response.bytes()).toBase64();
+            };
+            const addresses = Array.from({ length: 200 }, (_, i) => `person${i}@example.com`);
+            const pictures = await Promise.all(addresses.map(pictureOf));
+            expect(new Set(pictures).size).toBe(addresses.length);
+            expect(await Promise.all(addresses.map(pictureOf))).toEqual(pictures);
+        });
+
+        test('no drawn picture is a pinwheel, whose four bent arms read as a swastika', async () => {
+            // A pinwheel of four or six arms is the only picture whose light and dark change places when it turns by
+            // one arm. Straight spots come near that, to about -0.91, and pinwheels reach -0.98.
+            for (let seed = 0; seed < 1000; seed++) {
+                const { data } = await sharp(await drawPersonAvatar(seed))
+                    .greyscale()
+                    .raw()
+                    .toBuffer({ resolveWithObject: true });
+                expect(likenessAfterTurn(data, 90), `seed ${seed}`).toBeGreaterThan(-0.94);
+                expect(likenessAfterTurn(data, 60), `seed ${seed}`).toBeGreaterThan(-0.94);
+            }
         });
 
         test('returns fallback SVG for unknown email', async () => {
@@ -282,7 +316,7 @@ describe('Public Routes', () => {
             expect(await byAddress.text()).toBe(generic);
         });
 
-        test('returns fallback SVG after avatar removal', async () => {
+        test('a removed photo gives way to the drawn picture', async () => {
             // Get bob's "me" contact
             const meRes = await authedRequest(ctx.bob.user.sessionToken, `/contacts/${ctx.bob.user.id}/me`);
             const meContact = present(await assertJson<Contact | null>(meRes), "bob's own contact");
@@ -298,10 +332,29 @@ describe('Public Routes', () => {
                 }),
             });
 
-            // Public avatar endpoint should return fallback SVG
             const avatarRes = await ctx.app.handle(new Request(`http://localhost/p/avatar/${ctx.bob.user.id}`));
             expect(avatarRes.status).toBe(200);
-            expect(avatarRes.headers.get('Content-Type')).toBe('image/svg+xml');
+            expect(avatarRes.headers.get('Content-Type')).toBe('image/webp');
         });
     });
 });
+
+// How much a 64 px grey picture looks like itself turned around its center: 1 is the same, -1 is its negative.
+function likenessAfterTurn(pixels: Buffer, degrees: number): number {
+    const size = 64;
+    const center = (size - 1) / 2;
+    const cos = Math.cos((degrees * Math.PI) / 180);
+    const sin = Math.sin((degrees * Math.PI) / 180);
+    const pairs: [number, number][] = [];
+    for (let i = 0; i < pixels.length; i++) {
+        const x = (i % size) - center;
+        const y = Math.floor(i / size) - center;
+        if (Math.hypot(x, y) > center - 1) continue;
+        const turnedX = Math.round(x * cos - y * sin + center);
+        const turnedY = Math.round(x * sin + y * cos + center);
+        pairs.push([pixels[i], pixels[turnedY * size + turnedX]]);
+    }
+    const mean = pairs.reduce((sum, [here]) => sum + here, 0) / pairs.length;
+    const product = pairs.reduce((sum, [here, there]) => sum + (here - mean) * (there - mean), 0);
+    return product / pairs.reduce((sum, [here]) => sum + (here - mean) ** 2, 0);
+}

@@ -14,6 +14,27 @@ export type Person =
     | { kind: 'email'; email: string; memberDomain: boolean }
     | { kind: 'nobody' };
 
+// A number drawn from a person's id, address or name, for what Eigen picks for them, such as the color of their cursor
+// and the picture they have without a photo.
+export function personSeed(text: string): number {
+    let hash = 0;
+    for (let i = 0; i < text.length; i++) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+    return Math.abs(hash);
+}
+
+// What the public avatar route takes in place of an id for a person it has none of, such as a contact outside Eigen:
+// their seed. The address itself never goes into a URL, where a log would keep it.
+const SEED_ID = /^seed_(\d{1,10})$/;
+
+export function seedAvatarId(text: string): string {
+    return `seed_${personSeed(text)}`;
+}
+
+export function parseSeedAvatarId(id: string): number | null {
+    const match = SEED_ID.exec(id);
+    return match && Number(match[1]);
+}
+
 const DELETED_ACCOUNT_LABEL = 'Deleted account';
 
 // A person in words, such as in a history row or a notification's text.

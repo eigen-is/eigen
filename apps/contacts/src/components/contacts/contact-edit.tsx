@@ -5,8 +5,9 @@
 
 import { readableTextColor } from '@workspace/lib/constants/colors';
 import { useLabels } from '@workspace/lib/contacts';
+import { usePublicConfig } from '@workspace/lib/public';
 import type { Address, Contact, CreateContactInput } from '@workspace/lib/types/contact';
-import { contactFullName } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { FIELD_MESSAGES, validateEmailAddress } from '@workspace/lib/validation';
@@ -35,6 +36,7 @@ type ContactEditProps = {
 
 export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditProps) {
     const { data: labels = [], error: labelsError } = useLabels();
+    const mailDomain = usePublicConfig().data?.mailDomain;
     const { fields, edit, typing } = useFollowedFields(contactFields(contact));
     const { heldEtag, saveHeld } = useHeldEtag(contact.etag, typing);
     const id = useId();
@@ -57,6 +59,7 @@ export function ContactEdit({ contact, isNew, onSave, onCancel }: ContactEditPro
         <PageForm changed={typing} onSubmit={handleSubmit} onCancel={onCancel} submitLabel={isNew ? 'Create' : 'Save'}>
             <PersonSection
                 name={contactFullName(contact)}
+                email={contactAddress(contact, mailDomain)}
                 fields={fields}
                 onChange={edit}
                 firstNameProblem={problems.firstName}

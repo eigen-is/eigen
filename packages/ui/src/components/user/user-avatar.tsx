@@ -20,6 +20,7 @@ export type UserAvatarProps = Omit<HTMLAttributes<HTMLDivElement>, 'popover'> & 
     reference?: Reference;
     name?: string;
     avatar?: string;
+    email?: string;
     className?: string;
     size?: 'sm' | 'md' | 'lg';
     tooltip?: boolean;
@@ -30,13 +31,14 @@ export function UserAvatar({
     reference,
     name,
     avatar,
+    email,
     className,
     size = 'md',
     tooltip = false,
     popover = false,
     ...props
 }: UserAvatarProps) {
-    const { displayName, avatarSrc } = usePerson(reference, { name, avatar });
+    const { displayName, avatarSrc } = usePerson(reference, { name, avatar, email });
 
     const picture = (
         <Avatar className={cn(SIZE_CLASSES[size], className, 'print-exact select-none')} {...props}>
@@ -50,6 +52,7 @@ export function UserAvatar({
                 reference={reference}
                 name={name}
                 avatar={avatar}
+                email={email}
                 tooltipText={tooltip ? displayName : undefined}
                 triggerClassName="rounded-full"
             >
