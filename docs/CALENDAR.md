@@ -225,7 +225,7 @@ The grid owns no dialog: it hands the route a `NewEventTimes` (start, end, all d
 
 ## An event keeps its length when its start date moves
 
-In New event and Edit event a new start date moves the end by as many days, timed and all day alike, so an event past midnight or over several days keeps its length. An end left on the old day could fall before the start, which the server refuses. A new start time leaves the end where it is while that is at least 15 minutes later, and otherwise puts it an hour after the start. Both dialogs draw these fields with `EventFormFields` (`apps/calendar/src/components/event-form-fields.tsx`).
+In New event and Edit event a new start date moves the end by as many days, timed and all day alike, so an event past midnight or over several days keeps its length. An end left on the old day could fall before the start, which the server refuses; an end date set before the start comes along as a one-day event. A new start time leaves the end where it is while that is at least 15 minutes later, and otherwise puts it an hour after the start. Both dialogs draw these fields with `EventFormFields` (`apps/calendar/src/components/event-form-fields.tsx`).
 
 A date input reads as empty while any part of its date is missing, so `DateField` keeps an emptied box to itself and hands the form only whole dates. An empty date in the form would give the repeat picker an invalid start to read a weekday from, and writing the form's date back into the box at once would break off the typing. Leaving the box shows the date the form still has.
 
