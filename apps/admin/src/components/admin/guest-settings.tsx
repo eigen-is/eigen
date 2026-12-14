@@ -7,14 +7,13 @@
 import { GUEST_INACTIVITY_DAYS_MAX, GUEST_INACTIVITY_DAYS_MIN } from '@workspace/lib/constants/settings';
 import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/settings';
 import type { ServerSettings } from '@workspace/lib/types/settings';
-import { FieldError } from '@workspace/ui/components/field';
-import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { Switch } from '@workspace/ui/components/switch';
 import { useId } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { NumberField } from './number-field';
 
 export function GuestSettingsPage() {
     const { data: settings, isLoading } = useServerSettings();
@@ -39,12 +38,12 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
     const update = (patch: Partial<ServerSettings['guests']>) =>
         setDraft((prev) => ({ ...prev, guests: { ...prev.guests, ...patch } }));
     const days = current.guests.inactivityDays;
-    // An emptied field reads as NaN, which is no whole number either.
-    const daysOutOfRange =
-        !Number.isInteger(days) || days < GUEST_INACTIVITY_DAYS_MIN || days > GUEST_INACTIVITY_DAYS_MAX;
+    const daysProblem =
+        !(Number.isInteger(days) && days >= GUEST_INACTIVITY_DAYS_MIN && days <= GUEST_INACTIVITY_DAYS_MAX) &&
+        `Use a whole number of days from ${GUEST_INACTIVITY_DAYS_MIN} to ${GUEST_INACTIVITY_DAYS_MAX}`;
 
     const handleSave = async () => {
-        if (daysOutOfRange) return false;
+        if (daysProblem) return false;
         await updateSettings.mutateAsync(draft);
         reset();
     };
@@ -87,24 +86,14 @@ function GuestSettingsForm(loaded: GuestAccessSettings) {
                 title="Inactivity cleanup"
                 description="Once a day, guest accounts that have not been active for this many days are deleted, unless they are deactivated. What was shared with them stays, so a guest who signs in again gets it back."
             >
-                <div className="space-y-1.5">
-                    <Label htmlFor={`${fieldId}-days`}>Days of inactivity before deletion</Label>
-                    <Input
-                        id={`${fieldId}-days`}
-                        type="number"
-                        min={GUEST_INACTIVITY_DAYS_MIN}
-                        max={GUEST_INACTIVITY_DAYS_MAX}
-                        value={Number.isNaN(days) ? '' : days}
-                        onChange={(e) => update({ inactivityDays: e.target.valueAsNumber })}
-                        aria-invalid={daysOutOfRange || undefined}
-                        aria-describedby={daysOutOfRange ? `${fieldId}-days-error` : undefined}
-                    />
-                    {daysOutOfRange && (
-                        <FieldError id={`${fieldId}-days-error`}>
-                            A whole number of days, from {GUEST_INACTIVITY_DAYS_MIN} to {GUEST_INACTIVITY_DAYS_MAX}
-                        </FieldError>
-                    )}
-                </div>
+                <NumberField
+                    label="Days of inactivity before deletion"
+                    min={GUEST_INACTIVITY_DAYS_MIN}
+                    max={GUEST_INACTIVITY_DAYS_MAX}
+                    value={days}
+                    onChange={(inactivityDays) => update({ inactivityDays })}
+                    error={daysProblem}
+                />
             </SettingsSection>
         </PageForm>
     );

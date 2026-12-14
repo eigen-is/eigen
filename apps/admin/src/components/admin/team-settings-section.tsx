@@ -22,8 +22,6 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { addressLocalPart, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { AvatarEditor } from '@workspace/ui/components/avatar-editor';
 import { Button } from '@workspace/ui/components/button';
-import { FieldError } from '@workspace/ui/components/field';
-import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
 import { PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
@@ -194,8 +192,14 @@ function TeamSettingsForm({
 
     const update = (patch: Partial<TeamSettingsDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
     const name = draft.name.trim();
-    const homeDataTooSmall = draft.homeDataMaxMB !== '' && Number(draft.homeDataMaxMB) < QUOTA_MIN_MB;
-    const mountTooSmall = draft.mountMaxMB !== '' && Number(draft.mountMaxMB) < QUOTA_MIN_MB;
+    const quotaProblem = (quota: string) =>
+        quota !== '' && Number(quota) < QUOTA_MIN_MB && `Use at least ${QUOTA_MIN_MB} MB`;
+    const problems = {
+        name: !name && FIELD_MESSAGES.nameMissing,
+        homeData: quotaProblem(draft.homeDataMaxMB),
+        mount: quotaProblem(draft.mountMaxMB),
+        address: mailDomain && teamAddressProblem(draft),
+    };
 
     const changed = JSON.stringify(draft) !== JSON.stringify(initial);
 
@@ -204,7 +208,7 @@ function TeamSettingsForm({
             onDone();
             return;
         }
-        if (!name || homeDataTooSmall || mountTooSmall || (mailDomain && teamAddressProblem(draft))) return false;
+        if (Object.values(problems).some(Boolean)) return false;
         const existingShares = (defaultCalendar?.shares ?? []).filter((s) => s.targetId !== ownerId);
         // Members read their team's calendar without a share row, so Can view drops the team's row.
         const shares =
@@ -239,7 +243,7 @@ function TeamSettingsForm({
     return (
         <div className="border rounded-lg p-4">
             <PageForm changed={changed} onSubmit={handleSave} onCancel={onDone} submitLabel="Save">
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                     <Label>Avatar</Label>
                     <AvatarEditor
                         className="h-24 w-24"
@@ -254,7 +258,7 @@ function TeamSettingsForm({
                     label="Team name"
                     value={draft.name}
                     onChange={(name) => update({ name })}
-                    problem={!draft.name.trim() && FIELD_MESSAGES.nameMissing}
+                    problem={problems.name}
                 />
 
                 <Separator />
@@ -327,38 +331,24 @@ function TeamSettingsForm({
                     description="Override server defaults for members of this team. Leave empty to inherit."
                 >
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor={`${id}-home-data`}>{homeDataLabel} (MB)</Label>
-                            <Input
-                                id={`${id}-home-data`}
-                                type="number"
-                                min={QUOTA_MIN_MB}
-                                placeholder="Inherit"
-                                value={draft.homeDataMaxMB}
-                                onChange={(e) => update({ homeDataMaxMB: e.target.value })}
-                                aria-invalid={homeDataTooSmall || undefined}
-                                aria-describedby={homeDataTooSmall ? `${id}-home-data-error` : undefined}
-                            />
-                            {homeDataTooSmall && (
-                                <FieldError id={`${id}-home-data-error`}>At least {QUOTA_MIN_MB} MB</FieldError>
-                            )}
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label htmlFor={`${id}-mount`}>Default mount (MB)</Label>
-                            <Input
-                                id={`${id}-mount`}
-                                type="number"
-                                min={QUOTA_MIN_MB}
-                                placeholder="Inherit"
-                                value={draft.mountMaxMB}
-                                onChange={(e) => update({ mountMaxMB: e.target.value })}
-                                aria-invalid={mountTooSmall || undefined}
-                                aria-describedby={mountTooSmall ? `${id}-mount-error` : undefined}
-                            />
-                            {mountTooSmall && (
-                                <FieldError id={`${id}-mount-error`}>At least {QUOTA_MIN_MB} MB</FieldError>
-                            )}
-                        </div>
+                        <TextField
+                            label={`${homeDataLabel} (MB)`}
+                            type="number"
+                            min={QUOTA_MIN_MB}
+                            placeholder="Inherit"
+                            value={draft.homeDataMaxMB}
+                            onChange={(homeDataMaxMB) => update({ homeDataMaxMB })}
+                            error={problems.homeData}
+                        />
+                        <TextField
+                            label="Default mount (MB)"
+                            type="number"
+                            min={QUOTA_MIN_MB}
+                            placeholder="Inherit"
+                            value={draft.mountMaxMB}
+                            onChange={(mountMaxMB) => update({ mountMaxMB })}
+                            error={problems.mount}
+                        />
                     </div>
                 </SettingsSection>
             </PageForm>

@@ -14,7 +14,7 @@ import { MailDomainInput } from './mail-domain-input';
 
 type TextFieldProps = {
     label: string;
-    value: string;
+    value: string | number;
     onChange: (value: string) => void;
     problem?: string | false | null;
     error?: string | false;

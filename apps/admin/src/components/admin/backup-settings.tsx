@@ -11,8 +11,7 @@ import { isS3ConfigValid, toS3Draft } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsSaved, ServerSettingsView } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { Alert, AlertDescription } from '@workspace/ui/components/alert';
-import { Input } from '@workspace/ui/components/input';
-import { Label } from '@workspace/ui/components/label';
+import { Field, FieldLabel } from '@workspace/ui/components/field';
 import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { S3ConfigCard } from '@workspace/ui/components/mount';
@@ -21,6 +20,7 @@ import { Separator } from '@workspace/ui/components/separator';
 import { AlertTriangle, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
+import { NumberField } from './number-field';
 import { ServerArchivesSection } from './server-archives-section';
 import { SwitchRow } from './switch-row';
 
@@ -58,9 +58,14 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
         setDraft((prev) => ({ ...prev, upload: { ...prev.upload, ...patch } }));
 
     const { schedule, upload } = current;
+    const problems = {
+        scheduleKeep: schedule.enabled && keepProblem(schedule.keep),
+        uploadKeep: upload.enabled && keepProblem(upload.keep),
+    };
 
     const handleSave = async () => {
-        if (upload.enabled && !isS3ConfigValid(upload.s3, backups.upload.s3)) return false;
+        const s3Invalid = upload.enabled && !isS3ConfigValid(upload.s3, backups.upload.s3);
+        if (Object.values(problems).some(Boolean) || s3Invalid) return false;
         // The bucket goes whole, as the card holds it, so the server can tell a kept secret from a moved one.
         const result = await updateSettings.mutateAsync({
             backups: {
@@ -88,8 +93,8 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                 />
                 {schedule.enabled && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor={`${fieldId}-time`}>Time</Label>
+                        <Field>
+                            <FieldLabel htmlFor={`${fieldId}-time`}>Time</FieldLabel>
                             <Select
                                 value={String(schedule.hourUtc)}
                                 onValueChange={(hour) => updateSchedule({ hourUtc: Number(hour) })}
@@ -105,11 +110,14 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                                     ))}
                                 </SelectContent>
                             </Select>
-                        </div>
-                        <KeepInput
+                        </Field>
+                        <NumberField
                             label="Nightly backups to keep"
+                            min={1}
+                            max={BACKUP_KEEP_MAX}
                             value={schedule.keep}
                             onChange={(keep) => updateSchedule({ keep })}
+                            error={problems.scheduleKeep}
                         />
                     </div>
                 )}
@@ -140,10 +148,13 @@ function BackupSettingsForm({ backups }: { backups: ServerSettingsView['backups'
                             onCheck={(config) => checkDestination.mutateAsync(config)}
                             saved={backups.upload.s3}
                         />
-                        <KeepInput
+                        <NumberField
                             label="Backups to keep in the bucket"
+                            min={1}
+                            max={BACKUP_KEEP_MAX}
                             value={upload.keep}
                             onChange={(keep) => updateUpload({ keep })}
+                            error={problems.uploadKeep}
                         />
                     </>
                 )}
@@ -192,23 +203,6 @@ function scheduleHours(): { hourUtc: number; label: string }[] {
     return hours.sort((a, b) => minuteOfDay(a.at) - minuteOfDay(b.at));
 }
 
-// A count the route takes from 1 to BACKUP_KEEP_MAX, clamped as it is typed.
-function KeepInput({ label, value, onChange }: { label: string; value: number; onChange: (keep: number) => void }) {
-    const id = useId();
-    return (
-        <div className="space-y-1.5">
-            <Label htmlFor={id}>{label}</Label>
-            <Input
-                id={id}
-                type="number"
-                min={1}
-                max={BACKUP_KEEP_MAX}
-                value={value}
-                onChange={(e) => {
-                    const keep = e.target.valueAsNumber;
-                    if (Number.isInteger(keep)) onChange(Math.min(Math.max(keep, 1), BACKUP_KEEP_MAX));
-                }}
-            />
-        </div>
-    );
-}
+const keepProblem = (keep: number) =>
+    !(Number.isInteger(keep) && keep >= 1 && keep <= BACKUP_KEEP_MAX) &&
+    `Use a whole number from 1 to ${BACKUP_KEEP_MAX}`;

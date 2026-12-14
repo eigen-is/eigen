@@ -7,11 +7,12 @@ import { useServerSettings, useUpdateServerSettings } from '@workspace/lib/setti
 import type { ServerSettings } from '@workspace/lib/types/settings';
 import type { DeepPartial } from '@workspace/lib/types/util';
 import { LightEditor } from '@workspace/ui/components/editor';
-import { Input } from '@workspace/ui/components/input';
+import { Field, FieldDescription, FieldLabel } from '@workspace/ui/components/field';
 import { Label } from '@workspace/ui/components/label';
 import { LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { Separator } from '@workspace/ui/components/separator';
 import { Switch } from '@workspace/ui/components/switch';
+import { TextField } from '@workspace/ui/components/text-field';
 import { useId, useState } from 'react';
 import { usePageDraft } from './hooks/use-page-draft';
 
@@ -77,16 +78,13 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
                     title="Invite email"
                     description="Email sent to waitlist members when their application is accepted."
                 >
-                    <div className="space-y-1.5">
-                        <Label htmlFor={`${fieldId}-invite-subject`}>Subject</Label>
-                        <Input
-                            id={`${fieldId}-invite-subject`}
-                            value={current.inviteEmail.subject}
-                            onChange={(e) => update({ inviteEmail: { subject: e.target.value } })}
-                        />
-                    </div>
-                    <div className="space-y-1.5">
-                        <Label id={`${fieldId}-invite-body`}>Body</Label>
+                    <TextField
+                        label="Subject"
+                        value={current.inviteEmail.subject}
+                        onChange={(subject) => update({ inviteEmail: { subject } })}
+                    />
+                    <Field>
+                        <FieldLabel id={`${fieldId}-invite-body`}>Body</FieldLabel>
                         <div className="border rounded-md p-3 min-h-[160px] bg-background">
                             <LightEditor
                                 key={`invite-${editorKey}`}
@@ -98,10 +96,10 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
                                 containerClassName="relative flex flex-col"
                             />
                         </div>
-                        <p className="text-xs text-muted-foreground">
+                        <FieldDescription>
                             Available placeholders: {'{email}'}, {'{orgName}'}, {'{domain}'}, {'{inviteLink}'}
-                        </p>
-                    </div>
+                        </FieldDescription>
+                    </Field>
                 </SettingsSection>
             )}
 
@@ -141,16 +139,13 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
 
                         {current.welcomeMail.enabled && (
                             <>
-                                <div className="space-y-1.5">
-                                    <Label htmlFor={`${fieldId}-welcome-subject`}>Subject</Label>
-                                    <Input
-                                        id={`${fieldId}-welcome-subject`}
-                                        value={current.welcomeMail.subject}
-                                        onChange={(e) => update({ welcomeMail: { subject: e.target.value } })}
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <Label id={`${fieldId}-welcome-body`}>Body</Label>
+                                <TextField
+                                    label="Subject"
+                                    value={current.welcomeMail.subject}
+                                    onChange={(subject) => update({ welcomeMail: { subject } })}
+                                />
+                                <Field>
+                                    <FieldLabel id={`${fieldId}-welcome-body`}>Body</FieldLabel>
                                     <div className="border rounded-md p-3 min-h-[160px] bg-background">
                                         <LightEditor
                                             key={`welcome-${editorKey}`}
@@ -162,10 +157,10 @@ function OnboardingSettingsForm({ onboarding }: { onboarding: ServerSettings['on
                                             containerClassName="relative flex flex-col"
                                         />
                                     </div>
-                                    <p className="text-xs text-muted-foreground">
+                                    <FieldDescription>
                                         Available placeholders: {'{name}'}, {'{orgName}'}, {'{domain}'}
-                                    </p>
-                                </div>
+                                    </FieldDescription>
+                                </Field>
                             </>
                         )}
                     </SettingsSection>
