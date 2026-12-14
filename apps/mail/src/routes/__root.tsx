@@ -1,14 +1,16 @@
 // Mail's root route: the app shell around every Mail page, and the account they show, which the URL names or else is
 // the user's first. The account's sidebar and page mount once the server's config and the user's teams say it is
 // theirs, so no Mail page asks for mail they can't read. A user with no account at all, such as on a server with mail
-// off, gets the mail-off notice, and a signed-out visitor only the shell.
+// off, gets the mail-off notice, one whose teams failed to load can try again, and a signed-out visitor gets only the
+// shell.
 
 import { createRootRouteWithContext, Outlet, useParams } from '@tanstack/react-router';
 import { useAuth } from '@workspace/lib/auth';
 import { MailAccountProvider, useMailAccounts } from '@workspace/lib/mail';
 import { useMailEnabled } from '@workspace/lib/public';
 import type { RouterAppContext } from '@workspace/lib/types/auth';
-import { AppShell, EmptyState, LoadingState } from '@workspace/ui/components/layout/app';
+import { Button } from '@workspace/ui/components/button';
+import { AppShell, EmptyState, ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { MailOffState } from '@workspace/ui/components/mail';
 import { EmailSidebar } from '../components/mail/email-sidebar';
 
@@ -46,10 +48,19 @@ function MailRoot() {
 function NoAccount() {
     const { user } = useAuth();
     const mailEnabled = useMailEnabled();
-    const { accounts, isPending } = useMailAccounts();
+    const { accounts, isPending, error, refetch } = useMailAccounts();
 
     if (isPending) return <LoadingState />;
     if (!user && mailEnabled) return <Outlet />;
+    if (error) {
+        return (
+            <ErrorState
+                message="Couldn't load your mailboxes."
+                detail={error.message}
+                action={<Button onClick={() => refetch()}>Try again</Button>}
+            />
+        );
+    }
     if (accounts.length === 0) return <MailOffState />;
     return <EmptyState message="This page could not be found." />;
 }

@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { waitUntil } from '../../../wait-until';
 
 installHappyDom();
 
@@ -76,16 +77,43 @@ describe('useMailAccounts', () => {
         expect(isPending).toBe(true);
     });
 
+    test('keeps the own account when the teams fail to load, and says so until a retry brings them', async () => {
+        let failing = true;
+        globalThis.fetch = Object.assign(
+            async () => (failing ? new Response('Boom', { status: 500 }) : Response.json(TEAMS)),
+            { preconnect: () => {} },
+        );
+        const seen: ReturnType<typeof useMailAccounts>[] = [];
+        const { unmount } = await renderHook(() => seen.push(useMailAccounts()), client());
+        await waitUntil(() => seen.at(-1)?.isPending === false, 'the teams to fail');
+        expect(seen.at(-1)?.accounts).toEqual([OWN]);
+        expect(seen.at(-1)?.error).toBeInstanceOf(Error);
+
+        failing = false;
+        seen.at(-1)?.refetch();
+        await waitUntil(() => seen.at(-1)?.accounts.length === 3, 'the teams to load');
+        expect(seen.at(-1)?.error).toBeNull();
+        await unmount();
+    });
+
     test('has none on a server without mail, and waits for nothing', async () => {
-        expect(await read(client({ mailEnabled: false, teams: TEAMS }))).toEqual({ accounts: [], isPending: false });
-        expect(await read(client({ mailEnabled: false }))).toEqual({ accounts: [], isPending: false });
+        expect(await read(client({ mailEnabled: false, teams: TEAMS }))).toMatchObject({
+            accounts: [],
+            isPending: false,
+            error: null,
+        });
+        expect(await read(client({ mailEnabled: false }))).toMatchObject({
+            accounts: [],
+            isPending: false,
+            error: null,
+        });
     });
 
     test('has none for a guest or with nobody signed in', async () => {
         session.user = { ...JAN, email: 'guest@acme.com', role: 'guest' };
-        expect(await read(client())).toEqual({ accounts: [], isPending: false });
+        expect(await read(client())).toMatchObject({ accounts: [], isPending: false, error: null });
         session.user = null;
-        expect(await read(client())).toEqual({ accounts: [], isPending: false });
+        expect(await read(client())).toMatchObject({ accounts: [], isPending: false, error: null });
     });
 });
 
