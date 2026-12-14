@@ -1,4 +1,4 @@
-// Two-factor setup ends on the backup codes, shown once. The account's two-factor state turns on at the step before,
+// Two-factor setup ends on the recovery codes, shown once. The account's two-factor state turns on at the step before,
 // and anything may read it again meanwhile, such as a reconnect that refreshes every query, so the page keeps the
 // setup's steps until the user leaves it. The steps themselves are stand-ins: fa2.test.tsx pins each one.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
@@ -79,7 +79,7 @@ function press(label: string): Promise<void> {
     return act(async () => button.click());
 }
 
-test('the backup codes stay when the two-factor state reads on during setup', async () => {
+test('the recovery codes stay when the two-factor state reads on during setup', async () => {
     serverSays(false);
     const router = createRouter({
         routeTree,

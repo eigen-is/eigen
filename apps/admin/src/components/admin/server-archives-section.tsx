@@ -142,7 +142,7 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                     title="Delete server backup"
                     description={
                         <>
-                            Permanently delete the backup <strong>{deleting}</strong>?
+                            Delete <strong>{deleting}</strong>? This cannot be undone.
                         </>
                     }
                     onConfirm={() => deleteArchive.mutateAsync(deleting)}

@@ -1,4 +1,4 @@
-// The two-factor sign-in step keeps the page rules on both its forms, the app code and the backup code. Pinned beside
+// The two-factor sign-in step keeps the page rules on both its forms, the app code and the recovery code. Pinned beside
 // the contract: switching opens the other form on its field, each sends its hook the code and the trust choice, a
 // wrong code reads under the field with no toast, an expired sign-in goes back to sign-in with its way back, and any
 // other refusal is the hook's toast with no field marked.
@@ -63,30 +63,30 @@ test('the app code form keeps the page rules', async () => {
     });
 });
 
-test('the backup code form keeps the page rules', async () => {
+test('the recovery code form keeps the page rules', async () => {
     await expectFormContract({
         kind: 'page',
         render: () => createElement(AtBackupCode),
-        submitLabel: 'Verify with backup code',
-        firstField: 'Backup code',
+        submitLabel: 'Verify with recovery code',
+        firstField: 'Recovery code',
         onSubmit: verifyBackupCode.mutateAsync,
-        makeChanged: () => type('Backup code', 'abcde-fghij'),
-        makeInvalid: () => type('Backup code', ''),
-        invalidField: 'Backup code',
+        makeChanged: () => type('Recovery code', 'abcde-fghij'),
+        makeInvalid: () => type('Recovery code', ''),
+        invalidField: 'Recovery code',
         noDraft: true,
     });
 });
 
-// The step with "Use a backup code instead" pressed.
+// The step with "Use a recovery code instead" pressed.
 function AtBackupCode() {
-    useEffect(() => switchButton('Use a backup code instead').click(), []);
+    useEffect(() => switchButton('Use a recovery code instead').click(), []);
     return createElement(LoginFa2Page);
 }
 
 test('switching opens the other form on its field', async () => {
     await renderPage();
-    await press('Use a backup code instead');
-    expect(document.activeElement).toBe(field('Backup code'));
+    await press('Use a recovery code instead');
+    expect(document.activeElement).toBe(field('Recovery code'));
     await press('Use authenticator app instead');
     expect(document.activeElement).toBe(field('Verification code'));
 });
@@ -106,17 +106,17 @@ test('each form sends its code and the trust choice', async () => {
     await act(async () => pressEnter(field('Verification code')));
     expect(verifyTotp.mutateAsync.mock.calls).toEqual([[{ code: '123456', trustDevice: true }]]);
 
-    await act(async () => switchButton('Use a backup code instead').click());
-    await type('Backup code', 'abcde-fghij');
-    await act(async () => pressEnter(field('Backup code')));
+    await act(async () => switchButton('Use a recovery code instead').click());
+    await type('Recovery code', 'abcde-fghij');
+    await act(async () => pressEnter(field('Recovery code')));
     expect(verifyBackupCode.mutateAsync.mock.calls).toEqual([[{ code: 'abcde-fghij', trustDevice: false }]]);
 });
 
-test('an app code is offered by what holds the codes, and a backup code is not', async () => {
+test('an app code is offered by what holds the codes, and a recovery code is not', async () => {
     await renderPage();
     expect(field('Verification code').getAttribute('autocomplete')).toBe('one-time-code');
-    await press('Use a backup code instead');
-    expect(field('Backup code').getAttribute('autocomplete')).toBe('off');
+    await press('Use a recovery code instead');
+    expect(field('Recovery code').getAttribute('autocomplete')).toBe('off');
 });
 
 test('a wrong code reads under the field, with no toast', async () => {
@@ -162,11 +162,11 @@ test('any other refusal is the hook toast, with no field marked', async () => {
         throw locked;
     });
     await renderPage();
-    await act(async () => switchButton('Use a backup code instead').click());
-    await type('Backup code', 'abcde-fghij');
-    await act(async () => pressEnter(field('Backup code')));
+    await act(async () => switchButton('Use a recovery code instead').click());
+    await type('Recovery code', 'abcde-fghij');
+    await act(async () => pressEnter(field('Recovery code')));
     expect(toasts).toEqual(['Account temporarily locked']);
-    expect(field('Backup code').getAttribute('aria-invalid')).toBeNull();
+    expect(field('Recovery code').getAttribute('aria-invalid')).toBeNull();
 });
 
 async function renderPage(redirect?: string) {

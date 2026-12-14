@@ -157,7 +157,7 @@ function WaitlistRoute() {
                     title="Delete waitlist entry"
                     description={
                         <>
-                            Permanently delete the waitlist entry for <strong>{deleting.email}</strong>?
+                            Delete <strong>{deleting.email}</strong>? This cannot be undone.
                         </>
                     }
                     onConfirm={() => handleDelete(deleting)}

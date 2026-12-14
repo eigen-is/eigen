@@ -120,7 +120,7 @@ function CommentThreadInner({
                 open={!!editing.deleteTarget}
                 onOpenChange={(open) => !open && editing.setDeleteTarget(null)}
                 title="Delete message"
-                description="Are you sure you want to delete this message? This cannot be undone."
+                description="Delete this message? This cannot be undone."
                 onConfirm={editing.handleDeleteConfirm}
                 confirmText="Delete"
                 destructive

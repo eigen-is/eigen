@@ -74,7 +74,7 @@ async function failure(
 
 for (const [name, use] of [
     ['app code', useVerifyTotp],
-    ['backup code', useVerifyBackupCode],
+    ['recovery code', useVerifyBackupCode],
 ] as const) {
     test(`${name}: a wrong code raises no toast, and says why for its field`, async () => {
         answer = { data: null, error: { status: 401, message: 'Invalid code' } };
@@ -104,6 +104,13 @@ for (const [name, use] of [
         expect(toasts).toEqual(['Account temporarily locked']);
     });
 }
+
+test('a wrong recovery code is refused in the words the page uses', async () => {
+    answer = { data: null, error: { status: 401, message: 'Invalid backup code', code: 'INVALID_BACKUP_CODE' } };
+    const error = await failure(useVerifyBackupCode);
+    expect(isWrongCode(error)).toBe(true);
+    expect(error instanceof AppError && error.message).toBe('Invalid recovery code');
+});
 
 test('two-factor reads as on from the session, and as off once it is turned off', async () => {
     const seen: (boolean | undefined)[] = [];

@@ -33,7 +33,7 @@ function ProfileForm({ contact }: { contact: Contact }) {
     const { heldEtag, saveHeld } = useHeldEtag(contact.etag, typing);
     const uploadAvatar = useContactAvatarUpload((avatar) => edit({ avatar }));
 
-    const problems = { firstName: !fields.firstName.trim() && 'First name is required' };
+    const problems = { firstName: !fields.firstName.trim() && 'Add a first name' };
 
     const handleSubmit = async () => {
         if (problems.firstName) return false;

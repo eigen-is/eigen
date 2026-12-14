@@ -1,5 +1,5 @@
 // The second sign-in step for a user with two-factor authentication: a code from their app, or one of their
-// backup codes, each its own form, so switching opens the other on its field. A wrong code reads under the field;
+// recovery codes, each its own form, so switching opens the other on its field. A wrong code reads under the field;
 // any other refusal is its hook's toast. After it, the user goes back to the page that sent them to sign in. A sign-in
 // that expired before its code came starts over at the password, with the same way back.
 
@@ -27,16 +27,16 @@ const MODES = {
         description: 'Enter the code from your authenticator app',
         input: { maxLength: 6, inputMode: 'numeric', autoComplete: 'one-time-code' },
         submitLabel: 'Verify',
-        switchLabel: 'Use a backup code instead',
+        switchLabel: 'Use a recovery code instead',
         other: 'backup',
     },
     backup: {
-        problemOf: (code: string) => !code && 'Backup code is required',
-        label: 'Backup code',
-        placeholder: 'Enter backup code',
+        problemOf: (code: string) => !code && 'Recovery code is required',
+        label: 'Recovery code',
+        placeholder: 'Enter recovery code',
         description: 'Enter one of your saved recovery codes',
         input: { autoComplete: 'off' },
-        submitLabel: 'Verify with backup code',
+        submitLabel: 'Verify with recovery code',
         switchLabel: 'Use authenticator app instead',
         other: 'totp',
     },

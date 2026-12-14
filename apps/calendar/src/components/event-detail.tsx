@@ -275,7 +275,7 @@ export function EventDetail({ event, calendar, sharedCalendar, ownerId, onClose,
                 title="Delete event"
                 description={
                     <>
-                        Are you sure you want to delete <strong>{event.title}</strong>?
+                        Delete <strong>{event.title}</strong>? This cannot be undone.
                     </>
                 }
                 onConfirm={handleNonRecurringDelete}

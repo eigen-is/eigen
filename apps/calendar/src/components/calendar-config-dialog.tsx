@@ -49,8 +49,8 @@ export function CalendarConfigDialog({ open, onOpenChange, calendar, calendarCou
                 title="Delete calendar"
                 description={
                     <>
-                        Are you sure you want to delete <strong>{calendar?.name}</strong>? All events in it will be
-                        lost.
+                        Delete <strong>{calendar?.name}</strong>? All events in it are deleted too. This cannot be
+                        undone.
                     </>
                 }
                 onConfirm={async () => {

@@ -111,7 +111,7 @@ test('an empty pattern says so only once Apply is pressed', async () => {
     await dialog.type(PATTERN, '');
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
     await dialog.click('Apply');
-    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Enter a number format');
+    expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Add a number format');
     expect(document.activeElement).toBe(dialog.field(PATTERN));
     expect(formats(dialog.context())).toEqual(['#,##0.00', undefined]);
 });

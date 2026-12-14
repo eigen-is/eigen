@@ -43,14 +43,14 @@ export function LabelDialog({
                 />
             </FormDialog>
 
-            {/* Stacked on the open form, so a cancelled delete leaves its edits in place. */}
+            {/* Stacked on the open form, so a canceled delete leaves its edits in place. */}
             <ConfirmDialog
                 open={showDeleteConfirmation}
                 onOpenChange={setShowDeleteConfirmation}
                 title="Delete label"
                 description={
                     <>
-                        Are you sure you want to delete the label <strong>{selectedLabel?.name}</strong>?
+                        Delete <strong>{selectedLabel?.name}</strong>? This cannot be undone.
                     </>
                 }
                 onConfirm={onDelete}

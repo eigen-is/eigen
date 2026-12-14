@@ -32,7 +32,7 @@ function TwoFaComponent() {
     if (hasPassword === false) return <Navigate to="/services" replace />;
     if (isPending) return null;
 
-    // Setup's steps stay until the user leaves: its last one shows the backup codes after two-factor is already on.
+    // Setup's steps stay until the user leaves: its last one shows the recovery codes after two-factor is already on.
     if (twoFactorEnabled && !setup) {
         return (
             <SettingsPage title="Two-factor authentication">

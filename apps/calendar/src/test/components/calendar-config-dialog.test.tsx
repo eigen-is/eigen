@@ -279,7 +279,7 @@ test('Delete asks on top of the open dialog, a cancel keeps the edits, and a yes
     expect(button(dialogTitled('Edit calendar'), 'Delete calendar')?.dataset.variant).toBe('ghost');
     await click(button(dialogTitled('Edit calendar'), 'Delete calendar'));
     expect(dialogTitled('Delete calendar')?.querySelector('p')?.innerHTML).toBe(
-        'Are you sure you want to delete <strong>Work</strong>? All events in it will be lost.',
+        'Delete <strong>Work</strong>? All events in it are deleted too. This cannot be undone.',
     );
     expect(button(dialogTitled('Delete calendar'), 'Delete')?.getAttribute('data-variant')).toBe('destructive');
     expect(dialogTitled('Edit calendar')).toBeDefined();
