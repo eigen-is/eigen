@@ -33,7 +33,7 @@ When you [link a document](/support/mail/share-a-linked-document) from Drive, yo
 - **Drafts.** Your colleagues see the team's drafts too. Work on a draft one at a time, because the last one to save it overwrites the other.
 - **Folders and Trash.** A message you move or delete moves for everyone.
 
-New mail in a team mailbox sends no notification. Look at the unread counts in the list of mailboxes instead.
+New mail in a team mailbox sends no notification. Instead, a dot at the top of the sidebar shows that another of your mailboxes has unread messages in its inbox. Open the list to see which one.
 
 ## Use your own mail app
 

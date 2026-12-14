@@ -1,21 +1,24 @@
 // The accounts in the Mail app, over the real hooks and a server of our own. The URL names the account: the start page
 // opens the first one's inbox, a link of before goes to the user's own mailbox, both with their search, and an owner
 // id that is no account of the user's shows not found and asks for none of its mail. The switcher shows for two
-// accounts or more, asks for each inbox's unread count only once it opens, and switches to an inbox. A team's account writes, replies and
-// forwards as the team. Nothing of one account goes along to the
-// next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
+// accounts or more, with each inbox's unread count and a dot while another account's inbox has unread mail, and
+// switches to an inbox. A team's account writes, replies and forwards as the team. Nothing of one account goes along
+// to the next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
 // selection, the open message, the undo and a send on its way stay behind. A reload of the composer waits for its saved
 // draft, or says it is gone, and the id an auto-save assigns leaves the composer as it is. The command palette finds
 // and writes mail in the account on screen.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import type { QueryClient } from '@tanstack/react-query';
 import type { HistoryState } from '@tanstack/react-router';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import { SSEventType } from '@workspace/lib/types/sse';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
-installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+const { happyDOM } = installHappyDom();
+const DESKTOP = { width: 1440, height: 900 };
 
 // happy-dom lays nothing out, and the virtualizer draws no row in a scroller 0 px tall.
 const elementPrototype = HTMLElement.prototype;
@@ -60,6 +63,8 @@ const server = {
     // The id each save named, none for a new draft.
     savedIds: [] as (string | undefined)[],
     held: new Map<string, (() => void)[]>(),
+    // Each inbox's unread count. An account without one fails to list its mailboxes.
+    unread: {} as Record<string, number | undefined>,
     // The saved draft `draft-1`, whose message 404s without one.
     draft: undefined as object | undefined,
 };
@@ -90,7 +95,8 @@ async function answer(method: string, path: string, query: URLSearchParams, body
     if (area === 'drive') return drivePath({ name: 'quote.pdf', mimeType: 'application/pdf' });
     if (area !== 'mail' || !inbox) return undefined;
     if (route === 'mailboxes') {
-        const unread = ownerId === ME ? 2 : 5;
+        const unread = server.unread[ownerId];
+        if (unread === undefined) return undefined;
         return [{ path: 'INBOX', flags: ['\\HasNoChildren', '\\Inbox'], total: 9, unread }];
     }
     if (route.startsWith('mailbox/')) return { emails: [message(inbox.id, inbox.subject)], nextCursor: null };
@@ -148,9 +154,12 @@ afterAll(() => {
 
 const { subjectFromMailAttachment } = await import('@workspace/lib/file-subject');
 const { act, createElement } = await import('react');
+const { useQueryClient } = await import('@tanstack/react-query');
+const { handleMailSSEvent } = await import('@workspace/lib/mail');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
+const { Toaster } = await import('@workspace/ui/components/sonner');
 const { routeTree } = await import('../../routeTree.gen');
 
 let unmount = async () => {};
@@ -162,10 +171,19 @@ beforeEach(() => {
     server.savedIds.length = 0;
     server.draft = undefined;
     server.held.clear();
+    server.unread = { [ME]: 2, [SALES]: 5 };
+    happyDOM.setViewport(DESKTOP);
 });
 afterEach(async () => {
     await unmount();
 });
+
+// The app's query client, which an event from the server writes to.
+let queryClient: QueryClient | undefined;
+function KeepQueryClient() {
+    queryClient = useQueryClient();
+    return null;
+}
 
 async function open(url: string, state?: HistoryState) {
     const auth = {
@@ -184,6 +202,8 @@ async function open(url: string, state?: HistoryState) {
         createElement(
             PreviewProvider,
             null,
+            createElement(KeepQueryClient),
+            createElement(Toaster),
             createElement(CommandPaletteProvider, null, createElement(RouterProvider, { router })),
         ),
     ));
@@ -291,12 +311,50 @@ test('one account shows no switcher', async () => {
     await open(`/${ME}/inbox`);
     await showing('My plans');
     expect(switcher()).toBeNull();
+    expect(server.asked.filter((request) => request.endsWith('/mailboxes'))).toEqual([`GET /mail/${ME}/mailboxes`]);
+});
+
+const dot = () => switcher()?.querySelector('.bg-destructive') ?? null;
+const UNREAD_ELSEWHERE = 'unread mail in another mailbox';
+
+test.each([
+    ['full', DESKTOP],
+    ['condensed', { width: 900, height: 900 }],
+])('the %s switcher has a dot, and says so, while another account has unread mail', async (_sidebar, viewport) => {
+    happyDOM.setViewport(viewport);
+    await open(`/${ME}/inbox`);
+    await waitUntil(() => dot() !== null, 'the dot');
+    expect(switcher()?.getAttribute('aria-label')).toBe(`Account: Jan, jan@example.org, ${UNREAD_ELSEWHERE}`);
+});
+
+test("the dot leaves out the account on screen, and follows the other's events", async () => {
+    server.unread[SALES] = 0;
+    await open(`/${ME}/inbox`);
+    await waitUntil(() => shows('Inbox (2)') && server.asked.includes(`GET /mail/${SALES}/mailboxes`), 'the counts');
+    expect(dot()).toBeNull();
+    expect(switcher()?.getAttribute('aria-label')).toBe('Account: Jan, jan@example.org');
+
+    server.unread[SALES] = 1;
+    await act(async () => {
+        if (!queryClient) throw new Error('no query client');
+        handleMailSSEvent({ type: SSEventType.MAIL_ACCOUNT_CHANGED, ownerId: SALES }, queryClient);
+    });
+    await waitUntil(() => dot() !== null, 'the dot');
+});
+
+test("another account's count that fails to load shows no dot and no error", async () => {
+    server.unread[SALES] = undefined;
+    await open(`/${ME}/inbox`);
+    const asked = () => server.asked.filter((request) => request === `GET /mail/${SALES}/mailboxes`).length;
+    // The second try comes after a second.
+    await waitUntil(() => asked() === 2, 'the count to fail twice');
+    await showing('My plans');
+    expect(dot()).toBeNull();
+    expect(document.querySelector('[data-sonner-toast]')).toBeNull();
 });
 
 test('the switcher lists each account with its address and unread count, and opens its inbox', async () => {
     const page = await open(`/${ME}/sent?q=plans`);
-    await showing('My plans');
-    expect(mailAskedOf(SALES)).toEqual([]);
     await openSwitcher();
     await waitUntil(() => options().some((o) => o.textContent?.includes('5 unread')), "the team's count");
     expect(options().map((option) => option.textContent)).toEqual([
@@ -358,7 +416,8 @@ test("a forward and a chip read the attachment from the team's mailbox", async (
     const part = `GET /mail/${SALES}/message/ours/attachment/0/quote.pdf`;
     await waitUntil(() => server.asked.includes(part), 'the forward to fetch the attachment');
     await waitUntil(() => document.getElementById('from') !== null && shows('quote.pdf'), 'the forwarded chip');
-    expect(mailAskedOf(ME)).toEqual([]);
+    // The count behind the switcher's dot is all the own mailbox is asked for.
+    expect(mailAskedOf(ME)).toEqual([`GET /mail/${ME}/mailboxes`]);
 });
 
 test('Send is disabled while a forward still fetches its attachment, and a closed composer leaves the next one free', async () => {

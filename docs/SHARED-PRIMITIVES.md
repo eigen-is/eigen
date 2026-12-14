@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2693 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2694 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -400,7 +400,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `SearchHighlight` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 
-## Hooks (357)
+## Hooks (358)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -634,6 +634,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSaveMailAttachmentsToDrive` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useSendDraft` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useSetEmailFlags` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-emails.ts |
+| `useUnreadElsewhere` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-mailboxes.ts |
 | `useUpdateDraft` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useUploadDraftAttachment` | `@workspace/lib/mail` | packages/lib/src/core/mail/hooks/use-draft.ts |
 | `useIsCoarsePointer` | `@workspace/lib/media` | packages/lib/src/core/media/hooks/use-media-query.ts |

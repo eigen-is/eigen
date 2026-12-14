@@ -188,7 +188,9 @@ Accepted: an outsider can test which names exist on the mail domain, one RCPT at
 
 ## A team mailbox is one mailbox its members share
 
-A team mailbox is an ordinary mailbox in the team's Home. So read state, stars, folders, drafts and Sent belong to the mailbox: a message one member opens is read for all of them, and Sent shows every answer the team gave. A new member sees everything that came in before they joined. New mail shows in the unread counts of every member's switcher, which asks for them when its menu opens, and rings no bell, since a busy `support@` would ring every member for every message. A team mailbox gets no welcome mail.
+A team mailbox is an ordinary mailbox in the team's Home. So read state, stars, folders, drafts and Sent belong to the mailbox: a message one member opens is read for all of them, and Sent shows every answer the team gave. A new member sees everything that came in before they joined. New mail shows as a dot on every member's switcher (`useUnreadElsewhere`) and in the unread counts of its menu, and rings no bell, since a busy `support@` would ring every member for every message. A team mailbox gets no welcome mail.
+
+The dot means an inbox other than the one on screen has unread mail. So opening Mail asks for the mailbox list of each of your accounts, the same cached query as the sidebar's and the menu's, and the mail events keep it current. Only the account on screen is also asked again every minute, for folders outside the standard six, which have no file watcher. A list that fails to load shows no dot and no error.
 
 **Only a team mailbox receives, keeps, sends or organizes anything as the team.** So there are three choices and not a fourth, copies plus sending as the team: an answer sent that way would sit in one member's Sent, where nobody else sees it, and two members would answer the same customer. A guest's answer to an event the team organizes lands in the mailbox and updates the team's calendar ([CALENDAR.md](CALENDAR.md#a-team-with-a-mailbox-organizes-its-events)).
 
