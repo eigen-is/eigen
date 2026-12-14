@@ -4,6 +4,7 @@
 // and photo in step. The CardDAV server and the contact import call it.
 
 import { contactFullName } from '@workspace/lib/types/contact';
+import { cleanAddress } from '@workspace/lib/validation';
 import { eq, gt, inArray } from 'drizzle-orm';
 import type { DeleteResourceResult, PutResourceResult, ResourceBody, ResourcePreconditions } from '../core';
 import { ApiError, failsPreconditions, normalizeResourceUri } from '../core';
@@ -92,8 +93,7 @@ export function getCardMeta(contacts: Contacts, uri: string): CardRow | null {
 // A new card is the owner's own when it asserts our X-EIGEN-ID, or carries the owner's email and no X-EIGEN-ID at all.
 function claimsSelf(contacts: Contacts, parsed: ParsedCard): boolean {
     if (parsed.eigenId) return parsed.eigenId === contacts.home.user.id;
-    const ownerEmail = contacts.home.user.email.toLowerCase();
-    return parsed.email.some((e) => e.toLowerCase() === ownerEmail);
+    return parsed.email.map(cleanAddress).includes(cleanAddress(contacts.home.user.email));
 }
 
 // An update keeps the row's link, and a restored X-EIGEN-ID keeps the stored bytes and the row agreeing.

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2677 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2681 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1281,7 +1281,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1432)
+## Utilities & constants (1436)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2255,6 +2255,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `BACKUP_STAMP_PATTERN` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `buildBackupStamp` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `canUploadServerArchive` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
+| `cleanAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `CONTROL_CHARS` | `@workspace/lib/validation` | packages/lib/src/validation/text.ts |
 | `cutOnTokenEdge` | `@workspace/lib/validation` | packages/lib/src/validation/mention-token.ts |
 | `EMAIL_MAX_LENGTH` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
@@ -2283,6 +2284,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `parseBackupSidecar` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `parseBackupStamp` | `@workspace/lib/validation` | packages/lib/src/validation/backup-names.ts |
 | `parseContactInput` | `@workspace/lib/validation` | packages/lib/src/validation/contact-input.ts |
+| `parseEmailAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `parseHomeMountSettings` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
 | `parseJson` | `@workspace/lib/validation` | packages/lib/src/validation/json.ts |
 | `parseServerArchiveManifest` | `@workspace/lib/validation` | packages/lib/src/validation/backup.ts |
@@ -2312,6 +2314,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `validateUsername` | `@workspace/lib/validation` | packages/lib/src/validation/username.ts |
 | `webLinkHref` | `@workspace/lib/validation` | packages/lib/src/validation/web-link.ts |
 | `wholeNumberProblem` | `@workspace/lib/validation` | packages/lib/src/validation/number.ts |
+| `wireAddress` | `@workspace/lib/validation` | packages/lib/src/validation/email.ts |
 | `activeCommentCardIds` | `@workspace/lib/vector` | packages/lib/src/vector/comments.ts |
 | `advanceOf` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `anchorToScene` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
@@ -2657,6 +2660,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `buildDocSearchQuery` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `searchFlashKey` | `@workspace/ui/components/search/prosemirror-search-highlight` | packages/ui/src/components/search/prosemirror-search-highlight.ts |
 | `nextSortDir` | `@workspace/ui/components/sort-header` | packages/ui/src/components/sort-header.tsx |
+| `EMAIL_INPUT` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `NO_AUTOFILL` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `toggleVariants` | `@workspace/ui/components/toggle` | packages/ui/src/components/toggle.tsx |
 | `USER_ITEM_AVATAR_SIZE` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |

@@ -59,6 +59,8 @@ Accepted: a message deleted for good while open keeps its cached copy for five m
 
 The reader shows a member's name and photo only when the server says the sender is one. `messageGet` (`lib/mail/mail.ts`) adds `senderRef` when the From address belongs to a member today and the message arrived after that member's account was made. Delivery sets the arrival time and a sender can't, so old mail from a deleted member never shows whoever holds the address now. Every other sender shows as an address, named from the user's contacts or the header.
 
+The parser shows every `xn--` label of a received domain, a subdomain's too, in the letters people read ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), and leaves the rest as the sender wrote it. It folds only what the mailer folds, so `zoe@xn--mnchen-3ya.de/evil.com` is never shown as an address at `münchen.de`.
+
 Accepted: a forged From on our own domain shows the member, as the From line itself does, and a message imported or appended over IMAP brings its own arrival time. Reopen if a forged member shows up in practice.
 
 ## The list sorts by when a message arrived, not by its Date header
@@ -125,9 +127,11 @@ Port 25 relays without a login only for loopback and the `eigen` Docker network,
 
 Password guessing meets three layers:
 
-- The API counts failures per address and per client IP for 15 minutes (`protocol-rate-limit.ts`). A valid app password is checked first, so a full bucket never locks its owner out.
+- The API counts failures per address, all its spellings together, and per client IP for 15 minutes (`protocol-rate-limit.ts`). Only failures count, because mail and calendar apps sign in on every poll. A success clears the address's count but never the IP's, or one valid account could reset the count for guesses at many others. A valid app password is checked before the limit, so a full count never locks out an app that uses one.
 - Postfix allows 20 sign-in attempts and 60 messages a minute per client IP on the submission ports, and hangs up after 5 errors. A 61st message gets a 450, so a burst is delayed, not lost. The limits count per client IP, not per login, so a stolen login used from many addresses gets 60 a minute from each.
 - fail2ban (`docker/fail2ban/`, optional) bans in Docker's `DOCKER-USER` chain, because traffic to published ports never passes `INPUT`.
+
+Accepted: a flood of wrong passwords at an account whose apps use the account password locks those apps out until the 15 minutes pass. An app password avoids it. Reopen if someone is locked out on purpose.
 
 The mail ports listen on IPv4 only (`docker-compose.yml`). The `eigen` network has no IPv6, so Docker would forward every IPv6 client from one address, and one attacker could use up the shared sign-in budget and lock every IPv6 user out. A sending server or mail app falls back to IPv4.
 

@@ -48,11 +48,16 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Avatars and the command palette** — a page that shows only the avatars of members and teams, and the closed command palette, no longer download your whole address book
 - **Deleting a folder for good in Drive** — a file you trashed from inside it earlier stays in the Trash, and its restore puts it at the top of the drive
 - **Vertical alignment in Sheets** — a cell without its own vertical alignment sits at the bottom, as in Excel and Google Sheets, on screen, in downloads and for tick boxes. Such cells in existing spreadsheets move down
+- **Shares with an `xn--` address** — a share made to `zoe@xn--mnchen-3ya.de` no longer reaches that guest, because Eigen now keeps the address as `zoe@münchen.de`. Share again
+- **Addresses on a contact** — a contact's page shows email addresses in small letters, and an international domain as people read it. The contact keeps what you typed
 - **Bar charts** — a bar chart saved before this update in Docs, Sheets, Slides or Vector shows "This chart can't be shown" and must be made again
 - **Chart legend** — a pie chart made after this update shows its legend again when switched to another type, and Legend has an Auto choice that puts it back where the type has it
 
 ### Fixed
 
+- **Guests with an international address** — someone with an address such as `zoe@münchen.de`, or `zoë@example.com` with an accent before the @, can sign in as a guest, where sign-in failed after the right code
+- **One guest per mailbox** — an address counts as one person however its domain is written, so `zoe@münchen.de` and `zoe@xn--mnchen-3ya.de` share one guest account, where they were two guests with separate shares
+- **Calendar mail from international domains** — an invitation, a cancellation or an answer from an address such as `zoe@münchen.de` reaches your calendar, where it stayed only an email
 - **Back to a page you left without saving** — in Space, Admin and Contacts the text you chose to drop was still there after Back from another app, as if it had been saved
 - **Odd spellings of a member's address** — sharing with `jan@acme.com.`, with a dot at the end, reaches Jan, where it made a guest beside them. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Contacts with an international address** — a contact with an address such as `jan@münchen.de` can be edited and saved

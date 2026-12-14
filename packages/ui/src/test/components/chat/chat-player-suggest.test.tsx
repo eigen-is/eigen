@@ -15,9 +15,10 @@ const CAROL = testRef('carol0123456789abcdefghijklmnopq');
 const NAMES: Record<string, string> = { [BOB]: 'Bob Jansen', [CAROL]: 'Carol Smit' };
 const ROOM: RoomMember[] = [{ ref: BOB, email: 'bob@acme.com', displayName: 'Bob Jansen' }];
 // What the address suggestions know: Bob as a team member and Carol, each by reference.
+const CAROL_EMAIL = 'carol@xn--mnchen-3ya.de';
 const KNOWN: ContactSuggestion[] = [
     { kind: 'team', id: 'bob@acme.com', displayName: 'Bob Jansen', email: 'bob@acme.com', ref: BOB, teamId: 't' },
-    { kind: 'team', id: 'carol@acme.com', displayName: 'Carol Smit', email: 'carol@acme.com', ref: CAROL, teamId: 't' },
+    { kind: 'team', id: CAROL_EMAIL, displayName: 'Carol Smit', email: CAROL_EMAIL, ref: CAROL, teamId: 't' },
 ];
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -48,10 +49,10 @@ afterAll(() => {
 const { createElement } = await import('react');
 const { ChatPlayerSuggest } = await import('../../../components/chat/chat-player-suggest');
 
-test("an /invite lists a room member once and offers the people who aren't in the room", async () => {
+async function namesListed(query: string) {
     const { container, unmount } = await renderInDocument(
         createElement(ChatPlayerSuggest, {
-            query: '',
+            query,
             roomMembers: ROOM,
             onSelect: () => {},
             visible: true,
@@ -62,5 +63,14 @@ test("an /invite lists a room member once and offers the people who aren't in th
     );
     const rows = [...container.querySelectorAll('li')].map((row) => row.textContent);
     await unmount();
-    expect(rows).toEqual(['Bob Jansen', 'Carol Smit']);
+    return rows;
+}
+
+test("an /invite lists a room member once and offers the people who aren't in the room", async () => {
+    expect(await namesListed('')).toEqual(['Bob Jansen', 'Carol Smit']);
+});
+
+test('an /invite of a whole address shows no list, in either spelling of its domain', async () => {
+    expect(await namesListed('carol@xn--mnchen-3ya.de')).toEqual([]);
+    expect(await namesListed('carol@münchen.de')).toEqual([]);
 });

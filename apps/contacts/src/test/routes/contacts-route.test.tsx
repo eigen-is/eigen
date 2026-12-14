@@ -8,6 +8,7 @@
 // Opening a contact doesn't sort the book again. A team member's row has a menu to reach them, and your own has none.
 // Several members are selected and reached at once, as several contacts are, and never you.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Contact } from '@workspace/lib/types/contact';
 import { closingDialog, holdClosingDialogs } from '@workspace/ui/test/closing-dialog';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
@@ -166,6 +167,18 @@ test('sorting by last name reorders the list and keeps each card named as it is'
     await click(document.querySelector('.lucide-arrow-up-down')?.closest('button'));
     await click([...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === 'Last name'));
     expect(rows()).toEqual(['Grace Hopper', 'Ada Lovelace', 'Me Myself']);
+});
+
+test('a search finds a card by the domain its row shows', async () => {
+    contacts.data = [ada, { ...grace, email: ['grace@xn--mnchen-3ya.de'] }];
+    await open('/book/all');
+    const search = document.querySelector<HTMLInputElement>('input[placeholder="Search contacts..."]');
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'münchen');
+        search?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await waitUntil(() => rows().length < 2, 'the search');
+    expect(rows()).toEqual(['Grace Hoppergrace@münchen.de']);
 });
 
 test('an empty book says so', async () => {

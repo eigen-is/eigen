@@ -5,7 +5,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { createGuestUser } from '../../lib/auth/guest-auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
 import { testRef } from '../reference-test-helpers';
@@ -15,6 +15,7 @@ import {
     assertJson,
     authedRequest,
     createTeam,
+    createTestUser,
     driveGet,
     drivePost,
     drivePut,
@@ -234,6 +235,20 @@ describe('Drive access check', () => {
             );
             expect(body.recipients.some((r) => r.email === ctx.alice.user.email.toLowerCase())).toBe(false);
             expect(body.recipients.some((r) => r.email === other)).toBe(true);
+        });
+
+        test('the caller on an international domain is left out in every spelling', async () => {
+            await updateServerConfig({ memberDomains: { 'xn--mnchen-3ya.de': true } });
+            const zoe = await createTestUser('zoe@xn--mnchen-3ya.de', 'testpassword123', 'Zoe Huber');
+            const root = await driveGet<DrivePath>(zoe.sessionToken, zoe.id, MOUNT, 'root');
+            const body = await assertJson<DriveAccessCheckResult>(
+                await accessCheck(zoe.sessionToken, zoe.id, root.id, [
+                    'zoe@xn--mnchen-3ya.de',
+                    'Zoe@münchen.de',
+                    ctx.bob.user.email,
+                ]),
+            );
+            expect(body.recipients.map((r) => r.email)).toEqual([ctx.bob.user.email]);
         });
     });
 

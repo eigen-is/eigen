@@ -128,8 +128,8 @@ for (const [name, path] of [
     process.env[name] ||= `${WEB_ORIGIN}${path}`;
 }
 const ADMIN_PASSWORD = process.env['EIGEN_DEMO_ADMIN_PASSWORD'] || randomBytes(12).toString('base64url');
-// The demo entry route resets each persona's password on every visit, so a demo box needs none of its own. A tool that
-// signs a persona in with a password sets one.
+// The demo entry signs a persona in without a password, so a demo box needs to know none. A tool that signs a persona
+// in with one sets it.
 const PERSONA_PASSWORD = process.env['EIGEN_DEMO_PERSONA_PASSWORD'] || randomBytes(18).toString('base64url');
 
 const ADMIN_EMAIL = emailFor(ADMIN_LOCALPART, MAIL_DOMAIN);
@@ -150,8 +150,7 @@ function lookup<V>(map: ReadonlyMap<string, V>, key: string): V {
 }
 
 // A raw message from the MIME composer the app's outbound mail uses, called directly so the seed sets the threading
-// headers (Message-ID, In-Reply-To, References) itself, and any a receiving MTA would add. With html it is
-// multipart/alternative.
+// headers itself, such as In-Reply-To, and any a receiving MTA would add.
 async function buildRfc822(mail: {
     from: string;
     to: string;

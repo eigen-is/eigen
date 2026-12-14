@@ -8,6 +8,7 @@ import { contactFullName } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT, DRIVE_MIME_STICKIES, isDocumentType } from '@workspace/lib/types/drive';
 import { isVCardFile } from '@workspace/lib/types/file-kinds';
+import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 import { readChatContent } from '../document/chat';
 import { COLLAB_DOCUMENT_TYPES } from '../document/collab-types';
@@ -21,9 +22,8 @@ import { CONTENT_INDEX_MAX_BYTES } from './limits';
 // Nobody waits on a reindex, so the heavy extracts run at background priority. A failed one leaves the row dirty
 // for a later drain; there is no main-thread fallback.
 export async function extractText(mount: Mount, path: DrivePath): Promise<string> {
-    // The container TYPE gates every document branch: mimeType is caller-controlled on upload, so a
-    // plain file wearing an eigen mime keeps the raw-bytes read its content deserves instead of
-    // being handed to a loader that can only ever fail.
+    // An uploader names the mime type, so only a container's type picks a document branch: a plain file wearing an
+    // eigen mime would fail its loader on every drain.
     const containerMime = isDocumentType(path.type) ? path.mimeType : '';
     const documentType = COLLAB_DOCUMENT_TYPES.get(containerMime);
     if (documentType) {
@@ -69,9 +69,8 @@ export function collectStickiesText(content: StickiesContent, cap: number): stri
     return parts.join(' ');
 }
 
-// A .vcf's raw body is mostly base64 photo, and a name folded across lines isn't there to match, so it indexes by
-// its cards. A file over the import ceiling, or one the decoder refuses, indexes as nothing rather than staying
-// dirty for every later drain.
+// A .vcf's raw body is mostly base64 photo, so it indexes by its cards. One too large or unreadable indexes as
+// nothing, since an error would leave it dirty for every later drain.
 async function extractVCardText(mount: Mount, path: DrivePath): Promise<string> {
     if (path.size > VCARD_MAX_BYTES) return '';
 
@@ -93,7 +92,7 @@ async function extractVCardText(mount: Mount, path: DrivePath): Promise<string> 
     let total = 0;
     for (const { contact } of parseVCardPreview(body).cards) {
         if (total >= CONTENT_INDEX_MAX_BYTES) break;
-        const line = [contactFullName(contact), ...contact.email, contact.company, contact.jobTitle]
+        const line = [contactFullName(contact), ...contact.email.map(cleanAddress), contact.company, contact.jobTitle]
             .filter(Boolean)
             .join(' ');
         parts.push(line);

@@ -41,9 +41,10 @@ mock.module('../../../../routes/_auth.$filterType.$filterId', () => ({
     Route: { fullPath: realRoute.Route.fullPath, useParams: () => params, useSearch: () => search },
 }));
 
-// A signed-in user, whose mail the actions change.
+// A signed-in user, whose mail the actions change. Their account keeps the xn-- form of its mail domain.
+const user = { id: 'u1', email: 'me@xn--mnchen-3ya.de' };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
-mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { id: 'u1' } }) }));
+mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user }) }));
 
 // The rows the page shows: a message in the inbox, in Spam, in Trash, in Sent and in Drafts, one whose every move the
 // server fails, one whose file it can't move, one whose archive the server holds until a test releases it, and three
@@ -62,6 +63,16 @@ const SHOWN: EmailSummary[] = [
     message('m3', 'Trash'),
 ];
 
+// A letter to the user and two others, with each domain in the letters a mail's headers are read in.
+const LETTER = {
+    ...message('letter1', 'INBOX'),
+    attachments: [],
+    html: null,
+    from: { value: [{ name: 'Zoe', address: 'zoe@münchen.de' }], text: '' },
+    to: { value: [{ name: 'Me', address: 'Me@münchen.de' }], text: '' },
+    cc: { value: [{ name: 'Bob', address: 'bob@example.org' }], text: '' },
+};
+
 // The server records each change's body. It fails a whole request that names broken1, answers stuck1 and m2 as
 // failed, and has no other route: an action asks for no message first.
 const changes: unknown[] = [];
@@ -70,6 +81,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
+        if (url.endsWith('/message/letter1')) return Response.json(LETTER);
         const route = ['/message/move', '/message/delete', '/message/flags'].find((r) => url.endsWith(r));
         if (!route || init?.method === 'GET') throw new TypeError('A hook test has no network');
         const body: { ids: string[]; mailbox?: string } = JSON.parse(String(init?.body));
@@ -143,6 +155,18 @@ test('a saved draft that holds the forwarded parts drops them and keeps the comp
     const after = state({ __TSR_index: 0, forwardedParts: [part], composeSessionKey: 'session-1' });
     expect(after.forwardedParts).toBeUndefined();
     expect(after.composeSessionKey).toBe('session-1');
+});
+
+test('Reply all leaves you out in either spelling of your domain', async () => {
+    const actions = await renderActions();
+    await act(() => actions.handleReplyAllEmail('letter1'));
+
+    const { state } = navigations[0] ?? {};
+    if (typeof state !== 'function') throw new Error('the reply opened no composer');
+    expect(state({ __TSR_index: 0 }).prefillDraft?.to?.value).toEqual([
+        { name: 'Zoe', address: 'zoe@münchen.de' },
+        { name: 'Bob', address: 'bob@example.org' },
+    ]);
 });
 
 function message(id: string, mailbox: string): EmailSummary {

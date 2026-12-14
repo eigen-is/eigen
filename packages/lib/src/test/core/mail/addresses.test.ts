@@ -81,6 +81,13 @@ describe('canonicalRecipients', () => {
         expect(recipients).toEqual([{ name: 'Alice', address: 'alice@test.eigen.is', field: 'to' }]);
     });
 
+    test('one mailbox in two spellings of its domain is one recipient', () => {
+        const recipients = canonicalRecipients({
+            to: field({ name: 'Zoe', address: 'zoe@münchen.de' }, { name: 'Zoe', address: 'zoe@xn--mnchen-3ya.de' }),
+        });
+        expect(recipients).toEqual([{ name: 'Zoe', address: 'zoe@münchen.de', field: 'to' }]);
+    });
+
     test('flattens groups before deduping', () => {
         const recipients = canonicalRecipients({
             to: field({ name: 'Team', group: [{ name: 'Alice', address: 'alice@test.eigen.is' }] }),

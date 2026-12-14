@@ -6,7 +6,7 @@ import { CARD_MAX_BYTES } from '../../lib/contacts/card-store';
 import type { Contacts } from '../../lib/contacts/contacts';
 import * as contactsSchema from '../../lib/contacts/schema';
 import { computeResourceEtag, normalizeResourceUri } from '../../lib/core';
-import { CONTACTS_TEST_ROOT, makeContacts } from '../contacts-test-helpers';
+import { CONTACTS_TEST_ROOT, cardTextOf, makeContacts } from '../contacts-test-helpers';
 
 // Minimal well-formed vCard 3.0 body — the bytes a DAV client PUTs, kept as CRLF text so the store writes
 // them verbatim.
@@ -491,6 +491,23 @@ describe('putCard — self-link', () => {
         // The restored property makes the stored bytes the server's, not the client's: no validator.
         expect((res as { etag: string | null }).etag).toBeNull();
         expect((await contacts.getMe())?.id).toBe(self.id);
+    });
+
+    test("a create with the owner's address in another spelling is the own card, and keeps its EMAIL line", async () => {
+        const { instance: contacts, user } = await makeContacts('me@xn--mnchen-3ya.de');
+        contacts.db.delete(contactsSchema.contacts).run();
+        const profile = await import('../../lib/user/profile');
+        const push = spyOn(profile, 'writeUserProfile').mockImplementation(async () => {});
+
+        const uri = `${crypto.randomUUID()}.vcf`;
+        try {
+            await put(contacts, uri, card({ uid: crypto.randomUUID(), email: ['Me@münchen.de'] }));
+        } finally {
+            push.mockRestore();
+        }
+
+        expect(rowByUri(contacts.db, uri)?.eigenId).toBe(user.id);
+        expect(await cardTextOf(contacts, uri)).toContain('EMAIL:Me@münchen.de\r\n');
     });
 
     test('a create forging X-EIGEN-ID indexes as a plain contact and leaves getMe pinned', async () => {

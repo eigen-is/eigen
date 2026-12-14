@@ -3,7 +3,7 @@
 // to, the way every view of a person reads them, such as a guest list, a contact card or a self card pushed to the
 // user's profile.
 
-import { addressDomain } from '../validation';
+import { addressDomain, cleanAddress } from '../validation';
 import type { Reference } from './owner';
 
 export type Address = {
@@ -44,9 +44,8 @@ export type UpdateContactInput = CreateContactInput & {
     etag: string;
 };
 
-// One entry of the address suggestions: personal contacts and team members merged without duplicates. A team member
-// carries its team, so the command palette can open the member's page in that team, and its reference, so a picker
-// that shares hands on the person and not the address. A personal contact may carry its card's photo.
+// A team member carries its team, so the command palette can open the member's page there, and its reference, so a
+// picker that shares hands on the person and not the address.
 export type ContactSuggestion = { id: string; displayName: string; email: string; avatar?: string } & (
     | { kind: 'team'; teamId: string; ref: Reference }
     | { kind: 'personal'; ref?: Reference }
@@ -68,8 +67,8 @@ export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: stri
 // makes a new one, which gets its own index.
 const indexes = new WeakMap<readonly Contact[], ReadonlyMap<string, Contact>>();
 
-// Mail addresses compare without case, so a contact saved as Grace@example.com is grace@example.com. The user's own
-// card, the one with a self-link, is theirs alone: another address on it never names someone else as the user.
+// A card keeps an address as written, so both sides are cleaned first. The user's own card, the one with a self-link, is
+// theirs alone: another address on it never names someone else as the user.
 export function findContactByEmail(contacts: readonly Contact[], email: string): Contact | undefined {
     let index = indexes.get(contacts);
     if (!index) {
@@ -77,12 +76,12 @@ export function findContactByEmail(contacts: readonly Contact[], email: string):
         for (const contact of contacts) {
             if (contact.eigenId) continue;
             for (const address of contact.email) {
-                const key = address.toLowerCase();
+                const key = cleanAddress(address);
                 if (!byEmail.has(key)) byEmail.set(key, contact);
             }
         }
         indexes.set(contacts, byEmail);
         index = byEmail;
     }
-    return index.get(email.toLowerCase());
+    return index.get(cleanAddress(email));
 }

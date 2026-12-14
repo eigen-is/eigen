@@ -1,6 +1,6 @@
 # ACL System
 
-> **TLDR:** Sharing in Drive works with access lists (ACLs). Any file or folder can carry a list of who may read it and who may write it, and a folder's list also counts for everything inside it. An entry names a person or a team by a reference: a member's id, a guest's lower-case address, or `team_` and the team's id. Every access check runs on the owner's side, against the owner's data. A recipient only gets a pointer in their own database, so the item shows under **Shared with me**. The check is `apps/api/src/lib/drive/acl.ts`, and the push to recipients is `apps/api/src/lib/drive/acl-propagation.ts`.
+> **TLDR:** Sharing in Drive works with access lists (ACLs). Any file or folder can carry a list of who may read it and who may write it, and a folder's list also counts for everything inside it. An entry names a person or a team by a reference: a member's id, a guest's address, or `team_` and the team's id. Every access check runs on the owner's side, against the owner's data. A recipient only gets a pointer in their own database, so the item shows under **Shared with me**. The check is `apps/api/src/lib/drive/acl.ts`, and the push to recipients is `apps/api/src/lib/drive/acl-propagation.ts`.
 
 Everything a user stores lives in their Home, the data folder of one user or one team ([STORAGE.md](STORAGE.md)). Drive keeps files in mounts, and each file or folder is a path: a row in the mount's database. A path's owner always has full access. Everyone else gets in through one of three things: an entry in the path's own ACL, an entry on any folder above it, or the visibility of the path or any folder above it, which can open it to every signed-in user for reading or for writing, or to anyone with its link for reading, with no login at all. A team drive adds one rule: every member of the team counts as an owner.
 
@@ -170,7 +170,7 @@ A change that keeps read but moves write, a writer made a viewer or the reverse,
 | Column             | Type | Description                                     |
 |--------------------|------|-------------------------------------------------|
 | `fromUserId`       | TEXT | Resource owner (Home that owns the file/calendar) |
-| `targetIdentifier` | TEXT | A guest's lower-case address or `team_{id}`     |
+| `targetIdentifier` | TEXT | A guest's address, in its one spelling ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), or `team_{id}` |
 
 PK: `(fromUserId, targetIdentifier)`. No share data, just the pair. The update pass builds the registry again from the shares in every Home ([DATABASE.md](DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)), and that write marks the pass as done.
 

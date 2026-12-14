@@ -31,9 +31,9 @@ A calendar invitation treats a guest like an external address: an iMIP mail, and
 
 ## Sign-in is a two-step code flow on custom endpoints
 
-Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a 6-digit code, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). The code expires after 15 minutes. A new request replaces the email's previous code, so only the newest one works.
+Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a 6-digit code, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). Both routes bring the address into its one spelling first ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)), so every spelling of it shares one code, one count of guesses and one request limit. The code expires after 15 minutes. A new request replaces the email's previous code, so only the newest one works.
 
-`request-otp` refuses an address on a member domain, in any spelling of it, with "This address signs in on the Sign in tab." That covers every member whose domain still is one; `verify-otp` refuses any other member's address. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
+`request-otp` refuses an address on a member domain with "This address signs in on the Sign in tab." That covers every member whose domain still is one; `verify-otp` refuses any other member's address. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
 
 ## Open signup decides who may ask for a code
 
@@ -53,7 +53,7 @@ A wrong guess leaves the code usable. A code gets 10 guesses (`MAX_OTP_GUESSES`)
 
 ## Verification creates the guest and reconciles on every sign-in
 
-A successful verify finds or creates the user with `role: 'guest'`. The insert is direct, so it bypasses `databaseHooks` and joins no org. The guest signs in through `auth.api.signInEmail()` with a password nobody sees, `HMAC-SHA256('guest:{email}', auth secret)`, re-derived and written on every sign-in so a tampered credential heals.
+A successful verify finds or creates the user with `role: 'guest'`. The insert is direct, so it bypasses `databaseHooks` and joins no org. A guest signs in with a code, never a password. `signInWithoutPassword`, a server-only endpoint of the `eigenMembers` plugin (`apps/api/src/lib/auth/auth.ts`), makes the session and its cookie from the account id. It is an endpoint because better-auth signs a cookie only inside one, and no HTTP path reaches it. Its caller has checked the code, and it refuses anyone who is not a guest, except on a demo server ([DEMO_MODE.md](DEMO_MODE.md#the-entry-route-signs-a-visitor-in-as-a-persona)). better-auth's own password sign-in would not do: it refuses valid addresses such as `zoe@münchen.de`, `zoë@example.com` and `a&b@example.com`.
 
 Every successful sign-in, not only the first, calls `reconcileShares()` for the guest's address to seed `shared.db` from the share registry ([ACL.md § Reconciliation](ACL.md#reconciliation)). A failed first reconcile then heals at the next sign-in.
 
@@ -107,7 +107,7 @@ Clicking the notification opens Drive with the share dialog pre-filled: `resolve
 
 ## The guest frontend is a narrower shell
 
-The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, 6-digit code, verify, reload. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands.
+The login page (`packages/ui/src/components/layout/pages/login-page.tsx`) has a "Guest" tab next to "Sign in": email, send code, 6-digit code, verify, reload. The email is a text field, because Chrome's email field refuses `zoë@example.com`. A login URL with `?email=` opens on the Guest tab with the address filled in, which is where the link in a share mail or an assignment mail lands.
 
 The topbar limits a guest's app switcher to Drive, Docs, Stickies, Slides, Vector, Sheets and Chat (`GUEST_APPS` in `topbar.tsx`), and gives them a reduced user menu with no settings, profile or theme.
 
@@ -130,4 +130,4 @@ The Admin app has two guest pages. **Guests** (`/guests`) is every admin's: ever
 - [ACL.md](ACL.md): the sharing model, propagation and the share registry
 - [SERVER-SETTINGS.md](SERVER-SETTINGS.md): the `guests` and `notifications.email` settings
 - [ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md): user deletion
-- [DEMO_MODE.md](DEMO_MODE.md): the demo sign-in that shares the scoped-password session mint
+- [DEMO_MODE.md](DEMO_MODE.md): the demo entry, which makes its session through the same endpoint

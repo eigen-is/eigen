@@ -1,8 +1,9 @@
 // The sign-in page keeps the page rules on its four forms: username and password, an SSO work email, a guest's email
 // and the code the guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal
 // reads under its field while a rate limit, a server error or no connection is a toast, a failed SSO sign-in's fixed
-// words show above the form until the next try, and each form still sends exactly what it sent before. A config read
-// that fails says so in the card, with a way to read it again.
+// words show above the form until the next try, and each form still sends exactly what it sent before. A guest's address goes
+// as typed, trimmed, and a work email in the form its account has. A config read that fails says so in the card, with a
+// way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ReactElement } from 'react';
@@ -223,6 +224,16 @@ test('with several SSO domains the button asks for the work email, sends it trim
     expect(document.activeElement).toBe(field('Username'));
 });
 
+// The start finds a provider by its domain, which is stored in the xn-- form.
+test.each(['Zoe@münchen.de', 'zoe@XN--mnchen-3ya.de'])('the work email %p goes in the xn-- form', async (typed) => {
+    ssoDomains = ['acme.example', 'xn--mnchen-3ya.de'];
+    await renderPage(<LoginPage />);
+    await act(async () => button(SSO_BUTTON).click());
+    await type('Work email', typed);
+    await act(async () => pressEnter(field('Work email')));
+    expect(ssoSignIn.mock.calls).toEqual([[{ email: 'zoe@xn--mnchen-3ya.de' }]]);
+});
+
 test("a work email the start refuses reads under the field, in the hook's words", async () => {
     ssoDomains = ['acme.example', 'tuimel.example'];
     ssoSignIn.mockImplementation(async () => {
@@ -396,6 +407,21 @@ test('a password manager knows each field by its autocomplete and its name', asy
     expect(known('One-time code')).toEqual(['one-time-code', 'otp']);
 });
 
+// Chrome's own email field refuses zoë@example.com and rewrites münchen.de, which happy-dom does not imitate.
+// A corrected name would send the code to another person.
+test('an address field is a text field with the email keyboard, which corrects nothing', async () => {
+    ssoDomains = ['acme.example', 'tuimel.example'];
+    const kind = (label: string) =>
+        ['type', 'inputmode', 'autocapitalize', 'autocorrect', 'spellcheck'].map((name) =>
+            field(label).getAttribute(name),
+        );
+    await renderPage(<LoginPage />);
+    await act(async () => button(SSO_BUTTON).click());
+    expect(kind('Work email')).toEqual(['text', 'email', 'none', 'off', 'false']);
+    await clickTab('Guest');
+    expect(kind('Email')).toEqual(['text', 'email', 'none', 'off', 'false']);
+});
+
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.
 test("any other sign-in refusal is the hook's toast, with no field marked", async () => {
     signIn.mockImplementation(async () => {
@@ -446,6 +472,22 @@ test("a guest's code goes to the address it was sent to, and each refusal reads 
         ['request-otp', { ...post({ email: 'joris@example.com' }), credentials: 'same-origin' }],
         ['request-otp', { ...post({ email: 'joris@example.com' }), credentials: 'same-origin' }],
         ['verify-otp', { ...post({ email: 'joris@example.com', otp: '123456' }), credentials: 'include' }],
+    ]);
+});
+
+test.each([
+    ['zoë@example.com', 'zoë@example.com'],
+    [' Zoe@münchen.de ', 'Zoe@münchen.de'],
+])('a guest who types %p gets and enters the code as %p', async (typed, sentAs) => {
+    await renderPage(<LoginPage />);
+    await clickTab('Guest');
+    await type('Email', typed);
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', '123456');
+    await act(async () => pressEnter(field('One-time code')));
+    expect(fetchSpy.mock.calls.map(([, init]) => init?.body)).toEqual([
+        JSON.stringify({ email: sentAs }),
+        JSON.stringify({ email: sentAs, otp: '123456' }),
     ]);
 });
 

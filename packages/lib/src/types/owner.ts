@@ -3,7 +3,7 @@
 // message: a member's id, a team's `team_<id>` or a guest's address. parseReference reads one with the same
 // grammar, so the server and the browser accept the same references.
 
-import { validateEmailAddress } from '../validation';
+import { parseEmailAddress, validateEmailAddress } from '../validation';
 
 type OwnerType = 'user' | 'team' | 'org' | 'invalid';
 
@@ -43,16 +43,16 @@ export function parseOwnerId(ownerId: string): ParsedOwnerId {
 }
 
 // The address is asked first, because `team_lead@other.org` is one. An address in a reference is lower case with
-// no space around it; an id keeps its case.
+// no space around it; an id keeps its case. emailReference gives the spelling Eigen stores.
 export function parseReference(value: string): ParsedReference | null {
     const parsed = { kind: valueKind(value), ref: value };
     return isParsedReference(parsed) ? parsed : null;
 }
 
-// A written address, such as a mail header's or a card's, as the reference of that address: never anyone's id.
+// A written address, such as a mail header's or a card's, as the one reference every spelling of it has: never
+// anyone's id.
 export function emailReference(address: string): Reference | undefined {
-    const parsed = parseReference(address.trim().toLowerCase());
-    return parsed?.kind === 'email' ? parsed.ref : undefined;
+    return parseReference(parseEmailAddress(address) ?? '')?.ref;
 }
 
 // A member is their id and a guest their address: a guest's account id goes with the account, the address stays.

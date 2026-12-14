@@ -10,6 +10,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
 import { emailReference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { EXPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
 import { ProgressDialog } from '@workspace/ui/components/drive';
@@ -31,7 +32,7 @@ import { useContactMenu, withoutOwnCard } from './contact-menu';
 // every click that redraws the page.
 const byFirstName = (contact: Contact) => contact.firstName;
 const byLastName = (contact: Contact) => contact.lastName;
-const searchFieldsOf = (contact: Contact) => [contact.firstName, contact.lastName, ...contact.email];
+const searchFieldsOf = (contact: Contact) => [contact.firstName, contact.lastName, ...contact.email.map(cleanAddress)];
 
 type ContactsListToolbarProps = {
     searchQuery: string;

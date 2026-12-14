@@ -2,8 +2,8 @@
 // sender writes all of it, so nothing here trusts a value. The part splitter calls it for every part of a message.
 
 import { extname } from 'node:path';
-import { domainToUnicode } from 'node:url';
 import type { AddressObject, EmailAddress, ParsedMail } from '@workspace/lib/types/mail';
+import { cleanAddress } from '@workspace/lib/validation';
 import libmime from 'libmime';
 import type { Address } from 'nodemailer/lib/addressparser';
 import addressparser from 'nodemailer/lib/addressparser';
@@ -175,9 +175,9 @@ function decodeAddresses(parsed: Address[]): EmailAddress[] {
 function decodeAddress(entry: Address): EmailAddress {
     const name = libmime.decodeWords(entry.name.trim());
     if (entry.group !== undefined) return { name, group: decodeAddresses(entry.group) };
-    const at = entry.address.lastIndexOf('@');
-    const unicodeDomain = /@xn--/.test(entry.address) ? domainToUnicode(entry.address.slice(at + 1)) : '';
-    return { name, address: unicodeDomain ? entry.address.slice(0, at + 1) + unicodeDomain : entry.address };
+    // Any other address reads as its sender wrote it, capitals included.
+    const isEncoded = /xn--/i.test(entry.address.slice(entry.address.lastIndexOf('@')));
+    return { name, address: isEncoded ? cleanAddress(entry.address) : entry.address };
 }
 
 function addressesText(list: EmailAddress[]): string {

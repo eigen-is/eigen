@@ -27,12 +27,13 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { setSessionCookie } from 'better-auth/cookies';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { and, eq, isNull, like, lt } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { z } from 'zod';
 import * as authSchema from '../../../auth-schema';
-import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isProduction } from '../config/env';
+import { getPublicApiUrl, getPublicAppUrl, getSsoPrivateOrigins, isDemo, isProduction } from '../config/env';
 import { getServerDataPath, SERVER_DATABASES } from '../config/paths';
 import {
     getAuthSecret,
@@ -96,7 +97,7 @@ const ssoStartBody = z.object({
     newUserCallbackURL: ssoReturn.optional(),
 });
 
-// better-auth runs validateUserInfo and its user hooks only inside one of its endpoints, so a member is made in one.
+// better-auth runs validateUserInfo and its user hooks, and signs a cookie, only inside one of its endpoints.
 const eigenMembers = {
     id: 'eigen-members',
     endpoints: {
@@ -126,6 +127,18 @@ const eigenMembers = {
                     });
                 }
                 return ctx.json({ user });
+            },
+        ),
+        signInWithoutPassword: createAuthEndpoint.serverOnly(
+            { method: 'POST', body: z.object({ userId: z.string() }) },
+            async (ctx) => {
+                const user = await getUserById(ctx.body.userId);
+                if (!user || !(isGuest(user) || isDemo())) {
+                    throw new APIError('FORBIDDEN', { message: 'Only a guest signs in without a password' });
+                }
+                const session = await ctx.context.internalAdapter.createSession(user.id);
+                await setSessionCookie(ctx, { session, user });
+                return ctx.json({ success: true });
             },
         ),
     },
@@ -220,10 +233,10 @@ export const auth = betterAuth({
                 },
             },
             update: {
-                // The hook gets the changed fields, not the row, so an address no account holds is a new one. An
-                // update that only changes the name or the image has no email.
+                // The hook gets the changed fields, not the row, so an address no account holds in that very spelling is
+                // a new one. An update that only changes the name or the image has no email.
                 before: async (user, ctx) => {
-                    if (user.email !== undefined && !(await getUserByEmail(user.email))) {
+                    if (user.email !== undefined && (await getUserByEmail(user.email))?.email !== user.email) {
                         throw new APIError('BAD_REQUEST', { message: "An account's address can't be changed" });
                     }
                     // A Trust this device row can outlive 2FA being off, and would skip the code of the 2FA set up
@@ -463,9 +476,8 @@ export async function deleteSignIns(userId: string): Promise<void> {
     forgetTrustedDevices(userId);
 }
 
-// Deactivate keeps the app passwords and trusted browsers for a Reactivate to give back. The column goes first, so
-// a sign-in between the steps is refused, and a repeat keeps the first date. Reactivate stamps updatedAt, so the
-// guest sweep counts it as activity.
+// Deactivate keeps the app passwords and trusted browsers for a Reactivate. The column goes first, so a sign-in between
+// the steps is refused. Reactivate stamps updatedAt, so the guest sweep counts it as activity.
 export async function setUserActive(userId: string, active: boolean): Promise<void> {
     const db = getAuthDrizzleDb();
     if (active) {
