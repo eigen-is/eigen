@@ -48,7 +48,7 @@ The same page shows these values under **IMAP (Email sync)**:
 
 ## Add a team mailbox
 
-Add a [team mailbox](/support/mail/team-mailbox) to your mail app as an account of its own, next to yours. On the Integrations page, its address shows as **Username** with the team's name behind it.
+Add a [team mailbox](/support/mail/team-mailbox) to your mail app as an account of its own, next to yours. On the [**Integrations**](/space/services) page, copy the team's address from the **Username** field that has the team's name in it.
 
 1. Generate an app password of your own, as for your own mail.
 2. In your mail app, add another account with the same servers and ports.

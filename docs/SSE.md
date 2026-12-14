@@ -54,7 +54,7 @@ A relayed event only refetches: `handleDriveSSEvent` raises no toast and adds no
 
 `Mail.broadcast` sends a person's mail events to their own Home. A team's Home has no stream, so a team mailbox's events go to the members whose Home is loaded, whom `loadedReaders` finds as it does for a team drive. It asks once per batch, not once per message, and the members are read as the batch goes out, so someone who left the team hears nothing more. The handler (`handleMailSSEvent`) reads the account from the event's owner id, so a tab that shows Sales also drops what it holds of Support as stale.
 
-A batch above `MAX_ROW_EVENTS`, 200 messages, is one event that names only the account. Marking 10,000 messages read in a mailbox with 50 members online is then 50 sends, not 500,000. The tab refetches that account's counts, lists and open message once per burst, 250 ms after it and at least every 5 s.
+A batch above `MAIL_PAGE_SIZE`, 200 messages, is one event that names only the account. Marking 10,000 messages read in a mailbox with 50 members online is then 50 sends, not 500,000. The tab refetches that account's counts, lists and open message once per burst, 250 ms after it and at least every 5 s.
 
 Accepted: the tabs of a team in one office share one IP, and with 50 of them on a busy team mailbox the refetches after some 20 spaced messages a minute reach the API's limit of 1,000 requests a minute (`rateLimit` in `apps/api/src/app.ts`). A team drive has the same shape. Reopen if an office hits it.
 

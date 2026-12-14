@@ -15,7 +15,7 @@ A team mailbox holds the mail sent to your team, such as `support@`. Everyone in
 
 1. Open [Mail](/mail).
 2. At the top of the sidebar, click your name and address.
-3. Pick the team. The list shows every mailbox you can open, with its address and how many unread messages its inbox has.
+3. Pick the team. The list shows every mailbox you can open, with its address and any unread messages in its inbox.
 
 The sidebar and the message list now show the team's mail. To go back, pick your own name in the same list.
 
