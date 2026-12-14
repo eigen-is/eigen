@@ -74,6 +74,25 @@ describe('Waitlist', () => {
         expect(res.status).toBe(200);
     });
 
+    test('two spellings of one address are one entry, with the domain people read', async () => {
+        const submit = (email: string, notes: string) =>
+            ctx.app.handle(
+                new Request('http://localhost/p/waitlist', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, notes }),
+                }),
+            );
+        expect((await submit('Zoe@xn--mnchen-3ya.de', 'first')).status).toBe(200);
+        expect((await submit('zoe@münchen.de', 'second')).status).toBe(200);
+        // A tab drops out of a folded domain, so the address is checked as written.
+        expect((await submit('zoe@mün\tchen.de', 'third')).status).toBe(400);
+
+        const res = await authedRequest(ctx.alice.user.sessionToken, '/waitlist/entries');
+        const entries = (await assertJson<WaitlistEntry[]>(res)).filter((e) => e.email.startsWith('zoe@'));
+        expect(entries.map((e) => [e.email, e.notes])).toEqual([['zoe@münchen.de', 'second']]);
+    });
+
     test('submit rejects invalid email', async () => {
         const res = await ctx.app.handle(
             new Request('http://localhost/p/waitlist', {

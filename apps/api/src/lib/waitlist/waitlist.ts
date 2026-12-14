@@ -6,7 +6,7 @@ import { isAPIError } from '@better-auth/core/utils/is-api-error';
 import { escapeHtml } from '@workspace/lib/html';
 import type { SecurityLogClient } from '@workspace/lib/types/security-log';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
-import { validateEmailAddress, validateUsername } from '@workspace/lib/validation';
+import { cleanAddress, validateEmailAddress, validateUsername } from '@workspace/lib/validation';
 import { and, desc, eq } from 'drizzle-orm';
 import { createAsyncSingleton } from '../../utils/singleton';
 import { auth } from '../auth/auth';
@@ -45,9 +45,10 @@ export async function stageWaitlistDbCopy(destPath: string): Promise<void> {
     (await getManagedDb()).stageCopy(destPath);
 }
 
-export async function submitWaitlist(email: string, notes: string): Promise<void> {
-    email = email.trim().toLowerCase();
-    if (!validateEmailAddress(email)) throw new ApiError(400, 'Invalid email address');
+export async function submitWaitlist(typed: string, notes: string): Promise<void> {
+    // Asked of the text as written, since folding a domain can drop what makes it no address, such as a tab.
+    if (!validateEmailAddress(typed)) throw new ApiError(400, 'Invalid email address');
+    const email = cleanAddress(typed);
 
     const d = await db();
     const existing = await d.select().from(schema.waitlist).where(eq(schema.waitlist.email, email)).get();
