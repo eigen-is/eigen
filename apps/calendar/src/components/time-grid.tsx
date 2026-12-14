@@ -340,6 +340,8 @@ export function TimeGrid({
                                         className={cn(
                                             'relative border-l',
                                             (day.getDay() === 0 || day.getDay() === 6) && 'bg-muted/30',
+                                            // Alone, today has no other day to stand out from.
+                                            dayIdx === todayIndex && days.length > 1 && 'bg-muted',
                                         )}
                                         onPointerDown={(e) => handleColumnPointerDown(e, dayIdx)}
                                         onClick={(e) => {
