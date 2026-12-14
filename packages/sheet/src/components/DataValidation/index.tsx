@@ -8,11 +8,10 @@ import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@workspace/ui/components/input-group';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@workspace/ui/components/select';
+import { OptionSelect } from '@workspace/ui/components/option-select';
 import { isEqual } from 'es-toolkit';
-import { Table, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import type React from 'react';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
@@ -27,18 +26,17 @@ import {
     validationValueProblem,
 } from '../../state';
 import { removeValidation, setValidation } from '../../state/writers/data';
-import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
+import { CellRangeDialog, NO_RANGE_MESSAGE, RangeInput } from '../CellRangeDialog';
 
-// Each rule type with the condition a new rule of it starts on. A list and a tick box have none.
 const VALIDATION_TYPES = [
-    { value: 'dropdown', label: 'Drop-down list', condition: '' },
-    { value: 'checkbox', label: 'Checkbox', condition: '' },
-    { value: 'number', label: 'Number', condition: 'between' },
-    { value: 'number_integer', label: 'Whole number', condition: 'between' },
-    { value: 'number_decimal', label: 'Decimal number', condition: 'between' },
-    { value: 'text_content', label: 'Text', condition: 'include' },
-    { value: 'text_length', label: 'Text length', condition: 'between' },
-    { value: 'date', label: 'Date', condition: 'between' },
+    { value: 'dropdown', label: 'Drop-down list' },
+    { value: 'checkbox', label: 'Checkbox' },
+    { value: 'number', label: 'Number' },
+    { value: 'number_integer', label: 'Whole number' },
+    { value: 'number_decimal', label: 'Decimal number' },
+    { value: 'text_content', label: 'Text' },
+    { value: 'text_length', label: 'Text length' },
+    { value: 'date', label: 'Date' },
 ] as const;
 
 const NUMBER_CONDITIONS = [
@@ -69,6 +67,28 @@ const TEXT_CONTENT_CONDITIONS = [
     { value: 'equal', label: 'Equal to' },
 ];
 
+// The condition and values a rule compares a cell with; a new rule starts on the first condition. A date box draws no
+// placeholder.
+const NUMBER = {
+    conditions: NUMBER_CONDITIONS,
+    input: 'number',
+    name: 'Value',
+    placeholder: 'Numeric value, such as 10',
+};
+const COMPARISONS: Partial<Record<DataValidationDraft['type'], typeof NUMBER>> = {
+    number: NUMBER,
+    number_integer: NUMBER,
+    number_decimal: NUMBER,
+    text_content: {
+        conditions: TEXT_CONTENT_CONDITIONS,
+        input: 'text',
+        name: 'Text',
+        placeholder: 'Enter the text',
+    },
+    text_length: NUMBER,
+    date: { conditions: DATE_CONDITIONS, input: 'date', name: 'Date', placeholder: '' },
+};
+
 const HINT_TOGGLES = [
     { value: 'prohibitInput', label: 'Prohibit input when input data is invalid' },
     { value: 'hintShow', label: 'Show prompt when the cell is selected' },
@@ -92,6 +112,7 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
     const [problem, setProblem] = useState<Problem>();
     const id = useId();
     const problemId = `${id}-problem`;
+    const comparison = COMPARISONS[draft.type];
 
     // A change to the draft takes back the message about it.
     const update = (change: Partial<DataValidationDraft>) => {
@@ -171,33 +192,23 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
 
                 <Field>
                     <FieldLabel htmlFor={`${id}-type`}>Validation condition</FieldLabel>
-                    <Select
+                    <OptionSelect
+                        id={`${id}-type`}
                         value={draft.type}
-                        onValueChange={(value) => {
-                            const picked = VALIDATION_TYPES.find((type) => type.value === value);
-                            if (!picked) return;
+                        onChange={(type) => {
                             // A tick box arrives usable: the same TRUE/FALSE pair Insert → Tick box writes, so the
                             // two routes to a checkbox rule agree.
-                            const isCheckbox = picked.value === 'checkbox';
+                            const isCheckbox = type === 'checkbox';
                             update({
-                                type: picked.value,
-                                type2: picked.condition,
+                                type,
+                                type2: COMPARISONS[type]?.conditions[0].value ?? '',
                                 value1: isCheckbox ? CHECKBOX_CHECKED_VALUE : '',
                                 value2: isCheckbox ? CHECKBOX_UNCHECKED_VALUE : '',
                             });
                         }}
-                    >
-                        <SelectTrigger id={`${id}-type`} className="w-full">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {VALIDATION_TYPES.map((type) => (
-                                <SelectItem value={type.value} key={type.value}>
-                                    {type.label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                        options={VALIDATION_TYPES}
+                        className="w-full"
+                    />
 
                     {draft.type === 'dropdown' && (
                         <>
@@ -231,58 +242,35 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                         </>
                     )}
 
-                    {(draft.type === 'number' ||
-                        draft.type === 'number_integer' ||
-                        draft.type === 'number_decimal' ||
-                        draft.type === 'text_length') && (
+                    {comparison && (
                         <>
-                            <ConditionSelect
+                            <OptionSelect
+                                aria-label="Condition"
                                 value={draft.type2}
-                                conditions={NUMBER_CONDITIONS}
                                 onChange={(type2) => update({ type2, value1: '', value2: '' })}
+                                options={comparison.conditions}
+                                className="w-full"
                             />
                             {draft.type2 === 'between' || draft.type2 === 'notBetween' ? (
                                 <div className="flex items-center gap-2">
-                                    <Input type="number" placeholder="1" {...textField('value1', 'Value 1')} />
+                                    <Input
+                                        type={comparison.input}
+                                        placeholder="1"
+                                        {...textField('value1', `${comparison.name} 1`)}
+                                    />
                                     <span className="text-sm">-</span>
-                                    <Input type="number" placeholder="100" {...textField('value2', 'Value 2')} />
+                                    <Input
+                                        type={comparison.input}
+                                        placeholder="100"
+                                        {...textField('value2', `${comparison.name} 2`)}
+                                    />
                                 </div>
                             ) : (
                                 <Input
-                                    type="number"
-                                    placeholder="Numeric value, such as 10"
-                                    {...textField('value1', 'Value')}
+                                    type={comparison.input}
+                                    placeholder={comparison.placeholder}
+                                    {...textField('value1', comparison.name)}
                                 />
-                            )}
-                        </>
-                    )}
-
-                    {draft.type === 'text_content' && (
-                        <>
-                            <ConditionSelect
-                                value={draft.type2}
-                                conditions={TEXT_CONTENT_CONDITIONS}
-                                onChange={(type2) => update({ type2, value1: '', value2: '' })}
-                            />
-                            <Input placeholder="Enter the text" {...textField('value1', 'Text')} />
-                        </>
-                    )}
-
-                    {draft.type === 'date' && (
-                        <>
-                            <ConditionSelect
-                                value={draft.type2}
-                                conditions={DATE_CONDITIONS}
-                                onChange={(type2) => update({ type2, value1: '', value2: '' })}
-                            />
-                            {draft.type2 === 'between' || draft.type2 === 'notBetween' ? (
-                                <div className="flex items-center gap-2">
-                                    <Input type="date" {...textField('value1', 'Date 1')} />
-                                    <span className="text-sm">-</span>
-                                    <Input type="date" {...textField('value2', 'Date 2')} />
-                                </div>
-                            ) : (
-                                <Input type="date" {...textField('value1', 'Date')} />
                             )}
                         </>
                     )}
@@ -307,49 +295,6 @@ export function DataValidation({ reopened }: { reopened?: Reopened }) {
                 )}
             </FormDialogForm>
         </FormDialog>
-    );
-}
-
-// A range typed in, with a button that hands the dialog's place to the cell-range picker.
-function RangeInput({
-    pickLabel,
-    onPick,
-    ...input
-}: React.ComponentProps<'input'> & { pickLabel: string; onPick: () => void }) {
-    return (
-        <InputGroup>
-            <InputGroupInput spellCheck={false} {...input} />
-            <InputGroupAddon align="inline-end">
-                <InputGroupButton size="icon-xs" aria-label={pickLabel} onClick={onPick}>
-                    <Table />
-                </InputGroupButton>
-            </InputGroupAddon>
-        </InputGroup>
-    );
-}
-
-function ConditionSelect({
-    value,
-    conditions,
-    onChange,
-}: {
-    value: string;
-    conditions: readonly { value: string; label: string }[];
-    onChange: (value: string) => void;
-}) {
-    return (
-        <Select value={value} onValueChange={onChange}>
-            <SelectTrigger className="w-full">
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                {conditions.map((condition) => (
-                    <SelectItem value={condition.value} key={condition.value}>
-                        {condition.label}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
     );
 }
 

@@ -1,13 +1,17 @@
 // The range picker: a small dialog that names the range selected on the grid, for a link or a validation rule to
 // use. It opens in the slot's non-modal shell, so the grid stays usable to pick on, and its field follows the
 // selection. Its opener decides what Select and Cancel do, such as opening its own dialog again with the pick. Its
-// form takes Enter and Cmd+Enter as a dialog form does, and Select waits until there is a range.
+// form takes Enter and Cmd+Enter as a dialog form does, and Select waits until there is a range. RangeInput is the field
+// such an opener draws, with the grid button that calls for the picker.
 
 import { DialogHeader, DialogTitle } from '@workspace/ui/components/dialog';
 import { FieldError } from '@workspace/ui/components/field';
 import { FormFooter } from '@workspace/ui/components/form-dialog';
 import { FormShell } from '@workspace/ui/components/form-shell';
 import { Input } from '@workspace/ui/components/input';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@workspace/ui/components/input-group';
+import { Grid3x3 } from 'lucide-react';
+import type { ComponentProps } from 'react';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { isLinkValid, rangeLabel } from '../../state';
@@ -89,5 +93,22 @@ export function CellRangeDialog({ value, variant, onConfirm, onCancel }: CellRan
                 <FormFooter pending={false} onCancel={onCancel} canSubmit={!!rangeText} submitLabel="Select" />
             </FormShell>
         </>
+    );
+}
+
+export function RangeInput({
+    pickLabel,
+    onPick,
+    ...input
+}: ComponentProps<'input'> & { pickLabel: string; onPick: () => void }) {
+    return (
+        <InputGroup>
+            <InputGroupInput spellCheck={false} {...input} />
+            <InputGroupAddon align="inline-end">
+                <InputGroupButton size="icon-xs" aria-label={pickLabel} onClick={onPick}>
+                    <Grid3x3 />
+                </InputGroupButton>
+            </InputGroupAddon>
+        </InputGroup>
     );
 }

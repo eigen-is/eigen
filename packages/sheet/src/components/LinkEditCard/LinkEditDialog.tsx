@@ -7,10 +7,8 @@ import type { CellLinkType } from '@workspace/lib/sheets';
 import { Field, FieldError, FieldLabel } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@workspace/ui/components/input-group';
 import { LinkAddressField, LinkTextField } from '@workspace/ui/components/link-fields';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import { Grid3x3 } from 'lucide-react';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
@@ -25,7 +23,7 @@ import {
     overlayRegionForCell,
 } from '../../state';
 import { saveLink } from '../../state/writers/looks';
-import { CellRangeDialog, NO_RANGE_MESSAGE } from '../CellRangeDialog';
+import { CellRangeDialog, NO_RANGE_MESSAGE, RangeInput } from '../CellRangeDialog';
 
 // The range picker opens a few pixels under the link's cell.
 const RANGE_PICKER_GAP = 5;
@@ -173,21 +171,15 @@ function RangeField({
     return (
         <Field>
             <FieldLabel htmlFor="link-cell">Cell range</FieldLabel>
-            <InputGroup>
-                <InputGroupInput
-                    id="link-cell"
-                    aria-invalid={problem !== ''}
-                    aria-describedby={problem ? problemId : undefined}
-                    spellCheck={false}
-                    value={value}
-                    onChange={(e) => onValueChange(e.target.value)}
-                />
-                <InputGroupAddon align="inline-end">
-                    <InputGroupButton size="icon-xs" aria-label="Select cell range" onClick={onPick}>
-                        <Grid3x3 />
-                    </InputGroupButton>
-                </InputGroupAddon>
-            </InputGroup>
+            <RangeInput
+                id="link-cell"
+                pickLabel="Select cell range"
+                onPick={onPick}
+                aria-invalid={problem !== ''}
+                aria-describedby={problem ? problemId : undefined}
+                value={value}
+                onChange={(e) => onValueChange(e.target.value)}
+            />
             {problem && <FieldError id={problemId}>{problem}</FieldError>}
         </Field>
     );

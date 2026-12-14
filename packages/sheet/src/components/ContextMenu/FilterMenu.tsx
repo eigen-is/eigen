@@ -169,7 +169,7 @@ export const FilterMenu: React.FC = () => {
     }>({ bgColors: [], fcColors: [], late: false });
     const [conditionExpanded, setConditionExpanded] = useState(false);
     const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>('none');
-    const [conditionValues, setConditionValues] = useState<[string, string]>(['', '']);
+    const [conditionValues, setConditionValues] = useState(['', '']);
     const [showSubMenu, setShowSubMenu] = useState(false);
     const subMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -328,6 +328,7 @@ export const FilterMenu: React.FC = () => {
 
     if (!filterContextMenu) return null;
     const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
+    const valueNames = arity === 2 ? ['Value 1', 'Value 2'] : ['Value'];
 
     return (
         <Popover open onOpenChange={(open) => !open && close()}>
@@ -454,24 +455,17 @@ export const FilterMenu: React.FC = () => {
                                 options={CONDITION_OPTIONS}
                                 className="w-full"
                             />
-                            {arity >= 1 && (
+                            {valueNames.slice(0, arity).map((name, at) => (
                                 <Input
+                                    key={name}
+                                    aria-label={name}
                                     className="h-8"
                                     placeholder="Enter filter value"
-                                    value={conditionValues[0]}
+                                    value={conditionValues[at]}
                                     onKeyDown={(e) => e.stopPropagation()}
-                                    onChange={(e) => setConditionValues([e.target.value, conditionValues[1]])}
+                                    onChange={(e) => setConditionValues(conditionValues.with(at, e.target.value))}
                                 />
-                            )}
-                            {arity === 2 && (
-                                <Input
-                                    className="h-8"
-                                    placeholder="Enter filter value"
-                                    value={conditionValues[1]}
-                                    onKeyDown={(e) => e.stopPropagation()}
-                                    onChange={(e) => setConditionValues([conditionValues[0], e.target.value])}
-                                />
-                            )}
+                            ))}
                         </div>
                     )}
                 </div>

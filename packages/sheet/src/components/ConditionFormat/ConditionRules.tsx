@@ -4,15 +4,13 @@
 // rule once, so this dialog and the places that list rules, such as the Format menu, show the same words.
 
 import { eigenColor } from '@workspace/lib/constants/colors';
-import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { FieldError, FieldLegend, FieldSet } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
 import { Label } from '@workspace/ui/components/label';
-import { ColorPicker } from '@workspace/ui/components/media';
+import { ColorPickerSwatch } from '@workspace/ui/components/media';
 import { OptionSelect } from '@workspace/ui/components/option-select';
-import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { isEqual } from 'es-toolkit';
 import { useContext, useId, useState } from 'react';
 import { WorkbookContext } from '../../context';
@@ -203,24 +201,12 @@ function ColorChoice({
             <Label htmlFor={id} className="text-sm w-20">
                 {label}
             </Label>
-            <Popover>
-                <PopoverTrigger asChild>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Choose ${label.toLowerCase()}`}
-                        className="h-6 w-10 p-0"
-                        style={{ backgroundColor: choice.color }}
-                    />
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-3">
-                    <ColorPicker
-                        value={choice.color}
-                        showReset={false}
-                        onChange={(color) => onChange({ ...choice, color })}
-                    />
-                </PopoverContent>
-            </Popover>
+            <ColorPickerSwatch
+                aria-label={`Choose ${label.toLowerCase()}`}
+                value={choice.color}
+                onChange={(color) => onChange({ ...choice, color })}
+                className="h-6 w-10"
+            />
         </div>
     );
 }
