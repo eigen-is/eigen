@@ -442,7 +442,7 @@ export const FilterMenu: React.FC = () => {
                     {conditionExpanded && (
                         <div className="px-2 pt-1 pb-1.5 space-y-1.5">
                             <Select value={conditionName} onValueChange={(v) => setConditionName(conditionNamed(v))}>
-                                <SelectTrigger size="sm" className="w-full">
+                                <SelectTrigger size="sm" aria-label="Condition" className="w-full">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>

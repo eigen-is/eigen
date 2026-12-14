@@ -138,3 +138,8 @@ test('a notice the save brings shows until dismissed', async () => {
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')?.click());
     expect(document.body.textContent).not.toContain('Write the keys down.');
 });
+
+test('the choice of what to back up has a name', async () => {
+    await openPage();
+    expect(field('What to back up').getAttribute('role')).toBe('combobox');
+});

@@ -289,3 +289,8 @@ test("the security log's days save as a whole number within the bounds, and say 
         [{ orgName: undefined, settings: { security: { logDays: SECURITY_LOG_DAYS_MIN } } }],
     ]);
 });
+
+test('the storage type select is tied to its label', async () => {
+    await openPage();
+    expect(field('Storage type').getAttribute('role')).toBe('combobox');
+});

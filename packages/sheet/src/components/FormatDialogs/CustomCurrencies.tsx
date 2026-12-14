@@ -86,7 +86,7 @@ export function CustomCurrencies() {
                                     if (id) setVariantId(id);
                                 }}
                             >
-                                <SelectTrigger className="w-40">
+                                <SelectTrigger aria-label="Layout" className="w-40">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
