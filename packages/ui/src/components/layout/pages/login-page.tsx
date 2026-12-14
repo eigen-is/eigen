@@ -22,7 +22,7 @@ import {
 } from '@workspace/lib/auth';
 import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
-import { FIELD_MESSAGES, memberAddress, validateEmailAddress } from '@workspace/lib/validation';
+import { FIELD_MESSAGES, memberAddress, validateEmailAddress, wireAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { DialogAction } from '../../../hooks/use-dialog-pending';
@@ -192,7 +192,7 @@ function WorkEmailForm({ onBack }: { onBack: () => void }) {
         if (problem) return false;
         try {
             // An SSO user is a member, and better-auth finds the provider by the domain's `xn--` form.
-            await signIn.mutateAsync({ email: memberAddress(email, '') });
+            await signIn.mutateAsync({ email: wireAddress(email) });
         } catch (error) {
             if (isRefusedSsoAddress(error)) return false;
             throw error;

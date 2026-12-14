@@ -69,7 +69,7 @@ Mail asks its own questions, because it is about delivery, not about who someone
 
 One mailbox can be written in more than one way: with capitals, with the DNS root's dot as in `acme.com.`, with fullwidth letters or an invisible character in the domain, or with an international domain either in the letters people read, `münchen.de`, or in the `xn--` form DNS uses. So Eigen keeps an outside address in one spelling, and compares addresses in it: lower case, with the domain in the letters people read. `cleanAddress` (`packages/lib/src/validation/email.ts`) gives it, on the server and in the browser. A share with `Zoe@xn--mnchen-3ya.de` and a sign-in as `zoe@münchen.de` are one guest. Before the `@` only capitals fold, because whether `jan+x` is Jan is for the other mail server to say.
 
-The `xn--` form stays where a machine needs it:
+The `xn--` form stays where a machine needs it (`wireAddress`):
 
 - **A member's account and a team's address** (`memberAddress`), because better-auth's password sign-in takes nothing else. A lookup turns any spelling into the stored one, so `bob@acme.com.` is Bob.
 - **Every check of a domain** (`addressDomain`). It folds nothing the mailer would not: `acme.com/x` and `acme.com:25` are not `acme.com`.
@@ -78,7 +78,7 @@ The `xn--` form stays where a machine needs it:
 
 A calendar file, a contact card and a received mail keep what their writer wrote, so a comparison with one cleans both sides.
 
-Text is checked as it was written and cleaned after, because folding a domain can drop the character that makes the text no address, such as a tab. A domain with a bracket, a quote or another character an address is punctuated with is no address at all (`validateEmailAddress`), since a mail server skips some of them. Text longer than an address can be is only lower-cased, because folding takes seconds on a hostile sender's 100 KB.
+Text is checked as it was written and cleaned after, because folding a domain can drop the character that makes the text no address, such as a tab. A domain with a bracket, a quote or another character an address is punctuated with is no address at all (`validateEmailAddress`), since a mail server skips some of them. A domain longer than an address can be is only lower-cased, because folding takes seconds on a hostile sender's 100 KB.
 
 Accepted: letters that only look alike make another person, such as a Cyrillic `а` in `acme.com`. They never make a member, and Eigen shows them with no warning, as it does in received mail. Reopen if someone is fooled by one.
 
