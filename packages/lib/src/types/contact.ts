@@ -1,6 +1,6 @@
 // A contact card as the web apps, the API and the CardDAV import all see it, and the input shapes a client writes.
-// It also spells a contact's name, picks the address to reach a contact at and finds the contact an address belongs
-// to, the way every view of a person reads them, such as a guest list, a contact card or a self card pushed to the
+// It also spells a contact's name, picks their picture and the address to reach them at, and finds the contact an
+// address belongs to, the way every view of a person reads them, such as a guest list, a contact card or a self card pushed to the
 // user's profile.
 
 import { addressDomain, cleanAddress } from '../validation';
@@ -65,12 +65,11 @@ export function contactAddress(contact: Pick<Contact, 'email'>, mailDomain: stri
     return addresses.find((email) => addressDomain(email) === mailDomain) ?? addresses[0] ?? '';
 }
 
-// The card's photo, or the picture drawn for whoever it is of: the user's own in the color of their id, as everyone sees
-// them, and anyone else's in the color of their address, as their mail shows it.
+// The user's own card takes the color of their id, as everyone sees them. A card without an address gives no picture,
+// and whoever shows it draws one from the name.
 export function contactPicture(contact: Contact, mailDomain: string | undefined): string {
     if (contact.avatar) return contact.avatar;
-    const drawnFrom =
-        contact.eigenId || emailReference(contactAddress(contact, mailDomain)) || contactFullName(contact);
+    const drawnFrom = contact.eigenId || emailReference(contactAddress(contact, mailDomain));
     return drawnFrom ? drawnAvatar(drawnFrom) : '';
 }
 

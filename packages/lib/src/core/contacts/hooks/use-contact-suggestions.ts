@@ -7,7 +7,7 @@ import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { useMyTeams } from '@workspace/lib/home';
 import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
-import { contactAddress, contactFullName } from '@workspace/lib/types/contact';
+import { contactAddress, contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { addressDomain, cleanAddress } from '@workspace/lib/validation';
@@ -97,7 +97,13 @@ export function useContactSuggestions(
             if (seenEmails.has(email)) continue;
 
             seenEmails.add(email);
-            results.push({ kind: 'personal', id: card.id, displayName: fullName, email, avatar: card.avatar });
+            results.push({
+                kind: 'personal',
+                id: card.id,
+                displayName: fullName,
+                email,
+                avatar: contactPicture(card, domain),
+            });
         }
 
         return results;

@@ -23,7 +23,7 @@ import {
 import { emailSchema, memberNameSchema } from './shared-schemas';
 
 export const publicRouter = new Elysia({ name: 'public' })
-    // An avatar URL built from an empty id, such as the plain picture of a person with no photo, ends at `/p/avatar/`,
+    // An avatar URL built from an empty id, such as that of someone with no name and no address, ends at `/p/avatar/`,
     // which serves the generic picture rather than a 404.
     .get('/p/avatar', ({ set }) => {
         setCacheHeaders(set, 3600, 'public');

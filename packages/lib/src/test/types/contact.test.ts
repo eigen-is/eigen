@@ -65,8 +65,7 @@ describe("a card's picture", () => {
             { email: ['a@b.org', 'GH@Navy.mil'] },
             drawnAvatar('gh@navy.mil'),
         ],
-        ['the color of the name without an address', { email: [] }, drawnAvatar('Grace Hopper')],
-        ['nothing on an empty card', { email: [], firstName: '', lastName: '' }, ''],
+        ['left to the name without an address', { email: [] }, ''],
     ])('is %s', (_, card, picture) => {
         expect(contactPicture({ ...grace, ...card }, 'navy.mil')).toBe(picture);
     });

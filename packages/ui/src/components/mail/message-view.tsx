@@ -27,7 +27,7 @@ type MessageViewProps = {
     ownerId?: string;
     subject?: string | undefined;
     from?: AddressField;
-    // The member the server says sent it. Without one the sender has the color of their address.
+    // The member the server says sent it.
     senderRef?: Reference;
     replyTo?: AddressField;
     to?: AddressField;

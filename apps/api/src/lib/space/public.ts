@@ -3,8 +3,9 @@
 // whose color comes from the id, and anything else gets the generic one.
 
 import * as path from 'node:path';
-import { colorSquareSvg, userColor } from '@workspace/lib/constants/colors';
+import { userColor } from '@workspace/lib/constants/colors';
 import { parseOwnerId, parseReference } from '@workspace/lib/types/owner';
+import { colorSquareSvg } from '@workspace/lib/types/public';
 import type { BunFile } from 'bun';
 import { getAvatarsDir } from '../config/paths';
 import { getTeamExists } from '../team';

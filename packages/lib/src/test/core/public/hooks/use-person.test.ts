@@ -358,11 +358,6 @@ describe("the caller's photo of an address", () => {
         expect(decodeURIComponent(picture)).toContain(`fill="${userColor(OUTSIDER)}"`);
     });
 
-    test('a person has that same picture where the caller holds only the address, in any spelling', async () => {
-        const held = await shown(undefined, { name: 'Jan', email: OUTSIDER.toUpperCase() });
-        expect(held.avatarSrc).toBe(await photo());
-    });
-
     test('without an address the picture is drawn from the name, and without either it is the generic one', async () => {
         const ada = await shown(undefined, { name: 'Ada' });
         expect(ada.avatarSrc).toBe(drawnAvatar('Ada'));

@@ -5,7 +5,6 @@
 import { useNavigate } from '@tanstack/react-router';
 import { useMeContact, useUpdateProfile } from '@workspace/lib/contacts';
 import type { Contact } from '@workspace/lib/types/contact';
-import { contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
 import { ErrorState, LoadingState, PageForm } from '@workspace/ui/components/layout/app';
@@ -48,8 +47,7 @@ function ProfileForm({ contact }: { contact: Contact }) {
         <PageForm changed={typing} onSubmit={handleSubmit} submitLabel="Save">
             <PersonSection
                 own
-                name={contactFullName(contact)}
-                drawnPicture={contactPicture({ ...contact, avatar: '' }, undefined)}
+                contact={contact}
                 description="Your picture and name are public. Everyone in your Eigen sees them, and so can guests and anyone who opens a public link to your files."
                 fields={fields}
                 onChange={edit}

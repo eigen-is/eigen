@@ -82,10 +82,8 @@ function personQuery(ref: Reference | undefined, signedIn: boolean, isLoadingAut
     });
 }
 
-// How a person the lookup answered is shown, also outside a hook, such as in a toast. An address is named by the
-// viewer's card, else by the caller's name, and gets the caller's photo or a picture drawn from the address: asking for
-// its photo would show whoever holds the address now. A stored own-domain address takes no card's name and gives no
-// address to mail, which would reach today's holder of the mailbox; only an address the caller holds itself gives one.
+// How a person the lookup answered is shown, also outside a hook, such as in a toast. An address never asks for a photo
+// or a mailbox, which would be those of whoever holds it now; only an address the caller holds itself can be mailed.
 export function shownPerson(
     ref: string,
     person: Person | null,
@@ -126,10 +124,8 @@ function givenEmail(ref: string, { email }: GivenPerson): string {
     return emailReference(email ?? '') === ref ? ref : '';
 }
 
-function givenAvatar(ref: string, { avatar, email, name }: GivenPerson): string {
-    if (!avatar) {
-        const drawnFrom = ref || emailReference(email ?? '') || name?.trim();
-        return drawnFrom ? drawnAvatar(drawnFrom) : getPublicAvatarUrl('');
-    }
-    return /^(https?|data):/i.test(avatar) ? avatar : `${API_HOST}/${avatar}`;
+function givenAvatar(ref: string, { avatar, name }: GivenPerson): string {
+    if (avatar) return /^(https?|data):/i.test(avatar) ? avatar : `${API_HOST}/${avatar}`;
+    const drawnFrom = ref || name?.trim();
+    return drawnFrom ? drawnAvatar(drawnFrom) : getPublicAvatarUrl('');
 }
