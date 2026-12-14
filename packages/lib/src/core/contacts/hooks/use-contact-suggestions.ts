@@ -78,11 +78,11 @@ export function useContactSuggestions(
             for (const contact of contacts) {
                 const fullName = contactFullName(contact);
                 const nameMatch = fullName.toLowerCase().includes(lowerQuery);
-                const emailMatch = contact.email.find((e) => e.toLowerCase().includes(lowerQuery));
+                const emailMatch = contact.email.map(cleanAddress).find((e) => e.includes(lowerQuery));
 
                 if (!nameMatch && !emailMatch) continue;
 
-                const email = cleanAddress(emailMatch || contactAddress(contact, domain));
+                const email = emailMatch || cleanAddress(contactAddress(contact, domain));
                 const emailDomain = addressDomain(email);
                 const internal = emailDomain === domain || !!ssoDomains?.includes(emailDomain);
                 if (onlyInternalMails && !internal) continue;

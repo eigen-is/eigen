@@ -55,9 +55,9 @@ afterAll(() => {
 
 const { useContactSuggestions } = await import('../../../../core/contacts/hooks/use-contact-suggestions');
 
-async function suggested(onlyInternalMails: boolean): Promise<string[]> {
+async function suggested(onlyInternalMails: boolean, query = 'kim'): Promise<string[]> {
     const { latest, unmount } = await renderHook(
-        () => useContactSuggestions('kim', onlyInternalMails),
+        () => useContactSuggestions(query, onlyInternalMails),
         new QueryClient(),
     );
     await unmount();
@@ -72,4 +72,8 @@ test('an internal-only list keeps a teammate on an SSO domain and a card on the 
         'kim.sso@acme.com',
         'kim@münchen.de',
     ]);
+});
+
+test('a card with the `xn--` spelling is found by the domain as people read it', async () => {
+    expect(await suggested(false, 'kim@mü')).toEqual(['kim@münchen.de']);
 });
