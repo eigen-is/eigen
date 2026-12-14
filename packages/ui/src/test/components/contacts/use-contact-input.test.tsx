@@ -62,9 +62,11 @@ test('a picked contact or member is taken with the reference, and the host judge
     await field.pick({ kind: 'personal', id: 'c1', displayName: 'Bob', email: 'Bob@mailhost' });
     const ref = emailReference('ada@example.org');
     await field.pick({ kind: 'personal', id: 'c2', displayName: 'Ada', email: 'Ada@Example.org', ref });
+    await field.pick({ kind: 'personal', id: 'c3', displayName: 'Zoe', email: 'Zoe@xn--mnchen-3ya.de' });
     expect(onAdd.mock.calls).toEqual([
         [{ email: 'bob@mailhost', displayName: 'Bob', ref: undefined }],
         [{ email: 'ada@example.org', displayName: 'Ada', ref }],
+        [{ email: 'zoe@münchen.de', displayName: 'Zoe', ref: undefined }],
     ]);
 });
 
@@ -89,10 +91,14 @@ test('commitTyped returns and shows the reason it refuses, and keeps the text', 
     expect([field.current().value, field.current().error]).toEqual(['ada@', 'Enter a valid email address']);
 });
 
-test('a person already in the list is refused with their address, whatever its case', async () => {
-    const field = await mount(['Ada@example.org']);
-    await field.type('ada@example.org');
-    expect(await field.commit()).toEqual({ refused: 'ada@example.org is already in the list' });
-    expect(field.current().error).toBe('ada@example.org is already in the list');
+test.each([
+    ['Ada@example.org', 'ada@example.org', 'ada@example.org'],
+    ['zoe@xn--mnchen-3ya.de', 'zoe@münchen.de', 'zoe@münchen.de'],
+    ['zoe@münchen.de', 'zoe@xn--mnchen-3ya.de', 'zoe@münchen.de'],
+])('with %s in the list, %s is refused as already there', async (listed, typed, shown) => {
+    const field = await mount([listed]);
+    await field.type(typed);
+    expect(await field.commit()).toEqual({ refused: `${shown} is already in the list` });
+    expect(field.current().error).toBe(`${shown} is already in the list`);
     expect(onAdd).not.toHaveBeenCalled();
 });
