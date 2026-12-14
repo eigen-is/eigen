@@ -83,7 +83,6 @@ Measured with litmus 0.17, cadaver and vdirsyncer 0.21, unless a row says otherw
 
 - **A person removed from a team loses the paths shared with them by name from Shared with me** (S): They can still open them. `reconcileShares` (`apps/api/src/lib/share/reconciliation.ts`) runs when someone joins a team; run it at a removal too.
 - **A team home that is restoring shrinks its members' quota** (S): `apps/api/src/lib/config/quota.ts` leaves out a team that gives no answer, so a member within the team's raised limit gets a 507, and a calendar invitation to them is lost. Answer a 503 the client can try again.
-- **An address whose domain the mailer folds makes a guest on a member domain** (S–M): The mailer folds a domain by UTS #46 before it sends, so `bob@ａｃｍｅ.com`, `bob@acme。com` or one with a soft hyphen or a zero-width space reaches `bob@acme.com`, while `isMemberDomainAddress` (`apps/api/src/lib/config/server-config.ts`) compares it as an outsider's. A mail domain typed as a U-label against an A-label one does the same. Compare the folded domain (`domainToASCII`, as `normalizeDomain` in `apps/api/src/lib/mail/imip-auth.ts` does) wherever a member domain is matched.
 - **Three forms take a text the server then refuses, or never limit it** (S): A mail to the people on a file starts with the file's name as its subject, which may pass the limit of 200. Create user has no limit on the name, while its route stops at 100. Setup has none on the admin's name at all.
 
 ## Interface

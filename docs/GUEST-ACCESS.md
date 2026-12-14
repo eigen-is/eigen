@@ -33,7 +33,7 @@ A calendar invitation treats a guest like an external address: an iMIP mail, and
 
 Guests do not use better-auth's emailOTP plugin. `POST /guest-auth/request-otp` mails a 6-digit code, and `POST /guest-auth/verify-otp` checks it and signs the guest in (`apps/api/src/routes/guest-auth.ts`). The code expires after 15 minutes. A new request replaces the email's previous code, so only the newest one works.
 
-`request-otp` refuses an address that belongs to a non-guest user and an address on a member domain, both with "This address signs in on the Sign in tab." The second check is needed because a guest is created by a direct insert that skips the auth hook guarding member domains. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
+`request-otp` refuses an address on a member domain, in any spelling of it, with "This address signs in on the Sign in tab." That covers every member, since a member's address is always on one. `verify-otp` checks the member domains again before it creates a guest, since a sign-in provider's domain can become one while a code is out.
 
 ## Open signup decides who may ask for a code
 
