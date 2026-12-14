@@ -281,6 +281,12 @@ describe('iMIP Outbound Email Composition', () => {
         expect(mail.text).toContain('When: Wednesday, 15 Apr 2026\n');
     });
 
+    test('the footer names an organizer without a name by the address people read', () => {
+        const nameless = { ...organizer, name: undefined, email: 'zoe@xn--mnchen-3ya.de' };
+        expect(invite(MOCK_EVENT, nameless).html).toContain('Invitation from zoe@münchen.de');
+        expect(composeCancelEmail(MOCK_EVENT, nameless, [attendee]).html).toContain('Invitation from zoe@münchen.de');
+    });
+
     test('an updated invitation uses the updated subject and method', () => {
         const updatedEvent = { ...MOCK_EVENT, sequence: 1 };
         const mail = invite(updatedEvent, organizer, undefined, true);

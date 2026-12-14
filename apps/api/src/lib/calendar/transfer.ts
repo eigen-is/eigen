@@ -5,6 +5,7 @@
 import { ICS_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import { SSEventType } from '@workspace/lib/types/sse';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
+import { cleanAddress } from '@workspace/lib/validation';
 import { and, eq, inArray } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import {
@@ -153,7 +154,7 @@ function dropScheduling(vevent: ICAL.Component): string | null {
     takeProperties(vevent, 'attendee');
     const organizer = takeProperties(vevent, 'organizer')[0];
     if (!organizer) return null;
-    const address = calAddress(organizer.getFirstValue()).toLowerCase();
+    const address = cleanAddress(calAddress(organizer.getFirstValue()));
     return address.includes('@') ? address : null;
 }
 
