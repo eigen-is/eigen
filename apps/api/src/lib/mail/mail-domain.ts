@@ -24,6 +24,7 @@ import type {
     MaildirMailbox,
     NewDraft,
     ParsedMail,
+    SendDraftOptions,
     SentMailResult,
 } from '@workspace/lib/types/mail';
 import { isCalendarPart, isEmailDraft, mailAttachmentName } from '@workspace/lib/types/mail';
@@ -523,10 +524,10 @@ export class Mail {
     public async messageSend(
         mailToSend: NewDraft,
         user: User,
-        options?: { grantAccessRefIds?: string[] },
+        options: SendDraftOptions = {},
     ): Promise<SentMailResult> {
         // The save hands back the parts' bytes for SMTP, and From pinned to the account.
-        const mail = await this.writeDraft(mailToSend, {});
+        const mail = await this.writeDraft(mailToSend, { keepAttachments: options.keepAttachments });
         const message = draftToOutboundMail(mail, this.home.mailAddress);
         const allRecipients = [...message.to, ...(message.cc ?? []), ...(message.bcc ?? [])];
 
@@ -552,7 +553,7 @@ export class Mail {
 
         // After the demo guard and before delivery, so a failed grant stops the send. Only To and Cc addresses get
         // access.
-        if (options?.grantAccessRefIds?.length) {
+        if (options.grantAccessRefIds?.length) {
             await grantAccessForReferences(
                 user,
                 refs,

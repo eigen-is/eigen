@@ -65,6 +65,9 @@ type UseDraftOptions = {
     onDraftIdAssigned?: (id: string) => void;
 };
 
+// What a send mails: the draft as the server has it, and the parts of it the composer shows.
+type DraftToSend = { draft: NewDraft } & Pick<DraftUpdateOptions, 'keepAttachments'>;
+
 type Draft = {
     state: DraftFields;
     setField: (field: DraftEditableField, value: string) => void;
@@ -77,7 +80,7 @@ type Draft = {
     isSendable: boolean;
     disableSaves: () => void;
     enableSaves: () => void;
-    flushAndGetDraft: () => Promise<NewDraft>;
+    flushAndGetDraft: () => Promise<DraftToSend>;
 };
 
 export function useDraft({
@@ -96,7 +99,7 @@ export function useDraft({
     const inFlightRef = useRef<Promise<EmailDraft> | null>(null);
     const disabledRef = useRef(false);
 
-    // For code that runs after an `await`, where the captured closure may be stale: the timer, the closing save, the send flush.
+    // For code that runs after an `await`, such as the timer or the send flush, where the captured closure may be stale.
     const latestRef = useRef({ state, onSave, onDraftIdAssigned });
     latestRef.current = { state, onSave, onDraftIdAssigned };
 
@@ -161,8 +164,8 @@ export function useDraft({
         markEditorReady,
         isSendable: !!state.fields.to.trim(),
 
-        // Called when a send is dispatched, not at flush time, so backing out of "Share before sending?" returns to a draft that
-        // still auto-saves. The send's own save owns the write from here.
+        // Called when a send is dispatched, not at flush time, so backing out of "Share before sending?" returns to a
+        // draft that still auto-saves.
         disableSaves: () => {
             disabledRef.current = true;
         },
@@ -173,9 +176,10 @@ export function useDraft({
         },
 
         // Saves stay enabled: the caller disables them only once it commits to sending.
-        flushAndGetDraft: async (): Promise<NewDraft> => {
+        flushAndGetDraft: async (): Promise<DraftToSend> => {
             await runSave();
-            return fieldsToDraft(latestRef.current.state.fields, account);
+            const { fields } = latestRef.current.state;
+            return { draft: fieldsToDraft(fields, account), keepAttachments: partsToKeep(fields) };
         },
     };
 }
@@ -325,12 +329,16 @@ function fieldsToDraft(f: DraftFields, account: MailAccount): NewDraft {
 
 function buildSaveOptions(fields: DraftFields): DraftUpdateOptions {
     const tempIds = fields.attachments.map((a) => a.tempId).filter((id): id is string => !!id);
-    const kept = fields.attachments.filter((a) => !a.tempId).map(({ filename, size }) => ({ filename, size }));
     return {
         tempAttachmentIds: tempIds.length ? tempIds : undefined,
-        // An empty list is the user removing every part, so a draft with an id always sends one.
-        keepAttachments: fields.id ? kept : undefined,
+        keepAttachments: partsToKeep(fields),
     };
+}
+
+// An empty list is the user removing every part, so a draft with an id always sends one.
+function partsToKeep(fields: DraftFields): DraftUpdateOptions['keepAttachments'] {
+    if (!fields.id) return undefined;
+    return fields.attachments.filter((a) => !a.tempId).map(({ filename, size }) => ({ filename, size }));
 }
 
 // Edits made while the save was in flight: `serverActual` is what the server has now, with local keys kept so chips don't

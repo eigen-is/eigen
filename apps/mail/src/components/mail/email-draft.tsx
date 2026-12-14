@@ -18,7 +18,12 @@ import {
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_TYPE_CHAT, isContainerType, stripEigenExtension } from '@workspace/lib/types/drive';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
-import type { DraftUpdateOptions, EmailDraft as EmailDraftType, NewDraft } from '@workspace/lib/types/mail';
+import type {
+    DraftUpdateOptions,
+    EmailDraft as EmailDraftType,
+    NewDraft,
+    SendDraftOptions,
+} from '@workspace/lib/types/mail';
 import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { ContactAutosuggest } from '@workspace/ui/components/contacts';
@@ -84,7 +89,7 @@ type EmailDraftProps = {
     // once per compose session.
     initialDriveAttachments?: DrivePath[];
     signatureHtml?: string;
-    sendDraft: (mail: NewDraft, grantAccessRefIds?: string[]) => Promise<unknown>;
+    sendDraft: (mail: NewDraft, options: SendDraftOptions) => Promise<unknown>;
     onAutoSave: (mail: NewDraft, options?: DraftUpdateOptions) => Promise<EmailDraftType>;
     onDraftIdAssigned?: (id: string) => void;
     // A forward's parts stay in history state until a saved draft holds them all, so a reload before
@@ -121,13 +126,8 @@ export function EmailDraft({
     const [sendRefused, setSendRefused] = useState(false);
     const [attachRefusal, setAttachRefusal] = useState<string>();
     const [confirmNoSubject, setConfirmNoSubject] = useState(false);
-    // Set once the time-of-send access check finds a grantable reference: holds the flushed draft to
-    // send plus the aggregated dialog contents. Null closes the Share & send dialog.
-    const [shareState, setShareState] = useState<{
-        draft: NewDraft;
-        grants: ShareGrant[];
-        notes: string[];
-    } | null>(null);
+    // Set once the time-of-send access check finds a grantable reference. Null closes the Share & send dialog.
+    const [shareState, setShareState] = useState<{ grants: ShareGrant[]; notes: string[] } | null>(null);
     const { user } = useAuth();
     const account = useMailAccount();
     const uploadMutation = useUploadDraftAttachment();
@@ -278,10 +278,11 @@ export function EmailDraft({
     }, [forwardedPartsSaved]);
 
     // Saves stop only at dispatch, which keeps the draft editable when the user backs out of "Share before sending?" or
-    // the send is rejected.
-    const dispatchSend = (mail: NewDraft, grantAccessRefIds?: string[]) => {
+    // the send is rejected. It flushes again, since an upload can finish behind that question.
+    const dispatchSend = async (grantAccessRefIds?: string[]) => {
+        const { draft, keepAttachments } = await flushAndGetDraft();
         disableSaves();
-        return sendDraft(mail, grantAccessRefIds).catch((error) => {
+        await sendDraft(draft, { keepAttachments, grantAccessRefIds }).catch((error) => {
             enableSaves();
             throw error;
         });
@@ -297,15 +298,15 @@ export function EmailDraft({
         sendingRef.current = true;
         onPreparingSendChange(true);
         try {
-            const draft = await flushAndGetDraft();
+            const { draft } = await flushAndGetDraft();
             const refs = draft.driveReferences ?? [];
             if (refs.length === 0) {
-                await dispatchSend(draft);
+                await dispatchSend();
                 return;
             }
             const { all: emails, bcc } = collectRecipientEmails(draft, user?.email);
             if (emails.length === 0) {
-                await dispatchSend(draft);
+                await dispatchSend();
                 return;
             }
 
@@ -359,12 +360,12 @@ export function EmailDraft({
             if (hasShareableBcc) notes.push('Bcc recipients are not granted access');
 
             if (grants.length === 0 && notes.length === 0) {
-                await dispatchSend(draft);
+                await dispatchSend();
                 return;
             }
             // Notes alone still open it: a sender whose link lands on request-access should hear it
             // first. Dedupe collapses the repeated chat note when several chat references are linked.
-            setShareState({ draft, grants, notes: [...new Set(notes)] });
+            setShareState({ grants, notes: [...new Set(notes)] });
         } finally {
             sendingRef.current = false;
             onPreparingSendChange(false);
@@ -523,15 +524,8 @@ export function EmailDraft({
                     }}
                     grants={shareState.grants}
                     notes={shareState.notes}
-                    onShareAndSend={async () => {
-                        await dispatchSend(
-                            shareState.draft,
-                            shareState.grants.map((g) => g.id),
-                        );
-                    }}
-                    onSendWithoutAccess={async () => {
-                        await dispatchSend(shareState.draft);
-                    }}
+                    onShareAndSend={() => dispatchSend(shareState.grants.map((g) => g.id))}
+                    onSendWithoutAccess={() => dispatchSend()}
                 />
             )}
         </div>

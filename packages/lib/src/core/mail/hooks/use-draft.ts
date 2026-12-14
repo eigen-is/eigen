@@ -13,6 +13,7 @@ import type {
     DraftUpdateOptions,
     EmailDraft,
     NewDraft,
+    SendDraftOptions,
 } from '@workspace/lib/types/mail';
 import { toast } from 'sonner';
 import { AppError, onMutationError } from '../../api-error';
@@ -96,8 +97,8 @@ export function useSendDraft() {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ draft, grantAccessRefIds }: { draft: NewDraft; grantAccessRefIds?: string[] }) => {
-            const response = await mailApi({ ownerId }).message.send.post({ mail: draft, grantAccessRefIds });
+        mutationFn: async ({ draft, ...options }: { draft: NewDraft } & SendDraftOptions) => {
+            const response = await mailApi({ ownerId }).message.send.post({ mail: draft, ...options });
             if (response.error) throw new AppError(response);
             return response.data;
         },

@@ -10,7 +10,7 @@ import type { EmailDraft as EmailDraftType } from '@workspace/lib/types/mail';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import type { ReactElement } from 'react';
+import type { ComponentProps, ReactElement } from 'react';
 
 installHappyDom();
 
@@ -233,6 +233,7 @@ test('Cmd+Enter sends, and does nothing while a dialog or an alert dialog is ope
 async function sendPlanTo(
     recipients: readonly { email: string; ref: string | null; hasReadAccess: boolean }[],
     { name = 'Plan.eigendoc', canShare = true } = {},
+    onAutoSave: ComponentProps<typeof EmailDraft>['onAutoSave'] = async () => savedForward,
 ) {
     const sendDraft = mock(async () => {});
     network = async (url) => {
@@ -265,7 +266,7 @@ async function sendPlanTo(
                     ],
                 },
                 sendDraft,
-                onAutoSave: async () => savedForward,
+                onAutoSave,
                 isSending: false,
                 onPreparingSendChange: () => {},
                 filePickerOpen: false,
@@ -308,6 +309,34 @@ test('a recipient with no account who can read already sends without a question'
     const sendDraft = await sendPlanTo([{ email: 'new@test.eigen.is', ref: null, hasReadAccess: true }]);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(sendDraft).toHaveBeenCalledTimes(1);
+});
+
+// The share question stays open as long as the sender thinks, and an upload started before Send can land meanwhile.
+test('a file that finishes uploading behind the share question goes out with the mail', async () => {
+    const parts: string[] = [];
+    const sendDraft = await sendPlanTo(
+        [{ email: 'jan@other.org', ref: 'jan@other.org', hasReadAccess: false }],
+        {},
+        async (_draft, options) => {
+            parts.push(...(options?.tempAttachmentIds ?? []));
+            return savedForward;
+        },
+    );
+    network = async () =>
+        Response.json({ tempId: 't1', filename: 'menu.pdf', size: 10, contentType: 'application/pdf' });
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.assign(paste, { clipboardData: { files: [new File(['x'], 'menu.pdf')], types: ['Files'] } });
+    await act(async () => void input('subject').dispatchEvent(paste));
+    await act(async () => {});
+
+    const share = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Share & send');
+    await act(async () => share?.click());
+
+    expect(parts).toEqual(['t1']);
+    expect(sendDraft).toHaveBeenCalledWith(expect.objectContaining({ id: 'draft-1' }), {
+        grantAccessRefIds: ['plan'],
+        keepAttachments: [{ filename: 'menu.pdf', size: 10 }],
+    });
 });
 
 test("a running send keeps Send's label beside a spinner and ignores another click", async () => {

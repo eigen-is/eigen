@@ -25,7 +25,14 @@ import {
     useSetEmailFlags,
     useUpdateDraft,
 } from '@workspace/lib/mail';
-import type { DraftUpdateOptions, Email, EmailDraft, EmailSummary, NewDraft } from '@workspace/lib/types/mail';
+import type {
+    DraftUpdateOptions,
+    Email,
+    EmailDraft,
+    EmailSummary,
+    NewDraft,
+    SendDraftOptions,
+} from '@workspace/lib/types/mail';
 import { isListedFile } from '@workspace/lib/types/mail';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -73,7 +80,7 @@ type MailActions = {
     handleReplyEmail: (emailId: string) => Promise<void>;
     handleReplyAllEmail: (emailId: string) => Promise<void>;
     handleForwardEmail: (emailId: string) => Promise<void>;
-    handleSendEmail: (mail: NewDraft, grantAccessRefIds?: string[]) => Promise<void>;
+    handleSendEmail: (mail: NewDraft, options: SendDraftOptions) => Promise<void>;
     handleToggleMailRead: (email: Email, isRead: boolean) => void;
     saveDraft: (draft: NewDraft, options?: DraftUpdateOptions) => Promise<EmailDraft>;
     handleDraftIdAssigned: (id: string) => void;
@@ -193,9 +200,9 @@ export function useMailActions(shown: readonly EmailSummary[]): MailActions {
         if (mailId && ids.includes(mailId)) detail.close();
     };
 
-    const handleSendEmail = async (mail: NewDraft, grantAccessRefIds?: string[]) => {
+    const handleSendEmail = async (mail: NewDraft, options: SendDraftOptions) => {
         // As the mutation's callback, so a send that outlives its account's page closes nothing in the next one.
-        await sendDraftMutation.mutateAsync({ draft: mail, grantAccessRefIds }, { onSuccess: detail.close });
+        await sendDraftMutation.mutateAsync({ draft: mail, ...options }, { onSuccess: detail.close });
     };
 
     // Adds ?mailId=... so a reload lands on the same draft. Mode and history state stay, or the EmailDraft remount key

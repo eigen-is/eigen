@@ -180,6 +180,40 @@ describe('what a save asks the server to keep', () => {
     });
 });
 
+describe('what a send asks the server to keep', () => {
+    async function partsToKeep(opened: Awaited<ReturnType<typeof openDraft>>) {
+        const sends: DraftUpdateOptions['keepAttachments'][] = [];
+        await opened.run(async (d) => sends.push((await d.flushAndGetDraft()).keepAttachments));
+        return sends[0];
+    }
+
+    test('an upload its own flush embeds, though that save named it as an upload', async () => {
+        const opened = await openDraft({ email: savedDraft([att('a.pdf', 'application/pdf', 0)]) }, [
+            att('a.pdf', 'application/pdf', 0),
+            att('new.pdf', 'application/pdf', 1),
+        ]);
+        await opened.run((d) => d.addAttachment(uploading('new.pdf')));
+        expect(await partsToKeep(opened)).toEqual([
+            { filename: 'a.pdf', size: 10 },
+            { filename: 'new.pdf', size: 10 },
+        ]);
+        expect(opened.saves[0].options?.tempAttachmentIds).toEqual(['t1']);
+    });
+
+    test('each of two files of one name and size', async () => {
+        const twins = [att('a.pdf', 'application/pdf', 0), att('a.pdf', 'application/pdf', 1)];
+        const opened = await openDraft({ email: savedDraft(twins) });
+        expect(await partsToKeep(opened)).toEqual([
+            { filename: 'a.pdf', size: 10 },
+            { filename: 'a.pdf', size: 10 },
+        ]);
+    });
+
+    test('no list for a mail that was never saved, since the server holds none of its parts', async () => {
+        expect(await partsToKeep(await openDraft({}))).toBeUndefined();
+    });
+});
+
 describe('a save the server refuses', () => {
     const refusing = (status: number, value: string) => async () => {
         const error = new AppError({ status, error: { status, value } });

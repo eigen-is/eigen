@@ -82,6 +82,8 @@ type _MailDraftSchemaCoversNewDraft =
 const _mailDraftSchemaCheck: _MailDraftSchemaCoversNewDraft = true;
 void _mailDraftSchemaCheck;
 
+const KeepAttachmentsSchema = t.Optional(t.Array(t.Object({ filename: t.String(), size: t.Integer() })));
+
 // The :fileName segment is decoration: both byte routes take the served name from the part itself.
 const AttachmentParamsSchema = t.Object({
     ownerId: t.String(),
@@ -194,7 +196,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
             body: t.Object({
                 mail: MailDraftSchema,
                 tempAttachmentIds: t.Optional(t.Array(t.String())),
-                keepAttachments: t.Optional(t.Array(t.Object({ filename: t.String(), size: t.Integer() }))),
+                keepAttachments: KeepAttachmentsSchema,
             }),
         },
     )
@@ -224,6 +226,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
         '/mail/:ownerId/message/send',
         async ({ params, body, user }): Promise<SentMailResult> => {
             return await (await resolveMail(user, params.ownerId)).messageSend(body.mail, user, {
+                keepAttachments: body.keepAttachments,
                 grantAccessRefIds: body.grantAccessRefIds,
             });
         },
@@ -231,6 +234,7 @@ export const mailRouter = new Elysia({ name: 'mail' })
             auth: true,
             body: t.Object({
                 mail: MailDraftSchema,
+                keepAttachments: KeepAttachmentsSchema,
                 grantAccessRefIds: t.Optional(t.Array(t.String(), { maxItems: MAX_SEND_REFERENCES })),
             }),
         },
