@@ -18,10 +18,12 @@ export function validateEmailAddress(value: string): boolean {
     return address.length <= EMAIL_MAX_LENGTH && EMAIL_REGEX.test(address);
 }
 
-// Typed text as a clean address, or null when it is none. It is checked as written, since folding a domain can drop the
-// character that makes it no address, such as a tab.
+// Typed text as a clean address, or null when it is none. It is checked before and after, since folding a domain can
+// drop the character that makes it no address, such as a tab, or make one: `bob@⑴acme.com` is `bob@(1)acme.com`.
 export function parseEmailAddress(typed: string): string | null {
-    return validateEmailAddress(typed) ? cleanAddress(typed) : null;
+    if (!validateEmailAddress(typed)) return null;
+    const address = cleanAddress(typed);
+    return validateEmailAddress(address) ? address : null;
 }
 
 // The spelling Eigen compares and shows, and stores for everyone but a member's account: lower case, with the domain in

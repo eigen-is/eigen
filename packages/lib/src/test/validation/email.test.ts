@@ -15,6 +15,7 @@ import {
     EMAIL_MAX_LENGTH,
     isSsoAddress,
     memberAddress,
+    parseEmailAddress,
     validateEmailAddress,
 } from '../../validation/email';
 
@@ -209,4 +210,8 @@ test.each([
     expect(addressDomain(`zoe@${domain}`) === domain).toBe(true);
     expect(cleanAddress(`Zoe@${domain}`) === `zoe@${domain}`).toBe(true);
     expect(memberAddress(`Zoe@${domain}`, '') === `zoe@${domain}`).toBe(true);
+});
+
+test.each(['bob@⑴acme.com', 'bob@acme\u037e.com', 'bob@...'])('%s folds into no address, so it is none', (typed) => {
+    expect(parseEmailAddress(typed)).toBeNull();
 });

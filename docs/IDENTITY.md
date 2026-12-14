@@ -78,7 +78,7 @@ The `xn--` form stays where a machine needs it (`wireAddress`):
 
 A calendar file, a contact card and a received mail keep what their writer wrote, so a comparison with one cleans both sides.
 
-Text is checked as it was written and cleaned after, because folding a domain can drop the character that makes the text no address, such as a tab. A domain with a bracket, a quote or another character an address is punctuated with is no address at all (`validateEmailAddress`), since a mail server skips some of them. A domain longer than an address can be is only lower-cased, because folding takes seconds on a hostile sender's 100 KB.
+Text is checked as it was written and again once it is clean (`parseEmailAddress`), because folding a domain can drop the character that makes the text no address, such as a tab, or add one: `bob@⑴acme.com` becomes `bob@(1)acme.com`, which some mail servers deliver to Bob. A domain with a bracket, a quote or another character an address is punctuated with is no address at all (`validateEmailAddress`), since a mail server skips some of them. A domain longer than an address can be is only lower-cased, because folding takes seconds on a hostile sender's 100 KB.
 
 Accepted: letters that only look alike make another person, such as a Cyrillic `а` in `acme.com`. They never make a member, and Eigen shows them with no warning, as it does in received mail. Reopen if someone is fooled by one.
 
