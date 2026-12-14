@@ -13,6 +13,7 @@ import type {
 } from '@workspace/lib/types/drive-access';
 import type { ClientFileEventInput, FileEvent, PathWatchStatus } from '@workspace/lib/types/file-history';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
+import { cleanAddress } from '@workspace/lib/validation';
 import type { Static } from 'elysia';
 import { Elysia, t } from 'elysia';
 import { requireNonGuest } from '../lib/auth/access';
@@ -105,8 +106,8 @@ export const driveSharingRouter = new Elysia({ name: 'drive-sharing' })
         '/drive/:ownerId/:mountId/path/:pathId/access-check',
         async ({ params, body, user }): Promise<DriveAccessCheckResult> => {
             requireNonGuest(user);
-            const self = user.email.toLowerCase();
-            const emails = body.emails.filter((email) => email.toLowerCase() !== self);
+            const self = cleanAddress(user.email);
+            const emails = body.emails.filter((email) => cleanAddress(email) !== self);
             const drive = await getSharedDrive(params.ownerId, user);
             return await drive.checkAccessForEmails(params.mountId, params.pathId, emails);
         },

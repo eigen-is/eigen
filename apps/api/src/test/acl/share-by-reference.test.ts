@@ -8,8 +8,9 @@ import type { Notification } from '@workspace/lib/types/notification';
 import { parseReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { createGuestUser } from '../../lib/auth/guest-auth';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getServerConfig, updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
+import { getReaderAccess } from '../../lib/drive';
 import { propagateSharedPathChange } from '../../lib/drive/acl-propagation';
 import { getHome } from '../../lib/home';
 import { drainHomeDeliveries } from '../../lib/home/home-relay';
@@ -466,5 +467,48 @@ describe('A mail with a Drive link is a border', () => {
             { id: ctx.bob.user.id, read: true, write: false },
             { id: outsider, read: true, write: false },
         ]);
+    });
+});
+
+describe('An outside address in two spellings', () => {
+    test('is one share, shown readable, and removing it removes the access', async () => {
+        const doc = await createDoc();
+        const readable = 'zoe@münchen.de';
+        for (const id of ['zoe@xn--mnchen-3ya.de', readable]) {
+            await assertJson(await putAcl(doc.id, { add: [{ id, read: true, write: false }] }));
+        }
+        expect(await aclOf(doc.id)).toEqual([{ id: readable, read: true, write: false }]);
+        const rows = (await getEigenDb()).select().from(shareRegistry).all();
+        expect(rows.map((row) => row.targetIdentifier).filter((target) => target.startsWith('zoe@'))).toEqual([
+            testRef(readable),
+        ]);
+
+        const guest = await createGuestUser(readable);
+        const access = async () => (await getReaderAccess(ctx.alice.user.id, mountId, doc.id, guest)).canRead;
+        expect(await access()).toBe(true);
+        await assertJson(await putAcl(doc.id, { remove: [readable] }));
+        expect(await access()).toBe(false);
+    });
+});
+
+describe('A mail with a link that its sender may read but not share', () => {
+    test('goes to the sender themselves, in another spelling of their address', async () => {
+        await updateServerConfig({ memberDomains: { 'xn--mnchen-3ya.de': true } });
+        const { id } = await createTestUser('lea@xn--mnchen-3ya.de', 'testpassword123', 'Lea Huber');
+        const lea = await getUserById(id);
+        if (!lea) throw new Error('Lea has no row');
+        const doc = await createDoc();
+        await assertJson(await putAcl(doc.id, { add: [{ id, read: true, write: false }] }));
+        const reference: AttachmentReference = {
+            type: 'reference',
+            ownerId: ctx.alice.user.id,
+            mountId,
+            id: doc.id,
+            name: doc.name,
+            driveType: 'doc',
+            mimeType: doc.mimeType,
+        };
+        await grantAccessForReferences(lea, [reference], [doc.id], ['Lea@münchen.de']);
+        expect(await aclOf(doc.id)).toEqual([{ id, read: true, write: false }]);
     });
 });

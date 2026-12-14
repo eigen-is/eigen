@@ -6,6 +6,7 @@
 
 import { DRIVE_TYPE_CHAT } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
+import { cleanAddress } from '@workspace/lib/validation';
 import { ApiError } from '../core/errors';
 import { getSharedDrive } from '../drive';
 import { addRegistryEntry } from '../share';
@@ -24,8 +25,8 @@ export async function grantAccessForReferences(
         return ref;
     });
 
-    const self = user.email.toLowerCase();
-    const grantEmails = emails.map((email) => email.toLowerCase()).filter((email) => email !== self);
+    const self = cleanAddress(user.email);
+    const grantEmails = emails.filter((email) => cleanAddress(email) !== self);
 
     if (grantRefs.length === 0 || grantEmails.length === 0) return;
 

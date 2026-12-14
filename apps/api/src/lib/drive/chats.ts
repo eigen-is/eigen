@@ -9,7 +9,7 @@ import { readerRefs } from '@workspace/lib/types/drive-access';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference } from '@workspace/lib/types/owner';
-import { truncateText } from '@workspace/lib/validation';
+import { cleanAddress, truncateText } from '@workspace/lib/validation';
 import { withCommentIndex } from '../chat';
 import { broadcastCommentIndexUpdated } from '../chat/sse-events';
 import { ApiError } from '../core';
@@ -79,7 +79,7 @@ export async function assignComment(
         let picked = readers.find((ref) => ref === (typed ?? value));
         if (!picked && typed) {
             const accounts = await resolveReferences(readers);
-            picked = readers.find((ref) => accounts.get(ref)?.some((account) => account.email === typed));
+            picked = readers.find((ref) => accounts.get(ref)?.some((account) => cleanAddress(account.email) === typed));
         }
         if (!picked) throw new ApiError(400, 'Assignee is not a member of this document');
         assignee = picked;
