@@ -49,7 +49,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Sharing, teams and accounts
 
 - **A person removed from a team loses the paths shared with them by name from Shared with me** (S): They can still open them. `reconcileShares` (`apps/api/src/lib/share/reconciliation.ts`) runs when someone joins a team; run it at a removal too.
-- **A guest on an international domain can't sign in** (S): `zoe@münchen.de` gets a code, but the sign-in then fails, because better-auth refuses the address, and a guest account nobody can use stays behind. An outside address with a dot at the end or fullwidth letters in its domain fails the same way. Refuse them at `request-otp` (`apps/api/src/lib/auth/guest-auth.ts`), or sign such a guest in by the `xn--` form, which better-auth takes.
+- **Members on an international mail domain see `xn--` in their own address** (S): On a server whose own mail domain is, say, `münchen.de`, a member's account holds the `xn--` form and the screens show it as stored ([IDENTITY.md](IDENTITY.md#every-spelling-of-an-address-is-one-person)). Show it through `cleanAddress`, first in `shownPerson` (`packages/lib/src/core/public/hooks/use-person.ts`), then where a page prints `user.email`.
 
 ## Interface
 
