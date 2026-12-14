@@ -89,7 +89,7 @@ function CustomSpacingForm({ editor, normal }: { editor: Editor; normal: NormalS
         >
             {field('lineSpacing')}
             <FieldSet className="gap-3">
-                <FieldLegend variant="label">Paragraph spacing (points)</FieldLegend>
+                <FieldLegend>Paragraph spacing (points)</FieldLegend>
                 {field('spaceBefore')}
                 {field('spaceAfter')}
             </FieldSet>

@@ -164,7 +164,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                     <div className="grid gap-6 sm:grid-cols-2">
                         <div className="flex flex-col gap-6">
                             <FieldSet>
-                                <FieldLegend variant="label">Orientation</FieldLegend>
+                                <FieldLegend>Orientation</FieldLegend>
                                 <RadioGroup
                                     value={landscape ? 'landscape' : 'portrait'}
                                     onValueChange={(value) => turn(paper, value === 'landscape')}
@@ -211,7 +211,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                         </div>
 
                         <FieldSet className="gap-3">
-                            <FieldLegend variant="label">Margins (centimeters)</FieldLegend>
+                            <FieldLegend>Margins (centimeters)</FieldLegend>
                             {MARGIN_FIELDS.map(({ side, label }) => (
                                 <Field key={side} orientation="horizontal">
                                     <FieldLabel htmlFor={`page-setup-${side}`}>{label}</FieldLabel>
@@ -242,7 +242,7 @@ function PageSetupForm({ setup, canWrite, onSetupChange, textWidth, onTextWidthC
                     </p>
                     {widthShown && (
                         <FieldSet>
-                            <FieldLegend variant="label">Text width</FieldLegend>
+                            <FieldLegend>Text width</FieldLegend>
                             <FieldDescription>
                                 Your own view: it applies to every page-less document you open, and the people you share
                                 with keep theirs.
@@ -340,7 +340,7 @@ function HeadersAndFootersForm({ setup, onSetupChange }: Pick<PageSetupFormProps
         >
             <div className="flex flex-col gap-6">
                 <FieldSet className="gap-3">
-                    <FieldLegend variant="label">Margins</FieldLegend>
+                    <FieldLegend>Margins</FieldLegend>
                     {DISTANCE_FIELDS.map(({ key, label }) => (
                         <Field key={key} orientation="horizontal">
                             <FieldLabel htmlFor={`headers-and-footers-${key}`}>{label}</FieldLabel>
@@ -362,7 +362,7 @@ function HeadersAndFootersForm({ setup, onSetupChange }: Pick<PageSetupFormProps
                 </FieldSet>
 
                 <FieldSet className="gap-3">
-                    <FieldLegend variant="label">Layout</FieldLegend>
+                    <FieldLegend>Layout</FieldLegend>
                     <div className="flex items-center gap-2">
                         <Checkbox
                             id="headers-and-footers-first-page"

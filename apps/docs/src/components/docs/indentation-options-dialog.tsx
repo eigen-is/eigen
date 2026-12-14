@@ -110,7 +110,7 @@ function IndentationOptionsForm({ editor, normal }: { editor: Editor; normal: No
             }}
         >
             <FieldSet className="gap-3">
-                <FieldLegend variant="label">Indentation (centimeters)</FieldLegend>
+                <FieldLegend>Indentation (centimeters)</FieldLegend>
                 {(['left', 'right'] as const).map((key) => (
                     <Field key={key} orientation="horizontal">
                         <FieldLabel htmlFor={`indentation-${key}`}>{key === 'left' ? 'Left' : 'Right'}</FieldLabel>
@@ -129,7 +129,7 @@ function IndentationOptionsForm({ editor, normal }: { editor: Editor; normal: No
                 ))}
             </FieldSet>
             <FieldSet className="gap-3">
-                <FieldLegend variant="label">Special indent</FieldLegend>
+                <FieldLegend>Special indent</FieldLegend>
                 <Field orientation="horizontal">
                     <FieldLabel htmlFor="indentation-special" className="sr-only">
                         Special indent
