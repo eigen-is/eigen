@@ -277,7 +277,7 @@ function TeamSettingsForm({
                         <div className="flex items-start justify-between gap-4">
                             <div className="space-y-0.5">
                                 <Label htmlFor={`${id}-member-access`}>Member access</Label>
-                                <p className="text-xs text-muted-foreground">
+                                <p className="text-sm text-muted-foreground">
                                     What members can do in the team calendar.
                                 </p>
                             </div>

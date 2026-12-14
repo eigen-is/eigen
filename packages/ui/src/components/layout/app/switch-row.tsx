@@ -2,7 +2,7 @@
 // a sentence on what it does, with the switch on the right. The label names the switch and the sentence describes it.
 
 import { useId } from 'react';
-import { Label } from '../../label';
+import { FieldLabel } from '../../field';
 import { Switch } from '../../switch';
 
 export function SwitchRow({
@@ -20,8 +20,8 @@ export function SwitchRow({
     return (
         <div className="flex items-start justify-between gap-4">
             <div className="space-y-0.5">
-                <Label htmlFor={id}>{label}</Label>
-                <p id={`${id}-description`} className="text-xs text-muted-foreground">
+                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                <p id={`${id}-description`} className="text-sm text-muted-foreground">
                     {description}
                 </p>
             </div>

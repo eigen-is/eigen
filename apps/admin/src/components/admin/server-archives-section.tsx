@@ -102,12 +102,12 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                     ))}
                 </div>
             )}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
                 Backups stay in the backups folder of your Eigen install. Copy one off the server with{' '}
                 <code>{'scp you@server:/opt/eigen/backups/<name> .'}</code> Each file under homes/ in a backup is the
                 backup of one user or team: extract it into the backups folder to restore that one from its page.
             </p>
-            <div className="space-y-1.5 text-xs text-muted-foreground">
+            <div className="space-y-1.5 text-sm text-muted-foreground">
                 <p>
                     <strong>Restore</strong> runs on the server, not here: it replaces the server this page runs on. In
                     the install folder:

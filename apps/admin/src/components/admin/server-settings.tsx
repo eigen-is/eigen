@@ -159,7 +159,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         <Input id={`${fieldId}-mail-domain`} value={config.mailDomain} disabled />
                     </Field>
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     The web address and mail domain are set at first setup; changing them would lock every user out.
                 </p>
             </SettingsSection>
@@ -199,7 +199,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                     />
                 )}
                 {mailOff ? (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         Mail is off: this server hosts no mailboxes and has no relay, so it sends no email.
                     </p>
                 ) : (
@@ -213,7 +213,7 @@ function ServerSettingsForm({ settings, config }: { settings: ServerSettingsView
                         >
                             Send test mail
                         </Button>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-sm text-muted-foreground">
                             {senderChanged ? 'Save first: the test uses the saved sender.' : 'Sends one mail to you.'}
                         </p>
                     </div>

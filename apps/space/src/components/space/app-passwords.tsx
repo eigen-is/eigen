@@ -80,7 +80,11 @@ export function AppPasswords({ email }: { email: string }) {
                         <AlertDescription className="font-medium">
                             Copy this password now. You won't be able to see it again.
                         </AlertDescription>
-                        <CopyInput value={newKey} successMessage="App password copied to clipboard" />
+                        <CopyInput
+                            label="App password"
+                            value={newKey}
+                            successMessage="App password copied to clipboard"
+                        />
                     </Alert>
                 )}
 
