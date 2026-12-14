@@ -34,6 +34,7 @@ import {
     firstMountId,
     getTestContext,
     listenOnPort,
+    rejectionOf,
     stopListening,
 } from '../setup';
 
@@ -267,7 +268,7 @@ describe('Recent records an open', () => {
     test('and none of a socket refused for no read access', async () => {
         const viewer = await newViewer();
         const doc = await create(ctx.alice.user, 'doc');
-        await expect(openSocket(viewer, doc)).rejects.toThrow();
+        expect((await rejectionOf(openSocket(viewer, doc))).message).toBe('socket closed with 4403');
         await settle(viewer);
         expect(await storedIds(viewer)).not.toContain(doc.id);
     });
@@ -302,7 +303,7 @@ describe('Recent records an open', () => {
         const viewer = await newViewer();
         const doc = await create(viewer, 'doc');
         await driveTrash(viewer.sessionToken, viewer.id, doc.mountId, [doc.id]);
-        await expect(openSocket(viewer, doc)).rejects.toThrow();
+        expect((await rejectionOf(openSocket(viewer, doc))).message).toBe('socket closed with 1008');
         await settle(viewer);
         expect(await storedIds(viewer)).not.toContain(doc.id);
     });

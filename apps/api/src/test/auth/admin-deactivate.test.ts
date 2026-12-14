@@ -10,7 +10,7 @@ import { getUserById } from '../../lib/user';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
-    assertRevivedJson,
+    assertJson,
     authedRequest,
     createTestGuest,
     createTestUser,
@@ -232,9 +232,7 @@ describe('PUT /settings/user/:userId/active', () => {
         expect((await getUserById(gus.id))?.deactivatedAt).toEqual(first);
         expect(await hasSession(gus.sessionToken)).toBe(false);
 
-        const rows = await assertRevivedJson<AdminUserRow[]>(
-            await authedRequest(admin.sessionToken, '/settings/users'),
-        );
+        const rows = await assertJson<AdminUserRow[]>(await authedRequest(admin.sessionToken, '/settings/users'));
         expect(rows.find((row) => row.id === gus.id)?.deactivatedAt).toEqual(first);
         expect(rows.find((row) => row.id === admin.id)).not.toHaveProperty('deactivatedAt');
     });
@@ -243,7 +241,7 @@ describe('PUT /settings/user/:userId/active', () => {
         const guest = await createTestGuest('Hal');
         expect((await setActiveAs(admin.sessionToken, guest.id, false)).status).toBe(200);
         expect(await hasSession(guest.sessionToken)).toBe(false);
-        const rows = await assertRevivedJson<AdminUserRow[]>(
+        const rows = await assertJson<AdminUserRow[]>(
             await authedRequest(admin.sessionToken, '/settings/users/guests'),
         );
         expect(rows.find((row) => row.id === guest.id)?.deactivatedAt).toBeInstanceOf(Date);

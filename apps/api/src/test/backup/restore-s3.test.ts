@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -24,6 +24,7 @@ import {
     driveUpload,
     getTestContext,
     openMountMetadata,
+    present,
     rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
@@ -50,7 +51,8 @@ function pendingUploadsOf(metadataPath: string): PendingRow[] {
 function keyOf(metadataPath: string, pathId: string): string {
     const db = openMountMetadata(metadataPath);
     try {
-        return db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId)!.file;
+        const row = db.query<{ file: string }, [string]>('SELECT file FROM paths WHERE id = ?').get(pathId);
+        return present(row, `the paths row of ${pathId}`).file;
     } finally {
         db.close();
     }
@@ -79,30 +81,44 @@ async function bytesInBucket(mount: Mount, storageKey: string): Promise<Uint8Arr
 describe('Backup restore of an s3 mount', () => {
     let userId: string;
     let token: string;
-    let mount: Mount;
     let artifact: string;
     let metadataPath: string;
-    let pngKey: string;
-    let textKey: string;
-    let dataDbKey: string;
-    let trashedKey: string;
-    let versionKey: string;
     let dataDbId: string;
     let pngId: string;
     let textId: string;
+    let trashedId: string;
+    let versionId: string;
     let thumbPath: string;
+
+    // Restore onto an empty bucket, the shape of a restore onto a fresh server: every object has to be re-uploaded
+    // from the archive, nothing may pass because it happened to still be there. Each restore rekeys every row.
+    async function restoreOntoEmptyBucket() {
+        rmSync(join(BACKING, MOUNT_ID), { recursive: true, force: true });
+        // Gone with the bucket, so only the archive can put it back.
+        rmSync(thumbPath, { force: true });
+
+        await restoreHome(artifact, userId, `restore-s3-${crypto.randomUUID()}`);
+
+        return {
+            trashedKey: keyOf(metadataPath, trashedId),
+            versionKey: keyOf(metadataPath, versionId),
+            pngKey: keyOf(metadataPath, pngId),
+            textKey: keyOf(metadataPath, textId),
+            dataDbKey: keyOf(metadataPath, dataDbId),
+        };
+    }
 
     beforeAll(async () => {
         await getTestContext();
         ({ id: userId, sessionToken: token } = await createTestUser(
-            'restore-s3@test.eigen.is',
+            `restore-s3-${crypto.randomUUID()}@test.eigen.is`,
             'testpassword123',
             'Restore S3',
         ));
 
         mkdirSync(BACKING, { recursive: true });
         const home = await getHome(userId);
-        ({ mount } = await createHomeFaultMount(home, MOUNT_ID, BACKING));
+        const { mount } = await createHomeFaultMount(home, MOUNT_ID, BACKING);
         await mount.init();
         registerFaultMount(home.drive, mount);
         metadataPath = join(home.homeDir, 'mounts', MOUNT_ID, 'metadata.db');
@@ -165,10 +181,12 @@ describe('Backup restore of an s3 mount', () => {
         await settleContainer(mount, doc.id);
         await mount.uploadQueue?.drain({ flushNow: true });
 
-        dataDbId = (await mount.getChildByName(doc.id, 'data.db'))!.id;
+        dataDbId = present(await mount.getChildByName(doc.id, 'data.db'), 'the data.db of Bucket Doc').id;
         pngId = png.id;
         textId = text.id;
-        expect(await bytesInBucket(mount, await mount.getStorageKey(png.id))).not.toBeNull();
+        trashedId = binned.id;
+        versionId = savedVersion.id;
+        expect(await bytesInBucket(mount, await mount.getStorageKey(png.id))).toEqual(TEST_PNG_BYTES);
 
         const staging = mkdtempSync(join(TEST_DATA_DIR, 'restore-s3-backup-'));
         const manifest = await snapshotHome(home, staging);
@@ -176,22 +194,8 @@ describe('Backup restore of an s3 mount', () => {
         artifact = freeArtifactName(userId, new Date());
         await packFolder(join(staging, buildHomeFolderName(userId)), join(getBackupsDir(), artifact));
         rmSync(staging, { recursive: true, force: true });
-
-        // Restore onto an empty bucket, the shape of a restore onto a fresh server: every object has
-        // to be re-uploaded from the archive, nothing may pass because it happened to still be there.
         unregisterFaultMount(home.drive, MOUNT_ID);
         await mount.closeAllDatabases();
-        rmSync(join(BACKING, MOUNT_ID), { recursive: true, force: true });
-        // Gone with the bucket, so only the archive can put it back.
-        rmSync(thumbPath, { force: true });
-
-        await restoreHome(artifact, userId, `restore-s3-${Date.now()}`);
-
-        trashedKey = keyOf(metadataPath, binned.id);
-        versionKey = keyOf(metadataPath, savedVersion.id);
-        pngKey = keyOf(metadataPath, png.id);
-        textKey = keyOf(metadataPath, text.id);
-        dataDbKey = keyOf(metadataPath, dataDbId);
     });
 
     afterAll(() => {
@@ -199,7 +203,8 @@ describe('Backup restore of an s3 mount', () => {
         rmSync(BACKING, { recursive: true, force: true });
     });
 
-    test('every file lands in staging with a pending upload', () => {
+    test('every file lands in staging with a pending upload', async () => {
+        const { trashedKey, versionKey, pngKey, textKey, dataDbKey } = await restoreOntoEmptyBucket();
         const pending = pendingUploadsOf(metadataPath);
         expect(pending.map((row) => row.storageKey).sort()).toEqual(fileKeysOf(metadataPath).sort());
         const stagingDir = join(TEST_DATA_DIR, 'home', userId, 'mounts', MOUNT_ID, 'staging');
@@ -221,9 +226,18 @@ describe('Backup restore of an s3 mount', () => {
     });
 
     test('the upload queue drains them to the bucket, plain files included', async () => {
+        const { trashedKey, versionKey, pngKey, textKey, dataDbKey } = await restoreOntoEmptyBucket();
         const home = await getHome(userId);
         // A fresh Mount over the restored metadata.db and the same bucket: init reconciles the
         // pending rows and the queue drains them, exactly as it does after a server restart.
+        // The bytes the restore staged from the archive, which the drain must put in the bucket as they are.
+        const stagingDir = join(TEST_DATA_DIR, 'home', userId, 'mounts', MOUNT_ID, 'staging');
+        const staged = new Map(
+            pendingUploadsOf(metadataPath).map((row) => [
+                row.storageKey,
+                new Uint8Array(readFileSync(join(stagingDir, row.stagingPath))),
+            ]),
+        );
         const { mount: restored } = await createHomeFaultMount(home, MOUNT_ID, BACKING);
         await restored.init();
         try {
@@ -232,10 +246,12 @@ describe('Backup restore of an s3 mount', () => {
             expect(await bytesInBucket(restored, pngKey)).toEqual(TEST_PNG_BYTES);
             expect(await bytesInBucket(restored, textKey)).toEqual(TEXT_BYTES);
             expect(await bytesInBucket(restored, trashedKey)).toEqual(TEXT_BYTES);
-            expect(await bytesInBucket(restored, versionKey)).not.toBeNull();
-            const dataDb = await bytesInBucket(restored, dataDbKey);
-            expect(dataDb).not.toBeNull();
-            expect(new TextDecoder().decode(dataDb!.subarray(0, 15))).toBe('SQLite format 3');
+            expect(await bytesInBucket(restored, versionKey)).toEqual(
+                present(staged.get(versionKey), 'the staged version'),
+            );
+            const dataDb = present(await bytesInBucket(restored, dataDbKey), 'the data.db in the bucket');
+            expect(dataDb).toEqual(present(staged.get(dataDbKey), 'the staged data.db'));
+            expect(new TextDecoder().decode(dataDb.subarray(0, 15))).toBe('SQLite format 3');
             expect(pendingUploadsOf(metadataPath)).toEqual([]);
         } finally {
             await restored.closeAllDatabases();

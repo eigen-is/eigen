@@ -1,18 +1,18 @@
 import { Database } from 'bun:sqlite';
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
 import {
     chmodSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     symlinkSync,
     writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupJob, BackupManifest, ServerArchiveManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -22,8 +22,6 @@ import {
     parseServerArchiveManifest,
     parseServerArchiveName,
 } from '@workspace/lib/validation';
-import * as encoding from 'lib0/encoding';
-import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import {
     copyArchiveMember,
@@ -56,10 +54,10 @@ import { verifyFolder } from '../../lib/backup/verify';
 import { readServerArchive } from '../../lib/backup/verify-server-archive';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { SERVER_DATABASES } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home/get-home';
-import type { TestContext } from '../setup';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import {
     assertJson,
     authedRequest,
@@ -68,28 +66,23 @@ import {
     createTestUser,
     drivePost,
     driveUpload,
+    findOrFail,
     getTestContext,
     longestLoopGap,
+    present,
+    rejectionOf,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { editorSocket, syncUpdateMessage } from './backup-test-helpers';
 
 const DOC_PROBE = 'pack-verify-probe';
-// Snapshot, pack and extract do real SQLite, tar and zstd work, which a loaded full-suite run slows well past bun's 5 s default.
-const PACK_TIMEOUT_MS = 30_000;
 const EMPTY_DIR = 'home/eigen.mail/Maildir/.Empty/cur';
 
 // Evaluated at registration time, so a machine without these tools skips the tests outright rather
 // than passing them without asserting anything.
 const HAS_TAR = Bun.which('tar') !== null;
 const HAS_ZSTD = Bun.which('zstd') !== null;
-
-function syncUpdateMessage(doc: Y.Doc): Uint8Array {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
-    return encoding.toUint8Array(encoder);
-}
 
 async function listFiles(root: string): Promise<string[]> {
     const found: string[] = [];
@@ -149,7 +142,6 @@ async function restateManifestEntry(folder: string, relPath: string): Promise<vo
 }
 
 describe('Backup pack and verify', () => {
-    let ctx: TestContext;
     let ownerId: string;
     let folderName: string;
     let mountId: string;
@@ -160,8 +152,13 @@ describe('Backup pack and verify', () => {
     let longPath: string;
 
     beforeAll(async () => {
-        ctx = await getTestContext();
-        const alice = ctx.alice.user;
+        await getTestContext();
+        // A home of its own, so a rerun meets none of its names and the snapshot holds only this fixture.
+        const alice = await createTestUser(
+            `pack-verify-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Pack',
+        );
         ownerId = alice.id;
         folderName = buildHomeFolderName(ownerId);
         const home = await getHome(ownerId);
@@ -192,9 +189,7 @@ describe('Backup pack and verify', () => {
 
         // Write through the live collab document, into the roots EIGEN_DOC_TYPE_INFO declares for
         // each type — that is what stage 3 reads back.
-        const conn = { send() {}, readyState: 1 } as unknown as Parameters<
-            Awaited<ReturnType<typeof home.drive.getCollabDocument>>['handleMessage']
-        >[0];
+        const conn = editorSocket();
         const docCollab = await home.drive.getCollabDocument(mountId, doc.id);
         const docEdit = new Y.Doc();
         const paragraph = new Y.XmlElement('paragraph');
@@ -240,11 +235,9 @@ describe('Backup pack and verify', () => {
         manifest = await snapshotHome(home, target);
         const folder = join(target, folderName);
         const files = await listFiles(folder);
-        docDataDb = files.find((f) => f.includes('Pack Doc.eigendoc/') && f.endsWith('data.db'))!;
-        sheetDataDb = files.find((f) => f.includes('Pack Sheet.eigensheets/') && f.endsWith('data.db'))!;
-        longPath = files.find((f) => f.includes('long-name-'))!;
-        expect(docDataDb).toBeTruthy();
-        expect(sheetDataDb).toBeTruthy();
+        docDataDb = findOrFail(files, (f) => f.includes('Pack Doc.eigendoc/') && f.endsWith('data.db'));
+        sheetDataDb = findOrFail(files, (f) => f.includes('Pack Sheet.eigensheets/') && f.endsWith('data.db'));
+        longPath = findOrFail(files, (f) => f.includes('long-name-'));
         expect(`${folderName}/${longPath}`.length).toBeGreaterThan(100);
         // Chat's data.db is a database the archive carries but stage 3 must not try to decode.
         expect(files.some((f) => f.includes('Pack Chat.eigenchat/') && f.endsWith('data.db'))).toBe(true);
@@ -255,7 +248,7 @@ describe('Backup pack and verify', () => {
 
         artifact = join(mkdtempSync(join(TEST_DATA_DIR, 'artifacts-')), freeArtifactName(ownerId, new Date()));
         await packFolder(folder, artifact);
-    }, PACK_TIMEOUT_MS);
+    });
 
     async function extractFresh(prefix: string): Promise<string> {
         const dir = mkdtempSync(join(TEST_DATA_DIR, prefix));
@@ -263,262 +256,198 @@ describe('Backup pack and verify', () => {
         return dir;
     }
 
-    test(
-        'packs into a .tar.zst and verifies a fresh extract',
-        async () => {
-            expect(Bun.file(artifact).size).toBeGreaterThan(0);
-            // It holds password hashes and keys, so only the API's own user reads it.
-            expect(fs.statSync(artifact).mode & 0o777).toBe(0o600);
-            const dir = await extractFresh('extract-ok-');
+    test('packs into a .tar.zst and verifies a fresh extract', async () => {
+        // The zstd frame's magic number.
+        expect([...(await Bun.file(artifact).bytes()).subarray(0, 4)]).toEqual([0x28, 0xb5, 0x2f, 0xfd]);
+        // It holds password hashes and keys, so only the API's own user reads it.
+        expect(fs.statSync(artifact).mode & 0o777).toBe(0o600);
+        const dir = await extractFresh('extract-ok-');
+        const checkedAt = new Date('2026-10-01T08:09:10Z');
+        setSystemTime(checkedAt);
+        try {
             const record = await verifyFolder(join(dir, folderName));
             expect(record.failures).toEqual([]);
             expect(record.status).toBe('verified');
-            expect(record.checkedAt).toBeTruthy();
-        },
-        PACK_TIMEOUT_MS,
-    );
+            expect(record.checkedAt).toEqual(checkedAt);
+        } finally {
+            setSystemTime();
+        }
+    });
 
-    test(
-        "a home archive's entries and a fresh extract of it are for the API's user alone",
-        async () => {
-            const headers = tarHeaderModes(Bun.zstdDecompressSync(await Bun.file(artifact).bytes()));
-            expect(headers.some((header) => header.typeflag === 'x')).toBe(true);
-            expect(headers.some((header) => header.name === `${folderName}/${EMPTY_DIR}/`)).toBe(true);
-            const privateMode = (typeflag: string) => (typeflag === '5' ? 0o700 : 0o600);
-            // A pax header carries the mode of the entry that follows it, a long-named folder's as well as a file's.
-            const entryType = (at: number) => headers[headers[at].typeflag === 'x' ? at + 1 : at].typeflag;
-            expect(headers.filter((header, at) => header.mode !== privateMode(entryType(at)))).toEqual([]);
+    test("a home archive's entries and a fresh extract of it are for the API's user alone", async () => {
+        const headers = tarHeaderModes(Bun.zstdDecompressSync(await Bun.file(artifact).bytes()));
+        expect(headers.some((header) => header.typeflag === 'x')).toBe(true);
+        expect(headers.some((header) => header.name === `${folderName}/${EMPTY_DIR}/`)).toBe(true);
+        const privateMode = (typeflag: string) => (typeflag === '5' ? 0o700 : 0o600);
+        // A pax header carries the mode of the entry that follows it, a long-named folder's as well as a file's.
+        const entryType = (at: number) => headers[headers[at].typeflag === 'x' ? at + 1 : at].typeflag;
+        expect(headers.filter((header, at) => header.mode !== privateMode(entryType(at)))).toEqual([]);
 
-            const root = join(await extractFresh('extract-modes-'), folderName);
-            const modes = ['', ...new Bun.Glob('**/*').scanSync({ cwd: root, onlyFiles: false, dot: true })].map(
-                (rel) => {
-                    const stat = fs.statSync(join(root, rel));
-                    return { rel, mode: stat.mode & 0o7777, expected: stat.isDirectory() ? 0o700 : 0o600 };
-                },
-            );
-            expect(modes.some(({ rel }) => rel === EMPTY_DIR)).toBe(true);
-            expect(modes.some(({ rel }) => rel === docDataDb)).toBe(true);
-            expect(modes.filter(({ mode, expected }) => mode !== expected)).toEqual([]);
-        },
-        PACK_TIMEOUT_MS,
-    );
+        const root = join(await extractFresh('extract-modes-'), folderName);
+        const modes = ['', ...new Bun.Glob('**/*').scanSync({ cwd: root, onlyFiles: false, dot: true })].map((rel) => {
+            const stat = fs.statSync(join(root, rel));
+            return { rel, mode: stat.mode & 0o7777, expected: stat.isDirectory() ? 0o700 : 0o600 };
+        });
+        expect(modes.some(({ rel }) => rel === EMPTY_DIR)).toBe(true);
+        expect(modes.some(({ rel }) => rel === docDataDb)).toBe(true);
+        expect(modes.filter(({ mode, expected }) => mode !== expected)).toEqual([]);
+    });
 
-    test(
-        'an empty directory survives pack and extract',
-        async () => {
-            const dir = await extractFresh('extract-dirs-');
-            expect(existsSync(join(dir, folderName, EMPTY_DIR))).toBe(true);
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('verifying a folder does not change a byte of it', async () => {
+        const dir = await extractFresh('extract-stable-');
+        const folder = join(dir, folderName);
+        const before = await hashTree(folder);
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('verified');
+        // A read-write open of a container data.db would leave a journal beside it and change the
+        // very hashes stage 1 just checked. hashTree covers both: it walks the folder and folds
+        // every path and its bytes in, so a stray -wal file moves the hash too.
+        expect(await hashTree(folder)).toBe(before);
+    });
 
-    test(
-        'verifying a folder does not change a byte of it',
-        async () => {
-            const dir = await extractFresh('extract-stable-');
-            const folder = join(dir, folderName);
-            const before = await hashTree(folder);
-            const record = await verifyFolder(folder);
-            expect(record.status).toBe('verified');
-            // A read-write open of a container data.db would leave a journal beside it and change the
-            // very hashes stage 1 just checked. hashTree covers both: it walks the folder and folds
-            // every path and its bytes in, so a stray -wal file moves the hash too.
-            expect(await hashTree(folder)).toBe(before);
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('the extracted folder holds the same bytes as the snapshot', async () => {
+        const dir = await extractFresh('extract-bytes-');
+        const files = await listFiles(join(dir, folderName));
+        expect(files).toEqual([...manifest.entries.map((e) => e.path), 'manifest.json'].sort());
+        for (const entry of manifest.entries) {
+            expect(await sha256Of(join(dir, folderName, entry.path))).toBe(entry.sha256);
+        }
+    });
 
-    test(
-        'the extracted folder holds the same bytes as the snapshot',
-        async () => {
-            const dir = await extractFresh('extract-bytes-');
-            const files = await listFiles(join(dir, folderName));
-            expect(files).toEqual([...manifest.entries.map((e) => e.path), 'manifest.json'].sort());
-            for (const entry of manifest.entries) {
-                expect(await sha256Of(join(dir, folderName, entry.path))).toBe(entry.sha256);
-            }
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('a flipped byte in a database fails stage 1, naming the entry', async () => {
+        const dir = await extractFresh('extract-flip-');
+        const target = join(dir, folderName, sheetDataDb);
+        const bytes = readFileSync(target);
+        const offset = Math.floor(bytes.length / 2);
+        bytes[offset] = bytes[offset] ^ 0xff;
+        writeFileSync(target, bytes);
 
-    test(
-        'a flipped byte in a database fails stage 1, naming the entry',
-        async () => {
-            const dir = await extractFresh('extract-flip-');
-            const target = join(dir, folderName, sheetDataDb);
-            const bytes = readFileSync(target);
-            const offset = Math.floor(bytes.length / 2);
-            bytes[offset] = bytes[offset] ^ 0xff;
-            writeFileSync(target, bytes);
+        const record = await verifyFolder(join(dir, folderName));
+        expect(record.status).toBe('failed');
+        expect(record.failures.some((f) => f.includes(sheetDataDb) && f.includes('sha256'))).toBe(true);
+    });
 
-            const record = await verifyFolder(join(dir, folderName));
-            expect(record.status).toBe('failed');
-            expect(record.failures.some((f) => f.includes(sheetDataDb) && f.includes('sha256'))).toBe(true);
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('a file the manifest does not list fails stage 1', async () => {
+        const dir = await extractFresh('extract-extra-');
+        const folder = join(dir, folderName);
+        writeFileSync(join(folder, 'home/stowaway.txt'), 'not in the manifest');
 
-    test(
-        'a file the manifest does not list fails stage 1',
-        async () => {
-            const dir = await extractFresh('extract-extra-');
-            const folder = join(dir, folderName);
-            writeFileSync(join(folder, 'home/stowaway.txt'), 'not in the manifest');
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('failed');
+        expect(record.failures).toContain('home/stowaway.txt: not in the manifest');
+    });
 
-            const record = await verifyFolder(folder);
-            expect(record.status).toBe('failed');
-            expect(record.failures).toContain('home/stowaway.txt: not in the manifest');
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('a structurally broken database fails stage 2', async () => {
+        const dir = await extractFresh('extract-corrupt-');
+        const folder = join(dir, folderName);
+        const relPath = `home/mounts/${mountId}/metadata.db`;
+        const target = join(folder, relPath);
+        // Wreck the pages after the header, then re-state the manifest entry so stage 1 is happy and
+        // only SQLite's own verdict is left to fail.
+        const bytes = readFileSync(target);
+        bytes.fill(0xff, 4096, Math.min(bytes.length, 12288));
+        writeFileSync(target, bytes);
+        await restateManifestEntry(folder, relPath);
 
-    test(
-        'a structurally broken database fails stage 2',
-        async () => {
-            const dir = await extractFresh('extract-corrupt-');
-            const folder = join(dir, folderName);
-            const relPath = `home/mounts/${mountId}/metadata.db`;
-            const target = join(folder, relPath);
-            // Wreck the pages after the header, then re-state the manifest entry so stage 1 is happy and
-            // only SQLite's own verdict is left to fail.
-            const bytes = readFileSync(target);
-            bytes.fill(0xff, 4096, Math.min(bytes.length, 12288));
-            writeFileSync(target, bytes);
-            await restateManifestEntry(folder, relPath);
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('failed');
+        expect(record.failures.some((f) => f.startsWith(`${relPath}: quick_check`))).toBe(true);
+    });
 
-            const record = await verifyFolder(folder);
-            expect(record.status).toBe('failed');
-            expect(record.failures.some((f) => f.startsWith(`${relPath}: quick_check`))).toBe(true);
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('a manifest entry pointing outside the folder fails stage 1 and is never read', async () => {
+        const dir = await extractFresh('extract-escape-');
+        const folder = join(dir, folderName);
+        const outside = join(dir, 'outside.txt');
+        writeFileSync(outside, 'must not be read');
 
-    test(
-        'a manifest entry pointing outside the folder fails stage 1 and is never read',
-        async () => {
-            const dir = await extractFresh('extract-escape-');
-            const folder = join(dir, folderName);
-            const outside = join(dir, 'outside.txt');
-            writeFileSync(outside, 'must not be read');
+        const manifestPath = join(folder, 'manifest.json');
+        const patched: BackupManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+        patched.entries.push({ path: '../outside.txt', bytes: 16, sha256: 'x'.repeat(64) });
+        patched.entries.push({ path: '/etc/hosts', bytes: 1, sha256: 'y'.repeat(64) });
+        writeFileSync(manifestPath, JSON.stringify(patched, null, 2));
 
-            const manifestPath = join(folder, 'manifest.json');
-            const patched: BackupManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-            patched.entries.push({ path: '../outside.txt', bytes: 16, sha256: 'x'.repeat(64) });
-            patched.entries.push({ path: '/etc/hosts', bytes: 1, sha256: 'y'.repeat(64) });
-            writeFileSync(manifestPath, JSON.stringify(patched, null, 2));
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('failed');
+        expect(record.failures).toContain('../outside.txt: missing from the folder');
+        expect(record.failures).toContain('/etc/hosts: missing from the folder');
+        expect(record.failures.some((f) => f.includes('sha256'))).toBe(false);
+    });
 
-            const record = await verifyFolder(folder);
-            expect(record.status).toBe('failed');
-            expect(record.failures).toContain('../outside.txt: missing from the folder');
-            expect(record.failures).toContain('/etc/hosts: missing from the folder');
-            expect(record.failures.some((f) => f.includes('sha256'))).toBe(false);
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('a symlink in the folder fails stage 1 and its target is never read', async () => {
+        const dir = await extractFresh('extract-symlink-');
+        const folder = join(dir, folderName);
+        // What a hostile archive would carry: a link out of the folder, and a manifest entry that
+        // reads through it. packFolder never writes one.
+        symlinkSync('/etc', join(folder, 'home/escape'));
 
-    test(
-        'a symlink in the folder fails stage 1 and its target is never read',
-        async () => {
-            const dir = await extractFresh('extract-symlink-');
-            const folder = join(dir, folderName);
-            // What a hostile archive would carry: a link out of the folder, and a manifest entry that
-            // reads through it. packFolder never writes one.
-            symlinkSync('/etc', join(folder, 'home/escape'));
+        const manifestPath = join(folder, 'manifest.json');
+        const patched: BackupManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+        patched.entries.push({ path: 'home/escape/hosts', bytes: 1, sha256: 'z'.repeat(64) });
+        writeFileSync(manifestPath, JSON.stringify(patched, null, 2));
 
-            const manifestPath = join(folder, 'manifest.json');
-            const patched: BackupManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-            patched.entries.push({ path: 'home/escape/hosts', bytes: 1, sha256: 'z'.repeat(64) });
-            writeFileSync(manifestPath, JSON.stringify(patched, null, 2));
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('failed');
+        expect(record.failures).toContain('home/escape/hosts: missing from the folder');
+        expect(record.failures.some((f) => f.includes('sha256'))).toBe(false);
+    });
 
+    test('a manifest that is not a version 1 manifest fails the whole verify', async () => {
+        const dir = await extractFresh('extract-badmanifest-');
+        const folder = join(dir, folderName);
+        const manifestPath = join(folder, 'manifest.json');
+        const valid: BackupManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+
+        for (const broken of [
+            'not json at all',
+            JSON.stringify({ ...valid, entries: undefined }),
+            JSON.stringify({ ...valid, formatVersion: 2 }),
+        ]) {
+            writeFileSync(manifestPath, broken);
             const record = await verifyFolder(folder);
             expect(record.status).toBe('failed');
-            expect(record.failures).toContain('home/escape/hosts: missing from the folder');
-            expect(record.failures.some((f) => f.includes('sha256'))).toBe(false);
-        },
-        PACK_TIMEOUT_MS,
-    );
+            expect(record.failures).toEqual(['manifest.json is missing or not a version 1 backup manifest']);
+        }
+    });
 
-    test(
-        'a manifest that is not a version 1 manifest fails the whole verify',
-        async () => {
-            const dir = await extractFresh('extract-badmanifest-');
-            const folder = join(dir, folderName);
-            const manifestPath = join(folder, 'manifest.json');
-            const valid: BackupManifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    test('a valid but empty data.db fails stage 3', async () => {
+        const dir = await extractFresh('extract-empty-');
+        const folder = join(dir, folderName);
+        const target = join(folder, docDataDb);
+        const empty = new Database(target, { create: true, readwrite: true });
+        empty.run('PRAGMA journal_mode = DELETE');
+        empty.run('DROP TABLE IF EXISTS doc_updates');
+        empty.run('DROP TABLE IF EXISTS doc_snapshots');
+        padPastEveryDataDb(empty, manifest);
+        empty.run('VACUUM');
+        empty.close();
 
-            for (const broken of [
-                'not json at all',
-                JSON.stringify({ ...valid, entries: undefined }),
-                JSON.stringify({ ...valid, formatVersion: 2 }),
-            ]) {
-                writeFileSync(manifestPath, broken);
-                const record = await verifyFolder(folder);
-                expect(record.status).toBe('failed');
-                expect(record.failures).toEqual(['manifest.json is missing or not a version 1 backup manifest']);
-            }
-        },
-        PACK_TIMEOUT_MS,
-    );
+        // Stage 1 must pass, so the manifest entry is re-stated for the replacement bytes.
+        await restateManifestEntry(folder, docDataDb);
 
-    test(
-        'a valid but empty data.db fails stage 3',
-        async () => {
-            const dir = await extractFresh('extract-empty-');
-            const folder = join(dir, folderName);
-            const target = join(folder, docDataDb);
-            const empty = new Database(target, { create: true, readwrite: true });
-            empty.run('PRAGMA journal_mode = DELETE');
-            empty.run('DROP TABLE IF EXISTS doc_updates');
-            empty.run('DROP TABLE IF EXISTS doc_snapshots');
-            padPastEveryDataDb(empty, manifest);
-            empty.run('VACUUM');
-            empty.close();
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('failed');
+        expect(record.failures).toContain(`${docDataDb}: the Yjs state could not be read (no such table: doc_updates)`);
+        expect(record.failures.some((f) => f.includes('sha256') || f.includes('missing'))).toBe(false);
+    });
 
-            // Stage 1 must pass, so the manifest entry is re-stated for the replacement bytes.
-            await restateManifestEntry(folder, docDataDb);
+    test('blobs that decode to a document with no content fail stage 3', async () => {
+        const dir = await extractFresh('extract-hollow-');
+        const folder = join(dir, folderName);
+        const target = join(folder, sheetDataDb);
+        // One update row holding the encoding of an empty Y.Doc: the blobs decode fine, and there is
+        // nothing in the document they describe.
+        const hollow = new Database(target, { readwrite: true });
+        hollow.run('DELETE FROM doc_updates');
+        hollow.run('DELETE FROM doc_snapshots');
+        hollow.query('INSERT INTO doc_updates (updateData) VALUES (?)').run(Y.encodeStateAsUpdate(new Y.Doc()));
+        padPastEveryDataDb(hollow, manifest);
+        hollow.close();
+        await restateManifestEntry(folder, sheetDataDb);
 
-            const record = await verifyFolder(folder);
-            expect(record.status).toBe('failed');
-            expect(record.failures).toContain(
-                `${docDataDb}: the Yjs state could not be read (no such table: doc_updates)`,
-            );
-            expect(record.failures.some((f) => f.includes('sha256') || f.includes('missing'))).toBe(false);
-        },
-        PACK_TIMEOUT_MS,
-    );
-
-    test(
-        'blobs that decode to a document with no content fail stage 3',
-        async () => {
-            const dir = await extractFresh('extract-hollow-');
-            const folder = join(dir, folderName);
-            const target = join(folder, sheetDataDb);
-            // One update row holding the encoding of an empty Y.Doc: the blobs decode fine, and there is
-            // nothing in the document they describe.
-            const hollow = new Database(target, { readwrite: true });
-            hollow.run('DELETE FROM doc_updates');
-            hollow.run('DELETE FROM doc_snapshots');
-            hollow.query('INSERT INTO doc_updates (updateData) VALUES (?)').run(Y.encodeStateAsUpdate(new Y.Doc()));
-            padPastEveryDataDb(hollow, manifest);
-            hollow.close();
-            await restateManifestEntry(folder, sheetDataDb);
-
-            const record = await verifyFolder(folder);
-            expect(record.status).toBe('failed');
-            expect(record.failures).toContain(`${sheetDataDb}: its Yjs blobs decode to an empty document`);
-        },
-        PACK_TIMEOUT_MS,
-    );
-
-    test(
-        'a non-ASCII file name survives pack and extract',
-        async () => {
-            const dir = await extractFresh('utf8-');
-            const files = await listFiles(join(dir, folderName));
-            expect(files.some((f) => f.endsWith('café ünïcode.png'))).toBe(true);
-        },
-        PACK_TIMEOUT_MS,
-    );
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('failed');
+        expect(record.failures).toContain(`${sheetDataDb}: its Yjs blobs decode to an empty document`);
+    });
 
     test('a folder whose name holds a backslash packs and extracts under its own name', async () => {
         const dir = mkdtempSync(join(TEST_DATA_DIR, 'backslash-'));
@@ -532,14 +461,10 @@ describe('Backup pack and verify', () => {
         rmSync(dir, { recursive: true, force: true });
     });
 
-    test(
-        'readArtifactManifest reads the manifest without a full extract',
-        async () => {
-            const read = await readArtifactManifest(artifact);
-            expect(read).toEqual(JSON.parse(JSON.stringify(manifest)));
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('readArtifactManifest reads the manifest without a full extract', async () => {
+        const read = await readArtifactManifest(artifact);
+        expect(read).toEqual(JSON.parse(JSON.stringify(manifest)));
+    });
 
     test('the sidecar round-trips', async () => {
         // The record travels as a Date; the sidecar on disk is JSON, so it round-trips through ISO.
@@ -552,50 +477,42 @@ describe('Backup pack and verify', () => {
         expect(read?.manifest).toEqual(JSON.parse(JSON.stringify(manifest)));
     });
 
-    test(
-        'a file row whose size or sha256 differs from its bytes fails verify, each named',
-        async () => {
-            const dir = await extractFresh('extract-row-mismatch-');
-            const folder = join(dir, folderName);
-            const relMetadata = `home/mounts/${mountId}/metadata.db`;
-            const db = new Database(join(folder, relMetadata));
-            try {
-                db.run("UPDATE paths SET size = 1 WHERE name = 'café ünïcode.png'");
-                db.run("UPDATE paths SET hash = ? WHERE name LIKE 'long-name-%'", ['0'.repeat(64)]);
-            } finally {
-                db.close();
-            }
-            await restateManifestEntry(folder, relMetadata);
-            const cafe = manifest.entries.find((entry) => entry.path.includes('café ünïcode.png'))!;
+    test('a file row whose size or sha256 differs from its bytes fails verify, each named', async () => {
+        const dir = await extractFresh('extract-row-mismatch-');
+        const folder = join(dir, folderName);
+        const relMetadata = `home/mounts/${mountId}/metadata.db`;
+        const db = new Database(join(folder, relMetadata));
+        try {
+            db.run("UPDATE paths SET size = 1 WHERE name = 'café ünïcode.png'");
+            db.run("UPDATE paths SET hash = ? WHERE name LIKE 'long-name-%'", ['0'.repeat(64)]);
+        } finally {
+            db.close();
+        }
+        await restateManifestEntry(folder, relMetadata);
+        const cafe = findOrFail(manifest.entries, (entry) => entry.path.includes('café ünïcode.png'));
 
-            const record = await verifyFolder(folder);
-            expect(record.status).toBe('failed');
-            expect(record.failures.toSorted()).toEqual(
-                [
-                    `${cafe.path}: ${cafe.bytes} bytes, its row says 1`,
-                    `${longPath}: sha256 does not match its row`,
-                ].toSorted(),
-            );
-        },
-        PACK_TIMEOUT_MS,
-    );
+        const record = await verifyFolder(folder);
+        expect(record.status).toBe('failed');
+        expect(record.failures.toSorted()).toEqual(
+            [
+                `${cafe.path}: ${cafe.bytes} bytes, its row says 1`,
+                `${longPath}: sha256 does not match its row`,
+            ].toSorted(),
+        );
+    });
 
     // A hostile table can be deep enough that building its paths holds the event loop, so the size check never runs.
-    test(
-        'a sidecar that is not one reads as none, and an artifact that is not one is an error',
-        async () => {
-            const dir = mkdtempSync(join(TEST_DATA_DIR, 'bad-sidecar-'));
-            expect(parseBackupSidecar('{"manifest": {"formatVersion": 2}, "verify": {}}')).toBeNull();
+    test('a sidecar that is not one reads as none, and an artifact that is not one is an error', async () => {
+        const dir = mkdtempSync(join(TEST_DATA_DIR, 'bad-sidecar-'));
+        expect(parseBackupSidecar('{"manifest": {"formatVersion": 2}, "verify": {}}')).toBeNull();
 
-            const folder = join(dir, buildHomeFolderName('bogus'));
-            mkdirSync(folder, { recursive: true });
-            writeFileSync(join(folder, 'manifest.json'), 'not json at all');
-            const bogus = join(dir, freeArtifactName('bogus', new Date()));
-            await packFolder(folder, bogus);
-            await expect(readArtifactManifest(bogus)).rejects.toThrow('is not an Eigen backup archive');
-        },
-        PACK_TIMEOUT_MS,
-    );
+        const folder = join(dir, buildHomeFolderName('bogus'));
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, 'manifest.json'), 'not json at all');
+        const bogus = join(dir, freeArtifactName('bogus', new Date()));
+        await packFolder(folder, bogus);
+        expect((await rejectionOf(readArtifactManifest(bogus))).message).toContain('is not an Eigen backup archive');
+    });
 
     test.skipIf(!HAS_ZSTD)('the artifact is a standard zstd frame', () => {
         // `zstd -t` decodes the whole frame and checks its checksums. Spawned straight, rather than
@@ -630,13 +547,12 @@ describe('Backup verify stage 3 samples deterministically', () => {
     let folder: string;
 
     beforeAll(async () => {
-        const ctx = await getTestContext();
+        await getTestContext();
         const { id: userId, sessionToken: token } = await createTestUser(
             `verify-sample-${Date.now()}@test.eigen.is`,
             'testpassword123',
             'Verify Sample',
         );
-        expect(ctx.app).toBeDefined();
 
         const sampleMountId = (
             await assertJson<{ id: string }[]>(await authedRequest(token, `/drive/${userId}/mounts`))
@@ -664,23 +580,19 @@ describe('Backup verify stage 3 samples deterministically', () => {
             }
             await restateManifestEntry(folder, rel);
         }
-    }, PACK_TIMEOUT_MS);
+    });
 
-    test(
-        'two verifies of one folder judge the same documents',
-        async () => {
-            const first = await verifyFolder(folder);
-            const second = await verifyFolder(folder);
+    test('two verifies of one folder judge the same documents', async () => {
+        const first = await verifyFolder(folder);
+        const second = await verifyFolder(folder);
 
-            expect(first.status).toBe('failed');
-            const decodeFailures = (record: typeof first) =>
-                record.failures.filter((failure) => failure.includes('Yjs state could not be read')).sort();
-            // A sample, not the whole set: fewer failures than documents, and the same ones twice.
-            expect(decodeFailures(first).length).toBe(SAMPLED);
-            expect(decodeFailures(second)).toEqual(decodeFailures(first));
-        },
-        PACK_TIMEOUT_MS,
-    );
+        expect(first.status).toBe('failed');
+        const decodeFailures = (record: typeof first) =>
+            record.failures.filter((failure) => failure.includes('Yjs state could not be read')).sort();
+        // A sample, not the whole set: fewer failures than documents, and the same ones twice.
+        expect(decodeFailures(first).length).toBe(SAMPLED);
+        expect(decodeFailures(second)).toEqual(decodeFailures(first));
+    });
 });
 
 describe('Whole-server archive', () => {
@@ -696,10 +608,11 @@ describe('Whole-server archive', () => {
     let manifest: ServerArchiveManifest;
     // Each home's member name and the standalone per-home artifact the same pack wrote.
     const homes: { ownerId: string; member: string; standalone: string }[] = [];
+    restoreEnvAfterEach(['EIGEN_ENV_FILE']);
 
     beforeAll(async () => {
         const ctx = await getTestContext();
-        const teamId = await createTeam(ctx, getServerConfig()!.orgId, `Archive Team ${Date.now()}`);
+        const teamId = await createTeam(ctx, getPublicConfig().orgId, `Archive Team ${Date.now()}`);
         dir = mkdtempSync(join(TEST_DATA_DIR, 'server-archive-'));
         archivePath = join(dir, buildServerArchiveName('manual', 'full-s3', at));
         const writer = await createServerArchiveWriter(archivePath);
@@ -753,7 +666,7 @@ describe('Whole-server archive', () => {
             rmSync(dkimDir, { recursive: true, force: true });
             rmSync(certsDir, { recursive: true, force: true });
         }
-    }, PACK_TIMEOUT_MS);
+    });
 
     function memberNames(): string[] {
         return [
@@ -774,14 +687,18 @@ describe('Whole-server archive', () => {
 
     test('the manifest lists every other member with its bytes and sha256', async () => {
         const members = await hashArchiveMembers(archivePath);
-        const read = parseServerArchiveManifest(new TextDecoder().decode(await readArchiveMember(members.at(-1)!)));
+        const last = present(members.at(-1), 'the last member');
+        const read = present(
+            parseServerArchiveManifest(new TextDecoder().decode(await readArchiveMember(last))),
+            'a server manifest',
+        );
         expect(read).toEqual(manifest);
-        expect(read!.entries).toEqual(
+        expect(read.entries).toEqual(
             members.slice(0, -1).map((member) => ({ path: member.name, bytes: member.bytes, sha256: member.sha256 })),
         );
         // Against the source files, not only against the writer's own reader.
         for (const home of homes) {
-            const entry = read!.entries.find((e) => e.path === home.member)!;
+            const entry = findOrFail(read.entries, (e) => e.path === home.member);
             expect(entry.sha256).toBe(await sha256Of(home.standalone));
         }
         const record = (await readServerArchive(archivePath)).verify;
@@ -789,47 +706,42 @@ describe('Whole-server archive', () => {
         expect(record.status).toBe('verified');
     });
 
-    test(
-        'each home member is its standalone per-home artifact, byte for byte, and verifies as one',
-        async () => {
-            const members = await hashArchiveMembers(archivePath);
-            for (const home of homes) {
-                const member = members.find((m) => m.name === home.member)!;
-                const copy = join(mkdtempSync(join(TEST_DATA_DIR, 'member-copy-')), basename(member.name));
-                await copyArchiveMember(member, copy);
-                expect(Buffer.compare(readFileSync(copy), readFileSync(home.standalone))).toBe(0);
+    test('each home member is its standalone per-home artifact, byte for byte, and verifies as one', async () => {
+        const members = await hashArchiveMembers(archivePath);
+        for (const home of homes) {
+            const member = findOrFail(members, (m) => m.name === home.member);
+            const copy = join(mkdtempSync(join(TEST_DATA_DIR, 'member-copy-')), basename(member.name));
+            await copyArchiveMember(member, copy);
+            expect(Buffer.compare(readFileSync(copy), readFileSync(home.standalone))).toBe(0);
 
-                const name = basename(member.name);
-                expect(parseBackupArtifactName(name)).toEqual({ ownerId: home.ownerId, at });
-                const unpackDir = mkdtempSync(join(TEST_DATA_DIR, 'member-extract-'));
-                await extractArtifact(member, unpackDir);
-                const { folder, manifest: inner } = readUnpackedHome(unpackDir, home.ownerId, name);
-                expect(inner.ownerId).toBe(home.ownerId);
-                const record = await verifyFolder(folder);
-                expect(record.failures).toEqual([]);
-            }
-        },
-        PACK_TIMEOUT_MS,
-    );
-
-    test(
-        'the server member extracts and verifies with its databases',
-        async () => {
-            const members = await hashArchiveMembers(archivePath);
-            const unpackDir = mkdtempSync(join(TEST_DATA_DIR, 'server-extract-'));
-            await extractArtifact(members.find((m) => m.name === SERVER_ARCHIVE_SERVER_MEMBER)!, unpackDir);
-            const folder = join(unpackDir, buildServerFolderName(at));
-            expect(existsSync(join(folder, 'server', SERVER_DATABASES.users))).toBe(true);
+            const name = basename(member.name);
+            expect(parseBackupArtifactName(name)).toEqual({ ownerId: home.ownerId, at });
+            const unpackDir = mkdtempSync(join(TEST_DATA_DIR, 'member-extract-'));
+            await extractArtifact(member, unpackDir);
+            const { folder, manifest: inner } = readUnpackedHome(unpackDir, home.ownerId, name);
+            expect(inner.ownerId).toBe(home.ownerId);
             const record = await verifyFolder(folder);
             expect(record.failures).toEqual([]);
-            expect(record.status).toBe('verified');
-        },
-        PACK_TIMEOUT_MS,
-    );
+        }
+    });
+
+    test('the server member extracts and verifies with its databases', async () => {
+        const members = await hashArchiveMembers(archivePath);
+        const unpackDir = mkdtempSync(join(TEST_DATA_DIR, 'server-extract-'));
+        await extractArtifact(
+            findOrFail(members, (m) => m.name === SERVER_ARCHIVE_SERVER_MEMBER),
+            unpackDir,
+        );
+        const folder = join(unpackDir, buildServerFolderName(at));
+        expect(existsSync(join(folder, 'server', SERVER_DATABASES.users))).toBe(true);
+        const record = await verifyFolder(folder);
+        expect(record.failures).toEqual([]);
+        expect(record.status).toBe('verified');
+    });
 
     test('a corrupted member fails the transport check, naming it', async () => {
         const members = await hashArchiveMembers(archivePath);
-        const target = members.find((m) => m.name === homes[1].member)!;
+        const target = findOrFail(members, (m) => m.name === homes[1].member);
         const bytes = await Bun.file(archivePath).bytes();
         const offset = target.offset + Math.floor(target.bytes / 2);
         bytes[offset] = bytes[offset] ^ 0xff;
@@ -841,22 +753,18 @@ describe('Whole-server archive', () => {
         expect(record.failures).toEqual([`${homes[1].member}: sha256 does not match the manifest`]);
     });
 
-    test(
-        'a home member copied into the backups folder lists and restores as a per-home artifact',
-        async () => {
-            const { ownerId, member: memberName } = homes[1];
-            const member = (await hashArchiveMembers(archivePath)).find((m) => m.name === memberName)!;
-            const name = basename(memberName);
-            await copyArchiveMember(member, join(getBackupsDir(), name));
-            try {
-                expect((await listArtifacts(ownerId)).map((artifact) => artifact.name)).toContain(name);
-                await restoreHome(name, ownerId, `archive-member-restore-${Date.now()}`);
-            } finally {
-                rmSync(join(getBackupsDir(), name), { force: true });
-            }
-        },
-        PACK_TIMEOUT_MS,
-    );
+    test('a home member copied into the backups folder lists and restores as a per-home artifact', async () => {
+        const { ownerId, member: memberName } = homes[1];
+        const member = findOrFail(await hashArchiveMembers(archivePath), (m) => m.name === memberName);
+        const name = basename(memberName);
+        await copyArchiveMember(member, join(getBackupsDir(), name));
+        try {
+            expect((await listArtifacts(ownerId)).map((artifact) => artifact.name)).toContain(name);
+            await restoreHome(name, ownerId, `archive-member-restore-${Date.now()}`);
+        } finally {
+            rmSync(join(getBackupsDir(), name), { force: true });
+        }
+    });
 
     test('an unreadable env file, a missing DKIM folder and an unreadable TLS key are left out and say so', async () => {
         const small = join(mkdtempSync(join(TEST_DATA_DIR, 'server-install-')), 'archive.tar');
@@ -875,7 +783,6 @@ describe('Whole-server archive', () => {
             await writer.finish({ ...manifest, ...install });
         } finally {
             await writer.abort();
-            delete process.env['EIGEN_ENV_FILE'];
             rmSync(certsDir, { recursive: true, force: true });
         }
         expect((await hashArchiveMembers(small)).map((member) => member.name)).toEqual(['manifest.json']);
@@ -936,7 +843,7 @@ describe('Archive writer and reader', () => {
             header.write(typeflag, 156);
             const archivePath = join(dir, `long-header-${typeflag}.tar`);
             writeFileSync(archivePath, Buffer.concat([header, Buffer.alloc(Math.ceil(size / 512) * 512 + 1024)]));
-            await expect(hashArchiveMembers(archivePath)).rejects.toThrow('header');
+            expect((await rejectionOf(hashArchiveMembers(archivePath))).message).toContain('header');
         }
     });
 
@@ -949,8 +856,8 @@ describe('Archive writer and reader', () => {
             ['lead.txt', lead],
             ['big.bin', big],
         ]);
-        const member = (await hashArchiveMembers(archivePath)).find((m) => m.name === 'big.bin')!;
-        await expect(readArchiveMember(member)).rejects.toThrow('big.bin');
+        const member = findOrFail(await hashArchiveMembers(archivePath), (m) => m.name === 'big.bin');
+        expect((await rejectionOf(readArchiveMember(member))).message).toContain('big.bin');
 
         const dest = join(dir, 'big-copy.bin');
         const readStream = spyOn(fs, 'createReadStream');
@@ -974,7 +881,7 @@ describe('Archive writer and reader', () => {
             ['lead.txt', lead],
             ['empty.txt', empty],
         ]);
-        const member = (await hashArchiveMembers(archivePath)).find((m) => m.name === 'empty.txt')!;
+        const member = findOrFail(await hashArchiveMembers(archivePath), (m) => m.name === 'empty.txt');
         const dest = join(dir, 'empty-copy.txt');
         await copyArchiveMember(member, dest);
         expect(fs.statSync(dest).size).toBe(0);
@@ -982,16 +889,16 @@ describe('Archive writer and reader', () => {
 
     test('a member whose range runs past the end of the archive fails its copy and leaves no file', async () => {
         const archivePath = await writeArchive('cut.tar', [['lead.txt', lead]]);
-        const member = (await hashArchiveMembers(archivePath)).find((m) => m.name === 'lead.txt')!;
+        const member = findOrFail(await hashArchiveMembers(archivePath), (m) => m.name === 'lead.txt');
         fs.truncateSync(archivePath, member.offset + 4);
         const dest = join(dir, 'cut-copy.txt');
-        await expect(copyArchiveMember(member, dest)).rejects.toThrow('lead.txt');
+        expect((await rejectionOf(copyArchiveMember(member, dest))).message).toContain('lead.txt');
         expect(existsSync(dest)).toBe(false);
     });
 
     test('a read error mid-copy fails the copy and leaves no file', async () => {
         const archivePath = await writeArchive('broken.tar', [['lead.txt', lead]]);
-        const member = (await hashArchiveMembers(archivePath)).find((m) => m.name === 'lead.txt')!;
+        const member = findOrFail(await hashArchiveMembers(archivePath), (m) => m.name === 'lead.txt');
         const dest = join(dir, 'broken-copy.txt');
         const realCreateReadStream = fs.createReadStream;
         const readStream = spyOn(fs, 'createReadStream').mockImplementation((path, options) => {
@@ -1000,7 +907,7 @@ describe('Archive writer and reader', () => {
             return stream;
         });
         try {
-            await expect(copyArchiveMember(member, dest)).rejects.toThrow('injected read failure');
+            expect((await rejectionOf(copyArchiveMember(member, dest))).message).toBe('injected read failure');
         } finally {
             readStream.mockRestore();
         }
@@ -1044,6 +951,9 @@ describe('Archive writer and reader', () => {
         }
         const record = (await readServerArchive(archivePath)).verify;
         expect(record.status).toBe('failed');
+        expect(record.failures).toEqual([
+            `backup archive: manifest.json is ${READ_CAP + 1} bytes, too big to read into memory`,
+        ]);
     });
 });
 
@@ -1065,51 +975,120 @@ describe('The unpack', () => {
         for (const [name, tar] of Object.entries(damaged)) {
             const artifact = join(dir, `implicit-${name}.tar.zst`);
             writeFileSync(artifact, Bun.zstdCompressSync(tar));
-            await expect(extractArtifact(artifact, join(dir, `implicit-${name}-out`))).rejects.toMatchObject({
-                code: 'ENOENT',
-            });
+            const error = await rejectionOf(extractArtifact(artifact, join(dir, `implicit-${name}-out`)));
+            expect(error).toHaveProperty('code', 'ENOENT');
         }
     });
 
-    // The room is checked on the disk the verify unpacks on, the backups folder's.
-    test(
-        'a verify of an archive that declares more than the disk holds is refused before it unpacks',
-        async () => {
-            const ownerId = 'unpackroom';
-            const folder = join(dir, 'declared', buildHomeFolderName(ownerId));
-            mkdirSync(folder, { recursive: true });
-            const manifest: BackupManifest = {
-                formatVersion: 1,
-                kind: 'user',
-                ownerId,
-                name: 'Unpack room',
-                createdAt: new Date().toISOString(),
-                appVersion: 'test',
-                server: { domain: 'test.eigen.is', orgId: 'org' },
-                counts: { databases: 0, files: 0, bytes: 1e15 },
-                level: 'full-s3',
-                mounts: [],
-                entries: [],
-            };
-            writeFileSync(join(folder, ARCHIVE_MANIFEST_FILE), JSON.stringify(manifest));
-            const name = freeArtifactName(ownerId, new Date());
-            await packFolder(folder, join(getBackupsDir(), name));
-            const job: BackupJob = {
-                id: crypto.randomUUID(),
-                kind: 'verify',
-                ownerId,
-                state: 'running',
-                progress: { step: 'starting', done: 0, total: 0 },
-                startedAt: new Date(),
-            };
-            try {
-                await expect(runArtifactVerify(name, job, () => {})).rejects.toMatchObject({ status: 507 });
-            } finally {
-                rmSync(join(getBackupsDir(), name), { force: true });
-            }
+    // An artifact may be a file somebody uploaded, so each test below unpacks bytes no writer of ours makes.
+    async function unpack(label: string, ...entries: Iterable<Uint8Array>[]): Promise<string> {
+        const artifact = join(dir, `${label}.tar.zst`);
+        writeFileSync(artifact, Bun.zstdCompressSync(Buffer.concat(entries.flatMap((part) => [...part]))));
+        const out = mkdtempSync(join(dir, `${label}-out-`));
+        await extractArtifact(artifact, out);
+        return out;
+    }
+
+    function* entry(name: string, typeflag: string, body = new Uint8Array()): Generator<Uint8Array> {
+        yield* headerChunks(name, body.length, Date.now(), typeflag, 0o600);
+        yield body;
+        yield new Uint8Array((512 - (body.length % 512)) % 512);
+    }
+
+    const rootFolder = () => headerChunks('root/', 0, Date.now(), DIRECTORY_TYPEFLAG, 0o700);
+
+    test.each(['root/../../escape.txt', '../escape.txt', '/escape.txt'])(
+        'an entry named %s is refused, and nothing is written',
+        async (name) => {
+            const out = mkdtempSync(join(dir, 'named-'));
+            const artifact = join(out, 'named.tar.zst');
+            writeFileSync(
+                artifact,
+                Bun.zstdCompressSync(
+                    Buffer.concat([...rootFolder(), ...entry(name, FILE_TYPEFLAG, Buffer.from('evil'))]),
+                ),
+            );
+            const target = join(out, 'unpacked');
+            const error = await rejectionOf(extractArtifact(artifact, target));
+            expect(error.message).toBe(`backup archive: refusing tar entry "${name}"`);
+            expect(readdirSync(out).sort()).toEqual(['named.tar.zst', 'unpacked']);
+            expect(readdirSync(target)).toEqual(['root']);
         },
-        PACK_TIMEOUT_MS,
     );
+
+    test.each(['1', '2', '3', '4', '6'])(
+        'an entry of typeflag %s, a link or a device, is refused',
+        async (typeflag) => {
+            const error = await rejectionOf(unpack(`typeflag-${typeflag}`, rootFolder(), entry('root/link', typeflag)));
+            expect(error.message).toBe('backup archive: refusing tar entry "root/link", a link or a device');
+        },
+    );
+
+    test("a ustar entry's prefix and name are joined into its path, as bsdtar writes them", async () => {
+        const [header] = headerChunks('c.txt', 4, Date.now(), FILE_TYPEFLAG, 0o600);
+        const prefixed = Uint8Array.from(header);
+        prefixed.set(Buffer.from('root/a'), 345);
+        const out = await unpack(
+            'prefix',
+            rootFolder(),
+            headerChunks('root/a/', 0, Date.now(), DIRECTORY_TYPEFLAG, 0o700),
+            [prefixed, Buffer.from('mail'), new Uint8Array(508)],
+        );
+        expect(readFileSync(join(out, 'root/a/c.txt'), 'utf8')).toBe('mail');
+    });
+
+    test("a GNU long name names the entry after it, and a global pax header's path names none", async () => {
+        const longName = `root/${'long-'.repeat(30)}.txt`;
+        const record = ' path=root/hijacked.txt\n';
+        const pax = `${record.length + 2}${record}`;
+        const out = await unpack(
+            'long-names',
+            rootFolder(),
+            entry('././@LongLink', 'L', Buffer.from(longName)),
+            entry(longName.slice(0, 100), FILE_TYPEFLAG, Buffer.from('long')),
+            entry('pax_global_header', 'g', Buffer.from(pax)),
+            entry('root/own.txt', FILE_TYPEFLAG, Buffer.from('own')),
+        );
+        expect(readdirSync(join(out, 'root')).sort()).toEqual([basename(longName), 'own.txt'].sort());
+        expect(readFileSync(join(out, longName), 'utf8')).toBe('long');
+        expect(readFileSync(join(out, 'root/own.txt'), 'utf8')).toBe('own');
+    });
+
+    // The room is checked on the disk the verify unpacks on, the backups folder's.
+    test('a verify of an archive that declares more than the disk holds is refused before it unpacks', async () => {
+        const ownerId = 'unpackroom';
+        const folder = join(dir, 'declared', buildHomeFolderName(ownerId));
+        mkdirSync(folder, { recursive: true });
+        const manifest: BackupManifest = {
+            formatVersion: 1,
+            kind: 'user',
+            ownerId,
+            name: 'Unpack room',
+            createdAt: new Date().toISOString(),
+            appVersion: 'test',
+            server: { domain: 'test.eigen.is', orgId: 'org' },
+            counts: { databases: 0, files: 0, bytes: 1e15 },
+            level: 'full-s3',
+            mounts: [],
+            entries: [],
+        };
+        writeFileSync(join(folder, ARCHIVE_MANIFEST_FILE), JSON.stringify(manifest));
+        const name = freeArtifactName(ownerId, new Date());
+        await packFolder(folder, join(getBackupsDir(), name));
+        const job: BackupJob = {
+            id: crypto.randomUUID(),
+            kind: 'verify',
+            ownerId,
+            state: 'running',
+            progress: { step: 'starting', done: 0, total: 0 },
+            startedAt: new Date(),
+        };
+        try {
+            expect(await rejectionOf(runArtifactVerify(name, job, () => {}))).toHaveProperty('status', 507);
+        } finally {
+            rmSync(join(getBackupsDir(), name), { force: true });
+        }
+    });
 });
 
 // A home can hold tens of thousands of databases, and each quick_check and Yjs decode blocks the thread. A restore and
@@ -1154,72 +1133,66 @@ describe('verifyFolder', () => {
         for (let index = 1; index < turnsAt.length; index++) expect(turnsAt[index]).toBeGreaterThan(turnsAt[index - 1]);
     });
 
-    test(
-        'gives the event loop a turn after every document it decodes',
-        async () => {
-            const documents = 10;
-            const folder = verifyFixture('verify-documents-');
-            const mountDir = join(folder, 'home', 'mounts', 'm');
-            mkdirSync(mountDir, { recursive: true });
-            const metadata = new Database(join(mountDir, 'metadata.db'));
-            metadata.run(
-                'CREATE TABLE paths (id TEXT PRIMARY KEY, file TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, parentId TEXT, trashedFrom TEXT, size INTEGER, hash TEXT)',
-            );
-            const addRow = metadata.prepare(
-                'INSERT INTO paths (id, file, name, type, parentId) VALUES (?, ?, ?, ?, ?)',
-            );
-            addRow.run('root', '', '', 'folder', null);
-            for (let index = 0; index < documents; index++) {
-                addRow.run(`doc${index}`, '', `doc${index}`, 'doc', 'root');
-                addRow.run(`data${index}`, '', 'data.db', 'file', `doc${index}`);
-            }
-            metadata.close();
+    test('gives the event loop a turn after every document it decodes', async () => {
+        const documents = 10;
+        const folder = verifyFixture('verify-documents-');
+        const mountDir = join(folder, 'home', 'mounts', 'm');
+        mkdirSync(mountDir, { recursive: true });
+        const metadata = new Database(join(mountDir, 'metadata.db'));
+        metadata.run(
+            'CREATE TABLE paths (id TEXT PRIMARY KEY, file TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, parentId TEXT, trashedFrom TEXT, size INTEGER, hash TEXT)',
+        );
+        const addRow = metadata.prepare('INSERT INTO paths (id, file, name, type, parentId) VALUES (?, ?, ?, ?, ?)');
+        addRow.run('root', '', '', 'folder', null);
+        for (let index = 0; index < documents; index++) {
+            addRow.run(`doc${index}`, '', `doc${index}`, 'doc', 'root');
+            addRow.run(`data${index}`, '', 'data.db', 'file', `doc${index}`);
+        }
+        metadata.close();
 
-            // Six thousand one-character edits, each its own update row, so every decode applies them one by one.
-            const source = join(folder, 'source.db');
-            const managed = new ManagedDatabase(COLLAB_DB_CONFIG, source);
-            await managed.open(0);
-            await managed.close({ skipFinalSnapshot: true });
-            const doc = new Y.Doc();
-            const updates: Uint8Array[] = [];
-            doc.on('update', (update: Uint8Array) => updates.push(update));
-            const text = doc.getText('body');
-            for (let index = 0; index < 6_000; index++) text.insert((index * 7919) % (text.length + 1), 'a');
-            const raw = new Database(source);
-            const addUpdate = raw.prepare('INSERT INTO doc_updates (updateData) VALUES (?)');
-            raw.transaction(() => {
-                for (const update of updates) addUpdate.run(update);
-            })();
-            // One file to copy, with no -wal beside it.
-            raw.run('PRAGMA journal_mode = DELETE');
-            raw.close();
-            for (let index = 0; index < documents; index++) {
-                mkdirSync(join(mountDir, 'data', `doc${index}`), { recursive: true });
-                fs.copyFileSync(source, join(mountDir, 'data', `doc${index}`, 'data.db'));
-            }
-            rmSync(source);
+        // Six thousand one-character edits, each its own update row, so every decode applies them one by one.
+        const source = join(folder, 'source.db');
+        const managed = new ManagedDatabase(COLLAB_DB_CONFIG, source);
+        await managed.open(0);
+        await managed.close({ skipFinalSnapshot: true });
+        const doc = new Y.Doc();
+        const updates: Uint8Array[] = [];
+        doc.on('update', (update: Uint8Array) => updates.push(update));
+        const text = doc.getText('body');
+        for (let index = 0; index < 6_000; index++) text.insert((index * 7919) % (text.length + 1), 'a');
+        const raw = new Database(source);
+        const addUpdate = raw.prepare('INSERT INTO doc_updates (updateData) VALUES (?)');
+        raw.transaction(() => {
+            for (const update of updates) addUpdate.run(update);
+        })();
+        // One file to copy, with no -wal beside it.
+        raw.run('PRAGMA journal_mode = DELETE');
+        raw.close();
+        for (let index = 0; index < documents; index++) {
+            mkdirSync(join(mountDir, 'data', `doc${index}`), { recursive: true });
+            fs.copyFileSync(source, join(mountDir, 'data', `doc${index}`, 'data.db'));
+        }
+        rmSync(source);
 
-            const turns = countLoopTurns();
-            const gap = longestLoopGap();
-            const turnsAt: number[] = [];
-            const startedAt = performance.now();
-            try {
-                await verifyFolder(folder, (step) => {
-                    if (step === 'verify documents') turnsAt.push(turns.read());
-                });
-            } finally {
-                turns.stop();
-                gap.stop();
-                rmSync(folder, { recursive: true, force: true });
-            }
-            const elapsed = performance.now() - startedAt;
-            expect(turnsAt).toHaveLength(documents);
-            for (let index = 1; index < turnsAt.length; index++) {
-                expect(turnsAt[index]).toBeGreaterThan(turnsAt[index - 1]);
-            }
-            // Relative, so a loaded machine fails nothing: no pause holds a large part of the whole run.
-            expect(Math.round(gap.read())).toBeLessThan(Math.round(elapsed / 2));
-        },
-        PACK_TIMEOUT_MS,
-    );
+        const turns = countLoopTurns();
+        const gap = longestLoopGap();
+        const turnsAt: number[] = [];
+        const startedAt = performance.now();
+        try {
+            await verifyFolder(folder, (step) => {
+                if (step === 'verify documents') turnsAt.push(turns.read());
+            });
+        } finally {
+            turns.stop();
+            gap.stop();
+            rmSync(folder, { recursive: true, force: true });
+        }
+        const elapsed = performance.now() - startedAt;
+        expect(turnsAt).toHaveLength(documents);
+        for (let index = 1; index < turnsAt.length; index++) {
+            expect(turnsAt[index]).toBeGreaterThan(turnsAt[index - 1]);
+        }
+        // Relative, so a loaded machine fails nothing: no pause holds a large part of the whole run.
+        expect(Math.round(gap.read())).toBeLessThan(Math.round(elapsed / 2));
+    });
 });

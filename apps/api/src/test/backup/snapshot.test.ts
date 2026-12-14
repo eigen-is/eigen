@@ -2,14 +2,12 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { BackupEntry, BackupManifest } from '@workspace/lib/types/backup';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { parseBackupArtifactName } from '@workspace/lib/validation';
-import * as encoding from 'lib0/encoding';
-import * as syncProtocol from 'y-protocols/sync';
+import { inArray } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { twoFactor as twoFactorScheme } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -19,7 +17,7 @@ import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { docUpdates } from '../../lib/collab/schema';
 import { getAvatarsDir } from '../../lib/config/paths';
-import { getDomain, getServerConfig } from '../../lib/config/server-config';
+import { getDomain, getPublicConfig } from '../../lib/config/server-config';
 import { avatarNameOf } from '../../lib/contacts/card-store';
 import { getHome } from '../../lib/home/get-home';
 import { createMountConfig } from '../../lib/mount';
@@ -36,18 +34,26 @@ import {
     drivePost,
     driveTrash,
     driveUpload,
+    eventually,
     findOrFail,
     getTestContext,
+    present,
     TEST_DATA_DIR,
     TEST_PNG_BYTES,
 } from '../setup';
+import { editorSocket, syncUpdateMessage } from './backup-test-helpers';
 
 const LOCAL_MOUNT_ID = 'backup-local';
 const PROBE_TEXT = 'backup-probe';
 // A share to an address with no account is what writes a share_registry row (acl-propagation.ts).
 const SHARE_TARGET = 'outsider@external.test';
+// Names this run's fixture alone, so a rerun in the same process meets none of an earlier run's files.
+const RUN = crypto.randomUUID().slice(0, 8);
 // A user's own SQLite upload, in WAL mode — the file the archive must never rewrite.
-const USER_DB_NAME = 'user-upload.db';
+const USER_DB_NAME = `user-upload-${RUN}.db`;
+// Every run's upload, since alice's home keeps an earlier run's.
+const isUserUpload = (path: string) => /\/user-upload-[^/]+\.db$/.test(path);
+const DOC_NAME = `Backup Doc ${RUN}`;
 // A thumbnail whose paths row is gone: nothing would ever serve it again, so it stays out.
 const ORPHAN_THUMB_ID = 'backup-orphan-thumb';
 // A folder named like one of the skipped ones but somewhere else in the home. The skips are paths.
@@ -69,13 +75,6 @@ async function sha256Of(filePath: string): Promise<string> {
     const hasher = new Bun.CryptoHasher('sha256');
     hasher.update(new Uint8Array(await Bun.file(filePath).arrayBuffer()));
     return hasher.digest('hex');
-}
-
-function syncUpdateMessage(doc: Y.Doc): Uint8Array {
-    const encoder = encoding.createEncoder();
-    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
-    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
-    return encoding.toUint8Array(encoder);
 }
 
 describe('Backup snapshotHome', () => {
@@ -107,7 +106,9 @@ describe('Backup snapshotHome', () => {
         const settings = await home.settings.set({
             mounts: { [LOCAL_MOUNT_ID]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Backup Local' } },
         });
-        await home.drive.addMount(createMountConfig(LOCAL_MOUNT_ID, settings.mounts![LOCAL_MOUNT_ID]));
+        await home.drive.addMount(
+            createMountConfig(LOCAL_MOUNT_ID, present(settings.mounts?.[LOCAL_MOUNT_ID], 'the local mount')),
+        );
 
         const root = await assertJson<DrivePath>(
             await authedRequest(alice.sessionToken, `/drive/${alice.id}/${defaultMountId}/root`),
@@ -118,21 +119,20 @@ describe('Backup snapshotHome', () => {
 
         // Containers: a doc edited over a live collab connection, a sheet, a chat.
         const doc = await drivePost(alice.sessionToken, alice.id, defaultMountId, `folder/${root.id}/create/doc`, {
-            fileName: 'Backup Doc',
+            fileName: DOC_NAME,
         });
         docId = doc.id;
         await drivePost(alice.sessionToken, alice.id, defaultMountId, `folder/${root.id}/create/sheets`, {
-            fileName: 'Backup Sheet',
+            fileName: `Backup Sheet ${RUN}`,
         });
         await drivePost(alice.sessionToken, alice.id, defaultMountId, `folder/${root.id}/create/chat`, {
-            fileName: 'Backup Chat',
+            fileName: `Backup Chat ${RUN}`,
         });
 
         const collab = await home.drive.getCollabDocument(defaultMountId, docId);
         const edit = new Y.Doc();
         edit.getText('probe').insert(0, PROBE_TEXT);
-        const conn = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab.handleMessage>[0];
-        await collab.handleMessage(conn, syncUpdateMessage(edit), async () => true);
+        await collab.handleMessage(editorSocket(), syncUpdateMessage(edit), async () => true);
 
         liveUpdateCount = await home.drive.withDatabase(
             defaultMountId,
@@ -157,7 +157,7 @@ describe('Backup snapshotHome', () => {
             alice.id,
             defaultMountId,
             root.id,
-            new File([TEST_PNG_BYTES], 'trashed.png', { type: 'image/png' }),
+            new File([TEST_PNG_BYTES], `trashed-${RUN}.png`, { type: 'image/png' }),
         );
         await driveTrash(alice.sessionToken, alice.id, defaultMountId, [trashed.id]);
         const kept = await driveUpload<DrivePath>(
@@ -165,7 +165,7 @@ describe('Backup snapshotHome', () => {
             alice.id,
             LOCAL_MOUNT_ID,
             localRoot.id,
-            new File([TEST_PNG_BYTES], 'kept.png', { type: 'image/png' }),
+            new File([TEST_PNG_BYTES], `kept-${RUN}.png`, { type: 'image/png' }),
         );
         keptFileId = kept.id;
         // The upload route generates the thumbnail in the background; written here so the snapshot
@@ -176,7 +176,7 @@ describe('Backup snapshotHome', () => {
             kept.id,
             Buffer.from(TEST_PNG_BYTES),
             'image/png',
-            'kept.png',
+            `kept-${RUN}.png`,
             localMount.downloads.signal,
         );
         expect(thumbnail?.fileName).toBe(`${kept.id}.webp`);
@@ -188,7 +188,7 @@ describe('Backup snapshotHome', () => {
             alice.id,
             defaultMountId,
             root.id,
-            new File([TEST_PNG_BYTES], 'shared.png', { type: 'image/png' }),
+            new File([TEST_PNG_BYTES], `shared-${RUN}.png`, { type: 'image/png' }),
         );
         const aclRes = await authedRequest(
             alice.sessionToken,
@@ -210,7 +210,7 @@ describe('Backup snapshotHome', () => {
                 new Request(`http://localhost/mail/deliver/${alice.email}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'message/rfc822' },
-                    body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
+                    body: eml,
                 }),
             );
             expect(res.status).toBe(200);
@@ -218,11 +218,17 @@ describe('Backup snapshotHome', () => {
         await authedRequest(alice.sessionToken, `/mail/${alice.id}/mailbox/inbox`);
 
         // A contact card and a calendar event.
-        await authedRequest(alice.sessionToken, `/contacts/${alice.id}/contacts`, {
+        const card = await authedRequest(alice.sessionToken, `/contacts/${alice.id}/contacts`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ firstName: 'Backup', lastName: 'Contact', email: ['backup@test.eigen.is'] }),
+            body: JSON.stringify({
+                firstName: 'Backup',
+                lastName: `Contact ${RUN}`,
+                email: ['backup@test.eigen.is'],
+                phone: [],
+            }),
         });
+        expect(card.status).toBe(200);
         // A second card with a photo: its derived webp is the one thing contacts still keeps as a file.
         // Transparent on purpose — the served webp keeps the alpha, which is what makes it more than a cache.
         const sharp = (await import('sharp')).default;
@@ -249,15 +255,17 @@ describe('Backup snapshotHome', () => {
             await authedRequest(alice.sessionToken, `/calendar/${alice.id}/calendars`),
         );
         const calendarId = findOrFail(calendars, (c) => c.isDefault).id;
-        await authedRequest(alice.sessionToken, `/calendar/${alice.id}/calendars/${calendarId}/events`, {
+        const event = await authedRequest(alice.sessionToken, `/calendar/${alice.id}/calendars/${calendarId}/events`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 title: 'Backup Event',
-                start: new Date('2026-09-10T10:00:00Z').toISOString(),
-                end: new Date('2026-09-10T11:00:00Z').toISOString(),
+                startTime: new Date('2026-09-10T10:00:00Z').toISOString(),
+                endTime: new Date('2026-09-10T11:00:00Z').toISOString(),
+                allDay: false,
             }),
         });
+        expect(event.status).toBe(200);
 
         // A user's own database in drive. Journal mode and all, it must come out of the archive
         // byte-identical — the normalization only ever touches container-owned databases.
@@ -284,10 +292,13 @@ describe('Backup snapshotHome', () => {
         // pinned to their user. An app password goes through the real endpoint; a two_factor row is
         // inserted directly, because really enabling 2FA would gate every other test's sign-in.
         const cookie = (token: string) => ({ cookie: `better-auth.session_token=${token}` });
-        apiKeyId = (await auth.api.createApiKey({
-            body: { name: 'backup-app-password' },
-            headers: cookie(alice.sessionToken),
-        }))!.id;
+        apiKeyId = present(
+            await auth.api.createApiKey({
+                body: { name: 'backup-app-password' },
+                headers: cookie(alice.sessionToken),
+            }),
+            'the app password',
+        ).id;
         await auth.api.createApiKey({
             body: { name: 'backup-bob-password' },
             headers: cookie(ctx.bob.user.sessionToken),
@@ -300,7 +311,7 @@ describe('Backup snapshotHome', () => {
                 { id: `${twoFactorId}-bob`, secret: 'seeded', backupCodes: 'seeded', userId: ctx.bob.user.id },
             ])
             .run();
-        const authTeamId = await createTeam(ctx, getServerConfig()!.orgId, `Backup Auth Team ${Date.now()}`);
+        const authTeamId = await createTeam(ctx, getPublicConfig().orgId, `Backup Auth Team ${Date.now()}`);
         await addMember(ctx, authTeamId, alice.id);
         await addMember(ctx, authTeamId, ctx.bob.user.id);
 
@@ -312,7 +323,14 @@ describe('Backup snapshotHome', () => {
 
     // The planted avatar is the one byte this file writes outside its own temp dirs — the server-wide
     // avatars folder is shared, and a later file asking for alice's public avatar would be served it.
-    afterAll(() => rmSync(join(getAvatarsDir(), `${ctx.alice.user.id}.webp`), { force: true }));
+    // The 2FA rows go too: alice's home outlives this file in a rerun, and they would gate no sign-in but this one.
+    afterAll(() => {
+        rmSync(join(getAvatarsDir(), `${ctx.alice.user.id}.webp`), { force: true });
+        getAuthDrizzleDb()
+            .delete(twoFactorScheme)
+            .where(inArray(twoFactorScheme.id, [twoFactorId, `${twoFactorId}-bob`]))
+            .run();
+    });
 
     test('writes the folder layout from the spec', () => {
         expect(existsSync(folder)).toBe(true);
@@ -336,9 +354,12 @@ describe('Backup snapshotHome', () => {
         // projected columns would restore a book that serves no card.
         const db = new Database(join(folder, 'home/eigen.contacts/contacts.db'), { readonly: true });
         try {
-            const rows = db.query('SELECT vcard FROM contacts').all() as { vcard: Uint8Array }[];
-            expect(rows.length).toBeGreaterThanOrEqual(1);
-            expect(new TextDecoder().decode(rows[0].vcard)).toContain('BEGIN:VCARD');
+            const cards = db
+                .query<{ vcard: Uint8Array }, []>('SELECT vcard FROM contacts')
+                .all()
+                .map((row) => new TextDecoder().decode(row.vcard));
+            expect(cards.filter((card) => card.includes(`FN:Backup Contact ${RUN}`))).toHaveLength(1);
+            expect(cards.filter((card) => !card.startsWith('BEGIN:VCARD'))).toEqual([]);
         } finally {
             db.close();
         }
@@ -358,15 +379,15 @@ describe('Backup snapshotHome', () => {
     });
 
     test('manifest describes the home', () => {
-        const config = getServerConfig()!;
+        const config = getPublicConfig();
         expect(manifest.formatVersion).toBe(1);
         expect(manifest.kind).toBe('user');
         expect(manifest.ownerId).toBe(ctx.alice.user.id);
         expect(manifest.email).toBe(ctx.alice.user.email);
         expect(manifest.name).toBe(ctx.alice.user.name);
-        expect(manifest.appVersion.length).toBeGreaterThan(0);
+        expect(manifest.appVersion).toBe(config.version);
         expect(manifest.server).toEqual({ domain: getDomain(), orgId: config.orgId });
-        expect(new Date(manifest.createdAt).getTime()).toBeGreaterThan(0);
+        expect(new Date(manifest.createdAt).toISOString()).toBe(manifest.createdAt);
         expect(manifest.mounts.map((m) => m.id)).toEqual(expect.arrayContaining([LOCAL_MOUNT_ID, defaultMountId]));
         expect(findOrFail(manifest.mounts, (m) => m.id === LOCAL_MOUNT_ID).storageType).toBe('local');
     });
@@ -385,9 +406,7 @@ describe('Backup snapshotHome', () => {
     test('counts add up, and count Eigen databases only', () => {
         // A user's own upload called `user-upload.db` is a file: verify never opens it, and the
         // manifest must not call it a database either.
-        const dbEntries = manifest.entries.filter(
-            (e: BackupEntry) => e.path.endsWith('.db') && !e.path.endsWith(`/${USER_DB_NAME}`),
-        );
+        const dbEntries = manifest.entries.filter((e: BackupEntry) => e.path.endsWith('.db') && !isUserUpload(e.path));
         expect(manifest.entries.some((e) => e.path.endsWith(`/${USER_DB_NAME}`))).toBe(true);
         expect(manifest.counts.databases).toBe(dbEntries.length);
         expect(manifest.counts.files).toBe(manifest.entries.length - dbEntries.length);
@@ -397,7 +416,7 @@ describe('Backup snapshotHome', () => {
     test('every copied database passes quick_check', () => {
         // Eigen's own databases. A user's SQLite upload is copied verbatim, so its journal mode is
         // whatever they uploaded and a read-only open of it may refuse — see the round-trip test.
-        const dbs = files.filter((f) => f.endsWith('.db') && !f.endsWith(`/${USER_DB_NAME}`));
+        const dbs = files.filter((f) => f.endsWith('.db') && !isUserUpload(f));
         expect(dbs.length).toBeGreaterThan(4);
         for (const rel of dbs) {
             let db: Database;
@@ -407,8 +426,8 @@ describe('Backup snapshotHome', () => {
                 throw new Error(`open ${rel}: ${e}`);
             }
             try {
-                const row = db.query('PRAGMA quick_check').get() as { quick_check: string };
-                expect(`${rel}: ${row.quick_check}`).toBe(`${rel}: ok`);
+                const row = db.query<{ quick_check: string }, []>('PRAGMA quick_check').get();
+                expect(`${rel}: ${row?.quick_check}`).toBe(`${rel}: ok`);
             } finally {
                 db.close();
             }
@@ -418,11 +437,11 @@ describe('Backup snapshotHome', () => {
     test('the live collab edit is in the copied data.db', () => {
         const dataDb = findOrFail(
             files,
-            (f) => f.startsWith(`home/mounts/${defaultMountId}/data/Backup Doc.eigendoc/`) && f.endsWith('data.db'),
+            (f) => f.startsWith(`home/mounts/${defaultMountId}/data/${DOC_NAME}.eigendoc/`) && f.endsWith('data.db'),
         );
         const db = new Database(join(folder, dataDb), { readonly: true });
         try {
-            const rows = db.query('SELECT updateData FROM doc_updates').all() as { updateData: Uint8Array }[];
+            const rows = db.query<{ updateData: Uint8Array }, []>('SELECT updateData FROM doc_updates').all();
             expect(rows.length).toBeGreaterThanOrEqual(liveUpdateCount);
             const replay = new Y.Doc();
             for (const row of rows) Y.applyUpdate(replay, new Uint8Array(row.updateData));
@@ -434,7 +453,7 @@ describe('Backup snapshotHome', () => {
 
     test('version history and trash are included, caches are not', () => {
         // Scoped to the seeded doc: the suite shares one home, so other files leave versions too.
-        const versions = files.filter((f) => f.includes('/Backup Doc.eigendoc/versions/'));
+        const versions = files.filter((f) => f.includes(`/${DOC_NAME}.eigendoc/versions/`));
         expect(versions.length).toBe(2);
         expect(files.some((f) => f.includes('/data/.trash/'))).toBe(true);
         // The mount cache dirs and the Maildir spool, by path — a user folder may legitimately be
@@ -467,14 +486,14 @@ describe('Backup snapshotHome', () => {
     });
 
     test('auth.json carries this user rows only', async () => {
-        const rows = (await Bun.file(join(folder, 'auth.json')).json()) as {
+        const rows: {
             user: { id: string }[];
             account: { userId: string }[];
             apikey: { id: string; referenceId: string }[];
             two_factor: { id: string; userId: string }[];
             member: { userId: string }[];
             team_member: { userId: string }[];
-        };
+        } = await Bun.file(join(folder, 'auth.json')).json();
         expect(Object.keys(rows).sort()).toEqual(
             ['account', 'apikey', 'member', 'team_member', 'two_factor', 'user'].sort(),
         );
@@ -500,10 +519,9 @@ describe('Backup snapshotHome', () => {
     });
 
     test('shares.json holds the seeded registry row', async () => {
-        const shares = (await Bun.file(join(folder, 'shares.json')).json()) as {
-            fromUserId: string;
-            targetIdentifier: string;
-        }[];
+        const shares: { fromUserId: string; targetIdentifier: string }[] = await Bun.file(
+            join(folder, 'shares.json'),
+        ).json();
         expect(shares.some((s) => s.targetIdentifier === SHARE_TARGET)).toBe(true);
         expect(shares.every((s) => s.fromUserId === ctx.alice.user.id)).toBe(true);
     });
@@ -538,7 +556,11 @@ describe('Backup snapshotHome under contention', () => {
         await getTestContext();
         // A home of its own: each test here takes a full snapshot, and alice's home holds what every
         // earlier test file left in it — seconds per walk by the time CI reaches this file.
-        owner = await createTestUser('backup-contention@test.eigen.is', 'testpassword123', 'Backup Contention');
+        owner = await createTestUser(
+            `backup-contention-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Backup Contention',
+        );
         home = await getHome(owner.id);
         const mounts = await assertJson<{ id: string }[]>(
             await authedRequest(owner.sessionToken, `/drive/${owner.id}/mounts`),
@@ -561,7 +583,7 @@ describe('Backup snapshotHome under contention', () => {
         // Written through the live handle and never checkpointed: only a VACUUM INTO of that handle
         // sees them, a copy of the main file does not.
         const collab = await home.drive.getCollabDocument(mountId, doc.id);
-        const conn = { send() {}, readyState: 1 } as unknown as Parameters<typeof collab.handleMessage>[0];
+        const conn = editorSocket();
         for (let i = 0; i < UPDATE_COUNT; i++) {
             const edit = new Y.Doc();
             edit.getText(`probe-${i}`).insert(0, `${PROBE_TEXT}-${i}`);
@@ -575,13 +597,22 @@ describe('Backup snapshotHome under contention', () => {
         });
         const lockHolder = mount.withPathLock(doc.id, () => held);
 
+        // The snapshot asks for the held lock; until it is let go, it has not settled.
+        const lockCalls = spyOn(mount, 'withPathLock');
         const target = mkdtempSync(join(TEST_DATA_DIR, 'backup-race-'));
         let settled = false;
         const running = snapshotHome(home, target).then((m) => {
             settled = true;
             return m;
         });
-        await Bun.sleep(200);
+        try {
+            await eventually(
+                async () => lockCalls.mock.calls.some(([pathId]) => pathId === doc.id) || undefined,
+                'the snapshot to wait on the held container lock',
+            );
+        } finally {
+            lockCalls.mockRestore();
+        }
         expect(settled).toBe(false);
         release();
         const manifest = await running;
@@ -594,7 +625,7 @@ describe('Backup snapshotHome under contention', () => {
         );
         const db = new Database(join(folder, entry.path), { readonly: true });
         try {
-            const rows = db.query('SELECT updateData FROM doc_updates').all() as { updateData: Uint8Array }[];
+            const rows = db.query<{ updateData: Uint8Array }, []>('SELECT updateData FROM doc_updates').all();
             const replay = new Y.Doc();
             for (const row of rows) Y.applyUpdate(replay, new Uint8Array(row.updateData));
             for (let i = 0; i < UPDATE_COUNT; i++) {
@@ -660,7 +691,7 @@ describe('Backup snapshotHome for a team', () => {
 
     beforeAll(async () => {
         const ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const orgId = getPublicConfig().orgId;
         const teamId = await createTeam(ctx, orgId, `Backup Team ${Date.now()}`);
         await addTeamMount(ctx, teamId, 'Team Files');
 
@@ -692,10 +723,7 @@ describe('Backup artifact names', () => {
         for (const ownerId of ['a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d', 'team_abc123']) {
             const name = freeArtifactName(ownerId, at);
             expect(name).toBe(`home-${ownerId}-20260909-140307.tar.zst`);
-            const parsed = parseBackupArtifactName(name);
-            expect(parsed).not.toBeNull();
-            expect(parsed!.ownerId).toBe(ownerId);
-            expect(parsed!.at.toISOString()).toBe(at.toISOString());
+            expect(parseBackupArtifactName(name)).toEqual({ ownerId, at });
         }
     });
 

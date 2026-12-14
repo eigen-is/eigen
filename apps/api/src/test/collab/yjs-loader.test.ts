@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Y from 'yjs';
-import { compressBlob } from '../../lib/collab/blob-codec';
+import { compressBlob, decompressBlob } from '../../lib/collab/blob-codec';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import * as schema from '../../lib/collab/schema';
 import {
@@ -73,9 +73,13 @@ describe('readYjsStatePayload', () => {
         const { managedDb } = await makeCollabDb();
         const payload = readYjsStatePayload(managedDb);
 
-        expect(payload.snapshot).not.toBeNull();
-        expect(payload.snapshot!.lastUpdateId).toBe(4);
-        expect(payload.snapshot!.data).toBeInstanceOf(ArrayBuffer);
+        const { snapshot } = payload;
+        if (!snapshot) throw new Error('Expected the snapshot');
+        const base = new Y.Doc();
+        Y.applyUpdate(base, decompressBlob(new Uint8Array(snapshot.data)));
+        expect(base.getMap('state').get('snapshot')).toBe(JSON.stringify([{ id: 'sheet-1', name: 'Base' }]));
+        expect(snapshot.lastUpdateId).toBe(4);
+        expect(snapshot.data).toBeInstanceOf(ArrayBuffer);
         expect(payload.updates.map((u) => u.id)).toEqual([5, 6]);
         for (const update of payload.updates) expect(update.data).toBeInstanceOf(ArrayBuffer);
 

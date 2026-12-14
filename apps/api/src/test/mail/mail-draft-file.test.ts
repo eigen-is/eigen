@@ -25,8 +25,6 @@ import {
     uploadDraftAttachment,
 } from '../setup';
 
-const isWindows = process.platform === 'win32';
-
 const to: AddressObject = { value: [{ address: 'bob@test.eigen.is', name: 'Bob' }], text: 'Bob <bob@test.eigen.is>' };
 const plan: AttachmentReference = {
     type: 'reference',
@@ -42,7 +40,7 @@ const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('
 const PILL = '<div><a href="https://eigen.test/doc">Open Plan →</a></div>';
 const block = (data: string) => `<!--eigen-refs:${data}-->${PILL}<!--/eigen-refs-->`;
 
-describe.skipIf(isWindows)('Mail — a draft file is the only copy of the draft', () => {
+describe('Mail — a draft file is the only copy of the draft', () => {
     let user: TestUser;
     let seeds = 0;
 

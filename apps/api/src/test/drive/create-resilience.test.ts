@@ -20,7 +20,7 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
-import { collectSSE, findOrFail, getTestContext } from '../setup';
+import { collectSSE, findOrFail, getTestContext, rejectionOf } from '../setup';
 
 // Drive.create over a FaultStorage mount: a provisioning failure must leave no container row, since a
 // surviving row occupies the name and 503s on every later open. A failed upload leaves no temp behind.
@@ -66,7 +66,9 @@ describe('Drive.create is atomic under degraded storage', () => {
         const sse = await collectSSE(ownerId);
 
         fault.failNextExists = 1; // the create-mode probe for the container's data.db
-        await expect(drive.create(MOUNT_ID, rootId, 'Notes', 'doc', user)).rejects.toThrow();
+        expect((await rejectionOf(drive.create(MOUNT_ID, rootId, 'Notes', 'doc', user))).message).toBe(
+            'injected exists failure (503)',
+        );
 
         const listing = await drive.getFolderContents(MOUNT_ID, rootId);
         expect(listing.find((p) => p.name === 'Notes.eigendoc')).toBeUndefined();
@@ -88,7 +90,9 @@ describe('Drive.create is atomic under degraded storage', () => {
         fault.failReadKeys.add(await mount.getStorageKey(commentsDb.id));
         const sse = await collectSSE(ownerId);
 
-        await expect(drive.create(MOUNT_ID, chatFolder.id, 'Card 1', 'chat', user)).rejects.toThrow();
+        expect((await rejectionOf(drive.create(MOUNT_ID, chatFolder.id, 'Card 1', 'chat', user))).message).toBe(
+            'Storage unavailable',
+        );
 
         expect(await mount.getChildByName(chatFolder.id, 'Card 1.eigenchat')).toBeNull();
         sse.stop();
@@ -107,15 +111,13 @@ describe('Drive.create is atomic under degraded storage', () => {
 
         await fault.inner.delete(key);
         const missing = await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}).catch((e: unknown) => e);
-        expect(missing).toBeInstanceOf(ApiError);
-        expect(missing).toMatchObject({ status: 410 });
+        expect(missing instanceof ApiError && missing.status).toBe(410);
 
         // A 0-byte object is the same refusal one layer down: ManagedDatabase's mustExist guard
         // must not open an empty working copy as a fresh database.
         await fault.inner.write(key, new Uint8Array(0));
         const empty = await mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {}).catch((e: unknown) => e);
-        expect(empty).toBeInstanceOf(ApiError);
-        expect(empty).toMatchObject({ status: 503 });
+        expect(empty instanceof ApiError && empty.status).toBe(503);
     });
 
     test('a data.db file deleted from a local mount 410s on open', async () => {
@@ -137,8 +139,7 @@ describe('Drive.create is atomic under degraded storage', () => {
             const missing = await localMount
                 .withDatabase(COLLAB_DB_CONFIG, dataDb.id, async () => {})
                 .catch((e: unknown) => e);
-            expect(missing).toBeInstanceOf(ApiError);
-            expect(missing).toMatchObject({ status: 410 });
+            expect(missing instanceof ApiError && missing.status).toBe(410);
         } finally {
             await localMount.deletePath(doc.id);
         }
@@ -209,7 +210,9 @@ describe('Drive.uploadFiles under degraded storage', () => {
         const before = new Set(readdirSync(mount.tmpDir));
 
         fault.failNextWrites = 1;
-        await expect(drive.uploadFiles(MOUNT_ID, rootId, request, 1024, user)).rejects.toThrow();
+        expect((await rejectionOf(drive.uploadFiles(MOUNT_ID, rootId, request, 1024, user))).message).toBe(
+            'injected upload failure (503)',
+        );
         expect(readdirSync(mount.tmpDir).filter((entry) => !before.has(entry))).toEqual([]);
     });
 });

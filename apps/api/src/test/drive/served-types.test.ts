@@ -68,6 +68,7 @@ describe('the types a served file goes out under', () => {
 
     test('an upload with no part type is served inline under the sandbox', async () => {
         const res = await embed(await upload('payload.bin', null));
+        expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('application/octet-stream');
         expect(res.headers.get('content-security-policy')).toBe(SANDBOX_CSP);
     });

@@ -112,60 +112,36 @@ function hostile(i: number): { name: string; bytes: Buffer } {
     return { name, bytes: Buffer.from(env + s, 'binary') };
 }
 
-// parseMail is synchronous, so a hang can't be raced against a timer: a run past `ms` counts as one.
-function parseTimed(bytes: Buffer, ms: number): { ok: boolean; err?: string; timedOut?: boolean } {
-    const t0 = performance.now();
-    let result: { ok: boolean; err?: string };
+// parseMail is synchronous, so a hang holds the worker until the test's timeout ends it. A refusal is fine for
+// malformed input, as long as it is an Error the import route can answer with a 400.
+function outcomeOf(bytes: Buffer): 'parsed' | 'refused' {
     try {
         parseMail(bytes);
-        result = { ok: true };
-    } catch (e) {
-        result = { ok: false, err: e instanceof Error ? e.message : String(e) };
+        return 'parsed';
+    } catch (error) {
+        if (error instanceof Error) return 'refused';
+        throw error;
     }
-    return performance.now() - t0 > ms ? { ...result, timedOut: true } : result;
 }
 
 describe('mail parser fuzzing (hostile input)', () => {
     test('500 deterministic hostile messages: no crash / no hang / bounded', () => {
-        const N = 500;
-        const PER_INPUT_TIMEOUT = 4000;
-        const rss0 = process.memoryUsage().rss;
-        const slow: { i: number; name: string; ms: number }[] = [];
-        const hangs: { i: number; name: string }[] = [];
-        const errsByName = new Map<string, number>();
-
-        for (let i = 0; i < N; i++) {
+        const parsedByName = new Map<string, number>();
+        for (let i = 0; i < 500; i++) {
             const { name, bytes } = hostile(i);
-            const t0 = performance.now();
-            const res = parseTimed(bytes, PER_INPUT_TIMEOUT);
-            const ms = performance.now() - t0;
-            if (res.timedOut) hangs.push({ i, name });
-            if (ms > 200) slow.push({ i, name, ms });
-            if (res.err) errsByName.set(name, (errsByName.get(name) ?? 0) + 1);
-            // A rejected parse is FINE (malformed input) — we only fail on hang.
-            expect(res.timedOut ?? false).toBe(false);
+            if (outcomeOf(bytes) === 'parsed') parsedByName.set(name, (parsedByName.get(name) ?? 0) + 1);
         }
-
-        const rss1 = process.memoryUsage().rss;
-        const grewMB = (rss1 - rss0) / 1024 / 1024;
-        slow.sort((a, b) => b.ms - a.ms);
-        console.log('[fuzz] parse errors (expected, by kind):', Object.fromEntries(errsByName));
-        console.log('[fuzz] slowest inputs (ms):', slow.slice(0, 8));
-        console.log('[fuzz] hangs:', hangs);
-        console.log(`[fuzz] RSS delta over ${N} parses: ${grewMB.toFixed(1)} MB`);
-        expect(hangs.length).toBe(0);
-    }, 60_000);
+        // Every kind of hostile input still yields messages, so the net reaches past the first header.
+        expect([...parsedByName.keys()].sort()).toEqual(
+            [...new Set(Array.from({ length: 9 }, (_, i) => hostile(i).name))].sort(),
+        );
+    });
 
     test('extreme nested-multipart depth (5000) is bounded, does not hang/stack-overflow', () => {
         let s = 'From: a@b.com\r\n';
         const depth = 5000;
         for (let k = 0; k < depth; k++) s += `Content-Type: multipart/mixed; boundary="L${k}"\r\n\r\n--L${k}\r\n`;
         s += 'Content-Type: text/plain\r\n\r\nleaf\r\n';
-        const t0 = performance.now();
-        const res = parseTimed(Buffer.from(s, 'binary'), 5000);
-        console.log(
-            `[fuzz] nested-5000 depth: ${(performance.now() - t0).toFixed(0)}ms, timedOut=${res.timedOut ?? false}, err=${res.err ?? 'none'}`,
-        );
-        expect(res.timedOut ?? false).toBe(false);
-    }, 20_000);
+        expect(() => parseMail(Buffer.from(s, 'binary'))).toThrow('Max allowed child nodes exceeded');
+    });
 });

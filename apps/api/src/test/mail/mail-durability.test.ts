@@ -14,34 +14,52 @@ import * as fsPromises from 'node:fs/promises';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/constants/mailboxes';
+import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
-import { readMailTotalSize } from '../../lib/mail/maildir-store';
+import { MaildirStore, readMailTotalSize } from '../../lib/mail/maildir-store';
 import { boxDir, makeEml, seedMaildirFolder } from '../mail-test-helpers';
-import { createTestUser, ensureServer, eventually, TEST_DATA_DIR } from '../setup';
+import { createTestUser, ensureServer, eventually, present, rejectionOf, TEST_DATA_DIR } from '../setup';
 
 // Durability can only be proven by killing the machine, so what these tests pin is the protocol that buys
 // it: the bytes are fsynced before the rename that publishes them, and every directory whose entries the
 // index depends on is fsynced after. Each maildir write path is driven through the mail domain while
 // FileHandle.sync and fs.promises.rename are spied, and every synced fd is identified by its inode.
 
-let userId: string;
 let counter = 0;
 
 beforeAll(async () => {
     await ensureServer();
-    const user = await createTestUser(`durability-${Date.now()}@test.eigen.is`, 'testpassword123', 'Durability');
-    userId = user.id;
-    await getHome(userId);
 });
 
-const box = (mailbox: string) => boxDir(userId, mailbox);
-const inbox = (dir: string) => join(box(MAILBOX_INBOX), dir);
+// A user per test: a fault test leaves files in new/ or tmp/ that another test's listing or directory read sees.
+async function mailUser() {
+    const user = await createTestUser(
+        `durability-${crypto.randomUUID()}@test.eigen.is`,
+        'testpassword123',
+        'Durability',
+    );
+    // The welcome mail is filed straight into cur/ with its row, so new/ is empty below.
+    const home = await getHome(user.id);
+    const box = (mailbox: string) => boxDir(user.id, mailbox);
+    const inbox = (dir: string) => join(box(MAILBOX_INBOX), dir);
+    const saveDraft = (subject: string, text: string, id?: string) =>
+        home.mail.messageHandleDraft({
+            id,
+            subject,
+            to: { value: [{ address: 'bob@test.eigen.is', name: 'Bob' }], text: 'bob@test.eigen.is' },
+            text,
+            html: `<p>${text}</p>`,
+        });
+    const draftFiles = (id: string) =>
+        readdirSync(join(box(MAILBOX_DRAFTS), 'cur')).filter((name) => name.startsWith(`${id},`));
+    return { userId: user.id, home, box, inbox, saveDraft, draftFiles };
+}
 
 const eml = (subject: string) => Buffer.from(makeEml(subject, { to: 'durability@test.eigen.is' }), 'utf-8');
 
 async function syncProto(): Promise<{ sync: () => Promise<void> }> {
     const probe = await open(TEST_DATA_DIR, 'r');
-    const proto = Object.getPrototypeOf(probe) as { sync: () => Promise<void> };
+    const proto: { sync: () => Promise<void> } = Object.getPrototypeOf(probe);
     await probe.close();
     return proto;
 }
@@ -85,7 +103,7 @@ async function record(dirs: Record<string, string>, fn: () => Promise<void>): Pr
 
 describe('Maildir write durability', () => {
     test('a delivery fsyncs the message before the rename into cur/', async () => {
-        const home = await getHome(userId);
+        const { home, inbox } = await mailUser();
         const dirs = { tmp: inbox('tmp'), new: inbox('new'), cur: inbox('cur') };
 
         const events = await record(dirs, async () => {
@@ -99,7 +117,7 @@ describe('Maildir write durability', () => {
     });
 
     test('a draft save fsyncs the EML before the rename into Drafts cur/', async () => {
-        const home = await getHome(userId);
+        const { home, box } = await mailUser();
         const dirs = {
             tmp: join(box(MAILBOX_DRAFTS), 'tmp'),
             cur: join(box(MAILBOX_DRAFTS), 'cur'),
@@ -118,23 +136,10 @@ describe('Maildir write durability', () => {
         expect(readdirSync(dirs.tmp)).toEqual([]);
     });
 
-    const saveDraft = async (subject: string, text: string, id?: string) => {
-        const home = await getHome(userId);
-        return home.mail.messageHandleDraft({
-            id,
-            subject,
-            to: { value: [{ address: 'bob@test.eigen.is', name: 'Bob' }], text: 'bob@test.eigen.is' },
-            text,
-            html: `<p>${text}</p>`,
-        });
-    };
-    const draftFiles = (id: string) =>
-        readdirSync(join(box(MAILBOX_DRAFTS), 'cur')).filter((name) => name.startsWith(`${id},`));
-
     test('a re-save lands the new file and its fsyncs before the old file goes', async () => {
+        const { home, box, saveDraft, draftFiles } = await mailUser();
         const draft = await saveDraft('Ordered save', 'first');
         const cur = join(box(MAILBOX_DRAFTS), 'cur');
-        const home = await getHome(userId);
 
         const events = await record({ cur, tmp: join(box(MAILBOX_DRAFTS), 'tmp') }, async () => {
             await saveDraft('Ordered save', 'final', draft.id);
@@ -147,6 +152,7 @@ describe('Maildir write durability', () => {
 
     // Dovecot keys a UID on the name before the `:`. A save that kept it would serve new bytes under an old UID.
     test('two saves of the same size land under two names, with one file on disk', async () => {
+        const { home, saveDraft, draftFiles } = await mailUser();
         const draft = await saveDraft('Same size', 'aaaa');
         const [first] = draftFiles(draft.id);
         const saved = await saveDraft('Same size', 'bbbb', draft.id);
@@ -156,13 +162,12 @@ describe('Maildir write durability', () => {
         expect(files).toHaveLength(1);
         expect(files[0].split(':')[0]).not.toBe(first.split(':')[0]);
         expect(files[0]).toContain(`,S=${saved.size}:2,`);
-        const home = await getHome(userId);
-        expect((await home.mail.messageGet(draft.id))?.text).toContain('bbbb');
+        expect(present(await home.mail.messageGet(draft.id), 'the draft').text).toContain('bbbb');
         expect(await home.mail.size()).toBe(await readMailTotalSize(home.fs));
     });
 
     test('a flag change keeps the name a save gave, and the id stays', async () => {
-        const home = await getHome(userId);
+        const { home, saveDraft, draftFiles } = await mailUser();
         const saved = await saveDraft('Flagged', 'words');
         const [named] = draftFiles(saved.id);
         await home.mail.messagesSetFlags([saved.id], { flagged: true });
@@ -175,21 +180,22 @@ describe('Maildir write durability', () => {
     });
 
     test('a save that throws on a missing staged part leaves the draft whole', async () => {
-        const home = await getHome(userId);
+        const { home, saveDraft, draftFiles } = await mailUser();
         const draft = await saveDraft('Whole draft', 'the words that must stay');
         const files = draftFiles(draft.id);
         const before = await home.mail.size();
 
-        await expect(
+        const error = await rejectionOf(
             home.mail.messageHandleDraft(
                 { id: draft.id, subject: 'Lost', text: 'replacement', html: '<p>replacement</p>' },
                 { tempAttachmentIds: ['never-staged'] },
             ),
-        ).rejects.toThrow("Temp attachment 'never-staged' not found");
+        );
+        expect(error.message).toContain("Temp attachment 'never-staged' not found");
 
-        const read = await home.mail.messageGet(draft.id);
-        expect(read?.subject).toBe('Whole draft');
-        expect(read?.text).toContain('the words that must stay');
+        const read = present(await home.mail.messageGet(draft.id), 'the draft');
+        expect(read.subject).toBe('Whole draft');
+        expect(read.text).toContain('the words that must stay');
         expect(draftFiles(draft.id)).toEqual(files);
         expect(await home.mail.size()).toBe(before);
     });
@@ -200,7 +206,7 @@ describe('Maildir write durability', () => {
         const OLD_MTIME = new Date(Date.now() - 60 * 60 * 1000);
 
         test('a sync keeps the file the row names when it is the newer', async () => {
-            const home = await getHome(userId);
+            const { home, box, saveDraft, draftFiles } = await mailUser();
             const draft = await saveDraft('Crash after the row', 'the new words');
             const cur = join(box(MAILBOX_DRAFTS), 'cur');
             const [file] = draftFiles(draft.id);
@@ -215,12 +221,12 @@ describe('Maildir write durability', () => {
             }, 'the stray removed');
 
             expect(draftFiles(draft.id)).toEqual([file]);
-            expect((await home.mail.messageGet(draft.id))?.text).toContain('the new words');
+            expect(present(await home.mail.messageGet(draft.id), 'the draft').text).toContain('the new words');
             expect(await home.mail.size()).toBe(await readMailTotalSize(home.fs));
         });
 
         test('a sync moves the row to the new file when the crash came before the row', async () => {
-            const home = await getHome(userId);
+            const { home, box, saveDraft, draftFiles } = await mailUser();
             const draft = await saveDraft('Crash before the row', 'the old words');
             const cur = join(box(MAILBOX_DRAFTS), 'cur');
             const oldPath = join(cur, draftFiles(draft.id)[0]);
@@ -241,7 +247,7 @@ describe('Maildir write durability', () => {
         });
 
         test('a draft deleted after the crash does not come back', async () => {
-            const home = await getHome(userId);
+            const { home, box, saveDraft, draftFiles } = await mailUser();
             const draft = await saveDraft('Deleted after the crash', 'the words');
             const cur = join(box(MAILBOX_DRAFTS), 'cur');
             const copy = `${draft.id},S=1:2,DS`;
@@ -261,7 +267,7 @@ describe('Maildir write durability', () => {
     });
 
     test('a flag change fsyncs the one directory its rename lands in', async () => {
-        const home = await getHome(userId);
+        const { home, inbox } = await mailUser();
         const messageId = await home.mail.mailboxDeliver(eml('Durable flag'));
         const dirs = { cur: inbox('cur') };
 
@@ -273,7 +279,7 @@ describe('Maildir write durability', () => {
     });
 
     test('a move fsyncs the target directory and then the one it left', async () => {
-        const home = await getHome(userId);
+        const { home, box, inbox } = await mailUser();
         const messageId = await home.mail.mailboxDeliver(eml('Durable move'));
         const dirs = { inbox: inbox('cur'), trash: join(box(MAILBOX_TRASH), 'cur') };
 
@@ -285,7 +291,7 @@ describe('Maildir write durability', () => {
     });
 
     test('a bulk move renames every message first, then fsyncs the target and the folder they left once', async () => {
-        const home = await getHome(userId);
+        const { home, box, inbox } = await mailUser();
         const ids: string[] = [];
         for (const subject of ['Bulk 1', 'Bulk 2', 'Bulk 3']) ids.push(await home.mail.mailboxDeliver(eml(subject)));
         const dirs = { inbox: inbox('cur'), trash: join(box(MAILBOX_TRASH), 'cur') };
@@ -298,7 +304,7 @@ describe('Maildir write durability', () => {
     });
 
     test('a delete fsyncs the directory after the unlink it made durable', async () => {
-        const home = await getHome(userId);
+        const { home, inbox } = await mailUser();
         const messageId = await home.mail.mailboxDeliver(eml('Durable delete'));
         const dirs = { cur: inbox('cur') };
 
@@ -312,7 +318,7 @@ describe('Maildir write durability', () => {
     test('new/ to cur/ fsyncs cur/ once for the whole batch', async () => {
         // A cold sync of a large new/ would otherwise pay one directory fsync per message for the one
         // directory every rename lands in.
-        const home = await getHome(userId);
+        const { userId, home, box } = await mailUser();
         seedMaildirFolder(userId, 'Batched');
         const dirs = { new: join(box('Batched'), 'new'), cur: join(box('Batched'), 'cur') };
         for (const subject of ['One', 'Two', 'Three']) {
@@ -332,7 +338,7 @@ describe('Maildir write durability', () => {
     test('a delivery survives a directory fsync the file system refuses', async () => {
         // The message is already in cur/ when a directory fsync fails, so failing the delivery would make
         // the sending MTA retry a message that landed — every retry a duplicate.
-        const home = await getHome(userId);
+        const { home } = await mailUser();
         const handleProto = await syncProto();
         const realSync = handleProto.sync;
         const spy = spyOn(handleProto, 'sync').mockImplementation(async function (this: FileHandle) {
@@ -347,11 +353,13 @@ describe('Maildir write durability', () => {
             spy.mockRestore();
         }
 
-        expect(home.mail.messageGetSummary(messageId)?.subject).toBe('Refused directory fsync');
+        expect(present(home.mail.messageGetSummary(messageId), 'the delivered row').subject).toBe(
+            'Refused directory fsync',
+        );
     });
 
     test('a failed file fsync fails the delivery and stages nothing', async () => {
-        const home = await getHome(userId);
+        const { home, inbox } = await mailUser();
         const handleProto = await syncProto();
         const realSync = handleProto.sync;
         const spy = spyOn(handleProto, 'sync').mockImplementation(async function (this: FileHandle) {
@@ -360,7 +368,7 @@ describe('Maildir write durability', () => {
         });
 
         try {
-            await expect(home.mail.mailboxDeliver(eml('Doomed delivery'))).rejects.toThrow('EIO');
+            expect((await rejectionOf(home.mail.mailboxDeliver(eml('Doomed delivery')))).message).toContain('EIO');
         } finally {
             spy.mockRestore();
         }
@@ -370,12 +378,11 @@ describe('Maildir write durability', () => {
     });
 
     test('a new/ rename that fails without an errno fails the sync instead of vanishing', async () => {
-        const home = await getHome(userId);
+        const { userId, home, box } = await mailUser();
         // A folder with no rows yet, so its first open waits for the sync.
-        const folder = `Refused-${Date.now()}`;
-        seedMaildirFolder(userId, folder);
+        seedMaildirFolder(userId, 'Refused');
         const body = eml('Code-less rename');
-        writeFileSync(join(box(folder), 'new', `${Date.now()}.M${counter++}P1Q1.host,S=${body.byteLength}`), body);
+        writeFileSync(join(box('Refused'), 'new', `${Date.now()}.M${counter++}P1Q1.host,S=${body.byteLength}`), body);
         const realRename = fsPromises.rename;
         const spy = spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
             if (String(from).includes('/new/')) throw new Error('rename refused');
@@ -383,23 +390,24 @@ describe('Maildir write durability', () => {
         });
 
         try {
-            await expect(home.mail.mailboxGet(folder)).rejects.toThrow('rename refused');
+            const error = await rejectionOf(home.mail.mailboxGet('Refused'));
+            expect(error.message).toContain('rename refused');
         } finally {
             spy.mockRestore();
         }
     });
 
-    const sweeper = async () => {
-        const home = await getHome(userId);
-        const { store } = home.mail as unknown as { store: { cleanupStaleTemps: () => Promise<void> } };
+    // The sweep a home load starts, run on demand over the same Maildir.
+    const sweeper = (home: Home) => {
+        const store = new MaildirStore(home);
         return () => store.cleanupStaleTemps();
     };
 
     // An import stamps its staged file with the day the message arrived, so the file's own time says nothing
     // about how long ago it was written.
     test('an import of an old message lands when the tmp/ sweep runs between its write and its rename', async () => {
-        const home = await getHome(userId);
-        const sweep = await sweeper();
+        const { home } = await mailUser();
+        const sweep = sweeper(home);
         const realRename = fsPromises.rename;
         let sweeps = 0;
         const spy = spyOn(fsPromises, 'rename').mockImplementation(async (from, to) => {
@@ -421,7 +429,8 @@ describe('Maildir write durability', () => {
     });
 
     test('a tmp/ file a crash left behind is swept after 36 hours', async () => {
-        const sweep = await sweeper();
+        const { home, inbox } = await mailUser();
+        const sweep = sweeper(home);
         const left = join(inbox('tmp'), 'left.M1P1Q1.host,S=4');
         writeFileSync(left, 'body');
 

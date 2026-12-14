@@ -33,6 +33,8 @@ describe('shared.db v3 migration', () => {
         migrate(db, 0, SHARED_DB_CONFIG.currentVersion);
         const insert = "INSERT INTO shared_paths (ownerId, mountId, pathId, sharedAt) VALUES ('o', 'm', 'p', 1)";
         db.exec(insert);
-        expect(() => db.exec(insert)).toThrow();
+        expect(() => db.exec(insert)).toThrow(
+            'UNIQUE constraint failed: shared_paths.ownerId, shared_paths.mountId, shared_paths.pathId',
+        );
     });
 });

@@ -15,6 +15,7 @@ import { ApiError } from '../../lib/core/errors';
 import * as collabSource from '../../lib/document/transform/collab-source';
 import type { TransformPriority } from '../../lib/document/transform/runner';
 import { BUSY_MESSAGE, documentTransformRunner } from '../../lib/document/transform/runner';
+import * as drive from '../../lib/drive';
 import { getDataEpoch } from '../../lib/home/data-epoch';
 import { getHome } from '../../lib/home/get-home';
 import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
@@ -156,7 +157,7 @@ async function member(pathId: string) {
         const behind = () =>
             stored.getText('probe').toString() !== doc.getText('probe').toString() ||
             !Buffer.from(Y.encodeStateVector(stored)).equals(Buffer.from(Y.encodeStateVector(doc)));
-        while (behind()) await Bun.sleep(5);
+        await eventually(async () => (behind() ? undefined : true), 'the server document to hold the edit');
     };
     const write = (text: string) => edit((held) => held.getText('probe').insert(held.getText('probe').length, text));
     return { edit, write };
@@ -165,6 +166,26 @@ async function member(pathId: string) {
 // The transform jobs the route enqueued, read off the runner's calls.
 function stateJobs(run: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>) {
     return run.mock.calls.filter(([request]) => request.kind === 'collab-state');
+}
+
+// Counts the state requests for a path that have read their access, after which each has joined a build or started
+// its own. `settled` resolves once `count` of them have, and every step that follows the read has run.
+function watchAccessReads(pathId: string) {
+    const real = drive.getReaderAccess;
+    const reads: Promise<unknown>[] = [];
+    const spy = spyOn(drive, 'getReaderAccess').mockImplementation((ownerId, mountId, id, user) => {
+        const read = real(ownerId, mountId, id, user);
+        if (id === pathId) reads.push(read);
+        return read;
+    });
+    return {
+        settled: async (count: number) => {
+            await eventually(async () => (reads.length >= count ? true : undefined), `${count} access reads`);
+            await Promise.all(reads);
+            await new Promise((resolve) => setImmediate(resolve));
+        },
+        restore: () => spy.mockRestore(),
+    };
 }
 
 // Holds every state job of the given priorities before it reaches the runner, until released or failed, and counts the
@@ -418,38 +439,45 @@ describe('one version is built once and then served from its file', () => {
             const visitor = visit(doc.id);
             await eventually(async () => (held.started('background') === 1 ? true : undefined));
             const owner = authedRequest(alice.sessionToken, stateUrl(doc.id));
-            const answered = await Promise.race([owner.then(() => 'answered'), Bun.sleep(3000).then(() => 'waited')]);
-            expect(answered).toBe('answered');
+            await eventually(
+                async () => (held.started('foreground') === 1 ? true : undefined),
+                "the owner's own build",
+            );
+            // The visitor's build is still held, so only the owner's own build can answer it.
+            const owned = await owner;
             expect(held.started('foreground')).toBe(1);
+            expect(held.started('background')).toBe(1);
             held.release();
-            const [visited, owned] = await Promise.all([visitor, owner]);
+            const visited = await visitor;
             expect((await docOf(visited)).getText('probe').toString()).toBe('raced');
             expect((await docOf(owned)).getText('probe').toString()).toBe('raced');
         } finally {
             held.restore();
         }
         expect((await cachedFiles(doc.id)).filter((name) => name.endsWith('.yjs')).length).toBe(1);
-    }, 30_000);
+    });
 
     test("a visitor joins a named reader's build, and so does a second named reader", async () => {
         const doc = await newPublicDocForCharlie();
         const { write } = await member(doc.id);
         await write('joined');
         const held = holdStateJobs('foreground');
+        const reads = watchAccessReads(doc.id);
         try {
             const first = authedRequest(alice.sessionToken, stateUrl(doc.id));
             await eventually(async () => (held.started('foreground') === 1 ? true : undefined));
             const second = authedRequest(charlie.sessionToken, stateUrl(doc.id));
             const visitor = visit(doc.id);
-            await Bun.sleep(200);
+            await reads.settled(3);
             held.release();
             const answers = await Promise.all([first, second, visitor]);
             expect(answers.map((res) => res.status)).toEqual([200, 200, 200]);
             expect([held.started('foreground'), held.started('background')]).toEqual([1, 0]);
         } finally {
+            reads.restore();
             held.restore();
         }
-    }, 30_000);
+    });
 
     // The visitor's build ends first and must not take the named build's place with it.
     test("a named reader after a visitor's build failed joins the named build still running", async () => {
@@ -457,6 +485,7 @@ describe('one version is built once and then served from its file', () => {
         const { write } = await member(doc.id);
         await write('after');
         const held = holdStateJobs('background', 'foreground');
+        const reads = watchAccessReads(doc.id);
         try {
             const visitor = visit(doc.id);
             await eventually(async () => (held.started('background') === 1 ? true : undefined));
@@ -465,14 +494,15 @@ describe('one version is built once and then served from its file', () => {
             held.fail('background');
             expect((await visitor).status).toBe(500);
             const late = authedRequest(charlie.sessionToken, stateUrl(doc.id));
-            await Bun.sleep(200);
+            await reads.settled(3);
             held.release('foreground');
             expect([(await owner).status, (await late).status]).toEqual([200, 200]);
             expect(held.started('foreground')).toBe(1);
         } finally {
+            reads.restore();
             held.restore();
         }
-    }, 30_000);
+    });
 
     test('with the queue full a miss answers what a preview route answers', async () => {
         const doc = await newPublicDoc();

@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
@@ -135,8 +135,9 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         const errorSpy = spyOn(console, 'error');
         await fault.landAllRemaining();
         await waitFor(() => pendingUploadCount(mount) === 0);
-        expect(errorSpy.mock.calls.some((c) => String(c[0]).includes('landed after a newer upload acked'))).toBe(true);
+        const errors = errorSpy.mock.calls.map((c) => String(c[0]));
         errorSpy.mockRestore();
+        expect(errors.some((line) => line.includes('landed after a newer upload acked'))).toBe(true);
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // regression repaired
 
         // "Restart": a fresh mount over the same metadata.db + object store. The repair already
@@ -270,9 +271,10 @@ describe('corrupted staged copy (integrity check between VACUUM INTO and PUT)', 
         managed.db.insert(docSchema.items).values({ id: 2, data: 'b' }).run();
         await managed.flush();
         await mount.uploadQueue?.drain({ flushNow: true });
-        const staged = mount.uploadQueue?.getPendingStagingPath(key);
-        expect(staged).not.toBeNull();
-        await Bun.write(staged!, 'CORRUPT-NOT-A-SQLITE-DB');
+        // The pending row names the one staged copy on disk.
+        const staged = mount.uploadQueue?.getPendingStagingPath(key) ?? '';
+        expect(readdirSync(mount.stagingDir).map((name) => join(mount.stagingDir, name))).toEqual([staged]);
+        await Bun.write(staged, 'CORRUPT-NOT-A-SQLITE-DB');
 
         // Retry refuses the garbage (SQLite magic check): the poison row + staged copy are dropped
         // loudly, and the good {1} object stays untouched in storage.

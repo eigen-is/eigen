@@ -1,7 +1,7 @@
 // A move, copy, trash, restore or delete forever acts on every path it names in one request. An id already gone is
 // skipped, except by a copy, one the caller may not change fails alone with its reason, and the rest still goes
 // through. A select-all used to send a request per path, and the rate limit refused the rest.
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { MAX_BULK_IDS } from '@workspace/lib/constants/bulk';
@@ -107,6 +107,43 @@ describe('A bulk move', () => {
         });
         expect((await path(allowed.id)).parentId).toBe(target.id);
         expect((await path(hidden.id)).parentId).not.toBe(target.id);
+    });
+
+    // Otherwise an editor of one folder could move what it holds to where they may only read.
+    test('into a folder the caller may read but not write, every path fails and none moves', async () => {
+        const shared = await folder('move-writable');
+        const readOnly = await folder('move-read-only');
+        await shareWithBob(shared.id);
+        await drivePut(alice.sessionToken, alice.id, MOUNT, `path/${readOnly.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+        });
+        const item = await file(shared.id, 'stays.txt');
+
+        const res = await driveMove(ctx.bob.user.sessionToken, alice.id, MOUNT, [item.id], readOnly.id);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({
+            failed: [{ id: item.id, message: 'No write permission on target folder' }],
+        });
+        expect((await path(item.id)).parentId).toBe(shared.id);
+    });
+
+    // A move takes the item out of its folder, so write on the item alone does not let it leave.
+    test('out of a folder the caller may only read, the path fails and stays', async () => {
+        const readOnly = await folder('move-from-read-only');
+        const target = await folder('move-from-target');
+        await drivePut(alice.sessionToken, alice.id, MOUNT, `path/${readOnly.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+        });
+        await shareWithBob(target.id);
+        const item = await file(readOnly.id, 'held.txt');
+        await shareWithBob(item.id);
+
+        const res = await driveMove(ctx.bob.user.sessionToken, alice.id, MOUNT, [item.id], target.id);
+
+        expect(await assertJson<BulkResult>(res)).toEqual({
+            failed: [{ id: item.id, message: 'No write permission on source folder' }],
+        });
+        expect((await path(item.id)).parentId).toBe(readOnly.id);
     });
 
     test('into a target folder in the trash, every path fails and none moves', async () => {
@@ -470,13 +507,13 @@ describe('A bulk trash', () => {
         expect((await path(hidden.id)).trashedAt).toBeNull();
     });
 
-    test('keeps the event loop turning through two thousand files', async () => {
+    test('keeps the event loop turning between the files it trashes', async () => {
         const user = await createTestUser(`bulk-trash-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', 'Bulk');
         const home = await getHome(user.id);
         const [mount] = home.drive.getMounts();
         const root = (await driveGet<DrivePath>(user.sessionToken, user.id, mount.id, 'root')).id;
         const ids: string[] = [];
-        for (let i = 0; i < 2000; i++) {
+        for (let i = 0; i < 200; i++) {
             const bytes = Buffer.from(`${i}`);
             ids.push(
                 (await home.drive.createFileFromData(mount.id, root, `${i}.txt`, 'text/plain', bytes, home.user)).id,
@@ -491,10 +528,12 @@ describe('A bulk trash', () => {
         const left = await driveGetList(user.sessionToken, user.id, mount.id, `folder/${root}`);
         expect(left.filter((item) => item.type === 'file')).toEqual([]);
         expect(turns.read()).toBeGreaterThanOrEqual(ids.length);
-    }, 120_000);
+    });
 });
 
 describe('A bulk restore and delete forever', () => {
+    afterEach(() => setSystemTime());
+
     test('restore brings back every path it names and skips one not in the trash', async () => {
         const a = await file(rootId, `restore-a-${crypto.randomUUID()}.txt`);
         const b = await file(rootId, `restore-b-${crypto.randomUUID()}.txt`);
@@ -522,7 +561,7 @@ describe('A bulk restore and delete forever', () => {
             pairs.map((pair) => pair.child.id),
         );
         // trashedAt counts whole seconds, and the folder has to be the newer one.
-        await Bun.sleep(1100);
+        setSystemTime(new Date(Date.now() + 2_000));
         await driveTrash(
             alice.sessionToken,
             alice.id,

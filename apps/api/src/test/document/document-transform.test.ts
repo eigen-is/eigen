@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { JSONContent } from '@tiptap/core';
@@ -43,10 +43,11 @@ import type {
 } from '../../lib/document/transform/protocol';
 import { toTransferableBuffer, toTransferableText } from '../../lib/document/transform/protocol';
 import { runTransformToBytes, runTransformToExtractedText } from '../../lib/document/transform/run-transform';
-import { documentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
+import { BUSY_MESSAGE, documentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
 import type { Drive } from '../../lib/drive';
 import { writeDocx } from '../../lib/export/doc/docx/to-docx';
 import { exportDocument, runDocumentExport } from '../../lib/export/export-document';
+import * as exportMedia from '../../lib/export/media';
 import { collectExportMedia } from '../../lib/export/media';
 import { renderEigensheetsExport } from '../../lib/export/sheets/transform';
 import { getHome } from '../../lib/home/get-home';
@@ -100,6 +101,8 @@ import {
     eventually,
     getTestContext,
     NO_MEDIA,
+    present,
+    rejectionOf,
     TEST_PNG_BYTES,
 } from '../setup';
 
@@ -140,7 +143,7 @@ function refuseAdmissionOnce() {
     return spyOn(documentTransformRunner, 'assertAdmissible').mockImplementation((priority) => {
         if (used) return real(priority);
         used = true;
-        throw new ApiError(503, 'The server is busy, please try again in a moment');
+        throw new ApiError(503, BUSY_MESSAGE);
     });
 }
 
@@ -153,13 +156,21 @@ function callsOfKind(
 }
 
 let ctx: TestContext;
-let rootId: string;
+let folderId: string;
 const mountId = 'default';
 
+// Each run's documents go in a folder of its own, so a rerun can create the same names again.
 beforeAll(async () => {
     ctx = await getTestContext();
     const root = await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-    rootId = root.id;
+    const folder = await drivePost<DrivePath>(
+        ctx.alice.user.sessionToken,
+        ctx.alice.user.id,
+        mountId,
+        `folder/${root.id}`,
+        { folderName: `run-${crypto.randomUUID()}` },
+    );
+    folderId = folder.id;
 });
 
 // Corrupt only the newest update — the base write must survive so the transform
@@ -167,8 +178,8 @@ beforeAll(async () => {
 // a server backup in a later file fails a home holding a document it cannot read.
 async function corruptNewestUpdate(mount: Mount, drivePath: DrivePath): Promise<() => Promise<void>> {
     const setNewestUpdate = async (updateData: Buffer): Promise<Buffer> => {
-        const dataDbPath = await mount.getChildByName(drivePath.id, 'data.db');
-        return mount.withDatabase(COLLAB_DB_CONFIG, dataDbPath!.id, async (managedDb) => {
+        const dataDb = present(await mount.getChildByName(drivePath.id, 'data.db'), 'data.db');
+        return mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async (managedDb) => {
             const last = managedDb.db.select().from(collabSchema.docUpdates).all().at(-1);
             if (!last) throw new Error(`${drivePath.name}: no update to corrupt`);
             managedDb.db
@@ -190,7 +201,7 @@ async function seedDoc(fileName: string): Promise<DrivePath> {
         ctx.alice.user.sessionToken,
         ctx.alice.user.id,
         mountId,
-        `folder/${rootId}/create/sheets`,
+        `folder/${folderId}/create/sheets`,
         { fileName },
     );
     const home = await getHome(ctx.alice.user.id);
@@ -244,7 +255,7 @@ describe('document transform (eigensheets preview)', () => {
         );
         expect(previewBody(response)).toBe(direct.body);
         expect(response.ok && response.warnings).toEqual(direct.warnings);
-    }, 60_000);
+    });
 
     test('a corrupt update blob surfaces as a warning, not a failed preview', async () => {
         // Every documentType skips corrupt blobs on one shared worker.ts path — this
@@ -272,7 +283,7 @@ describe('document transform (eigensheets preview)', () => {
             errorSpy.mockRestore();
             await repair();
         }
-    }, 60_000);
+    });
 
     test('a read that runs out of time serves the values the cells hold, with a warning', async () => {
         // Each look at the clock is 20 s later than the one before, so the read's recalc halts at its first look.
@@ -312,7 +323,7 @@ describe('document transform (eigensheets preview)', () => {
         expect(warnings.some((warning) => warning.code === 'byte-guard-truncated')).toBe(true);
         expect(body).toContain('Preview truncated');
         expect(body.length).toBeLessThan(1000);
-    }, 60_000);
+    });
 
     test('concurrent first-miss previews share one transform job', async () => {
         const sheetsPath = await seedDoc('cache-shared-generation');
@@ -327,7 +338,7 @@ describe('document transform (eigensheets preview)', () => {
         } finally {
             runSpy.mockRestore();
         }
-    }, 60_000);
+    });
 
     test('concurrent stale previews serve immediately and share one background regeneration', async () => {
         const sheetsPath = await seedDoc('cache-stale-regen');
@@ -377,7 +388,7 @@ describe('document transform (eigensheets preview)', () => {
             regeneration.resolve();
             runSpy.mockRestore();
         }
-    }, 60_000);
+    });
 
     test("an owner's request that finds no previous version builds in the foreground beside the background regeneration", async () => {
         const sheetsPath = await seedDoc('cache-regen-landed');
@@ -415,7 +426,7 @@ describe('document transform (eigensheets preview)', () => {
             held.resolve();
             runSpy.mockRestore();
         }
-    }, 60_000);
+    });
 
     test('a failed background regeneration leaves the stale version served', async () => {
         const sheetsPath = await seedDoc('cache-failed-regen');
@@ -448,12 +459,12 @@ describe('document transform (eigensheets preview)', () => {
             errorSpy.mockRestore();
             runSpy.mockRestore();
         }
-    }, 60_000);
+    });
 
     test('runner overload surfaces as 503 on a first-miss preview, not a 404', async () => {
         const sheetsPath = await seedDoc('cache-overload-503');
         const runSpy = interceptRunOnce('preview', () => {
-            throw new ApiError(503, 'The server is busy, please try again in a moment');
+            throw new ApiError(503, BUSY_MESSAGE);
         });
         try {
             const res = await previewRequest(sheetsPath.id);
@@ -462,7 +473,7 @@ describe('document transform (eigensheets preview)', () => {
         } finally {
             runSpy.mockRestore();
         }
-    }, 60_000);
+    });
 });
 
 // The golden workbook's HTML download and the document fed to WeasyPrint, its @page fit to the widest and tallest
@@ -483,7 +494,7 @@ describe('document transform (eigensheets export)', () => {
     test('html export through the Worker matches the pinned golden bytes', async () => {
         const result = await exportDocument(golden.mount, golden.path, 'html', 'foreground');
         expect(sha256(result.data)).toBe(GOLDEN_EXPORT_HTML_SHA256);
-    }, 120_000);
+    });
 
     test('pdf-html export through the Worker matches the pinned golden bytes', async () => {
         // The stage before htmlToPdf: the wrapped document WeasyPrint renders, with
@@ -496,7 +507,7 @@ describe('document transform (eigensheets export)', () => {
         } as const;
         const { data: html } = await runTransformToBytes(golden.mount, golden.path, job, {});
         expect(sha256(html)).toBe(GOLDEN_EXPORT_PDF_HTML_SHA256);
-    }, 120_000);
+    });
 
     test('xlsx export through the Worker returns a parseable workbook', async () => {
         const result = await exportDocument(golden.mount, golden.path, 'xlsx', 'foreground');
@@ -506,17 +517,18 @@ describe('document transform (eigensheets export)', () => {
         expect(cell(1, 1)).toMatchObject({ v: 48 });
         // Recalc ran in the Worker before the workbook was written.
         expect(cell(1, 5)).toMatchObject({ f: '=SUM(RC[-4]:RC[-1])', v: GOLDEN_ROW1_TOTAL });
-    }, 120_000);
+    });
 
     test("a PDF export's render queues at the export's priority", async () => {
         const hold = spyOn(documentTransformRunner, 'hold').mockImplementation(() => Promise.reject(new Error('held')));
         try {
-            await expect(exportDocument(golden.mount, golden.path, 'pdf', 'background')).rejects.toThrow('held');
+            const rejection = await rejectionOf(exportDocument(golden.mount, golden.path, 'pdf', 'background'));
+            expect(rejection.message).toBe('held');
             expect(hold.mock.calls[0][1].priority).toBe('background');
         } finally {
             hold.mockRestore();
         }
-    }, 120_000);
+    });
 });
 
 // Small but representative workbook: values, a stale cached formula result the
@@ -637,7 +649,7 @@ async function expectFailedImportLeavesTargetUntouched(
         ctx.alice.user.sessionToken,
         ctx.alice.user.id,
         mountId,
-        `folder/${rootId}/create/${fixture.createType}`,
+        `folder/${folderId}/create/${fixture.createType}`,
         { fileName: `${fixture.extension}-import-${code}-target` },
     );
     expect((await importRequest(target.id, await fixture.build())).status).toBe(200);
@@ -665,7 +677,7 @@ async function expectFailedConvertCreatesNoDestination(fixture: ImportFormatFixt
         ctx.alice.user.sessionToken,
         ctx.alice.user.id,
         mountId,
-        `folder/${rootId}`,
+        `folder/${folderId}`,
         { folderName: `${fixture.extension}-convert-crash` },
     );
     const sourceName = `crash.${fixture.extension}`;
@@ -735,14 +747,14 @@ describe('document transform (xlsx import)', () => {
             f: '=SUM(R[-2]C:R[-1]C)',
             v: 49,
         });
-    }, 120_000);
+    });
 
     test('the committed snapshot is the eigensheets/3 text, computed, its log empty', async () => {
         const target = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${rootId}/create/sheets`,
+            `folder/${folderId}/create/sheets`,
             { fileName: 'import-snapshot-v3' },
         );
         expect((await importRequest(target.id, await buildImportFixture())).status).toBe(200);
@@ -751,19 +763,18 @@ describe('document transform (xlsx import)', () => {
         expect(typeof snapshot === 'string' && snapshot.startsWith('{"f":"eigensheets/3"')).toBe(true);
         expect(typeof snapshot === 'string' && decodeBook(snapshot)?.computed).toBe(true);
         expect(await liveState(target.id, (doc) => batchLog(doc).length)).toBe(0);
-    }, 120_000);
+    });
 
     test.each(FAILED_IMPORTS)(
         'an import whose child %s is a %d and leaves the target untouched',
         async (code, status, message) => {
             await expectFailedImportLeavesTargetUntouched(XLSX_FIXTURE, code, status, message(XLSX_FIXTURE));
         },
-        120_000,
     );
 
     test('a failed convert creates no destination document', async () => {
         await expectFailedConvertCreatesNoDestination(XLSX_FIXTURE);
-    }, 120_000);
+    });
 });
 
 // The golden fixtures' renders through the Worker, pinned byte for byte, so a hash moves only with an intentional
@@ -803,7 +814,7 @@ async function seedGoldenDocument(
         ctx.alice.user.sessionToken,
         ctx.alice.user.id,
         mountId,
-        `folder/${rootId}/create/${type}`,
+        `folder/${folderId}/create/${type}`,
         { fileName },
     );
     const home = await getHome(ctx.alice.user.id);
@@ -860,7 +871,7 @@ describe('document transform (eigendoc)', () => {
         const preview = await res.json();
         expect(preview.mode).toBe('eigendoc');
         expect(preview.body).toBe(body);
-    }, 120_000);
+    });
 
     test('the preview carries the page the doc stores, never from a body cached before it had one', async () => {
         const letter = {
@@ -891,12 +902,12 @@ describe('document transform (eigendoc)', () => {
         const preview = await res.json();
         expect(preview.body).toContain('Quarterly Report');
         expect(preview.page).toEqual(letter);
-    }, 120_000);
+    });
 
     test('html export is byte-identical to the pre-move pipeline', async () => {
         const result = await exportDocument(golden.mount, golden.path, 'html', 'foreground');
         expect(sha256(result.data)).toBe(GOLDEN_DOC_EXPORT_HTML_SHA256);
-    }, 120_000);
+    });
 
     test('pdf-html export is byte-identical to the pre-move pipeline', async () => {
         // The stage before htmlToPdf: the wrapped document WeasyPrint renders.
@@ -907,7 +918,7 @@ describe('document transform (eigendoc)', () => {
             'foreground',
         );
         expect(sha256(html)).toBe(GOLDEN_DOC_EXPORT_PDF_HTML_SHA256);
-    }, 120_000);
+    });
 
     test('a figure naming a prototype key renders without an image, not a crash', () => {
         // mediaName is document data — an unknown name must resolve to null, never to
@@ -934,7 +945,7 @@ describe('document transform (eigendoc)', () => {
         expect(warnings.some((warning) => warning.code === 'byte-guard-truncated')).toBe(true);
         expect(body).toContain('Preview truncated');
         expect(body.length).toBeLessThan(1000);
-    }, 60_000);
+    });
 
     test('export media crosses the boundary as copies the caller keeps', async () => {
         const { mount, path } = golden;
@@ -964,7 +975,7 @@ describe('document transform (eigendoc)', () => {
         expect(asked).toEqual([[GOLDEN_MEDIA_NAME]]);
         expect(media[0].data.byteLength).toBeGreaterThan(0);
         expect(Buffer.from(exportBytes(response)).toString('utf-8')).toContain('src="data:image/webp;base64,');
-    }, 120_000);
+    });
 
     test("an SVG figure's own bytes are sanitized as XML inside the Worker", async () => {
         const { mount, path } = golden;
@@ -991,7 +1002,7 @@ describe('document transform (eigendoc)', () => {
         expect(parseXml(media)?.local).toBe('svg');
         expect(media).toContain('a\u00a0b');
         expect(media).not.toContain('beacon');
-    }, 120_000);
+    });
 
     // HTML's &nbsp; in an SVG file: librsvg rejects the raw bytes, and the Worker's pass writes them as XML.
     test("a docx draws an SVG's PNG from the XML its svgBlip carries, so the docx shows what the PDF shows", async () => {
@@ -1021,7 +1032,7 @@ describe('document transform (eigendoc)', () => {
         expect(xml.toString('utf8')).toContain('a b');
         const raw = (bytes: Buffer) => sharp(bytes).ensureAlpha().raw().toBuffer();
         expect((await raw(png)).equals(await raw(xml))).toBe(true);
-    }, 120_000);
+    });
 
     test('a docx export whose client is gone re-encodes none of its media', async () => {
         const controller = new AbortController();
@@ -1041,7 +1052,7 @@ describe('document transform (eigendoc)', () => {
             spy.mockRestore();
         }
         expect(calls).toBe(0);
-    }, 120_000);
+    });
 
     // A doc whose body holds one figure per name, beside its media folder.
     async function seedFigureDoc(fileName: string, names: string[]): Promise<{ mount: Mount; path: DrivePath }> {
@@ -1049,7 +1060,7 @@ describe('document transform (eigendoc)', () => {
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${rootId}/create/doc`,
+            `folder/${folderId}/create/doc`,
             { fileName },
         );
         const home = await getHome(ctx.alice.user.id);
@@ -1086,10 +1097,11 @@ describe('document transform (eigendoc)', () => {
             read.mockRestore();
         }
         expect(names).toEqual(['shown.png']);
-    }, 120_000);
+    });
 
     // Declared sizes, the bytes stored are a small PNG or SVG: what a row says is all the cap reads before a file. The
-    // doc is deleted after, since its declared sizes count against the user's quota.
+    // doc is deleted after, since its declared sizes count against the user's quota. It is closed first, or the delete
+    // waits out the open document's hold on its data.db.
     async function withDeclaredMedia(
         fileName: string,
         files: [name: string, mime: string, size: number][],
@@ -1109,6 +1121,7 @@ describe('document transform (eigendoc)', () => {
             }
             await run(doc);
         } finally {
+            await (await getHome(ctx.alice.user.id)).drive.closeCollabDocument(mountId, doc.path.id);
             await doc.mount.deletePath(doc.path.id);
         }
     }
@@ -1129,7 +1142,7 @@ describe('document transform (eigendoc)', () => {
             );
             expect(html.toString('utf-8').match(/src="data:image\/webp;base64,/g)).toHaveLength(2);
         });
-    }, 120_000);
+    });
 
     // An SVG travels as its own bytes, so its row's size is what the export would hold.
     test('SVGs past MAX_DECOMPRESSED_BYTES in all are a 413 before any read', async () => {
@@ -1150,7 +1163,7 @@ describe('document transform (eigendoc)', () => {
                 read.mockRestore();
             }
         });
-    }, 120_000);
+    });
 
     // A docx or a PDF re-encodes each image from its source, read whole: one source past the cap is left out unread, as
     // an unreadable one is, and the export goes on with the rest.
@@ -1174,72 +1187,82 @@ describe('document transform (eigendoc)', () => {
                 encode.mockRestore();
             }
         });
-    }, 120_000);
+    });
 
-    test.each(['html', 'docx'] as const)(
-        'a %s export canceled during its media prep reads no more',
-        async (format) => {
-            const doc = await seedFigureDoc(`canceled-prep-${format}`, ['a.png', 'b.png', 'c.png']);
-            for (const name of ['a.png', 'b.png', 'c.png'])
-                await seedDocumentMedia(doc.mount, doc.path, name, TEST_PNG_BYTES);
-            const controller = new AbortController();
-            const encode = spyOn(thumbnails, 'generateImagePreview').mockImplementation(async () => {
-                controller.abort();
-                return null;
-            });
-            let calls = -1;
-            try {
-                await runDocumentExport(
-                    { documentType: 'eigendoc', format },
-                    doc.mount,
-                    doc.path,
-                    'foreground',
-                    controller.signal,
-                ).catch(() => {});
-                calls = encode.mock.calls.length;
-            } finally {
-                encode.mockRestore();
-            }
-            expect(calls).toBe(1);
-        },
-        120_000,
-    );
+    test.each(['html', 'docx'] as const)('a %s export canceled during its media prep reads no more', async (format) => {
+        const doc = await seedFigureDoc(`canceled-prep-${format}`, ['a.png', 'b.png', 'c.png']);
+        for (const name of ['a.png', 'b.png', 'c.png'])
+            await seedDocumentMedia(doc.mount, doc.path, name, TEST_PNG_BYTES);
+        const controller = new AbortController();
+        const encode = spyOn(thumbnails, 'generateImagePreview').mockImplementation(async () => {
+            controller.abort();
+            return null;
+        });
+        let calls = -1;
+        try {
+            await runDocumentExport(
+                { documentType: 'eigendoc', format },
+                doc.mount,
+                doc.path,
+                'foreground',
+                controller.signal,
+            ).catch(() => {});
+            calls = encode.mock.calls.length;
+        } finally {
+            encode.mockRestore();
+        }
+        expect(calls).toBe(1);
+    });
 
-    // The prep runs inside the job, under its deadline, dialed down here so no test waits out 120 s. The first encode is
-    // held until the job has timed out, so a loaded machine that is slow to start the child cannot reorder the two.
+    // The prep runs inside the job, under its deadline, which a faked clock passes once the first encode has begun, so a
+    // loaded machine that is slow to start the child cannot reorder the two. That encode is held until the job has timed
+    // out, and the prep is awaited to its end before its encodes are counted.
     test("a docx's media prep spends from the export's deadline, and once it is spent queues no more media and times out", async () => {
         const doc = await seedFigureDoc('deadline-doc', ['a.png', 'b.png']);
         for (const name of ['a.png', 'b.png']) await seedDocumentMedia(doc.mount, doc.path, name, TEST_PNG_BYTES);
-        const limits = TRANSFORM_LIMITS.export;
-        const { deadlineMs } = limits;
-        limits.deadlineMs = 15_000;
+        const encoding = Promise.withResolvers<void>();
         const timedOut = Promise.withResolvers<void>();
         const encode = spyOn(thumbnails, 'generateImagePreview').mockImplementation(async () => {
+            encoding.resolve();
             await timedOut.promise;
             return null;
         });
+        const realCollect = exportMedia.collectExportMedia;
+        const preps: Promise<unknown>[] = [];
+        const collect = spyOn(exportMedia, 'collectExportMedia').mockImplementation((...args) => {
+            const prep = realCollect(...args);
+            preps.push(prep.catch(() => {}));
+            return prep;
+        });
         let failure: unknown;
         let calls = -1;
+        jest.useFakeTimers();
         try {
-            failure = await runDocumentExport(
+            const exported = runDocumentExport(
                 { documentType: 'eigendoc', format: 'docx' },
                 doc.mount,
                 doc.path,
                 'foreground',
             ).catch((err: unknown) => err);
+            await encoding.promise;
+            jest.advanceTimersByTime(TRANSFORM_LIMITS.export.deadlineMs);
+            failure = await exported;
             timedOut.resolve();
-            await Bun.sleep(600);
+            await Promise.all(preps);
             calls = encode.mock.calls.length;
         } finally {
-            limits.deadlineMs = deadlineMs;
+            jest.useRealTimers();
+            timedOut.resolve();
+            collect.mockRestore();
             encode.mockRestore();
         }
+        expect(preps).toHaveLength(1);
         expect(calls).toBe(1);
         expect(failure).toMatchObject({
             status: 413,
             message: 'Export failed: the document is too big, or it used too much memory',
         });
-    }, 120_000);
+    });
 
     test('docx export through the Worker equals the writer on the main thread and matches the pinned golden hash', async () => {
         const { mount, path } = golden;
@@ -1272,7 +1295,7 @@ describe('document transform (eigendoc)', () => {
         persisted.destroy();
         expect(docx.equals(Buffer.from(direct))).toBe(true);
         expect(sha256(docx)).toBe(GOLDEN_DOC_EXPORT_DOCX_SHA256);
-    }, 120_000);
+    });
 });
 
 describe('document transform (docx round trip)', () => {
@@ -1285,7 +1308,7 @@ describe('document transform (docx round trip)', () => {
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
-            `folder/${rootId}/create/doc`,
+            `folder/${folderId}/create/doc`,
             { fileName },
         );
         const home = await getHome(ctx.alice.user.id);
@@ -1422,7 +1445,7 @@ describe('document transform (docx round trip)', () => {
         expect(numberMedia(imported.json)).toEqual(numberMedia(json));
         // An opaque PNG goes into the docx as a JPEG.
         expect(imported.media.map((image) => image.contentType)).toEqual(['image/jpeg']);
-    }, 120_000);
+    });
 
     // test/import/doc/round-trip.test.ts pins every node; this is the Download path, its media prep and Worker.
     test('the all-features doc comes back with all its text, its links into Eigen root-relative', async () => {
@@ -1433,7 +1456,7 @@ describe('document transform (docx round trip)', () => {
         // One media file per image part, an opaque PNG as the JPEG the docx holds, and an SVG as itself rather than its
         // PNG fallback. The chart is a Word chart, so it brings no media file.
         expect(media.map((image) => image.contentType)).toEqual(['image/jpeg', 'image/jpeg', 'image/svg+xml']);
-    }, 120_000);
+    });
 });
 
 describe('document transform (eigenslides)', () => {
@@ -1476,12 +1499,12 @@ describe('document transform (eigenslides)', () => {
         const preview = await res.json();
         expect(preview.mode).toBe('eigenslides');
         expect(preview.body).toBe(body);
-    }, 120_000);
+    });
 
     test('html export matches the pinned golden bytes', async () => {
         const result = await exportDocument(golden.mount, golden.path, 'html', 'foreground');
         expect(sha256(result.data)).toBe(GOLDEN_DECK_EXPORT_HTML_SHA256);
-    }, 120_000);
+    });
 
     test('pdf-html export matches the pinned golden bytes', async () => {
         // The PDF arm lays each page out at 1:1 on its own sheet; only the screen arm wraps a page
@@ -1493,7 +1516,7 @@ describe('document transform (eigenslides)', () => {
             'foreground',
         );
         expect(sha256(html)).toBe(GOLDEN_DECK_EXPORT_PDF_HTML_SHA256);
-    }, 120_000);
+    });
 
     test('a corrupt update blob surfaces as a warning, never a failed export', async () => {
         // The export side of the shared worker.ts blob-skip path (preview side: the
@@ -1527,7 +1550,7 @@ describe('document transform (eigenslides)', () => {
             errorSpy.mockRestore();
             await repair();
         }
-    }, 120_000);
+    });
 });
 
 // Vector's preview body is one compositor page of HTML, the same markup the PDF export prints,
@@ -1538,7 +1561,7 @@ async function seedGoldenVector(fileName: string): Promise<{ mount: Mount; path:
         ctx.alice.user.sessionToken,
         ctx.alice.user.id,
         mountId,
-        `folder/${rootId}/create/vector`,
+        `folder/${folderId}/create/vector`,
         { fileName },
     );
     const home = await getHome(ctx.alice.user.id);
@@ -1581,7 +1604,7 @@ describe('document transform (eigenvector)', () => {
         expect(body).not.toContain('<sketch>');
         expect(body).toMatch(/<image[^>]+href="https?:\/\/[^"]+\/file\/[^"]+\/preview"/);
         expect(body).not.toContain('eigen-media:');
-    }, 120_000);
+    });
 });
 
 describe('document transform (export failure)', () => {
@@ -1597,7 +1620,7 @@ describe('document transform (export failure)', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${rootId}/create/${type}`,
+                `folder/${folderId}/create/${type}`,
                 { fileName: `${type}-export-failure` },
             );
             for (const format of formats) {
@@ -1623,7 +1646,6 @@ describe('document transform (export failure)', () => {
                 }
             }
         },
-        120_000,
     );
 });
 
@@ -1680,7 +1702,7 @@ describe('document transform (docx import)', () => {
         seedEigendoc(doc, json);
         expect(sha256(unprefixed(JSON.stringify(readEigendocFromDoc(doc))))).toBe(GOLDEN_DOCX_DOCUMENT_SHA256);
         doc.destroy();
-    }, 120_000);
+    });
 
     test('Worker import returns a Yjs update that commits to the golden document', async () => {
         const response = await runDocxImport(await buildGoldenDocx(TEST_PNG_BYTES));
@@ -1709,25 +1731,24 @@ describe('document transform (docx import)', () => {
             { name: expect.stringMatching(GOLDEN_DOCX_IMAGE_NAME), contentType: 'image/png' },
         ]);
         expect(Buffer.from(images[0].data)).toEqual(Buffer.from(TEST_PNG_BYTES));
-    }, 120_000);
+    });
 
     test('garbage bytes keep their 400 across the Worker boundary', async () => {
         const response = await runDocxImport(toTransferableBuffer(GARBAGE));
         expect(response.ok).toBe(false);
         expect(!response.ok && response.error).toMatchObject({ status: 400, message: 'Not a valid docx file' });
-    }, 120_000);
+    });
 
     test.each(FAILED_IMPORTS)(
         'an import whose child %s is a %d and leaves the target untouched',
         async (code, status, message) => {
             await expectFailedImportLeavesTargetUntouched(DOCX_FIXTURE, code, status, message(DOCX_FIXTURE));
         },
-        120_000,
     );
 
     test('a failed convert creates no destination document', async () => {
         await expectFailedConvertCreatesNoDestination(DOCX_FIXTURE);
-    }, 120_000);
+    });
 });
 
 // openZip refuses an archive past the byte cap anyway, so a file that large is refused before it is read or copied
@@ -1824,21 +1845,20 @@ describe('document transform (admission)', () => {
         const path = { id: 'refused', name: 'refused.eigendoc' } as DrivePath;
 
         const refuse = refuseAdmissionOnce();
-        let error: unknown;
         try {
-            await runTransformToExtractedText(
-                mount,
-                path,
-                { kind: 'extract-text', documentType: 'eigendoc' },
-                { priority: 'background' },
-            );
-        } catch (err) {
-            error = err;
+            expect(
+                await rejectionOf(
+                    runTransformToExtractedText(
+                        mount,
+                        path,
+                        { kind: 'extract-text', documentType: 'eigendoc' },
+                        { priority: 'background' },
+                    ),
+                ),
+            ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
         } finally {
             refuse.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(503);
     });
 
     test('a refused export never collects its media', async () => {
@@ -1852,16 +1872,15 @@ describe('document transform (admission)', () => {
         const path = { id: 'refused', name: 'refused.eigendoc' } as DrivePath;
 
         const refuse = refuseAdmissionOnce();
-        let error: unknown;
         try {
-            await runDocumentExport({ documentType: 'eigendoc', format: 'html' }, mount, path, 'foreground');
-        } catch (err) {
-            error = err;
+            expect(
+                await rejectionOf(
+                    runDocumentExport({ documentType: 'eigendoc', format: 'html' }, mount, path, 'foreground'),
+                ),
+            ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
         } finally {
             refuse.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(503);
     });
 
     test('a refused import never copies the upload', async () => {
@@ -1879,23 +1898,22 @@ describe('document transform (admission)', () => {
             { type: DRIVE_TYPE_SLIDES, mimeType: DRIVE_MIME_SLIDES },
         ]) {
             const refuse = refuseAdmissionOnce();
-            let error: unknown;
             try {
-                await importIntoDocument(
-                    UNOPENED_DRIVE,
-                    { id: 'refused', ...target } as DrivePath,
-                    upload,
-                    { mode: 'replace' },
-                    user,
-                    'foreground',
-                );
-            } catch (err) {
-                error = err;
+                expect(
+                    await rejectionOf(
+                        importIntoDocument(
+                            UNOPENED_DRIVE,
+                            { id: 'refused', ...target } as DrivePath,
+                            upload,
+                            { mode: 'replace' },
+                            user,
+                            'foreground',
+                        ),
+                    ),
+                ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
             } finally {
                 refuse.mockRestore();
             }
-            expect(error).toBeInstanceOf(ApiError);
-            expect((error as ApiError).status).toBe(503);
         }
     });
 
@@ -1909,15 +1927,12 @@ describe('document transform (admission)', () => {
         const user = {} as unknown as User;
 
         const refuse = refuseAdmissionOnce();
-        let error: unknown;
         try {
-            await convertToDocument(WRITABLE_DRIVE, mount, path, 'eigensheets', user, Infinity);
-        } catch (err) {
-            error = err;
+            expect(
+                await rejectionOf(convertToDocument(WRITABLE_DRIVE, mount, path, 'eigensheets', user, Infinity)),
+            ).toMatchObject({ status: 503, message: BUSY_MESSAGE });
         } finally {
             refuse.mockRestore();
         }
-        expect(error).toBeInstanceOf(ApiError);
-        expect((error as ApiError).status).toBe(503);
     });
 });

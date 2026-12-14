@@ -1,6 +1,3 @@
-// Tests the unused-primitives check of scripts/check-standards.ts: an exported primitive with no importer outside its
-// own file is unused, one only tests import is test-only, and barrels, dynamic imports and re-exports resolve to it.
-
 import { describe, expect, test } from 'bun:test';
 import { stripNoise } from '../../../../../scripts/strip-noise';
 import type { SourceFile } from '../../../../../scripts/unused-primitives';

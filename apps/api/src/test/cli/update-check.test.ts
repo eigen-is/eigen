@@ -109,10 +109,8 @@ describe('the notes of a run', () => {
 });
 
 describe('update-check', () => {
-    test('without breaking changes it prints the notes and exits 0', async () => {
-        const run = await eigen('update-check', '--from', version);
-        expect(run.stderr).toBe('');
-        expect(run.code).toBe(0);
+    test('from this very version it has no notes to print and exits 0', async () => {
+        expect(await eigen('update-check', '--from', version)).toEqual({ stdout: '', stderr: '', code: 0 });
     });
 
     test('a breaking change is refused without --accept-breaking, and says what to do', async () => {
@@ -144,7 +142,12 @@ describe('update-check', () => {
     });
 
     test('refuses a --from that is no version, and a missing one', async () => {
-        expect((await eigen('update-check', '--from', 'latest')).stderr).toContain('■  --from takes a version');
-        expect((await eigen('update-check')).stderr).toContain('■  --from takes a version');
+        const refused = {
+            stdout: '',
+            stderr: '■  --from takes a version, like 0.2.0.\n└  Run it through ./eigen update.\n',
+            code: 1,
+        };
+        expect(await eigen('update-check', '--from', 'latest')).toEqual(refused);
+        expect(await eigen('update-check')).toEqual(refused);
     });
 });

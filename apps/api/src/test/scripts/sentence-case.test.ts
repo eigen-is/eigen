@@ -1,5 +1,3 @@
-// Tests the sentence-case check of scripts/check-standards.ts: a capital after the first word fails unless it is a proper noun.
-
 import { describe, expect, test } from 'bun:test';
 import { sentenceCaseHits } from '../../../../../scripts/sentence-case';
 

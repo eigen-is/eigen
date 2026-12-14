@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -318,13 +318,51 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         expect(await readItems(m2.mount, docConfig, dataDbId)).toHaveLength(2);
     });
 
+    // The repair stages the kept bytes only when no newer copy waits: a pending row holds newer bytes, and it lands
+    // after the orphan anyway.
+    test('an orphan that settles while newer bytes are pending leaves those bytes to land last', async () => {
+        const m1 = await createS3Mount('orphan-under-pending');
+        await m1.mount.init();
+        const { dataDbId } = await provisionDoc(m1.mount);
+        const managed = await m1.mount.createDatabase(docConfig, dataDbId);
+        await m1.mount.uploadQueue?.drain({ flushNow: true });
+
+        // {1} parks past the ceiling: an orphan.
+        m1.fault.parkWrites = true;
+        managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
+        await passPutDeadline(
+            () => managed.flush(),
+            () => m1.fault.parkedCount === 1,
+        );
+        await m1.mount.uploadQueue?.drain();
+
+        // {1,2} acks over it, so the queue keeps those bytes for the repair.
+        m1.fault.parkWrites = false;
+        managed.db.insert(docSchema.items).values({ id: 2, data: 'b' }).run();
+        await managed.flush();
+        await m1.mount.uploadQueue?.drain({ flushNow: true });
+        expect(pendingUploadCount(m1.mount)).toBe(0);
+
+        // {1,2,3} stages and its PUT fails, so it waits as a pending row.
+        m1.fault.failNextWrites = 1;
+        managed.db.insert(docSchema.items).values({ id: 3, data: 'c' }).run();
+        await managed.flush();
+        await m1.mount.uploadQueue?.drain();
+        expect(pendingUploadCount(m1.mount)).toBe(1);
+
+        await m1.fault.releaseOldestParked();
+        await m1.mount.uploadQueue?.drain({ flushNow: true });
+        expect(await countBackingRows(m1.mount, dataDbId, TEST_DIR)).toBe(3);
+    });
+
     // A restore stages plain files too (lib/backup/restore.ts), and the repair above re-stages the
     // bytes it retained. If that re-stage forgot what kind of copy they were, the SQLite header check
     // would drop a perfectly good PNG or text file and the object would stay at the orphan's bytes.
     test('an orphaned plain file keeps its kind: the repair re-uploads it instead of dropping it', async () => {
         const { mount, fault } = await createS3Mount('orphan-plain-file');
         await mount.init();
-        const queue = mount.uploadQueue!;
+        const queue = mount.uploadQueue;
+        if (!queue) throw new Error('an s3 mount has an upload queue');
         const key = 'restored-plain-file.png';
 
         // v1 stages and its PUT parks past the ceiling: an orphan, still live in-process.
@@ -335,7 +373,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
             () => queue.enqueueStaged(key, first, false),
             () => fault.parkedCount === 1,
         );
-        await mount.uploadQueue?.drain();
+        await queue.drain();
         expect(pendingUploadCount(mount)).toBe(1);
 
         // v2 supersedes it and acks while the orphan is unsettled, so its bytes are retained.
@@ -343,7 +381,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         const second = queue.newStagingPath();
         writeFileSync(second, 'v2');
         queue.enqueueStaged(key, second, false);
-        await mount.uploadQueue?.drain({ flushNow: true });
+        await queue.drain({ flushNow: true });
         expect(pendingUploadCount(mount)).toBe(0);
 
         // The orphan lands, rolling the object back to v1; its settlement re-stages the retained v2.
@@ -352,6 +390,7 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
             const object = mount.storage.read(key);
             return (await object.exists()) && (await object.text()) === 'v2';
         });
+        expect(await mount.storage.read(key).text()).toBe('v2');
     });
 
     // Finding 2: invariant 7 had a timeout-shaped hole. The in-time variant is guarded (putOk &&
@@ -421,6 +460,46 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         await fault.releaseOldestParked();
         await waitFor(async () => !(await fault.exists(key)));
         expect(await fault.exists(key)).toBe(false);
+    });
+});
+
+describe('a cancel before the PUT starts', () => {
+    // The queue checks that the staged copy exists before it uploads, and a permanent delete can land during that
+    // check. A PUT sent after it would bring the deleted object back.
+    test('a cancel during the check of the staged copy sends no PUT and leaves no object', async () => {
+        const { mount, fault } = await createS3Mount('cancel-before-put');
+        await mount.init();
+        const queue = mount.uploadQueue;
+        if (!queue) throw new Error('an s3 mount has an upload queue');
+        const key = 'canceled-before-put.png';
+        const staged = queue.newStagingPath();
+        writeFileSync(staged, 'deleted');
+        const writes = spyOn(fault, 'write');
+        const file = Bun.file;
+        const files = spyOn(Bun, 'file').mockImplementation((path, options) => {
+            // Every file the drain opens, its staged copy included, it opens by path.
+            if (typeof path !== 'string') throw new Error(`the drain opened ${String(path)}, not a path`);
+            const opened = file(path, options);
+            if (path !== staged) return opened;
+            const exists = opened.exists.bind(opened);
+            return Object.assign(opened, {
+                exists: async () => {
+                    const found = await exists();
+                    await queue.cancel([key]);
+                    return found;
+                },
+            });
+        });
+        try {
+            queue.enqueueStaged(key, staged, false);
+            await queue.drain();
+        } finally {
+            files.mockRestore();
+        }
+
+        expect(writes.mock.calls.filter(([written]) => written === key)).toEqual([]);
+        expect(await fault.exists(key)).toBe(false);
+        expect(pendingUploadCount(mount)).toBe(0);
     });
 });
 

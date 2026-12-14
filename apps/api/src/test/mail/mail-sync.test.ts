@@ -1,7 +1,17 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import {
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+    statSync,
+    unlinkSync,
+    utimesSync,
+    writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { MAILBOX_ARCHIVE, MAILBOX_DRAFTS, MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -15,7 +25,9 @@ import { MailDB } from '../../lib/mail/maildb';
 import { getMailIDfromFileName } from '../../lib/mail/mailutils';
 import {
     boxDir,
+    changeUntilHeard,
     fileNameOf,
+    fileUntilHeard,
     fileUntilIndexed,
     mailRootOf,
     makeEml,
@@ -32,6 +44,7 @@ import {
     ensureServer,
     eventually,
     findOrFail,
+    present,
 } from '../setup';
 
 // createTestUser hits the auth DB directly, so the setup wizard (which creates the auth schema and
@@ -39,8 +52,6 @@ import {
 beforeAll(async () => {
     await ensureServer();
 });
-
-const isWindows = process.platform === 'win32';
 
 // Seeds a directory (not a file) shaped like a maildir entry — reading it throws EISDIR, a
 // genuinely "unreadable .eml" fault distinct from ENOENT, exercising the per-message skip.
@@ -59,7 +70,7 @@ async function deliverEmail(to: string, subject: string, body: string): Promise<
         new Request(`http://localhost/mail/deliver/${to}`, {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
-            body: new TextEncoder().encode(eml).buffer as ArrayBuffer,
+            body: eml,
         }),
     );
     if (res.status !== 200) throw new Error(`Delivery failed: ${res.status}`);
@@ -73,6 +84,19 @@ function clearIndex(userId: string): void {
     } finally {
         db.close();
     }
+}
+
+// A list of a watched inbox answers from the index, so this waits until the index holds every one of subjects.
+function inboxHolds(user: TestUser, subjects: readonly string[]): Promise<true> {
+    return eventually(
+        async () => {
+            const listed = (await listBox(user.sessionToken, user.id, MAILBOX_INBOX, 50)).map(
+                (message) => message.subject,
+            );
+            return subjects.every((subject) => listed.includes(subject)) ? true : undefined;
+        },
+        `the inbox to list ${subjects.join(', ')}`,
+    );
 }
 
 async function mailNewRows(user: TestUser): Promise<Notification[]> {
@@ -91,8 +115,18 @@ async function dismissMailNotifications(user: TestUser): Promise<void> {
 // (the first of the window) and the row (the last one wins) together name both ends of the batch.
 async function announcedWhile(user: TestUser, act: () => Promise<void>): Promise<string[]> {
     const sse = await collectSSE(user.id);
+    // The tab's watchers attach first, so every sync they start queues ahead of the act's own on the store's lock.
+    await (await getHome(user.id)).mail.watchFolders();
     await act();
-    await Bun.sleep(100);
+    // The inbox's watcher hears a file filed now after every file the act wrote, so once the tab hears it indexed, every
+    // announcement those files caused has been made.
+    await fileUntilHeard(
+        sse,
+        user.id,
+        MAILBOX_INBOX,
+        (event, filedId) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === filedId,
+        { dir: 'cur', flags: 'S' },
+    );
     sse.stop();
     return sse.events.flatMap((event) =>
         event.type === SSEventType.NOTIFICATION_CREATED && event.tag === 'mail:new' ? [event.body ?? ''] : [],
@@ -103,7 +137,7 @@ async function initHome(user: TestUser): Promise<void> {
     expect((await authedRequest(user.sessionToken, `/home/${user.id}/size`)).status).toBe(200);
 }
 
-describe.skipIf(isWindows)('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', () => {
+describe('Mail sync (Step 3: non-blocking sync + batched cold-index inserts)', () => {
     let userId: string;
     let token: string;
 
@@ -143,13 +177,12 @@ describe.skipIf(isWindows)('Mail sync (Step 3: non-blocking sync + batched cold-
 
         // The background sync does eventually catch up; new rows arrive without further requests
         // blocking on them.
-        let settled: EmailSummary[] = [];
-        for (let i = 0; i < 60; i++) {
-            settled = await listBox(token, userId, box, 500);
-            if (settled.length === BURST + 1) break;
-            await Bun.sleep(50);
-        }
-        expect(settled.length).toBe(BURST + 1);
+        const settled = await eventually(async () => {
+            const rows = await listBox(token, userId, box, 500);
+            return rows.length === BURST + 1 ? rows : undefined;
+        }, 'the background sync to index the burst');
+        const burst = Array.from({ length: BURST }, (_, i) => `Burst ${i}`);
+        expect(settled.map((row) => row.subject).sort()).toEqual(['Seed', ...burst].sort());
     });
 
     test('cold-index correctness: batched insert produces the same counts/flags/FTS as the old per-row path', async () => {
@@ -187,11 +220,7 @@ describe.skipIf(isWindows)('Mail sync (Step 3: non-blocking sync + batched cold-
             await authedRequest(token, `/search/${userId}?q=${NEEDLE}&sources=mail`),
         );
         expect(search.mail.some((h) => h.id === needleId)).toBe(true);
-        // Deterministic heavy work, not a race: this first access blocks on a full cold index of >250
-        // messages (spanning both NEW_CHUNK batches) plus an FTS search — ~1s on an idle box, but it can
-        // exceed the 5s default under a saturated --parallel run, where the ncpu test workers each also
-        // spawn their own transform/thumbnail Worker threads. An explicit budget, not a masked flake.
-    }, 20_000);
+    });
 
     test("a bad .eml in a chunk does not drop the chunk's other inserts", async () => {
         const box = `Bad-${Date.now()}`;
@@ -238,23 +267,22 @@ describe.skipIf(isWindows)('Mail sync (Step 3: non-blocking sync + batched cold-
                 await deliverEmail(coalesceEmail, `Coalesce ${i}`, `body ${i}`);
             }
 
-            await new Promise((r) => setTimeout(r, 50));
             sse.stop();
 
             const created = sse.events.filter((e) => e.type === SSEventType.NOTIFICATION_CREATED);
             expect(created.length).toBe(1);
 
-            const notifRes = await authedRequest(coalesceToken, `/notifications/${coalesceUserId}`);
-            const data = await notifRes.json();
-            const list = Array.isArray(data) ? data : (data.notifications ?? data ?? []);
-            const mailRows = list.filter((n: { tag: string }) => n.tag === 'mail:new');
-            expect(mailRows.length).toBe(1);
-            expect(mailRows[0].title).toContain('sender@example.com'.split('@')[0]);
+            const rows = await assertJson<Notification[]>(
+                await authedRequest(coalesceToken, `/notifications/${coalesceUserId}`),
+            );
+            expect(rows.filter((n) => n.tag === 'mail:new').map((n) => [n.title, n.body])).toEqual([
+                ['New mail from sender@example.com', 'Coalesce 3'],
+            ]);
         });
     });
 });
 
-describe.skipIf(isWindows)('Only the delivered message is new', () => {
+describe('Only the delivered message is new', () => {
     test('a first index announces the delivery alone, not the welcome mail beside it', async () => {
         const userEmail = `mailcold-${Date.now()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Cold Index Test');
@@ -283,10 +311,11 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         // A row still inside the coalesce window suppresses the next broadcast.
         await dismissMailNotifications(user);
 
-        // Emptied with the delivery, so no watcher-driven sync reindexes the inbox in between.
-        const broadcast = await announcedWhile(user, () => {
-            clearIndex(user.id);
-            return deliverEmail(userEmail, 'After the loss', 'c');
+        // Emptied before the tab opens, so the sync its watchers start on attach is the one that reindexes the inbox.
+        clearIndex(user.id);
+        const broadcast = await announcedWhile(user, async () => {
+            await deliverEmail(userEmail, 'After the loss', 'c');
+            await inboxHolds(user, ['Old one', 'Old two']);
         });
         expect(broadcast).toEqual(['After the loss']);
         expect((await mailNewRows(user)).map((row) => row.body)).toEqual(['After the loss']);
@@ -303,13 +332,15 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
         await deliverEmail(userEmail, 'Indexes the inbox', 'a');
         await dismissMailNotifications(user);
         const mail = (await getHome(user.id)).mail;
+        // Filed before the tab opens, so the sync its watchers start on attach indexes them, late events or not.
+        seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.cur`, makeEml('Filed into cur'), { flags: '' });
+        seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.new`, makeEml('Dropped into new'), { dir: 'new' });
 
         const broadcast = await announcedWhile(user, async () => {
-            seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.cur`, makeEml('Filed into cur'), { flags: '' });
-            seedMaildirFile(user.id, MAILBOX_INBOX, `${Date.now()}.new`, makeEml('Dropped into new'), { dir: 'new' });
             // An import is no arrival.
             await mail.messageImport(Buffer.from(makeEml('Imported')));
             await deliverEmail(userEmail, 'Delivered', 'b');
+            await inboxHolds(user, ['Filed into cur', 'Dropped into new']);
         });
 
         expect(broadcast).toEqual(['Delivered']);
@@ -381,8 +412,8 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
             rename.mockRestore();
         }
 
-        expect(opened).toBeDefined();
-        expect((await opened)?.emails.map((message) => message.subject)).toContain('Indexed by another sync');
+        const page = await present(opened, 'the open the delivery started');
+        expect(page.emails.map((message) => message.subject)).toContain('Indexed by another sync');
         expect((await mailNewRows(user)).map((row) => row.body)).toEqual(['Indexed by another sync']);
     });
 
@@ -403,7 +434,8 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
             await mail.mailboxGet(box);
         }
 
-        // An open of a folder with rows answers from the index and syncs behind it, so the act waits for the sync's event.
+        // An open of a folder with rows answers from the index and syncs behind it, so the act waits for the sync's
+        // event.
         const sse = await collectSSE(user.id);
         const broadcast = await announcedWhile(user, async () => {
             renameSync(filePath, join(boxDir(user.id, to), 'new', basename(filePath).split(':')[0]));
@@ -421,7 +453,7 @@ describe.skipIf(isWindows)('Only the delivered message is new', () => {
 });
 
 // The received time is the file's mtime, which the index keeps to the second.
-describe.skipIf(isWindows)('Received time', () => {
+describe('Received time', () => {
     let user: TestUser;
 
     beforeAll(async () => {
@@ -497,7 +529,7 @@ describe.skipIf(isWindows)('Received time', () => {
     });
 });
 
-describe.skipIf(isWindows)('A sync that joins a running one', () => {
+describe('A sync that joins a running one', () => {
     test('settles only after a pass that read the folder after it joined', async () => {
         const userEmail = `mailjoin-${Date.now()}@test.eigen.is`;
         const user = await createTestUser(userEmail, 'testpassword123', 'Mail Join Test');
@@ -520,8 +552,7 @@ describe.skipIf(isWindows)('A sync that joins a running one', () => {
         home.subscribeSSE(listener);
         try {
             const opened = await listBox(user.sessionToken, user.id, 'Filed', 500);
-            expect(joined).toBeDefined();
-            await joined;
+            await present(joined, 'the open that joined the pass');
             expect(opened.map((message) => message.id)).toContain(lateId);
         } finally {
             home.unsubscribeSSE(listener);
@@ -531,7 +562,7 @@ describe.skipIf(isWindows)('A sync that joins a running one', () => {
 
 // A sync of a folder of 100k messages holds the event loop, and so does rewriting thousands of index rows in one
 // piece, so neither runs more often or longer than it must.
-describe.skipIf(isWindows)('The event loop during a large mailbox change', () => {
+describe('The event loop during a large mailbox change', () => {
     let user: TestUser;
 
     beforeAll(async () => {
@@ -665,7 +696,7 @@ describe.skipIf(isWindows)('The event loop during a large mailbox change', () =>
 });
 
 // A watched folder syncs from its watcher, so its list starts no second pass over the whole folder.
-describe.skipIf(isWindows)('A list of a standard folder', () => {
+describe('A list of a standard folder', () => {
     test('syncs the folder only while no watcher watches it', async () => {
         const user = await createTestUser(`mailwatched-${Date.now()}@test.eigen.is`, 'testpassword123', 'Mail Watched');
         await initHome(user);
@@ -698,7 +729,7 @@ describe.skipIf(isWindows)('A list of a standard folder', () => {
 
 // A watcher sees Eigen's own writes too, and diffing a folder of 100k messages holds the event loop for most of a
 // second, so a change the index already holds starts no pass over the folder.
-describe.skipIf(isWindows)('A watched folder diffs itself only for a change the index lacks', () => {
+describe('A watched folder diffs itself only for a change the index lacks', () => {
     // Watched before the tab opens, so the tab attaches nothing that could rebuild FSEvents mid-test. Indexing a file
     // filed into each box means every event its watcher had queued before is handled.
     async function watchedTab(user: TestUser, boxes: readonly string[]): Promise<SSECollector> {
@@ -747,17 +778,25 @@ describe.skipIf(isWindows)('A watched folder diffs itself only for a change the 
         try {
             const id = await mail.mailboxDeliver(Buffer.from(makeEml('Changed by another client')));
             const file = join(boxDir(user.id, MAILBOX_INBOX), 'cur', fileNameOf(user.id, MAILBOX_INBOX, id));
+            const flagged = `${file}F`;
+            const eml = readFileSync(file);
 
-            const flagged = tab.next(
+            // Each round names the message's own file in cur/ again, and nothing else, so a dropped event costs a round.
+            renameSync(file, flagged);
+            await changeUntilHeard(
+                tab,
+                () => writeFileSync(flagged, eml),
                 (event) =>
                     event.type === SSEventType.MAIL_FLAGS_CHANGED && event.email.id === id && event.email.isFlagged,
             );
-            renameSync(file, `${file}F`);
-            await flagged;
-
-            const deleted = tab.next((event) => event.type === SSEventType.MAIL_DELETED && event.messageId === id);
-            unlinkSync(`${file}F`);
-            await deleted;
+            await changeUntilHeard(
+                tab,
+                () => {
+                    writeFileSync(flagged, eml);
+                    unlinkSync(flagged);
+                },
+                (event) => event.type === SSEventType.MAIL_DELETED && event.messageId === id,
+            );
             expect(mail.messageGetSummary(id)).toBeUndefined();
         } finally {
             tab.stop();
@@ -768,20 +807,18 @@ describe.skipIf(isWindows)('A watched folder diffs itself only for a change the 
         const user = await createTestUser(`mailstat-${Date.now()}@test.eigen.is`, 'testpassword123', 'Stat');
         await initHome(user);
         const tab = await watchedTab(user, [MAILBOX_INBOX]);
-        const id = `${Date.now()}.unreadable`;
+        // No file in new/ stats, so whichever filed file's event comes through meets the failing check.
         const stat = LocalFilesystem.prototype.stat;
         const denied = spyOn(LocalFilesystem.prototype, 'stat').mockImplementation(function (
             this: LocalFilesystem,
             filePath: string,
         ) {
-            return filePath.includes(id)
+            return basename(dirname(filePath)) === 'new'
                 ? Promise.reject(new Error('EACCES: permission denied'))
                 : stat.call(this, filePath);
         });
         try {
-            const indexed = tab.next((event) => event.type === SSEventType.MAIL_RECEIVED && event.email.id === id);
-            seedMaildirFile(user.id, MAILBOX_INBOX, id, makeEml('Behind a failing stat'));
-            await indexed;
+            await fileUntilIndexed(tab, user.id, MAILBOX_INBOX);
         } finally {
             denied.mockRestore();
             tab.stop();

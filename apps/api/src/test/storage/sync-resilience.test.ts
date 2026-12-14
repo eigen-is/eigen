@@ -15,7 +15,7 @@ import {
 import { dirname, join } from 'node:path';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
-import { ApiError, ManagedDatabase } from '../../lib/core';
+import { ApiError, eventLoopTurn, ManagedDatabase } from '../../lib/core';
 import type { ContentExtractor } from '../../lib/mount/content-reindex-queue';
 import { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
@@ -35,6 +35,7 @@ import {
     passPutDeadline,
     pendingUploadCount,
     provisionDoc,
+    SETTLE_BOUND_MS,
     STALL_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
@@ -596,7 +597,7 @@ describe('P2-6a — copy freshest-source, staging relocation, tmp-sweep recovery
         managed.db.insert(docSchema.items).values({ id: 1, data: 'a' }).run();
         await mount.closeDatabase(dataDbId);
         await mount.uploadQueue?.drain({ flushNow: true });
-        expect(mount.pendingStagedCopy(await mount.getStorageKey(dataDbId))).not.toBeNull();
+        expect(existsSync(mount.pendingStagedCopy(await mount.getStorageKey(dataDbId)) ?? '')).toBe(true);
 
         const tempId = crypto.randomUUID();
         // A non-empty directory at the temp path: the rename of the staged copy's side file onto it fails.
@@ -981,11 +982,11 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
         // The PUT deadline fired, so performUpload treats it as a failure and backs off, and this drain returns.
         await mount.uploadQueue?.drain();
 
-        expect(fault.writeCount).toBeGreaterThan(writesBefore); // the PUT was attempted…
-        expect(pendingUploadCount(mount)).toBeGreaterThan(0); // …and left queued (backed off), not hung/cleared
+        expect(fault.writeCount).toBe(writesBefore + 1); // the PUT was attempted once…
+        expect(pendingUploadCount(mount)).toBe(1); // …and left queued (backed off), not hung/cleared
 
         fault.releaseHungWrites(); // settle the orphaned PUT so nothing lingers
-    }, 5_000);
+    });
 
     // Batch-2 review: close() awaits the in-flight drain, whose extract does unbounded storage GETs
     // via the doc loaders — the same black-hole class the PUT ceiling exists for, and idle-home
@@ -1016,14 +1017,15 @@ describe('P2-6b — mount lifecycle/robustness (reindex teardown order, prune-ti
         await entered;
 
         // The close waits out its real deadline on fake time, not the parked drain.
+        let closed: Promise<void> | undefined;
         jest.useFakeTimers();
         try {
-            const closed = mount.closeAllDatabases();
-            while (jest.getTimerCount() === 0) await Promise.resolve();
+            closed = mount.closeAllDatabases();
+            for (let turn = 0; jest.getTimerCount() === 0 && turn < 1_000; turn++) await eventLoopTurn();
             jest.advanceTimersByTime(10 * 60_000);
-            await closed;
         } finally {
             jest.useRealTimers();
         }
-    }, 5_000);
+        expect(await settlesWithin([closed], SETTLE_BOUND_MS)).toBe(true);
+    });
 });

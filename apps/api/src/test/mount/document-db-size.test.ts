@@ -5,7 +5,7 @@ import type { BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import type { DatabaseConfig } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
-import { createFaultMount, createGetLocalDatabase, provisionDoc } from '../fault-storage-helpers';
+import { countBackingRows, createFaultMount, createGetLocalDatabase, provisionDoc } from '../fault-storage-helpers';
 import { createTestMountConfig } from '../mount-test-helpers';
 
 const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-document-db-size-${Date.now()}`);
@@ -63,15 +63,15 @@ describe('container data.db row size', () => {
         const liveSize = statSync(mount.getTempPath(dataDbId)).size;
         await mount.uploadQueue?.drain({ flushNow: true });
         const objectSize = await mount.storage.size(await mount.getStorageKey(dataDbId));
-        expect(objectSize).not.toBeNull();
-        expect(objectSize!).toBeLessThan(liveSize);
+        expect(await countBackingRows(mount, dataDbId, TEST_DIR)).toBe(0);
+        expect(objectSize ?? liveSize).toBeLessThan(liveSize);
 
-        expect((await mount.getPath(dataDbId))!.size).toBe(objectSize!);
+        expect((await mount.getPath(dataDbId))?.size).toBe(objectSize ?? -1);
 
         // Nothing changed since the last sync, so close must leave the row on the object's size.
         await mount.closeDatabase(dataDbId);
         await mount.uploadQueue?.drain({ flushNow: true });
-        expect((await mount.getPath(dataDbId))!.size).toBe(objectSize!);
+        expect((await mount.getPath(dataDbId))?.size).toBe(objectSize ?? -1);
     });
 
     test('a local mount still sizes the row from the live working copy', async () => {
@@ -90,7 +90,7 @@ describe('container data.db row size', () => {
         await managed.flush();
 
         const liveSize = statSync(mount.getTempPath(dataDbId)).size;
-        expect((await mount.getPath(dataDbId))!.size).toBe(liveSize);
+        expect((await mount.getPath(dataDbId))?.size).toBe(liveSize);
         expect(await mount.storage.size(await mount.getStorageKey(dataDbId))).toBe(liveSize);
     });
 });

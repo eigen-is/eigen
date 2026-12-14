@@ -9,14 +9,13 @@ import { assertJson, authedRequest, findOrFail, getTestContext, putDraft, upload
 // part from its download route and uploads it as a draft attachment, as if the user had picked the file.
 // These tests pin that the round trip keeps each part's name, type and bytes all the way into Sent.
 
-const isWindows = process.platform === 'win32';
 const SUBJECT = 'Forward fixture';
 const PLAIN_SUBJECT = 'Forward fixture without parts';
 const PDF_BYTES = '%PDF-1.4 forwarded stub';
 // Not valid UTF-8, so a part that went through a text decode on the way would come back changed.
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x80]);
 
-describe.skipIf(isWindows)('Mail — forwarding a message with its attachments', () => {
+describe('Mail — forwarding a message with its attachments', () => {
     let ctx: TestContext;
     let token: string;
     let ownerId: string;

@@ -19,6 +19,7 @@ import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { CollabDocument } from '../../lib/collab/collab-document';
 import { getServerConfig } from '../../lib/config/server-config';
 import { Drive } from '../../lib/drive';
+import { SharedDrive } from '../../lib/drive/shared-drive';
 import { getHome } from '../../lib/home/get-home';
 import { waitFor } from '../fault-storage-helpers';
 import type { TestContext, TestUser } from '../setup';
@@ -31,6 +32,7 @@ import {
     createTestUser,
     driveGet,
     drivePost,
+    eventually,
     extractSessionToken,
     firstMountId,
     getTestContext,
@@ -475,9 +477,19 @@ describe('a share that goes', () => {
         await drive.updateACLDelta(mountId, docId, { remove: [sharee.id] });
 
         expect(shareeSocket.ws.readyState).toBe(WebSocket.OPEN);
-        shareeSocket.ws.send(new Uint8Array(editFrame('after the share went')));
-        await Bun.sleep(100);
-        expect(probe.has('after the share went')).toBe(false);
+        const handled = spyOn(document, 'handleMessage');
+        try {
+            shareeSocket.ws.send(new Uint8Array(editFrame('after the share went')));
+            await eventually(
+                async () => (handled.mock.calls.length === 1 ? true : undefined),
+                'the edit to reach the document',
+            );
+            await handled.mock.results[0]?.value;
+            expect(await handled.mock.calls[0]?.[2]()).toBe(false);
+            expect(probe.has('after the share went')).toBe(false);
+        } finally {
+            handled.mockRestore();
+        }
 
         await tick();
         expect(await shareeSocket.closed).toEqual(REVOKED);
@@ -521,7 +533,7 @@ describe('a share that goes', () => {
             mountId,
             `folder/${folder.id}/create/doc`,
             {
-                fileName: 'Moving probe',
+                fileName: `Moving probe ${crypto.randomUUID()}`,
             },
         );
         const shareeSocket = await openSocket(sharee, owner.id, mountId, doc.id);
@@ -634,13 +646,20 @@ describe('an open that is still loading the document', () => {
         encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
         syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(edit));
 
-        await revokeDuringLoad(removed, doc, encoding.toUint8Array(encoder), async () => {
-            const res = await deleteUser(removed.id);
-            expect(res.status).toBe(200);
-        });
+        // The frame waits for the open, which ends before the close reaches the client. So once the socket is closed,
+        // the frame was dropped or has gone on to the write check.
+        const writeChecks = spyOn(SharedDrive.prototype, 'canWrite');
+        try {
+            await revokeDuringLoad(removed, doc, encoding.toUint8Array(encoder), async () => {
+                const res = await deleteUser(removed.id);
+                expect(res.status).toBe(200);
+            });
+            expect(writeChecks).not.toHaveBeenCalled();
+        } finally {
+            writeChecks.mockRestore();
+        }
 
         const document = await (await getHome(owner.id)).drive.getCollabDocument(doc.mountId, doc.docId);
-        await Bun.sleep(100);
         expect(document.doc.getMap('probe').size).toBe(0);
     });
 });

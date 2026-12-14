@@ -1,12 +1,21 @@
+// What the backup tests share: waiting for a job, writing a server archive's record by hand, holding every capture
+// open, a lock held by another process, a browser tab's socket and edit, and a home shaped like a real install's
+// with the checks of its restore. The tests in this folder call them against the suite's own server.
+
 import { Database } from 'bun:sqlite';
 import { expect, spyOn } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { COLLAB_SYNC_MESSAGE } from '@workspace/lib/constants/collab';
 import type { BackupJob, BackupLevel, BackupManifest, BackupReason } from '@workspace/lib/types/backup';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { SERVER_ARCHIVE_PREFIX } from '@workspace/lib/validation';
 import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { ServerWebSocket } from 'elysia/ws/bun';
+import * as encoding from 'lib0/encoding';
+import * as syncProtocol from 'y-protocols/sync';
+import * as Y from 'yjs';
 import { getBackupJob } from '../../lib/backup/jobs';
 import { buildHomeFolderName, getBackupsDir, serverSidecarPath } from '../../lib/backup/paths';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
@@ -27,16 +36,21 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
+    eventually,
     TEST_DATA_DIR,
 } from '../setup';
 
-export async function waitForJob(id: string): Promise<BackupJob> {
-    for (let attempt = 0; attempt < 2400; attempt++) {
-        const job = getBackupJob(id);
-        if (job && job.state !== 'running') return job;
-        await Bun.sleep(50);
-    }
-    throw new Error(`job ${id} did not finish`);
+// Under CI's 30 s test timeout, so a job that hangs fails here, naming its last progress.
+export function waitForJob(id: string): Promise<BackupJob> {
+    return eventually(
+        async () => {
+            const job = getBackupJob(id);
+            return job && job.state !== 'running' ? job : undefined;
+        },
+        `job ${id} to finish`,
+        25_000,
+        () => JSON.stringify(getBackupJob(id)?.progress),
+    );
 }
 
 // The server archives and records in the backups folder, which the whole run shares.
@@ -105,23 +119,57 @@ export function holdCaptures(): { release(): void; restore(): void } {
     };
 }
 
-// Another process holds the database's exclusive lock for `ms`, from the moment this resolves. In the rollback-journal
-// mode of a new database that locks out readers too, as a writer of users3.db does.
-export async function holdLock(filePath: string, ms: number): Promise<{ exited: Promise<number> }> {
+// Another process holds the database's exclusive lock from the moment this resolves, for `ms` or until `release`. In
+// the rollback-journal mode of a new database that locks out readers too, as a writer of users3.db does. A check that
+// blocks the event loop gets `ms`, since the test cannot release while it runs.
+export async function holdLock(filePath: string, ms: number): Promise<{ exited: Promise<number> }>;
+export async function holdLock(filePath: string): Promise<{ release: () => Promise<number> }>;
+export async function holdLock(
+    filePath: string,
+    ms?: number,
+): Promise<{ exited: Promise<number> } | { release: () => Promise<number> }> {
     const script = [
         `import { Database } from 'bun:sqlite';`,
         `const db = new Database(${JSON.stringify(filePath)});`,
         `db.run('BEGIN EXCLUSIVE');`,
         `console.log('locked');`,
-        `await Bun.sleep(${ms});`,
+        ms === undefined ? 'for await (const _ of console) break;' : `await Bun.sleep(${ms});`,
         `db.run('COMMIT');`,
         'db.close();',
     ].join('\n');
-    const proc = Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'inherit' });
+    const proc = Bun.spawn([process.execPath, '-e', script], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' });
     const reader = proc.stdout.getReader();
     const { value } = await reader.read();
     expect(new TextDecoder().decode(value)).toContain('locked');
-    return { exited: proc.exited };
+    if (ms !== undefined) return { exited: proc.exited };
+    return {
+        release: async () => {
+            proc.stdin.write('\n');
+            await proc.stdin.end();
+            return proc.exited;
+        },
+    };
+}
+
+// A browser tab's socket, as handleMessage takes it. A close the document makes shows in its readyState. The document
+// calls only readyState, send and close, so the rest of ServerWebSocket is left out, which takes the one cast.
+export function editorSocket(): ServerWebSocket<unknown> {
+    const socket: { readyState: number; send(): void; close(): void } = {
+        readyState: WebSocket.OPEN,
+        send() {},
+        close() {
+            socket.readyState = WebSocket.CLOSED;
+        },
+    };
+    return socket as unknown as ServerWebSocket<unknown>;
+}
+
+// The frame a tab sends for an edit: the whole of `doc` as one sync update.
+export function syncUpdateMessage(doc: Y.Doc): Uint8Array {
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, COLLAB_SYNC_MESSAGE);
+    syncProtocol.writeUpdate(encoder, Y.encodeStateAsUpdate(doc));
+    return encoding.toUint8Array(encoder);
 }
 
 // A container database of one table, a row per marker, so which copy a capture took reads back by its markers. No

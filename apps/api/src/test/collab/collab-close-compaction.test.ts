@@ -7,6 +7,7 @@ import { listedBook, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { loadBook } from '@workspace/sheet/engine';
 import type { ServerWebSocket } from 'elysia/ws/bun';
+import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
@@ -118,6 +119,12 @@ function socketEdit(doc: Y.Doc, batch: string): Uint8Array {
     return encoding.toUint8Array(encoder);
 }
 
+// The message type of a frame a socket was sent and the number after it, which for a sync frame says its kind.
+function syncKind(frame: Uint8Array): [number, number] {
+    const decoder = decoding.createDecoder(frame);
+    return [decoding.readVarUint(decoder), decoding.readVarUint(decoder)];
+}
+
 // The first sheet's stored cells as [row, column, value].
 function snapshotValues(doc: Y.Doc): [number, number, unknown][] {
     const book = decodeBook(readSheetsSnapshotJson(doc) ?? '');
@@ -188,7 +195,13 @@ describe('CollabDocument compacts a workbook at close', () => {
     // A workbook built outside the registry, with a snapshot and the given log. The drive's close is counted and
     // does nothing, so the test reads the document after it. The timers are fake from here on.
     async function openLingeringSheet(fileName: string, entries: unknown[]) {
-        const created = await home.drive.create(mountId, rootId, fileName, 'sheets', home.user);
+        const created = await home.drive.create(
+            mountId,
+            rootId,
+            `${fileName}-${crypto.randomUUID()}`,
+            'sheets',
+            home.user,
+        );
         const { path } = await home.drive.resolveFile(mountId, created.id);
         const doc = await CollabDocument.open(home.drive, path);
         doc.doc.transact(() => {
@@ -233,7 +246,13 @@ describe('CollabDocument compacts a workbook at close', () => {
 
     // A workbook the Drive's registry opens, so each close ends the document and the next open reads data.db again.
     async function registeredSheet(fileName: string, stub: ReturnType<typeof stubRunner>) {
-        const created = await home.drive.create(mountId, rootId, fileName, 'sheets', home.user);
+        const created = await home.drive.create(
+            mountId,
+            rootId,
+            `${fileName}-${crypto.randomUUID()}`,
+            'sheets',
+            home.user,
+        );
         const open = () => home.drive.getCollabDocument(mountId, created.id);
         const seeded = await open();
         seeded.doc.transact(() => {
@@ -315,7 +334,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             sheet.restore();
             sheet.doc.destruct();
         }
-    }, 30_000);
+    });
 
     // A peer can store anything as a log entry, a BigInt included, which no JSON carries to the transform process.
     test('a close folds a log with entries that are no batches, which change nothing', async () => {
@@ -338,7 +357,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             sheet.restore();
             sheet.doc.destruct();
         }
-    }, 30_000);
+    });
 
     test('a version keeps the log before the swap, with the batch the book refuses', async () => {
         const stub = stubRunner();
@@ -410,7 +429,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             sheet.restore();
             stub.restore();
         }
-    }, 30_000);
+    });
 
     test("the next session's version leaves the first session's copy of the log in place", async () => {
         const stub = stubRunner();
@@ -429,7 +448,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             sheet.restore();
             stub.restore();
         }
-    }, 30_000);
+    });
 
     test('a close that swaps nothing takes its final version as before', async () => {
         const stub = stubRunner();
@@ -451,7 +470,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             warn.mockRestore();
             stub.restore();
         }
-    }, 30_000);
+    });
 
     test('an edit during the version stays in the log, and the swap removes only the folded batches', async () => {
         const stub = stubRunner();
@@ -883,7 +902,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             warn.mockRestore();
             stub.restore();
         }
-    }, 30_000);
+    });
 
     test('a compaction that succeeds starts the failure count over', async () => {
         const stub = stubRunner();
@@ -900,7 +919,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             warn.mockRestore();
             stub.restore();
         }
-    }, 30_000);
+    });
 
     test("a busy runner, a canceled run and a shutdown don't count toward giving up", async () => {
         const stub = stubRunner();
@@ -920,7 +939,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             warn.mockRestore();
             stub.restore();
         }
-    }, 30_000);
+    });
 
     test('an ApiError other than the busy 503 counts toward giving up', async () => {
         const stub = stubRunner();
@@ -937,7 +956,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             warn.mockRestore();
             stub.restore();
         }
-    }, 30_000);
+    });
 
     test('a replacing import and a version restore start the failure count over', async () => {
         const stub = stubRunner();
@@ -970,7 +989,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             warn.mockRestore();
             stub.restore();
         }
-    }, 60_000);
+    });
 
     test('the entries cross to the transform process as their texts, null where an entry is no text', async () => {
         const stub = stubRunner();
@@ -1053,7 +1072,11 @@ describe('CollabDocument compacts a workbook at close', () => {
     // The document holds the Home while it lingers: a reload reattaches, and the workbook compacts before it closes.
     test('a document that lingers on an idle Home keeps the Home open until the linger ends', async () => {
         const stub = stubRunner();
-        const owner = await createTestUser('linger-holds-home@test.eigen.is', 'testpassword123', 'Linger Hold');
+        const owner = await createTestUser(
+            `linger-holds-home-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Linger Hold',
+        );
         const root = await driveGet<DrivePath>(owner.sessionToken, owner.id, mountId, 'root');
         const ownerHome = await getHome(owner.id);
         try {
@@ -1106,7 +1129,7 @@ describe('CollabDocument compacts a workbook at close', () => {
             stub.restore();
             await ownerHome.close();
         }
-    }, 30_000);
+    });
 });
 
 describe('a version restore on an open workbook', () => {
@@ -1123,7 +1146,13 @@ describe('a version restore on an open workbook', () => {
     });
 
     test("a version restore writes the version's book, its log landed, and empties the log in one update", async () => {
-        const created = await home.drive.create(mountId, rootId, 'restore-one-update', 'sheets', home.user);
+        const created = await home.drive.create(
+            mountId,
+            rootId,
+            `restore-one-update-${crypto.randomUUID()}`,
+            'sheets',
+            home.user,
+        );
         const collab = await home.drive.getCollabDocument(mountId, created.id);
         writeBookSnapshot(collab.doc, SNAPSHOT, readSheetsSnapshotJson(collab.doc), null);
         batchLog(collab.doc).push([edit(0, 0, 1)]);
@@ -1145,7 +1174,7 @@ describe('a version restore on an open workbook', () => {
         expect(snapshotValues(collab.doc)).toEqual([[0, 0, 1]]);
         expect(liveBook(collab.doc)).not.toContain('stale');
         await home.drive.closeCollabDocument(mountId, created.id);
-    }, 30_000);
+    });
 });
 
 describe('a version restore on a workbook nobody has open', () => {
@@ -1162,7 +1191,13 @@ describe('a version restore on a workbook nobody has open', () => {
     });
 
     test('a socket that connects during the restore keeps the document open, and it gets the restored book', async () => {
-        const created = await home.drive.create(mountId, rootId, 'restore-while-joining', 'sheets', home.user);
+        const created = await home.drive.create(
+            mountId,
+            rootId,
+            `restore-while-joining-${crypto.randomUUID()}`,
+            'sheets',
+            home.user,
+        );
         const collab = await home.drive.getCollabDocument(mountId, created.id);
         writeBookSnapshot(collab.doc, SNAPSHOT, readSheetsSnapshotJson(collab.doc), null);
         batchLog(collab.doc).push([edit(0, 0, 1)]);
@@ -1185,11 +1220,14 @@ describe('a version restore on a workbook nobody has open', () => {
             expect(snapshotValues(live.doc)).toEqual([[0, 0, 1]]);
             expect(batchLog(live.doc).length).toBe(0);
             // The sync step 1 at the subscribe, then the restored book as an update.
-            expect(conn.sent.length).toBeGreaterThan(1);
+            expect(conn.sent.map(syncKind).filter(([type]) => type === COLLAB_SYNC_MESSAGE)).toEqual([
+                [COLLAB_SYNC_MESSAGE, syncProtocol.messageYjsSyncStep1],
+                [COLLAB_SYNC_MESSAGE, syncProtocol.messageYjsUpdate],
+            ]);
             live.unsubscribe(conn);
         } finally {
             spy.mockRestore();
             await home.drive.closeCollabDocument(mountId, created.id, { skipFinalSnapshot: true });
         }
-    }, 30_000);
+    });
 });

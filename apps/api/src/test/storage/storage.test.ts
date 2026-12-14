@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { ApiError } from '../../lib/core';
+import { errnoOf } from '../../lib/storage/deadline';
 import { LocalStorage } from '../../lib/storage/local-storage';
 import { S3Storage } from '../../lib/storage/s3-storage';
+import { rejectionOf } from '../setup';
 
-const TEST_DIR = join(import.meta.dir, `../../../../../data/test-storage-${Date.now()}`);
+const TEST_DIR = join(import.meta.dir, `../../../../../data-test/test-storage-${Date.now()}`);
 
 beforeAll(() => {
     mkdirSync(TEST_DIR, { recursive: true });
@@ -43,9 +46,7 @@ describe('LocalStorage', () => {
     test('mkdir creates directory', async () => {
         await storage.mkdir('new-dir');
         await storage.mkdir('new-dir/sub');
-        const data = Buffer.from('deep file');
-        await storage.write('new-dir/sub/file.txt', data);
-        expect(await storage.exists('new-dir/sub/file.txt')).toBe(true);
+        expect(statSync(join(TEST_DIR, 'local-storage', 'data', 'new-dir', 'sub')).isDirectory()).toBe(true);
     });
 
     test('rename moves file', async () => {
@@ -66,6 +67,17 @@ describe('LocalStorage', () => {
 
     test('a rename of a missing key is a 404', async () => {
         await expect(storage.rename('never-written.txt', 'elsewhere.txt')).rejects.toMatchObject({ status: 404 });
+    });
+
+    // Only a missing source is a 404. A rename onto a folder that holds files fails for its own reason.
+    test('a rename onto a folder that is not empty keeps its own error', async () => {
+        await storage.write('rename-from/a.txt', Buffer.from('a'));
+        await storage.write('rename-onto/b.txt', Buffer.from('b'));
+        const error = await rejectionOf(storage.rename('rename-from', 'rename-onto'));
+        expect(error).not.toBeInstanceOf(ApiError);
+        expect(errnoOf(error)).toMatch(/^(ENOTEMPTY|EEXIST)$/);
+        expect(await storage.exists('rename-from/a.txt')).toBe(true);
+        expect(await storage.exists('rename-onto/b.txt')).toBe(true);
     });
 
     test('deleteDir removes directory tree', async () => {
@@ -92,13 +104,15 @@ describe('LocalStorage', () => {
     });
 
     test('valid nested paths are allowed', () => {
-        expect(() => storage.read('folder/sub/file.txt')).not.toThrow();
+        expect(storage.read('folder/sub/file.txt').name).toBe(
+            join(TEST_DIR, 'local-storage', 'data', 'folder', 'sub', 'file.txt'),
+        );
     });
 
     test('a key resolves to a file under the data folder', () => {
         const p = storage.read('my-key').name;
-        expect(p).toContain('my-key');
-        expect(p).toContain('data');
+        expect(p).toBe(join(TEST_DIR, 'local-storage', 'data', 'my-key'));
+        expect(dirname(p ?? '')).toBe(join(TEST_DIR, 'local-storage', 'data'));
     });
 
     // Same contract as S3Storage: true once the key is gone, false only for a failed call.
@@ -218,9 +232,11 @@ describe('LocalStorage.write lands a file whole', () => {
         const key = 'kept.bin';
         await storage.write(key, old);
         const before = dataEntries();
-        await expect(storage.write(key, Bun.file(join(sourceDir, 'no-such-source')))).rejects.toThrow();
-        // A key whose parent is a file can take no rename.
-        await expect(storage.write(`${key}/below.bin`, Buffer.from('never'))).rejects.toThrow();
+        await expect(storage.write(key, Bun.file(join(sourceDir, 'no-such-source')))).rejects.toMatchObject({
+            code: 'ENOENT',
+        });
+        // A key whose parent is a file can take no rename. The code differs by platform; the path does not.
+        await expect(storage.write(`${key}/below.bin`, Buffer.from('never'))).rejects.toThrow(`data/${key}`);
         expect(readFileSync(join(base, 'data', key)).equals(old)).toBe(true);
         expect(dataEntries()).toEqual(before);
         expect(tmpEntries()).toEqual([]);
@@ -260,8 +276,8 @@ describe('S3Storage key guard', () => {
     });
 
     test('valid nested keys are allowed', () => {
-        expect(() => storage.read('a/b')).not.toThrow();
-        expect(() => storage.read('folder-uuid/file-uuid')).not.toThrow();
+        expect(storage.getKey('a/b')).toBe('prefix/a/b');
+        expect(storage.getKey('folder-uuid/file-uuid')).toBe('prefix/folder-uuid/file-uuid');
     });
 
     test('a provider failure on exists surfaces as a 503, not a raw error', async () => {

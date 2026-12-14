@@ -29,9 +29,7 @@ describe('mount metadata v9 migration', () => {
         insert.run('e', 'edited', null);
         insert.run('c', 'commented', '{"preview":"sticky-added"}');
 
-        const v9 = MOUNT_DB_CONFIG.migrations.find((m) => m.version === 9);
-        expect(v9).toBeDefined();
-        v9?.up(db);
+        for (const migration of MOUNT_DB_CONFIG.migrations) if (migration.version === 9) migration.up(db);
 
         expect(eventTypes(db)).toEqual({
             a: 'card-added',
@@ -40,7 +38,9 @@ describe('mount metadata v9 migration', () => {
             e: 'edited',
             c: 'commented',
         });
-        const details = db.query<{ details: string }, []>(`SELECT details FROM file_events WHERE id = 'a'`).get();
-        expect(details?.details).toBe('{"card":"Ship it","toColumn":"Done","cardId":"c1"}');
+        const details = (id: string) =>
+            db.query<{ details: string }, [string]>('SELECT details FROM file_events WHERE id = ?').get(id)?.details;
+        expect(details('a')).toBe('{"card":"Ship it","toColumn":"Done","cardId":"c1"}');
+        expect(details('c')).toBe('{"preview":"sticky-added"}');
     });
 });

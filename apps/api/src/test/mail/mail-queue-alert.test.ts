@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { Notification } from '@workspace/lib/types/notification';
 import { getHome } from '../../lib/home';
 import { getOrgOwner } from '../../lib/user';
-import { app, ensureServer } from '../setup';
+import { app, ensureServer, findOrFail, present } from '../setup';
 
 function queueAlert(queued: unknown, headers: Record<string, string> = {}): Promise<Response> {
     return app.handle(
@@ -22,8 +22,7 @@ describe('Mail queue alert', () => {
 
     beforeAll(async () => {
         await ensureServer();
-        const owner = await getOrgOwner();
-        ownerId = owner!.id;
+        ownerId = present(await getOrgOwner(), 'the org owner').id;
     });
 
     async function ownerNotifications(): Promise<Notification[]> {
@@ -35,10 +34,9 @@ describe('Mail queue alert', () => {
         const res = await queueAlert(731);
         expect(res.status).toBe(200);
 
-        const alert = (await ownerNotifications()).find((n) => n.type === 'admin-alert');
-        expect(alert).toBeTruthy();
-        expect(alert?.title).toBe('Mail queue backlog');
-        expect(alert?.body).toBe('731 messages queued');
+        const alert = findOrFail(await ownerNotifications(), (n) => n.type === 'admin-alert');
+        expect(alert.title).toBe('Mail queue backlog');
+        expect(alert.body).toBe('731 messages queued');
     });
 
     // The monitor only learns that the owner was found: a home that refuses the alert is the relay's to log.

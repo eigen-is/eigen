@@ -9,9 +9,7 @@ import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, eventually, getTestContext } from '../setup';
 
-const isWindows = process.platform === 'win32';
-
-describe.skipIf(isWindows)('the sender of a message', () => {
+describe('the sender of a message', () => {
     let ctx: TestContext;
 
     beforeAll(async () => {

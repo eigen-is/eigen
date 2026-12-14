@@ -12,7 +12,7 @@ import { getServerSettings } from '../../lib/config/server-settings';
 import { SECURITY_LOG_READ_MAX } from '../../lib/security-log/security-log';
 import { securityLogDayFile, securityLogLines, securityLogLinesSince, today } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertRevivedJson, call, createTestGuest, createTestUser, getTestContext } from '../setup';
+import { assertJson, call, createTestGuest, createTestUser, getTestContext } from '../setup';
 
 const AT = '2032-03-04T10:00:00.000Z';
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -58,7 +58,7 @@ describe('reading a day of the security log', () => {
     test('the owner and an admin read a day, each line with its time as a Date', async () => {
         const day = dayWith([started('1.0.0'), failed('192.0.2.7')]);
         for (const reader of [ctx.alice.user, admin]) {
-            const answer = await assertRevivedJson<SecurityLogDay>(await read(reader, day));
+            const answer = await assertJson<SecurityLogDay>(await read(reader, day));
             expect(answer.lines.map((line) => line.kind)).toEqual(['started', 'sign-in']);
             expect(answer.lines[0]?.at).toEqual(new Date(AT));
             expect(answer).toMatchObject({ skipped: 0, matched: 2, failingSinceAt: null });
@@ -75,7 +75,7 @@ describe('reading a day of the security log', () => {
     test('a day without a file, such as one swept or still to come, is an empty day', async () => {
         const { logDays } = getServerSettings().security;
         for (const day of [daysAgo(85), daysAgo(logDays + 1), daysAgo(-1), '1970-01-01', '9999-12-31']) {
-            const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
+            const answer = await assertJson<SecurityLogDay>(await read(admin, day));
             expect(answer).toEqual({ lines: [], skipped: 0, matched: 0, failingSinceAt: null });
         }
     });
@@ -100,7 +100,7 @@ describe('reading a day of the security log', () => {
             'not json',
             started('2.0.0'),
         ]);
-        const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
+        const answer = await assertJson<SecurityLogDay>(await read(admin, day));
         expect(answer.lines.map((line) => (line.kind === 'started' ? line.version : line.kind))).toEqual([
             '1.0.0',
             '2.0.0',
@@ -112,7 +112,7 @@ describe('reading a day of the security log', () => {
     test('a day of more lines than the bound answers its last lines and says it is cut', async () => {
         const total = 2 * SECURITY_LOG_READ_MAX + 3;
         const day = dayWith(Array.from({ length: total }, (_, i) => started(String(i))));
-        const answer = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
+        const answer = await assertJson<SecurityLogDay>(await read(admin, day));
         expect(answer.matched).toBe(total);
         expect(answer.lines).toHaveLength(SECURITY_LOG_READ_MAX);
         expect(answer.lines[0]).toMatchObject({ version: String(total - SECURITY_LOG_READ_MAX) });
@@ -122,9 +122,9 @@ describe('reading a day of the security log', () => {
     test('a kind finds the admin lines behind a flood of failures', async () => {
         const flood = Array.from({ length: SECURITY_LOG_READ_MAX + 10 }, (_, i) => failed(`192.0.2.${i % 250}`));
         const day = dayWith([adminLine, ...flood]);
-        const all = await assertRevivedJson<SecurityLogDay>(await read(admin, day));
+        const all = await assertJson<SecurityLogDay>(await read(admin, day));
         expect(all.lines.some((line) => line.kind === 'admin')).toBe(false);
-        const admins = await assertRevivedJson<SecurityLogDay>(await read(admin, day, 'admin'));
+        const admins = await assertJson<SecurityLogDay>(await read(admin, day, 'admin'));
         expect(admins).toMatchObject({
             matched: 1,
             lines: [{ kind: 'admin', action: 'server.setup-link-created' }],

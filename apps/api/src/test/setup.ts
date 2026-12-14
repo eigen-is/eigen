@@ -290,19 +290,18 @@ export async function setMaxUploadSizeMB(sessionToken: string, mb: number): Prom
 
 export async function assertJson<T>(res: Response, expectedStatus = 200): Promise<T> {
     expect(res.status).toBe(expectedStatus);
-    return (await res.json()) as T;
+    return revivedJson(res);
+}
+
+// The body parsed as the treaty parses it, so a timestamp is the Date its type says.
+async function revivedJson<T>(res: Response): Promise<T> {
+    return JSON.parse(await res.text(), reviveTimestamp);
 }
 
 // A value the test's own setup guarantees, such as a row it just wrote; throws naming `what` when it is missing.
 export function present<T>(value: T | null | undefined, what: string): T {
     if (value === null || value === undefined) throw new Error(`Expected ${what}`);
     return value;
-}
-
-// assertJson for a body that carries a Date: parsed with the treaty's reviver, so a timestamp is a Date as its type says.
-export async function assertRevivedJson<T>(res: Response, expectedStatus = 200): Promise<T> {
-    expect(res.status).toBe(expectedStatus);
-    return JSON.parse(await res.text(), reviveTimestamp);
 }
 
 export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): T {
@@ -389,18 +388,14 @@ export function longestLoopGap(): { read: () => number; stop: () => void } {
     };
 }
 
-export function driveUrl(ownerId: string, mountId: string, ...parts: string[]) {
-    return `/drive/${ownerId}/${mountId}/${parts.join('/')}`;
-}
-
 export async function driveGet<T = DrivePath>(
     token: string,
     ownerId: string,
     mountId: string,
     ...parts: string[]
 ): Promise<T> {
-    const res = await authedRequest(token, driveUrl(ownerId, mountId, ...parts));
-    return res.status !== 200 ? ([] as T) : ((await res.json()) as T);
+    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${parts.join('/')}`);
+    return res.status !== 200 ? ([] as T) : revivedJson(res);
 }
 
 export async function listVersions(
@@ -438,13 +433,13 @@ export function driveGetList(
     return driveGet<DrivePath[]>(token, ownerId, mountId, ...parts);
 }
 
-export function driveGetPermission(
+export async function driveGetPermission(
     token: string,
     ownerId: string,
     mountId: string,
     pathId: string,
 ): Promise<PermissionResult> {
-    return driveGet<PermissionResult>(token, ownerId, mountId, `path/${pathId}/permissions`);
+    return assertJson(await authedRequest(token, `/drive/${ownerId}/${mountId}/path/${pathId}/permissions`));
 }
 
 export async function drivePost<T = DrivePath>(
@@ -459,7 +454,7 @@ export async function drivePost<T = DrivePath>(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-    return res.json() as Promise<T>;
+    return revivedJson(res);
 }
 
 export async function drivePut<T = { success: boolean }>(
@@ -474,17 +469,7 @@ export async function drivePut<T = { success: boolean }>(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-    return res.json() as Promise<T>;
-}
-
-export async function driveDelete<T = { success: boolean }>(
-    token: string,
-    ownerId: string,
-    mountId: string,
-    path: string,
-): Promise<T> {
-    const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/${path}`, { method: 'DELETE' });
-    return res.json() as Promise<T>;
+    return revivedJson(res);
 }
 
 // Drive's bulk routes, each a list of ids in one request.
@@ -540,8 +525,8 @@ export async function driveUpload<T = DrivePath>(
         method: 'POST',
         body: formData,
     });
-    const data = await res.json();
-    return (Array.isArray(data) ? data[0] : data) as T;
+    const data = await revivedJson<T | T[]>(res);
+    return Array.isArray(data) ? data[0] : data;
 }
 
 export async function driveUploadMultiple<T = DrivePath>(
@@ -557,7 +542,7 @@ export async function driveUploadMultiple<T = DrivePath>(
         method: 'POST',
         body: formData,
     });
-    return res.json() as Promise<T[]>;
+    return revivedJson(res);
 }
 
 // Team admin actions run as alice.
@@ -618,11 +603,11 @@ export function chatPost<T = unknown>(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
-    }).then((r) => r.json() as Promise<T>);
+    }).then(revivedJson<T>);
 }
 
 export function chatGet<T = unknown>(token: string, ownerId: string, mountId: string, path: string): Promise<T> {
-    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then((r) => r.json() as Promise<T>);
+    return authedRequest(token, `/chat/${ownerId}/${mountId}/${path}`).then(revivedJson<T>);
 }
 
 // Read-write although tests only read: a read-only open of a WAL database with no -shm beside it, as a closed home
@@ -641,8 +626,6 @@ export const TEST_PNG_BYTES = new Uint8Array([
 
 // Nothing to resolve: a document with no media, a workbook with no floating images.
 export const NO_MEDIA = new Map<string, string>();
-
-export { app, TEST_DATA_DIR };
 
 // The draft attachment round-trip the mail tests share: upload a temp part, then put a draft that keeps it.
 export async function uploadDraftAttachment(
@@ -676,3 +659,5 @@ export async function putDraft(
     });
     return assertJson(res);
 }
+
+export { app, TEST_DATA_DIR };

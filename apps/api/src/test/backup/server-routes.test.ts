@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { treaty } from '@elysiajs/eden';
 import { parseServerArchiveName } from '@workspace/lib/validation';
@@ -14,11 +14,8 @@ import { getServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { authedRequest, createTestUser, eventually, getTestContext, present, TEST_DATA_DIR } from '../setup';
 import { holdCaptures, removeServerRecords, serverRecords, waitForJob, writeServerRecord } from './backup-test-helpers';
-
-// A Full job of the file's few homes, for real.
-const JOB_TIMEOUT_MS = 120_000;
 
 describe('Server backup routes', () => {
     // Its own backups folder, so the exact lists below see no archive another file left behind.
@@ -40,7 +37,11 @@ describe('Server backup routes', () => {
         process.env['EIGEN_BACKUPS_DIR'] = backupsDir;
         // A user who never signed in has no home folder, and the job skips a row without one.
         await getHome(ctx.alice.user.id);
-        admin = await createTestUser('ada-server-backup@test.eigen.is', 'testpassword123', 'Ada Admin');
+        admin = await createTestUser(
+            `ada-server-backup-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Ada Admin',
+        );
         await getAuthDrizzleDb().update(memberSchema).set({ role: 'admin' }).where(membership(admin.id));
         adminApi = treaty<App>(ctx.app, { headers: { cookie: `better-auth.session_token=${admin.sessionToken}` } });
         send = spyOn(homeRelay, 'pushToHomes').mockResolvedValue(undefined);
@@ -77,34 +78,33 @@ describe('Server backup routes', () => {
         expect(serverRecords().sort()).toEqual([name, `${name}.json`]);
     });
 
-    test(
-        'the owner starts a backup, and the list shows it with its record',
-        async () => {
-            const { data, error } = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
-            expect(error).toBeNull();
-            const job = await waitForJob(data!.jobId);
-            expect(job.error).toBeUndefined();
-            expect(job.state).toBe('done');
-            expect(job.startedBy).toBe(ctx.alice.user.id);
-            expect(parseServerArchiveName(job.artifact ?? '')).toMatchObject({ reason: 'manual', level: 'full' });
+    test('the owner starts a backup, and the list shows it with its record', async () => {
+        const { data, error } = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
+        expect(error).toBeNull();
+        const job = await waitForJob(present(data, 'the start answer').jobId);
+        expect(job.error).toBeUndefined();
+        expect(job.state).toBe('done');
+        expect(job.startedBy).toBe(ctx.alice.user.id);
+        const name = present(job.artifact, 'the archive name');
+        const { reason, level, at } = present(parseServerArchiveName(name), 'a server archive name');
+        expect([reason, level]).toEqual(['manual', 'full']);
 
-            const list = await ctx.alice.api.admin['server-backup'].archives.get();
-            expect(list.error).toBeNull();
-            expect(list.data!.hasS3Mounts).toBe(false);
-            const [archive] = list.data!.archives;
-            expect(archive.name).toBe(job.artifact!);
-            expect(archive.level).toBe('full');
-            expect(archive.reason).toBe('manual');
-            expect(archive.createdAt).toBeInstanceOf(Date);
-            expect(archive.bytes).toBeGreaterThan(0);
-            expect(archive.record?.state).toBe('done');
-            expect(archive.record?.verify?.status).toBe('verified');
-            expect(archive.record?.manifest?.homes.length).toBeGreaterThan(0);
-            // The list carries the manifest's homes alone: the archive's members and its date stay in the record on disk.
-            expect(Object.keys(archive.record?.manifest ?? {})).toEqual(['homes']);
-        },
-        JOB_TIMEOUT_MS,
-    );
+        const list = await ctx.alice.api.admin['server-backup'].archives.get();
+        expect(list.error).toBeNull();
+        const { archives, hasS3Mounts } = present(list.data, 'the archive list');
+        expect(hasS3Mounts).toBe(false);
+        const [archive] = archives;
+        expect(archive.name).toBe(name);
+        expect(archive.level).toBe('full');
+        expect(archive.reason).toBe('manual');
+        expect(archive.createdAt).toEqual(at);
+        expect(archive.bytes).toBe(statSync(join(backupsDir, name)).size);
+        expect(archive.record?.state).toBe('done');
+        expect(archive.record?.verify?.status).toBe('verified');
+        expect(archive.record?.manifest?.homes.map((home) => home.ownerId)).toContain(ctx.alice.user.id);
+        // The list carries the manifest's homes alone: the archive's members and its date stay in the record on disk.
+        expect(Object.keys(archive.record?.manifest ?? {})).toEqual(['homes']);
+    });
 
     test('a level Eigen does not know is refused', async () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/admin/server-backup', {
@@ -116,62 +116,46 @@ describe('Server backup routes', () => {
         expect(serverRecords()).toEqual([]);
     });
 
-    test(
-        'a second start while one runs is refused, naming the archive being written',
-        async () => {
-            const held = holdCaptures();
-            try {
-                const first = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
-                const running = getBackupJob(first.data!.jobId)!;
-                const second = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
-                expect(second.status).toBe(409);
-                expect(String(second.error?.value)).toContain(running.artifact!);
-                held.release();
-                expect((await waitForJob(running.id)).state).toBe('done');
-            } finally {
-                held.restore();
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
+    test('a second start while one runs is refused, naming the archive being written', async () => {
+        const held = holdCaptures();
+        try {
+            const first = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
+            const running = present(getBackupJob(present(first.data, 'the start answer').jobId), 'the job');
+            const second = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
+            expect(second.status).toBe(409);
+            expect(String(second.error?.value)).toContain(present(running.artifact, 'the archive name'));
+            held.release();
+            expect((await waitForJob(running.id)).state).toBe('done');
+        } finally {
+            held.restore();
+        }
+    });
 
-    test(
-        'an admin neither sees nor hears of a server backup, and the owner does',
-        async () => {
-            const held = holdCaptures();
-            const pokes = spyOn(homeRelay, 'broadcastToHomes');
-            pokes.mockClear();
-            try {
-                const { data } = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
-                const id = data!.jobId;
-                const ids = async (api: typeof adminApi) =>
-                    ((await api.admin.backup.jobs.get({ query: {} })).data ?? []).map((job) => job.id);
-                expect(await ids(adminApi)).not.toContain(id);
-                expect(await ids(ctx.alice.api)).toContain(id);
-                expect((await adminApi.admin.backup.jobs({ id }).get()).status).toBe(404);
-                expect((await ctx.alice.api.admin.backup.jobs({ id }).get()).data?.id).toBe(id);
-                held.release();
-                await waitForJob(id);
-                await Bun.sleep(100);
-                const poked = pokes.mock.calls.flatMap(([ownerIds]) => [...ownerIds]);
-                expect(poked.length).toBeGreaterThan(0);
-                expect(new Set(poked)).toEqual(new Set([ctx.alice.user.id]));
-            } finally {
-                pokes.mockRestore();
-                held.restore();
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
-
-    test('a level the job does not know is refused', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, '/admin/server-backup', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ level: 'everything' }),
-        });
-        expect(res.status).toBe(422);
-        expect(serverRecords()).toEqual([]);
+    test('an admin neither sees nor hears of a server backup, and the owner does', async () => {
+        const held = holdCaptures();
+        const pokes = spyOn(homeRelay, 'broadcastToHomes');
+        pokes.mockClear();
+        try {
+            const { data } = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
+            const id = present(data, 'the start answer').jobId;
+            const ids = async (api: typeof adminApi) =>
+                ((await api.admin.backup.jobs.get({ query: {} })).data ?? []).map((job) => job.id);
+            expect(await ids(adminApi)).not.toContain(id);
+            expect(await ids(ctx.alice.api)).toContain(id);
+            expect((await adminApi.admin.backup.jobs({ id }).get()).status).toBe(404);
+            expect((await ctx.alice.api.admin.backup.jobs({ id }).get()).data?.id).toBe(id);
+            held.release();
+            await waitForJob(id);
+            // The end poke is sent once the job has settled, a moment after it reads done.
+            const poked = await eventually(async () => {
+                const calls = pokes.mock.calls.flatMap(([ownerIds]) => [...ownerIds]);
+                return calls.length === 2 ? calls : undefined;
+            }, 'the start and end pokes');
+            expect(poked).toEqual([ctx.alice.user.id, ctx.alice.user.id]);
+        } finally {
+            pokes.mockRestore();
+            held.restore();
+        }
     });
 
     test('a refused attempt lists without bytes, and an archive whose record does not read lists without one', async () => {
@@ -188,8 +172,9 @@ describe('Server backup routes', () => {
         writeFileSync(join(getBackupsDir(), 'server-notes.txt'), 'not an archive');
         try {
             const { data } = await ctx.alice.api.admin['server-backup'].archives.get();
-            expect(data!.archives.map((archive) => archive.name)).toEqual([unread, refused]);
-            const [unreadArchive, refusedArchive] = data!.archives;
+            const { archives } = present(data, 'the archive list');
+            expect(archives.map((archive) => archive.name)).toEqual([unread, refused]);
+            const [unreadArchive, refusedArchive] = archives;
             expect(unreadArchive).toMatchObject({ reason: 'manual', level: 'full-s3', bytes: 13, record: null });
             expect(refusedArchive.bytes).toBeNull();
             expect(refusedArchive.record).toMatchObject({ state: 'failed', error: 'no room' });
@@ -233,32 +218,33 @@ describe('Server backup routes', () => {
         expect(serverRecords()).toEqual([]);
     });
 
-    test(
-        'delete refuses the archive of a job that runs, whatever its record says',
-        async () => {
-            const held = holdCaptures();
-            try {
-                const { data } = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
-                const name = getBackupJob(data!.jobId)!.artifact!;
-                writeFileSync(serverSidecarPath(join(getBackupsDir(), name)), '{ not json');
-                const res = await ctx.alice.api.admin['server-backup'].archives({ name }).delete();
-                expect(res.status).toBe(409);
-                expect(serverRecords()).toContain(`${name}.json`);
-                held.release();
-                await waitForJob(data!.jobId);
-            } finally {
-                held.restore();
-            }
-        },
-        JOB_TIMEOUT_MS,
-    );
+    test('delete refuses the archive of a job that runs, whatever its record says', async () => {
+        const held = holdCaptures();
+        try {
+            const { data } = await ctx.alice.api.admin['server-backup'].post({ level: 'full' });
+            const jobId = present(data, 'the start answer').jobId;
+            const name = present(getBackupJob(jobId)?.artifact, 'the archive name');
+            writeFileSync(serverSidecarPath(join(getBackupsDir(), name)), '{ not json');
+            const res = await ctx.alice.api.admin['server-backup'].archives({ name }).delete();
+            expect(res.status).toBe(409);
+            expect(serverRecords()).toContain(`${name}.json`);
+            held.release();
+            await waitForJob(jobId);
+        } finally {
+            held.restore();
+        }
+    });
 
     test('no route hands out a whole-server archive', async () => {
         const name = buildServerArchiveName('manual', 'full', new Date('2026-09-06T02:00:00Z'));
         writeServerRecord(name, { state: 'done', startedAt: '2026-09-06T02:00:00.000Z' }, 'archive bytes');
-        for (const path of [`/admin/server-backup/archives/${name}`, `/admin/backup/artifacts/${name}`]) {
+        // No such route, and a server archive's name is no artifact name.
+        for (const [path, status] of [
+            [`/admin/server-backup/archives/${name}`, 404],
+            [`/admin/backup/artifacts/${name}`, 400],
+        ] as const) {
             const res = await authedRequest(ctx.alice.user.sessionToken, path);
-            expect(res.status).not.toBe(200);
+            expect([path, res.status]).toEqual([path, status]);
             expect(await res.text()).not.toContain('archive bytes');
         }
     });
@@ -271,11 +257,16 @@ describe('Server backup routes', () => {
             JSON.stringify({ mounts: { photos: { storageType: 's3', enabled: true } } }),
         );
         try {
-            expect((await ctx.alice.api.admin['server-backup'].archives.get()).data!.hasS3Mounts).toBe(true);
+            expect(
+                present((await ctx.alice.api.admin['server-backup'].archives.get()).data, 'the archive list')
+                    .hasS3Mounts,
+            ).toBe(true);
         } finally {
             rmSync(home, { recursive: true, force: true });
         }
         expect(existsSync(home)).toBe(false);
-        expect((await ctx.alice.api.admin['server-backup'].archives.get()).data!.hasS3Mounts).toBe(false);
+        expect(
+            present((await ctx.alice.api.admin['server-backup'].archives.get()).data, 'the archive list').hasS3Mounts,
+        ).toBe(false);
     });
 });

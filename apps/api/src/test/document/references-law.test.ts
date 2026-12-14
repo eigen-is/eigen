@@ -124,4 +124,4 @@ test(`the sweep law: no part a later load shows is ever swept (${SEEDS} sessions
     expect(total.sweeps).toBeGreaterThan(SEEDS * 3);
     expect(total.undone).toBeGreaterThan(SEEDS * 3);
     expect(total.swept).toBeGreaterThan(SEEDS);
-}, 120_000);
+});

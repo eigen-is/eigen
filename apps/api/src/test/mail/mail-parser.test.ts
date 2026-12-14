@@ -64,7 +64,8 @@ describe('Mail Parser', () => {
             expect(mail.subject).toBe('Test Subject');
             expect(mail.text).toContain('Hello, this is a test email body.');
             expect(mail.from?.value[0].address).toBe('sender@example.com');
-            expect(mail.to).toBeDefined();
+            const to = Array.isArray(mail.to) ? mail.to.flatMap((a) => a.value) : (mail.to?.value ?? []);
+            expect(to.map((a) => a.address)).toEqual(['recipient@example.com']);
         });
 
         test('parses HTML email', () => {
@@ -103,8 +104,7 @@ describe('Mail Parser', () => {
 
         test('parses date header', () => {
             const mail = parseMail(Buffer.from(PLAIN_EMAIL));
-            expect(mail.date).toBeInstanceOf(Date);
-            expect(mail.date?.getFullYear()).toBe(2024);
+            expect(mail.date).toEqual(new Date('2024-01-01T12:00:00Z'));
         });
     });
 });
@@ -291,7 +291,7 @@ describe('#11 htmlToText DoS cap', () => {
         const mail = parseMail(bytes);
 
         // Not rejected — the whole email stays readable (the maxHtmlLengthToParse footgun would 500).
-        expect(mail.html).toBeTruthy();
+        expect(mail.html).toBe(`<div>${huge}</div>`);
         // Derived text bounded by the ~2 MB cap (≈ 6 MB and unbounded before the fix).
         expect((mail.text ?? '').length).toBeLessThan(3 * 1024 * 1024);
     });

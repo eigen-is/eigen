@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SearchResponse } from '@workspace/lib/types/search';
 import { getServerConfig } from '../../lib/config/server-config';
+import { getHome } from '../../lib/home';
 import { flushContentReindex } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -17,9 +17,8 @@ import {
     driveUpload,
     firstMountId,
     getTestContext,
+    present,
 } from '../setup';
-
-const isWindows = process.platform === 'win32';
 
 // Upload a plaintext file with a distinctive name AND body — plaintext bodies get contentDirty at
 // upload, so a content reindex sweep on the owning home makes the body FTS-searchable.
@@ -59,7 +58,7 @@ describe('Search team fan-out', () => {
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const orgId = getServerConfig()!.orgId;
+        const { orgId } = present(getServerConfig(), 'the server config');
 
         await authedRequest(ctx.alice.user.sessionToken, '/auth/organization/set-active', {
             method: 'POST',
@@ -102,7 +101,6 @@ describe('Search team fan-out', () => {
         );
 
         // Drain each team home's content reindex queue so the plaintext bodies become searchable.
-        const { getHome } = await import('../../lib/home');
         await flushContentReindex((await getHome(team1Owner)).drive);
         await flushContentReindex((await getHome(team2Owner)).drive);
     });
@@ -167,8 +165,7 @@ describe('Search team fan-out', () => {
         expect(data.file.length).toBe(2);
     });
 
-    // Mail delivery relies on the maildir filesystem watcher, which races on Windows (see search.test.ts).
-    test.skipIf(isWindows)('mail results are unaffected by the ?teams param', async () => {
+    test('mail results are unaffected by the ?teams param', async () => {
         const eml = [
             'From: sender@example.com',
             'To: alice@test.eigen.is',
@@ -183,15 +180,8 @@ describe('Search team fan-out', () => {
                 body: new TextEncoder().encode(eml).buffer,
             }),
         );
+        // The deliver route answers once the message is indexed.
         expect(delivered.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        for (let i = 0; i < 40; i++) {
-            const home = await getHome(ctx.alice.user.id);
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'zaphodmail', limit: 20 }).length >= 1) break;
-            await Bun.sleep(25);
-        }
 
         // Same query, default sources (mail + file), with and without the team fan-out.
         const withoutTeams = await assertJson<SearchResponse>(

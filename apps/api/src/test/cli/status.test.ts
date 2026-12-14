@@ -7,6 +7,10 @@ import type { ControlStatus } from '../../lib/config/server-status';
 import { runCli } from '../cli-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
+// The --running timeout is a constant of ten seconds, so the test that waits it out runs on CI and locally only on
+// request.
+const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
+
 const status = (...flags: string[]) =>
     runCli(['status', '--services=', ...flags], {
         env: { NO_COLOR: '1', EIGEN_CHANNEL: undefined, EIGEN_COMMIT: undefined },
@@ -322,20 +326,24 @@ describe('the Backup row', () => {
         expect(stderr).toContain('Eigen is not answering.');
     });
 
-    // A hung API would otherwise hold every stop, since the control socket sets no timeout of its own.
-    test('--running gives up on a socket that takes the question and never answers', async () => {
+    // A hung API would otherwise hold every stop, since the control socket sets no timeout of its own. Without the
+    // CLI's timeout the question hangs past the test's.
+    test.skipIf(!runSlow)('--running gives up on a socket that takes the question and never answers', async () => {
         const hung = Bun.listen({ unix: join(TEST_DATA_DIR, 'hung.sock'), socket: { data: () => {} } });
         try {
+            // The run gives up at ten seconds; the rest is room for a loaded runner to start the CLI.
             const started = Date.now();
             const { stdout, stderr, code } = await runCli(['status', '--running'], {
                 env: { NO_COLOR: '1', EIGEN_CONTROL_SOCKET: hung.unix },
             });
             expect(code).toBe(1);
             expect(stdout).toBe('');
-            expect(stderr).toContain('Eigen is not answering.');
-            expect(Date.now() - started).toBeLessThan(12_000);
+            expect(stderr).toBe(
+                '■  Eigen is not answering.\n└  Wait a moment and try again, or run ./eigen logs eigen-api to see what it is doing.\n',
+            );
+            expect(Date.now() - started).toBeLessThan(15_000);
         } finally {
             hung.stop(true);
         }
-    }, 15_000);
+    });
 });

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAX_SEND_RECIPIENTS } from '@workspace/lib/constants/mail';
-import type { AddressObject } from '@workspace/lib/types/mail';
+import type { AddressObject, EmailAddress } from '@workspace/lib/types/mail';
 import {
     getServerConfig,
     isInternalAddress,
@@ -8,7 +8,7 @@ import {
     updateServerConfig,
 } from '../../lib/config/server-config';
 import { canonicalizeRecipients } from '../../lib/mail/recipients';
-import { ensureServer, newDomain } from '../setup';
+import { ensureServer, newDomain, present } from '../setup';
 
 // isInternalAddress reads the configured mail domain, written by the setup wizard.
 beforeAll(async () => {
@@ -50,12 +50,12 @@ describe('member domains', () => {
     test('two adds at once both land', async () => {
         const [first, second] = [newDomain(), newDomain()];
         await Promise.all([first, second].map((d) => updateServerConfig({ memberDomains: { [d]: true } })));
-        expect(Object.keys(getServerConfig()?.memberDomains ?? {})).toEqual(expect.arrayContaining([first, second]));
+        const { memberDomains } = present(getServerConfig(), 'the server config');
+        expect(Object.keys(memberDomains)).toEqual(expect.arrayContaining([first, second]));
     });
 });
 
-const addr = (value: { name?: string; address?: string; group?: unknown }[]) =>
-    ({ value, html: '', text: '' }) as AddressObject;
+const addr = (value: EmailAddress[]): AddressObject => ({ value, text: '' });
 
 describe('canonicalizeRecipients', () => {
     test('flattens nested RFC 2822 groups', () => {
@@ -104,6 +104,10 @@ describe('canonicalizeRecipients', () => {
     test('accepts dotless domains like @localhost', () => {
         const out = canonicalizeRecipients({ to: addr([{ name: '', address: 'dev@localhost' }]) });
         expect(out).toEqual([{ name: '', address: 'dev@localhost', field: 'to' }]);
+    });
+    test('accepts exactly MAX_SEND_RECIPIENTS', () => {
+        const most = Array.from({ length: MAX_SEND_RECIPIENTS }, (_, i) => ({ name: '', address: `u${i}@x.com` }));
+        expect(canonicalizeRecipients({ to: addr(most) })).toHaveLength(MAX_SEND_RECIPIENTS);
     });
     test('rejects more than MAX_SEND_RECIPIENTS with 400', () => {
         const many = Array.from({ length: MAX_SEND_RECIPIENTS + 1 }, (_, i) => ({ name: '', address: `u${i}@x.com` }));

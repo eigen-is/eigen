@@ -15,13 +15,23 @@ import * as Y from 'yjs';
 import { workbookOf } from '../../../../../packages/sheet/src/test/book';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
 import { docSnapshots } from '../../lib/collab/schema';
+import { ApiError } from '../../lib/core/errors';
 import type { Drive } from '../../lib/drive/drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount/mount';
 import type { User } from '../../lib/user';
 import * as snapshot from '../../lib/versioning/snapshot';
 import type { TestUser } from '../setup';
-import { authedRequest, chatGet, chatPost, createTestUserOnStorage, driveGet, drivePost, findOrFail } from '../setup';
+import {
+    authedRequest,
+    chatGet,
+    chatPost,
+    createTestUserOnStorage,
+    driveGet,
+    drivePost,
+    findOrFail,
+    rejectionOf,
+} from '../setup';
 
 const M = 'default';
 
@@ -151,10 +161,8 @@ describe('a container in the trash', () => {
         const saved = await drive.saveVersion(M, chat.id);
         await drive.deletePath(M, chat.id, owner);
 
-        await expect(drive.restoreContainer(M, chat.id, saved.name, owner)).rejects.toMatchObject({
-            status: 404,
-            message: 'File is in trash',
-        });
+        const error = await rejectionOf(drive.restoreContainer(M, chat.id, saved.name, owner));
+        expect(error instanceof ApiError && [error.status, error.message]).toEqual([404, 'File is in trash']);
     });
 });
 
@@ -188,7 +196,8 @@ describe('a sheet version no book loads from', () => {
             batchLog(collab.doc).push(['an entry']);
             const versions = (await drive.listVersions(M, sheets.id)).length;
 
-            await expect(drive.restoreContainer(M, sheets.id, old.name, owner)).rejects.toMatchObject({ status: 409 });
+            const error = await rejectionOf(drive.restoreContainer(M, sheets.id, old.name, owner));
+            expect(error instanceof ApiError && error.status).toBe(409);
             expect(state.get('snapshot')).toBe(current);
             expect(batchLog(collab.doc).toArray()).toEqual(['an entry']);
             // Refused before the pre-restore version is taken.
@@ -209,14 +218,15 @@ describe('a sheet version refused on a sheet nobody has open', () => {
         await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
         const versions = (await drive.listVersions(M, sheets.id)).length;
 
-        await expect(drive.restoreContainer(M, sheets.id, old.name, owner)).rejects.toMatchObject({ status: 409 });
+        const error = await rejectionOf(drive.restoreContainer(M, sheets.id, old.name, owner));
+        expect(error instanceof ApiError && error.status).toBe(409);
         expect(drive.hasCollabDocument(M, sheets.id)).toBe(false);
         expect(await drive.listVersions(M, sheets.id)).toHaveLength(versions);
         const reopened = await drive.getCollabDocument(M, sheets.id);
         expect(storedBook(reopened.doc).a1).toBe('kept');
         expect(batchLog(reopened.doc).toArray()).toEqual(['an entry']);
         await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
-    }, 30_000);
+    });
 });
 
 describe('a sheet version restored', () => {
@@ -246,7 +256,7 @@ describe('a sheet version restored', () => {
         await drive.restoreContainer(M, sheets.id, await preRestoreVersion(sheets.id, saved.name), owner);
         expect(storedBook(collab.doc)).toEqual({ a1: 'typed since', g: 7 });
         await drive.closeCollabDocument(M, sheets.id);
-    }, 30_000);
+    });
 
     // Two restores read the same state while the child builds their books. Both would write the same generation, so
     // a tab's batch made on the first restore's book would land on the second's.
@@ -283,14 +293,18 @@ describe('a sheet version restored', () => {
             batchLog(collab.doc).push([typed(2, 'typed on the first')]);
             letSecondGo();
 
-            await expect(restores[1 - first]).rejects.toMatchObject({ status: 409 });
+            const error = await rejectionOf(restores[1 - first]);
+            expect(error instanceof ApiError && [error.status, error.message]).toEqual([
+                409,
+                'The workbook changed during the restore',
+            ]);
             expect(readSheetsSnapshotJson(collab.doc)).toBe(restored);
             expect(batchLog(collab.doc).toArray()).toEqual([typed(2, 'typed on the first')]);
         } finally {
             spy.mockRestore();
             await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
         }
-    }, 30_000);
+    });
 
     test('a version from before the first snapshot restores the blank book, past the open generation', async () => {
         const sheets = await drive.create(M, rootId, 'Blank', 'sheets', owner);
@@ -301,7 +315,7 @@ describe('a sheet version restored', () => {
         await drive.restoreContainer(M, sheets.id, saved.name, owner);
         expect(storedBook(collab.doc)).toEqual({ a1: undefined, g: 5 });
         await drive.closeCollabDocument(M, sheets.id);
-    }, 30_000);
+    });
 
     test('a sheet nobody has open closes again after the restore, with the restored book stored', async () => {
         const sheets = await drive.create(M, rootId, 'Closed', 'sheets', owner);
@@ -316,7 +330,7 @@ describe('a sheet version restored', () => {
         const reopened = await drive.getCollabDocument(M, sheets.id);
         expect(storedBook(reopened.doc)).toEqual({ a1: 'v1', g: 3 });
         await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
-    }, 30_000);
+    });
 });
 
 describe('a sheet whose data.db is gone', () => {
@@ -335,14 +349,15 @@ describe('a sheet whose data.db is gone', () => {
         await mount.reindexQueue?.drain();
         await mount.closeDatabase(dataDb.id);
         await mount.storage.delete(await mount.getStorageKey(dataDb.id));
-        await expect(drive.getCollabDocument(M, sheets.id)).rejects.toMatchObject({ status: 410 });
+        const gone = await rejectionOf(drive.getCollabDocument(M, sheets.id));
+        expect(gone instanceof ApiError && gone.status).toBe(410);
 
         await drive.restoreContainer(M, sheets.id, saved.name, owner);
         const reopened = await drive.getCollabDocument(M, sheets.id);
         expect(storedBook(reopened.doc)).toEqual({ a1: 'v1', g: 3 });
         expect(batchLog(reopened.doc).toArray()).toEqual(['an entry']);
         await drive.closeCollabDocument(M, sheets.id, { skipFinalSnapshot: true });
-    }, 30_000);
+    });
 });
 
 describe('a document with an unreadable blob in its data.db', () => {

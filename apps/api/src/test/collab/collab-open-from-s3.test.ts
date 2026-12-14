@@ -11,7 +11,7 @@ import type { FakeS3Server } from '../fake-s3-server';
 import type { FakeS3Mount } from '../fault-storage-helpers';
 import { createFakeS3Mount, removeFakeS3Mount, settleContainer, waitFor } from '../fault-storage-helpers';
 import type { TestContext } from '../setup';
-import { getTestContext, listenOnPort, stopListening } from '../setup';
+import { getTestContext, listenOnPort, present, stopListening } from '../setup';
 
 // Collab opens whose data.db comes over Bun's real S3 client from a fake S3; needs a listening server (app.handle() never upgrades).
 
@@ -34,9 +34,11 @@ const openedDocIds: string[] = [];
 
 // Records the message type of every binary frame: heartbeat and presence (awareness), epoch, sync.
 function openCollabClient(pathId: string): CollabClient {
-    const ws = new WebSocket(`ws://localhost:${port}/ws/collab/${ownerId}/${MOUNT_ID}/${pathId}`, {
-        headers: { cookie: `better-auth.session_token=${token}` },
-    } as unknown as string[]);
+    // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+    const ws: WebSocket = Reflect.construct(WebSocket, [
+        `ws://localhost:${port}/ws/collab/${ownerId}/${MOUNT_ID}/${pathId}`,
+        { headers: { cookie: `better-auth.session_token=${token}` } },
+    ]);
     ws.binaryType = 'arraybuffer';
     const frames: number[] = [];
     ws.onmessage = (event) => {
@@ -54,7 +56,7 @@ async function createDoc(name: string): Promise<{ docId: string; dataKey: string
     const doc = await drive.create(MOUNT_ID, rootId, name, 'doc', user);
     openedDocIds.push(doc.id);
     await settleContainer(mount, doc.id);
-    const dataDb = (await mount.getChildByName(doc.id, 'data.db'))!;
+    const dataDb = present(await mount.getChildByName(doc.id, 'data.db'), "the new document's data.db");
     return { docId: doc.id, dataKey: await mount.getStorageKey(dataDb.id) };
 }
 
@@ -102,7 +104,7 @@ describe('a stalled download', () => {
             client.ws.close();
             await client.closed;
         }
-    }, 10_000);
+    });
 
     test('is shared: two opens during the stall wait on one GET and get the same document', async () => {
         const { docId, dataKey } = await createDoc('Shared');
@@ -118,5 +120,5 @@ describe('a stalled download', () => {
         } finally {
             fakeS3.heal();
         }
-    }, 10_000);
+    });
 });

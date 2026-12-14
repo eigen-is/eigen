@@ -1,7 +1,8 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, jest, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeTempWithHash } from '../../lib/storage/deadline';
+import { eventLoopTurn } from '../../lib/core';
+import { STORAGE_TIMEOUT_MS, storageRequest, writeTempWithHash } from '../../lib/storage/deadline';
 import { countLoopTurns, TEST_DATA_DIR } from '../setup';
 
 const dir = mkdtempSync(join(TEST_DATA_DIR, 'deadline-'));
@@ -24,5 +25,41 @@ describe('consumeStream', () => {
             turns.stop();
         }
         expect(turns.read()).toBeGreaterThanOrEqual(3);
+    });
+});
+
+describe('storageRequest', () => {
+    // A copy gets a longer bound than a HEAD, so the deadline is the one the caller passes, not the default.
+    test('a request that never answers fails 503 at the deadline its caller gave, and aborts its signal', async () => {
+        const ms = STORAGE_TIMEOUT_MS / 10;
+        let signal: AbortSignal | undefined;
+        jest.useFakeTimers();
+        try {
+            let settled = false;
+            const request = storageRequest(
+                'copy',
+                'key',
+                (deadline) => {
+                    signal = deadline;
+                    return new Promise<never>(() => {});
+                },
+                ms,
+            ).catch((error: unknown) => error);
+            void request.then(() => {
+                settled = true;
+            });
+            jest.advanceTimersByTime(ms - 1);
+            await eventLoopTurn();
+            expect(settled).toBe(false);
+
+            jest.advanceTimersByTime(1);
+            await eventLoopTurn();
+            // Checked before the await: a request still waiting for the default deadline would hold it forever.
+            expect(settled).toBe(true);
+            expect(await request).toMatchObject({ status: 503, message: 'Storage unavailable' });
+            expect(signal?.aborted).toBe(true);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

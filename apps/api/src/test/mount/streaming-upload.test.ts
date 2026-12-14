@@ -27,7 +27,7 @@ describe('Streaming Upload', () => {
             ctx.alice.user.id,
             aliceMountId,
             `folder/${root.id}`,
-            { folderName: 'Streaming Tests' },
+            { folderName: `Streaming Tests ${crypto.randomUUID()}` },
         );
         folderId = folder.id;
     });
@@ -106,7 +106,7 @@ describe('Streaming Upload', () => {
                 body: formData,
             },
         );
-        expect([403, 404, 500]).toContain(res.status);
+        expect(res.status).toBe(403);
     });
 
     test('empty request body returns 400', async () => {
@@ -126,8 +126,9 @@ describe('Streaming Upload', () => {
         const file = new File(['test'], 'original-name.txt', { type: 'text/plain' });
         const data = await driveUpload(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, folderId, file);
 
-        expect(data.details).toBeDefined();
-        expect(data.details!.originalName).toBe('original-name.txt');
+        expect(data.details?.originalName).toBe('original-name.txt');
+        const stored = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${data.id}`);
+        expect(stored.details).toEqual(data.details);
     });
 
     test('upload multiple files in one request', async () => {

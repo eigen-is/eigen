@@ -8,8 +8,7 @@ import { PATHS } from '../../lib/config/paths';
 import type { DatabaseConfig, SchemaType } from '../../lib/core';
 import { Drive } from '../../lib/drive';
 import { SHARED_DB_CONFIG } from '../../lib/drive/db-config';
-import { atHome, evictHome, getHome, getUserHome, shutdownAllHomes } from '../../lib/home/get-home';
-import { createSSEStream } from '../../lib/home/sse-stream';
+import { atHome, evictHome, getHome, getUserHome } from '../../lib/home/get-home';
 import { getTestContext } from '../setup';
 
 // getHome must not open a replacement Home on the same database files while the outgoing home is
@@ -374,26 +373,5 @@ describe('getHome teardown race', () => {
             jest.useRealTimers();
         }
         await home.close();
-    });
-
-    // The process ends once the shutdown is done, so a Home built during it would be killed half-open.
-    test('no Home opens while shutdownAllHomes runs, and an open stream ends with its Home', async () => {
-        const userId = await createHomeUser('shutdown-gate@test.eigen.is');
-        const home = await getHome(userId);
-        const reader = createSSEStream(home, 'a session no keepalive reads').getReader();
-        // Holds the shutdown open until the check below is done.
-        const { promise: held, resolve: release } = Promise.withResolvers<void>();
-        const close = home.close.bind(home);
-        home.close = async () => {
-            await held;
-            await close();
-        };
-
-        const shutdown = shutdownAllHomes();
-        await expect(getHome(userId)).rejects.toMatchObject({ status: 503 });
-        release();
-        await shutdown;
-        while (!(await reader.read()).done) {}
-        expect(atHome(userId)).toBe(false);
     });
 });

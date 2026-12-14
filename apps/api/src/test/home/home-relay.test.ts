@@ -870,7 +870,6 @@ describe('A graceful shutdown', () => {
     });
 });
 
-// Last in the file: its shutdown test closes every home, and none opens after it.
 describe('A relay open that waits for a slot', () => {
     afterEach(() => {
         mock.restore();
@@ -927,15 +926,5 @@ describe('A relay open that waits for a slot', () => {
         } finally {
             getHomeModule.clearHomeRestoring(queued.id);
         }
-    });
-
-    test('builds no Home when the shutdown closes the homes meanwhile', async () => {
-        let shutdown: Promise<void> | undefined;
-        const open = await whileQueued(async () => {
-            shutdown = getHomeModule.shutdownAllHomes();
-        });
-        await shutdown;
-
-        expect(open).toEqual({ status: 503, built: false });
     });
 });

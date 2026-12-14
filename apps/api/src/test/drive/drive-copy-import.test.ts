@@ -41,8 +41,6 @@ import {
     TEST_PNG_BYTES,
 } from '../setup';
 
-const isWindows = process.platform === 'win32';
-
 function copyFile(
     sessionToken: string,
     sourceOwnerId: string,
@@ -77,18 +75,24 @@ async function importFromDrive(
     );
 }
 
-describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
+describe('Drive — /copy and /import-from-drive', () => {
     let ctx: TestContext;
     const mountId = 'default';
-    let aliceRootId: string;
-    let bobRootId: string;
+    // A fresh folder per run in each drive, so a rerun finds none of the names below taken.
+    let aliceFolderId: string;
+    let bobFolderId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
-        const aliceRoot = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        aliceRootId = aliceRoot.id;
-        const bobRoot = await driveGet(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, 'root');
-        bobRootId = bobRoot.id;
+        const freshFolder = async (user: TestUser): Promise<string> => {
+            const root = await driveGet(user.sessionToken, user.id, mountId, 'root');
+            const folder = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
+                folderName: `copy-import-${crypto.randomUUID()}`,
+            });
+            return folder.id;
+        };
+        aliceFolderId = await freshFolder(ctx.alice.user);
+        bobFolderId = await freshFolder(ctx.bob.user);
     });
 
     describe('/copy', () => {
@@ -98,14 +102,14 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
             const res = await copyFile(ctx.alice.user.sessionToken, source.ownerId, source.mountId, source.id, {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
-                targetParentId: aliceRootId,
+                targetParentId: aliceFolderId,
             });
             const copied = await onlyCopy(res);
             expect(copied.id).not.toBe(source.id);
@@ -119,14 +123,14 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.bob.user.sessionToken,
                 ctx.bob.user.id,
                 mountId,
-                bobRootId,
+                bobFolderId,
                 file,
             );
 
             const res = await copyFile(ctx.alice.user.sessionToken, bobsFile.ownerId, bobsFile.mountId, bobsFile.id, {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
-                targetParentId: aliceRootId,
+                targetParentId: aliceFolderId,
             });
             expect(await bulkFailures(res)).toEqual(['No read permission on source']);
         });
@@ -137,14 +141,14 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
             const res = await copyFile(ctx.alice.user.sessionToken, source.ownerId, source.mountId, source.id, {
                 targetOwnerId: ctx.bob.user.id,
                 targetMountId: mountId,
-                targetParentId: bobRootId,
+                targetParentId: bobFolderId,
             });
             expect(await bulkFailures(res)).toEqual(['No read permission']);
         });
@@ -153,7 +157,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             const res = await copyFile(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'nonexistent-id', {
                 targetOwnerId: ctx.alice.user.id,
                 targetMountId: mountId,
-                targetParentId: aliceRootId,
+                targetParentId: aliceFolderId,
             });
             expect(await assertJson<DriveCopyResult>(res)).toEqual({
                 failed: [{ id: 'nonexistent-id', message: 'Path not found' }],
@@ -161,14 +165,14 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             });
         });
 
-        test('returns 413 when the source file exceeds the per-file upload cap', async () => {
+        test('fails a source past the per-file upload cap as too large', async () => {
             const content = 'x'.repeat(2 * 1024 * 1024);
             const file = new File([content], 'big-source.txt', { type: 'text/plain' });
             const source = await driveUpload<DrivePath>(
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
@@ -177,7 +181,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 const res = await copyFile(ctx.alice.user.sessionToken, source.ownerId, source.mountId, source.id, {
                     targetOwnerId: ctx.alice.user.id,
                     targetMountId: mountId,
-                    targetParentId: aliceRootId,
+                    targetParentId: aliceFolderId,
                 });
                 expect(await bulkFailures(res)).toEqual(['Upload too large']);
             } finally {
@@ -186,7 +190,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
         });
 
         // A file under the per-file cap that doesn't fit the free space is a full drive, as an upload is.
-        test('returns 507 when the source file is under the upload cap but past the free space', async () => {
+        test('fails a source under the upload cap but past the free space as a full drive', async () => {
             const user = await createTestUser(`copy-full-${crypto.randomUUID()}@test.eigen.is`, 'pw-12345678', 'F');
             await getHome(user.id);
             const restore = await capUserDrive(user.id, mountId, 30);
@@ -212,7 +216,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             beforeAll(async () => {
                 const token = ctx.alice.user.sessionToken;
                 const ownerId = ctx.alice.user.id;
-                folder = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${aliceRootId}`, {
+                folder = await drivePost<DrivePath>(token, ownerId, mountId, `folder/${aliceFolderId}`, {
                     folderName: `half-${crypto.randomUUID()}`,
                 });
                 await driveUpload(token, ownerId, mountId, folder.id, new File(['kept'], 'kept.txt'));
@@ -226,7 +230,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     ctx.alice.user.sessionToken,
                     ctx.alice.user.id,
                     mountId,
-                    `folder/${aliceRootId}`,
+                    `folder/${aliceFolderId}`,
                     {
                         folderName: `half-target-${crypto.randomUUID()}`,
                     },
@@ -303,8 +307,14 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             });
 
             test('a folder larger than the free space is refused', async () => {
-                // The folder and its first copy use 80 MB, so 20 MB is free.
-                expect(await bulkFailures(await copyFolder())).toEqual(['Not enough storage left']);
+                // 20 MB free, whatever the other tests copied meanwhile.
+                const usedMB = (await getHome(user.id)).drive.size(mountId) / (1024 * 1024);
+                const restore = await capUserDrive(user.id, mountId, usedMB + 20);
+                try {
+                    expect(await bulkFailures(await copyFolder())).toEqual(['Not enough storage left']);
+                } finally {
+                    await restore();
+                }
             });
 
             test('a document is sized without its version history, which the copy leaves behind', async () => {
@@ -346,6 +356,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
             let teamMounts: string[];
             let folder: DrivePath;
             let image: DrivePath;
+            let sourceThumbsDir: string;
             let doc: DrivePath;
             const token = () => ctx.alice.user.sessionToken;
 
@@ -386,6 +397,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     const path = await drive.getPath(sourceMount, uploaded.id);
                     return path?.thumbnail ? path : undefined;
                 }, 'the thumbnail of the source image');
+                sourceThumbsDir = (await drive.resolveFile(sourceMount, image.id)).mount.thumbsDir;
                 doc = await drivePost<DrivePath>(token(), teamOwner, sourceMount, `folder/${folder.id}/create/doc`, {
                     fileName: 'parity-doc',
                 });
@@ -407,6 +419,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     const to = target();
                     const drive = (await getHome(to.ownerId)).drive;
                     const root = await driveGet(token(), to.ownerId, to.mountId, 'root');
+                    const me = present(await getUserById(ctx.alice.user.id), 'Alice');
 
                     const sse = await collectSSE(ctx.alice.user.id);
                     const res = await copyFile(token(), teamOwner, teamMounts[0], folder.id, {
@@ -417,7 +430,9 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     const copied = await onlyCopy(res);
                     await sse.next((event) => 'path' in event && event.path.id === copied.id);
                     await drainHomeDeliveries();
-                    await Bun.sleep(50);
+                    // Events reach a stream in the order they are sent, so a folder made after the copy is heard last.
+                    const marker = await drive.createFolder(to.mountId, root.id, `marker-${crypto.randomUUID()}`, me);
+                    await sse.next((event) => 'path' in event && event.path.id === marker.id);
                     sse.stop();
 
                     const inside = await drive.getFolderContents(to.mountId, copied.id);
@@ -443,7 +458,9 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                     expect(shown).toEqual([`${SSEventType.DRIVE_FOLDER_CREATED} ${copied.id}`]);
 
                     expect(copiedImage.thumbnail).toBe(`${copiedImage.id}.webp`);
-                    expect(await getThumbnail(mount.thumbsDir, copiedImage.id)).not.toBeNull();
+                    const sourceThumb = present(await getThumbnail(sourceThumbsDir, image.id), 'the source thumbnail');
+                    const copiedThumb = present(await getThumbnail(mount.thumbsDir, copiedImage.id), 'the thumbnail');
+                    expect(await copiedThumb.bytes()).toEqual(await sourceThumb.bytes());
                     expect(copiedImage.details).toEqual({
                         width: image.details?.width,
                         height: image.details?.height,
@@ -921,7 +938,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${aliceRootId}/create/doc`,
+                `folder/${aliceFolderId}/create/doc`,
                 { fileName: 'Target doc' },
             );
             targetDocId = doc.id;
@@ -935,7 +952,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.bob.user.sessionToken,
                 ctx.bob.user.id,
                 mountId,
-                bobRootId,
+                bobFolderId,
                 file,
             );
 
@@ -944,7 +961,8 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 sourceMountId: bobsFile.mountId,
                 sourcePathId: bobsFile.id,
             });
-            expect([403, 404]).toContain(res.status);
+            expect(res.status).toBe(403);
+            expect(await res.text()).toBe('No read permission');
         });
 
         test('returns 404 for a missing source', async () => {
@@ -961,7 +979,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                `folder/${aliceRootId}`,
+                `folder/${aliceFolderId}`,
                 { folderName: 'not-a-source.docx' },
             );
             const res = await importFromDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, targetDocId, {
@@ -981,7 +999,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
 
@@ -1010,7 +1028,7 @@ describe.skipIf(isWindows)('Drive — /copy and /import-from-drive', () => {
                 ctx.alice.user.sessionToken,
                 ctx.alice.user.id,
                 mountId,
-                aliceRootId,
+                aliceFolderId,
                 file,
             );
             const home = await getHome(ctx.alice.user.id);

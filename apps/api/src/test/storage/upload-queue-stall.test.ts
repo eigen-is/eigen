@@ -178,18 +178,12 @@ describe('direct (non-queued) PUTs', () => {
 
         fault.parkWrites = true;
         jest.useFakeTimers();
-        let settled = false;
-        const upload = mount
-            .createFileFromTemp(rootId, 'photo.jpg', 'image/jpeg', 6, 'hash', tempId)
-            .catch(() => {})
-            .finally(() => {
-                settled = true;
-            });
+        const upload = mount.createFileFromTemp(rootId, 'photo.jpg', 'image/jpeg', 6, 'hash', tempId).catch(() => {});
         try {
             await fault.waitForParked(() => true);
             jest.advanceTimersByTime(UPLOAD_PUT_TIMEOUT_MS + 1);
             jest.useRealTimers();
-            await waitFor(() => settled, 200);
+            expect(await settlesWithin([upload], STALL_BOUND_MS)).toBe(true);
         } finally {
             jest.useRealTimers();
             await fault.landAllRemaining();

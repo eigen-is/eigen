@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, jest, setSystemTime, spyOn, test } from 'bun:test';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from '../../lib/core/errors';
@@ -8,7 +8,12 @@ import type {
     ExportMedia,
 } from '../../lib/document/transform/protocol';
 import { toTransferableBuffer } from '../../lib/document/transform/protocol';
-import { BUSY_MESSAGE, DocumentTransformRunner, TRANSFORM_LIMITS } from '../../lib/document/transform/runner';
+import {
+    BUSY_MESSAGE,
+    DocumentTransformRunner,
+    limitedCommand,
+    TRANSFORM_LIMITS,
+} from '../../lib/document/transform/runner';
 import { exportBytes, importSnapshot, previewBody } from '../fixtures/transform-results';
 
 // Runner behavior suite, driven through the scriptable test child so no document
@@ -76,6 +81,9 @@ const COMPACT_OPTIONS = { ...TRANSFORM_LIMITS.compact, priority: 'background' } 
 // wait. A test fills it with jobs that cost 1 ms each, so only the bound it means is reached, and aborts them after.
 const QUEUE = 16;
 const BACKGROUND_SHARE = 8;
+
+// A copy of the runner's unexported CLOSE_GRACE_MS: how long close() lets an active child finish before it kills it.
+const CLOSE_GRACE_MS = 5_000;
 
 function makeRunner(bounds: { memoryLimitKiB?: number } = {}) {
     const runner = new DocumentTransformRunner({ entry: TEST_CHILD });
@@ -151,13 +159,9 @@ describe('DocumentTransformRunner', () => {
         const runner = makeRunner();
         const release = fillQueue(runner, QUEUE, 0);
 
-        expect(() => runner.run(makeRequest(), PREVIEW_OPTIONS)).toThrow(ApiError);
-        try {
-            runner.run(makeRequest(), PREVIEW_OPTIONS);
-        } catch (err) {
-            expect((err as ApiError).status).toBe(503);
-            expect((err as ApiError).message).toContain('busy');
-        }
+        expect(() => runner.run(makeRequest(), PREVIEW_OPTIONS)).toThrow(
+            expect.objectContaining({ status: 503, message: BUSY_MESSAGE }),
+        );
         await release();
         await runner.close();
     });
@@ -562,11 +566,11 @@ describe('DocumentTransformRunner', () => {
         const runner = makeRunner();
         const controller = new AbortController();
         const start = Date.now();
+        // run() starts the first job at once, so the abort reaches an active job.
         const activePromise = runner.run(makeRequest({ behavior: 'sleep', ms: 2000 }), {
             ...PREVIEW_OPTIONS,
             signal: controller.signal,
         });
-        await Bun.sleep(20);
         controller.abort();
         const canceled = await activePromise;
         expect(Date.now() - start).toBeLessThan(1000);
@@ -579,18 +583,31 @@ describe('DocumentTransformRunner', () => {
     });
 
     // A held slot stands for a PDF render, which can take gigabytes as a child can, so the two never run together.
+    // The held work waits on a gate, so the test sees what the runner started while it runs: a second child spawned
+    // then would run beside it.
     test('held work and a child never run at the same time, FIFO within a priority', async () => {
         const runner = makeRunner();
+        const spawn = spyOn(Bun, 'spawn');
+        const heldStarted = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
         const span = async () => {
             const startedAt = Date.now();
-            await Bun.sleep(80);
+            heldStarted.resolve();
+            await release.promise;
             return { startedAt, endedAt: Date.now() };
         };
-        const [before, held, after] = await Promise.all([
+        const results = Promise.all([
             runner.run(makeRequest({ behavior: 'sleep', ms: 80 }), PREVIEW_OPTIONS),
             runner.hold(span, EXPORT_OPTIONS),
-            runner.run(makeRequest({ behavior: 'sleep', ms: 80 }), PREVIEW_OPTIONS),
+            runner.run(makeRequest(), PREVIEW_OPTIONS),
         ]);
+        await heldStarted.promise;
+        const spawnedWhileHeld = spawn.mock.calls.length;
+        release.resolve();
+        const [before, held, after] = await results;
+        const spawned = spawn.mock.calls.length;
+        spawn.mockRestore();
+        expect([spawnedWhileHeld, spawned]).toEqual([1, 2]);
         expect(held.startedAt).toBeGreaterThanOrEqual(timings(before).endedAt);
         expect(timings(after).startedAt).toBeGreaterThanOrEqual(held.endedAt);
         await runner.close();
@@ -634,18 +651,24 @@ describe('DocumentTransformRunner', () => {
             { ...EXPORT_OPTIONS, signal: running.signal },
         );
         running.abort();
-        await expect(held).rejects.toThrow();
+        await expect(held).rejects.toThrow('The operation was aborted.');
         expect((await runner.run(makeRequest(), PREVIEW_OPTIONS)).ok).toBe(true);
         await runner.close();
     });
 
-    // The production grace is 5 s, so this test waits it out.
+    // The production grace is 5 s: once close() has read the clock, the clock jumps past it.
     test('close() rejects queued work, stops admission, and kills active children after grace', async () => {
         const runner = makeRunner();
         const active = runner.run(makeRequest({ behavior: 'sleep', ms: 10_000 }), PREVIEW_OPTIONS);
         const queued = runner.run(makeRequest(), PREVIEW_OPTIONS);
 
-        await runner.close();
+        const closing = runner.close();
+        setSystemTime(new Date(Date.now() + CLOSE_GRACE_MS));
+        try {
+            await closing;
+        } finally {
+            setSystemTime();
+        }
         const [activeResult, queuedResult] = await Promise.all([active, queued]);
         expect(activeResult.ok).toBe(false);
         if (!activeResult.ok) expect(activeResult.error.code).toBe('shutdown');
@@ -653,13 +676,16 @@ describe('DocumentTransformRunner', () => {
         if (!queuedResult.ok) expect(queuedResult.error.code).toBe('shutdown');
 
         expect(() => runner.run(makeRequest(), PREVIEW_OPTIONS)).toThrow(ApiError);
-    }, 15_000);
+    });
 });
 
-// The limit is Linux's alone: macOS refuses setrlimit for the data segment. Each heap fails its own way, by arch too
-// (strings fault on arm64 and trap on x86-64), and every way is the job's out-of-memory while the parent serves the next
-// job. Below about 768 MiB Bun can't start on x86-64.
-describe.skipIf(process.platform !== 'linux')('DocumentTransformRunner memory limit', () => {
+// The limit is Linux's alone: macOS refuses setrlimit for the data segment, so the runner wraps a child in its limits
+// only where it takes them. Each heap fails its own way, by arch too (strings fault on arm64 and trap on x86-64), and
+// every way is the job's out-of-memory while the parent serves the next job. Below about 768 MiB Bun can't start on
+// x86-64.
+const childIsLimited = limitedCommand(['true'], 1_000).length > 1;
+
+describe.skipIf(!childIsLimited)('DocumentTransformRunner memory limit', () => {
     test.each(['objects', 'strings', 'buffers'] as const)(
         'a child allocating %s past its limit ran out of memory, and the parent lives on',
         async (heap) => {
@@ -673,7 +699,6 @@ describe.skipIf(process.platform !== 'linux')('DocumentTransformRunner memory li
             expect(next.ok).toBe(true);
             await runner.close();
         },
-        30_000,
     );
 
     test('a child killed by SIGBUS after taking the job ran out of memory', async () => {

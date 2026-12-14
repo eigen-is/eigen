@@ -16,6 +16,14 @@ function ftsMatch(db: Database, term: string): string | undefined {
         .get()?.chatName;
 }
 
+// Rows the statement wrote, its triggers' writes to the search index included.
+function rowsWrittenBy(db: Database, statement: string): number {
+    const total = () => db.query<{ n: number }, []>('SELECT total_changes() AS n;').get()?.n ?? 0;
+    const before = total();
+    db.exec(statement);
+    return total() - before;
+}
+
 describe('comment-db v3 migration', () => {
     test('adds recentText + comments_fts and backfills from lastMessageSnippet', () => {
         const db = new Database(':memory:');
@@ -24,8 +32,7 @@ describe('comment-db v3 migration', () => {
             "INSERT INTO comments (chatName, lastMessageSnippet) VALUES ('legacy.eigenchat', 'hello pineapple world');",
         );
 
-        const v3 = COMMENT_INDEX_DB_CONFIG.migrations.find((m) => m.version === 3)!;
-        v3.up(db);
+        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) if (m.version === 3) m.up(db);
 
         const cols = db.query<{ name: string }, []>('PRAGMA table_info(comments);').all();
         expect(cols.some((c) => c.name === 'recentText')).toBe(true);
@@ -44,8 +51,8 @@ describe('comment-db v3 migration', () => {
         for (const m of COMMENT_INDEX_DB_CONFIG.migrations) m.up(db);
         db.exec("INSERT INTO comments (chatName, recentText) VALUES ('t.eigenchat', 'alpha');");
 
-        // Status-only update must leave the FTS body intact (gate holds).
-        db.exec("UPDATE comments SET status = 'resolved' WHERE chatName = 't.eigenchat';");
+        // A status-only update writes its one row and leaves the search index alone.
+        expect(rowsWrittenBy(db, "UPDATE comments SET status = 'resolved' WHERE chatName = 't.eigenchat';")).toBe(1);
         expect(ftsMatch(db, 'alpha')).toBe('t.eigenchat');
 
         // A recentText change re-indexes.
@@ -62,12 +69,5 @@ describe('comment-db v3 migration', () => {
 
         db.exec("DELETE FROM comments WHERE chatName = 'd.eigenchat';");
         expect(ftsMatch(db, 'gamma')).toBeUndefined();
-    });
-
-    test('fresh database ends at v3 with recentText present', () => {
-        const db = new Database(':memory:');
-        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) m.up(db);
-        const cols = db.query<{ name: string }, []>('PRAGMA table_info(comments);').all();
-        expect(cols.some((c) => c.name === 'recentText')).toBe(true);
     });
 });

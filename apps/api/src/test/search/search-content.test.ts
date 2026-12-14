@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { ApiError } from '../../lib/core/errors';
 import { documentTransformRunner } from '../../lib/document/transform/runner';
+import { getHome } from '../../lib/home';
 import { contentOf } from '../fixtures/sheets-book';
 import { flushContentReindex, overwriteFile } from '../mount-test-helpers';
 import type { TestContext } from '../setup';
@@ -21,22 +22,25 @@ import {
     driveUpload,
     firstMountId,
     getTestContext,
+    present,
 } from '../setup';
 
 describe('Drive content-index', () => {
     let ctx: TestContext;
     let mountId: string;
     let rootId: string;
-    let home: Awaited<ReturnType<typeof import('../../lib/home').getHome>>;
+    let home: Awaited<ReturnType<typeof getHome>>;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         rootId = root.id;
-        const { getHome } = await import('../../lib/home');
         home = await getHome(ctx.alice.user.id);
     });
+
+    // A run-unique name, so a rerun of the file meets no sibling of the same name.
+    const unique = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}`;
 
     // Hits the real /search endpoint with ?sources=file so results come through
     // the same FTS + path_content pipeline that production uses.
@@ -49,7 +53,7 @@ describe('Drive content-index', () => {
     }
 
     test('a sheet body becomes searchable after a reindex sweep, and honours the 2-min cap', async () => {
-        const sheetsPath = await home.drive.create(mountId, rootId, 'reindex-sheet', 'sheets', home.user);
+        const sheetsPath = await home.drive.create(mountId, rootId, unique('reindex-sheet'), 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
         const snapshot = encodeBook(contentOf([{ cells: { A1: 'zarquon' } }]));
         collab.doc.transact(() => {
@@ -69,7 +73,7 @@ describe('Drive content-index', () => {
     });
 
     test('DOC body is searchable', async () => {
-        const docPath = await home.drive.create(mountId, rootId, 'rt-doc', 'doc', home.user);
+        const docPath = await home.drive.create(mountId, rootId, unique('rt-doc'), 'doc', home.user);
         const collab = await home.drive.getCollabDocument(mountId, docPath.id);
         const p = new Y.XmlElement('paragraph');
         p.insert(0, [new Y.XmlText('flibberdoc content here')]);
@@ -82,7 +86,7 @@ describe('Drive content-index', () => {
     // copyPath byte-copies the container's data.db (no onSync fires for the new container),
     // so the copy must be marked contentDirty by copyPath itself or its body never indexes.
     test('a COPIED doc body is searchable (copy marks the new container dirty)', async () => {
-        const src = await home.drive.create(mountId, rootId, 'rt-copysrc', 'doc', home.user);
+        const src = await home.drive.create(mountId, rootId, unique('rt-copysrc'), 'doc', home.user);
         const collab = await home.drive.getCollabDocument(mountId, src.id);
         const p = new Y.XmlElement('paragraph');
         p.insert(0, [new Y.XmlText('flibbercopy content here')]);
@@ -100,7 +104,7 @@ describe('Drive content-index', () => {
     });
 
     test('SLIDES body is searchable', async () => {
-        const slidesPath = await home.drive.create(mountId, rootId, 'rt-slides', 'slides', home.user);
+        const slidesPath = await home.drive.create(mountId, rootId, unique('rt-slides'), 'slides', home.user);
         const collab = await home.drive.getCollabDocument(mountId, slidesPath.id);
         // A deck is a canvas: one frame, one rich-text element homed to it.
         collab.doc.transact(() => {
@@ -125,7 +129,7 @@ describe('Drive content-index', () => {
     });
 
     test('STICKIES card title + description are searchable', async () => {
-        const stk = await home.drive.create(mountId, rootId, 'rt-stickies', 'stickies', home.user);
+        const stk = await home.drive.create(mountId, rootId, unique('rt-stickies'), 'stickies', home.user);
         const collab = await home.drive.getCollabDocument(mountId, stk.id);
         collab.doc.transact(() => {
             const tasks = collab.doc.getMap('tasks');
@@ -147,7 +151,7 @@ describe('Drive content-index', () => {
     });
 
     test("a peer's scalar entry does not keep a STICKIES board out of search", async () => {
-        const stk = await home.drive.create(mountId, rootId, 'rt-stickies-scalar', 'stickies', home.user);
+        const stk = await home.drive.create(mountId, rootId, unique('rt-stickies-scalar'), 'stickies', home.user);
         const collab = await home.drive.getCollabDocument(mountId, stk.id);
         collab.doc.transact(() => {
             const tasks = collab.doc.getMap('tasks');
@@ -171,7 +175,7 @@ describe('Drive content-index', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/chat`,
-            { fileName: 'rt-chat' },
+            { fileName: unique('rt-chat') },
         );
         await chatPost(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `${chat.id}/messages`, {
             content: 'flibberchat message body',
@@ -188,7 +192,7 @@ describe('Drive content-index', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/chat`,
-            { fileName: 'emote-chat' },
+            { fileName: unique('emote-chat') },
         );
         const guest = await createTestGuest('Emote Reader');
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${chat.id}/acl`, {
@@ -207,13 +211,17 @@ describe('Drive content-index', () => {
     });
 
     test("a CHAT message is searchable by its author's name, and never by a member's address", async () => {
-        const ottoline = await createTestUser('ottoline@test.eigen.is', 'testpassword123', 'Ottoline Brackwater');
+        const ottoline = await createTestUser(
+            `ottoline-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Ottoline Brackwater',
+        );
         const chat = await drivePost(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/chat`,
-            { fileName: 'author-chat' },
+            { fileName: unique('author-chat') },
         );
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${chat.id}/acl`, {
             add: [{ id: ottoline.email, read: true, write: true }],
@@ -279,7 +287,7 @@ describe('Drive content-index', () => {
 
     test('container internals never surface as body hits', async () => {
         // A doc whose body contains a term must surface the CONTAINER, never its data.db child.
-        const docPath = await home.drive.create(mountId, rootId, 'rt-internal', 'doc', home.user);
+        const docPath = await home.drive.create(mountId, rootId, unique('rt-internal'), 'doc', home.user);
         const collab = await home.drive.getCollabDocument(mountId, docPath.id);
         const p = new Y.XmlElement('paragraph');
         p.insert(0, [new Y.XmlText('internalcheck token')]);
@@ -297,7 +305,7 @@ describe('Drive content-index', () => {
     // that drain row: the dirty bit stays set and the previously indexed body survives
     // untouched. There is no main-thread fallback to quietly re-extract it.
     test('a refused Worker extract keeps the sheet dirty and its indexed body unchanged', async () => {
-        const sheetsPath = await home.drive.create(mountId, rootId, 'reindex-refused', 'sheets', home.user);
+        const sheetsPath = await home.drive.create(mountId, rootId, unique('reindex-refused'), 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
         const writeCell = (text: string) => {
             const snapshot = encodeBook(contentOf([{ cells: { A1: text } }]));
@@ -328,9 +336,9 @@ describe('Drive content-index', () => {
             runSpy.mockRestore();
         }
 
-        const [row] = mount.db.all(sql`SELECT contentDirty FROM paths WHERE id = ${sheetsPath.id}`) as {
-            contentDirty: number;
-        }[];
+        const [row] = mount.db.all<{ contentDirty: number }>(
+            sql`SELECT contentDirty FROM paths WHERE id = ${sheetsPath.id}`,
+        );
         expect(row.contentDirty).toBe(1);
         expect((await searchFile('staleflibber')).file.some((h) => h.id === sheetsPath.id)).toBe(true);
         expect((await searchFile('freshflibber')).file.some((h) => h.id === sheetsPath.id)).toBe(false);
@@ -344,7 +352,7 @@ describe('Drive content-index', () => {
     ] as const)(
         'an extract that failed with %s indexes the sheet as empty and clears its dirty bit',
         async (code, message) => {
-            const sheetsPath = await home.drive.create(mountId, rootId, `reindex-${code}`, 'sheets', home.user);
+            const sheetsPath = await home.drive.create(mountId, rootId, unique(`reindex-${code}`), 'sheets', home.user);
             const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
             const snapshot = encodeBook(contentOf([{ cells: { A1: 'oomflibber' } }]));
             collab.doc.transact(() => {
@@ -366,9 +374,9 @@ describe('Drive content-index', () => {
                 runSpy.mockRestore();
             }
 
-            const [row] = mount.db.all(sql`SELECT contentDirty FROM paths WHERE id = ${sheetsPath.id}`) as {
-                contentDirty: number;
-            }[];
+            const [row] = mount.db.all<{ contentDirty: number }>(
+                sql`SELECT contentDirty FROM paths WHERE id = ${sheetsPath.id}`,
+            );
             expect(row.contentDirty).toBe(0);
             expect((await searchFile('oomflibber')).file.some((h) => h.id === sheetsPath.id)).toBe(false);
         },
@@ -379,7 +387,7 @@ describe('Drive content-index', () => {
     // success — clearing the bit there leaves the newer content unindexed until some
     // unrelated future write re-dirties the row.
     test('an edit during an extract keeps the container dirty until it is re-extracted', async () => {
-        const sheetsPath = await home.drive.create(mountId, rootId, 'reindex-race', 'sheets', home.user);
+        const sheetsPath = await home.drive.create(mountId, rootId, unique('reindex-race'), 'sheets', home.user);
         const collab = await home.drive.getCollabDocument(mountId, sheetsPath.id);
         const writeCell = (text: string) => {
             const snapshot = encodeBook(contentOf([{ cells: { A1: text } }]));
@@ -395,11 +403,8 @@ describe('Drive content-index', () => {
         const { mount } = await home.drive.resolveFile(mountId, sheetsPath.id);
         const dueNow = () => mount.db.run(sql`UPDATE paths SET contentIndexedAt = 0 WHERE id = ${sheetsPath.id}`);
         const contentDirty = () =>
-            (
-                mount.db.all(sql`SELECT contentDirty FROM paths WHERE id = ${sheetsPath.id}`) as {
-                    contentDirty: number;
-                }[]
-            )[0].contentDirty;
+            mount.db.all<{ contentDirty: number }>(sql`SELECT contentDirty FROM paths WHERE id = ${sheetsPath.id}`)[0]
+                .contentDirty;
 
         mount.db.run(sql`UPDATE paths SET contentDirty = 1, contentIndexedAt = 0 WHERE id = ${sheetsPath.id}`);
 
@@ -442,30 +447,27 @@ describe('Drive content-index', () => {
 
         // Hold this path's extract open at its storage read.
         const realRead = mount.readRange.bind(mount);
-        let release!: () => void;
-        const gate = new Promise<void>((resolve) => {
-            release = resolve;
-        });
+        const gate = Promise.withResolvers<void>();
         const readSpy = spyOn(mount, 'readRange').mockImplementation(async (pathId, start, end) => {
             if (pathId !== uploaded.id) return realRead(pathId, start, end);
             readSpy.mockRestore();
-            await gate;
+            await gate.promise;
             return realRead(pathId, start, end);
         });
-        const drainP = mount.reindexQueue!.drain();
+        const drainP = present(mount.reindexQueue, 'the reindex queue').drain();
 
         // The write lands mid-extract, and the extract completes after it.
         try {
             await overwriteFile(mount, uploaded.id, Buffer.from('genracefresh body'));
         } finally {
             readSpy.mockRestore();
-            release();
+            gate.resolve();
         }
         await drainP;
 
-        const [row] = mount.db.all(sql`SELECT contentDirty FROM paths WHERE id = ${uploaded.id}`) as {
-            contentDirty: number;
-        }[];
+        const [row] = mount.db.all<{ contentDirty: number }>(
+            sql`SELECT contentDirty FROM paths WHERE id = ${uploaded.id}`,
+        );
         expect(row.contentDirty).toBe(1);
     });
 });

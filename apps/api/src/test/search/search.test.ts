@@ -1,13 +1,14 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
 import type { SearchResponse } from '@workspace/lib/types/search';
+import { getHome } from '../../lib/home';
 import { deleteMessages, moveMessages } from '../mail-test-helpers';
 import type { TestContext } from '../setup';
 import {
     app,
     assertJson,
     authedRequest,
+    createTestGuest,
     driveGet,
     drivePost,
     drivePut,
@@ -16,49 +17,33 @@ import {
     findOrFail,
     firstMountId,
     getTestContext,
+    present,
 } from '../setup';
 
-const isWindows = process.platform === 'win32';
-
-// Delivers an email and polls until it appears in the search index, making delivery-based
-// tests deterministic. A filesystem-watcher-triggered sync can race the delivery's own sync
-// (Maildir's syncingMailboxes dedup map joins an in-flight sync that may have snapshotted the
-// directory before the new file was written). Polling with a fresh mailboxGet() call after any
-// stale sync has resolved guarantees a new sync runs that picks up the file.
-async function deliverMail(ownerId: string, to: string, subject: string, body: string): Promise<void> {
-    const eml = ['From: sender@example.com', `To: ${to}`, `Subject: ${subject}`, '', body].join('\r\n');
+// The deliver route answers once the message is indexed, so a search right after it finds the message.
+async function deliver(headers: string[]): Promise<void> {
+    const eml = [...headers, '', 'body text'].join('\r\n');
     const res = await app.handle(
-        new Request(`http://localhost/mail/deliver/${to}`, {
+        new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
             method: 'POST',
             headers: { 'Content-Type': 'message/rfc822' },
             body: new TextEncoder().encode(eml).buffer,
         }),
     );
-    if (!res.ok) throw new Error(`deliverMail: POST failed with status ${res.status}`);
-
-    const { getHome } = await import('../../lib/home');
-    // Use a distinctive word from the subject for the search probe.
-    const probeWord = subject.split(/\s+/).find((w) => w.length >= 4) ?? subject;
-    for (let i = 0; i < 40; i++) {
-        const home = await getHome(ownerId);
-        // Drive a fresh sync so any email sitting in new/ is indexed.
-        await home.mail.mailboxGet(MAILBOX_INBOX);
-        const hits = home.mail.search({ q: probeWord, limit: 50 });
-        if (hits.some((h) => h.subject === subject)) return;
-        await Bun.sleep(25);
-    }
-    throw new Error(`deliverMail: '${subject}' was not indexed within the timeout`);
+    expect(res.status).toBe(200);
 }
 
-describe.skipIf(isWindows)('mail.db FTS5 schema', () => {
+const deliverMail = (subject: string) =>
+    deliver(['From: sender@example.com', 'To: alice@test.eigen.is', `Subject: ${subject}`]);
+
+describe('mail.db FTS5 schema', () => {
     let ctx: TestContext;
     beforeAll(async () => {
         ctx = await getTestContext();
     });
 
     test('emails_fts virtual table exists and is populated after a mail delivery', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'FTS schema probe', 'body text');
-        const { getHome } = await import('../../lib/home');
+        await deliverMail('FTS schema probe');
         const home = await getHome(ctx.alice.user.id);
 
         const raw = new Database(`${home.homeDir}/eigen.mail/mail.db`, { readonly: true });
@@ -66,184 +51,93 @@ describe.skipIf(isWindows)('mail.db FTS5 schema', () => {
             const tbl = raw
                 .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' AND name='emails_fts'")
                 .get();
-            expect(tbl?.name).toBe('emails_fts');
+            expect(tbl).toEqual({ name: 'emails_fts' });
 
-            const emails = raw.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM emails').get()!.n;
-            const fts = raw.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM emails_fts').get()!.n;
-            expect(emails).toBeGreaterThan(0);
-            expect(fts).toBe(emails);
+            const counts = present(
+                raw
+                    .query<{ emails: number; fts: number }, []>(
+                        'SELECT (SELECT COUNT(*) FROM emails) AS emails, (SELECT COUNT(*) FROM emails_fts) AS fts',
+                    )
+                    .get(),
+                'the row counts',
+            );
+            expect(counts.emails).toBeGreaterThan(0);
+            expect(counts.fts).toBe(counts.emails);
         } finally {
             raw.close();
         }
     });
 });
 
-describe.skipIf(isWindows)('Mail search (Maildir)', () => {
+describe('Mail search (Maildir)', () => {
     let ctx: TestContext;
+    let home: Awaited<ReturnType<typeof getHome>>;
 
     beforeAll(async () => {
         ctx = await getTestContext();
+        home = await getHome(ctx.alice.user.id);
     });
 
-    test('a delivered email is found by Maildir.search', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Zorptastic quarterly figures', 'body text');
+    const subjectsFor = (opts: Parameters<typeof home.mail.search>[0]) => home.mail.search(opts).map((h) => h.subject);
 
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        const hits = home.mail.search({ q: 'zorptastic', limit: 20 });
-        expect(hits.some((h) => h.subject === 'Zorptastic quarterly figures')).toBe(true);
+    test('a delivered email is found by Maildir.search', async () => {
+        await deliverMail('Zorptastic quarterly figures');
+        expect(subjectsFor({ q: 'zorptastic', limit: 20 })).toContain('Zorptastic quarterly figures');
     });
 
     test('search matches the sender address', async () => {
-        const eml = [
+        await deliver([
             'From: "Some Sender" <distinctive.sender@example.com>',
             'To: alice@test.eigen.is',
             'Subject: plain subject one',
-            '',
-            'hello',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
-        const { getHome } = await import('../../lib/home');
-        let found = false;
-        for (let i = 0; i < 40; i++) {
-            const home = await getHome(ctx.alice.user.id);
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (
-                home.mail
-                    .search({ q: 'distinctive.sender@example.com', limit: 20 })
-                    .some((h) => h.subject === 'plain subject one')
-            ) {
-                found = true;
-                break;
-            }
-            await Bun.sleep(25);
-        }
-        expect(found).toBe(true);
+        ]);
+        expect(subjectsFor({ q: 'distinctive.sender@example.com', limit: 20 })).toContain('plain subject one');
     });
 
     test('a lone from: filter with an empty query finds mail from that sender', async () => {
-        const eml = [
+        await deliver([
             'From: "Anna Filteronly" <anna.filteronly@example.com>',
             'To: alice@test.eigen.is',
             'Subject: Squibbly filter-only sender test',
-            '',
-            'body text',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
+        ]);
+
+        expect(subjectsFor({ q: '', from: 'anna.filteronly@example.com', limit: 20 })).toContain(
+            'Squibbly filter-only sender test',
         );
-        expect(res.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        for (let i = 0; i < 40; i++) {
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'squibbly', limit: 20 }).length > 0) break;
-            await Bun.sleep(25);
-        }
-
-        const hits = home.mail.search({ q: '', from: 'anna.filteronly@example.com', limit: 20 });
-        expect(hits.some((h) => h.subject === 'Squibbly filter-only sender test')).toBe(true);
-
-        // A non-matching sender still returns nothing.
         expect(home.mail.search({ q: '', from: 'nobody.filteronly@example.com', limit: 20 })).toEqual([]);
     });
 
     test('deleting an email removes it from search', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Glompy deletion candidate', 'body');
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
+        await deliverMail('Glompy deletion candidate');
+        const hit = findOrFail(
+            home.mail.search({ q: 'glompy', limit: 20 }),
+            (h) => h.subject === 'Glompy deletion candidate',
+        );
 
-        const hit = home.mail.search({ q: 'glompy', limit: 20 })[0];
-        expect(hit).toBeDefined();
-
-        const del = await deleteMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id]);
-        expect([200, 204]).toContain(del.status);
+        expect((await deleteMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id])).status).toBe(200);
 
         expect(home.mail.search({ q: 'glompy', limit: 20 })).toEqual([]);
     });
 
-    test('search finds an email by sender address even when the sender has a display name', async () => {
-        const eml = [
-            'From: "Jane Doe" <jane.doe@example.com>',
-            'To: alice@test.eigen.is',
-            'Subject: lunch on friday',
-            '',
-            'see you then',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
-
-        // Poll until the delivered email is indexed (avoids the watcher/delivery sync race).
-        const { getHome } = await import('../../lib/home');
-        let found = false;
-        for (let i = 0; i < 40; i++) {
-            const home = await getHome(ctx.alice.user.id);
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'jane.doe@example.com', limit: 20 }).length >= 1) {
-                found = true;
-                break;
-            }
-            await Bun.sleep(25);
-        }
-        expect(found).toBe(true);
-    });
-
     test('search finds an email by its To recipient (display name and address)', async () => {
-        const eml = [
+        await deliver([
             'From: sender@example.com',
             'To: "Bob Recipient" <bob.recipient@example.com>',
             'Subject: floopendish recipient test',
-            '',
-            'body text',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        for (let i = 0; i < 40; i += 1) {
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'floopendish', limit: 50 }).length > 0) break;
-            await Bun.sleep(25);
-        }
-        const hits = home.mail.search({ q: 'bob.recipient@example.com', limit: 20 });
-        expect(hits.some((h) => h.subject === 'floopendish recipient test')).toBe(true);
+        ]);
+        expect(subjectsFor({ q: 'bob.recipient@example.com', limit: 20 })).toContain('floopendish recipient test');
     });
 
     test('moving an email to Trash hides it from default search but not when Trash is requested', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Frobulated trash test', 'body');
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
+        await deliverMail('Frobulated trash test');
+        const hit = findOrFail(
+            home.mail.search({ q: 'frobulated', limit: 20 }),
+            (h) => h.subject === 'Frobulated trash test',
+        );
 
-        const hit = home.mail.search({ q: 'frobulated', limit: 20 })[0];
-        expect(hit).toBeDefined();
-
-        const move = await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash');
-        expect([200, 204]).toContain(move.status);
+        expect((await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash')).status).toBe(
+            200,
+        );
 
         expect(home.mail.search({ q: 'frobulated', limit: 20 })).toEqual([]);
         expect(
@@ -252,55 +146,27 @@ describe.skipIf(isWindows)('Mail search (Maildir)', () => {
     });
 
     test('search finds an email by a CC recipient address', async () => {
-        const eml = [
+        await deliver([
             'From: sender@example.com',
             'To: alice@test.eigen.is',
             'Cc: "Carol Ccperson" <distinctive.carol@example.com>',
             'Subject: Zorbiplex cc recipient test',
-            '',
-            'body text',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        let found = false;
-        for (let i = 0; i < 40; i++) {
-            const home = await getHome(ctx.alice.user.id);
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (
-                home.mail
-                    .search({ q: 'distinctive.carol@example.com', limit: 20 })
-                    .some((h) => h.subject === 'Zorbiplex cc recipient test')
-            ) {
-                found = true;
-                break;
-            }
-            await Bun.sleep(25);
-        }
-        expect(found).toBe(true);
+        ]);
+        expect(subjectsFor({ q: 'distinctive.carol@example.com', limit: 20 })).toContain('Zorbiplex cc recipient test');
     });
 
     test('from filter respects default mailbox exclusion (Trash stays hidden)', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'fromexclude unique subject', 'body');
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
+        await deliverMail('fromexclude unique subject');
+        const hit = findOrFail(
+            home.mail.search({ q: 'fromexclude', limit: 20 }),
+            (h) => h.subject === 'fromexclude unique subject',
+        );
 
-        const hit = home.mail.search({ q: 'fromexclude', limit: 20 })[0];
-        expect(hit).toBeDefined();
+        expect((await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash')).status).toBe(
+            200,
+        );
 
-        const move = await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash');
-        expect([200, 204]).toContain(move.status);
-
-        // Default search excludes Trash even when from filter is active.
         expect(home.mail.search({ q: 'fromexclude', limit: 20, from: 'sender@example.com' })).toEqual([]);
-        // Explicit Trash request reaches it.
         expect(
             home.mail
                 .search({ q: 'fromexclude', limit: 20, from: 'sender@example.com', mailboxes: ['Trash'] })
@@ -309,142 +175,78 @@ describe.skipIf(isWindows)('Mail search (Maildir)', () => {
     });
 
     test('search with from filter returns only mails from that sender', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'fromfilter alpha subject', 'body');
-
-        // Second delivery from a different sender that also contains "fromfilter".
-        const eml = [
-            'From: other@example.com',
-            'To: alice@test.eigen.is',
-            'Subject: fromfilter beta subject',
-            '',
-            'body text',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        // Poll until both rows are indexed.
-        for (let i = 0; i < 40; i++) {
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'fromfilter', limit: 50 }).length >= 2) break;
-            await Bun.sleep(25);
-        }
+        await deliverMail('fromfilter alpha subject');
+        await deliver(['From: other@example.com', 'To: alice@test.eigen.is', 'Subject: fromfilter beta subject']);
 
         const filtered = home.mail.search({ q: 'fromfilter', limit: 20, from: 'sender@example.com' });
-        expect(filtered.length).toBeGreaterThanOrEqual(1);
-        expect(filtered.every((h) => h.fromAddress === 'sender@example.com')).toBe(true);
-        expect(filtered.some((h) => h.subject === 'fromfilter alpha subject')).toBe(true);
-        expect(filtered.some((h) => h.subject === 'fromfilter beta subject')).toBe(false);
+        expect(new Set(filtered.map((h) => h.fromAddress))).toEqual(new Set(['sender@example.com']));
+        expect(new Set(filtered.map((h) => h.subject))).toEqual(new Set(['fromfilter alpha subject']));
     });
 
     test('search with to filter returns mails sent to that recipient', async () => {
-        const eml = [
+        await deliver([
             'From: sender@example.com',
             'To: "Dee Specific" <dee.specific@example.com>',
             'Subject: tofilter dee subject',
-            '',
-            'body',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
+        ]);
+        expect(subjectsFor({ q: 'tofilter', limit: 20, to: 'dee.specific@example.com' })).toContain(
+            'tofilter dee subject',
         );
-        expect(res.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        for (let i = 0; i < 40; i++) {
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'tofilter', limit: 20 }).length >= 1) break;
-            await Bun.sleep(25);
-        }
-
-        const hits = home.mail.search({ q: 'tofilter', limit: 20, to: 'dee.specific@example.com' });
-        expect(hits.some((h) => h.subject === 'tofilter dee subject')).toBe(true);
     });
 
     test('from filter to a non-existent sender returns no hits', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'noresult unique subject', 'body');
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
+        await deliverMail('noresult unique subject');
+        expect(subjectsFor({ q: 'noresult', limit: 20 })).toContain('noresult unique subject');
         expect(home.mail.search({ q: 'noresult', limit: 20, from: 'nobody@nowhere.example' })).toEqual([]);
     });
 
     test('search by CC recipient address via the to filter', async () => {
-        const eml = [
+        await deliver([
             'From: sender@example.com',
             'To: alice@test.eigen.is',
             'Cc: "Ed Distinctive" <ed.distinctive@example.com>',
             'Subject: ccfilter unique subject',
-            '',
-            'body',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
+        ]);
+        expect(subjectsFor({ q: 'ccfilter', limit: 20, to: 'ed.distinctive@example.com' })).toContain(
+            'ccfilter unique subject',
         );
-        expect(res.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        for (let i = 0; i < 40; i++) {
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'ccfilter', limit: 20 }).length >= 1) break;
-            await Bun.sleep(25);
-        }
-
-        const hits = home.mail.search({ q: 'ccfilter', limit: 20, to: 'ed.distinctive@example.com' });
-        expect(hits.some((h) => h.subject === 'ccfilter unique subject')).toBe(true);
     });
 });
 
-describe.skipIf(isWindows)('Search endpoint', () => {
+describe('Search endpoint', () => {
     let ctx: TestContext;
 
     beforeAll(async () => {
         ctx = await getTestContext();
     });
 
+    const search = async (query: string): Promise<SearchResponse> =>
+        assertJson<SearchResponse>(
+            await authedRequest(ctx.alice.user.sessionToken, `/search/${ctx.alice.user.id}?${query}`),
+        );
+
     test('GET /search returns a delivered email', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Flibbertigibbet endpoint test', 'body');
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/search/${ctx.alice.user.id}?q=flibbertigibbet`);
-        const data = await assertJson<SearchResponse>(res);
-        expect(data.mail.some((h) => h.subject === 'Flibbertigibbet endpoint test')).toBe(true);
+        await deliverMail('Flibbertigibbet endpoint test');
+        const data = await search('q=flibbertigibbet');
+        expect(data.mail.map((h) => h.subject)).toContain('Flibbertigibbet endpoint test');
     });
 
     test('sources=mail searches mail; sources=calendar returns an empty mail array', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Snorkblat sources test', 'body');
-
-        const mailRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=snorkblat&sources=mail`,
+        await deliverMail('Snorkblat sources test');
+        expect((await search('q=snorkblat&sources=mail')).mail.map((h) => h.subject)).toContain(
+            'Snorkblat sources test',
         );
-        const mailData = await assertJson<SearchResponse>(mailRes);
-        expect(mailData.mail.some((h) => h.subject === 'Snorkblat sources test')).toBe(true);
-
-        const calRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=snorkblat&sources=calendar`,
-        );
-        const calData = await assertJson<SearchResponse>(calRes);
-        expect(calData.mail).toEqual([]);
+        expect((await search('q=snorkblat&sources=calendar')).mail).toEqual([]);
     });
 
     test("searching another user's ownerId is rejected with 403", async () => {
         const res = await authedRequest(ctx.bob.user.sessionToken, `/search/${ctx.alice.user.id}?q=anything`);
+        expect(res.status).toBe(403);
+    });
+
+    test('a guest is refused on its own search with 403', async () => {
+        const guest = await createTestGuest('Search Guest');
+        const res = await authedRequest(guest.sessionToken, `/search/${guest.id}?q=anything`);
         expect(res.status).toBe(403);
     });
 
@@ -454,30 +256,13 @@ describe.skipIf(isWindows)('Search endpoint', () => {
     });
 
     test('a punctuation-only query does not error', async () => {
-        const res = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=${encodeURIComponent('!@#$%')}`,
-        );
-        const data = await assertJson<SearchResponse>(res);
-        expect(data.mail).toEqual([]);
+        expect((await search(`q=${encodeURIComponent('!@#$%')}`)).mail).toEqual([]);
     });
 
     test('mailbox param scopes search to that mailbox only', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Splorbified inbox mail', 'body');
-
-        const withMailbox = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=splorbified&mailbox=Sent`,
-        );
-        const withMailboxData = await assertJson<SearchResponse>(withMailbox);
-        expect(withMailboxData.mail).toEqual([]);
-
-        const noMailbox = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=splorbified`,
-        );
-        const noMailboxData = await assertJson<SearchResponse>(noMailbox);
-        expect(noMailboxData.mail.some((h) => h.subject === 'Splorbified inbox mail')).toBe(true);
+        await deliverMail('Splorbified inbox mail');
+        expect((await search('q=splorbified&mailbox=Sent')).mail).toEqual([]);
+        expect((await search('q=splorbified')).mail.map((h) => h.subject)).toContain('Splorbified inbox mail');
     });
 
     test('a query longer than 256 characters is rejected with a validation error', async () => {
@@ -487,129 +272,60 @@ describe.skipIf(isWindows)('Search endpoint', () => {
     });
 
     test('mailbox=Inbox and mailbox=inbox both scope search to the inbox bucket', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Quorbifax inbox normalise test', 'body');
+        await deliverMail('Quorbifax inbox normalise test');
 
-        const upperRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=quorbifax&mailbox=Inbox`,
-        );
-        const upperData = await assertJson<SearchResponse>(upperRes);
-        expect(upperData.mail.some((h) => h.subject === 'Quorbifax inbox normalise test')).toBe(true);
+        const upper = await search('q=quorbifax&mailbox=Inbox');
+        expect(upper.mail.map((h) => h.subject)).toContain('Quorbifax inbox normalise test');
 
-        const lowerRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=quorbifax&mailbox=inbox`,
-        );
-        const lowerData = await assertJson<SearchResponse>(lowerRes);
-        const hit = lowerData.mail.find((h) => h.subject === 'Quorbifax inbox normalise test');
+        const lower = await search('q=quorbifax&mailbox=inbox');
+        const hit = findOrFail(lower.mail, (h) => h.subject === 'Quorbifax inbox normalise test');
         // The inbox has one name on the wire, the one IMAP gives it.
-        expect(hit?.mailbox).toBe('INBOX');
+        expect(hit.mailbox).toBe('INBOX');
     });
 
     test('mailbox=trash (any case) reaches the Trash bucket', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'Crinkmore trash case test', 'body');
-        const { getHome } = await import('../../lib/home');
+        await deliverMail('Crinkmore trash case test');
         const home = await getHome(ctx.alice.user.id);
-
-        const hit = home.mail.search({ q: 'crinkmore', limit: 20 })[0];
-        expect(hit).toBeDefined();
-
-        const move = await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash');
-        expect([200, 204]).toContain(move.status);
-
-        const upperRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=crinkmore&mailbox=Trash`,
+        const hit = findOrFail(
+            home.mail.search({ q: 'crinkmore', limit: 20 }),
+            (h) => h.subject === 'Crinkmore trash case test',
         );
-        const upperData = await assertJson<SearchResponse>(upperRes);
-        expect(upperData.mail.some((h) => h.subject === 'Crinkmore trash case test')).toBe(true);
 
-        const lowerRes = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=crinkmore&mailbox=trash`,
+        expect((await moveMessages(ctx.alice.user.sessionToken, ctx.alice.user.id, [hit.id], 'Trash')).status).toBe(
+            200,
         );
-        const lowerData = await assertJson<SearchResponse>(lowerRes);
-        expect(lowerData.mail.some((h) => h.subject === 'Crinkmore trash case test')).toBe(true);
+
+        for (const mailbox of ['Trash', 'trash']) {
+            const data = await search(`q=crinkmore&mailbox=${mailbox}`);
+            expect(data.mail.some((h) => h.id === hit.id)).toBe(true);
+        }
     });
 
     test('?from= forwards a sender filter to mail search', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'endpointfrom unique subject', 'body');
+        await deliverMail('endpointfrom unique subject');
+        await deliver(['From: other@example.com', 'To: alice@test.eigen.is', 'Subject: endpointfrom another subject']);
 
-        // Second message from a different sender; same subject keyword.
-        const eml = [
-            'From: other@example.com',
-            'To: alice@test.eigen.is',
-            'Subject: endpointfrom another subject',
-            '',
-            'body',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
-
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        for (let i = 0; i < 40; i++) {
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'endpointfrom', limit: 20 }).length >= 2) break;
-            await Bun.sleep(25);
-        }
-
-        const filtered = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=endpointfrom&from=${encodeURIComponent('sender@example.com')}`,
-        );
-        const data = await assertJson<SearchResponse>(filtered);
-        expect(data.mail.some((h) => h.subject === 'endpointfrom unique subject')).toBe(true);
-        expect(data.mail.some((h) => h.subject === 'endpointfrom another subject')).toBe(false);
+        const data = await search(`q=endpointfrom&from=${encodeURIComponent('sender@example.com')}`);
+        expect(new Set(data.mail.map((h) => h.subject))).toEqual(new Set(['endpointfrom unique subject']));
     });
 
     test('?to= forwards a recipient filter to mail search', async () => {
-        const eml = [
+        await deliver([
             'From: sender@example.com',
             'To: "Fred Tofilter" <fred.tofilter@example.com>',
             'Subject: endpointto fred subject',
-            '',
-            'body',
-        ].join('\r\n');
-        const res = await app.handle(
-            new Request('http://localhost/mail/deliver/alice@test.eigen.is', {
-                method: 'POST',
-                headers: { 'Content-Type': 'message/rfc822' },
-                body: new TextEncoder().encode(eml).buffer,
-            }),
-        );
-        expect(res.status).toBe(200);
+        ]);
+        await deliver(['From: sender@example.com', 'To: alice@test.eigen.is', 'Subject: endpointto other subject']);
 
-        const { getHome } = await import('../../lib/home');
-        const home = await getHome(ctx.alice.user.id);
-        for (let i = 0; i < 40; i++) {
-            await home.mail.mailboxGet(MAILBOX_INBOX);
-            if (home.mail.search({ q: 'endpointto', limit: 20 }).length >= 1) break;
-            await Bun.sleep(25);
-        }
-
-        const filtered = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=endpointto&to=${encodeURIComponent('fred.tofilter@example.com')}`,
-        );
-        const data = await assertJson<SearchResponse>(filtered);
-        expect(data.mail.some((h) => h.subject === 'endpointto fred subject')).toBe(true);
+        const data = await search(`q=endpointto&to=${encodeURIComponent('fred.tofilter@example.com')}`);
+        expect(new Set(data.mail.map((h) => h.subject))).toEqual(new Set(['endpointto fred subject']));
     });
 
     test('?from= with sources=calendar still returns an empty mail array (mail filters ignored when mail is excluded)', async () => {
-        await deliverMail(ctx.alice.user.id, 'alice@test.eigen.is', 'endpointexcluded unique subject', 'body');
-
-        const filtered = await authedRequest(
-            ctx.alice.user.sessionToken,
-            `/search/${ctx.alice.user.id}?q=endpointexcluded&from=${encodeURIComponent('sender@example.com')}&sources=calendar`,
+        await deliverMail('endpointexcluded unique subject');
+        const data = await search(
+            `q=endpointexcluded&from=${encodeURIComponent('sender@example.com')}&sources=calendar`,
         );
-        const data = await assertJson<SearchResponse>(filtered);
         expect(data.mail).toEqual([]);
     });
 
@@ -623,22 +339,22 @@ describe.skipIf(isWindows)('Search endpoint', () => {
     });
 });
 
-// Drive tests run on Windows (unlike the mail blocks above) — drive ops bypass the
-// maildir filesystem-watcher races that force the mail tests' skipIf(isWindows).
 describe('Drive search', () => {
     let ctx: TestContext;
     let mountId: string;
     let rootId: string;
-    let home: Awaited<ReturnType<typeof import('../../lib/home').getHome>>;
+    let home: Awaited<ReturnType<typeof getHome>>;
 
     beforeAll(async () => {
         ctx = await getTestContext();
         mountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
         const root = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
         rootId = root.id;
-        const { getHome } = await import('../../lib/home');
         home = await getHome(ctx.alice.user.id);
     });
+
+    // A run-unique suffix, so a rerun of the file meets no sibling of the same name.
+    const unique = (name: string) => `${name} ${crypto.randomUUID().slice(0, 8)}`;
 
     async function createFolder(folderName: string): Promise<string> {
         const folder = await drivePost<{ id: string }>(
@@ -646,7 +362,7 @@ describe('Drive search', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}`,
-            { folderName },
+            { folderName: unique(folderName) },
         );
         return folder.id;
     }
@@ -659,12 +375,18 @@ describe('Drive search', () => {
             const tbl = raw
                 .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table' AND name='paths_fts'")
                 .get();
-            expect(tbl?.name).toBe('paths_fts');
+            expect(tbl).toEqual({ name: 'paths_fts' });
 
-            const total = raw.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM paths').get()!.n;
-            const indexed = raw.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM paths_fts').get()!.n;
-            expect(total).toBeGreaterThan(0);
-            expect(indexed).toBe(total);
+            const counts = present(
+                raw
+                    .query<{ total: number; indexed: number }, []>(
+                        'SELECT (SELECT COUNT(*) FROM paths) AS total, (SELECT COUNT(*) FROM paths_fts) AS indexed',
+                    )
+                    .get(),
+                'the row counts',
+            );
+            expect(counts.total).toBeGreaterThan(0);
+            expect(counts.indexed).toBe(counts.total);
         } finally {
             raw.close();
         }
@@ -686,7 +408,7 @@ describe('Drive search', () => {
         expect(home.drive.search({ q: 'frobnicate', limit: 20 }).some((h) => h.id === id)).toBe(true);
 
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${id}/rename`, {
-            newName: 'snorkblat after',
+            newName: unique('snorkblat after'),
         });
 
         expect(home.drive.search({ q: 'frobnicate', limit: 20 })).toEqual([]);
@@ -703,10 +425,8 @@ describe('Drive search', () => {
     });
 
     test('the root folder is not returned as a result', async () => {
-        const root = await home.drive.getRootFolder(mountId);
-        expect(root).not.toBeNull();
-        const hits = home.drive.search({ q: root!.name, limit: 20 });
-        expect(hits.some((h) => h.id === root!.id)).toBe(false);
+        const root = present(await home.drive.getRootFolder(mountId), 'the root folder');
+        expect(home.drive.search({ q: root.name, limit: 20 }).some((h) => h.id === root.id)).toBe(false);
     });
 
     test('a punctuation-only query returns no results', () => {
@@ -714,7 +434,7 @@ describe('Drive search', () => {
     });
 
     test('files inside an eigendoc container are excluded from search', async () => {
-        const container = await home.drive.create(mountId, rootId, 'zonkblat container', 'doc', home.user);
+        const container = await home.drive.create(mountId, rootId, unique('zonkblat container'), 'doc', home.user);
         const mount = findOrFail(home.drive.getMounts(), (m) => m.id === mountId);
         await mount.touchFile(container.id, 'zonkblat-internal.dat', 'application/octet-stream');
 
@@ -751,15 +471,27 @@ describe('Drive search', () => {
         expect(mailData.file).toEqual([]);
     });
 
-    test('default (no sources) returns both mail and file arrays', async () => {
-        const res = await authedRequest(ctx.alice.user.sessionToken, `/search/${ctx.alice.user.id}?q=anything`);
+    // FTS5 reads a bare AND, OR, NOT or NEAR as an operator, so a query made of them fails unless each word is quoted.
+    test('a query of FTS operator words finds mail and files holding them', async () => {
+        await deliverMail('Zorblax plans and notes');
+        const id = await createFolder('zorblax plans and notes');
+
+        const res = await authedRequest(
+            ctx.alice.user.sessionToken,
+            `/search/${ctx.alice.user.id}?q=AND%20NOT%20zorblax`,
+        );
         const data = await assertJson<SearchResponse>(res);
-        expect(Array.isArray(data.mail)).toBe(true);
-        expect(Array.isArray(data.file)).toBe(true);
+        expect(data.mail.map((h) => h.subject)).toContain('Zorblax plans and notes');
+        expect(data.file.map((h) => h.id)).toContain(id);
     });
 
-    test("searching another user's drive is rejected with 403", async () => {
-        const res = await authedRequest(ctx.bob.user.sessionToken, `/search/${ctx.alice.user.id}?q=anything`);
-        expect(res.status).toBe(403);
+    test('default (no sources) returns both mail and file arrays', async () => {
+        await deliverMail('Wibblequix default sources mail');
+        const id = await createFolder('wibblequix default sources folder');
+
+        const res = await authedRequest(ctx.alice.user.sessionToken, `/search/${ctx.alice.user.id}?q=wibblequix`);
+        const data = await assertJson<SearchResponse>(res);
+        expect(data.mail.map((h) => h.subject)).toContain('Wibblequix default sources mail');
+        expect(data.file.some((h) => h.id === id)).toBe(true);
     });
 });

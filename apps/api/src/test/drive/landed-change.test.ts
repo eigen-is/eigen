@@ -10,13 +10,14 @@ import * as thumbnails from '../../lib/shared/thumbnails';
 import type { User } from '../../lib/user';
 import { getUserById } from '../../lib/user';
 import * as references from '../../lib/user/references';
-import { getTestContext, TEST_PNG_BYTES } from '../setup';
+import { getTestContext, rejectionOf, TEST_PNG_BYTES } from '../setup';
 
 // A change that has landed in the tree stays a success when the work after it fails, such as
 // telling the watchers. The caller sees the change, and no temp file stays behind.
 describe('a change that has landed', () => {
     let home: Home;
     let mount: Mount;
+    // A fresh folder per run, so a rerun finds none of the names below taken.
     let rootId: string;
     let alice: User;
     let bobId: string;
@@ -25,8 +26,9 @@ describe('a change that has landed', () => {
         const ctx = await getTestContext();
         home = await getHome(ctx.alice.user.id);
         [mount] = home.drive.getMounts();
-        rootId = (await home.drive.getRootFolder(mount.id)).id;
         alice = (await getUserById(ctx.alice.user.id))!;
+        const root = await home.drive.getRootFolder(mount.id);
+        rootId = (await home.drive.createFolder(mount.id, root.id, `landed-${crypto.randomUUID()}`, alice)).id;
         bobId = ctx.bob.user.id;
     });
 
@@ -146,7 +148,7 @@ describe('a change that has landed', () => {
 
         const write = home.drive.writeFileContent(mount.id, file.id, from(), { user: alice, ifMatch: '"stale"' });
 
-        await expect(write).rejects.toBeInstanceOf(StaleWriteError);
+        expect(await rejectionOf(write)).toBeInstanceOf(StaleWriteError);
         expect(await settledTempFiles()).toEqual(before);
         expect(await bytesOf(file.id)).toEqual(new TextEncoder().encode('kept'));
     });
@@ -252,7 +254,7 @@ describe('a change that has landed', () => {
             ),
         );
 
-        expect(error).toBeInstanceOf(Error);
+        expect(error instanceof Error && error.message).toBe('auth db down');
         expect(events).toContain(SSEventType.DRIVE_ACL_UPDATED);
         expect(await historyOf(file.id)).toContain('acl-changed');
     });
@@ -275,7 +277,7 @@ describe('a change that has landed', () => {
                 Buffer.from('hello'),
                 alice,
             );
-            await expect(copy).rejects.toThrow('watchers down');
+            expect((await rejectionOf(copy)).message).toBe('watchers down');
             afterFanOut();
             await settledTempFiles();
 

@@ -100,8 +100,12 @@ describe('Mail transfer routes', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        alice = await createTestUser('eml-import-alice@test.eigen.is', PASSWORD, 'Eml Import Alice');
-        bob = await createTestUser('eml-import-bob@test.eigen.is', PASSWORD, 'Eml Import Bob');
+        alice = await createTestUser(
+            `eml-import-alice-${crypto.randomUUID()}@test.eigen.is`,
+            PASSWORD,
+            'Eml Import Alice',
+        );
+        bob = await createTestUser(`eml-import-bob-${crypto.randomUUID()}@test.eigen.is`, PASSWORD, 'Eml Import Bob');
 
         mountId = await firstMountId(alice.sessionToken, alice.id);
         rootId = (await driveGet(alice.sessionToken, alice.id, mountId, 'root')).id;
@@ -117,12 +121,11 @@ describe('Mail transfer routes', () => {
 
         const res = await importRequest(alice, raw);
         const { id } = await assertJson<ImportMailResult>(res);
-        expect(id).toBeTruthy();
 
-        const summary = (await inbox(alice)).find((m) => m.id === id);
-        expect(summary?.subject).toBe(subject);
-        expect(summary?.isRead).toBe(false);
-        expect(summary?.mailbox).toBe(MAILBOX_INBOX);
+        const summary = findOrFail(await inbox(alice), (m) => m.id === id);
+        expect(summary.subject).toBe(subject);
+        expect(summary.isRead).toBe(false);
+        expect(summary.mailbox).toBe(MAILBOX_INBOX);
 
         const messageRes = await authedRequest(alice.sessionToken, `/mail/${alice.id}/message/${id}`);
         expect((await assertJson<Email>(messageRes)).text).toContain('Saved from another client.');
@@ -133,7 +136,11 @@ describe('Mail transfer routes', () => {
     });
 
     test('an import raises no new-mail notification, while a delivery still does', async () => {
-        const user = await createTestUser('eml-import-notify@test.eigen.is', PASSWORD, 'Eml Import Notify');
+        const user = await createTestUser(
+            `eml-import-notify-${crypto.randomUUID()}@test.eigen.is`,
+            PASSWORD,
+            'Eml Import Notify',
+        );
 
         const { id } = await assertJson<ImportMailResult>(await importRequest(user, message('Imported quietly')));
         expect((await inbox(user)).some((m) => m.id === id)).toBe(true);
@@ -369,7 +376,11 @@ describe('Mail transfer routes', () => {
 
     test('an import over the mail + contacts quota is 507 and nothing is written', async () => {
         const MB = 1024 * 1024;
-        const user = await createTestUser('eml-import-quota@test.eigen.is', PASSWORD, 'Eml Import Quota');
+        const user = await createTestUser(
+            `eml-import-quota-${crypto.randomUUID()}@test.eigen.is`,
+            PASSWORD,
+            'Eml Import Quota',
+        );
         const home = await getHome(user.id);
         const originalMaxMB = getServerSettings().quotas.homeDataMaxMB;
 

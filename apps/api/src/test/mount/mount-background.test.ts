@@ -102,7 +102,7 @@ describe('the background jobs of a mount', () => {
 
             release();
             expect(await settlesWithin(closing, SETTLE_BOUND_MS)).toBe(true);
-            await Bun.sleep(20);
+            await mount.backgroundDone();
 
             expect(order).toEqual([`row ${file.id}.webp`, 'closed']);
             expect(errors.mock.calls).toEqual([]);
@@ -182,13 +182,42 @@ describe('the background jobs of a mount', () => {
 
             release();
             expect(await settlesWithin(closing, SETTLE_BOUND_MS)).toBe(true);
-            await Bun.sleep(20);
+            await mount.backgroundDone();
 
             expect(deleted).toHaveLength(1);
             const left = await Promise.all(ids.map((id) => mount.getPath(id)));
             expect(left.filter((row) => row !== null)).toHaveLength(1);
         } finally {
             release();
+        }
+    });
+
+    test('a mount close waits for a job that a running job starts', async () => {
+        const config = createTestMountConfig(`chained-${Date.now()}`, 'local-key');
+        const mount = await Mount.open('owner-background', MOUNT_DIR, config, createGetLocalDatabase(MOUNT_DIR));
+        await mount.init();
+        const first = Promise.withResolvers<void>();
+        const second = Promise.withResolvers<void>();
+        const done: string[] = [];
+        mount.runInBackground('first job', async () => {
+            await first.promise;
+            mount.runInBackground('second job', async () => {
+                await second.promise;
+                done.push('second');
+            });
+            done.push('first');
+        });
+        const closing = mount.closeAllDatabases();
+        try {
+            first.resolve();
+            expect(await settlesWithin(closing, 100)).toBe(false);
+            expect(done).toEqual(['first']);
+
+            second.resolve();
+            expect(await settlesWithin(closing, SETTLE_BOUND_MS)).toBe(true);
+            expect(done).toEqual(['first', 'second']);
+        } finally {
+            second.resolve();
         }
     });
 });

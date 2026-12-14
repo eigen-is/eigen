@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import type { Mock } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { SSEvent, SSEventChat, SSEventDrive } from '@workspace/lib/types/sse';
@@ -6,7 +7,7 @@ import { SSEventType } from '@workspace/lib/types/sse';
 import { getServerConfig } from '../../lib/config/server-config';
 import { broadcastToOwnerAndMembers, buildDriveEvent } from '../../lib/drive/sse-events';
 import { atHome, evictHome } from '../../lib/home/get-home';
-import { drainHomeDeliveries } from '../../lib/home/home-relay';
+import * as homeRelay from '../../lib/home/home-relay';
 import * as teams from '../../lib/team/team';
 import * as references from '../../lib/user/references';
 import type { SSECollector, TestContext, TestUser } from '../setup';
@@ -25,13 +26,11 @@ import {
     driveRestore,
     driveTrash,
     driveUpload,
+    eventually,
     firstMountId,
     getTestContext,
+    rejectionOf,
 } from '../setup';
-
-// A relayed event reaches other homes after the change answers, so a test that expects nothing waits
-// this long after a member's copy arrived before it looks.
-const SETTLE_MS = 50;
 
 let ctx: TestContext;
 let teamId: string;
@@ -39,9 +38,15 @@ let teamOwner: string;
 let teamMountId: string;
 let teamRoot: DrivePath;
 let exMember: TestUser;
+let sent: Mock<typeof homeRelay.broadcastToHomes>;
 
-function settle(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+// An event reaches the owner's home at once and the members' homes once their references resolve, each through one
+// broadcastToHomes call. Its second call means every reader the event is for has it, so a test may look for absences.
+function relayed(match: (event: SSEvent) => boolean, what: string): Promise<number> {
+    return eventually(async () => {
+        const calls = sent.mock.calls.filter(([, event]) => match(event)).length;
+        return calls >= 2 ? calls : undefined;
+    }, what);
 }
 
 function driveEvent(type: SSEventDrive['type'], pathId: string): (event: SSEvent) => event is SSEventDrive {
@@ -57,6 +62,7 @@ async function createFolder(token: string, ownerId: string, mountId: string, par
 }
 
 beforeAll(async () => {
+    sent = spyOn(homeRelay, 'broadcastToHomes');
     ctx = await getTestContext();
     const orgId = getServerConfig()?.orgId;
     if (!orgId) throw new Error('the server has no org');
@@ -68,7 +74,11 @@ beforeAll(async () => {
     // Alice and Bob are members. Charlie never is, and the ex-member leaves before the tests run.
     teamId = await createTeam(ctx, orgId, 'SSE Fanout Team');
     teamOwner = teamOwnerId(teamId);
-    exMember = await createTestUser('sse-fanout-ex@test.eigen.is', 'testpassword123', 'Ex Member');
+    exMember = await createTestUser(
+        `sse-fanout-ex-${crypto.randomUUID()}@test.eigen.is`,
+        'testpassword123',
+        'Ex Member',
+    );
     await addMember(ctx, teamId, ctx.alice.user.id);
     await addMember(ctx, teamId, ctx.bob.user.id);
     await addMember(ctx, teamId, exMember.id);
@@ -82,6 +92,8 @@ beforeAll(async () => {
     });
 });
 
+afterAll(() => sent.mockRestore());
+
 describe('a drive change on a team drive', () => {
     test("reaches a member's stream", async () => {
         const bobSSE = await collectSSE(ctx.bob.user.id);
@@ -92,8 +104,10 @@ describe('a drive change on a team drive', () => {
             teamRoot.id,
             'sse-team-create',
         );
-        await bobSSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id));
+        await relayed(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id), 'the folder event');
         bobSSE.stop();
+
+        expect(bobSSE.events.filter(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id))).toHaveLength(1);
     });
 
     test('reaches no non-member and no ex-member', async () => {
@@ -108,7 +122,7 @@ describe('a drive change on a team drive', () => {
             'sse-team-private',
         );
         await bobSSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id));
-        await settle();
+        await relayed(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id), 'the folder event');
         for (const collector of [bobSSE, charlieSSE, exSSE]) collector.stop();
 
         expect(namedEvents(charlieSSE, folder.id)).toEqual([]);
@@ -136,6 +150,7 @@ describe('a drive change on a team drive', () => {
             mimeType: file.mimeType,
         });
     });
+
     // Only a loaded home has a tab to tell, so the team's member ids are kept among the loaded homes, once for the
     // drive event and the history event together.
     test('reads the members among the loaded homes, once per change', async () => {
@@ -152,7 +167,8 @@ describe('a drive change on a team drive', () => {
             );
             await bobSSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id));
             await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, folder.id));
-            await settle();
+            await relayed(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, folder.id), 'the folder event');
+            await relayed(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, folder.id), 'the history event');
             expect(wholeTeam).not.toHaveBeenCalled();
             expect(amongLoaded).toHaveBeenCalledTimes(1);
         } finally {
@@ -171,49 +187,62 @@ describe('a drive change on a team drive', () => {
         await driveMove(token, teamOwner, teamMountId, [moved.id], target.id);
         const isMoved = driveEvent(SSEventType.DRIVE_PATH_MOVED, moved.id);
         await bobSSE.next(isMoved);
-        await settle();
+        await relayed(isMoved, 'the move event');
         bobSSE.stop();
 
         expect(bobSSE.events.filter(isMoved)).toHaveLength(1);
     });
 
     test('opens no home of a member that is not loaded, and reaches it once it is', async () => {
-        const away = await createTestUser('sse-fanout-away@test.eigen.is', 'testpassword123', 'Away Member');
+        const away = await createTestUser(
+            `sse-fanout-away-${crypto.randomUUID()}@test.eigen.is`,
+            'testpassword123',
+            'Away Member',
+        );
         await addMember(ctx, teamId, away.id);
-        await drainHomeDeliveries();
+        await homeRelay.drainHomeDeliveries();
         await evictHome(away.id);
         const bobSSE = await collectSSE(ctx.bob.user.id);
         const token = ctx.alice.user.sessionToken;
         const unheard = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-away');
         await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, unheard.id));
-        await settle();
+        await relayed(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, unheard.id), 'the history event');
         bobSSE.stop();
         expect(atHome(away.id)).toBe(false);
 
         const awaySSE = await collectSSE(away.id);
         const heard = await createFolder(token, teamOwner, teamMountId, teamRoot.id, 'sse-team-back');
-        await awaySSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, heard.id));
+        const isHeard = driveEvent(SSEventType.DRIVE_FOLDER_CREATED, heard.id);
+        await relayed(isHeard, 'the folder event');
         awaySSE.stop();
+
+        expect(awaySSE.events.filter(isHeard)).toHaveLength(1);
     });
 });
 
 describe('a drive change inside a shared folder', () => {
     let aliceMountId: string;
-    let aliceRoot: DrivePath;
     let privateFolder: DrivePath;
     let sharedFolder: DrivePath;
 
     beforeAll(async () => {
         const token = ctx.alice.user.sessionToken;
         aliceMountId = await firstMountId(token, ctx.alice.user.id);
-        aliceRoot = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
+        const aliceRoot = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
         // Bob can read the shared folder, but not the private folder around it.
-        privateFolder = await createFolder(token, ctx.alice.user.id, aliceMountId, aliceRoot.id, 'sse-private');
+        // A fresh name per run, so a rerun finds none of the names below taken.
+        privateFolder = await createFolder(
+            token,
+            ctx.alice.user.id,
+            aliceMountId,
+            aliceRoot.id,
+            `sse-private-${crypto.randomUUID()}`,
+        );
         sharedFolder = await createFolder(token, ctx.alice.user.id, aliceMountId, privateFolder.id, 'sse-shared');
         await drivePut(token, ctx.alice.user.id, aliceMountId, `path/${sharedFolder.id}/acl`, {
             add: [{ id: ctx.bob.user.email, read: true, write: false }],
         });
-        await drainHomeDeliveries();
+        await homeRelay.drainHomeDeliveries();
     });
 
     test("reaches the sharee's stream, and a change beside it does not", async () => {
@@ -229,7 +258,8 @@ describe('a drive change inside a shared folder', () => {
             new File(['shared payload'], 'sse-inside.txt', { type: 'text/plain' }),
         );
         await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_UPLOADED, inside.id));
-        await settle();
+        await relayed(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, beside.id), 'the event of the folder beside');
+        await relayed(driveEvent(SSEventType.DRIVE_FILE_UPLOADED, inside.id), 'the event of the file inside');
         bobSSE.stop();
         charlieSSE.stop();
 
@@ -241,16 +271,16 @@ describe('a drive change inside a shared folder', () => {
     // they may not see.
     test('reaches no sharee who may not read the folder', async () => {
         const token = ctx.alice.user.sessionToken;
-        const dropBox = await createFolder(token, ctx.alice.user.id, aliceMountId, aliceRoot.id, 'sse-write-only');
+        const dropBox = await createFolder(token, ctx.alice.user.id, aliceMountId, privateFolder.id, 'sse-write-only');
         await drivePut(token, ctx.alice.user.id, aliceMountId, `path/${dropBox.id}/acl`, {
             add: [{ id: ctx.charlie.user.email, read: false, write: true }],
         });
-        await drainHomeDeliveries();
+        await homeRelay.drainHomeDeliveries();
         const aliceSSE = await collectSSE(ctx.alice.user.id);
         const charlieSSE = await collectSSE(ctx.charlie.user.id);
         const inside = await createFolder(token, ctx.alice.user.id, aliceMountId, dropBox.id, 'sse-write-only-inside');
         await aliceSSE.next(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, inside.id));
-        await settle();
+        await relayed(driveEvent(SSEventType.DRIVE_FOLDER_CREATED, inside.id), 'the folder event');
         aliceSSE.stop();
         charlieSSE.stop();
 
@@ -266,9 +296,12 @@ describe('a drive change inside a shared folder', () => {
         const bobSSE = await collectSSE(ctx.bob.user.id);
         await driveMove(token, ctx.alice.user.id, aliceMountId, [moved.id], privateFolder.id);
         await driveTrash(token, ctx.alice.user.id, aliceMountId, [trashed.id]);
-        await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_MOVED, moved.id));
-        await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_TRASHED, trashed.id));
+        await relayed(driveEvent(SSEventType.DRIVE_PATH_MOVED, moved.id), 'the move event');
+        await relayed(driveEvent(SSEventType.DRIVE_PATH_TRASHED, trashed.id), 'the trash event');
         bobSSE.stop();
+
+        expect(bobSSE.events.filter(driveEvent(SSEventType.DRIVE_PATH_MOVED, moved.id))).toHaveLength(1);
+        expect(bobSSE.events.filter(driveEvent(SSEventType.DRIVE_PATH_TRASHED, trashed.id))).toHaveLength(1);
     });
 
     // The owner is one of the path's members, and hears each event once all the same.
@@ -279,7 +312,8 @@ describe('a drive change inside a shared folder', () => {
             newName: 'sse-shared-renamed',
         });
         await bobSSE.next(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, sharedFolder.id));
-        await settle();
+        await relayed(driveEvent(SSEventType.DRIVE_PATH_RENAMED, sharedFolder.id), 'the rename event');
+        await relayed(driveEvent(SSEventType.DRIVE_FILE_HISTORY_UPDATED, sharedFolder.id), 'the history event');
         aliceSSE.stop();
         bobSSE.stop();
 
@@ -293,27 +327,36 @@ describe('a drive change inside a shared folder', () => {
 // through the event of the folder around it.
 describe('a change to a folder above a shared path', () => {
     let aliceMountId: string;
-    let aliceRoot: DrivePath;
+    // A fresh folder per run, so a rerun finds none of the names below taken.
+    let parent: DrivePath;
 
     beforeAll(async () => {
-        aliceMountId = await firstMountId(ctx.alice.user.sessionToken, ctx.alice.user.id);
-        aliceRoot = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, 'root');
+        const token = ctx.alice.user.sessionToken;
+        aliceMountId = await firstMountId(token, ctx.alice.user.id);
+        const root = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
+        parent = await createFolder(
+            token,
+            ctx.alice.user.id,
+            aliceMountId,
+            root.id,
+            `sse-above-${crypto.randomUUID()}`,
+        );
     });
 
     async function share(pathId: string, user: TestUser, write: boolean): Promise<void> {
         await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, aliceMountId, `path/${pathId}/acl`, {
             add: [{ id: user.email, read: true, write }],
         });
-        await drainHomeDeliveries();
+        await homeRelay.drainHomeDeliveries();
     }
 
     // Charlie can read a folder beside it, not below it.
     test('reaches the sharee of a file inside on a trash, a restore and a move, and nobody else', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
-        const folder = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-above-share');
-        const target = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-above-target');
-        const beside = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-above-beside');
+        const folder = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-above-share');
+        const target = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-above-target');
+        const beside = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-above-beside');
         const file = await driveUpload(
             token,
             ownerId,
@@ -332,7 +375,13 @@ describe('a change to a folder above a shared path', () => {
         await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_RESTORED, folder.id));
         await driveMove(token, ownerId, aliceMountId, [folder.id], target.id);
         await bobSSE.next(driveEvent(SSEventType.DRIVE_PATH_MOVED, folder.id));
-        await settle();
+        for (const type of [
+            SSEventType.DRIVE_PATH_TRASHED,
+            SSEventType.DRIVE_PATH_RESTORED,
+            SSEventType.DRIVE_PATH_MOVED,
+        ] as const) {
+            await relayed(driveEvent(type, folder.id), `the ${type} event`);
+        }
         bobSSE.stop();
         charlieSSE.stop();
 
@@ -342,7 +391,7 @@ describe('a change to a folder above a shared path', () => {
     test('tells a sharee of the folder and of a path inside it once', async () => {
         const token = ctx.alice.user.sessionToken;
         const ownerId = ctx.alice.user.id;
-        const folder = await createFolder(token, ownerId, aliceMountId, aliceRoot.id, 'sse-shared-twice');
+        const folder = await createFolder(token, ownerId, aliceMountId, parent.id, 'sse-shared-twice');
         const inner = await createFolder(token, ownerId, aliceMountId, folder.id, 'sse-shared-twice-inner');
         await share(folder.id, ctx.bob.user, false);
         await share(inner.id, ctx.bob.user, true);
@@ -351,7 +400,7 @@ describe('a change to a folder above a shared path', () => {
         await driveTrash(token, ownerId, aliceMountId, [folder.id]);
         const isTrashed = driveEvent(SSEventType.DRIVE_PATH_TRASHED, folder.id);
         await bobSSE.next(isTrashed);
-        await settle();
+        await relayed(isTrashed, 'the trash event');
         bobSSE.stop();
 
         expect(bobSSE.events.filter(isTrashed)).toHaveLength(1);
@@ -372,7 +421,7 @@ describe('a chat message in a shared chat', () => {
         const aliceMountId = await firstMountId(token, ctx.alice.user.id);
         const aliceRoot = await driveGet(token, ctx.alice.user.id, aliceMountId, 'root');
         const chat = await drivePost(token, ctx.alice.user.id, aliceMountId, `folder/${aliceRoot.id}/create/chat`, {
-            fileName: 'sse-fanout-chat',
+            fileName: `sse-fanout-chat-${crypto.randomUUID()}`,
         });
         await drivePut(token, ctx.alice.user.id, aliceMountId, `path/${chat.id}/acl`, {
             add: [
@@ -380,7 +429,7 @@ describe('a chat message in a shared chat', () => {
                 { id: ctx.charlie.user.email, read: false, write: true },
             ],
         });
-        await drainHomeDeliveries();
+        await homeRelay.drainHomeDeliveries();
         const aliceSSE = await collectSSE(ctx.alice.user.id);
         const bobSSE = await collectSSE(ctx.bob.user.id);
         const charlieSSE = await collectSSE(ctx.charlie.user.id);
@@ -388,7 +437,10 @@ describe('a chat message in a shared chat', () => {
         const posted = (event: SSEvent) => event.type === SSEventType.CHAT_MESSAGE_POSTED;
         await bobSSE.next(posted);
         await aliceSSE.next(posted);
-        await settle();
+        await relayed(
+            (event) => posted(event) && 'chat' in event && event.chat.chatId === chat.id,
+            'the chat message event',
+        );
         aliceSSE.stop();
         bobSSE.stop();
         charlieSSE.stop();
@@ -413,8 +465,8 @@ describe('a drive event whose members cannot be read', () => {
         });
         const sse = await collectSSE(owner);
         try {
-            const sent = broadcastToOwnerAndMembers(owner, Promise.reject(new Error('members read failed')), event);
-            await expect(sent).rejects.toThrow('members read failed');
+            const sending = broadcastToOwnerAndMembers(owner, Promise.reject(new Error('members read failed')), event);
+            expect((await rejectionOf(sending)).message).toBe('members read failed');
             await sse.next(driveEvent(SSEventType.DRIVE_FILE_UPLOADED, pathId));
         } finally {
             sse.stop();

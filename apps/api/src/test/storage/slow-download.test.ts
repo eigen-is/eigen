@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MountConfig, S3Config } from '@workspace/lib/types';
@@ -30,7 +30,7 @@ import {
     waitFor,
 } from '../fault-storage-helpers';
 import { seedFile, TEST_ACTOR } from '../mount-test-helpers';
-import { getTestContext } from '../setup';
+import { getTestContext, rejectionOf } from '../setup';
 
 // A mount whose real S3Storage talks to a FakeS3Server that stalls, fails or cuts its reads.
 
@@ -167,7 +167,7 @@ describe('Whole-body reads', () => {
     test('a whole-body read whose GET fails answers 503, not the raw S3 error', async () => {
         const { fileId, key } = await storedFile('f.bin');
         fake.faults.set(key, 'fail-get');
-        await expect(mount.readBytes(fileId)).rejects.toMatchObject({ status: 503 });
+        expect(await rejectionOf(mount.readBytes(fileId))).toMatchObject({ status: 503 });
     });
 
     test('a chunk handler that fails surfaces its own error, not a 503', async () => {
@@ -179,7 +179,7 @@ describe('Whole-body reads', () => {
             },
             { idleMs: 1_000 },
         );
-        await expect(failing).rejects.toBe(local);
+        expect(await rejectionOf(failing)).toBe(local);
     });
 
     test('mount teardown does not wait on a text extraction whose GET stalls', async () => {
@@ -227,11 +227,18 @@ describe('A stalled DELETE', () => {
         const { containerId, dataDbId } = await storedDoc(mount);
         // Two versions, so the close-time snapshot's prune has the older one to delete.
         await snapshotContainerDataDb(mount, containerId, policy);
-        await Bun.sleep(2);
-        await snapshotContainerDataDb(mount, containerId, policy);
+        // A version is named by its millisecond, so the clock steps one ahead for the second.
+        setSystemTime(new Date(Date.now() + 1));
+        try {
+            await snapshotContainerDataDb(mount, containerId, policy);
+        } finally {
+            setSystemTime();
+        }
         await mount.uploadQueue?.drain({ flushNow: true });
-        const versions = (await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME))!;
-        for (const version of await mount.listFolder(versions.id)) {
+        const versions = await mount.getChildByName(containerId, VERSIONS_FOLDER_NAME);
+        const stored = await mount.listFolder(versions?.id ?? '');
+        expect(stored).toHaveLength(2);
+        for (const version of stored) {
             fake.faults.set(await mount.getStorageKey(version.id), 'stall');
         }
         await mount.withDatabase(
@@ -255,7 +262,7 @@ describe('S3 reads that fail', () => {
         const rootId = (await mount.getRootFolder()).id;
         const fileId = await seedFile(mount, rootId, 'b.bin', 'application/octet-stream', 4, new Uint8Array(4));
         fake.faults.set(await mount.getStorageKey(fileId), 'fail');
-        await expect(mount.readFile(fileId)).rejects.toMatchObject({ status: 503 });
+        expect(await rejectionOf(mount.readFile(fileId))).toMatchObject({ status: 503 });
     });
 
     // The bucket cannot copy here, so the copy reads the object.
@@ -266,16 +273,15 @@ describe('S3 reads that fail', () => {
         const inBucket = spyOn(mount, 'createFileCopy').mockResolvedValue(null);
         const before = readdirSync(mount.tmpDir);
         fake.faults.set(await mount.getStorageKey(fileId), 'cut');
-        await expect(
-            mount.copyPath(
-                mount,
-                await mount.listCopy(await mount.getActivePath(fileId)),
-                rootId,
-                'c copy.bin',
-                (pathId) => mount.deletePath(pathId),
-                TEST_ACTOR,
-            ),
-        ).rejects.toThrow();
+        const copied = mount.copyPath(
+            mount,
+            await mount.listCopy(await mount.getActivePath(fileId)),
+            rootId,
+            'c copy.bin',
+            (pathId) => mount.deletePath(pathId),
+            TEST_ACTOR,
+        );
+        expect(await rejectionOf(copied)).toMatchObject({ status: 503 });
         inBucket.mockRestore();
         expect(readdirSync(mount.tmpDir)).toEqual(before);
     });
@@ -287,9 +293,9 @@ describe('Abandoned downloads', () => {
         const bytes = new Uint8Array(256 * 1024).fill(7);
         const fileId = await seedFile(mount, rootId, 'd.bin', 'application/octet-stream', bytes.length, bytes);
         fake.faults.set(await mount.getStorageKey(fileId), 'stall-body');
-        const reader = (await mount.readFile(fileId))!.stream().getReader();
-        expect((await reader.read()).done).toBe(false);
-        await reader.cancel();
+        const reader = (await mount.readFile(fileId))?.stream().getReader();
+        expect((await reader?.read())?.done).toBe(false);
+        await reader?.cancel();
         await waitFor(() => fake.abandoned === 1);
     });
 });
@@ -310,9 +316,9 @@ describe('A stalled GET and the Home', () => {
         const rootId = (await homeMount.getRootFolder()).id;
         const doc = await home.drive.create(homeMount.id, rootId, 'Stalled', 'doc', home.user);
         await settleContainer(homeMount, doc.id);
-        const dataDb = (await homeMount.getChildByName(doc.id, 'data.db'))!;
+        const dataDbId = (await homeMount.getChildByName(doc.id, 'data.db'))?.id ?? '';
 
-        fake.faults.set(await homeMount.getStorageKey(dataDb.id), 'stall-body');
+        fake.faults.set(await homeMount.getStorageKey(dataDbId), 'stall-body');
         const open = home.drive.getCollabDocument(homeMount.id, doc.id);
         open.catch(() => {});
         await waitFor(() => fake.heldCount > 0);

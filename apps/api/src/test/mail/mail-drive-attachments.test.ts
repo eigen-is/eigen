@@ -8,13 +8,14 @@ import {
     authedRequest,
     driveGet,
     driveGetList,
+    drivePost,
     drivePut,
     driveUpload,
+    findOrFail,
     getTestContext,
+    present,
     setMaxUploadSizeMB,
 } from '../setup';
-
-const isWindows = process.platform === 'win32';
 
 async function attachFromDrive(
     sessionToken: string,
@@ -105,7 +106,7 @@ function buildEmlWithTwoAttachments(
     ].join('\r\n');
 }
 
-describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
+describe('Mail — Drive Attachment Integration', () => {
     let ctx: TestContext;
     const mountId = 'default';
     let aliceRootId: string;
@@ -114,7 +115,18 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
     beforeAll(async () => {
         ctx = await getTestContext();
         const aliceRoot = await driveGet(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, 'root');
-        aliceRootId = aliceRoot.id;
+        // A folder of this run's own, so a rerun of the file meets no file of the same name.
+        aliceRootId = (
+            await drivePost<DrivePath>(
+                ctx.alice.user.sessionToken,
+                ctx.alice.user.id,
+                mountId,
+                `folder/${aliceRoot.id}`,
+                {
+                    folderName: `mail-drive-${crypto.randomUUID()}`,
+                },
+            )
+        ).id;
         const bobRoot = await driveGet(ctx.bob.user.sessionToken, ctx.bob.user.id, mountId, 'root');
         bobRootId = bobRoot.id;
     });
@@ -171,7 +183,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 sourceMountId: bobsFile.mountId,
                 sourcePathId: bobsFile.id,
             });
-            expect([403, 404]).toContain(res.status);
+            expect(res.status).toBe(403);
         });
 
         test('returns 404 for a missing path', async () => {
@@ -221,9 +233,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
             const inbox = await mailboxRows(inboxRes);
-            const msg = inbox.find((m) => m.subject === 'Save-test');
-            expect(msg).toBeDefined();
-            messageId = msg!.id;
+            messageId = findOrFail(inbox, (m) => m.subject === 'Save-test').id;
         });
 
         test('saves a received attachment to the target folder', async () => {
@@ -246,7 +256,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 targetMountId: mountId,
                 targetParentId: bobRootId,
             });
-            expect([403, 404]).toContain(res.status);
+            expect(res.status).toBe(403);
         });
 
         test('rejects an empty indexes array with 400', async () => {
@@ -279,14 +289,17 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
             expect(res.status).toBe(400);
         });
 
+        // The message has one attachment, so index 1 is the first one past it.
         test('rejects out-of-range indexes with 404', async () => {
-            const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, messageId, {
-                indexes: [99],
-                targetOwnerId: ctx.alice.user.id,
-                targetMountId: mountId,
-                targetParentId: aliceRootId,
-            });
-            expect(res.status).toBe(404);
+            for (const index of [1, 99]) {
+                const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, messageId, {
+                    indexes: [index],
+                    targetOwnerId: ctx.alice.user.id,
+                    targetMountId: mountId,
+                    targetParentId: aliceRootId,
+                });
+                expect([index, res.status]).toEqual([index, 404]);
+            }
         });
 
         test('returns 413 when an attachment exceeds the target drive quota', async () => {
@@ -300,12 +313,11 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
             const inbox = await mailboxRows(inboxRes);
-            const bigMsg = inbox.find((m) => m.subject === 'Big-attachment');
-            expect(bigMsg).toBeDefined();
+            const bigMsg = findOrFail(inbox, (m) => m.subject === 'Big-attachment');
 
             await setMaxUploadSizeMB(ctx.alice.user.sessionToken, 1);
             try {
-                const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, bigMsg!.id, {
+                const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, bigMsg.id, {
                     indexes: [0],
                     targetOwnerId: ctx.alice.user.id,
                     targetMountId: mountId,
@@ -333,8 +345,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 `/mail/${ctx.alice.user.id}/mailbox/inbox`,
             );
             const inbox = await mailboxRows(inboxRes);
-            const msg = inbox.find((m) => m.subject === 'Partial-save');
-            expect(msg).toBeDefined();
+            const msg = findOrFail(inbox, (m) => m.subject === 'Partial-save');
 
             const setQuota = async (mb: number) => {
                 const r = await authedRequest(ctx.alice.user.sessionToken, '/settings/server', {
@@ -347,7 +358,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
 
             await setQuota(1);
             try {
-                const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, msg!.id, {
+                const res = await saveAttachmentsToDrive(ctx.alice.user.sessionToken, ctx.alice.user.id, msg.id, {
                     indexes: [0, 1],
                     targetOwnerId: ctx.alice.user.id,
                     targetMountId: mountId,
@@ -404,7 +415,7 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
             );
             const saved = await assertJson<EmailDraft>(putRes);
             expect(saved.driveReferences).toBeArrayOfSize(1);
-            expect(saved.driveReferences![0].id).toBe('doc-123');
+            expect(present(saved.driveReferences, 'the saved references')[0].id).toBe('doc-123');
 
             const getRes = await authedRequest(
                 ctx.alice.user.sessionToken,
@@ -412,8 +423,9 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
             );
             const reloaded = await assertJson<EmailDraft>(getRes);
             expect(reloaded.driveReferences).toBeArrayOfSize(1);
-            expect(reloaded.driveReferences![0].id).toBe('doc-123');
-            expect(reloaded.driveReferences![0].name).toBe('Quarterly Plan.eigendoc');
+            const [reference] = present(reloaded.driveReferences, 'the read references');
+            expect(reference.id).toBe('doc-123');
+            expect(reference.name).toBe('Quarterly Plan.eigendoc');
         });
 
         test('sends a draft with driveReferences and bakes them into the Sent copy HTML', async () => {
@@ -466,7 +478,6 @@ describe.skipIf(isWindows)('Mail — Drive Attachment Integration', () => {
                 `/mail/${ctx.alice.user.id}/message/${draft.id}`,
             );
             const sent = await assertJson<EmailDraft>(getRes);
-            expect(sent.html).toBeTruthy();
             expect(String(sent.html)).toContain('Release Notes');
             expect(String(sent.html)).toContain('doc-456');
         });

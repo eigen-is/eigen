@@ -17,10 +17,14 @@ const BOB_EMAIL = 'bob@test.eigen.is';
 
 describe('Delete of a direct share leaves it', () => {
     let ctx: TestContext;
-    let folderId: string;
 
     beforeAll(async () => {
         ctx = await getTestContext();
+    });
+
+    // A fresh folder per test: Bob read-only + sharing restricted (the strictest share a recipient can be given),
+    // Charlie write.
+    async function sharedFolder(): Promise<string> {
         const rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, 'root')).id;
         const folder = await drivePost<DrivePath>(
             ctx.alice.user.sessionToken,
@@ -31,23 +35,23 @@ describe('Delete of a direct share leaves it', () => {
                 folderName: `leave-share-${crypto.randomUUID()}`,
             },
         );
-        folderId = folder.id;
-        // Bob read-only + sharing restricted (the strictest share a recipient can be given), Charlie write.
-        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `path/${folderId}/acl`, {
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, `path/${folder.id}/acl`, {
             add: [
                 { id: BOB_EMAIL.toUpperCase(), read: true, write: false },
                 { id: ctx.charlie.user.email, read: true, write: true },
             ],
             sharingRestricted: true,
         });
-    });
+        return folder.id;
+    }
 
-    function del(token: string): Promise<Response> {
+    function del(token: string, folderId: string): Promise<Response> {
         return driveTrash(token, ctx.alice.user.id, MOUNT, [folderId]);
     }
 
     test('a write recipient deleting a direct share leaves it instead of trashing it', async () => {
-        await assertJson(await del(ctx.charlie.user.sessionToken));
+        const folderId = await sharedFolder();
+        await assertJson(await del(ctx.charlie.user.sessionToken, folderId));
 
         const folder = await driveGet<DrivePath>(
             ctx.alice.user.sessionToken,
@@ -60,7 +64,8 @@ describe('Delete of a direct share leaves it', () => {
     });
 
     test('a read-only recipient deleting a direct share leaves it, even when sharing is restricted', async () => {
-        await assertJson(await del(ctx.bob.user.sessionToken));
+        const folderId = await sharedFolder();
+        await assertJson(await del(ctx.bob.user.sessionToken, folderId));
 
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
@@ -75,6 +80,10 @@ describe('Delete of a direct share leaves it', () => {
     });
 
     test("the owner's copy stays in place with an empty ACL", async () => {
+        const folderId = await sharedFolder();
+        await assertJson(await del(ctx.charlie.user.sessionToken, folderId));
+        await assertJson(await del(ctx.bob.user.sessionToken, folderId));
+
         const folder = await driveGet<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -86,6 +95,9 @@ describe('Delete of a direct share leaves it', () => {
     });
 
     test('deleting after leaving is refused, like any stranger', async () => {
-        expect(await bulkFailures(await del(ctx.bob.user.sessionToken))).toEqual(['No write permission']);
+        const folderId = await sharedFolder();
+        await assertJson(await del(ctx.bob.user.sessionToken, folderId));
+
+        expect(await bulkFailures(await del(ctx.bob.user.sessionToken, folderId))).toEqual(['No write permission']);
     });
 });

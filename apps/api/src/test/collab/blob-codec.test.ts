@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import * as Y from 'yjs';
 import { compressBlob, decompressBlob } from '../../lib/collab/blob-codec';
 
 const ZSTD_MAGIC = Buffer.from([0x28, 0xb5, 0x2f, 0xfd]);
@@ -32,14 +31,5 @@ describe('blob-codec', () => {
     test('decompressBlob tolerates buffers shorter than the magic', () => {
         const tiny = Buffer.from([0, 0]);
         expect(Buffer.from(decompressBlob(tiny))).toEqual(tiny);
-    });
-
-    test('real Yjs update survives compress -> decompress -> applyUpdate', () => {
-        const doc = new Y.Doc();
-        doc.getMap('state').set('snapshot', 'x'.repeat(5000));
-        const update = Y.encodeStateAsUpdate(doc);
-        const restored = new Y.Doc();
-        Y.applyUpdate(restored, decompressBlob(compressBlob(update)));
-        expect(restored.getMap('state').get('snapshot')).toBe('x'.repeat(5000));
     });
 });

@@ -8,7 +8,7 @@ import { computeEtag } from '../../lib/core';
 import { Mount } from '../../lib/mount/mount';
 import { writeTempWithHash } from '../../lib/storage';
 import { LocalStorage } from '../../lib/storage/local-storage';
-import { createGetLocalDatabase, openMountMetadata, settlesWithin } from '../fault-storage-helpers';
+import { createGetLocalDatabase, openMountMetadata, SETTLE_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
 
 // On `local` a key is its folder path: a key-derived write racing an ancestor rename, trash or a
@@ -194,7 +194,7 @@ describe('a key-derived write racing an ancestor move on a path-based mount', ()
         await Promise.all([write, move]);
 
         const newKey = await mount.getStorageKey(fileId);
-        expect(newKey).not.toBe(oldKey);
+        expect(newKey).toBe('after/notes.txt');
         expect(await storage.read(newKey).text()).toBe('v1');
         expect(await storage.exists(oldKey)).toBe(false);
         expect(existsSync(join(mount.dataDir, 'before'))).toBe(false);
@@ -213,7 +213,7 @@ describe('a key-derived write racing an ancestor move on a path-based mount', ()
         await Promise.all([write, trash]);
 
         const newKey = await mount.getStorageKey(fileId);
-        expect(newKey).not.toBe(oldKey);
+        expect(newKey).toBe(`.trash/${folderId}/notes.txt`);
         expect(await storage.read(newKey).text()).toBe('v1');
         expect(await storage.exists(oldKey)).toBe(false);
         expect(existsSync(join(mount.dataDir, 'before'))).toBe(false);
@@ -256,7 +256,7 @@ describe('a key-derived write racing an ancestor move on a path-based mount', ()
         const [createdId] = await Promise.all([create, move]);
 
         const key = await mount.getStorageKey(createdId);
-        expect(key.startsWith('after/')).toBe(true);
+        expect(key).toBe('after/new.txt');
         expect(await storage.read(key).text()).toBe('v1');
         expect(existsSync(join(mount.dataDir, 'before'))).toBe(false);
         expect(storage.order).toEqual(['write', 'rename']);
@@ -278,9 +278,9 @@ describe('a key-derived write racing an ancestor move on a path-based mount', ()
         gate.release();
         await Promise.all([sync, move]);
 
-        const dataDbPath = join(mount.dataDir, await mount.getStorageKey(dataDbId));
-        expect(existsSync(dataDbPath)).toBe(true);
-        expect(dataDbPath.startsWith(`${join(mount.dataDir, 'after')}/`)).toBe(true);
+        const key = await mount.getStorageKey(dataDbId);
+        expect(existsSync(join(mount.dataDir, key))).toBe(true);
+        expect(key).toBe('after/container/data.db');
         expect(existsSync(join(mount.dataDir, 'before'))).toBe(false);
         expect(storage.order).toEqual(['write', 'rename']);
         await mount.closeDatabase(dataDbId);
@@ -319,12 +319,12 @@ describe('a key-derived write racing an ancestor move on a path-based mount', ()
             await waiting;
             gate.release();
             await write;
-            expect((await mount.getPath(fileId))!.hash).toBe(hash);
+            expect((await mount.getPath(fileId))?.hash).toBe(hash);
             expect(moved).toBe(false);
             await move;
 
             const newKey = await mount.getStorageKey(fileId);
-            expect(newKey).not.toBe(oldKey);
+            expect(newKey).toBe('after/notes.txt');
             expect(await storage.read(newKey).text()).toBe('v1');
             expect(await storage.exists(oldKey)).toBe(false);
             expect(storage.order).toEqual(['write', 'rename']);
@@ -437,7 +437,7 @@ describe('a restore, move or delete whose pre-lock check goes stale', () => {
         const rootId = (await mount.getRootFolder()).id;
         const b = await mount.createFolder(rootId, 'other');
         const moves = Promise.allSettled([mount.updatePath(a, { parentId: b }), mount.updatePath(b, { parentId: a })]);
-        expect(await settlesWithin([moves], 5000)).toBe(true);
+        expect(await settlesWithin([moves], SETTLE_BOUND_MS)).toBe(true);
 
         const outcomes = await moves;
         const rejected = outcomes.filter((o) => o.status === 'rejected');

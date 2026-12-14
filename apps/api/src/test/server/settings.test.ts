@@ -31,7 +31,6 @@ import type { TestContext } from '../setup';
 import {
     addMember,
     assertJson,
-    assertRevivedJson,
     authedRequest,
     createTeam,
     createTestUser,
@@ -195,7 +194,7 @@ describe('Quota Enforcement', () => {
             ctx.alice.user.sessionToken,
             `/drive/${ctx.alice.user.id}/${aliceMountId}/root`,
         );
-        const root = await assertRevivedJson<DrivePath>(rootRes);
+        const root = await assertJson<DrivePath>(rootRes);
         aliceRootId = root.id;
     });
 
@@ -1378,8 +1377,7 @@ describe('GET /settings/users', () => {
             role: 'guest',
         });
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users');
-        expect(res.status).toBe(200);
-        const rows = await assertRevivedJson<AdminUserRow[]>(res);
+        const rows = await assertJson<AdminUserRow[]>(res);
         const orphan = rows.find((r) => r.id === 'orphan-test-id');
         expect(orphan?.role).toBeNull();
         expect(orphan?.lastActiveAt).toEqual(seenAt);
@@ -1399,7 +1397,7 @@ describe('GET /settings/users', () => {
         const teamId = await createTeam(ctx, getPublicConfig().orgId, 'Users Row Team');
         await addMember(ctx, teamId, ctx.bob.user.id);
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users');
-        const rows: AdminUserRow[] = await res.json();
+        const rows = await assertJson<AdminUserRow[]>(res);
         expect(rows.find((r) => r.id === ctx.bob.user.id)?.teams).toContainEqual({
             id: teamId,
             name: 'Users Row Team',
@@ -1452,7 +1450,7 @@ describe('GET /settings/users/guests', () => {
             role: 'guest',
         });
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users/guests');
-        const rows = await assertRevivedJson<AdminUserRow[]>(res);
+        const rows = await assertJson<AdminUserRow[]>(res);
         const guest = rows.find((r) => r.id === 'guest-row-id');
         expect(guest).toMatchObject({ name: 'Guest Row', role: null, teams: [] });
         expect(guest?.lastActiveAt).not.toBeNull();
@@ -1471,8 +1469,7 @@ describe('GET /settings/users/usage', () => {
     test('returns HomeSizeResponse per user', async () => {
         const ctx = await getTestContext();
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users/usage');
-        expect(res.status).toBe(200);
-        const usage: Record<string, HomeSizeResponse> = await res.json();
+        const usage = await assertJson<Record<string, HomeSizeResponse>>(res);
         const mine = usage[ctx.alice.user.id];
         expect(mine?.total.max).toBeGreaterThan(0);
         expect(mine?.drive.default).toBeDefined();

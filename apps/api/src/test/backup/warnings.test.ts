@@ -45,7 +45,9 @@ afterAll(async () => {
     for (const id of created) await deleteUserCompletely(id);
 });
 
+// Awaits the suite's setup itself, since a describe may run first in a random order.
 async function newUser(label: string): Promise<{ user: TestUser; home: Home; mountId: string; mount: Mount }> {
+    await getTestContext();
     const user = await createTestUser(`backup-${label}-${crypto.randomUUID()}@test.eigen.is`, 'testpassword123', label);
     created.push(user.id);
     const home = await getHome(user.id);
@@ -142,7 +144,6 @@ describe('Backup of a home whose drives hold rows that do not reach the root', (
     }
 
     beforeAll(async () => {
-        await getTestContext();
         let mountId: string;
         ({ user, home, mountId } = await newUser('orphans'));
         const settings = await home.settings.set({
@@ -199,32 +200,27 @@ describe('Backup of a home whose drives hold rows that do not reach the root', (
 
 // A row written before a name rule, or by a hand edit: a control character or a separator in a name no path can hold.
 // Verify refuses an uploaded archive with one, so a capture that kept it would leave the home out of every archive.
+// The second test restores its home, so each test makes its own.
 describe('Backup of a home whose drive holds a name no path can hold', () => {
-    let user: TestUser;
-    let home: Home;
-    let mountId: string;
-    // The unusable rows, and the file inside the folder that goes with it.
-    const unusable: string[] = [];
-    let insideId: string;
-
-    beforeAll(async () => {
-        await getTestContext();
-        ({ user, home, mountId } = await newUser('unusable'));
+    // A home with two unusable rows, a file and a folder, and a file inside that folder.
+    async function unusableHome() {
+        const { user, home, mountId } = await newUser('unusable');
         const root = await rootOf(user, mountId);
         await upload(user, mountId, root.id, 'kept.txt', 'kept bytes');
         const control = await upload(user, mountId, root.id, 'control.txt', 'control bytes');
         const folder = await drivePost(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
             folderName: 'Separated',
         });
-        insideId = (await upload(user, mountId, folder.id, 'inside.txt', 'inside bytes')).id;
+        const insideId = (await upload(user, mountId, folder.id, 'inside.txt', 'inside bytes')).id;
         writeWithoutForeignKeys(home.homeDir, mountId, [
             ['UPDATE paths SET name = ? WHERE id = ?', ['control\x01.txt', control.id]],
             ['UPDATE paths SET name = ? WHERE id = ?', ['Sepa/rated', folder.id]],
         ]);
-        unusable.push(control.id, folder.id);
-    });
+        return { user, home, mountId, unusable: [control.id, folder.id], insideId };
+    }
 
     test('a full archive leaves them out with what is inside them, names them and verifies', async () => {
+        const { home, mountId, unusable, insideId } = await unusableHome();
         const { manifest, folder } = await snapshotInto(home, 'full');
         expect((await verifyFolder(folder)).failures).toEqual([]);
         const warning = warningOf(manifest, mountId, UNUSABLE_WARNING);
@@ -245,6 +241,7 @@ describe('Backup of a home whose drive holds a name no path can hold', () => {
     });
 
     test("a restore of that archive counts only the files it kept in the drive's total", async () => {
+        const { user, home, mountId } = await unusableHome();
         // The total read first caches the size of every folder, the root's with the left-out bytes in it.
         const live = findOrFail(home.drive.getMounts(), (m) => m.id === mountId);
         expect(readTotalSize(live)).toBeGreaterThan(0);
@@ -265,22 +262,12 @@ describe('Backup of a home whose drive holds a name no path can hold', () => {
     });
 });
 
+// The second test restores its home, so each test makes its own.
 describe('Backup of a home whose drive lost files', () => {
-    let user: TestUser;
-    let home: Home;
-    let mountId: string;
-    let mount: Mount;
-    // The rows whose objects are gone, by the archive path the warning names them by.
-    const lost = new Map<string, string>();
-
-    async function dropObject(id: string): Promise<void> {
-        expect((await mount.getPath(id))?.size).toBeGreaterThan(0);
-        await mount.storage.delete(await mount.getStorageKey(id));
-    }
-
-    beforeAll(async () => {
-        await getTestContext();
-        ({ user, home, mountId, mount } = await newUser('lost'));
+    // A home whose plain file, container data.db and version snapshot have no object in storage. The rows whose
+    // objects are gone come back by the archive path the warning names them by.
+    async function lostFilesHome() {
+        const { user, home, mountId, mount } = await newUser('lost');
         const root = await rootOf(user, mountId);
         const doc = (fileName: string) =>
             drivePost(user.sessionToken, user.id, mountId, `folder/${root.id}/create/doc`, { fileName });
@@ -304,16 +291,23 @@ describe('Backup of a home whose drive lost files', () => {
         const kick = spyOn(present(mount.reindexQueue, 'the reindex queue'), 'kick').mockImplementation(() => {});
         try {
             await mount.closeDatabase(dataDb.id, { skipFinalSnapshot: true });
-            for (const id of [plain.id, dataDb.id, snapshot.id]) await dropObject(id);
+            for (const id of [plain.id, dataDb.id, snapshot.id]) {
+                expect((await mount.getPath(id))?.size).toBeGreaterThan(0);
+                await mount.storage.delete(await mount.getStorageKey(id));
+            }
         } finally {
             kick.mockRestore();
         }
-        lost.set('lost.png', plain.id);
-        lost.set('Lost Doc.eigendoc/data.db', dataDb.id);
-        lost.set(`Versioned Doc.eigendoc/versions/${snapshot.name}`, snapshot.id);
-    });
+        const lost = new Map([
+            ['lost.png', plain.id],
+            ['Lost Doc.eigendoc/data.db', dataDb.id],
+            [`Versioned Doc.eigendoc/versions/${snapshot.name}`, snapshot.id],
+        ]);
+        return { user, home, mountId, lost };
+    }
 
     test('the archive keeps their rows without bytes, names them and verifies', async () => {
+        const { home, mountId, lost } = await lostFilesHome();
         const { manifest, folder } = await snapshotInto(home);
         expect((await verifyFolder(folder)).failures).toEqual([]);
         const warning = warningOf(manifest, mountId, LOST_WARNING);
@@ -329,6 +323,7 @@ describe('Backup of a home whose drive lost files', () => {
     });
 
     test('the admin pane lists the warnings, and the archive restores a home whose rows have no object', async () => {
+        const { user, mountId, lost } = await lostFilesHome();
         const job = await waitForJob(
             startBackupJob('backup', user.id, undefined, (started, onProgress) =>
                 runHomeBackup(user.id, started, onProgress),
@@ -342,7 +337,7 @@ describe('Backup of a home whose drive lost files', () => {
         await restoreHome(artifact.name, user.id, `restore-lost-${Date.now()}`);
         const restored = findOrFail((await getHome(user.id)).drive.getMounts(), (m) => m.id === mountId);
         for (const id of lost.values()) {
-            expect(await restored.getPath(id)).not.toBeNull();
+            expect((await restored.getPath(id))?.id).toBe(id);
             expect(await restored.readKey(await restored.getStorageKey(id))).toBeNull();
         }
     });
@@ -394,7 +389,7 @@ describe('Backup of a drive that holds no object at all', () => {
             const { dataDbId } = await provisionDoc(mount);
             const managed = await mount.createDatabase(MARKER_DB_CONFIG, dataDbId);
             managed.db.insert(MARKER_SCHEMA.items).values({ id: 1, data: 'open' }).run();
-            expect(mount.documentDbs.get(dataDbId)?.db).toBeDefined();
+            expect(mount.documentDbs.get(dataDbId)?.db).toBe(managed);
         }
         for (const id of [mountId, BY_NAME_MOUNT_ID]) {
             const dataDir = join(home.homeDir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.DATA_DIR);

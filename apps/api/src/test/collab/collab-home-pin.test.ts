@@ -27,7 +27,11 @@ let docId: string;
 
 beforeAll(async () => {
     ctx = await getTestContext();
-    user = await createTestUser('collab-home-hold@test.eigen.is', 'testpassword123', 'Home Hold');
+    user = await createTestUser(
+        `collab-home-hold-${crypto.randomUUID()}@test.eigen.is`,
+        'testpassword123',
+        'Home Hold',
+    );
     const mountId = 'default';
     const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
     rootId = root.id;
@@ -50,9 +54,11 @@ afterAll(async () => {
 
 // `synced` turns true on the server's sync step 1, which the route sends once the open is done.
 function openSocket(sessionToken = user.sessionToken, socketUrl = url) {
-    const ws = new WebSocket(socketUrl, {
-        headers: { cookie: `better-auth.session_token=${sessionToken}` },
-    } as unknown as string[]);
+    // Bun's WebSocket takes headers, which the DOM type the compiler sees does not know.
+    const ws: WebSocket = Reflect.construct(WebSocket, [
+        socketUrl,
+        { headers: { cookie: `better-auth.session_token=${sessionToken}` } },
+    ]);
     ws.binaryType = 'arraybuffer';
     let synced = false;
     ws.onmessage = ({ data }) => {
@@ -142,8 +148,7 @@ describe('a collab socket holds its Home', () => {
 
         await driveTrash(user.sessionToken, user.id, 'default', [doc.id]);
 
-        const { code } = await socket.closed;
-        expect(code).not.toBe(COLLAB_STORAGE_UNAVAILABLE_CLOSE);
+        expect(await socket.closed).toEqual({ code: 1000, reason: '' });
     });
 
     // The Home starts to close after getSharedDrive found it and before the socket holds it.

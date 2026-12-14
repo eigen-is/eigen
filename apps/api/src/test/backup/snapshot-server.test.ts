@@ -15,11 +15,12 @@ import {
     SERVER_FILES,
     SERVER_RUNTIME_FILES,
 } from '../../lib/config/paths';
-import { getServerConfig } from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { writeSecurityLog } from '../../lib/security-log/security-log';
 import { listWaitlist } from '../../lib/waitlist/waitlist';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { securityLogText } from '../security-log-test-helpers';
-import { getTestContext, TEST_DATA_DIR } from '../setup';
+import { findOrFail, getTestContext, rejectionOf, TEST_DATA_DIR } from '../setup';
 
 // What setup leaves in data/server/ beside the allowlist, and an older server's auth database.
 const STRAY_FILES = ['users3.backup-20260101-000000.db', 'auth.db'];
@@ -37,7 +38,7 @@ describe('Backup snapshotServer', () => {
 
     beforeAll(async () => {
         await getTestContext();
-        orgId = getServerConfig()!.orgId;
+        orgId = getPublicConfig().orgId;
         // Opens waitlist.db, so all three databases are on disk.
         await listWaitlist();
         for (const name of STRAY_FILES) writeFileSync(getServerDataPath(name), 'stray');
@@ -101,7 +102,7 @@ describe('Backup snapshotServer', () => {
         writeFileSync(stray, 'not a database copy');
         try {
             const target = mkdtempSync(join(TEST_DATA_DIR, 'server-org-db-'));
-            await expect(snapshotServer(target, at)).rejects.toThrow(`org/${orgId}/stray.db`);
+            expect((await rejectionOf(snapshotServer(target, at))).message).toContain(`org/${orgId}/stray.db`);
             expect(existsSync(join(target, buildServerFolderName(at), 'org', orgId, 'stray.db'))).toBe(false);
         } finally {
             rmSync(stray, { force: true });
@@ -131,7 +132,7 @@ describe('Backup snapshotServer', () => {
         writeFileSync(join(copy, rel), bytes);
         // Re-stated so stage 1 passes and only SQLite's verdict is left to fail.
         const copied: BackupManifest = JSON.parse(readFileSync(join(copy, 'manifest.json'), 'utf8'));
-        const entry = copied.entries.find((e) => e.path === rel)!;
+        const entry = findOrFail(copied.entries, (e) => e.path === rel);
         entry.bytes = bytes.length;
         entry.sha256 = new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
         writeFileSync(join(copy, 'manifest.json'), JSON.stringify(copied));
@@ -143,15 +144,16 @@ describe('Backup snapshotServer', () => {
 });
 
 describe('Backup appendInstallFiles', () => {
+    restoreEnvAfterEach(['EIGEN_ENV_FILE']);
+
     test('a .env.production replaced under its mount fails the backup, naming ./eigen restart', async () => {
         const dir = mkdtempSync(join(TEST_DATA_DIR, 'install-files-'));
         // Docker Desktop's view of a one-file mount whose host file got a new inode: the read fails ENOENT.
         process.env['EIGEN_ENV_FILE'] = join(dir, 'env.production');
         const writer = await createServerArchiveWriter(join(dir, 'archive.tar'));
         try {
-            await expect(appendInstallFiles(writer)).rejects.toThrow('Run ./eigen restart.');
+            expect((await rejectionOf(appendInstallFiles(writer))).message).toContain('Run ./eigen restart.');
         } finally {
-            delete process.env['EIGEN_ENV_FILE'];
             await writer.abort();
         }
     });

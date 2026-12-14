@@ -192,7 +192,9 @@ describe('Shared with me leaves out the items of a deleted owner', () => {
         const listed = await sharedIds(bob.user);
         expect(listed).not.toContain(path.id);
         expect(listed).toContain(ofOther.id);
-        expect(logged).toHaveBeenCalled();
+        expect(logged.mock.calls.map(([message, error]) => [message, String(error)])).toEqual([
+            [`home-relay: drive:visible-paths from ${owner.id} failed:`, 'Error: users3.db is unreadable'],
+        ]);
 
         mock.restore();
         expect(await sharedIds(bob.user)).toContain(path.id);

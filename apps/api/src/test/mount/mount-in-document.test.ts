@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { CONTAINER_CHAT_FOLDER, CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
@@ -12,7 +12,7 @@ import { Mount } from '../../lib/mount/mount';
 import { MAX_FOLDER_DEPTH } from '../../lib/mount/names';
 import { readRows, schemaVersionAt, writeDatabaseAt } from '../db-test-helpers';
 import { createTestMountConfig, seedFile } from '../mount-test-helpers';
-import { TEST_DATA_DIR } from '../setup';
+import { present, TEST_DATA_DIR } from '../setup';
 
 const DIR = join(TEST_DATA_DIR, 'mount-in-document');
 mkdirSync(DIR, { recursive: true });
@@ -34,15 +34,17 @@ const DOCUMENT_PARTS = `
     SELECT id FROM doc_tree
 `;
 
+// A drive of its own in a fresh folder, so no test meets what another one trashed, moved or deleted.
 async function openMount(): Promise<{ mount: Mount; close: () => Promise<void> }> {
+    const dir = join(DIR, crypto.randomUUID());
     const opened: ManagedDatabase<SchemaType>[] = [];
     const getLocalDatabase = async <S extends SchemaType>(dbConfig: DatabaseConfig<S>, relativePath: string) => {
-        const db = new ManagedDatabase(dbConfig, join(DIR, relativePath));
+        const db = new ManagedDatabase(dbConfig, join(dir, relativePath));
         await db.open(0);
         opened.push(db);
         return db;
     };
-    const mount = await Mount.open('in-document-owner', DIR, config, getLocalDatabase);
+    const mount = await Mount.open('in-document-owner', dir, config, getLocalDatabase);
     await mount.init();
     return {
         mount,
@@ -66,16 +68,14 @@ describe('the paths inside a document', () => {
     let mount: Mount;
     let close: () => Promise<void>;
     // Every path of the fixture by name, and the ones inside a document.
-    const ids = new Map<string, string>();
-    const inside = new Set<string>();
-    const id = (key: string): string => {
-        const found = ids.get(key);
-        if (found === undefined) throw new Error(`No path ${key} in the fixture`);
-        return found;
-    };
+    let ids: Map<string, string>;
+    let inside: Set<string>;
+    const id = (key: string): string => present(ids.get(key), `the path ${key} in the fixture`);
 
-    beforeAll(async () => {
+    beforeEach(async () => {
         ({ mount, close } = await openMount());
+        ids = new Map();
+        inside = new Set();
         const root = (await mount.getRootFolder()).id;
         const file = async (key: string, parentId: string, name: string, mimeType: string) => {
             ids.set(key, await seedFile(mount, parentId, name, mimeType, 3, Buffer.from('abc')));
@@ -127,7 +127,7 @@ describe('the paths inside a document', () => {
         await mount.trashPath(await file('trashedPdf', root, 'zorblax trashed.pdf', PDF));
     });
 
-    afterAll(async () => close());
+    afterEach(async () => close());
 
     test('a new path is inside a document when its parent is a document or is inside one', () => {
         const flagged = flags(mount);

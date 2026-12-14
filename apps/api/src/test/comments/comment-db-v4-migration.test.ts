@@ -23,14 +23,21 @@ function columnNames(db: Database): string[] {
         .map((c) => c.name);
 }
 
+// Rows the statement wrote, its triggers' writes to the search index included.
+function rowsWrittenBy(db: Database, statement: string): number {
+    const total = () => db.query<{ n: number }, []>('SELECT total_changes() AS n;').get()?.n ?? 0;
+    const before = total();
+    db.exec(statement);
+    return total() - before;
+}
+
 describe('comment-db v4 migration', () => {
     test('adds only the assignee column to an existing v3 database', () => {
         const db = new Database(':memory:');
         migrateUpTo(db, 3);
         db.exec("INSERT INTO comments (chatName) VALUES ('legacy.eigenchat');");
 
-        const v4 = COMMENT_INDEX_DB_CONFIG.migrations.find((m) => m.version === 4)!;
-        v4.up(db);
+        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) if (m.version === 4) m.up(db);
 
         // v4 must stay assignee-only forever: dev runtimes stamped it that way mid-build.
         expect(columnNames(db)).toContain('assignee');
@@ -47,7 +54,9 @@ describe('comment-db v4 migration', () => {
         const db = new Database(':memory:');
         for (const m of COMMENT_INDEX_DB_CONFIG.migrations) m.up(db);
         db.exec("INSERT INTO comments (chatName, recentText) VALUES ('t.eigenchat', 'alpha');");
-        db.exec("UPDATE comments SET assignee = 'bob@test.eigen.is' WHERE chatName = 't.eigenchat';");
+        expect(
+            rowsWrittenBy(db, "UPDATE comments SET assignee = 'bob@test.eigen.is' WHERE chatName = 't.eigenchat';"),
+        ).toBe(1);
         expect(ftsMatch(db, 'alpha')).toBe('t.eigenchat');
     });
 });
@@ -60,8 +69,7 @@ describe('comment-db v5 migration', () => {
         db.exec("INSERT INTO comments (chatName, assignee) VALUES ('board.eigenchat', 'bob@test.eigen.is');");
         expect(columnNames(db)).not.toContain('title');
 
-        const v5 = COMMENT_INDEX_DB_CONFIG.migrations.find((m) => m.version === 5)!;
-        v5.up(db);
+        for (const m of COMMENT_INDEX_DB_CONFIG.migrations) if (m.version === 5) m.up(db);
 
         expect(columnNames(db)).toContain('title');
         const row = db
@@ -78,14 +86,7 @@ describe('comment-db v5 migration', () => {
         const db = new Database(':memory:');
         for (const m of COMMENT_INDEX_DB_CONFIG.migrations) m.up(db);
         db.exec("INSERT INTO comments (chatName, recentText) VALUES ('t.eigenchat', 'alpha');");
-        db.exec("UPDATE comments SET title = 'Fix header' WHERE chatName = 't.eigenchat';");
+        expect(rowsWrittenBy(db, "UPDATE comments SET title = 'Fix header' WHERE chatName = 't.eigenchat';")).toBe(1);
         expect(ftsMatch(db, 'alpha')).toBe('t.eigenchat');
-    });
-
-    test('fresh database at v5 has assignee and title', () => {
-        const db = new Database(':memory:');
-        migrateUpTo(db, 5);
-        expect(columnNames(db)).toContain('assignee');
-        expect(columnNames(db)).toContain('title');
     });
 });

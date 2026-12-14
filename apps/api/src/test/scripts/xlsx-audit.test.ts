@@ -245,14 +245,12 @@ describe('runs', () => {
         expect(comparison).toContain('| value | 2 | 2 |');
         expect(comparison).toContain('| planted/book.xlsx | Data!B1 | {"v":42} | {"v":41} |');
         expect(comparison).toContain('| merge | 2 | planted/book.xlsx Data; planted/nested/twin.xlsm Data |');
-    }, 60_000);
+    });
 
-    test('a refusal, a crash, a timeout and a blow-up are results, and the run goes on to its summary', async () => {
+    test('a refusal and a crash are results, and the run goes on to its summary', async () => {
         const dir = await corpus('hostile', {
             'refuse.xlsx': workbook('REFUSE'),
             'crash.xlsx': workbook('CRASH'),
-            'hang.xlsx': workbook('HANG'),
-            'hog.xlsx': workbook('HOG'),
             'fine.xlsx': workbook(),
         });
         const stub = await importer(
@@ -262,24 +260,12 @@ describe('runs', () => {
                 const text = buffer.toString('latin1');
                 if (text.includes('REFUSE')) throw Object.assign(new Error('Spreadsheet too large'), { status: 413 });
                 if (text.includes('CRASH')) throw new Error('stub crashes');
-                if (text.includes('HANG')) while (true) {}
-                if (text.includes('HOG')) {
-                    globalThis.hog = new Uint8Array(512 * 1024 * 1024).fill(1);
-                    while (true) {}
-                }
                 return read(buffer, options);
             }`,
         );
         const out = path.join(scratch, 'out-stub');
-        const meta = await runAudit({
-            corpora: [dir],
-            out,
-            importer: stub,
-            name: 'stub',
-            timeoutMs: 5_000,
-            maxRssMb: 256,
-        });
-        expect(meta.outcomes).toEqual({ ok: 1, refused: 1, crash: 1, timeout: 1, memory: 1 });
+        const meta = await runAudit({ corpora: [dir], out, importer: stub, name: 'stub' });
+        expect(meta.outcomes).toEqual({ ok: 1, refused: 1, crash: 1, timeout: 0, memory: 0 });
         const result = (file: string) =>
             JSON.parse(fs.readFileSync(path.join(out, 'files/hostile', `${file}.json`), 'utf8'));
         expect([result('refuse.xlsx').status, result('refuse.xlsx').error, result('crash.xlsx').error]).toEqual([
@@ -287,23 +273,51 @@ describe('runs', () => {
             'Spreadsheet too large',
             'stub crashes',
         ]);
-        expect(result('hang.xlsx').ms).toBe(5_000);
-        expect(result('hog.xlsx').rssMb).toBeGreaterThan(256);
         expect(result('fine.xlsx').rssMb).toBeGreaterThan(0);
-        // The source is read whatever the importer did, but where the child was cut first.
-        expect([result('crash.xlsx').source.merges, result('hang.xlsx').sourceError]).toEqual([1, 'timeout']);
+        // The source is read whatever the importer did.
+        expect(result('crash.xlsx').source.merges).toBe(1);
         expect(fs.readFileSync(path.join(out, 'summary.md'), 'utf8')).toContain(
             '| refused 413 | Spreadsheet too large | 1 |',
         );
 
         const reader = path.join(scratch, 'out-hostile-reader');
-        await runAudit({ corpora: [dir], out: reader, name: 'reader', timeoutMs: 30_000 });
+        await runAudit({ corpora: [dir], out: reader, name: 'reader' });
         const comparison = compareRuns(reader, out);
         expect(comparison).toContain(
-            '| stub refuses nothing reader imports, but by a cap | **FAIL** | 3 lost; 1 refused by a cap (413)',
+            '| stub refuses nothing reader imports, but by a cap | **FAIL** | 1 lost; 1 refused by a cap (413)',
         );
-        expect(comparison).toContain('| hostile/hang.xlsx | ok | timeout | timeout |');
-    }, 90_000);
+        expect(comparison).toContain('| hostile/crash.xlsx | ok | crash | stub crashes |');
+    });
+
+    // Each its own run: the hang's short cap would cut the blow-up before it grows on a slow machine.
+    test('a timeout and a blow-up are results, the source unread where the child was cut first', async () => {
+        const stub = await importer(
+            'cut',
+            `export async function readXlsx(buffer) {
+                const text = buffer.toString('latin1');
+                if (text.includes('HOG')) globalThis.hog = new Uint8Array(256 * 1024 * 1024).fill(1);
+                if (text.includes('HANG') || text.includes('HOG')) while (true) {}
+                throw new Error('stub reads only the hostile files');
+            }`,
+        );
+        const hangs = await corpus('hangs', { 'hang.xlsx': workbook('HANG') });
+        const hung = path.join(scratch, 'out-hang');
+        const hangMeta = await runAudit({ corpora: [hangs], out: hung, importer: stub, name: 'cut', timeoutMs: 1_000 });
+        expect(hangMeta.outcomes).toEqual({ ok: 0, refused: 0, crash: 0, timeout: 1, memory: 0 });
+        const hang = JSON.parse(fs.readFileSync(path.join(hung, 'files/hangs/hang.xlsx.json'), 'utf8'));
+        expect([hang.ms, hang.sourceError]).toEqual([1_000, 'timeout']);
+
+        const hogs = await corpus('hogs', { 'hog.xlsx': workbook('HOG') });
+        const hogged = path.join(scratch, 'out-hog');
+        const hogMeta = await runAudit({ corpora: [hogs], out: hogged, importer: stub, name: 'cut', maxRssMb: 160 });
+        expect(hogMeta.outcomes).toEqual({ ok: 0, refused: 0, crash: 0, timeout: 0, memory: 1 });
+        const hog = JSON.parse(fs.readFileSync(path.join(hogged, 'files/hogs/hog.xlsx.json'), 'utf8'));
+        expect(hog.rssMb).toBeGreaterThan(160);
+
+        const reader = path.join(scratch, 'out-hang-reader');
+        await runAudit({ corpora: [hangs], out: reader, name: 'reader' });
+        expect(compareRuns(reader, hung)).toContain('| hangs/hang.xlsx | ok | timeout | timeout |');
+    });
 
     test('the held-out draw is seeded and half real; compare reads one set at a time', async () => {
         const files = Object.fromEntries(
@@ -319,11 +333,17 @@ describe('runs', () => {
         expect(heldout.filter((key) => key.startsWith('split/real/'))).toHaveLength(2);
         expect(heldout).toHaveLength(4);
 
+        // The run imports every file it is handed, so compare gets a corpus of three, one of them held out.
+        const small = await corpus('split-run', {
+            'real/0.xlsx': workbook(),
+            'fixture/0.xlsx': workbook(),
+            'fixture/1.xlsx': workbook(),
+        });
         const list = path.join(scratch, 'heldout.txt');
-        fs.writeFileSync(list, `# drawn\n${heldout.join('\n')}\n`);
+        fs.writeFileSync(list, '# drawn\nsplit-run/real/0.xlsx\n');
         const script = fileURLToPath(new URL('../../scripts/xlsx-audit.ts', import.meta.url));
         const out = path.join(scratch, 'out-split');
-        const run = Bun.spawn([process.execPath, script, 'run', dir, '--out', out], { stdout: 'ignore' });
+        const run = Bun.spawn([process.execPath, script, 'run', small, '--out', out], { stdout: 'ignore' });
         expect(await run.exited).toBe(0);
         expect(JSON.parse(fs.readFileSync(path.join(out, 'run.json'), 'utf8')).name).toBe('from-xlsx');
         const compared = (set: string) =>
@@ -331,10 +351,10 @@ describe('runs', () => {
                 .stdout.toString()
                 .split('\n')[2];
         expect([compared('heldout'), compared('tuned')]).toEqual([
-            '**Gate: pass** on 4 files.',
-            '**Gate: pass** on 8 files.',
+            '**Gate: pass** on 1 files.',
+            '**Gate: pass** on 2 files.',
         ]);
-    }, 90_000);
+    });
 });
 
 describe('round trip', () => {
@@ -363,7 +383,7 @@ describe('round trip', () => {
         expect(summary).toContain(
             '| roundtrip/history.xlsx | sheet names repaired | listed | 1 | History!0: "History" → "History (2)" |',
         );
-    }, 60_000);
+    });
 
     test('a writer that moves a column by a pixel, changes a value and drops a merge fails the gate, each by kind', async () => {
         const dir = await corpus('mutated', { 'book.xlsx': workbook() });
@@ -404,7 +424,7 @@ describe('round trip', () => {
         expect(summary).toContain(
             '| mutated/book.xlsx | columns | **unlisted** | 1 | Data!1:3: {"size":140} → {"size":141} |',
         );
-    }, 60_000);
+    });
 
     test('a writer that throws is a crash, at its stage', async () => {
         const dir = await corpus('throws', { 'book.xlsx': workbook() });
@@ -418,7 +438,7 @@ describe('round trip', () => {
             'export',
             'Error: writer broke',
         ]);
-    }, 60_000);
+    });
 
     test('a difference the writer explains is listed under its kind, any other under its feature', () => {
         const cells: ListedSheet['cells'] = [

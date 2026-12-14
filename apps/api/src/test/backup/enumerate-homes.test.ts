@@ -12,7 +12,7 @@ import { snapshotServer } from '../../lib/backup/snapshot-server';
 import { getDataRoot, getTeamHomePath, getUserHomePath, SERVER_DATABASES } from '../../lib/config/paths';
 import { getServerConfig } from '../../lib/config/server-config';
 import { evictHome, getHome } from '../../lib/home/get-home';
-import { createTeam, createTestUser, getTestContext, TEST_DATA_DIR } from '../setup';
+import { createTeam, createTestUser, getTestContext, present, TEST_DATA_DIR } from '../setup';
 
 describe('Backup enumerateHomes', () => {
     const stamp = Date.now();
@@ -30,7 +30,11 @@ describe('Backup enumerateHomes', () => {
         const ctx = await getTestContext();
         ownerId = (await createTestUser(`enumerate-${stamp}@test.eigen.is`, 'testpassword123', 'Enumerate Owner')).id;
         await getHome(ownerId);
-        teamId = await createTeam(ctx, getServerConfig()!.orgId, `Enumerate Team ${stamp}`);
+        teamId = await createTeam(
+            ctx,
+            present(getServerConfig(), 'the server config').orgId,
+            `Enumerate Team ${stamp}`,
+        );
         await getHome(teamOwnerId(teamId));
 
         guestId = (await createTestUser(`enumerate-guest-${stamp}@test.eigen.is`, 'testpassword123', 'Guest')).id;

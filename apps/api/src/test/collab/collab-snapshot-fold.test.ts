@@ -9,7 +9,7 @@ import { loadYjsState } from '../../lib/collab/yjs-loader';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, eventually, getTestContext } from '../setup';
+import { driveGet, drivePost, eventually, getTestContext, rejectionOf } from '../setup';
 
 // The stored updates fold into one snapshot once they hold a share of the document's size, or once there are many of
 // them. The fold runs a turn after the update that triggers it and compresses off the event loop, so it must keep the
@@ -38,7 +38,7 @@ describe('a collab document folds its updates into one snapshot', () => {
             ctx.alice.user.id,
             mountId,
             `folder/${rootId}/create/doc`,
-            { fileName },
+            { fileName: `${fileName}-${crypto.randomUUID()}` },
         );
         return home.drive.getCollabDocument(mountId, created.id);
     }
@@ -186,7 +186,7 @@ describe('a collab document folds its updates into one snapshot', () => {
         const errors = spyOn(console, 'error').mockImplementation(() => {});
         spies.push(errors);
 
-        await expect(home.drive.getCollabDocument(mountId, collab.path.id)).rejects.toMatchObject({ status: 410 });
+        expect(await rejectionOf(home.drive.getCollabDocument(mountId, collab.path.id))).toMatchObject({ status: 410 });
 
         expect(home.drive.hasCollabDocument(mountId, collab.path.id)).toBe(false);
         const snapshots = await home.drive.withDatabase(
@@ -215,7 +215,9 @@ describe('a collab document folds its updates into one snapshot', () => {
         spies.push(errors);
         try {
             collab.doc.getMap('fold').set('kept', 'yes');
-            expect(errors).toHaveBeenCalled();
+            expect(errors.mock.calls).toEqual([
+                [expect.stringMatching(/^\[DbProvider\] Error storing update for /), expect.any(Error)],
+            ]);
         } finally {
             await run('DROP TRIGGER fail_update');
         }

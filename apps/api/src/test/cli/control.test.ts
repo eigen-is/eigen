@@ -1,15 +1,26 @@
-import { afterAll, afterEach, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { afterAll, afterEach, beforeAll, describe, expect, jest, setSystemTime, spyOn, test } from 'bun:test';
+import {
+    copyFileSync,
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    rmSync,
+    statfsSync,
+    statSync,
+    writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { SETUP_LINK_PARAM } from '@workspace/lib/constants/setup';
 import { reviveTimestamp } from '@workspace/lib/revive-timestamp';
 import type { BackupJob } from '@workspace/lib/types/backup';
+import { orgOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import pkg from '../../../../../package.json' with { type: 'json' };
 import { account as accountSchema, user as userSchema } from '../../../auth-schema';
 import { callControl } from '../../cli/control-socket';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
-import { getBackupJob } from '../../lib/backup/jobs';
+import * as backupJobs from '../../lib/backup/jobs';
 import { buildServerArchiveName, getBackupsDir } from '../../lib/backup/paths';
 import type { ControlBackupJob } from '../../lib/backup/server-job';
 import * as serverJob from '../../lib/backup/server-job';
@@ -18,12 +29,14 @@ import { getDataRoot, getServerDataPath, SERVER_RUNTIME_FILES } from '../../lib/
 import type { AnnouncedRestart } from '../../lib/config/restart-notice';
 import { buildRestartNoticeEvent, clearRestartNotice } from '../../lib/config/restart-notice';
 import * as serverConfig from '../../lib/config/server-config';
+import { getPublicConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import type { ControlStatus } from '../../lib/config/server-status';
 import { getHome } from '../../lib/home/get-home';
 import * as homeJobs from '../../lib/home/home-jobs';
 import * as homeRelay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
+import type { SetupLink } from '../../lib/setup/setup-token';
 import { getOrgOwner } from '../../lib/user';
 import { controlRouter, startControlSocket } from '../../routes/control';
 import {
@@ -36,7 +49,18 @@ import {
 import * as cli from '../cli-test-helpers';
 import { CLEARED_S3, DUMMY_S3 } from '../fault-storage-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
-import { collectSSE, createTestUser, ensureServer, getTestContext, hasSession, signsIn, TEST_DATA_DIR } from '../setup';
+import {
+    collectSSE,
+    createTestUser,
+    ensureServer,
+    eventually,
+    getTestContext,
+    hasSession,
+    present,
+    rejectionOf,
+    signsIn,
+    TEST_DATA_DIR,
+} from '../setup';
 import { turnOnTwoFactor, twoFactorState } from '../two-factor-test-helpers';
 
 const FIXTURE_CERT = join(import.meta.dir, '../fixtures/control/expires-2036.crt');
@@ -45,6 +69,12 @@ const SOCKET = join(TEST_DATA_DIR, 'c.sock');
 const OLD_PASSWORD = 'old-password-1';
 // Nothing listens there; the secret is one no output may carry.
 const UNREACHABLE = { ...DUMMY_S3, secretAccessKey: 'backup-secret-never-shown' };
+// The CLI's give-up timeouts are constants of ten seconds and Bun's idle check takes seconds to pass, so the tests that
+// wait them out run on CI and locally only on request.
+const runSlow = Boolean(process.env['CI'] || process.env['EIGEN_SLOW_TESTS']);
+
+// Each run its own address, so a rerun of the file finds no account left by the last.
+const uniqueEmail = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}@test.eigen.is`;
 
 function post(path: string, body: unknown): Promise<Response> {
     return controlRouter.handle(
@@ -131,7 +161,8 @@ describe('GET /status', () => {
         expect(status.mailEnabled).toBe(true);
         expect(status.relayHost).toBeNull();
         expect(status.domain).toBe('test.eigen.is');
-        expect(status.diskTotal).toBeGreaterThan(0);
+        const disk = statfsSync(getDataRoot());
+        expect(status.diskTotal).toBe(disk.blocks * disk.bsize);
         expect(status.diskFree).toBeGreaterThan(0);
         expect(status.diskFree).toBeLessThanOrEqual(status.diskTotal);
     });
@@ -165,7 +196,7 @@ describe('GET /status', () => {
 
 describe('POST /reset-password', () => {
     test('sets the new password and signs every session and app password out', async () => {
-        const dave = await createTestUser('dave-reset@test.eigen.is', OLD_PASSWORD, 'Dave Reset');
+        const dave = await createTestUser(uniqueEmail('dave-reset'), OLD_PASSWORD, 'Dave Reset');
         expect(await hasSession(dave.sessionToken)).toBe(true);
         const appPassword = await auth.api.createApiKey({
             body: { name: 'phone' },
@@ -173,18 +204,20 @@ describe('POST /reset-password', () => {
         });
         expect((await verifyProtocolAuth(dave.email, appPassword.key, 'mail')).id).toBe(dave.id);
 
-        const res = await post('/reset-password', { email: 'Dave-Reset@Test.Eigen.is', password: 'new-password-1' });
+        const res = await post('/reset-password', { email: dave.email.toUpperCase(), password: 'new-password-1' });
         expect(res.status).toBe(200);
-        expect(await res.json()).toEqual({ email: 'dave-reset@test.eigen.is' });
+        expect(await res.json()).toEqual({ email: dave.email });
 
         expect(await hasSession(dave.sessionToken)).toBe(false);
-        await expect(verifyProtocolAuth(dave.email, appPassword.key, 'mail')).rejects.toThrow('Unauthorized');
+        expect((await rejectionOf(verifyProtocolAuth(dave.email, appPassword.key, 'mail'))).message).toBe(
+            'Unauthorized',
+        );
         expect(await signsIn(dave.email, OLD_PASSWORD)).toBe(false);
         expect(await signsIn(dave.email, 'new-password-1')).toBe(true);
     });
 
     test('gives a user without a password one', async () => {
-        const erin = await createTestUser('erin-reset@test.eigen.is', OLD_PASSWORD, 'Erin Reset');
+        const erin = await createTestUser(uniqueEmail('erin-reset'), OLD_PASSWORD, 'Erin Reset');
         getAuthDrizzleDb().delete(accountSchema).where(eq(accountSchema.userId, erin.id)).run();
         expect(await signsIn(erin.email, OLD_PASSWORD)).toBe(false);
 
@@ -200,7 +233,7 @@ describe('POST /reset-password', () => {
     });
 
     test('a guest has no password to reset', async () => {
-        const guest = await createTestUser('guest-reset@test.eigen.is', OLD_PASSWORD, 'Guest Reset');
+        const guest = await createTestUser(uniqueEmail('guest-reset'), OLD_PASSWORD, 'Guest Reset');
         getAuthDrizzleDb().update(userSchema).set({ role: 'guest' }).where(eq(userSchema.id, guest.id)).run();
         const res = await post('/reset-password', { email: guest.email, password: 'new-password-1' });
         expect(res.status).toBe(400);
@@ -209,7 +242,7 @@ describe('POST /reset-password', () => {
     });
 
     test('a password under 8 characters is refused', async () => {
-        const fay = await createTestUser('fay-reset@test.eigen.is', OLD_PASSWORD, 'Fay Reset');
+        const fay = await createTestUser(uniqueEmail('fay-reset'), OLD_PASSWORD, 'Fay Reset');
         const res = await post('/reset-password', { email: fay.email, password: 'short' });
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('8 characters');
@@ -219,9 +252,8 @@ describe('POST /reset-password', () => {
 
 describe('POST /reset-two-factor', () => {
     test("turns 2FA off, the owner's too, keeping the sessions", async () => {
-        const owner = await getOrgOwner();
-        if (!owner) throw new Error('the suite has no owner');
-        const lou = await createTestUser('lou-2fa@test.eigen.is', OLD_PASSWORD, 'Lou Reset');
+        const owner = present(await getOrgOwner(), 'the org owner');
+        const lou = await createTestUser(uniqueEmail('lou-2fa'), OLD_PASSWORD, 'Lou Reset');
         for (const user of [owner, lou]) {
             turnOnTwoFactor(user.id);
             const res = await post('/reset-two-factor', { email: user.email.toUpperCase() });
@@ -235,7 +267,7 @@ describe('POST /reset-two-factor', () => {
     test('the mail says it was removed from the command line', async () => {
         const sent = spyOn(mailer, 'sendMail').mockResolvedValue(true);
         try {
-            const max = await createTestUser('max-2fa@test.eigen.is', OLD_PASSWORD, 'Max Reset');
+            const max = await createTestUser(uniqueEmail('max-2fa'), OLD_PASSWORD, 'Max Reset');
             turnOnTwoFactor(max.id);
             await post('/reset-two-factor', { email: max.email });
             expect(sent.mock.calls[0]?.[0].text).toStartWith('Whoever runs this server, from its command line,');
@@ -245,7 +277,7 @@ describe('POST /reset-two-factor', () => {
     });
 
     test('an account with 2FA off is left as it was, and says so', async () => {
-        const ned = await createTestUser('ned-2fa@test.eigen.is', OLD_PASSWORD, 'Ned Reset');
+        const ned = await createTestUser(uniqueEmail('ned-2fa'), OLD_PASSWORD, 'Ned Reset');
         const res = await post('/reset-two-factor', { email: ned.email });
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ email: ned.email, removed: false });
@@ -264,8 +296,8 @@ describe('the security log of ./eigen', () => {
         return securityLogLinesSince(before, { kind: 'admin', by: 'cli' });
     }
 
-    test('reset-password writes user.password-reset by cli', async () => {
-        const gil = await createTestUser(`gil-${crypto.randomUUID()}@test.eigen.is`, OLD_PASSWORD, 'Gil Reset');
+    test('reset-password writes user.password-reset by cli, without the password', async () => {
+        const gil = await createTestUser(uniqueEmail('gil-log'), OLD_PASSWORD, 'Gil Reset');
         const before = securityLogLines().length;
         expect((await post('/reset-password', { email: gil.email, password: 'new-password-9' })).status).toBe(200);
         expect(adminLines(before)).toEqual([
@@ -275,17 +307,23 @@ describe('the security log of ./eigen', () => {
     });
 
     test('reset-two-factor writes a line only when 2FA was on', async () => {
-        const ida = await createTestUser(`ida-${crypto.randomUUID()}@test.eigen.is`, OLD_PASSWORD, 'Ida Reset');
+        const ida = await createTestUser(uniqueEmail('ida-log'), OLD_PASSWORD, 'Ida Reset');
         turnOnTwoFactor(ida.id);
         const before = securityLogLines().length;
-        await post('/reset-two-factor', { email: ida.email });
-        await post('/reset-two-factor', { email: ida.email });
+        expect(await (await post('/reset-two-factor', { email: ida.email })).json()).toEqual({
+            email: ida.email,
+            removed: true,
+        });
+        expect(await (await post('/reset-two-factor', { email: ida.email })).json()).toEqual({
+            email: ida.email,
+            removed: false,
+        });
         expect(adminLines(before)).toEqual([
-            expect.objectContaining({ by: 'cli', action: 'user.two-factor-removed', target: ida.id }),
+            { at: expect.any(String), kind: 'admin', by: 'cli', action: 'user.two-factor-removed', target: ida.id },
         ]);
     });
 
-    test('backup writes server.backup-started by cli with its reason', async () => {
+    test('backup writes server.backup-started by cli with its level, reason and job', async () => {
         const job: BackupJob = {
             id: crypto.randomUUID(),
             kind: 'server-backup',
@@ -302,29 +340,33 @@ describe('the security log of ./eigen', () => {
             started.mockRestore();
         }
         expect(adminLines(before)).toEqual([
-            expect.objectContaining({
+            {
+                at: expect.any(String),
+                kind: 'admin',
                 by: 'cli',
                 action: 'server.backup-started',
                 level: 'full',
                 reason: 'pre-update',
                 jobId: job.id,
-            }),
+            },
         ]);
     });
 
     test('the setup link writes a line only when it made a token', async () => {
         const before = securityLogLines().length;
-        expect(await (await post('/setup-link', {})).json()).toMatchObject({ setupUrl: null });
+        const none: SetupLink = await (await post('/setup-link', {})).json();
+        expect(none.setupUrl).toBe(null);
         expect(adminLines(before)).toEqual([]);
         const required = spyOn(serverConfig, 'isSetupRequired').mockReturnValue(true);
         try {
-            expect((await (await post('/setup-link', {})).json()).setupUrl).toBeString();
+            const made: SetupLink = await (await post('/setup-link', {})).json();
+            expect(made.setupUrl).toStartWith(`${made.signInUrl}/#${SETUP_LINK_PARAM}=`);
         } finally {
             required.mockRestore();
             rmSync(getServerDataPath(SERVER_RUNTIME_FILES.setupToken), { force: true });
         }
         expect(adminLines(before)).toEqual([
-            expect.objectContaining({ by: 'cli', action: 'server.setup-link-created' }),
+            { at: expect.any(String), kind: 'admin', by: 'cli', action: 'server.setup-link-created' },
         ]);
     });
 });
@@ -380,7 +422,11 @@ describe('eigen status', () => {
 
     test('colors the glyphs on a terminal, and not with NO_COLOR', async () => {
         const args = ['status', `--services=${SERVICES}`, `--latest=${pkg.version}`];
-        const colored = await runInTerminal(args, { NO_COLOR: undefined });
+        const colored = await runInTerminal(args, {
+            NO_COLOR: undefined,
+            FORCE_COLOR: undefined,
+            TERM: 'xterm-256color',
+        });
         expect(colored.code).toBe(0);
         expect(colored.output).toContain('◇');
         expect(colored.output).toContain('■');
@@ -427,7 +473,7 @@ describe('eigen status', () => {
 
 describe('eigen reset-password', () => {
     test('reads the new password from a pipe', async () => {
-        const gus = await createTestUser('gus-reset@test.eigen.is', OLD_PASSWORD, 'Gus Reset');
+        const gus = await createTestUser(uniqueEmail('gus-reset'), OLD_PASSWORD, 'Gus Reset');
         const { stdout, code } = await runCli(['reset-password', gus.email], 'piped-password-1\n');
         expect(code).toBe(0);
         expect(stdout).toContain(gus.email);
@@ -436,18 +482,19 @@ describe('eigen reset-password', () => {
     });
 
     test('--generate prints the password it set, once', async () => {
-        const hal = await createTestUser('hal-reset@test.eigen.is', OLD_PASSWORD, 'Hal Reset');
+        const hal = await createTestUser(uniqueEmail('hal-reset'), OLD_PASSWORD, 'Hal Reset');
         const { stdout, code } = await runCli(['reset-password', hal.email, '--generate']);
         expect(code).toBe(0);
         expect(stdout).toStartWith('┌  Reset a password\n│  New password: ');
         const password = stdout.match(/New password: (\S+)/)?.[1] ?? '';
-        expect(password.length).toBeGreaterThanOrEqual(16);
+        // Twelve random bytes in base64url.
+        expect(password).toMatch(/^[\w-]{16}$/);
         expect(stdout.split(password).length).toBe(2);
         expect(await signsIn(hal.email, password)).toBe(true);
     });
 
     test('asks twice on a terminal', async () => {
-        const ivy = await createTestUser('ivy-reset@test.eigen.is', OLD_PASSWORD, 'Ivy Reset');
+        const ivy = await createTestUser(uniqueEmail('ivy-reset'), OLD_PASSWORD, 'Ivy Reset');
         const { output, code } = await runInTerminal(['reset-password', ivy.email], { NO_COLOR: undefined }, [
             { when: 'New password', keys: 'typed-password-1\r' },
             { when: 'Again', keys: 'typed-password-1\r' },
@@ -460,7 +507,7 @@ describe('eigen reset-password', () => {
     });
 
     test('with NO_COLOR on a terminal it takes the plain path, which will not echo a password', async () => {
-        const kim = await createTestUser('kim-reset@test.eigen.is', OLD_PASSWORD, 'Kim Reset');
+        const kim = await createTestUser(uniqueEmail('kim-reset'), OLD_PASSWORD, 'Kim Reset');
         const { output, code } = await runInTerminal(['reset-password', kim.email], { NO_COLOR: '1' });
         expect(code).toBe(1);
         expect(output).toContain('A password typed here would show on screen.');
@@ -478,7 +525,7 @@ describe('eigen reset-password', () => {
     });
 
     test('a short piped password is refused before anything changes', async () => {
-        const jo = await createTestUser('jo-reset@test.eigen.is', OLD_PASSWORD, 'Jo Reset');
+        const jo = await createTestUser(uniqueEmail('jo-reset'), OLD_PASSWORD, 'Jo Reset');
         const { stderr, code } = await runCli(['reset-password', jo.email], 'short\n');
         expect(code).toBe(1);
         expect(stderr).toContain('8 characters');
@@ -494,7 +541,7 @@ describe('eigen reset-password', () => {
 
 describe('eigen reset-2fa', () => {
     test('turns 2FA off and says the account signs in with its password alone', async () => {
-        const ola = await createTestUser('ola-2fa@test.eigen.is', OLD_PASSWORD, 'Ola Reset');
+        const ola = await createTestUser(uniqueEmail('ola-2fa'), OLD_PASSWORD, 'Ola Reset');
         turnOnTwoFactor(ola.id);
         const { stdout, code } = await runCli(['reset-2fa', ola.email]);
         expect(code).toBe(0);
@@ -504,7 +551,7 @@ describe('eigen reset-2fa', () => {
     });
 
     test('an account with 2FA off says so', async () => {
-        const pia = await createTestUser('pia-2fa@test.eigen.is', OLD_PASSWORD, 'Pia Reset');
+        const pia = await createTestUser(uniqueEmail('pia-2fa'), OLD_PASSWORD, 'Pia Reset');
         const { stdout, code } = await runCli(['reset-2fa', pia.email]);
         expect(code).toBe(0);
         expect(stdout).toContain(`2FA was already off for ${pia.email}.`);
@@ -531,6 +578,7 @@ describe('the restart notice on the control socket', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+        setSystemTime();
         clearRestartNotice();
     });
 
@@ -538,44 +586,38 @@ describe('the restart notice on the control socket', () => {
         test('announces the restart to the open streams and answers when it comes', async () => {
             const ctx = await getTestContext();
             const alice = await collectSSE(ctx.alice.user.id);
-            const before = Date.now();
+            const now = new Date('2026-09-01T12:00:00.000Z');
+            setSystemTime(now);
             const res = await post('/restart-notice', { inSeconds: 600, reason: 'update', message: 'Back in five' });
             expect(res.status).toBe(200);
             const { at }: AnnouncedRestart = await res.json();
             alice.stop();
-            const atMs = Date.parse(at);
-            expect(atMs).toBeGreaterThanOrEqual(before + 600_000);
-            expect(atMs).toBeLessThanOrEqual(Date.now() + 600_000);
-            expect(alice.events).toContainEqual({
-                type: 'server:restart-notice',
-                notice: {
-                    reason: 'update',
-                    message: 'Back in five',
-                    msLeft: expect.any(Number),
-                    msSinceAnnounced: expect.any(Number),
-                },
-            });
-            expect(notice()?.msLeft).toBeLessThanOrEqual(600_000);
-            expect(notice()?.msLeft).toBeGreaterThan(590_000);
+            expect(at).toBe('2026-09-01T12:10:00.000Z');
+            const announced = {
+                reason: 'update' as const,
+                message: 'Back in five',
+                msLeft: 600_000,
+                msSinceAnnounced: 0,
+            };
+            expect(alice.events).toContainEqual({ type: 'server:restart-notice', notice: announced });
+            expect(notice()).toEqual(announced);
         });
 
         test('replaces the notice there is, and a notice without a message has null', async () => {
+            setSystemTime(new Date('2026-09-01T12:00:00.000Z'));
             await post('/restart-notice', { inSeconds: 600, reason: 'update', message: 'Back in five' });
+            setSystemTime(new Date('2026-09-01T12:00:05.000Z'));
             await post('/restart-notice', { inSeconds: 0, reason: 'rollback' });
-            expect(notice()).toEqual({
-                reason: 'rollback',
-                message: null,
-                msLeft: 0,
-                msSinceAnnounced: expect.any(Number),
-            });
+            expect(notice()).toEqual({ reason: 'rollback', message: null, msLeft: 0, msSinceAnnounced: 0 });
         });
 
         // A stream that opens later, such as a tab that reloads, still says when the notice came.
         test('a stream that opens later is told how long ago the notice came', async () => {
+            setSystemTime(new Date('2026-09-01T12:00:00.000Z'));
             await post('/restart-notice', { inSeconds: 600, reason: 'update' });
-            await Bun.sleep(50);
-            expect(notice()?.msSinceAnnounced).toBeGreaterThanOrEqual(50);
-            expect(notice()?.msSinceAnnounced).toBeLessThan(600_000 - (notice()?.msLeft ?? 0) + 5);
+            setSystemTime(new Date('2026-09-01T12:00:50.000Z'));
+            expect(notice()?.msSinceAnnounced).toBe(50_000);
+            expect(notice()?.msLeft).toBe(550_000);
         });
 
         test('takes whole seconds up to an hour, the two reasons, and a short line of text without control characters', async () => {
@@ -606,7 +648,7 @@ describe('the restart notice on the control socket', () => {
             jest.useFakeTimers();
             await post('/restart-notice', { inSeconds: 60, reason: 'update' });
             jest.advanceTimersByTime(60_000 + 5 * 60_000 - 1);
-            expect(notice()).not.toBeNull();
+            expect(notice()?.reason).toBe('update');
             jest.advanceTimersByTime(1);
             alice.stop();
             expect(notice()).toBeNull();
@@ -619,7 +661,7 @@ describe('the restart notice on the control socket', () => {
             jest.advanceTimersByTime(60_000 + 4 * 60_000);
             await post('/restart-notice', { inSeconds: 0, reason: 'update' });
             jest.advanceTimersByTime(2 * 60_000);
-            expect(notice()).not.toBeNull();
+            expect(notice()?.reason).toBe('update');
             jest.advanceTimersByTime(3 * 60_000);
             expect(notice()).toBeNull();
         });
@@ -711,40 +753,61 @@ describe('the restart notice on the control socket', () => {
             expect(stderr).toContain('Eigen is not running');
         });
 
-        // The launcher takes a notice back as it exits, so a hung API must not hold that exit.
-        test('gives up on a socket that takes the call and never answers', async () => {
+        // The launcher takes a notice back as it exits, so a hung API must not hold that exit. Without the CLI's own
+        // timeout the call hangs past the test's. Slow: each call waits out that ten-second timeout.
+        test.skipIf(!runSlow)('gives up on a socket that takes the call and never answers', async () => {
             const hung = Bun.listen({ unix: join(TEST_DATA_DIR, 'hung-notice.sock'), socket: { data: () => {} } });
             try {
-                for (const args of [['--clear'], ['--in', '60', '--reason', 'update']]) {
-                    const started = Date.now();
-                    const { stderr, code } = await runCli(['restart-notice', ...args], undefined, {
-                        EIGEN_CONTROL_SOCKET: hung.unix,
-                    });
+                // Each run gives up at ten seconds; the rest is room for a loaded runner to start the CLI.
+                const started = Date.now();
+                const runs = await Promise.all(
+                    [['--clear'], ['--in', '60', '--reason', 'update']].map(async (args) => {
+                        const run = await runCli(['restart-notice', ...args], undefined, {
+                            EIGEN_CONTROL_SOCKET: hung.unix,
+                        });
+                        return { ...run, took: Date.now() - started };
+                    }),
+                );
+                for (const { stdout, stderr, code, took } of runs) {
                     expect(code).toBe(1);
+                    expect(stdout).toBe('');
                     expect(stderr).toContain('Eigen is not answering.');
-                    expect(Date.now() - started).toBeLessThan(12_000);
+                    expect(took).toBeLessThan(15_000);
                 }
             } finally {
                 hung.stop(true);
             }
-        }, 30_000);
+        });
     });
 });
 
 // Every server backup in this file captures the few homes of the test context, for real.
-const JOB_TIMEOUT_MS = 120_000;
-
 function getJob(id: string): Promise<Response> {
     return controlRouter.handle(new Request(`http://eigen/backup/jobs/${id}`));
 }
 
-async function waitForControlJob(id: string): Promise<ControlBackupJob> {
-    for (let attempt = 0; attempt < 1200; attempt++) {
-        const job: ControlBackupJob = await (await getJob(id)).json();
-        if (job.state !== 'running') return job;
-        await Bun.sleep(50);
-    }
-    throw new Error(`job ${id} did not finish`);
+function waitForControlJob(id: string): Promise<ControlBackupJob> {
+    return eventually(
+        async () => {
+            const job: ControlBackupJob = await (await getJob(id)).json();
+            return job.state === 'running' ? undefined : job;
+        },
+        `server backup ${id} to end`,
+        25_000,
+    );
+}
+
+// A start that asked to wait has reached the wait for the org's slot: resolves then, with the wait itself.
+function parkedStarts(): { parked: Promise<{ wait: Promise<unknown> }>; restore(): void } {
+    const orgSlot = orgOwnerId(getPublicConfig().orgId);
+    const parked = Promise.withResolvers<{ wait: Promise<unknown> }>();
+    const real = backupJobs.whenHomeSlotFree;
+    const spy = spyOn(backupJobs, 'whenHomeSlotFree').mockImplementation((ownerId, take) => {
+        const waiting = real(ownerId, take);
+        if (ownerId === orgSlot) parked.resolve({ wait: waiting });
+        return waiting;
+    });
+    return { parked: parked.promise, restore: () => spy.mockRestore() };
 }
 
 describe('the server backup on the control socket', () => {
@@ -765,55 +828,50 @@ describe('the server backup on the control socket', () => {
     });
 
     describe('POST /backup', () => {
-        test(
-            'starts one and reports it until it ends, with the size of its archive',
-            async () => {
-                const res = await post('/backup', { level: 'full', reason: 'manual' });
+        test('starts one and reports it until it ends, with the size of its archive', async () => {
+            const res = await post('/backup', { level: 'full', reason: 'manual' });
+            expect(res.status).toBe(200);
+            const started: ControlBackupJob = await res.json();
+            expect(started.state).toBe('running');
+            expect(started.artifact).toStartWith('server-manual-full-');
+            const job = await waitForControlJob(started.id);
+            expect(job.error).toBeUndefined();
+            expect(job).toMatchObject({ state: 'done', artifact: started.artifact });
+            const artifact = present(started.artifact, 'the archive name');
+            expect(job.bytes).toBe(statSync(join(getBackupsDir(), artifact)).size);
+        });
+
+        test('a start while one runs is refused naming it, and a pre-update start that waits runs once it has ended', async () => {
+            const held = holdCaptures();
+            const starts = parkedStarts();
+            try {
+                const first: ControlBackupJob = await (
+                    await post('/backup', { level: 'full', reason: 'manual' })
+                ).json();
+                const refused = await post('/backup', { level: 'full', reason: 'pre-update' });
+                expect(refused.status).toBe(409);
+                expect(await refused.text()).toContain(present(first.artifact, 'the running archive'));
+
+                let answered = false;
+                const waiting = post('/backup', { level: 'full', reason: 'pre-update', wait: true }).then((res) => {
+                    answered = true;
+                    return res;
+                });
+                await starts.parked;
+                expect(answered).toBe(false);
+                held.release();
+
+                const res = await waiting;
                 expect(res.status).toBe(200);
-                const started: ControlBackupJob = await res.json();
-                expect(started.state).toBe('running');
-                expect(started.artifact).toStartWith('server-manual-full-');
-                const job = await waitForControlJob(started.id);
-                expect(job.error).toBeUndefined();
-                expect(job).toMatchObject({ state: 'done', artifact: started.artifact });
-                expect(job.bytes).toBeGreaterThan(0);
-            },
-            JOB_TIMEOUT_MS,
-        );
-
-        test(
-            'a start while one runs is refused naming it, and a pre-update start that waits runs once it has ended',
-            async () => {
-                const held = holdCaptures();
-                try {
-                    const first: ControlBackupJob = await (
-                        await post('/backup', { level: 'full', reason: 'manual' })
-                    ).json();
-                    const refused = await post('/backup', { level: 'full', reason: 'pre-update' });
-                    expect(refused.status).toBe(409);
-                    expect(await refused.text()).toContain(first.artifact!);
-
-                    let answered = false;
-                    const waiting = post('/backup', { level: 'full', reason: 'pre-update', wait: true }).then((res) => {
-                        answered = true;
-                        return res;
-                    });
-                    await Bun.sleep(300);
-                    expect(answered).toBe(false);
-                    held.release();
-
-                    const res = await waiting;
-                    expect(res.status).toBe(200);
-                    const second: ControlBackupJob = await res.json();
-                    expect(getBackupJob(first.id)?.state).toBe('done');
-                    expect(second.artifact).toStartWith('server-pre-update-full-');
-                    expect((await waitForControlJob(second.id)).state).toBe('done');
-                } finally {
-                    held.restore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+                const second: ControlBackupJob = await res.json();
+                expect(backupJobs.getBackupJob(first.id)?.state).toBe('done');
+                expect(second.artifact).toStartWith('server-pre-update-full-');
+                expect((await waitForControlJob(second.id)).state).toBe('done');
+            } finally {
+                held.restore();
+                starts.restore();
+            }
+        });
 
         test('takes no scheduled reason, no Light level and no level it does not know', async () => {
             expect((await post('/backup', { level: 'full', reason: 'scheduled' })).status).toBe(422);
@@ -905,57 +963,58 @@ describe('the server backup on the control socket', () => {
             expect(serverRecords()).toEqual([]);
         });
 
-        test(
-            'prints the steps it sees, then what it saved, and ends with the archive',
-            async () => {
-                // Only the first home is slow, long enough that a poll sees the step.
-                const pull = homeJobs.snapshotHomeHeld;
-                let first = true;
-                const slow = spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (...args) => {
-                    if (first) {
-                        first = false;
-                        await Bun.sleep(1200);
-                    }
-                    return pull(...args);
-                });
-                const { stdout, stderr, code } = await runCli(['backup', '--level', 'full']).finally(() =>
-                    slow.mockRestore(),
-                );
-                expect(stderr).toBe('');
-                expect(code).toBe(0);
-                expect(stdout).toMatch(/^┌ {2}Backing up the server into server-manual-full-/);
-                expect(stdout).toMatch(/│ {2}home 1 of \d+\n/);
-                const archive = stdout.match(/\narchive=(server-manual-full-\d{8}-\d{6}\.tar)\n$/)?.[1];
-                expect(archive).toBeDefined();
-                expect(stdout).toContain(`└  Saved ${archive}: Full, `);
-                expect(existsSync(join(getBackupsDir(), archive!))).toBe(true);
-            },
-            JOB_TIMEOUT_MS,
-        );
+        test('prints the steps it sees, then what it saved, and ends with the archive', async () => {
+            // The first home's capture waits until the CLI has polled the job on that step.
+            const pull = homeJobs.snapshotHomeHeld;
+            const getJobReal = backupJobs.getBackupJob;
+            let polls = 0;
+            const polled = spyOn(backupJobs, 'getBackupJob').mockImplementation((id) => {
+                polls++;
+                return getJobReal(id);
+            });
+            let first = true;
+            const slow = spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (...args) => {
+                if (first) {
+                    first = false;
+                    const seen = polls;
+                    await eventually(async () => (polls > seen ? true : undefined), 'the CLI to poll the job');
+                }
+                return pull(...args);
+            });
+            const { stdout, stderr, code } = await runCli(['backup', '--level', 'full']).finally(() => {
+                slow.mockRestore();
+                polled.mockRestore();
+            });
+            expect(stderr).toBe('');
+            expect(code).toBe(0);
+            expect(stdout).toMatch(/^┌ {2}Backing up the server into server-manual-full-/);
+            expect(stdout).toMatch(/│ {2}home 1 of \d+\n/);
+            const archiveLine = /\narchive=(server-manual-full-\d{8}-\d{6}\.tar)\n$/;
+            expect(stdout).toMatch(archiveLine);
+            const archive = stdout.match(archiveLine)?.[1] ?? '';
+            expect(stdout).toContain(`└  Saved ${archive}: Full, `);
+            expect(existsSync(join(getBackupsDir(), archive))).toBe(true);
+        });
 
-        test(
-            'a backup with a home backed up with warnings names them and exits 0, so the update after it goes on',
-            async () => {
-                const pull = homeJobs.snapshotHomeHeld;
-                const warned = spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (...args) => ({
-                    ...(await pull(...args)),
-                    warnings: ['mount default: files with no object in storage, archived without their bytes: a.png'],
-                }));
-                const { stdout, stderr, code } = await runCli([
-                    'backup',
-                    '--level',
-                    'full',
-                    '--reason',
-                    'pre-update',
-                ]).finally(() => warned.mockRestore());
-                expect(code).toBe(0);
-                expect(stdout).toMatch(/\narchive=server-pre-update-full-\d{8}-\d{6}\.tar\n$/);
-                expect(stderr).toMatch(
-                    /^▲ {2}Backed up with warnings: .+ \(mount default: files with no object in storage, archived without their bytes: a\.png\)$/m,
-                );
-            },
-            JOB_TIMEOUT_MS,
-        );
+        test('a backup with a home backed up with warnings names them and exits 0, so the update after it goes on', async () => {
+            const pull = homeJobs.snapshotHomeHeld;
+            const warned = spyOn(homeJobs, 'snapshotHomeHeld').mockImplementation(async (...args) => ({
+                ...(await pull(...args)),
+                warnings: ['mount default: files with no object in storage, archived without their bytes: a.png'],
+            }));
+            const { stdout, stderr, code } = await runCli([
+                'backup',
+                '--level',
+                'full',
+                '--reason',
+                'pre-update',
+            ]).finally(() => warned.mockRestore());
+            expect(code).toBe(0);
+            expect(stdout).toMatch(/\narchive=server-pre-update-full-\d{8}-\d{6}\.tar\n$/);
+            expect(stderr).toMatch(
+                /^▲ {2}Backed up with warnings: .+ \(mount default: files with no object in storage, archived without their bytes: a\.png\)$/m,
+            );
+        });
 
         test('a level or reason it does not take is a usage error', async () => {
             for (const args of [
@@ -969,24 +1028,21 @@ describe('the server backup on the control socket', () => {
             expect(serverRecords()).toEqual([]);
         });
 
-        test(
-            'an archive it saved but could not upload exits 4, still naming the archive',
-            async () => {
-                await updateServerSettings({ backups: { upload: { enabled: true, s3: UNREACHABLE } } });
-                try {
-                    const { stdout, stderr, code } = await runCli(['backup', '--level', 'full']);
-                    expect(code).toBe(4);
-                    expect(stderr).toContain('Not uploaded');
-                    expect(stderr).not.toContain(UNREACHABLE.secretAccessKey);
-                    const archive = stdout.match(/\narchive=(server-manual-full-\d{8}-\d{6}\.tar)\n$/)?.[1];
-                    expect(archive).toBeDefined();
-                    expect(existsSync(join(getBackupsDir(), archive!))).toBe(true);
-                } finally {
-                    await updateServerSettings({ backups: { upload: { enabled: false, s3: CLEARED_S3 } } });
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+        test('an archive it saved but could not upload exits 4, still naming the archive', async () => {
+            await updateServerSettings({ backups: { upload: { enabled: true, s3: UNREACHABLE } } });
+            try {
+                const { stdout, stderr, code } = await runCli(['backup', '--level', 'full']);
+                expect(code).toBe(4);
+                expect(stderr).toContain('Not uploaded');
+                expect(stderr).not.toContain(UNREACHABLE.secretAccessKey);
+                const archiveLine = /\narchive=(server-manual-full-\d{8}-\d{6}\.tar)\n$/;
+                expect(stdout).toMatch(archiveLine);
+                const archive = stdout.match(archiveLine)?.[1] ?? '';
+                expect(existsSync(join(getBackupsDir(), archive))).toBe(true);
+            } finally {
+                await updateServerSettings({ backups: { upload: { enabled: false, s3: CLEARED_S3 } } });
+            }
+        });
 
         test('with Eigen down it refuses, and says a plain copy is a backup too', async () => {
             const { stderr, code } = await runCli(['backup'], undefined, {
@@ -997,41 +1053,45 @@ describe('the server backup on the control socket', () => {
             expect(stderr).toContain('a copy of data/ and .env.production');
         });
 
-        test(
-            'a start while one runs fails with the reason, and --wait waits it out',
-            async () => {
-                const held = holdCaptures();
-                try {
-                    const running = await startServerBackup({ level: 'full', reason: 'manual' });
-                    const refused = await runCli(['backup']);
-                    expect(refused.code).toBe(1);
-                    expect(refused.stderr).toContain(running.artifact!);
+        test('a start while one runs fails with the reason, and --wait waits it out', async () => {
+            const held = holdCaptures();
+            const starts = parkedStarts();
+            try {
+                const running = await startServerBackup({ level: 'full', reason: 'manual' });
+                const refused = await runCli(['backup']);
+                expect(refused.code).toBe(1);
+                expect(refused.stderr).toContain(present(running.artifact, 'the running archive'));
 
-                    const waiting = runCli(['backup', '--level', 'full', '--reason', 'pre-update', '--wait']);
-                    await Bun.sleep(300);
-                    held.release();
-                    const { stdout, code } = await waiting;
-                    expect(code).toBe(0);
-                    expect(stdout).toMatch(/\narchive=server-pre-update-full-\d{8}-\d{6}\.tar\n$/);
-                } finally {
-                    held.restore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+                const waiting = runCli(['backup', '--level', 'full', '--reason', 'pre-update', '--wait']);
+                await starts.parked;
+                held.release();
+                const { stdout, code } = await waiting;
+                expect(code).toBe(0);
+                expect(stdout).toStartWith('◆  Waiting for the running server backup to end\n');
+                expect(stdout).toMatch(/\narchive=server-pre-update-full-\d{8}-\d{6}\.tar\n$/);
+            } finally {
+                held.restore();
+                starts.restore();
+            }
+        });
 
-        test(
+        // Slow: only time passing Bun's idle check, which runs every few seconds, shows the wait sets no timeout.
+        test.skipIf(!runSlow)(
             '--wait outlasts the fetch idle timeout, however long the running backup takes',
             async () => {
                 const held = holdCaptures();
+                const starts = parkedStarts();
                 try {
                     await startServerBackup({ level: 'full', reason: 'manual' });
                     const waiting = runCli(
                         ['backup', '--level', 'full', '--reason', 'pre-update', '--wait'],
                         undefined,
-                        { BUN_CONFIG_HTTP_IDLE_TIMEOUT: '1' },
+                        {
+                            BUN_CONFIG_HTTP_IDLE_TIMEOUT: '1',
+                        },
                     );
-                    // Bun checks idle sockets every few seconds: this is past two checks.
+                    await starts.parked;
+                    // The stimulus, not a wait for work: the parked call must sit idle past two of Bun's idle checks.
                     await Bun.sleep(10_000);
                     held.release();
                     const { stdout, stderr, code } = await waiting;
@@ -1041,53 +1101,48 @@ describe('the server backup on the control socket', () => {
                     expect(stdout).toMatch(/\narchive=server-pre-update-full-\d{8}-\d{6}\.tar\n$/);
                 } finally {
                     held.restore();
+                    starts.restore();
                 }
             },
-            JOB_TIMEOUT_MS,
         );
 
-        test(
-            'a caller who stops waiting starts no backup once the running one ends',
-            async () => {
-                const held = holdCaptures();
-                try {
-                    const running = await startServerBackup({ level: 'full', reason: 'manual' });
-                    const caller = new AbortController();
-                    const waiting = fetch('http://eigen/backup', {
-                        unix: SOCKET,
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ level: 'full', reason: 'pre-update', wait: true }),
-                        signal: caller.signal,
-                    }).catch(() => null);
-                    await Bun.sleep(300);
-                    caller.abort();
-                    expect(await waiting).toBeNull();
-                    held.release();
-                    expect((await waitForControlJob(running.id)).state).toBe('done');
-                    await Bun.sleep(300);
-                    expect(serverRecords().filter((name) => name.startsWith('server-pre-update-'))).toEqual([]);
-                } finally {
-                    held.restore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+        test('a caller who stops waiting starts no backup once the running one ends', async () => {
+            const held = holdCaptures();
+            const starts = parkedStarts();
+            try {
+                const running = await startServerBackup({ level: 'full', reason: 'manual' });
+                const caller = new AbortController();
+                const waiting = fetch('http://eigen/backup', {
+                    unix: SOCKET,
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ level: 'full', reason: 'pre-update', wait: true }),
+                    signal: caller.signal,
+                }).catch(() => null);
+                const parked = await starts.parked;
+                caller.abort();
+                expect(await waiting).toBeNull();
+                held.release();
+                expect((await waitForControlJob(running.id)).state).toBe('done');
+                // The parked start settles once the slot frees: refused, since its caller is gone.
+                expect((await rejectionOf(parked.wait)).name).toBe('AbortError');
+                expect(serverRecords().filter((name) => name.startsWith('server-pre-update-'))).toEqual([]);
+            } finally {
+                held.restore();
+                starts.restore();
+            }
+        });
 
-        test(
-            'a job that fails exits 1 with its error',
-            async () => {
-                const failing = spyOn(homeJobs, 'snapshotHomeHeld').mockRejectedValue(new Error('disk on fire'));
-                try {
-                    const { stdout, stderr, code } = await runCli(['backup', '--level', 'full']);
-                    expect(code).toBe(1);
-                    expect(stderr).toContain('disk on fire');
-                    expect(stdout).not.toContain('archive=');
-                } finally {
-                    failing.mockRestore();
-                }
-            },
-            JOB_TIMEOUT_MS,
-        );
+        test('a job that fails exits 1 with its error', async () => {
+            const failing = spyOn(homeJobs, 'snapshotHomeHeld').mockRejectedValue(new Error('disk on fire'));
+            try {
+                const { stdout, stderr, code } = await runCli(['backup', '--level', 'full']);
+                expect(code).toBe(1);
+                expect(stderr).toContain('disk on fire');
+                expect(stdout).not.toContain('archive=');
+            } finally {
+                failing.mockRestore();
+            }
+        });
     });
 });

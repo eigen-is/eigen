@@ -198,6 +198,37 @@ describe('DELETE .../file/:pathId/versions', () => {
     });
 });
 
+// A save and a restore each write a version, so the history shows that neither ran.
+describe('a reader saving or restoring a version', () => {
+    test('a reader may neither save nor restore a version, and the history stays as it was', async () => {
+        const {
+            alice: { user: owner },
+            charlie: { user: reader },
+        } = await getTestContext();
+        const mountId = await firstMountId(owner.sessionToken, owner.id);
+        const root = await driveGet<DrivePath>(owner.sessionToken, owner.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(owner.sessionToken, owner.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: `reader-${crypto.randomUUID()}`,
+        });
+        const drive = (await getHome(owner.id)).drive;
+        const { mount } = await drive.resolveFile(mountId, doc.id);
+        const version = await drive.saveVersion(mountId, doc.id);
+        await drivePut(owner.sessionToken, owner.id, mountId, `path/${doc.id}/acl`, {
+            add: [{ id: reader.email, read: true, write: false }],
+        });
+        const before = await versionIds(mount, doc.id);
+        const base = `/drive/${owner.id}/${mountId}/file/${doc.id}/versions`;
+
+        const saved = await authedRequest(reader.sessionToken, `${base}/save`, { method: 'POST' });
+        expect([saved.status, await saved.text()]).toEqual([403, 'No write permission']);
+        const restored = await authedRequest(reader.sessionToken, `${base}/${version.name}/restore`, {
+            method: 'POST',
+        });
+        expect([restored.status, await restored.text()]).toEqual([403, 'No write permission']);
+        expect(await versionIds(mount, doc.id)).toEqual(before);
+    });
+});
+
 async function versionIds(mount: Mount, containerId: string): Promise<string[]> {
     const versions = await mount.getChildByName(containerId, 'versions');
     return versions ? (await mount.listFolder(versions.id)).map((file) => file.id) : [];
