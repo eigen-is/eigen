@@ -21,6 +21,7 @@ import type { ManagedDatabase, PutResourceResult, ResourceBody, ResourcePrecondi
 import { ApiError, computeResourceEtag, inChunks, LocalFilesystem, newSyncGen, payloadTooLarge } from '../core';
 import type { Home } from '../home';
 import { atHome } from '../home';
+import type { User } from '../user';
 import { getOrgOwner } from '../user';
 import { writeUserProfile } from '../user/profile';
 import { createVCard, mergeVCard, normalizeBirthday, parseVCard } from '../vcard';
@@ -58,13 +59,12 @@ const SELF_DELETE = "You can't delete your own card";
 const DELETE_FAILED = "This contact couldn't be deleted";
 
 function isBlankAddress(a: Address): boolean {
-    return (
-        !(a.street ?? '').trim() &&
-        !(a.city ?? '').trim() &&
-        !(a.state ?? '').trim() &&
-        !(a.zipCode ?? '').trim() &&
-        !(a.country ?? '').trim()
-    );
+    return ![a.street, a.city, a.state, a.zipCode, a.country].some((part) => part?.trim());
+}
+
+function cardOfUser(user: User): CreateContactInput {
+    const [firstName, ...rest] = user.name.split(' ');
+    return { eigenId: user.id, firstName, lastName: rest.join(' '), email: [user.email], phone: [] };
 }
 
 // A bare-date birthday keeps createVCard and toData in agreement, and the form's blank rows would reach DAV clients as
@@ -86,9 +86,8 @@ export class Contacts {
     // quota check, so a racing If-Match PUT loses inside this lock.
     public writeLock = new Semaphore(1);
 
-    // Running totals so size() answers from memory: a SUM per metered write makes an N-card device sync O(N²).
-    // Each delta is read inside the transaction that moves it and applied after: a rollback would otherwise leave it
-    // applied.
+    // Running totals, since a SUM per metered write makes an N-card device sync O(N²). A delta is applied only after its
+    // transaction, or a rollback would leave it applied.
     public cardsBytes = 0;
     public avatarsBytes = 0;
 
@@ -141,21 +140,7 @@ export class Contacts {
             const owner = await getOrgOwner();
             if (owner) {
                 if (owner.id !== this.home.user.id && !this.hasContactWithEmail(owner.email)) {
-                    const [firstName, ...rest] = (owner.name || '').split(' ');
-                    await this.addContact({
-                        eigenId: owner.id,
-                        firstName: firstName || '',
-                        lastName: rest.join(' '),
-                        email: [owner.email],
-                        phone: [],
-                        company: '',
-                        jobTitle: '',
-                        address: [],
-                        birthday: '',
-                        notes: '',
-                        avatar: '',
-                        labels: [],
-                    });
+                    await this.addContact(cardOfUser(owner));
                 }
                 // Latched only once a real owner exists, so a deliberate delete stays deleted while a later-configured
                 // owner still seeds once.
@@ -291,13 +276,7 @@ export class Contacts {
 
     // At most one row may carry eigenId = user.id; the X-EIGEN-ID stays in the stored bytes regardless.
     private resolveSelfLink(eigenId: string | undefined): string {
-        if (!eigenId || eigenId !== this.home.user.id) return '';
-        const claimed = this.db
-            .select({ id: schema.contacts.id })
-            .from(schema.contacts)
-            .where(eq(schema.contacts.eigenId, this.home.user.id))
-            .get();
-        return claimed ? '' : eigenId;
+        return eigenId === this.home.user.id && !this.selfRow() ? eigenId : '';
     }
 
     public async addContact(contact: CreateContactInput): Promise<string> {
@@ -571,22 +550,7 @@ export class Contacts {
     }
 
     private async addYourself(): Promise<string> {
-        const user = this.home.user;
-        const [firstName, ...rest] = (user.name || '').split(' ');
-        return await this.addContact({
-            eigenId: user.id,
-            firstName: firstName || '',
-            lastName: rest.join(' '),
-            email: [user.email],
-            phone: [],
-            company: '',
-            jobTitle: '',
-            address: [],
-            birthday: '',
-            notes: '',
-            avatar: '',
-            labels: [],
-        });
+        return this.addContact(cardOfUser(this.home.user));
     }
 
     public async getMe(): Promise<Contact | null> {
