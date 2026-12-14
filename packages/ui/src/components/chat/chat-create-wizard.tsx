@@ -19,7 +19,7 @@ import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { emailReference, teamOwnerId } from '@workspace/lib/types/owner';
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
-import { addressLocalPart, FIELD_MESSAGES, fitName } from '@workspace/lib/validation';
+import { addressLocalPart, cleanAddress, FIELD_MESSAGES, fitName } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import {
     Dialog,
@@ -129,7 +129,7 @@ function ChatCreateForm({
     onClose,
     onNavigate,
 }: ChatCreateFormProps) {
-    const myEmail = user.email.toLowerCase();
+    const myEmail = cleanAddress(user.email);
 
     const { data: myTeams } = useMyTeams();
 
@@ -137,7 +137,7 @@ function ChatCreateForm({
     // A chat is always with other people, so the prefill drops the user. Two contacts can share one address.
     const [seeded] = useState<PickedPerson[]>(() =>
         initialPeople
-            .map((person) => ({ email: person.email.toLowerCase(), displayName: person.name.trim() || person.email }))
+            .map(({ email, name }) => ({ email: cleanAddress(email), displayName: name.trim() || cleanAddress(email) }))
             .filter(
                 ({ email }, index, people) =>
                     email !== myEmail && people.findIndex((other) => other.email === email) === index,
