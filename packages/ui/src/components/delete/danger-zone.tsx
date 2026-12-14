@@ -8,7 +8,7 @@ import { Button } from '../button';
 export function DangerZone({ children }: { children: ReactNode }) {
     return (
         <section className="space-y-4 border-t-2 border-destructive pt-2 not-first:mt-10">
-            <h3 className="text-base font-medium text-destructive">Danger zone</h3>
+            <h3 className="eigen-title text-destructive">Danger zone</h3>
             {children}
         </section>
     );

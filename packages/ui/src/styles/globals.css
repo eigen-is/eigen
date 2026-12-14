@@ -278,6 +278,31 @@
     }
 }
 
+/* The titles of the apps, the website and its articles, one size per level. They are utilities, so a stylesheet that can't
+   put a class on its element, such as the one for an article's Markdown, takes them with @apply. */
+
+/* The title of a page on the website, such as an article. The apps' pages start one step down. */
+@utility eigen-page-title {
+    @apply text-4xl font-medium tracking-tight;
+}
+
+/* The title of a page in the apps, such as Space's Personal info, or a heading in an article. */
+@utility eigen-heading {
+    font-size: 1.5rem;
+    line-height: 1.27;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: -0.015em;
+}
+
+/* The title of a dialog, an opened item or a group of a page, such as Signature in Space's Mail settings, or a
+   subheading in an article. */
+@utility eigen-title {
+    font-size: 1.125rem;
+    line-height: 1.33;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: -0.01em;
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;
@@ -367,6 +392,9 @@
         --sidebar-newbtn-bg: var(--app-current-color);
         --sidebar-newbtn-fg: #fff;
 
+        /* The column of a page to read or fill in: an article on the website, a settings page in Space and Admin. */
+        --reading-col: 44rem;
+
         scroll-behavior: smooth;
     }
 
@@ -383,11 +411,6 @@
        any wrapping layout (height, padding, flex). */
     .eigen-section-label {
         @apply text-2xs font-medium uppercase tracking-[0.08em] text-muted-foreground;
-    }
-
-    /* The title of a dialog, and of a file in Drive's detail column. */
-    .eigen-title {
-        @apply text-lg font-medium;
     }
 
     /* Title shown in a content toolbar (drive filter views, chat name, plain

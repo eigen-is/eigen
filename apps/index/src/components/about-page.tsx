@@ -37,7 +37,7 @@ export function AboutPage({ app, page, body, previous, next }: AboutPageProps) {
                 }
             >
                 <article>
-                    <h1 className="site-title">
+                    <h1 className="eigen-page-title">
                         <AppWordmark prefix="your own" app={app} />
                     </h1>
                     <p className="mt-2 text-muted-foreground">{page.description}</p>

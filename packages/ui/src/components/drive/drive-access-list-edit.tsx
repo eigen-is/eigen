@@ -275,7 +275,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             {/* A long list scrolls on its own, so General access and the footer stay in view. */}
             <div className="app-gutter-bleed space-y-2 overflow-y-auto max-h-[40vh]">
                 <div className="flex items-center justify-between rounded-md bg-muted/50 px-2 py-1.5">
-                    <h4 className="text-base font-medium">People with access</h4>
+                    <h4 className="text-sm font-medium">People with access</h4>
                     <div className="flex items-center gap-0.5">
                         <TooltipButton
                             icon={ClipboardCopy}

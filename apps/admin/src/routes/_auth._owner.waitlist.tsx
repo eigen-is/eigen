@@ -232,7 +232,7 @@ function WaitlistDetail({ entry }: { entry: WaitlistEntry }) {
     return (
         <>
             <div className="flex items-center gap-3">
-                <h2 className="text-lg font-medium">{entry.email}</h2>
+                <h2 className="eigen-title">{entry.email}</h2>
                 <Badge variant={statusVariant} className="capitalize">
                     {entry.status}
                 </Badge>

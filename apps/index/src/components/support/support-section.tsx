@@ -17,7 +17,7 @@ export function SupportSection({ section, articles }: { section: SectionConfig; 
             toolbar={<ArticleBreadcrumb trail={[{ label: 'Support', to: '/support' }]} page={section.title} />}
         >
             <div className="site-wide py-12">
-                <h1 className="site-title">{section.title}</h1>
+                <h1 className="eigen-page-title">{section.title}</h1>
                 <p className="mt-2 text-sm text-muted-foreground">{section.description}</p>
                 <div className="mt-6">
                     <ArticleRows articles={sorted} />

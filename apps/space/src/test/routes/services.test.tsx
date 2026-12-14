@@ -83,7 +83,7 @@ test("a failed confirm's code shows in the Sign-in section, in fixed words, and 
 
 // The labels and values of a section's rows, or null without that section.
 function rows(container: HTMLElement, title: string): string[] | null {
-    const section = [...container.querySelectorAll('h3')].find((h) => h.textContent === title)?.parentElement;
+    const section = [...container.querySelectorAll('h3')].find((h) => h.textContent === title)?.closest('section');
     if (!section) return null;
     return [...section.querySelectorAll('label')].map((label) => {
         const input = document.getElementById(label.htmlFor);

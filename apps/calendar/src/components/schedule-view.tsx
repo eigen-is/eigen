@@ -34,7 +34,7 @@ export function ScheduleView({ days, events, calendars, sharedCalendars, onEvent
         <div className="h-full overflow-auto">
             {scheduled.map(({ day, events: listed }) => (
                 <section key={day.getTime()} className="flex gap-4 border-b px-4 py-2">
-                    <h3 className="flex w-28 shrink-0 items-center gap-2 self-start text-xs font-medium uppercase text-muted-foreground">
+                    <h3 className="eigen-section-label flex w-28 shrink-0 items-center gap-2 self-start">
                         <span
                             className={cn(
                                 'flex h-8 w-8 items-center justify-center rounded-full text-lg text-foreground',

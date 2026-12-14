@@ -97,9 +97,7 @@ export function MailShortcutsDialog({ open, onOpenChange, enabled }: MailShortcu
             <div className="columns-1 gap-8 sm:columns-2">
                 {SHORTCUT_GROUPS.map((group) => (
                     <div key={group.title} className="mb-6 flex break-inside-avoid flex-col gap-2">
-                        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            {group.title}
-                        </h3>
+                        <h3 className="eigen-section-label">{group.title}</h3>
                         <ul className="flex flex-col gap-2">
                             {group.shortcuts.map((shortcut) => (
                                 <li

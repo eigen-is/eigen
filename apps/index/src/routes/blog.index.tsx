@@ -38,7 +38,7 @@ function BlogOverviewComponent() {
     return (
         <SitePage>
             <ReadingLayout>
-                <h1 className="site-title">Blog</h1>
+                <h1 className="eigen-page-title">Blog</h1>
                 <p className="mt-2 text-sm text-muted-foreground">Notes from building Eigen.</p>
                 <div className="mt-6">
                     {posts.map((post, index) => (
@@ -83,7 +83,7 @@ function PostText({ post }: { post: BlogPost }) {
                     {formatDateOnly(post.date)}
                 </time>
             )}
-            <h2 className="text-xl leading-tight font-medium tracking-tight">{post.title}</h2>
+            <h2 className="eigen-title">{post.title}</h2>
             <p className="mt-1.5 text-muted-foreground">{post.description}</p>
         </>
     );

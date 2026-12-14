@@ -36,6 +36,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **The column at the right** — an open event, mail or file, and a document's comments, no longer have a line at their left
 - **The top of every app** — the button that makes something new has the same plus everywhere and lines up with the bar beside it, and the title in that bar is a little bigger
 - **Settings in Space** — each setting is one row, its name and a hint at the left and its control at the right, on every page. A thick line starts each group. **Personal info** says who sees your name and picture. On a phone the control sits under its name
+- **Pages with a form** — a page in Space's and Admin's settings, and a contact's, has its title above the form and the width of a help article. **Personal info** has the same top as a contact: your picture, then your first and last name side by side
+- **Titles** — the same kind of title has the same size in every app, in dialogs and on the website
 - **Integrations in Space** — your username and app passwords come first, once for every app, and the server addresses for calendar, contacts, mail and files follow
 - **Settings in Admin** — a thick line and a clear title above each group, every switch at the right and plain sentences instead of colored boxes, also in a contact's edit form. **Reset** and **Save** are always there
 - **Recovery codes** — the sign-in page calls them that too, where it said backup codes

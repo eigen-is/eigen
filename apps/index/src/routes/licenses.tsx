@@ -38,12 +38,12 @@ function LicensesPage() {
         <AppShell appName="licenses" rootRoute={Route}>
             <SitePage>
                 <div className="site-wide py-12">
-                    <h1 className="site-title">Open-source licenses</h1>
+                    <h1 className="eigen-page-title">Open-source licenses</h1>
                     <p className="mt-2 mb-8 leading-7">
                         eigen is built on the work of {packages.length} open-source packages. Thank you to everyone who
                         maintains them.
                     </p>
-                    <h2 className="mb-2 text-lg font-medium">Ported and forked code</h2>
+                    <h2 className="eigen-title mb-2">Ported and forked code</h2>
                     <p className="mb-4 leading-7">
                         Some of eigen is adapted from other projects rather than installed as a package.
                     </p>
@@ -57,7 +57,7 @@ function LicensesPage() {
                             </li>
                         ))}
                     </ul>
-                    <h2 className="mb-2 text-lg font-medium">Fonts</h2>
+                    <h2 className="eigen-title mb-2">Fonts</h2>
                     <ul className="mb-10 divide-y divide-border">
                         {fonts.map((font) => (
                             <li key={font.name} className="flex items-baseline gap-3 py-2 text-sm">
@@ -65,7 +65,7 @@ function LicensesPage() {
                             </li>
                         ))}
                     </ul>
-                    <h2 className="mb-2 text-lg font-medium">Packages</h2>
+                    <h2 className="eigen-title mb-2">Packages</h2>
                     <ul className="divide-y divide-border">
                         {packages.map((pkg) => (
                             <li key={pkg.name} className="flex items-baseline gap-3 py-2 text-sm">

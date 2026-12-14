@@ -251,7 +251,7 @@ function SecurityLogDetail({ line, nameOf }: { line: SecurityLogLine; nameOf: (r
     const utc = `${formatDayMonth(line.at, { year: true, timeZone: 'UTC' })} at ${formatTime(line.at, 'UTC')} UTC`;
     return (
         <>
-            <h2 className="text-lg font-medium">{describeLine(line, nameOf)}</h2>
+            <h2 className="eigen-title">{describeLine(line, nameOf)}</h2>
             <DetailMeta>
                 {lineActor(line, nameOf)} · {formatFullDateTime(line.at)} · {utc}
             </DetailMeta>

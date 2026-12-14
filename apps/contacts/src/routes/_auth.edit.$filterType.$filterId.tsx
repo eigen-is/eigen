@@ -4,9 +4,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useContacts, useUpdateContact } from '@workspace/lib/contacts';
 import type { CreateContactInput } from '@workspace/lib/types/contact';
-import { Column, ColumnLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { LoadingState, SettingsPage } from '@workspace/ui/components/layout/app';
 import { useEffect } from 'react';
-import { ContactEdit, ContactEditToolbar } from '../components/contacts/contact-edit';
+import { ContactEdit } from '../components/contacts/contact-edit';
 
 export const Route = createFileRoute('/_auth/edit/$filterType/$filterId')({
     component: EditContactRoute,
@@ -55,21 +55,14 @@ function EditContactRoute() {
     }
 
     return (
-        <ColumnLayout mobileColumn="editor">
-            <Column
-                id="editor"
-                width="flex"
-                onBack={() => backToContact(false)}
-                toolbar={<ContactEditToolbar isNew={false} />}
-            >
-                <ContactEdit
-                    key={contactId}
-                    contact={contact}
-                    isNew={false}
-                    onSave={handleSave}
-                    onCancel={() => backToContact(true)}
-                />
-            </Column>
-        </ColumnLayout>
+        <SettingsPage title="Edit contact" onBack={() => backToContact(false)}>
+            <ContactEdit
+                key={contactId}
+                contact={contact}
+                isNew={false}
+                onSave={handleSave}
+                onCancel={() => backToContact(true)}
+            />
+        </SettingsPage>
     );
 }

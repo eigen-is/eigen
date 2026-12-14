@@ -22,7 +22,7 @@ export function UserDetailHero({ name, reference, avatar, subtitle, badges, layo
                     <UserAvatar reference={reference} name={name} avatar={avatar} className="h-full w-full" />
                 </div>
                 <div className="text-center">
-                    <h2 className="text-2xl font-medium">{name}</h2>
+                    <h2 className="eigen-heading">{name}</h2>
                     {subtitle && <p className="text-muted-foreground">{subtitle}</p>}
                 </div>
                 {badges && <div className="flex flex-wrap gap-2 justify-center">{badges}</div>}
@@ -34,8 +34,8 @@ export function UserDetailHero({ name, reference, avatar, subtitle, badges, layo
         <div className="flex items-center gap-4">
             <UserAvatar reference={reference} name={name} avatar={avatar} size="lg" />
             <div className="min-w-0 flex-1">
-                <h2 className="text-xl font-medium truncate">{name}</h2>
-                {subtitle && <p className="text-muted-foreground truncate">{subtitle}</p>}
+                <h2 className="eigen-heading truncate">{name}</h2>
+                {subtitle && <p className="text-sm text-muted-foreground truncate">{subtitle}</p>}
             </div>
         </div>
     );
