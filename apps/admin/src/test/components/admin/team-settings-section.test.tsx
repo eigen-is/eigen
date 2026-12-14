@@ -29,7 +29,8 @@ const NO_ADDRESS: TeamSettingsRead = {
     internalOnly: false,
     noMemberMailbox: false,
 };
-let teamSettings = NO_ADDRESS;
+let teamSettings: TeamSettingsRead | undefined = NO_ADDRESS;
+let calendarList: { data?: object[]; isLoading: boolean } = { data: [], isLoading: false };
 let mailEnabled = true;
 const ADA = { userId: 'a'.repeat(32), ref: 'a'.repeat(32), email: 'ada@test.eigen.is', name: 'Ada' };
 let teamMembers = [ADA];
@@ -37,6 +38,7 @@ afterEach(() => {
     save.mockClear();
     teamMembers = [ADA];
     teamSettings = NO_ADDRESS;
+    calendarList = { data: [], isLoading: false };
     mailEnabled = true;
 });
 
@@ -52,7 +54,7 @@ mock.module('@workspace/lib/team', () => ({
     useRemoveTeamAvatar: () => mutation,
 }));
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
-mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => ({ data: [] }) }));
+mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => calendarList }));
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
@@ -475,7 +477,22 @@ test('a team without an address shows None and no note', async () => {
     expect(shown()).not.toContain(NO_MEMBERS_NOTE);
 });
 
+const TEAM_CALENDAR = { id: 'cal-1', isDefault: true, shares: null };
+
+test.each([
+    ['the settings have not loaded', undefined, { data: [], isLoading: false }, true],
+    ['the calendar has not loaded', { ...NO_ADDRESS, calendar: { enabled: true } }, { isLoading: true }, true],
+    ['both have', { ...NO_ADDRESS, calendar: { enabled: true } }, { data: [TEAM_CALENDAR], isLoading: false }, false],
+])('Edit waits for what is saved: %s', async (_, settings, calendars, disabled) => {
+    teamSettings = settings;
+    calendarList = calendars;
+    await renderPage(Section);
+    expect(button('Edit')?.disabled).toBe(disabled);
+});
+
 test('a calendar just turned on offers no member access, which only a saved calendar keeps', async () => {
+    // The list stays cached after the calendar was turned off.
+    calendarList = { data: [TEAM_CALENDAR], isLoading: false };
     await openForm();
     await act(async () => document.querySelector<HTMLElement>('[role="switch"]')?.click());
     expect(document.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');

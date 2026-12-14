@@ -75,12 +75,13 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
     const mailDomain = config?.mailEnabled ? config.mailDomain : undefined;
     const calendarEnabled = settings?.calendar?.enabled !== false;
     // A team with its calendar off has no calendar list to fetch: the route answers 404.
-    const { data: calendars = [] } = useCalendars(ownerId, !!settings && calendarEnabled);
+    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId, !!settings && calendarEnabled);
     const homeDataLabel = useHomeDataLabel();
 
     const savedAddress = teamAddressDraft(settings);
     const { mail } = savedAddress;
-    const defaultCal = calendars.find((c) => c.isDefault);
+    // The list stays cached after the calendar is turned off.
+    const defaultCal = calendarEnabled ? calendars.find((c) => c.isDefault) : undefined;
     const notifyMembers = settings?.notifyMembers !== false;
     const overrides = settings?.memberOverrides;
     const overridesText = [
@@ -121,7 +122,13 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
             <SettingsSection
                 title="Settings"
                 action={
-                    <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                    // The form keeps what it opens with, so it waits for what is saved.
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!settings || calendarsLoading}
+                        onClick={() => setEditing(true)}
+                    >
                         Edit
                     </Button>
                 }
@@ -215,7 +222,7 @@ function TeamSettingsForm({
                 address: mailDomain ? teamAddressChange(initial, draft, mailDomain) : undefined,
                 name: name !== team.name ? name : undefined,
                 calendar:
-                    defaultCalendar && draft.calendarEnabled && draft.calendarPermission !== initial.calendarPermission
+                    defaultCalendar && draft.calendarEnabled && draft.calendarPermission !== saved.calendarPermission
                         ? { id: defaultCalendar.id, shares }
                         : undefined,
                 settings: {

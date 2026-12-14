@@ -72,6 +72,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Fixed
 
 - **Member access to a team's calendar** — Admin offered it before the calendar was on, and then dropped your choice. Turn the calendar on, save, and set the access after that
+- **Edit on a team's page in Admin** — it waits until the team's settings have loaded. A quick click could save over its quota overrides and turn its calendar back on
 - **A month left open overnight** — Calendar marks the new day as today, where it kept yesterday until you did something
 - **Guests with an international address** — someone with an address such as `zoe@münchen.de`, or `zoë@example.com` with an accent before the @, can sign in as a guest, where sign-in failed after the right code
 - **One guest per mailbox** — an address counts as one person however its domain is written, so `zoe@münchen.de` and `zoe@xn--mnchen-3ya.de` share one guest account, where they were two guests with separate shares
