@@ -74,7 +74,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { WebsocketProvider } from 'y-websocket';
 import type * as Y from 'yjs';
 import { ChartDataEditor, ChartPropertiesPanel } from './chart-properties-panel';
-import { chartClipboardItem, pasteFromClipboard, runClipboardCommand } from './clipboard';
+import { chartClipboardItem, pasteFromMenu, runClipboardCommand } from './clipboard';
 import { useBandEditors, useDocEditor, useDocMedia } from './doc-editor';
 import { EditorToolbar, keepEditorFocus } from './editor-toolbar';
 import { equationMenuSections } from './equation-menu-sections';
@@ -1115,7 +1115,7 @@ const TiptapEditor = ({
                             <ClipboardMenuItems
                                 onCut={() => runClipboardCommand(tableItem.editor, 'cut')}
                                 onCopy={() => runClipboardCommand(tableItem.editor, 'copy')}
-                                onPaste={() => void pasteFromClipboard(tableItem.editor).catch(() => {})}
+                                onPaste={() => void pasteFromMenu(tableItem.editor)}
                             />
                         }
                         collaborate={commentRows(tableItem, canAnchorComment(tableItem.editor.state))}

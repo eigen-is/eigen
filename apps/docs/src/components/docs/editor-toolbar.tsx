@@ -56,7 +56,7 @@ import {
     Underline,
 } from 'lucide-react';
 import { useState } from 'react';
-import { pasteFromClipboard, runClipboardCommand } from './clipboard';
+import { pasteFromMenu, runClipboardCommand } from './clipboard';
 import { CustomSpacingDialog } from './custom-spacing-dialog';
 import { ALIGNMENT_LOOK, FORMAT_HOTKEYS, FormatMenu, lookOption } from './format-menu';
 import { useToolbarState } from './hooks/use-toolbar-state';
@@ -267,9 +267,7 @@ export const EditorToolbar = ({
                                 <ClipboardMenuItems
                                     onCut={canWrite ? () => runClipboardCommand(editor, 'cut') : undefined}
                                     onCopy={() => runClipboardCommand(editor, 'copy')}
-                                    onPaste={
-                                        canWrite ? () => void pasteFromClipboard(editor).catch(() => {}) : undefined
-                                    }
+                                    onPaste={canWrite ? () => void pasteFromMenu(editor) : undefined}
                                     onSelectAll={() => editor.chain().focus().selectAll().run()}
                                     onDelete={
                                         canWrite ? () => editor.chain().focus().deleteSelection().run() : undefined

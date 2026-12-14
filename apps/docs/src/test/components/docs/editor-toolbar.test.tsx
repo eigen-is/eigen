@@ -1,7 +1,7 @@
 // A writer always has the Insert and Format menus; the icon row beside them folds from its right end as the window narrows.
 // Tools reaches everyone, viewers included.
 
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -42,6 +42,7 @@ const { BAND_EXCLUDED_NODES, DEFAULT_PAGE_SETUP, getDocExtensions } = await impo
 const { DRIVE_MIME_DOC } = await import('@workspace/lib/types/drive');
 const { drivePath } = await import('@workspace/ui/test/drive-path');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
+const { toast } = await import('sonner');
 const { EditorToolbar } = await import('../../../components/docs/editor-toolbar');
 const { PositionedFigures } = await import('../../../components/docs/extensions/positioned-figure');
 
@@ -1576,7 +1577,8 @@ describe('Edit › Paste', () => {
         expect(document.activeElement === editor.view.dom).toBe(true);
     });
 
-    test('pastes nothing when the browser refuses to read the clipboard', async () => {
+    test('pastes nothing when the browser refuses to read the clipboard, and says to press the key', async () => {
+        const toastError = spyOn(toast, 'error');
         readClipboard.mockImplementationOnce(async () => {
             throw new DOMException('Read permission denied.', 'NotAllowedError');
         });
@@ -1585,8 +1587,9 @@ describe('Edit › Paste', () => {
         await render(1920, true);
         await openMenu('Edit');
         await withBrowserFrames(() => clickItem(`Paste${formatForDisplay('Mod+V')}`));
-        expect(readClipboard).toHaveBeenCalledTimes(1);
+        expect(String(toastError.mock.calls[0]?.[0])).toStartWith('Your browser blocks Paste from a menu. Press ');
         expect(editor.getText()).toBe('Hello world');
+        toastError.mockRestore();
     });
 });
 
