@@ -6,6 +6,7 @@ import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, EventData } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
+import { cleanAddress } from '@workspace/lib/validation';
 import { and, eq } from 'drizzle-orm';
 import type ICAL from 'ical.js';
 import { ApiError } from '../core';
@@ -352,7 +353,7 @@ function heldGuests(event: CalendarEvent | null, dates: readonly CalendarEvent[]
     const live =
         !event || event.status === 'cancelled' ? [] : [event, ...dates.filter((d) => d.status !== 'cancelled')];
     const listed = live.flatMap((e) => e.data?.attendees ?? []);
-    const held = [...new Map(listed.map((a) => [a.email.toLowerCase(), a])).values()];
+    const held = [...new Map(listed.map((a) => [cleanAddress(a.email), a])).values()];
     return { held, stored: live.find((e) => e.data?.organizer)?.data?.organizer };
 }
 

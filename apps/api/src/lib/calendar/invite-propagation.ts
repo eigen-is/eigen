@@ -8,6 +8,7 @@ import { isAttendee } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent, Organizer } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
+import { cleanAddress } from '@workspace/lib/validation';
 import { isHostedAddress } from '../config/server-config';
 import { getServerSettings } from '../config/server-settings';
 import type { Home } from '../home';
@@ -34,7 +35,8 @@ export async function propagateInvitation(
     series?: CalendarEvent,
     exceptions: readonly CalendarEvent[] = [],
 ): Promise<void> {
-    const newEmails = new Set(newAttendees.map((a) => a.email.toLowerCase()));
+    const held = new Map(oldAttendees.map((a) => [cleanAddress(a.email), a]));
+    const listed = new Set(newAttendees.map((a) => cleanAddress(a.email)));
     const selves = [user, organizerHome.user].map(calendarPersonOf);
     const notSelf = (a: Attendee) => !selves.some((self) => isAttendee(a, self));
     const invited = newAttendees.filter(notSelf);
@@ -42,14 +44,15 @@ export async function propagateInvitation(
     const named = withTodaysAddress(organizer, accounts);
     const guestLists = exceptions.map((e) => ({
         exception: e,
-        guests: new Set(e.data?.attendees?.map((a) => a.email.toLowerCase())),
+        guests: new Set(e.data?.attendees?.map((a) => cleanAddress(a.email))),
     }));
     let request: OutboundICalEvent | undefined;
 
     for (const attendee of invited) {
         // A line whose stamp changed reaches someone new, who gets the event as a new invitation.
-        const address = attendee.email.toLowerCase();
-        const updated = oldAttendees.some((a) => a.ref === attendee.ref && a.email.toLowerCase() === address);
+        const address = cleanAddress(attendee.email);
+        const before = held.get(address);
+        const updated = !!before && before.ref === attendee.ref;
         try {
             const reach = reachOf(attendee, accounts);
             if (reach?.by === 'mail') {
@@ -72,7 +75,7 @@ export async function propagateInvitation(
         }
     }
 
-    const removed = oldAttendees.filter((a) => notSelf(a) && !newEmails.has(a.email.toLowerCase()));
+    const removed = [...held].flatMap(([address, a]) => (listed.has(address) || !notSelf(a) ? [] : [a]));
     await propagateCancellation(organizerHome, organizer, event, removed, series);
 }
 
@@ -125,7 +128,7 @@ export function answerOrganizer(
     const organizerEventId = event.data?.organizerEventId;
     if (!link || !organizerEventId) return;
     if (link.kind === 'email') {
-        const mail = composeRsvpReply(event, user.email, user.name ?? user.email, status, recurrenceDate);
+        const mail = composeRsvpReply(event, user.email, user.name, status, recurrenceDate);
         sendMail(mail).catch((err) => console.error('Failed to send iMIP reply:', err));
         return;
     }
@@ -186,7 +189,7 @@ function invitationRequest(
     guestLists: readonly { exception: CalendarEvent; guests: ReadonlySet<string> }[],
 ): InvitationRequest {
     const link = {
-        organizerEmail: organizer.email.toLowerCase(),
+        organizerEmail: cleanAddress(organizer.email),
         organizerEventId: series?.id ?? event.id,
         organizerUserId: organizer.userId,
         createByUserId,
