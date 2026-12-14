@@ -24,6 +24,7 @@ import type {
     MaildirMailbox,
     ParsedMail,
 } from '@workspace/lib/types/mail';
+import { mailAttachmentName } from '@workspace/lib/types/mail';
 import type { BunFile, FileSink } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
 import { PATHS } from '../config/paths';
@@ -744,7 +745,8 @@ export class MaildirStore {
             await this.cleanupDraftTemp(tempId);
             throw e;
         }
-        const meta = { filename, size, contentType };
+        // As the saved part will be named, so a send that names its upload finds the part.
+        const meta = { filename: mailAttachmentName({ filename, contentType }, 0), size, contentType };
         try {
             await this.storage.write(this.getDraftTempMetaPath(tempId), JSON.stringify(meta));
         } catch (e) {

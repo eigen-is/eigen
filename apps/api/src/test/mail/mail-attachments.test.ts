@@ -709,6 +709,22 @@ describe('Mail — Draft Attachments', () => {
             expect(await send(draft.id, [])).toEqual({ mailed: [[]], sent: [] });
         });
 
+        // Send right after attaching: the composer names the file as its upload answered it.
+        test.each([
+            ['a name with a path in it', 'Q3/Q4 plan.pdf', 'application/pdf', 'bytes'],
+            ['a mail', 'note.eml', 'message/rfc822', 'Subject: Hi\nFrom: a@example.com\n\nOne\nTwo é\n'],
+            ['a text with no line end', 'notes.txt', 'text/plain', 'one\ntwo\r\nthree'],
+            ['an invitation', 'invite.ics', 'text/calendar', 'BEGIN:VCALENDAR\nEND:VCALENDAR\n'],
+        ])('%s goes out under what its upload answered', async (_what, name, type, body) => {
+            const { user } = ctx.alice;
+            const upload = await uploadDraftAttachment(user.sessionToken, user.id, new File([body], name, { type }));
+            const draft = await save({ tempAttachmentIds: [upload.tempId] });
+            expect(await send(draft.id, [{ filename: upload.filename, size: upload.size }])).toEqual({
+                mailed: [[`${upload.filename} ${body}`]],
+                sent: [upload.filename],
+            });
+        });
+
         test('two files of one name and size both go out', async () => {
             const tempAttachmentIds = [await stage('same.txt', 'one'), await stage('same.txt', 'two')];
             const draft = await save({ tempAttachmentIds });
