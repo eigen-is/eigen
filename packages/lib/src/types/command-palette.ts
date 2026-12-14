@@ -55,9 +55,9 @@ export type PaletteSelectionActions = readonly PaletteSelectionAction[] | null;
 // commands need for their side effects. A helper is added here once a command needs it.
 export type CommandContext = {
     ownerId: string;
-    // False when the user has no mailbox here. Every command and source that reads or writes the user's own
-    // mail checks it, so no palette row leads to a mailbox that isn't there.
-    hasMailbox: boolean;
+    // Whose mail the palette searches and writes from: in the Mail app the account on screen, elsewhere the user's
+    // own. Null when they have no mailbox here, and then no row searches or writes mail.
+    mailOwnerId: string | null;
     // Whether the Mail app has any account to show, the mailbox of one of the user's teams included.
     hasMailAccount: boolean;
     selection: PaletteSelection;
@@ -72,7 +72,7 @@ export type CommandContext = {
     docCommentSearch: DocCommentSearch;
     navigate: (to: string) => void;
     openDriveCreate: (kind: EigenDocType | 'folder') => void;
-    openMailComposeWith: (opts: { to?: string; attachments?: readonly DrivePath[] }) => void;
+    openMailComposeWith: (ownerId: string, opts: { to?: string; attachments?: readonly DrivePath[] }) => void;
     openPreview: (path: DrivePath) => void;
     toggleTheme: () => void;
 };

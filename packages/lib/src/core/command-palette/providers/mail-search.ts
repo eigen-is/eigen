@@ -1,5 +1,5 @@
-// The palette's mail source: it searches the signed-in user's own mailbox for what is typed, and a hit opens its
-// message in the Mail app.
+// The palette's mail source: it searches the mailbox the palette's context names for what is typed, and a hit opens
+// its message in that account of the Mail app.
 
 import { getMailboxUrl } from '@workspace/lib/api';
 import type { CommandContext, PaletteResult, PaletteScope } from '@workspace/lib/types/command-palette';
@@ -20,16 +20,17 @@ export function useMailSearchResults(
     results: PaletteResult[];
     isPending: boolean;
 } {
+    const { mailOwnerId } = ctx;
     const debouncedInput = useDebouncedValue(input, MAIL_SEARCH_DEBOUNCE_MS);
     const parsed = parseQuery(debouncedInput);
 
-    // Nothing to search without a mailbox of the user's own, or in a scope of another kind, typed or set with Tab.
-    const scopeBlocks = !ctx.hasMailbox || (!!scope && scope !== 'mail');
+    // Nothing to search without a mailbox, or in a scope of another kind, typed or set with Tab.
+    const scopeBlocks = !mailOwnerId || (!!scope && scope !== 'mail');
     // A lone operator, such as `from:alice@x`, searches too.
     const willSearch = !scopeBlocks && (parsed.q.length > 0 || !!parsed.from || !!parsed.to);
 
     const { data, isFetching } = useSearchQuery({
-        ownerId: ctx.ownerId,
+        ownerId: mailOwnerId ?? '',
         q: parsed.q,
         sources: ['mail'],
         from: parsed.from,
@@ -39,7 +40,7 @@ export function useMailSearchResults(
     });
 
     const results = useMemo<PaletteResult[]>(() => {
-        if (!data) return [];
+        if (!data || !mailOwnerId) return [];
         return data.mail.map((email, i) => {
             const params: Record<string, string> = { mailId: email.id };
             if (parsed.q) params.q = parsed.q;
@@ -51,10 +52,10 @@ export function useMailSearchResults(
                 group: 'mail',
                 rank: -i,
                 payload: email,
-                run: (rctx) => rctx.navigate(getMailboxUrl(ctx.ownerId, email.mailbox, params)),
+                run: (rctx) => rctx.navigate(getMailboxUrl(mailOwnerId, email.mailbox, params)),
             };
         });
-    }, [data, parsed.q, ctx.ownerId]);
+    }, [data, parsed.q, mailOwnerId]);
 
     const isDebouncing = !scopeBlocks && input.trim().length > 0 && input !== debouncedInput;
     return { results, isPending: (willSearch && isFetching) || isDebouncing };

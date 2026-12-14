@@ -27,11 +27,12 @@ function MailRoot() {
         );
     }
 
-    // The palette and the top bar stay outside the account: they are the person's.
+    // The palette and the top bar stay outside the account, so a switch keeps them. The palette still takes its mail.
     return (
         <AppShell
             appName="mail"
             rootRoute={Route}
+            mailOwnerId={account.ownerId}
             sidebar={({ condensed }) => (
                 <MailAccountProvider account={account}>
                     <EmailSidebar condensed={condensed} />

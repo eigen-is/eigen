@@ -26,7 +26,7 @@ afterAll(() => {
 
 const ctx: CommandContext = {
     ownerId: 'owner-1',
-    hasMailbox: true,
+    mailOwnerId: 'owner-1',
     hasMailAccount: true,
     selection: { items: [] },
     selectionActions: null,
@@ -41,14 +41,14 @@ const ctx: CommandContext = {
 };
 
 // Renders both sources for one typed query under a scope and returns the sources they asked the server for.
-async function sourcesRequested(scope: PaletteScope | undefined): Promise<string[]> {
+async function sourcesRequested(scope: PaletteScope | undefined, context = ctx): Promise<string[]> {
     const { useFileSearchResults } = await import('../../../../core/command-palette/providers/file-search');
     const { useMailSearchResults } = await import('../../../../core/command-palette/providers/mail-search');
 
     requested.length = 0;
     const { unmount } = await renderHook(() => {
-        useFileSearchResults(ctx, 'budget', scope);
-        useMailSearchResults(ctx, 'budget', scope);
+        useFileSearchResults(context, 'budget', scope);
+        useMailSearchResults(context, 'budget', scope);
     }, new QueryClient());
     await unmount();
     return requested.sort();
@@ -67,22 +67,26 @@ describe('the palette search sources honor the scope', () => {
     test('the help scope searches neither', async () => {
         expect(await sourcesRequested('help')).toEqual([]);
     });
+
+    test('without a mailbox only files are searched', async () => {
+        expect(await sourcesRequested(undefined, { ...ctx, mailOwnerId: null })).toEqual(['file']);
+    });
 });
 
-test("a mail hit opens its message in the user's own account", async () => {
+test('a mail hit opens its message in the account it was found in', async () => {
     const { act } = await import('react');
     const { useMailSearchResults } = await import('../../../../core/command-palette/providers/mail-search');
     hits.push({ id: 'm1', subject: 'Budget', mailbox: 'Sent' });
     const opened: string[] = [];
     const seen: ReturnType<typeof useMailSearchResults>[] = [];
     const { unmount } = await renderHook(
-        () => seen.push(useMailSearchResults(ctx, 'budget 2026', 'mail')),
+        () => seen.push(useMailSearchResults({ ...ctx, mailOwnerId: 'team_sales' }, 'budget 2026', 'mail')),
         new QueryClient(),
     );
     await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
     });
     seen.at(-1)?.results[0]?.run({ ...ctx, navigate: (url) => opened.push(url) });
-    expect(opened).toEqual(['/owner-1/sent?mailId=m1&q=budget+2026']);
+    expect(opened).toEqual(['/team_sales/sent?mailId=m1&q=budget+2026']);
     await unmount();
 });

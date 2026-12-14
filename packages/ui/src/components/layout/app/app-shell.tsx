@@ -36,6 +36,8 @@ type AppShellProps = {
     };
     sidebar?: ReactNode | ((props: SidebarProps) => ReactNode);
     sidebarMode?: 'collapsible' | 'none';
+    // The mail account on screen, whose mail the palette uses. Without one it uses the user's own.
+    mailOwnerId?: string;
     children?: ReactNode;
 };
 
@@ -44,6 +46,7 @@ export function AppShell({
     rootRoute,
     sidebar,
     sidebarMode = 'collapsible',
+    mailOwnerId,
     children,
 }: AppShellProps) {
     const [appName, setAppName] = useState(initialAppName);
@@ -93,7 +96,7 @@ export function AppShell({
         <LayoutContext.Provider value={layoutValue}>
             <div className="flex flex-col h-dvh">
                 <Topbar rootRoute={rootRoute} />
-                <PaletteRunner />
+                <PaletteRunner mailOwnerId={mailOwnerId} />
                 <div className="flex flex-1 w-full overflow-hidden">
                     {sidebar && !sidebarHidden && <SidebarContainer sidebar={sidebar} />}
                     <main className={cn('flex-1 flex h-full overflow-hidden', sidebarColumnShown && 'hidden')}>
@@ -112,16 +115,16 @@ type CreateDialogKind = EigenDocType | 'folder' | null;
 
 // Nothing on the index app's public pages, which render AppShell without EigenApp and so without the
 // palette's and the preview's providers.
-function PaletteRunner() {
+function PaletteRunner({ mailOwnerId }: { mailOwnerId?: string }) {
     const palette = useOptionalCommandPalette();
     const preview = useOptionalPreview();
     const auth = useAuth();
     // The palette is for signed-in users only, so for a visitor Mod+K does nothing.
     if (!palette || !preview || !auth.isAuthenticated) return null;
-    return <PaletteRunnerInner />;
+    return <PaletteRunnerInner mailOwnerOnScreen={mailOwnerId} />;
 }
 
-function PaletteRunnerInner() {
+function PaletteRunnerInner({ mailOwnerOnScreen }: { mailOwnerOnScreen?: string }) {
     usePaletteShortcuts();
     const auth = useAuth();
     const { selection, selectionActions, docSearch, docSearchSession, docCommentSearch } = useCommandPalette();
@@ -138,11 +141,12 @@ function PaletteRunnerInner() {
     const toggleTheme = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme]);
 
     const ownerId = auth.user?.id ?? '';
+    const mailOwnerId = mailOwnerOnScreen ?? (hasMailbox ? ownerId : null);
 
     const ctx = useMemo<CommandContext>(
         () => ({
             ownerId,
-            hasMailbox,
+            mailOwnerId,
             hasMailAccount,
             selection,
             selectionActions,
@@ -155,13 +159,13 @@ function PaletteRunnerInner() {
             // The same create dialogs as the New menu in the Drive sidebar. The dialog asks
             // the user where to create.
             openDriveCreate: (kind) => setCreateDialog(kind),
-            openMailComposeWith: (opts) => openMailComposeWith(ownerId, opts),
+            openMailComposeWith,
             openPreview: openPathPreview,
             toggleTheme,
         }),
         [
             ownerId,
-            hasMailbox,
+            mailOwnerId,
             hasMailAccount,
             selection,
             selectionActions,

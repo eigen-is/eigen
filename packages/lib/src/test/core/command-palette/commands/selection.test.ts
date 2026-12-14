@@ -35,7 +35,7 @@ function path(p: Partial<DrivePath> & { name: string; type: DrivePathType }): Dr
 function context(items: DrivePath[], selectionActions: PaletteSelectionActions, hasMailAccount = true): CommandContext {
     return {
         ownerId: 'owner-1',
-        hasMailbox: false,
+        mailOwnerId: null,
         hasMailAccount,
         selection: items.length > 0 ? { items } : null,
         selectionActions,

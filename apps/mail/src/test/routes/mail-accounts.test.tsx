@@ -5,7 +5,8 @@
 // forwards as the team. Nothing of one account goes along to the
 // next: a draft saves into its own account's Drafts even when the switch falls during a save, and the search, the
 // selection, the open message, the undo and a send on its way stay behind. A reload of the composer waits for its saved
-// draft, or says it is gone, and the id an auto-save assigns leaves the composer as it is.
+// draft, or says it is gone, and the id an auto-save assigns leaves the composer as it is. The command palette finds
+// and writes mail in the account on screen.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { HistoryState } from '@tanstack/react-router';
 import { waitUntil } from '@workspace/lib/test/wait-until';
@@ -27,7 +28,7 @@ const SALES = `team_${SALES_ID}`;
 const OTHER = `team_${'0000'.repeat(8)}`;
 const SALES_TEAM = { id: SALES_ID, name: 'Sales', mailAddress: 'sales@example.org', members: [], mounts: [] };
 
-const session = { user: { id: ME, email: 'jan@example.org', name: 'Jan' } };
+const session = { isAuthenticated: true, user: { id: ME, email: 'jan@example.org', name: 'Jan' } };
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 
@@ -76,13 +77,16 @@ const INBOX: Record<string, { id: string; subject: string }> = {
     [SALES]: { id: 'ours', subject: 'A quote' },
 };
 
-async function answer(method: string, path: string, body: string): Promise<unknown> {
+async function answer(method: string, path: string, query: URLSearchParams, body: string): Promise<unknown> {
     if (path === '/p/config') return { mailEnabled: true, mailDomain: 'example.org', ssoDomains: [] };
     if (path === `/home/${ME}/my-teams`) return server.teams;
     const [, area, ownerId, ...rest] = path.split('/');
     const route = rest.join('/');
     const inbox = INBOX[ownerId];
-    if (area === 'search' && inbox) return { files: [], mail: [message(inbox.id, `Found ${inbox.subject}`)] };
+    if (area === 'search' && inbox) {
+        return { file: [], mail: query.get('sources') === 'mail' ? [message(inbox.id, `Found ${inbox.subject}`)] : [] };
+    }
+    if (area === 'contacts' || route === 'recent') return [];
     if (area === 'drive') return drivePath({ name: 'quote.pdf', mimeType: 'application/pdf' });
     if (area !== 'mail' || !inbox) return undefined;
     if (route === 'mailboxes') {
@@ -125,9 +129,9 @@ async function answer(method: string, path: string, body: string): Promise<unkno
 const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
-        const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+        const { pathname: path, searchParams } = new URL(input instanceof Request ? input.url : String(input));
         const method = init?.method ?? 'GET';
-        const answered = await answer(method, path, String(init?.body ?? ''));
+        const answered = await answer(method, path, searchParams, String(init?.body ?? ''));
         server.asked.push(`${method} ${path}`);
         const held = server.held.get(path);
         if (held) await new Promise<void>((resolve) => held.push(resolve));
@@ -145,6 +149,7 @@ afterAll(() => {
 const { subjectFromMailAttachment } = await import('@workspace/lib/file-subject');
 const { act, createElement } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
 const { routeTree } = await import('../../routeTree.gen');
 
@@ -176,7 +181,11 @@ async function open(url: string, state?: HistoryState) {
     const router = createRouter({ routeTree, history, context: { auth } });
     await router.load();
     ({ unmount } = await renderInDocument(
-        createElement(PreviewProvider, null, createElement(RouterProvider, { router })),
+        createElement(
+            PreviewProvider,
+            null,
+            createElement(CommandPaletteProvider, null, createElement(RouterProvider, { router })),
+        ),
     ));
     return {
         href: () => router.state.location.href,
@@ -537,6 +546,60 @@ test.each(['Reply', 'Reply all', 'Forward'])('a %s whose message loads after a s
     await release(`/mail/${ME}/message/mine`);
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(page.href()).toBe(`/${SALES}/inbox`);
+});
+
+const paletteRows = () => [...document.querySelectorAll('[cmdk-item]')].map((row) => row.textContent ?? '');
+const paletteShows = (text: string) => paletteRows().some((row) => row.includes(text));
+async function typeInPalette(text: string) {
+    await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }));
+    });
+    const input = document.querySelector('[cmdk-input]');
+    if (!(input instanceof HTMLInputElement)) throw new Error('no palette');
+    await type(input, text);
+}
+
+test("the palette finds the mail of the account on screen, for someone with only a team's mailbox too", async () => {
+    session.user = { ...session.user, email: 'jan@elsewhere.example' };
+    await open(`/${SALES}/inbox`);
+    await showing('A quote');
+    await typeInPalette('found');
+    await waitUntil(() => paletteShows('Found A quote'), "the team's mail in the palette");
+    expect(paletteShows('Found My plans')).toBe(false);
+});
+
+test("the palette's Mail to opens the composer of the account on screen", async () => {
+    await open(`/${SALES}/inbox`);
+    await showing('A quote');
+    await typeInPalette('ada@example.com');
+    await waitUntil(() => paletteShows('Mail to ada@example.com'), 'the Mail to row');
+    await click(document.querySelector('[cmdk-item]'));
+    expect(window.location.href).toEndWith(`/${SALES}/inbox?mode=compose&to=ada%40example.com`);
+});
+
+test.each([
+    ['uses the own mailbox', 'jan@example.org', true],
+    ['offers no mail to someone without one', 'jan@elsewhere.example', false],
+])('with no account on screen the palette %s', async (_what, email, offered) => {
+    session.user = { ...session.user, email };
+    await open(`/${OTHER}/inbox`);
+    await showing('This page could not be found.');
+    await typeInPalette('ada@example.com');
+    expect(paletteShows('Mail to ada@example.com')).toBe(offered);
+    await click(document.querySelector('[cmdk-item]'));
+    if (offered) expect(window.location.href).toEndWith(`/${ME}/inbox?mode=compose&to=ada%40example.com`);
+});
+
+test('a switch under the open palette drops the hits of the account left behind', async () => {
+    const page = await open(`/${SALES}/inbox`);
+    await showing('A quote');
+    await typeInPalette('found');
+    await waitUntil(() => paletteShows('Found A quote'), "the team's mail in the palette");
+    hold(`/search/${ME}`);
+    await page.goTo(ME);
+    expect(paletteShows('Found A quote')).toBe(false);
+    await release(`/search/${ME}`);
+    await waitUntil(() => paletteShows('Found My plans'), 'the own mail in the palette');
 });
 
 // The auto-save waits 2.5 seconds, longer than waitUntil does.
