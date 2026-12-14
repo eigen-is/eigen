@@ -1,11 +1,11 @@
 ---
 title: "Create and manage teams"
-description: "Create a team in Admin, add and remove members, give it a mail address, and delete a team you no longer need."
+description: "Create a team in Admin, add and remove members, set up its email, and delete a team you no longer need."
 type: how-to
 tags: [admin, teams, members, mail]
-related: [admin/manage-members, admin/team-membership]
+related: [admin/manage-members, admin/team-membership, mail/team-mailbox]
 order: 30
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 A team groups members, so people can share files, folders, and calendars with all of them at once. You manage teams on the [**Teams**](/admin/teams) page in Admin. What members get from a team is in [How team membership and shared content work](/support/admin/team-membership).
@@ -43,22 +43,36 @@ You can also change one person's teams from their detail panel on the [**Users**
 2. Change what you need:
    - **Team name**.
    - **Calendar**: turn the team calendar on or off, and choose what members can do: **Can edit**, **Can view**, or **Free/busy**.
-   - **Email address**: give the team an address of its own, if your server hosts its own mail. See [Give a team a mail address](#give-a-team-a-mail-address).
+   - **Email address**: choose what happens with mail to the team, if your server hosts its own mail. See [Give a team a mail address](#give-a-team-a-mail-address).
    - **Notify members**: while it is on, every member gets a notification when someone asks for access to a file on the team's Drive.
    - **Quota overrides**: raise the storage limits of this team's members. Leave the fields empty to use the server defaults. See [Set storage quotas](/support/admin/storage-quotas).
 3. Click **Save**.
 
 ## Give a team a mail address
 
-A team can have its own address on your mail domain, such as `support@`. Mail to it reaches every member with a mailbox on this server, each in their own inbox. The option shows when your server hosts its own mail.
+A team can have its own address on your mail domain, such as `support@`. The option shows when your server hosts its own mail, and you choose what happens with the mail:
+
+| **Email address** | What happens | Good for |
+|---|---|---|
+| **Off** | The team has no address. | Teams that need no mail |
+| **Copy to every member** | Each member gets a copy in their own inbox, and answers from their own address. | News everyone should see, such as `board@` |
+| **Team mailbox** | Mail lands in one mailbox that every member opens in Mail and answers from as the team. | Questions one person picks up, such as `support@` |
 
 1. On the **Teams** page, click the team, then click **Edit**.
-2. Turn on **Email address**.
+2. Under **Email address**, choose **Copy to every member** or **Team mailbox**.
 3. In **Address**, type the part before the @.
-4. To accept mail only from people with a mailbox on this server, turn on **Internal only**.
+4. With **Copy to every member**, turn on **Internal only** to accept mail only from people with a mailbox on this server.
 5. Click **Save**.
 
-Each member gets one copy. When no member has a mailbox on this server, mail goes to your organization's admins instead, and the detail panel says so.
+With **Copy to every member**, mail goes to your organization's admins while no member has a mailbox on this server, and the detail panel says so.
+
+With **Team mailbox**, every member reads all its mail, also what came in before they joined. To read it yourself, add yourself to the team. Members find out how it works in [Work from a team mailbox](/support/mail/team-mailbox).
+
+### Change it later
+
+You can switch at any time, and Admin tells you what changes before you save. When you turn a team mailbox off or switch it to copies, its mail stays on the server out of sight, and comes back when you choose **Team mailbox** again. A new address replaces the old one at once, so mail to the old address is refused.
+
+### Use an address that is an account now
 
 A team may take names like `support`, `info`, or `help`. To hand a shared account such as `sales@` to a team, move its mail out with a mail app first, then delete the account and give its address to the team.
 
@@ -66,7 +80,7 @@ A team may take names like `support`, `info`, or `help`. To hand a shared accoun
 
 <div class="eigen-callout">
 
-Deleting a team also deletes its drives with every file on them, and its calendar. It cannot be undone.
+Deleting a team also deletes its drives with every file on them, its calendar, and its mailbox. It cannot be undone.
 
 </div>
 

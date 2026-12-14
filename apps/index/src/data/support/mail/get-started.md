@@ -4,10 +4,10 @@ description: "Find your way around Mail: the mailboxes, the message list, and th
 type: overview
 category: Basics
 tags: [mail, getting-started, email, inbox]
-related: [mail/read-and-reply, mail/compose-and-send, drive/get-started]
+related: [mail/read-and-reply, mail/compose-and-send, mail/team-mailbox, drive/get-started]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Mail is your email in Eigen. You read, write, and organize messages without leaving the browser.
@@ -31,6 +31,10 @@ The sidebar on the left holds your mailboxes. Click one to see the messages in i
 When a mailbox has unread messages, the count appears next to its name, like **Inbox (3)**.
 
 If you also read this account in another mail app and made folders of your own there, they appear below the six, under **Folders**. See [Email is missing or not syncing](/support/mail/email-missing-or-not-syncing).
+
+## Your team's mail
+
+When you're in a team with its own mailbox, your name and address show at the top of the sidebar. Click them to switch to the team's mail. See [Work from a team mailbox](/support/mail/team-mailbox).
 
 ## The message list
 

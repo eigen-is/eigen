@@ -5,7 +5,7 @@ type: faq
 tags: [calendar, invitations, external, imip, rsvp]
 related: [calendar/invite-people, calendar/respond-to-invitation, calendar/create-event]
 order: 70
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 
 Eigen exchanges calendar invitations with people who use other calendar apps, such as Google Calendar, Apple Calendar or Outlook. It works through standard invitation emails, which those apps read and answer.
@@ -27,11 +27,19 @@ When your Eigen hosts your organization's email, an address on that domain needs
 
 Their answer comes back as a reply email. When it arrives in Eigen Mail, Eigen reads it and updates the guest's answer on your event. If your Eigen doesn't host your email, the reply lands in your usual mailbox instead.
 
+## Who invites guests to a team's event?
+
+When the team has a [team mailbox](/support/mail/team-mailbox), the team does: the invitation comes from the team's address, whoever saves the event. Your guest's answer arrives in the team mailbox and shows on the event for everyone.
+
+Without a team mailbox, the invitation comes from the member who first added guests. The guest's answer arrives in that member's own mail, so note it on the event yourself.
+
 ## What happens when someone outside Eigen invites me?
 
 When your Eigen hosts your email, the invitation arrives in Mail as a card inside the message, with the event title, date and time, location, and the organizer's name. Eigen adds the event to your default calendar, as long as it can verify the sender. Click **View in Calendar** to open it.
 
 To add an invitation that was forwarded to you, open its `.ics` attachment and choose **Import to Calendar**.
+
+An invitation sent to a team's address stays an email. Ask the organizer to invite the people who should come.
 
 ## How do I answer it?
 
